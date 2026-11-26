@@ -250,6 +250,48 @@ fn a_refusing_buff_type_rejects_its_described_types_only_while_held() {
 }
 
 #[test]
+fn blood_debt_rejects_blood_quelled_until_it_expires() {
+    use crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT;
+
+    init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let hp = HpManager::default();
+    let grant_stack =
+        |manager: &mut BuffManager| manager.add_replacing_excluded(&hp, -2, -1, 116330040, 1);
+
+    for _ in 0..4 {
+        grant_stack(&mut manager);
+    }
+    assert!(manager.has_buff_id(-1, 116330041));
+
+    let rejected = grant_stack(&mut manager).rejected.unwrap();
+    assert_eq!(rejected.blocker_buff_id, 116330041);
+    assert_eq!(rejected.buff.layer, Some(1));
+    assert!(!manager.has_buff_id(-1, 116330040));
+
+    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
+    assert!(grant_stack(&mut manager).rejected.is_some());
+    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
+
+    assert!(!manager.has_buff_id(-1, 116330041));
+    let added = grant_stack(&mut manager).added.unwrap();
+    assert_eq!(added.buff.buff_id, Some(116330040));
+    assert_eq!(added.buff.layer, Some(1));
+}
+
+#[test]
 fn incoming_buff_wins_mutual_exclusion() {
     init_config();
     let fight = Fight {

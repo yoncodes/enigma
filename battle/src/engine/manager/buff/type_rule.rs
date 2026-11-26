@@ -28,6 +28,7 @@ buff_type_rules! {
     /// Refuse Chorus.
     8304 => BuffTypeRule::Refuse(&[8111]);
     31210132 => BuffTypeRule::Refuse(&[31210131]);
+    116330041 => BuffTypeRule::Refuse(&[116330040]);
     /// Rhiannon Babble-Gabble: ATK +12/13/14% for 3 rounds, one copy across ranks.
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
