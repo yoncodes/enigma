@@ -1,6 +1,7 @@
 use super::*;
 use crate::engine::runtime::record::SetupSide;
 
+mod array_sync;
 mod bullet_types;
 mod channels_and_fields;
 mod riposte;

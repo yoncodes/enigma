@@ -110,13 +110,7 @@ pub fn run_before_ai_round_start(
         context,
     } = battle;
     let mut result = super::sovereign::run_unlock(managers, pool, catalog, determinism, context)?;
-    let mut owner_uids = pool
-        .defender_main
-        .iter()
-        .filter(|entity| managers.hp.current(entity.uid) > 0)
-        .map(|entity| entity.uid)
-        .collect::<Vec<_>>();
-    owner_uids.extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
+    let owner_uids = pool.defender_action_owner_uids(&managers.hp);
     let round_start_duration_snapshot = duration_snapshot(managers, &owner_uids);
     let setup_owner_uids = round_start_setup_owner_uids(&owner_uids, 2);
     let (conditions, pending_settlement, split_losses) = run_round_start_before_duration(
@@ -154,6 +148,18 @@ pub fn run_before_ai_round_start(
             run_action_phase_start(managers, pool, catalog, determinism, context, team)?,
         );
         append(&mut result, action_phase);
+        if team == 2 && managers.field.get(team).is_some() {
+            append(
+                &mut result,
+                drain::run_defender_array_sync(BattleAccess::new(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                ))?,
+            );
+        }
     } else {
         append(
             &mut result,

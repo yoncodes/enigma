@@ -116,6 +116,21 @@ pub fn run_setup_stage_for_owners(
     )
 }
 
+pub(crate) fn run_defender_array_sync(battle: BattleAccess<'_>) -> Result<DrainResult, DrainError> {
+    run_skill_setup_stage_filtered(
+        battle,
+        SetupSelection {
+            stage: SetupStage::DefenderArraySync,
+            priority: 0,
+            owner_uids: None,
+            excluded_owner_uids: &[],
+        },
+        false,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
 pub(crate) fn run_opening_setup_stage_for_owners(
     battle: BattleAccess<'_>,
     stage: SetupStage,
@@ -413,7 +428,10 @@ fn append_skill_setup_stage(
         };
         queue.push_back(QueuedOp {
             op,
-            trigger: SkillOpTrigger::Setup { stage, priority },
+            trigger: SkillOpTrigger::Setup {
+                stage: subscriber.stage,
+                priority: subscriber.priority,
+            },
             skill_execution: None,
             frame_path: None,
             parent_path: Some(owner_path),

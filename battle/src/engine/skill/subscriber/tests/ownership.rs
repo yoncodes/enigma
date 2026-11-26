@@ -20,7 +20,10 @@ fn manager_owned_passive_skills_preserve_configured_order() {
     let entity = pool.entity(10).unwrap();
 
     assert_eq!(
-        entity_skill_owners(entity, &pool, &managers),
+        entity_skill_owners(entity, &pool, &managers)
+            .into_iter()
+            .map(|skill| (skill.owner_uid, skill.skill_id))
+            .collect::<Vec<_>>(),
         vec![(10, 900), (10, 100)]
     );
 }
@@ -423,7 +426,10 @@ fn projected_passive_links_do_not_become_intrinsic_subscribers() {
         .insert(0, 71013);
     let pool = TargetPool::from_fight(&projected);
 
-    let skills = entity_skill_owners(pool.entity(10).unwrap(), &pool, &managers);
+    let skills = entity_skill_owners(pool.entity(10).unwrap(), &pool, &managers)
+        .into_iter()
+        .map(|skill| (skill.owner_uid, skill.skill_id))
+        .collect::<Vec<_>>();
 
     assert!(skills.contains(&(10, 71012)));
     assert!(!skills.contains(&(10, 71013)));
@@ -477,7 +483,10 @@ fn field_subscribers_precede_projected_buff_links() {
     let pool = TargetPool::from_fight(&projected);
 
     assert_eq!(
-        entity_skill_owners(pool.entity(10).unwrap(), &pool, &managers),
+        entity_skill_owners(pool.entity(10).unwrap(), &pool, &managers)
+            .into_iter()
+            .map(|skill| (skill.owner_uid, skill.skill_id))
+            .collect::<Vec<_>>(),
         vec![(10, 308801821), (10, 308802011)]
     );
 }
@@ -563,4 +572,17 @@ fn transformed_identity_subscribes_through_its_death_event_only() {
             .iter()
             .all(|subscriber| subscriber.owner_uid != -1)
     );
+}
+
+#[test]
+fn defender_array_sync_selects_only_exclusive_sources_on_the_action_roster() {
+    let array = |owner_uid| OwnedSkill {
+        owner_uid,
+        skill_id: 50,
+        source: SkillSource::Array,
+    };
+    let sources = [array(-1), array(-2), array(-3), OwnedSkill::passive(-1, 50)];
+    let selected = defender_array_skills(&sources, &[-1, -2]);
+
+    assert_eq!(selected, std::collections::HashSet::from([(-2, 50)]));
 }

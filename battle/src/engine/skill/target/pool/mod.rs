@@ -501,6 +501,18 @@ impl TargetPool {
             .collect()
     }
 
+    pub(crate) fn defender_action_owner_uids(
+        &self,
+        hp: &crate::engine::manager::hp::HpManager,
+    ) -> Vec<i64> {
+        self.defender_main
+            .iter()
+            .filter(|entity| hp.current(entity.uid) > 0)
+            .map(|entity| entity.uid)
+            .chain(self.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID))
+            .collect()
+    }
+
     pub(crate) fn assist_boss_skill_owners(&self) -> impl Iterator<Item = (i64, i32)> + '_ {
         self.assist_boss_skills
             .iter()

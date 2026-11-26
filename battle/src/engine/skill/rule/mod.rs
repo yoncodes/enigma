@@ -51,6 +51,7 @@ pub enum SetupStage {
     OpeningSync,
     BuffGate,
     BuffSync,
+    DefenderArraySync,
     CardSetup,
     GeneratedCard,
     AfterRoundStart,
