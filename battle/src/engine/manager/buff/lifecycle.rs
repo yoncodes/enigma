@@ -1,5 +1,13 @@
 use super::*;
-use crate::engine::skill::action::SkillPhase;
+use crate::engine::{
+    entity::attr::AttrId,
+    skill::{
+        action::SkillPhase, buff_act::registry::BuffActKind,
+        condition::extra::skill_kind_from_is_extra,
+    },
+};
+
+const EXTRA_ATTACK_CAST_SLOT: i32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -149,6 +157,11 @@ impl BuffManager {
             return Vec::new();
         }
 
+        let extra_attack = owner_cast_slot == -1
+            && action.is_attack
+            && skill_kind_from_is_extra(action.extra_skill_kind)
+                .is_some_and(|kind| kind.is_extra_action());
+
         let mut settled_copies = Vec::new();
         let mut settlements = self
             .buffs
@@ -178,8 +191,17 @@ impl BuffManager {
                             }
                     }
                     BuffTakeActionTrigger::OwnerCastSkill => {
-                        take_action.skill_slots.contains(&owner_cast_slot)
-                            && active.owner_uid == action.source_uid
+                        active.owner_uid == action.source_uid
+                            && (take_action.skill_slots.contains(&owner_cast_slot)
+                                || (extra_attack
+                                    && take_action.skill_slots == [1, 2, EXTRA_ATTACK_CAST_SLOT]
+                                    && definition.features().iter().any(|feature| {
+                                        feature.arguments_supported
+                                            && feature.kind
+                                                == Some(BuffActKind::AttrOnlyCalDamageAttack)
+                                            && feature.values.get(1)
+                                                == Some(&(AttrId::IncantationMight as i32))
+                                    })))
                     }
                     BuffTakeActionTrigger::OwnerAttackedBySkill => {
                         take_action.skill_slots.contains(&action.skill_slot) && attacked
@@ -227,13 +249,11 @@ impl BuffManager {
                     trigger: take_action.trigger,
                     command,
                     in_action: copy,
-                    after_hit_reactions: take_action.trigger == BuffTakeActionTrigger::OwnerCastSkill
+                    after_hit_reactions: take_action.trigger
+                        == BuffTakeActionTrigger::OwnerCastSkill
                         && definition.features().iter().any(|feature| {
                             feature.arguments_supported
-                                && feature.kind
-                                    == Some(
-                                        crate::engine::skill::buff_act::registry::BuffActKind::AttrOnlyCalDamageAttack,
-                                    )
+                                && feature.kind == Some(BuffActKind::AttrOnlyCalDamageAttack)
                         }),
                 })
             })
