@@ -342,7 +342,7 @@ fn start_schedule_runs_the_leading_round_start_lane() {
 }
 
 #[test]
-fn opening_includes_defender_self_buff_maintenance_only() {
+fn opening_includes_defender_buff_maintenance_only() {
     init_config();
     let defender = |uid, skill_id, buffs| FightEntityInfo {
         uid: Some(uid),
@@ -382,6 +382,8 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                             ..Default::default()
                         }],
                     ),
+                    defender(-6, 116320000, Vec::new()),
+                    defender(-7, 116320000, Vec::new()),
                 ],
                 ..Default::default()
             }),
@@ -409,8 +411,11 @@ fn opening_includes_defender_self_buff_maintenance_only() {
             slot
         };
         let absent = BuffConditionMode::Absent;
-        let mut catalog =
-            SkillEffectCatalog::from_roots(config::configs::get(), [116371016], std::iter::empty());
+        let mut catalog = SkillEffectCatalog::from_roots(
+            config::configs::get(),
+            [116371016, 116320000],
+            std::iter::empty(),
+        );
         for (skill_id, slot) in [
             (
                 40,
@@ -496,7 +501,7 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                 0
             );
         }
-        assert_eq!(
+        let grant_count = |target_uid, buff_id| {
             opening
                 .outcomes
                 .iter()
@@ -505,15 +510,25 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                     _ => None,
                 })
                 .flatten()
-                .filter(|added| { added.target_uid == -1 && added.buff.buff_id == Some(116371017) })
-                .count(),
-            1
-        );
+                .filter(|added| {
+                    added.target_uid == target_uid && added.buff.buff_id == Some(buff_id)
+                })
+                .count()
+        };
+        assert_eq!(grant_count(-1, 116371017), 1);
         assert!(
             managers
                 .buff
                 .active_for(-1)
                 .any(|buff| buff.buff_id == Some(116371017))
+        );
+        let side_uid = crate::engine::fight::rules::DEFENDER_SIDE_UID;
+        assert_eq!(grant_count(side_uid, 116320000), 1);
+        assert!(
+            managers
+                .buff
+                .active_for(side_uid)
+                .any(|buff| buff.buff_id == Some(116320000))
         );
     }
 }

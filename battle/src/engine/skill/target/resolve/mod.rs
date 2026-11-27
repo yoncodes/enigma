@@ -754,7 +754,7 @@ fn target_rule(code: i32) -> Option<TargetRule> {
         6 => TargetRule::Fixed(emitter::UID),
         8 => TargetRule::Fixed(crate::engine::fight::rules::ATTACKER_SIDE_UID),
         super::request::SOURCE_TARGET_CODE => TargetRule::Source,
-        4 => TargetRule::AlliedSide,
+        super::request::ALLIED_SIDE_TARGET_CODE => TargetRule::AlliedSide,
         5 | 104 | 105 => TargetRule::Allies,
         130 => TargetRule::AlliesPreservingSelection,
         1005 => TargetRule::BossAllies,

@@ -17,7 +17,10 @@ use crate::engine::{
         behavior::classify::BehaviorKind,
         effect::SkillEffectSlot,
         rule::{DefinitionKey, SetupStage},
-        target::{BehaviorTargetOrder, request::SOURCE_TARGET_CODE},
+        target::{
+            BehaviorTargetOrder,
+            request::{ALLIED_SIDE_TARGET_CODE, SOURCE_TARGET_CODE},
+        },
     },
 };
 
@@ -67,7 +70,7 @@ pub(crate) enum OpeningOwnerEligibility {
     #[default]
     PlayerSide,
     BothSides,
-    SelfBuffMaintenance,
+    BuffMaintenance,
 }
 
 impl OpeningOwnerEligibility {
@@ -75,7 +78,7 @@ impl OpeningOwnerEligibility {
         match self {
             Self::PlayerSide => false,
             Self::BothSides => true,
-            Self::SelfBuffMaintenance => {
+            Self::BuffMaintenance => {
                 let [condition] = slot.conditions.as_slice() else {
                     return false;
                 };
@@ -91,8 +94,15 @@ impl OpeningOwnerEligibility {
                 };
                 slot.behavior.spec.kind == BehaviorKind::AddBuff
                     && slot.behavior.arg(0) == Some(*buff_id)
-                    && slot.condition_target.code == SOURCE_TARGET_CODE
-                    && slot.target.code == SOURCE_TARGET_CODE
+                    && match (slot.condition_target.code, slot.target.code) {
+                        (SOURCE_TARGET_CODE, SOURCE_TARGET_CODE) => true,
+                        (ALLIED_SIDE_TARGET_CODE, ALLIED_SIDE_TARGET_CODE) => {
+                            !slot.target_from_condition
+                                && slot.condition_target.raw.is_empty()
+                                && slot.target.raw.is_empty()
+                        }
+                        _ => false,
+                    }
             }
         }
     }
@@ -783,8 +793,8 @@ pub const fn opening_owner_both_sides(mut metadata: ConditionMetadata) -> Condit
     metadata
 }
 
-pub const fn opening_self_buff(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.opening_owner_eligibility = OpeningOwnerEligibility::SelfBuffMaintenance;
+pub const fn opening_buff_maintenance(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opening_owner_eligibility = OpeningOwnerEligibility::BuffMaintenance;
     metadata
 }
 
@@ -859,7 +869,7 @@ condition_definitions! {
     [19003] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [19004] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [19012] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
-    [19100] "HasBuffId" => buff::buff_present, opening_self_buff(filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 100, &[])));
+    [19100] "HasBuffId" => buff::buff_present, opening_buff_maintenance(filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 100, &[])));
     [19101] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [19102] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [18201] "HasBuff" => buff::any_status_present, predicate(&[EventKind::BuffChanged]);

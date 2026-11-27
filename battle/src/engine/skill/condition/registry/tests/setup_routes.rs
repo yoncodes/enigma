@@ -325,7 +325,7 @@ fn round_after_uses_an_inclusive_round_start_threshold() {
     );
     assert_eq!(
         find_key(19100, "HasBuffId").map(|definition| definition.opening_owner_eligibility),
-        Some(OpeningOwnerEligibility::SelfBuffMaintenance)
+        Some(OpeningOwnerEligibility::BuffMaintenance)
     );
     assert_eq!(
         opening_owner_eligibility(101, "None"),
@@ -333,6 +333,27 @@ fn round_after_uses_an_inclusive_round_start_threshold() {
     );
     assert!(find_key(727100, "None").is_none());
     assert_eq!(opening_owner_eligibility(727100, "None"), None);
+}
+
+#[test]
+fn opening_side_buff_maintenance_requires_explicit_targets() {
+    crate::test_support::init_config();
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [116320000],
+        std::iter::empty(),
+    );
+    let mut slot = catalog.get(116320000).unwrap().slots[3].clone();
+    let rule = OpeningOwnerEligibility::BuffMaintenance;
+    assert!(rule.includes_defender(&slot));
+
+    slot.target_from_condition = true;
+    assert!(!rule.includes_defender(&slot));
+
+    slot.target_from_condition = false;
+    slot.condition_target.raw.push(1);
+    slot.target.raw.push(1);
+    assert!(!rule.includes_defender(&slot));
 }
 
 #[test]
