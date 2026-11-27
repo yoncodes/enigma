@@ -1,4 +1,5 @@
 use crate::engine::{
+    fight::rules::BattleRuleSide,
     manager::{BattleManagers, buff::BuffStatus, emitter},
     runtime::determinism::RoundDeterminism,
     skill::target::{
@@ -21,6 +22,7 @@ enum TargetRule {
     EventSource,
     Source,
     AllActiveEntities,
+    AlliedSide,
     Allies,
     AlliesPreservingSelection,
     AssistBoss,
@@ -299,6 +301,10 @@ impl TargetResolver {
             TargetRule::AllActiveEntities => {
                 pool.active_entities().map(|entity| entity.uid).collect()
             }
+            TargetRule::AlliedSide => pool
+                .team_type(source_uid)
+                .and_then(BattleRuleSide::from_id)
+                .map_or_else(Vec::new, |side| side.owner_uids().to_vec()),
             TargetRule::Allies | TargetRule::AlliesPreservingSelection => {
                 if crate::engine::fight::rules::is_side_uid(source_uid) {
                     vec![source_uid]
@@ -688,6 +694,7 @@ pub(crate) fn preserves_selected_frame_target(
 pub fn targets_enemy(code: i32) -> Option<bool> {
     match target_rule(code)? {
         TargetRule::Source
+        | TargetRule::AlliedSide
         | TargetRule::Allies
         | TargetRule::AlliesPreservingSelection
         | TargetRule::AssistBoss
@@ -747,7 +754,8 @@ fn target_rule(code: i32) -> Option<TargetRule> {
         6 => TargetRule::Fixed(emitter::UID),
         8 => TargetRule::Fixed(crate::engine::fight::rules::ATTACKER_SIDE_UID),
         super::request::SOURCE_TARGET_CODE => TargetRule::Source,
-        4 | 5 | 104 | 105 => TargetRule::Allies,
+        4 => TargetRule::AlliedSide,
+        5 | 104 | 105 => TargetRule::Allies,
         130 => TargetRule::AlliesPreservingSelection,
         1005 => TargetRule::BossAllies,
         super::request::MAIN_ALLIES_TARGET_CODE => TargetRule::MainAllies,

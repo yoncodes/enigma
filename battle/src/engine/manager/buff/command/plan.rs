@@ -1436,7 +1436,7 @@ impl BuffManager {
             BuffSelector::TypeId(value) => value > 0,
             BuffSelector::Uid(value) => value > 0,
         };
-        if consume.target_uid == 0 || !selector_valid || consume.amount < 0 {
+        if !selector_valid || consume.amount < 0 {
             return Err(BuffCommandError::InvalidConsume);
         }
         let actions = if coalesced {

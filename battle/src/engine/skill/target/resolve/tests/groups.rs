@@ -339,6 +339,45 @@ fn side_state_target_resolves_to_the_attacker_side() {
 }
 
 #[test]
+fn allied_side_target_resolves_to_the_casters_combat_side() {
+    use crate::engine::fight::rules::{ATTACKER_SIDE_UID, DEFENDER_SIDE_UID};
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let resolve = |code, source_uid| {
+        resolve_code_with_context(
+            code,
+            source_uid,
+            &pool,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        )
+    };
+
+    for (source, holder) in [
+        (10, ATTACKER_SIDE_UID),
+        (11, ATTACKER_SIDE_UID),
+        (-1, DEFENDER_SIDE_UID),
+        (ATTACKER_SIDE_UID, ATTACKER_SIDE_UID),
+        (DEFENDER_SIDE_UID, DEFENDER_SIDE_UID),
+    ] {
+        assert_eq!(resolve(4, source), vec![holder]);
+    }
+    assert_eq!(resolve(101, 10), vec![10, 11]);
+    assert!(resolve(4, 99).is_empty());
+}
+
+#[test]
 fn main_body_target_is_the_label_one_ally_not_the_action_target() {
     init_config();
     let part = |uid, position, model_id| FightEntityInfo {

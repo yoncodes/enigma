@@ -48,6 +48,38 @@ fn attacker_side_buffs_can_be_granted_and_removed() {
 }
 
 #[test]
+fn attacker_side_meter_can_be_consumed_by_its_type() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight::default());
+    let hp = HpManager::default();
+    let side_uid = crate::engine::fight::rules::ATTACKER_SIDE_UID;
+    for _ in 0..5 {
+        manager.execute(&hp, grant(side_uid, 103370081)).unwrap();
+    }
+    assert_eq!(manager.buff_type_amount(side_uid, 103370081), 5);
+
+    let changes = manager
+        .execute(
+            &hp,
+            BuffCommand::Consume(BuffConsume {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                },
+                target_uid: side_uid,
+                selector: BuffSelector::IdOrType(103370081),
+                amount: 99,
+                depleted: DepletedBuff::Remove,
+            }),
+        )
+        .unwrap();
+
+    assert_eq!(manager.buff_type_amount(side_uid, 103370081), 0);
+    assert_eq!(changes.change.removed.len(), 1);
+}
+
+#[test]
 fn forced_expiry_publishes_an_expired_removal_with_its_behavior_identity() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
