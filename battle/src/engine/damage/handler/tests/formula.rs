@@ -1,14 +1,13 @@
 use super::*;
+use crate::engine::damage::pipeline::{
+    DamageRemainders, calculate_with_trace_for_formula_and_remainders,
+};
 
 #[test]
-fn fractional_minimum_is_limited_to_noncritical_standard_skills() {
+fn fractional_minimum_is_limited_to_standard_skills() {
     assert_eq!(
-        minimum_damage_for_direct_formula(DamageFormula::StandardSkill, false, 894),
+        minimum_damage_for_direct_formula(DamageFormula::StandardSkill, 894),
         MinimumDamage::AttackTenth
-    );
-    assert_eq!(
-        minimum_damage_for_direct_formula(DamageFormula::StandardSkill, true, 894),
-        MinimumDamage::Absolute(89)
     );
     for formula in [
         DamageFormula::AdditionalDamage,
@@ -20,9 +19,41 @@ fn fractional_minimum_is_limited_to_noncritical_standard_skills() {
         DamageFormula::HpSkillDamage,
     ] {
         assert_eq!(
-            minimum_damage_for_direct_formula(formula, false, 894),
+            minimum_damage_for_direct_formula(formula, 894),
             MinimumDamage::Absolute(89)
         );
+    }
+}
+
+#[test]
+fn standard_critical_hit_preserves_the_version_seven_minimum() {
+    let formula = DamageFormula::StandardSkill;
+    let input = DamageInputs {
+        kind: DamageKind::Reality,
+        attack: 1_988,
+        defense: 1_400,
+        defense_multiplier: 1_300,
+        minimum: minimum_damage_for_direct_formula(formula, 1_988),
+        base_rate: 3_000,
+        career: 1_300,
+        regular: 1_757,
+        might: 1_230,
+        crit_multiplier: 1_867,
+        is_crit: true,
+        ..DamageInputs::genesis(0, 0, 1_000)
+    };
+
+    for (version, expected) in [(7, 3_129), (6, 3_116)] {
+        let trace = calculate_with_trace_for_formula_and_remainders(
+            input,
+            version,
+            DamageRemainders {
+                critical: 750,
+                might: 0,
+            },
+            formula,
+        );
+        assert_eq!(trace.amount, expected);
     }
 }
 

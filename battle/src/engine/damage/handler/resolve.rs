@@ -615,10 +615,9 @@ pub(super) fn direct_damage(
 
 pub(super) fn minimum_damage_for_direct_formula(
     formula: DamageFormula,
-    is_crit: bool,
     attack: i32,
 ) -> MinimumDamage {
-    if formula == DamageFormula::StandardSkill && !is_crit {
+    if formula == DamageFormula::StandardSkill {
         MinimumDamage::AttackTenth
     } else {
         MinimumDamage::Absolute((attack / 10).max(1))
@@ -1115,7 +1114,7 @@ fn direct_damage_trace(
         defense: target_defense,
         defense_multiplier,
         penetration,
-        minimum: minimum_damage_for_direct_formula(formula, is_crit, final_atk),
+        minimum: minimum_damage_for_direct_formula(formula, final_atk),
         base_rate,
         added_rate,
         career,
