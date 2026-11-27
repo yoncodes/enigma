@@ -287,7 +287,10 @@ pub fn run_conduit_action(
         determinism,
         context,
     } = battle;
-    if managers.terminal_outcome().is_some() {
+    if managers.terminal_outcome().is_some_and(|outcome| {
+        outcome.winning_team() != managers.entity.team_type(source_uid)
+            || catalog.is_attack(skill_id)
+    }) {
         return Ok(DrainResult::default());
     }
     if managers.hp.current(source_uid) <= 0 {
