@@ -1105,6 +1105,140 @@ fn queued_move_settles_moxie_in_input_order() {
 }
 
 #[test]
+fn cast_channel_releases_and_expires_on_a_move_only_turn() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3113),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![31130111],
+                    buffs: vec![BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(31130131),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(40),
+                        buff_id: Some(832400103),
+                        from_uid: Some(20),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let first = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31130111),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![
+                first.clone(),
+                CardInfo {
+                    uid: Some(20),
+                    skill_id: Some(31130121),
+                    ..Default::default()
+                },
+            ],
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        }))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::RecordCastChannel(
+            crate::engine::manager::card::CardRecordCastChannel {
+                origin: CARD_PLAY_ORIGIN,
+                buff_uid: 30,
+                cards: vec![first],
+            },
+        ))
+        .unwrap();
+    let phase = run_player_phase(
+        &fight,
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [RoundCommand::MoveCard {
+            from_index: 0,
+            to_index: 1,
+        }],
+        &[],
+        1,
+        99_998,
+    )
+    .unwrap();
+
+    let [queued] = managers.card.queued_use_cards() else {
+        panic!("expected one memorized card to be released");
+    };
+    assert_eq!(queued.card.skill_id, Some(31130111));
+    let outcomes = &phase.drain.outcomes;
+    let queued_at = outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Card(changes) if changes.queued_use_card.is_some()
+            )
+        })
+        .unwrap();
+    let removed_at = outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(changes)
+                    if changes.change.removed.iter().any(|removed| removed.buff.uid == Some(30))
+            )
+        })
+        .unwrap();
+    assert!(queued_at < removed_at);
+    assert!(outcomes.iter().any(|outcome| matches!(
+        outcome,
+        RuleOutcome::SkillLifecycle(crate::engine::skill::action::SkillLifecycle::ActionCompleted(action))
+            if action.skill_id == 31130111
+    )));
+    assert!(!managers.buff.has_buff_id(10, 31130131));
+    assert!(managers.card.cast_channel(30).is_none());
+    assert!(managers.buff.has_buff_id(20, 832400103));
+}
+
+#[test]
 fn terminal_player_action_settles_the_trailing_move() {
     init_config();
     let entity = |uid, hp| FightEntityInfo {

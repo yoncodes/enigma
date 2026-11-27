@@ -297,6 +297,9 @@ pub enum BattleEvent {
         cards: Vec<CardInfo>,
         action_count: usize,
     },
+    EmptyActionAreaResolving {
+        emitter_uid: i64,
+    },
     PlayerActionsResolved {
         team: i32,
         emitter_uid: i64,
@@ -414,6 +417,7 @@ impl BattleEvent {
         match self {
             Self::ActionQueueSubmitted { emitter_uid, .. }
             | Self::ActionQueueCommitted { emitter_uid, .. }
+            | Self::EmptyActionAreaResolving { emitter_uid }
             | Self::PlayerActionsResolved { emitter_uid, .. }
             | Self::ImpromptuResolved { emitter_uid, .. } => Some(*emitter_uid),
             Self::SkillEffectStarted(started) => Some(started.source_uid),
@@ -490,6 +494,7 @@ impl BattleEvent {
             | Self::RoundStart
             | Self::ActionQueueSubmitted { .. }
             | Self::ActionQueueCommitted { .. }
+            | Self::EmptyActionAreaResolving { .. }
             | Self::PlayerActionsResolved { .. }
             | Self::ImpromptuResolved { .. }
             | Self::GaugeChanged(_)
@@ -512,6 +517,7 @@ impl BattleEvent {
             Self::RoundStart => EventKind::RoundStart,
             Self::ActionQueueSubmitted { .. } => EventKind::ActionQueueSubmitted,
             Self::ActionQueueCommitted { .. } => EventKind::ActionQueueCommitted,
+            Self::EmptyActionAreaResolving { .. } => EventKind::EmptyActionAreaResolving,
             Self::PlayerActionsResolved { .. } => EventKind::PlayerActionsResolved,
             Self::ImpromptuResolved { .. } => EventKind::ImpromptuResolved,
             Self::SkillEffectStarted(_) => EventKind::SkillEffectStarted,

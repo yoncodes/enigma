@@ -288,6 +288,7 @@ pub(super) fn apply_event_context(
         | BattleEvent::RoundStart
         | BattleEvent::ActionQueueSubmitted { .. }
         | BattleEvent::ActionQueueCommitted { .. }
+        | BattleEvent::EmptyActionAreaResolving { .. }
         | BattleEvent::PlayerActionsResolved { .. }
         | BattleEvent::HealResolved(_)
         | BattleEvent::UltimateMoxiePaid(_)

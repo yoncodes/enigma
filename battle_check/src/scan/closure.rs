@@ -362,17 +362,6 @@ fn scan_buff(
         "Buff id={} type={} path={}",
         pending.id, buff.type_id, pending.path
     ));
-    let handler_owns_duration = buff.features.split('|').any(|raw| {
-        let Some(feature) = buff_act_registry::resolve_feature(Some(db), raw) else {
-            return false;
-        };
-        let Some(act_id) = feature.act_id else {
-            return false;
-        };
-        db.buff_act
-            .get(act_id)
-            .is_some_and(|act| buff_act_registry::owns_duration(act.id, &act.r#type))
-    });
     match BuffPolicy::try_for_buff_id(pending.id) {
         Ok(policy) => {
             report.explain(format!(
@@ -421,8 +410,12 @@ fn scan_buff(
                 ));
             }
             if policy.lifetime.duration > 0
-                && !handler_owns_duration
                 && !battle::tooling::scan::buff_act::effect_time::supports_duration_policy(
+                    policy.lifetime.take_stage,
+                )
+                && !buff_act_registry::owns_buff_duration(
+                    db,
+                    &buff.features,
                     policy.lifetime.take_stage,
                 )
             {

@@ -139,12 +139,12 @@ macro_rules! buff_act_definitions {
     (@timing) => { ReactionTiming::Immediate };
     (@timing_override $handler:expr) => { Some($handler) };
     (@timing_override) => { None };
+    (@owns_duration $handler:expr) => { Some($handler) };
+    (@owns_duration) => { None };
     (@multiplicity $multiplicity:ident) => { RuntimeEventMultiplicity::$multiplicity };
     (@multiplicity) => { RuntimeEventMultiplicity::EveryEvent };
     (@trigger_child_uid $value:expr) => { $value };
     (@trigger_child_uid) => { false };
-    (@owns_duration $value:expr) => { $value };
-    (@owns_duration) => { false };
     (@non_attack_duration $stage:expr => $phase:ident) => {
         Some(($stage, crate::engine::skill::action::SkillPhase::$phase))
     };

@@ -136,8 +136,10 @@ buff_act_definitions! {
                 crate::engine::entity::attr::AttrId::from_raw(values[0]).is_some()), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(922, "AttrAndLayerAttr"), &[EffectType::None as i32]));
     (923, "AddCardCastChannel") => AddCardCastChannel,
         event: EventKind::ActionQueueCommitted,
+        events: [EventKind::EmptyActionAreaResolving],
         transactions: [EventKind::BuffAdded, EventKind::BuffRemoved],
         publication: AfterPublish,
+        owns_duration: buff_act::add_card_cast_channel::owns_duration,
         runtime: |context| buff_act::add_card_cast_channel::rule_ops(context.managers, context.subscriber, context.event?),
         transaction: buff_act::add_card_cast_channel::transaction_rule_ops,
         supports: buff_act::add_card_cast_channel::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(923, "AddCardCastChannel"), &[]));

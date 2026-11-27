@@ -519,23 +519,14 @@ impl SkillEffectCatalog {
             let Some(buff) = db.skill_buff.get(buff_id) else {
                 continue;
             };
-            let handler_owns_duration = buff.features.split('|').any(|raw| {
-                let Some(feature) =
-                    crate::engine::skill::buff_act::registry::resolve_feature(Some(db), raw)
-                else {
-                    return false;
-                };
-                let Some(act_id) = feature.act_id else {
-                    return false;
-                };
-                db.buff_act.get(act_id).is_some_and(|act| {
-                    crate::engine::skill::buff_act::registry::owns_duration(act.id, &act.r#type)
-                })
-            });
             if let Ok(policy) = crate::engine::manager::buff::BuffPolicy::try_for_buff_id(buff_id)
                 && policy.lifetime.duration > 0
-                && !handler_owns_duration
                 && !crate::engine::skill::buff_act::effect_time::supports_duration_policy(
+                    policy.lifetime.take_stage,
+                )
+                && !crate::engine::skill::buff_act::registry::owns_buff_duration(
+                    db,
+                    &buff.features,
                     policy.lifetime.take_stage,
                 )
             {

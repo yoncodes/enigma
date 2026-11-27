@@ -24,6 +24,7 @@ pub const ROUND_START_CARD_STAGES: [i32; 2] = [
     ROUND_START_CARD_SETTLED_DURATION,
 ];
 pub(crate) const AFTER_HIT_DURATION: i32 = 210;
+pub(super) const ACTION_RESOLUTION_DURATION: i32 = 108;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuffActEvent {
@@ -37,6 +38,7 @@ pub enum BuffActEvent {
     CardChoice,
     CardRecord,
     CardCastChannel,
+    TriggeredDuration,
     Unknown(i32),
 }
 
@@ -74,6 +76,7 @@ effect_time_definitions! {
     ROUND_START_CARD_REACTION_DURATION => BuffActEvent::Runtime(EventKind::RoundStartCard),
     ROUND_START_CARD_SETTLED_DURATION => BuffActEvent::Runtime(EventKind::RoundStartCard),
     107 => BuffActEvent::Runtime(EventKind::ActionQueueCommitted),
+    ACTION_RESOLUTION_DURATION => BuffActEvent::TriggeredDuration,
     201 => BuffActEvent::Runtime(EventKind::SkillAction); SkillPhase::Immediate,
     AFTER_HIT_DURATION => BuffActEvent::Runtime(EventKind::SkillAction); SkillPhase::AfterHit,
     208 => BuffActEvent::Runtime(EventKind::SkillCast),

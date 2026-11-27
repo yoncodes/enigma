@@ -176,7 +176,7 @@ pub struct BuffActRuntimeDefinition {
     pub(super) timing_override: Option<RuntimeTiming>,
     pub event_multiplicity: RuntimeEventMultiplicity,
     pub reserves_trigger_child_uid: bool,
-    pub owns_duration: bool,
+    pub owns_duration: Option<fn(i32) -> bool>,
     pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,
     pub marker: Option<RuntimeMarker>,
     pub handler: Option<RuntimeHandler>,

@@ -118,7 +118,8 @@ pub mod scan {
         pub mod registry {
             pub use crate::engine::skill::buff_act::registry::{
                 BuffActDestination, BuffActKind, ParsedBuffAct, destination,
-                destination_for_feature, find, owns_duration, resolve_feature, runtime_event,
+                destination_for_feature, find, owns_buff_duration, owns_duration, resolve_feature,
+                runtime_event,
             };
         }
 

@@ -46,6 +46,7 @@ pub enum EventKind {
     SkillCast,
     ActionQueueSubmitted,
     ActionQueueCommitted,
+    EmptyActionAreaResolving,
     PlayerActionsResolved,
     PostActionRefill,
     BeAttacked,

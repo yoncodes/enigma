@@ -70,7 +70,20 @@ pub fn reserves_trigger_child_uid(key: DefinitionKey) -> bool {
 }
 
 pub fn owns_duration(opcode: i32, type_name: &str) -> bool {
-    find(opcode, type_name).is_some_and(|definition| definition.runtime.owns_duration)
+    find(opcode, type_name).is_some_and(|definition| definition.runtime.owns_duration.is_some())
+}
+
+pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) -> bool {
+    features
+        .split('|')
+        .filter_map(|raw| resolve_feature(Some(db), raw))
+        .filter(|feature| feature.arguments_supported)
+        .any(|feature| {
+            feature
+                .definition
+                .and_then(|definition| definition.runtime.owns_duration)
+                .is_some_and(|owns_duration| owns_duration(take_stage))
+        })
 }
 
 pub fn runtime_marker(key: DefinitionKey) -> Option<RuntimeMarker> {

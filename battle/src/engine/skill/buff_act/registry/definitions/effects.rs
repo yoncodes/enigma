@@ -55,7 +55,7 @@ buff_act_definitions! {
         runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(512, "Cure"), &[EffectType::Cure as i32]));
     (849, "AdvancedCure") => AdvancedCure, events: [EventKind::BeAttacked],
-        owns_duration: true,
+        owns_duration: |_| true,
         runtime_marker: BeforeChanges(Owner),
         runtime: |context| buff_act::cure::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| buff_act::cure::supports(BuffActKind::AdvancedCure, args), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(849, "AdvancedCure"), &[EffectType::None as i32]));

@@ -829,12 +829,14 @@ fn run_player_card_ops(
                 std::mem::take(&mut pending_rewards),
             )?,
         );
-        if selections.is_empty() {
-            return Ok((result, RefillSlots::default(), 1));
-        }
     }
-    let refill_slots = RefillSlots::capture(managers, pool);
     let submitted_actions = skills.len();
+    let has_submission = submitted_actions > 0 || !selections.is_empty();
+    let refill_slots = if has_submission {
+        RefillSlots::capture(managers, pool)
+    } else {
+        RefillSlots::default()
+    };
     let actions = managers
         .card
         .played()
@@ -845,19 +847,30 @@ fn run_player_card_ops(
             crate::engine::round::command::PlayerQueuedAction::Card(Box::new(card))
         })
         .collect::<Vec<_>>();
-    let committed = run_action_queue_committed(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        crate::engine::round::command::PlayerActionQueue {
-            team,
-            emitter_uid,
-            actions,
-        },
-        &selections,
-    )?;
+    let committed = if has_submission {
+        run_action_queue_committed(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            crate::engine::round::command::PlayerActionQueue {
+                team,
+                emitter_uid,
+                actions,
+            },
+            &selections,
+        )
+    } else {
+        drain::run_event(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            BattleEvent::EmptyActionAreaResolving { emitter_uid },
+        )
+    }?;
     skills.extend(committed.outcomes.iter().filter_map(|outcome| {
         let RuleOutcome::Card(changes) = outcome else {
             return None;
@@ -873,6 +886,10 @@ fn run_player_card_ops(
             prelude: Vec::new(),
         })
     }));
+    append(&mut result, committed);
+    if !has_submission && skills.is_empty() {
+        return Ok((result, refill_slots, 1));
+    }
     let reserved_slots = (skills.len() + usize::from(!selections.is_empty())) as i32;
     let next_action_index = managers
         .card
@@ -881,7 +898,6 @@ fn run_player_card_ops(
         .map(|queued| queued.card_index)
         .fold(reserved_slots, i32::max)
         .saturating_add(1);
-    append(&mut result, committed);
     let queue_preparation = queue_preparation_ops(managers, pool, catalog, context, &skills);
     if !queue_preparation.is_empty() {
         append(
