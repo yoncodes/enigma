@@ -449,11 +449,7 @@ pub(super) fn finish(
                             _ => execution.primary_target_uid.unwrap_or_default(),
                         },
                         target_uids: execution.affected_targets.clone(),
-                        skill_slot: pool.skill_slot(
-                            managers,
-                            invocation.plan.source_uid,
-                            invocation.plan.skill_id,
-                        ),
+                        skill_slot: action_slot(invocation, managers, pool),
                         is_attack: catalog.is_attack(effect_skill_id),
                         rank: managers.catalog().skill_rank(invocation.plan.skill_id),
                         skill_type: execution.context.damage_target_count_kind,

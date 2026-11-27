@@ -336,6 +336,45 @@ fn conduit_unique_spends_personal_device_power_before_casting() {
 }
 
 #[test]
+fn conduit_ultimate_without_a_card_ultimate_charges_the_resonators() {
+    init_config();
+    let mut fight = fight(100);
+    let twins = &mut fight.attacker.as_mut().unwrap().entitys[0];
+    twins.ex_skill = Some(0);
+    twins.passive_skill = vec![103370088, 103370058];
+    let (pool, mut managers, mut catalog) = selected_unique_device(&fight);
+
+    let result = run_conduit_phase(
+        managers.catalog(),
+        crate::engine::runtime::schedule::ConduitPhase {
+            fight: &fight,
+            operations: &operation(),
+        },
+        &mut managers,
+        &pool,
+        &mut catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    let side = crate::engine::fight::rules::ATTACKER_SIDE_UID;
+    assert_eq!(managers.buff.buff_type_amount(side, 103370081), 1);
+    assert_eq!(managers.buff.buff_type_amount(side, 103370051), 1);
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::SkillAction(action)
+            if action.skill_id == 31495151
+                && action.phase == crate::engine::skill::action::SkillPhase::Immediate
+                && action.skill_slot == 3
+    )));
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::AllyAction(action) if action.skill_id == 31495151 && action.skill_slot == 3
+    )));
+}
+
+#[test]
 fn consumed_energy_reactions_follow_the_twins_unique_skill() {
     init_config();
     let entity = |uid, model_id, hp, team_type| FightEntityInfo {

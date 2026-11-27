@@ -137,6 +137,9 @@ pub(super) fn prepare<'a>(
             execution.context.active_skill_type = execution.context.damage_target_count_kind;
             execution.context.active_skill_effect_tag = catalog.effect_tag(effect_skill_id);
         }
+        if let Some(slot) = conduit_ultimate_slot(invocation, managers) {
+            execution.context.active_skill_slot = slot;
+        }
         execution.context.additional_moxie = invocation.additional_moxie;
         execution.context.direct_skill_body = true;
     }
