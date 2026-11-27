@@ -685,8 +685,13 @@ fn direct_damage_trace(
         } else {
             0
         };
+        let buff_attribute = if is_conduit && entity.uid == source.uid {
+            entity_buffs.conduit_attribute_delta(entity.uid, attr_id)
+        } else {
+            entity_buffs.attribute_delta(entity.uid, attr_id)
+        };
         let components = [
-            ("buff", entity_buffs.attribute_delta(entity.uid, attr_id)),
+            ("buff", buff_attribute),
             (
                 "from_entity",
                 crate::engine::skill::buff_act::attr_from_entity::active_feature_delta(

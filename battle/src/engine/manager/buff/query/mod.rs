@@ -890,6 +890,16 @@ impl BuffManager {
     }
 
     pub fn attribute_delta(&self, uid: i64, attr_id: AttrId) -> i32 {
+        self.attribute_delta_for(uid, attr_id, false)
+    }
+
+    pub(crate) fn conduit_attribute_delta(&self, uid: i64, attr_id: AttrId) -> i32 {
+        self.attribute_delta_for(uid, attr_id, true)
+    }
+
+    fn attribute_delta_for(&self, uid: i64, attr_id: AttrId, conduit_attack: bool) -> i32 {
+        use crate::engine::skill::buff_act::rouge2_attr_to_role;
+
         let team_type = self.team_type(uid);
         let deltas = || {
             let own = self
@@ -926,11 +936,15 @@ impl BuffManager {
                                     && feature.kind == Some(BuffActKind::Rouge2AttrToRole)
                             })
                             .map(|feature| {
-                                crate::engine::skill::buff_act::rouge2_attr_to_role::attribute_delta(
-                                    &feature.values,
-                                    attr_id,
-                                    self,
-                                )
+                                if conduit_attack {
+                                    rouge2_attr_to_role::conduit_attribute_delta(
+                                        &feature.values, attr_id, self,
+                                    )
+                                } else {
+                                    rouge2_attr_to_role::attribute_delta(
+                                        &feature.values, attr_id, self,
+                                    )
+                                }
                             })
                             .sum::<i32>();
                     (delta != 0).then_some((active.buff.buff_id.unwrap_or_default(), delta))

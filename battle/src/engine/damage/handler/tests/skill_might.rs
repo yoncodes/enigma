@@ -312,17 +312,28 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
 }
 
 #[test]
-fn conduit_might_only_scales_conduit_skills() {
+fn conduit_skill_might_uses_the_conduit_lane() {
     init_config();
+    let mut source = entity(10, 1, 1, 1_000, 0);
+    source.buffs.push(BuffInfo {
+        uid: Some(1),
+        buff_id: Some(108300003),
+        from_uid: Some(0),
+        ..Default::default()
+    });
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![entity(10, 1, 1, 1_000, 0)],
+            entitys: vec![source],
             ..Default::default()
         }),
         defender: Some(FightTeam {
             entitys: vec![entity(-1, 2, 1, 0, 0)],
             ..Default::default()
         }),
+        custom_data: vec![sonettobuf::CustomData {
+            r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+            data: Some(r#"{"attrFinalVal":{"103":4,"104":2}}"#.to_owned()),
+        }],
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
@@ -332,12 +343,17 @@ fn conduit_might_only_scales_conduit_skills() {
         key: crate::engine::skill::rule::DefinitionKey::new(10004, "AttrFix"),
     };
 
-    for (is_conduit, expected) in [(false, 1_000), (true, 1_300)] {
+    for (skill_id, is_conduit, expected) in [
+        (1, false, 1_160),
+        (1, true, 1_300),
+        (30230134, false, 1_080),
+        (30230134, true, 1_300),
+    ] {
         let command = resolve_attack_command(
             &AttackPlan {
                 source_uid: 10,
                 target_uid: -1,
-                skill_id: 1,
+                skill_id,
                 rate: 1_000,
                 rate_terms: Vec::new(),
                 attack_bonus: 0,

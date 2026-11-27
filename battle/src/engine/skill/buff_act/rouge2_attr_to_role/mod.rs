@@ -44,6 +44,13 @@ pub fn attribute_delta(values: &[i32], attr_id: AttrId, buffs: &BuffManager) -> 
         .unwrap_or_default()
 }
 
+pub(crate) fn conduit_attribute_delta(values: &[i32], attr_id: AttrId, buffs: &BuffManager) -> i32 {
+    match attr_id {
+        AttrId::IncantationMight | AttrId::UltimateMight => 0,
+        _ => attribute_delta(values, attr_id, buffs),
+    }
+}
+
 pub fn hp_delta_fits(
     values: &[i32],
     buffs: &BuffManager,
