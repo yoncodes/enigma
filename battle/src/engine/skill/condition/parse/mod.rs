@@ -105,6 +105,7 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     BurnOverflow,
+    MainBurnOverflow,
     PerBuffTypeLayer {
         type_ids: Vec<i32>,
         layers_per_repeat: i32,

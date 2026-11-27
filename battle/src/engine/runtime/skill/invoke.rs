@@ -100,7 +100,10 @@ pub(super) fn apply_event_context(
 ) {
     let catalog = managers.catalog();
     context.event_source_uid = event.source_uid().unwrap_or_default();
+    context.main_burn_overflow = 0;
     if let Some(action) = event.skill_action_event() {
+        context.main_burn_overflow =
+            crate::engine::skill::action::main_burn_overflow(&action.buff_additions);
         context.runtime_target_uid = action.target_uid;
         context.active_skill_id = action.skill_id;
         context.active_skill_source_uid = action.source_uid;

@@ -16,7 +16,11 @@ use super::{
     assign_subscriber_death_groups,
 };
 
-type DeferredCast = (Option<FrameOwner>, QueuedOp);
+struct DeferredCast {
+    caster: Option<FrameOwner>,
+    queued: Option<QueuedOp>,
+    cleanup: Option<Vec<QueuedOp>>,
+}
 pub(super) type ActionReactionKey = (i64, i32, Option<usize>, DefinitionKey);
 
 #[derive(Default)]
@@ -266,6 +270,48 @@ impl DrainState {
         defer(&mut self.after_action, action_path, queued);
     }
 
+    pub(super) fn bind_followup_cleanup(
+        &mut self,
+        action_path: &[usize],
+        command: QueuedOp,
+    ) -> Option<QueuedOp> {
+        let Some(cleanup) = self
+            .after_action_casts
+            .get_mut(action_path)
+            .and_then(|casts| {
+                casts
+                    .iter_mut()
+                    .rev()
+                    .find_map(|cast| cast.cleanup.as_mut())
+            })
+        else {
+            return Some(command);
+        };
+        cleanup.push(command);
+        None
+    }
+
+    pub(super) fn take_followup_cleanup(&mut self, action_path: &[usize]) -> Vec<QueuedOp> {
+        self.after_action_casts
+            .get_mut(action_path)
+            .into_iter()
+            .flatten()
+            .filter_map(|cast| cast.cleanup.as_mut())
+            .flat_map(std::mem::take)
+            .collect()
+    }
+
+    pub(super) fn push_after_hit_cast(&mut self, action_path: FramePath, queued: QueuedOp) {
+        self.after_action_casts
+            .entry(action_path)
+            .or_default()
+            .push(DeferredCast {
+                caster: None,
+                queued: Some(queued),
+                cleanup: Some(Vec::new()),
+            });
+    }
+
     pub(super) fn push_after_action_cast(
         &mut self,
         action_path: FramePath,
@@ -275,7 +321,11 @@ impl DrainState {
         self.after_action_casts
             .entry(action_path)
             .or_default()
-            .push((caster, queued));
+            .push(DeferredCast {
+                caster,
+                queued: Some(queued),
+                cleanup: None,
+            });
     }
 
     pub(super) fn take_after_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
@@ -292,7 +342,20 @@ impl DrainState {
         self.action_shared_damage.remove(action_path);
         self.after_action_casts
             .remove(action_path)
-            .unwrap_or_default()
+            .into_iter()
+            .flatten()
+            .flat_map(|cast| {
+                cast.queued
+                    .map(|queued| (cast.caster, queued))
+                    .into_iter()
+                    .chain(
+                        cast.cleanup
+                            .into_iter()
+                            .flatten()
+                            .map(|queued| (None, queued)),
+                    )
+            })
+            .collect()
     }
 
     pub(super) fn action_skill_reaction_frame(
@@ -315,13 +378,21 @@ impl DrainState {
     ) {
         let active_skills = active_skills.into_iter().collect::<HashSet<_>>();
         for casts in self.after_action_casts.values_mut() {
-            casts.retain(|(_, queued)| {
-                !queued.subscriber.as_ref().is_some_and(|subscriber| {
-                    subscriber.owner_uid == owner_uid
-                        && subscriber
-                            .skill_id
-                            .is_some_and(|skill_id| !active_skills.contains(&skill_id))
-                })
+            casts.retain_mut(|cast| {
+                let stale = cast
+                    .queued
+                    .as_ref()
+                    .and_then(|queued| queued.subscriber.as_ref())
+                    .is_some_and(|subscriber| {
+                        subscriber.owner_uid == owner_uid
+                            && subscriber
+                                .skill_id
+                                .is_some_and(|skill_id| !active_skills.contains(&skill_id))
+                    });
+                if stale {
+                    cast.queued = None;
+                }
+                cast.queued.is_some() || cast.cleanup.is_some()
             });
         }
     }
@@ -362,7 +433,7 @@ impl DrainState {
                 .remove(action_path)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|(_, queued)| queued),
+                .filter_map(|cast| cast.queued),
         );
         abandoned
     }

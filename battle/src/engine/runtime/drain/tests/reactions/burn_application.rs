@@ -105,3 +105,151 @@ fn burn_returns_count_admitted_layers_before_the_cap() {
         }
     }
 }
+
+#[test]
+fn after_hit_overflow_counts_the_main_targets_committed_burn_refresh() {
+    crate::test_support::init_config();
+    const BURN: i32 = 4150001;
+    const REWARD: i32 = 30810109;
+    for (main_layers, expected_reward) in [(25, 10), (17, 0)] {
+        let defender = |uid, layers| FightEntityInfo {
+            uid: Some(uid),
+            current_hp: Some(10000),
+            buffs: vec![BuffInfo {
+                uid: Some(20 - uid),
+                buff_id: Some(BURN),
+                from_uid: Some(10),
+                layer: Some(layers),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(10000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10000),
+                        attack: Some(1000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![defender(-1, main_layers), defender(-2, 29)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let slot = |behavior, target, condition: &str| {
+            let mut slot = SkillEffectSlot::new(
+                behavior,
+                TargetRequest {
+                    code: target,
+                    raw: Vec::new(),
+                },
+            );
+            slot.conditions = crate::engine::skill::condition::parse_conditions(
+                config::configs::get(),
+                condition,
+            );
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+            slot
+        };
+        let grant = |buff_id, amount, target, condition| {
+            slot(
+                ParsedBehavior::new(1, "AddBuff", vec![buff_id, amount]),
+                target,
+                condition,
+            )
+        };
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 100,
+            slots: vec![
+                grant(BURN, 10, 233, "201"),
+                grant(BURN, 5, 216, "201"),
+                grant(REWARD, 1, 103, "564210"),
+                slot(
+                    ParsedBehavior::new(50008, "DirectUseSkill", vec![200]),
+                    233,
+                    "402",
+                ),
+                slot(
+                    ParsedBehavior::new(60010, "DisperseForce2", vec![REWARD]),
+                    103,
+                    "402",
+                ),
+                slot(
+                    ParsedBehavior::new(50008, "DirectUseSkill", vec![300]),
+                    233,
+                    "402",
+                ),
+            ],
+        });
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 200,
+            slots: Vec::new(),
+        });
+        catalog.insert_logic_target(200, 1);
+        catalog.insert_damage_rate(200, 1000);
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 300,
+            slots: Vec::new(),
+        });
+        catalog.insert_logic_target(300, 1);
+        catalog.insert_damage_rate(300, 1000);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        invocation.mode = SkillExecutionMode::Active;
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+        assert_eq!(
+            managers.buff.max_id_or_type_layer(-1, BURN),
+            (main_layers + 10).min(30)
+        );
+        assert_eq!(managers.buff.max_id_or_type_layer(-2, BURN), 30);
+        let reward = result.events.iter().find_map(|event| match event {
+            BattleEvent::BuffAdded(change) if change.buff_id == REWARD => Some(change.after_amount),
+            _ => None,
+        });
+        assert_eq!(reward.unwrap_or_default(), expected_reward);
+        let hit = result
+            .events
+            .iter()
+            .position(|event| matches!(event, BattleEvent::Hit(hit) if hit.skill_id == 200))
+            .expect("the deferred cast must hit");
+        if expected_reward > 0 {
+            let added = result.events.iter().position(|event| {
+                matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == REWARD)
+            }).unwrap();
+            let removed = result.events.iter().position(|event| {
+                matches!(event, BattleEvent::BuffRemoved(change) if change.buff_id == REWARD)
+            }).unwrap();
+            let sibling_hit = result
+                .events
+                .iter()
+                .position(|event| matches!(event, BattleEvent::Hit(hit) if hit.skill_id == 300))
+                .expect("the later sibling must hit");
+            assert!(added < hit && hit < removed && removed < sibling_hit);
+        }
+        assert!(!managers.buff.has_buff_id(10, REWARD));
+    }
+}

@@ -141,6 +141,7 @@ pub(super) fn condition_kind_matches(
             buff::enemy_highest_buff_type_count(type_id, threshold, source_uid, managers, pool)
         }
         ParsedConditionKind::BurnOverflow => context.buff_overflow_amount > 0,
+        ParsedConditionKind::MainBurnOverflow => context.main_burn_overflow > 0,
         ParsedConditionKind::PerBuffTypeLayer {
             type_ids,
             layers_per_repeat,

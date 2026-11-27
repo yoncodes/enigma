@@ -155,6 +155,9 @@ pub(super) fn prepare<'a>(
     }
     if let SkillOpTrigger::Event(event) = trigger {
         apply_event_context(managers, catalog, &mut execution.context, event);
+    } else {
+        execution.context.main_burn_overflow =
+            crate::engine::skill::action::main_burn_overflow(&execution.buff_additions);
     }
     let source_team =
         pool.team_type(invocation.plan.source_uid)

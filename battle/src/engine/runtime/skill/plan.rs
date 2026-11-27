@@ -339,8 +339,14 @@ impl SkillExecution {
         &mut self,
         application: crate::engine::manager::buff::BurnApplication,
     ) {
+        let main_target = self.primary_target_uid == Some(application.target_uid);
         let total = self.buff_addition(application.buff_id);
         total.admitted = total.admitted.saturating_add(application.layers);
+        if main_target {
+            total.main_burn_overflow = total
+                .main_burn_overflow
+                .saturating_add(application.partial_overflow);
+        }
     }
 
     fn buff_addition(&mut self, buff_id: i32) -> &mut BuffAddition {

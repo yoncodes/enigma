@@ -26,7 +26,15 @@ impl BuffManager {
                         .is_some_and(|added| !added.pre_markers.is_empty());
                 if changes.change.rejected.is_none() && (refresh || changes.change.added.is_some())
                 {
-                    changes.burn_application = burn;
+                    changes.burn_application = burn.map(|application| {
+                        if origin.domain == crate::engine::skill::rule::RuleDomain::Behavior
+                            && origin.key == crate::engine::skill::behavior::registry::ADD_BUFF_KEY
+                        {
+                            application.with_partial_overflow(&changes.change)
+                        } else {
+                            application
+                        }
+                    });
                 }
                 changes
             }

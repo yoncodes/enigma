@@ -69,6 +69,45 @@ fn canceling_an_action_releases_its_held_after_action_casts() {
 }
 
 #[test]
+fn retired_followup_releases_its_cleanup_before_the_next_cast() {
+    let action_path = vec![0];
+    let mut state = DrainState::new(TargetContext::default());
+    state.open_action(action_path.clone());
+    let cast = |skill_id| {
+        queued(RuleOp::Skill(
+            SkillRequest {
+                source_uid: 10,
+                skill_id,
+            }
+            .into(),
+        ))
+    };
+    let mut retired = cast(100);
+    retired.subscriber = Some(SubscriberContext::for_skill(10, 100));
+    state.push_after_hit_cast(action_path.clone(), retired);
+    let cleanup = RuleOp::Command(BattleCommand::Buff(BuffCommand::ForceExpire(BuffRemove {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60010, "DisperseForce2"),
+        },
+        target_uid: 10,
+        selector: BuffRemoveSelector::IdOrType(30810109),
+    })));
+    assert!(
+        state
+            .bind_followup_cleanup(&action_path, queued(cleanup.clone()))
+            .is_none()
+    );
+    state.push_after_hit_cast(action_path.clone(), cast(200));
+    state.retire_replaced_subscriber_casts(10, [200]);
+
+    let released = state.take_after_action_casts(&action_path);
+    assert_eq!(released.len(), 2);
+    assert_eq!(released[0].1.op, cleanup);
+    assert!(matches!(&released[1].1.op, RuleOp::Skill(skill) if skill.plan.skill_id == 200));
+}
+
+#[test]
 fn repeated_capped_state_commands_commit_cumulative_absolute_markers() {
     crate::test_support::init_config();
     let fight = Fight {

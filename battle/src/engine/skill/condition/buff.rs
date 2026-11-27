@@ -555,6 +555,12 @@ pub fn burn_overflow(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCondi
         .then_some(ParsedConditionKind::BurnOverflow)
 }
 
+pub fn main_burn_overflow(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::MainBurnOverflow)
+}
+
 pub fn master_halo(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     raw_args
         .is_empty()

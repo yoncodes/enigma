@@ -140,6 +140,7 @@ pub struct TargetContext {
     pub rejected_buff_id: i32,
     pub rejected_buff_type_id: i32,
     pub buff_overflow_amount: i32,
+    pub main_burn_overflow: i32,
     pub direct_skill_body: bool,
     pub action_dealt_damage: bool,
     pub action_damage_amount: i32,

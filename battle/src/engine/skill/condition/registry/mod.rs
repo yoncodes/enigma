@@ -23,6 +23,8 @@ use crate::engine::{
 
 mod channel_timing;
 
+pub(crate) const AFTER_ATTACK_KEY: DefinitionKey = DefinitionKey::new(402, "None");
+
 pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =
     DefinitionKey::new(701210, "HasMasterHalo");
 pub(crate) const ADD_MAGIC_CIRCLE_KEY: DefinitionKey = DefinitionKey::new(711039, "AddMagicCircle");
@@ -104,6 +106,8 @@ pub enum ConsequencePolicy {
     NormalBuffGrant,
     AllyActionBuffGrant,
     LatestHolderGrant,
+    AfterHitCast,
+    AfterHitCastCleanup,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1142,7 +1146,7 @@ condition_definitions! {
     [25204] "UseExSkill" => trigger::parse_use_ex_skill, incoming_attack_modifier(attack_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate))));
     [25208] "UseExSkill" => trigger::parse_use_ex_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [25210] "UseExSkill" => trigger::after_ultimate, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
-    [564210] "BurnOverflow" => buff::burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [564210] "BurnOverflow" => buff::main_burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [564203] "BurnOverflow" => buff::burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25212] "UseExSkill" => trigger::parse_use_ex_skill, event_trigger(EventKind::AllyAction, None);
     [720212] "TeammateUseExSkill" => trigger::parse_teammate_use_ex_skill, event_trigger(EventKind::AllyAction, None);

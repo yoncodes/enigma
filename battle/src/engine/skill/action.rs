@@ -130,6 +130,14 @@ pub struct BuffAddition {
     pub buff_id: i32,
     pub stored: i32,
     pub admitted: i32,
+    pub main_burn_overflow: i32,
+}
+
+pub(crate) fn main_burn_overflow(additions: &[BuffAddition]) -> i32 {
+    additions
+        .iter()
+        .map(|addition| addition.main_burn_overflow)
+        .fold(0, i32::saturating_add)
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]

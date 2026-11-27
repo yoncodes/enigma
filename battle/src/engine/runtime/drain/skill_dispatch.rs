@@ -1,4 +1,7 @@
-use crate::engine::{runtime::change::BattleChange, skill::action::SkillExecutionMode};
+use crate::engine::{
+    runtime::change::BattleChange,
+    skill::{action::SkillExecutionMode, condition::registry::ConsequencePolicy},
+};
 
 use super::*;
 
@@ -74,6 +77,9 @@ pub(super) fn drain_skill(
             && pool.entity(invocation.plan.source_uid).is_none())
             || attack_has_no_target)
     {
+        if let Some(path) = frame_path.as_deref() {
+            prepend(queue, state.take_followup_cleanup(path));
+        }
         cancel_invocation_progress(managers, state, frame_path.as_ref(), &invocation);
         return Ok(());
     }
@@ -374,13 +380,38 @@ pub(super) fn drain_skill(
                     .filter(|action_path| state.action_in_progress(action_path))
                 {
                     Some(action_path) => {
-                        let caster =
-                            casting_reaction(&result.frames, &action_path, &frame_path);
                         queued.parent_path = Some(action_path.clone());
-                        state.push_after_action_cast(action_path, caster, queued)
+                        if consequence == ConsequencePolicy::AfterHitCast && action_path == frame_path {
+                            state.push_after_hit_cast(action_path, queued);
+                        } else {
+                            let caster = casting_reaction(&result.frames, &action_path, &frame_path);
+                            state.push_after_action_cast(action_path, caster, queued);
+                        }
                     }
                     None => outputs.push(queued),
                 }
+            }
+            command if consequence == ConsequencePolicy::AfterHitCastCleanup
+                && state.action_in_progress(&frame_path)
+                && matches!(&command, RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
+                    crate::engine::manager::buff::BuffCommand::ForceExpire(_)
+                ))) =>
+            {
+                outputs.extend(state.bind_followup_cleanup(
+                    &frame_path,
+                    QueuedOp {
+                        op: command,
+                        trigger: trigger.clone(),
+                        skill_execution: None,
+                        frame_path: Some(frame_path.clone()),
+                        parent_path: None,
+                        frame_group: None,
+                        independent_parent_group: None,
+                        frame_owner: None,
+                        subscriber: subscriber.clone(),
+                        caster_frame: None,
+                    },
+                ));
             }
             command => outputs.push(match frame_owner {
                 Some(frame_owner) => QueuedOp {
