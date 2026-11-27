@@ -216,6 +216,7 @@ pub enum BuffActKind {
     Raspberry,
     Radiance,
     Rouge2AttrToRole,
+    Rouge2RelicMight,
     RedOrBlueCount,
     RealHarmFix,
     RealHarmSkillEffectFix,

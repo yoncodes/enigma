@@ -30,6 +30,11 @@ buff_act_definitions! {
         transaction: buff_act::rouge2_attr_to_role::transaction_rule_ops,
         supports: buff_act::rouge2_attr_to_role::supports,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10021, "Rouge2AttrToRole"), &[EffectType::None as i32]).with_max_hp(1, 0));
+    (10023, "Rouge2AttrToExRole") => Rouge2RelicMight,
+        effect_time_subscription: false,
+        supports: buff_act::rouge2_relic_might::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10023, "Rouge2AttrToExRole"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (853, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(853, "AttrByLostHp"), &[EffectType::None as i32]));
     (1056, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,

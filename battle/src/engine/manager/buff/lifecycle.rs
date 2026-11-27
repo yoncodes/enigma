@@ -358,6 +358,13 @@ impl BuffManager {
         self.mode_career
     }
 
+    pub(crate) fn recommended_mode_total(&self) -> i32 {
+        self.catalog()
+            .rouge2_recommended_attributes(self.mode_career)
+            .map(|id| self.mode_attribute(id))
+            .fold(0, i32::saturating_add)
+    }
+
     fn seed_rouge2_hp_deltas(&mut self) {
         let values = self
             .buffs

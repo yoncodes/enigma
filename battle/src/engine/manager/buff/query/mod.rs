@@ -898,7 +898,7 @@ impl BuffManager {
     }
 
     fn attribute_delta_for(&self, uid: i64, attr_id: AttrId, conduit_attack: bool) -> i32 {
-        use crate::engine::skill::buff_act::rouge2_attr_to_role;
+        use crate::engine::skill::buff_act::{rouge2_attr_to_role, rouge2_relic_might};
 
         let team_type = self.team_type(uid);
         let deltas = || {
@@ -931,19 +931,22 @@ impl BuffManager {
                         + definition
                             .features()
                             .iter()
-                            .filter(|feature| {
-                                feature.arguments_supported
-                                    && feature.kind == Some(BuffActKind::Rouge2AttrToRole)
-                            })
+                            .filter(|feature| feature.arguments_supported)
                             .map(|feature| {
-                                if conduit_attack {
-                                    rouge2_attr_to_role::conduit_attribute_delta(
-                                        &feature.values, attr_id, self,
-                                    )
-                                } else {
-                                    rouge2_attr_to_role::attribute_delta(
-                                        &feature.values, attr_id, self,
-                                    )
+                                let values = &feature.values;
+                                match feature.kind {
+                                    Some(BuffActKind::Rouge2AttrToRole) if conduit_attack => {
+                                        rouge2_attr_to_role::conduit_attribute_delta(
+                                            values, attr_id, self,
+                                        )
+                                    }
+                                    Some(BuffActKind::Rouge2AttrToRole) => {
+                                        rouge2_attr_to_role::attribute_delta(values, attr_id, self)
+                                    }
+                                    Some(BuffActKind::Rouge2RelicMight) => {
+                                        rouge2_relic_might::attribute_delta(values, attr_id, self)
+                                    }
+                                    _ => 0,
                                 }
                             })
                             .sum::<i32>();

@@ -292,14 +292,8 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::Rouge2AttributeRandom { multiplier } => {
             managers.is_some_and(|managers| {
                 context.condition_random_roll.is_some_and(|roll| {
-                    // attr999 (rouge2_relics_attr type 3): the leader career's recommended attributes
                     let career = managers.buff.mode_career();
-                    let attributes = managers
-                        .catalog()
-                        .rouge2_recommended_attributes(career)
-                        .into_iter()
-                        .map(|id| managers.buff.mode_attribute(id))
-                        .fold(0i32, i32::saturating_add);
+                    let attributes = managers.buff.recommended_mode_total();
                     let threshold = attributes.saturating_mul(*multiplier).clamp(0, 1000);
                     if crate::engine::diagnostics::enabled(
                         crate::engine::diagnostics::TraceArea::Condition,

@@ -487,18 +487,13 @@ impl BattleCatalog {
             .is_some_and(|effect| effect.need_ex_point == 1)
     }
 
-    pub(crate) fn rouge2_recommended_attributes(self, career_id: i32) -> Vec<i32> {
+    pub(crate) fn rouge2_recommended_attributes(self, career_id: i32) -> impl Iterator<Item = i32> {
         self.game_data
             .rouge2_career
             .get(career_id)
-            .map(|career| {
-                career
-                    .recommend_attribute
-                    .split('|')
-                    .filter_map(|id| id.parse().ok())
-                    .collect()
-            })
-            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|career| career.recommend_attribute.split('|'))
+            .filter_map(|id| id.parse().ok())
     }
 
     pub(crate) fn skill_is_big(self, skill_id: i32) -> bool {
