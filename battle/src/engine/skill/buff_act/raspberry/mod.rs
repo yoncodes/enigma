@@ -426,16 +426,17 @@ pub(crate) fn execute_add_count(
         );
     }
     let ex_point = if act.crossed_cap(current, next, cap) {
-        Some(
-            managers.execute_ex_point(ExPointCommand::Change(ExPointChange {
+        Some(managers.execute_ex_point(
+            ExPointCommand::Change(ExPointChange {
                 origin: command.origin,
                 source_uid: command.source_uid,
                 target_uid: command.source_uid,
                 delta: 1,
                 config_effect: 0,
                 effect_type: 0,
-            }))?,
-        )
+            }),
+            false,
+        )?)
     } else {
         None
     };

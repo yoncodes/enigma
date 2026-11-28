@@ -238,7 +238,7 @@ fn exact_conduit_ex_point_behavior_uses_the_entity_resource_owner() {
     let [RuleOp::Command(BattleCommand::ExPoint(command))] = ops.as_slice() else {
         unreachable!();
     };
-    let changes = managers.execute_ex_point(*command).unwrap();
+    let changes = managers.execute_ex_point(*command, false).unwrap();
     assert!(matches!(
         changes.events().as_slice(),
         [crate::engine::event::payload::BattleEvent::ExPointChanged(change)]

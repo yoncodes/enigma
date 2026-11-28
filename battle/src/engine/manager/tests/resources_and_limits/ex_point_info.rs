@@ -195,13 +195,14 @@ fn synchronization_reconnect_state_stays_owned_by_buff_manager() {
     };
     let mut managers = BattleManagers::seeded(&fight);
     managers
-        .execute_ex_point(ExPointCommand::ConfigureSynchronization(
-            ExPointConfigureSynchronization {
+        .execute_ex_point(
+            ExPointCommand::ConfigureSynchronization(ExPointConfigureSynchronization {
                 origin,
                 target_uid: 10,
                 definition: SynchronizationDefinition::new([1, 2, 3], 4, 100).unwrap(),
-            },
-        ))
+            }),
+            false,
+        )
         .unwrap();
 
     managers.sync_entities(&mut fight);
@@ -213,13 +214,14 @@ fn synchronization_reconnect_state_stays_owned_by_buff_manager() {
     );
 
     managers
-        .execute_ex_point(ExPointCommand::RecordSynchronizationAction(
-            ExPointRecordSynchronizationAction {
+        .execute_ex_point(
+            ExPointCommand::RecordSynchronizationAction(ExPointRecordSynchronizationAction {
                 origin,
                 target_uid: 10,
                 action_target_uid: -1,
-            },
-        ))
+            }),
+            false,
+        )
         .unwrap();
     managers
         .execute_buff(BuffCommand::SetState(

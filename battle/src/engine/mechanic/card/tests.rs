@@ -227,6 +227,7 @@ fn configured_synchronization_chain_is_the_owners_ultimate() {
                     .unwrap(),
                 },
             ),
+            false,
         )
         .unwrap();
 

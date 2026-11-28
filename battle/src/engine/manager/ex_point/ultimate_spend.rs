@@ -8,7 +8,7 @@ impl BattleManagers {
         skill_id: i32,
         command: ExPointCommand,
     ) -> Result<(ExPointChanges, Option<UltimateMoxiePaidEvent>), ExPointCommandError> {
-        let changes = self.execute_ex_point(command)?;
+        let changes = self.execute_ex_point(command, false)?;
         let paid = if let ExPointChanges::Value { change, .. } = &changes
             && change.kind == ExPointKind::Common
             && change.target_uid == payer

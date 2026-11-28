@@ -1033,13 +1033,6 @@ impl BattleManagers {
         .map_err(|_| hp::HpCommandError::InvalidTeamSharedState)
     }
 
-    pub(crate) fn execute_ex_point(
-        &mut self,
-        command: ex_point::ExPointCommand,
-    ) -> Result<ex_point::ExPointChanges, ex_point::ExPointCommandError> {
-        self.execute_ex_point_with(command, false)
-    }
-
     pub(crate) fn execute_ex_point_rolled(
         &mut self,
         command: ex_point::ExPointCommand,
@@ -1075,7 +1068,7 @@ impl BattleManagers {
             }
             _ => false,
         };
-        self.execute_ex_point_with(command, resisted)
+        self.execute_ex_point(command, resisted)
     }
 
     pub(crate) fn execute_lowest_ex_point(
@@ -1099,18 +1092,21 @@ impl BattleManagers {
         else {
             return Ok(None);
         };
-        self.execute_ex_point(ex_point::ExPointCommand::Change(ex_point::ExPointChange {
-            origin: command.origin,
-            source_uid: command.source_uid,
-            target_uid,
-            delta: command.delta,
-            config_effect: command.config_effect,
-            effect_type: command.effect_type,
-        }))
+        self.execute_ex_point(
+            ex_point::ExPointCommand::Change(ex_point::ExPointChange {
+                origin: command.origin,
+                source_uid: command.source_uid,
+                target_uid,
+                delta: command.delta,
+                config_effect: command.config_effect,
+                effect_type: command.effect_type,
+            }),
+            false,
+        )
         .map(Some)
     }
 
-    fn execute_ex_point_with(
+    pub(crate) fn execute_ex_point(
         &mut self,
         command: ex_point::ExPointCommand,
         resisted: bool,

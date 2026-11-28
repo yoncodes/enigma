@@ -452,14 +452,17 @@ fn ai_actions_invalidate_a_queued_ultimate_after_its_resource_is_lost() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     managers
-        .execute_ex_point(ExPointCommand::Change(ExPointChange {
-            origin: CARD_PLAY_ORIGIN,
-            source_uid: -1,
-            target_uid: -1,
-            delta: -5,
-            config_effect: 30001,
-            effect_type: 0,
-        }))
+        .execute_ex_point(
+            ExPointCommand::Change(ExPointChange {
+                origin: CARD_PLAY_ORIGIN,
+                source_uid: -1,
+                target_uid: -1,
+                delta: -5,
+                config_effect: 30001,
+                effect_type: 0,
+            }),
+            false,
+        )
         .unwrap();
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {

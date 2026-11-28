@@ -58,6 +58,7 @@ fn synchronization_action_publishes_card_state_after_the_skill() {
                     .unwrap(),
                 },
             ),
+            false,
         )
         .unwrap();
     managers

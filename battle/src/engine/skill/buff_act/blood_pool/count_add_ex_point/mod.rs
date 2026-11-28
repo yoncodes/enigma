@@ -148,14 +148,17 @@ pub(crate) fn execute(
     if delta <= 0 {
         return Ok(None);
     }
-    let change = managers.execute_ex_point(ExPointCommand::Change(ExPointChange {
-        origin: command.origin,
-        source_uid: command.source_uid,
-        target_uid: command.target_uid,
-        delta,
-        config_effect: 0,
-        effect_type: 0,
-    }))?;
+    let change = managers.execute_ex_point(
+        ExPointCommand::Change(ExPointChange {
+            origin: command.origin,
+            source_uid: command.source_uid,
+            target_uid: command.target_uid,
+            delta,
+            config_effect: 0,
+            effect_type: 0,
+        }),
+        false,
+    )?;
     let marker = if matches!(change, ExPointChanges::Value { change, .. } if change.applied_delta > 0)
     {
         let key = command.origin.key;

@@ -107,19 +107,23 @@ fn synchronization_buff_restarts_its_configured_action_cycle() {
                     .unwrap(),
                 },
             ),
+            false,
         )
         .unwrap();
     managers
-        .execute_ex_point(crate::engine::manager::ex_point::ExPointCommand::Set(
-            crate::engine::manager::ex_point::ExPointSet {
-                origin,
-                source_uid: 10,
-                target_uid: 10,
-                value: 100,
-                config_effect: 0,
-                effect_type: 0,
-            },
-        ))
+        .execute_ex_point(
+            crate::engine::manager::ex_point::ExPointCommand::Set(
+                crate::engine::manager::ex_point::ExPointSet {
+                    origin,
+                    source_uid: 10,
+                    target_uid: 10,
+                    value: 100,
+                    config_effect: 0,
+                    effect_type: 0,
+                },
+            ),
+            false,
+        )
         .unwrap();
     managers
         .execute_ex_point(
@@ -130,6 +134,7 @@ fn synchronization_buff_restarts_its_configured_action_cycle() {
                     action_target_uid: -1,
                 },
             ),
+            false,
         )
         .unwrap();
     let mut determinism = RoundDeterminism::default();
@@ -161,7 +166,7 @@ fn synchronization_buff_restarts_its_configured_action_cycle() {
         panic!("expected one cycle restart and one stateful grant");
     };
     assert_eq!(grant.params.as_deref(), Some("10000#4,0,0"));
-    managers.execute_ex_point(*restart).unwrap();
+    managers.execute_ex_point(*restart, false).unwrap();
     let added = managers
         .execute_buff(BuffCommand::GrantStateful(grant.clone()))
         .unwrap()

@@ -72,14 +72,17 @@ pub(crate) fn execute(
     managers: &mut BattleManagers,
     award: HitMoxieAward,
 ) -> Result<Settlement, ExPointCommandError> {
-    let change = managers.execute_ex_point(ExPointCommand::Change(ExPointChange {
-        origin: award.origin,
-        source_uid: award.recipient_uid,
-        target_uid: award.recipient_uid,
-        delta: award.delta,
-        config_effect: 0,
-        effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
-    }))?;
+    let change = managers.execute_ex_point(
+        ExPointCommand::Change(ExPointChange {
+            origin: award.origin,
+            source_uid: award.recipient_uid,
+            target_uid: award.recipient_uid,
+            delta: award.delta,
+            config_effect: 0,
+            effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
+        }),
+        false,
+    )?;
     let marker = if matches!(change, ExPointChanges::Value { change, .. } if change.applied_delta > 0)
     {
         let key = award.origin.key;

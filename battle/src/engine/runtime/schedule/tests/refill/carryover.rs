@@ -154,14 +154,17 @@ fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
     assert_eq!(managers.card.deck_num(), 1);
 
     managers
-        .execute_ex_point(ExPointCommand::Change(ExPointChange {
-            origin,
-            source_uid: 11,
-            target_uid: 11,
-            delta: 5,
-            config_effect: 0,
-            effect_type: 0,
-        }))
+        .execute_ex_point(
+            ExPointCommand::Change(ExPointChange {
+                origin,
+                source_uid: 11,
+                target_uid: 11,
+                delta: 5,
+                config_effect: 0,
+                effect_type: 0,
+            }),
+            false,
+        )
         .unwrap();
     let context = TargetContext {
         current_round: 3,

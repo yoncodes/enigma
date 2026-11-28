@@ -151,7 +151,7 @@ fn grouped_thresholds_cross_from_zero_through_the_terminal_card() {
     for op in crossed {
         match op {
             RuleOp::Command(BattleCommand::ExPoint(command)) => {
-                managers.execute_ex_point(command).unwrap();
+                managers.execute_ex_point(command, false).unwrap();
             }
             RuleOp::Command(BattleCommand::Buff(command)) => {
                 managers.execute_buff(command).unwrap();
