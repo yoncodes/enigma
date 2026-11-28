@@ -206,5 +206,11 @@ fn genesis_multiplier(
     } else {
         0
     };
-    modifiers::genesis_multiplier(managers, source_uid, target_uid).saturating_add(local)
+    modifiers::genesis_multiplier(
+        managers,
+        source_uid,
+        target_uid,
+        modifiers::GenesisSource::Direct,
+    )
+    .saturating_add(local)
 }

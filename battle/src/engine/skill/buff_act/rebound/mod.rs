@@ -78,7 +78,12 @@ pub fn rule_ops(
     let amount = calculate_genesis(DamageFormulaInput::genesis(
         managers.origin_attribute(subscriber.owner_uid, AttrId::from_raw(*raw_attr)?),
         *permille,
-        modifiers::genesis_multiplier(managers, subscriber.owner_uid, hit.source_uid),
+        modifiers::genesis_multiplier(
+            managers,
+            subscriber.owner_uid,
+            hit.source_uid,
+            modifiers::GenesisSource::Direct,
+        ),
     ))
     .amount;
     if amount <= 0 {
@@ -146,7 +151,12 @@ pub fn damage_based_rule_ops(
     let amount = calculate_genesis(DamageFormulaInput::genesis(
         hit.amount,
         *permille,
-        modifiers::genesis_multiplier(managers, subscriber.owner_uid, hit.source_uid),
+        modifiers::genesis_multiplier(
+            managers,
+            subscriber.owner_uid,
+            hit.source_uid,
+            modifiers::GenesisSource::Direct,
+        ),
     ))
     .amount
     .max(1);

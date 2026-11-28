@@ -4,7 +4,7 @@ use crate::engine::{
     damage::{
         DamageFormulaInput, calculate_genesis,
         handler::{crit_chance, crit_damage_multiplier},
-        modifiers::periodic_genesis_multiplier,
+        modifiers::{GenesisSource, genesis_multiplier},
     },
     entity::attr::AttrId,
     manager::hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
@@ -51,7 +51,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
     let mut formula = DamageFormulaInput::genesis(
         attack,
         base_rate,
-        periodic_genesis_multiplier(managers, source_uid, target_uid),
+        genesis_multiplier(managers, source_uid, target_uid, GenesisSource::Periodic),
     );
     let mut field_attributes = Vec::new();
     magic_circle::emit_attributes(

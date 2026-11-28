@@ -48,38 +48,23 @@ pub fn persistent_attribute_delta(
     crate::engine::manager::persistent_attribute_delta(buffs, hp, uid, attr_id)
 }
 
-pub fn genesis_multiplier(managers: &BattleManagers, source_uid: i64, target_uid: i64) -> i32 {
-    genesis_multiplier_with(
-        managers,
-        source_uid,
-        target_uid,
-        dynamic_attribute_delta,
-        "genesis",
-    )
+pub(crate) enum GenesisSource {
+    Direct,
+    Periodic,
 }
 
-pub fn periodic_genesis_multiplier(
+pub(crate) fn genesis_multiplier(
     managers: &BattleManagers,
     source_uid: i64,
     target_uid: i64,
-) -> i32 {
-    genesis_multiplier_with(
-        managers,
-        source_uid,
-        target_uid,
-        persistent_attribute_delta,
-        "periodic genesis",
-    )
-}
-
-fn genesis_multiplier_with(
-    managers: &BattleManagers,
-    source_uid: i64,
-    target_uid: i64,
-    attribute_delta: fn(&BuffManager, &HpManager, i64, AttrId) -> i32,
-    trace_label: &str,
+    source: GenesisSource,
 ) -> i32 {
     let base = managers.attribute.get(source_uid, AttrId::GenesisDmgBonus);
+    type AttributeDelta = fn(&BuffManager, &HpManager, i64, AttrId) -> i32;
+    let (attribute_delta, trace_label): (AttributeDelta, &str) = match source {
+        GenesisSource::Direct => (dynamic_attribute_delta, "genesis"),
+        GenesisSource::Periodic => (persistent_attribute_delta, "periodic genesis"),
+    };
     let buffs = attribute_delta(
         &managers.buff,
         &managers.hp,

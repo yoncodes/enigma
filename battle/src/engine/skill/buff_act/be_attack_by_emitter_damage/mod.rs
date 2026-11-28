@@ -47,7 +47,12 @@ pub fn rule_ops(
     let amount = calculate_genesis(DamageFormulaInput::genesis(
         managers.origin_attribute(subscriber.source_uid, AttrId::from_raw(*raw_attr)?),
         *rate,
-        modifiers::genesis_multiplier(managers, subscriber.source_uid, subscriber.owner_uid),
+        modifiers::genesis_multiplier(
+            managers,
+            subscriber.source_uid,
+            subscriber.owner_uid,
+            modifiers::GenesisSource::Direct,
+        ),
     ))
     .amount;
     if amount <= 0 {

@@ -219,10 +219,11 @@ pub(crate) fn damage_rule_op(
     let mut formula = DamageFormulaInput::genesis(
         amount,
         1_000,
-        crate::engine::damage::modifiers::periodic_genesis_multiplier(
+        crate::engine::damage::modifiers::genesis_multiplier(
             managers,
             source_uid,
             subscriber.owner_uid,
+            crate::engine::damage::modifiers::GenesisSource::Periodic,
         ),
     );
     if matches!(kind, DamageOverTimeKind::Poison) {
