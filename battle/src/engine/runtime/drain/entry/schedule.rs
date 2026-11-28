@@ -1,3 +1,5 @@
+use crate::engine::fight::versions::FightVersion;
+
 use super::super::reactions::terminal_owner_scope;
 use super::*;
 
@@ -501,14 +503,37 @@ pub(crate) fn run_skill_setup_schedule_for_owners(
     )
 }
 
-pub fn run_version_seven_round_start_event_setup(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+pub(crate) fn run_round_start_event_setup(
+    battle: BattleAccess<'_>,
+    owner_uids: &[i64],
+    event_schedule: &[(SetupStage, i32)],
+    version: FightVersion,
+) -> Result<DrainResult, DrainError> {
+    match version {
+        FightVersion::V6 => run_setup_schedule_in_owner_order_round_phase(
+            battle.managers,
+            battle.pool,
+            battle.catalog,
+            battle.determinism,
+            battle.context,
+            event_schedule,
+            owner_uids,
+        ),
+        FightVersion::V7 => run_owner_events_then_transitions(battle, owner_uids),
+    }
+}
+
+fn run_owner_events_then_transitions(
+    battle: BattleAccess<'_>,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     const OWNER_SCHEDULE: &[(SetupStage, i32)] =
         &[(SetupStage::RoundStart, 1), (SetupStage::BuffGate, 0)];
     const TRANSITION_SCHEDULE: &[(SetupStage, i32)] = &[(SetupStage::RoundTransitionStart, 1)];

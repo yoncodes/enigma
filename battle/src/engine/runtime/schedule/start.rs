@@ -338,26 +338,12 @@ pub(crate) fn settle_round_start(
         )?;
         append_round_phase(&mut settlement, duration);
     }
-    let event_setup = if fight_version == FightVersion::V7 {
-        drain::run_version_seven_round_start_event_setup(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            &setup_owner_uids,
-        )?
-    } else {
-        drain::run_setup_schedule_in_owner_order_round_phase(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            ROUND_START_EVENT_SETUP,
-            &setup_owner_uids,
-        )?
-    };
+    let event_setup = drain::run_round_start_event_setup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &setup_owner_uids,
+        ROUND_START_EVENT_SETUP,
+        fight_version,
+    )?;
     let mut scheduled_card_cleanup = Vec::new();
     if fight_version == FightVersion::V7 {
         scheduled_card_cleanup.extend(settled_death_uids(&event_setup));
