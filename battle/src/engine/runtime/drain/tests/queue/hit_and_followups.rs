@@ -346,14 +346,17 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
         queued(RuleOp::Skill(continuation), Some(execution)),
     ]);
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

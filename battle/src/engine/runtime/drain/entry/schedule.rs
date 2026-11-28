@@ -79,14 +79,11 @@ pub fn run_command_group_as(
             }
         })
         .collect::<VecDeque<_>>();
-    drain_queue_with_frames(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
 }
 
@@ -139,14 +136,11 @@ pub(super) fn run_owned_command_group_as(
             }
         })
         .collect::<VecDeque<_>>();
-    drain_queue_with_frames(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .map(|result| (result, root))
 }

@@ -184,12 +184,16 @@ fn assert_rejected_after_settlement(interruption: Interruption) {
         );
     }
     let result = drain_queue(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
         &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

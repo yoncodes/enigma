@@ -190,14 +190,17 @@ fn bloodtithe_spend_keeps_atomic_changes_in_their_semantic_frames() {
         skill_id: 31260181,
         slots: Vec::new(),
     });
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

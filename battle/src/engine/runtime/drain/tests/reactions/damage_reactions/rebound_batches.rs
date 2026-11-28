@@ -197,14 +197,17 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
         )
         .unwrap();
         assert!(reactions.before_after_hit_observers.is_empty());
-        let result = drain_queue_with_frames(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut determinism,
-            TargetContext::default(),
+        let result = drain_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
             &mut reactions.into_ordered().into(),
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )
         .unwrap();
         reflected += result.outcomes.iter().filter(|outcome| {
@@ -293,14 +296,17 @@ fn an_ignored_hit_does_not_consume_the_casts_rebound() {
         queued(&cast, damage()),
         queued(&child, damage()),
     ]);
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
     let damage_targets = result

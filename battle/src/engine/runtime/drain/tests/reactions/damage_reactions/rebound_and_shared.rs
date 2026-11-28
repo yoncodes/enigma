@@ -97,14 +97,17 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
         queue.back().map(|queued| &queued.op),
         Some(RuleOp::SubscriberGroupComplete)
     ));
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -203,19 +206,22 @@ fn hurt_skill_reactions_are_once_per_attacked_owner_per_action() {
     )
     .unwrap();
     let mut queue = std::collections::VecDeque::from(reactions.attacked_skills);
-    drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            active_skill_id: 31_490_121,
-            active_skill_source_uid: 10,
-            active_skill_is_attack: true,
-            ..Default::default()
-        },
+    drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                active_skill_id: 31_490_121,
+                active_skill_source_uid: 10,
+                active_skill_is_attack: true,
+                ..Default::default()
+            },
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

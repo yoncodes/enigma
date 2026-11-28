@@ -105,7 +105,7 @@ fn scheduled_defender_cleanup_policy_keeps_player_cleanup_in_the_death_frame() {
         subscriber: None,
         caster_frame: None,
     }]);
-    let result = drain_queue_with_frames_and_cleanup_owner(
+    let result = drain_queue(
         BattleAccess::new(
             &mut managers,
             &pool,
@@ -441,14 +441,17 @@ fn subscriber_group_finishes_before_death_settlement() {
     };
     reactions.assign_subscriber_death_groups(None);
     let mut queue = reactions.into_ordered().into();
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -583,14 +586,17 @@ fn subscriber_group_does_not_settle_a_revived_target() {
         ..Default::default()
     };
     reactions.assign_subscriber_death_groups(None);
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut reactions.into_ordered().into(),
         Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

@@ -81,42 +81,6 @@ struct DrainAccess<'a> {
 }
 
 fn drain_queue(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    queue: &mut VecDeque<QueuedOp>,
-) -> Result<DrainResult, DrainError> {
-    drain_queue_with_frames(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        queue,
-        Vec::new(),
-    )
-}
-
-fn drain_queue_with_frames(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    queue: &mut VecDeque<QueuedOp>,
-    frames: Vec<SemanticFrame>,
-) -> Result<DrainResult, DrainError> {
-    drain_queue_with_frames_and_cleanup_owner(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        queue,
-        frames,
-        DefenderCardCleanupOwner::DeathAction,
-    )
-}
-
-fn drain_queue_with_frames_and_cleanup_owner(
     battle: BattleAccess<'_>,
     queue: &mut VecDeque<QueuedOp>,
     frames: Vec<SemanticFrame>,
@@ -130,7 +94,7 @@ fn drain_queue_with_frames_and_cleanup_owner(
         context,
     } = battle;
     let mut state = DrainState::new(context).with_defender_card_cleanup_owner(cleanup_owner);
-    drain_queue_with_deferred(
+    drain_state_queue(
         managers,
         pool,
         catalog,
@@ -275,7 +239,7 @@ fn mark_reaction_fired(
 
 /// Drains queued operations and registered reactions into semantic frames using declared phase and lane order.
 /// It follows declared phases; it does not repair ordering or packet shape.
-fn drain_queue_with_deferred(
+fn drain_state_queue(
     managers: &mut BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
@@ -665,7 +629,7 @@ fn drain_nested_queue(
     state: &mut DrainState,
 ) -> Result<(), DrainError> {
     state.enter_nested();
-    let nested = drain_queue_with_deferred(
+    let nested = drain_state_queue(
         managers,
         pool,
         catalog,

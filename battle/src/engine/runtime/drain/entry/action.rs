@@ -23,7 +23,12 @@ pub fn run(
             caster_frame: None,
         })
         .collect::<VecDeque<_>>();
-    drain_queue(managers, pool, catalog, determinism, context, &mut queue)
+    drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
+    )
 }
 
 pub fn run_skill(
@@ -50,7 +55,12 @@ pub fn run_skill(
         subscriber: None,
         caster_frame: None,
     }]);
-    let mut result = drain_queue(managers, pool, catalog, determinism, context, &mut queue)?;
+    let mut result = drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
     if publishes_card_state {
         let team_type = pool
             .team_type(source_uid)
@@ -251,7 +261,7 @@ fn run_root_action(
         subscriber: None,
         caster_frame: None,
     });
-    let mut result = drain_queue_with_frames_and_cleanup_owner(
+    let mut result = drain_queue(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
@@ -485,7 +495,7 @@ pub fn run_conduit_action(
             caster_frame: None,
         },
     ]);
-    let mut result = drain_queue_with_frames_and_cleanup_owner(
+    let mut result = drain_queue(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
@@ -512,7 +522,7 @@ pub fn run_conduit_action(
         subscriber: None,
         caster_frame: None,
     }]);
-    let mut completed = drain_queue_with_frames_and_cleanup_owner(
+    let mut completed = drain_queue(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut completion,
         std::mem::take(&mut result.frames),
@@ -565,13 +575,10 @@ pub fn run_conduit_stop(
         subscriber: None,
         caster_frame: None,
     }]);
-    drain_queue_with_frames(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
 }

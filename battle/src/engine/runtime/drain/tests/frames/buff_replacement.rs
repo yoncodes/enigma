@@ -74,14 +74,17 @@ fn drain_grant_to(
         subscriber: None,
         caster_frame: None,
     }]);
-    drain_queue_with_frames(
-        managers,
-        pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    drain_queue(
+        BattleAccess::new(
+            managers,
+            pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap()
 }

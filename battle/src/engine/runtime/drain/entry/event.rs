@@ -115,14 +115,11 @@ pub(crate) fn run_round_start_card_duration(
             subscriber: None,
             caster_frame: None,
         }]);
-        let settled = drain_queue_with_frames(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+        let settled = drain_queue(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             &mut queue,
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )?;
         result.outcomes.extend(settled.outcomes);
         result.events.extend(settled.events);
@@ -292,7 +289,7 @@ fn drain_group_event_lane(
             frames,
         );
     }
-    drain_queue_with_frames_and_cleanup_owner(
+    drain_queue(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
@@ -434,14 +431,11 @@ fn run_grouped_owner_event_at(
                         }
                     }
                 }
-                let next = drain_queue_with_frames(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                let next = drain_queue(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
                     &mut queue,
                     std::mem::take(&mut result.frames),
+                    DefenderCardCleanupOwner::DeathAction,
                 )?;
                 result.outcomes.extend(next.outcomes);
                 result.events.extend(next.events);
@@ -507,7 +501,12 @@ fn run_event_queue(
     initial: Vec<QueuedOp>,
 ) -> Result<DrainResult, DrainError> {
     let mut queue = initial.into();
-    let mut result = drain_queue(managers, pool, catalog, determinism, context, &mut queue)?;
+    let mut result = drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
     result.events.insert(0, event);
     Ok(result)
 }

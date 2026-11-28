@@ -447,7 +447,7 @@ fn append_skill_setup_stage(
             caster_frame: None,
         });
     }
-    let stage_result = drain_queue_with_frames_and_cleanup_owner(
+    let stage_result = drain_queue(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
@@ -617,7 +617,7 @@ fn append_buff_act_setup_stage(
             });
         }
     }
-    let buff_act_result = drain_queue_with_frames_and_cleanup_owner(
+    let buff_act_result = drain_queue(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,

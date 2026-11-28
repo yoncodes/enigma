@@ -115,14 +115,17 @@ fn event_owned_layer_halo_fanout_follows_the_master_step() {
             subscriber: None,
             caster_frame: None,
         }]);
-        let result = drain_queue_with_frames(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+        let result = drain_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             &mut queue,
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )
         .unwrap();
         assert_eq!(order(&result.frames[0].items), ["skill", "fanout"]);
@@ -191,14 +194,17 @@ fn assert_setup_layer_halo_fanout(grouped: bool) {
         subscriber: None,
         caster_frame: None,
     }]);
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
     assert_eq!(

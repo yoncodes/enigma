@@ -25,7 +25,7 @@ pub(super) fn run(
 ) -> Result<DrainResult, DrainError> {
     let mut state = DrainState::new(context);
     state.round_start_loss_casts = Some(VecDeque::new());
-    let mut result = drain_queue_with_deferred(
+    let mut result = drain_state_queue(
         managers,
         pool,
         catalog,
@@ -36,7 +36,7 @@ pub(super) fn run(
     )?;
     let mut casts = state.round_start_loss_casts.take().unwrap_or_default();
     if !casts.is_empty() {
-        let cast_result = drain_queue_with_deferred(
+        let cast_result = drain_state_queue(
             managers,
             pool,
             catalog,

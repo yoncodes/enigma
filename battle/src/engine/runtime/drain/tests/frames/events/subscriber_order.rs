@@ -377,14 +377,17 @@ fn unscoped_deferred_lane_does_not_strand_death_settlement() {
             .any(|queued| matches!(queued.op, RuleOp::SubscriberGroupComplete))
     );
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut reactions.into_ordered().into(),
         Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

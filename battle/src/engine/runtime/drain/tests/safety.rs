@@ -152,14 +152,17 @@ fn repeated_capped_state_commands_commit_cumulative_absolute_markers() {
     )));
     let mut queue = VecDeque::from([queued(command.clone()), queued(command)]);
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -531,14 +534,17 @@ fn terminal_skips_unstarted_losing_subscribers_by_presentation_frame_owner() {
             },
         ]);
 
-        let result = drain_queue_with_frames(
-            &mut managers,
-            &pool,
-            &SkillEffectCatalog::default(),
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+        let result = drain_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &SkillEffectCatalog::default(),
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             &mut queue,
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )
         .unwrap();
 

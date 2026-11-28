@@ -169,13 +169,10 @@ fn run_owned_buff_act_groups(
             });
         }
     }
-    drain_queue_with_frames(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
 }
