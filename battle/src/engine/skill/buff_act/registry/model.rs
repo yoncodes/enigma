@@ -267,6 +267,7 @@ pub struct BuffActDefinition {
     pub raw_supports: Option<RawSupportsHandler>,
     pub parser: Option<FeatureParser>,
     pub references: FeatureReferences,
+    pub(crate) effect_route: Option<(i32, i32)>,
     pub description_required: bool,
     pub completion_gap: Option<&'static str>,
     pub wire: Option<buff_act::wire::BuffActWireDefinition>,
@@ -285,9 +286,12 @@ pub enum BuffActDestination {
 
 impl BuffActDefinition {
     pub(crate) fn accepts_route(&self, effect_time: i32, effect_condition: i32) -> bool {
-        self.state
-            .shield_hit
-            .is_none_or(|route| route.effect_time == effect_time)
+        self.effect_route
+            .is_none_or(|route| route == (effect_time, effect_condition))
+            && self
+                .state
+                .shield_hit
+                .is_none_or(|route| route.effect_time == effect_time)
             && self
                 .state
                 .riposte_damage

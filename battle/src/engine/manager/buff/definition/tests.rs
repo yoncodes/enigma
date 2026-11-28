@@ -91,6 +91,46 @@ fn reserve_cycle_reports_one_marker_only_when_granted() {
 }
 
 #[test]
+fn mapping_reports_one_marker_for_a_valid_grant() {
+    use super::super::feature::resolve_features;
+    use crate::engine::skill::buff_act::{
+        effect_time::ROUND_START_DURATION, registry, wire::WirePhase,
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+
+    for buff_id in [30770131, 307701311] {
+        let definition = BuffDefinition::get(buff_id).unwrap();
+        assert_eq!(
+            definition.command_add_wire_markers(),
+            [EffectType::Powercantdecr as i32]
+        );
+        assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
+        assert!(definition.wire_markers(WirePhase::Static).is_empty());
+    }
+
+    let mut definition = BuffDefinition::get(30770131).unwrap();
+    let unexpected_argument = registry::resolve_feature(None, "750#1").unwrap();
+    assert!(!unexpected_argument.arguments_supported);
+    definition.replace_features_for_test(resolve_features("750#1"));
+    assert!(definition.command_add_wire_markers().is_empty());
+
+    for (time, condition) in [(ROUND_START_DURATION, 0), (0, 1)] {
+        let mut feature = registry::resolve_feature(None, "750").unwrap();
+        feature.effect_time = time;
+        feature.effect_condition = condition;
+        assert_eq!(registry::destination_for_feature(None, &feature), None);
+
+        let mut wrong_route = resolve_features("750");
+        wrong_route[0].effect_time = time;
+        wrong_route[0].effect_condition = condition;
+        definition.replace_features_for_test(wrong_route);
+        assert!(definition.command_add_wire_markers().is_empty());
+    }
+}
+
+#[test]
 fn halo_cost_marker_stays_with_the_child_grant() {
     use crate::engine::skill::buff_act::wire::WirePhase;
     use sonettobuf::effect_type_enum::EffectType;

@@ -209,6 +209,7 @@ pub enum BuffActKind {
     PassiveSkillInvalid,
     MonsterLabel,
     NuoDiKaCastChannel,
+    PowerCantDecr,
     PowerMaxAdd,
     PaperCircleContinueChannel,
     Poison,

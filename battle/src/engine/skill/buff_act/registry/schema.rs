@@ -45,6 +45,7 @@ macro_rules! buff_act_definitions {
             $(, riposte_damage: ($riposte_time:expr, $riposte_condition:expr))?
             $(, reserve_promotion: $reserve_event:path => $reserve_promotion:expr)?
             $(, state_consumer: $state_consumer:expr)?
+            $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
             $(, completion_gap: $completion_gap:literal)?
@@ -108,6 +109,7 @@ macro_rules! buff_act_definitions {
                 raw_supports: buff_act_definitions!(@raw_supports $($raw_supports)?),
                 parser: buff_act_definitions!(@parser $($parser)?),
                 references: buff_act_definitions!(@references $($references)?),
+                effect_route: buff_act_definitions!(@effect_route $(($route_time, $route_condition))?),
                 description_required: buff_act_definitions!(@description_required $($description_required)?),
                 completion_gap: buff_act_definitions!(@completion_gap $($completion_gap)?),
                 wire: buff_act_definitions!(@wire $($wire)?),
@@ -195,6 +197,8 @@ macro_rules! buff_act_definitions {
     (@reserve_promotion) => { None };
     (@state_consumer $value:expr) => { $value };
     (@state_consumer) => { false };
+    (@effect_route ($time:expr, $condition:expr)) => { Some(($time, $condition)) };
+    (@effect_route) => { None };
     (@initial_state $rule:ident) => { Some(BuffActInitialStateRule::$rule) };
     (@initial_state) => { None };
     (@wire $wire:expr) => { Some($wire) };

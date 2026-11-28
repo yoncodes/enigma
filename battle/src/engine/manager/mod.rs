@@ -1189,26 +1189,40 @@ impl BattleManagers {
         &mut self,
         command: EurekaCommand,
     ) -> Result<eureka::EurekaChanges, eureka::EurekaCommandError> {
-        let EurekaCommand::ChangeByProgress {
-            mut change,
-            progress,
-        } = command
-        else {
-            return self.eureka.execute_command(command);
+        let change = match command {
+            EurekaCommand::Change(change) => change,
+            EurekaCommand::ChangeByProgress {
+                mut change,
+                progress,
+            } => {
+                let repeats = self.advance_rule_progress(
+                    progress.owner_uid,
+                    0,
+                    progress.key,
+                    progress.threshold,
+                    progress.amount,
+                );
+                if repeats == 0 {
+                    return Ok(eureka::EurekaChanges::Unchanged {
+                        origin: change.origin,
+                    });
+                }
+                change.delta = change.delta.saturating_mul(repeats);
+                change
+            }
+            command => return self.eureka.execute_command(command),
         };
-        let repeats = self.advance_rule_progress(
-            progress.owner_uid,
-            0,
-            progress.key,
-            progress.threshold,
-            progress.amount,
-        );
-        if repeats == 0 {
+        if change.power_id == eureka::EUREKA_RESOURCE_ID
+            && change.delta < 0
+            && self.buff.has_buff_act_kind(
+                change.target_uid,
+                crate::engine::skill::buff_act::registry::BuffActKind::PowerCantDecr,
+            )
+        {
             return Ok(eureka::EurekaChanges::Unchanged {
                 origin: change.origin,
             });
         }
-        change.delta = change.delta.saturating_mul(repeats);
         self.eureka.execute_command(EurekaCommand::Change(change))
     }
 
