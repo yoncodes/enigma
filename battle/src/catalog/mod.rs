@@ -1051,7 +1051,7 @@ impl BattleCatalog {
         self,
         fight: &sonettobuf::Fight,
     ) -> Option<&'static config::battle::Battle> {
-        crate::engine::fight::configured_battle_with_game_data(self.game_data, fight)
+        crate::engine::fight::configured_battle(self.game_data, fight)
     }
 
     fn skill_effect(self, skill_id: i32) -> Option<&'static config::skill_effect::SkillEffect> {
