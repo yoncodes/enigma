@@ -91,14 +91,6 @@ pub fn resolve_attack_command(
     plan: &AttackPlan,
     runtime: DamageRuntime<'_>,
     origin: CommandOrigin,
-) -> Option<HpCommand> {
-    resolve_attack_command_with_precision(plan, runtime, origin).map(|resolved| resolved.command)
-}
-
-pub fn resolve_attack_command_with_precision(
-    plan: &AttackPlan,
-    runtime: DamageRuntime<'_>,
-    origin: CommandOrigin,
 ) -> Option<ResolvedAttack> {
     let resolved = resolve_row_damage_result(
         DamageRequest {

@@ -235,6 +235,7 @@ fn converted_type_drives_defense_dodge_mitigation_consumption_and_critical_attri
                 key: DefinitionKey::new(1092, "EmitterChangeDmgType"),
             },
         )
+        .map(|resolved| resolved.command)
         .unwrap() else {
             panic!("expected damage command")
         };

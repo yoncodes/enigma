@@ -361,7 +361,8 @@ fn damage_rule_ops(
             team_inspiration: 0,
         },
         origin,
-    )?;
+    )
+    .map(|resolved| resolved.command)?;
     let crate::engine::manager::hp::HpCommand::Damage(damage) = &mut command else {
         return None;
     };

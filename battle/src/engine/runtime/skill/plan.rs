@@ -1082,7 +1082,7 @@ pub(super) fn damage_ops(
         };
         let mut resolved_main_damage = None;
         if let Some(mut resolved) =
-            damage::resolve_attack_command_with_precision(&attack_plan, damage_runtime, main_origin)
+            damage::resolve_attack_command(&attack_plan, damage_runtime, main_origin)
         {
             if let HpCommand::Damage(damage) = &mut resolved.command {
                 damage.ignore_riposte = target_modifiers.ignore_riposte;
@@ -1159,7 +1159,7 @@ pub(super) fn damage_ops(
                 let proportional_main = if additional_is_crit == is_crit {
                     resolved_main_damage
                 } else {
-                    damage::resolve_attack_command_with_precision(
+                    damage::resolve_attack_command(
                         &AttackPlan {
                             is_crit: additional_is_crit,
                             ..attack_plan.clone()

@@ -64,6 +64,7 @@ fn forced_restraint_marks_the_resolved_hit() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -140,6 +141,7 @@ fn emitter_career_marks_the_resolved_hit() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -225,6 +227,7 @@ fn skill_might_uses_classification_and_cross_attributes() {
                     key: crate::engine::skill::rule::DefinitionKey::new(skill_id, "SkillDamage"),
                 },
             )
+            .map(|resolved| resolved.command)
             .unwrap();
 
             assert!(matches!(
@@ -303,6 +306,7 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
             },
             origin,
         )
+        .map(|resolved| resolved.command)
         .unwrap();
 
         assert!(matches!(
@@ -386,6 +390,7 @@ fn conduit_skill_might_uses_the_conduit_lane() {
             },
             origin,
         )
+        .map(|resolved| resolved.command)
         .unwrap();
 
         assert!(matches!(
@@ -465,6 +470,7 @@ fn direct_ultimate_uses_the_team_moxie_field_snapshot() {
                 key: crate::engine::skill::rule::DefinitionKey::new(skill_id, "SkillDamage"),
             },
         )
+        .map(|resolved| resolved.command)
         .unwrap();
 
         assert!(matches!(

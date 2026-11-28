@@ -345,6 +345,7 @@ fn direct_damage_uses_manager_combat_stats_instead_of_stale_pool_values() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "Damage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -425,6 +426,7 @@ fn direct_damage_rounds_the_attack_only_bonus_separately() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -503,6 +505,7 @@ fn direct_damage_uses_each_change_attr_attack_snapshot() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -579,6 +582,7 @@ fn direct_damage_uses_after_add_damage_bonus_snapshot() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(

@@ -86,6 +86,7 @@ fn performed_extra_actions_add_the_shared_and_specific_action_lanes() {
                 key: crate::engine::skill::rule::DefinitionKey::new(100, "SkillDamage"),
             },
         )
+        .map(|resolved| resolved.command)
         .unwrap();
         let HpCommand::Damage(damage) = command else {
             panic!("expected damage");
@@ -593,6 +594,7 @@ fn career_ratio_fix_extends_the_existing_advantage_lane() {
                 key: crate::engine::skill::rule::DefinitionKey::new(60058, "CareerRatioFix"),
             },
         )
+        .map(|resolved| resolved.command)
         .expect("the attack should resolve") else {
             panic!("expected damage");
         };
@@ -682,6 +684,7 @@ fn stronger_afflatus_multiplier_extends_the_advantage_lane() {
                 key: crate::engine::skill::rule::DefinitionKey::new(100, "Attr"),
             },
         )
+        .map(|resolved| resolved.command)
         .expect("the attack should resolve") else {
             panic!("expected damage");
         };

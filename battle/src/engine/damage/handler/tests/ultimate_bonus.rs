@@ -75,7 +75,8 @@ fn tactical_coordination_applies_to_ultimate_damage_before_target_reduction() {
                 domain: crate::engine::skill::rule::RuleDomain::Skill,
                 key: crate::engine::skill::rule::DefinitionKey::new(skill_id, "SkillDamage"),
             },
-        );
+        )
+        .map(|resolved| resolved.command);
         assert!(matches!(
             result,
             Some(HpCommand::Damage(HpDamage { amount, .. })) if amount == expected
