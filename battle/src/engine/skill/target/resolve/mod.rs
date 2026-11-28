@@ -77,6 +77,10 @@ pub fn is_random_other_ally(target_code: i32) -> bool {
     )
 }
 
+pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
+    matches!(target_rule(target_code), Some(TargetRule::RandomEnemyByRng))
+}
+
 pub(crate) fn is_fixed_ally(code: i32) -> bool {
     matches!(
         target_rule(code),

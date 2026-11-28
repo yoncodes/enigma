@@ -118,6 +118,7 @@ pub(super) fn references_for_feature(
         | Some(BuffActKind::AddPassiveSkills)
         | Some(BuffActKind::AddSpTempCard)
         | Some(BuffActKind::CastChannel)
+        | Some(BuffActKind::ContinueChannel)
         | Some(BuffActKind::ChangeEmitterSkill)
         | Some(BuffActKind::CountContinueChannel)
         | Some(BuffActKind::CreateTempCard)
