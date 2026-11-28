@@ -527,6 +527,7 @@ fn action_rng_import_does_not_queue_the_cloth_replys_ai_snapshot() {
     let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(config::configs::get()),
         fight,
+        Default::default(),
     )
     .unwrap();
     runtime.start_round().unwrap();

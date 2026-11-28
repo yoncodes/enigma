@@ -7,7 +7,9 @@ use crate::{
     BattleOutcome,
     catalog::BattleCatalog,
     dungeon::BuiltFight,
-    engine::runtime::{AutoRoundPlanner, BattleRuntime, determinism::RoundDeterminism},
+    engine::runtime::{
+        AutoRoundPlanner, BattleRuntime, RuntimeOptions, determinism::RoundDeterminism,
+    },
 };
 
 /// One authoritative battle simulation exposed through server-facing operations.
@@ -26,12 +28,14 @@ impl Battle {
             sp_attributes,
             battle_rule_skills,
         } = built;
-        let mut runtime = BattleRuntime::new_with_player_level(
+        let mut runtime = BattleRuntime::new(
             catalog,
             fight,
-            ex_attributes,
-            sp_attributes,
-            player_level,
+            RuntimeOptions {
+                ex_attributes,
+                sp_attributes,
+                player_level,
+            },
         )?;
         runtime.extend_battle_rule_skills(battle_rule_skills);
         runtime.start_round_with_determinism(RoundDeterminism::with_seed(seed))?;

@@ -32,13 +32,7 @@ fn start_preserves_runtime_setup_order() {
         owner_uid: ATTACKER_SIDE_UID,
         skill_id: 1_182_004,
     };
-    let mut expected = BattleRuntime::new_with_attributes(
-        catalog,
-        fight.clone(),
-        std::iter::empty(),
-        std::iter::empty(),
-    )
-    .unwrap();
+    let mut expected = BattleRuntime::new(catalog, fight.clone(), Default::default()).unwrap();
     expected.extend_battle_rule_skills([rule_skill]);
     expected
         .start_round_with_determinism(RoundDeterminism::with_seed(seed))

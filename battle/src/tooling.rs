@@ -18,7 +18,7 @@ pub mod replay {
         fight::rules::OwnedBattleSkill,
         manager::card::{CardOpType, CardSetup, RefilledCardSource},
         runtime::{
-            BattleRuntime as ReplayBattle, ClothSkillType,
+            BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
                 ConditionRandomChoice, CrystalReuseChoice, HandRankChoice,
                 MoxieReductionResistanceChoice, RandomBuffChoice, RefillConversionChoice,
@@ -146,7 +146,9 @@ pub fn unstarted_battle(
     fight: sonettobuf::Fight,
 ) -> Result<crate::Battle, String> {
     Ok(crate::Battle::from_runtime(replay::ReplayBattle::new(
-        catalog, fight,
+        catalog,
+        fight,
+        Default::default(),
     )?))
 }
 

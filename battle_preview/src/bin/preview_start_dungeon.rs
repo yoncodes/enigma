@@ -159,11 +159,14 @@ fn generate_reply(
     let (ex_attributes, sp_attributes) = preview_attributes(&fight, path)?;
     let loadout = loadout_diffs(&fight, path)?;
     let determinism = opening_determinism(db, &fight, &captured_round).map_err(io::Error::other)?;
-    let mut runtime = ReplayBattle::new_with_attributes(
+    let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
-        ex_attributes,
-        sp_attributes,
+        battle::tooling::replay::RuntimeOptions {
+            ex_attributes,
+            sp_attributes,
+            ..Default::default()
+        },
     )
     .map_err(io::Error::other)?;
     runtime.extend_battle_rule_skills(tower_rule_skills.into_iter().chain(rouge2_rule_skills));

@@ -463,11 +463,14 @@ fn replay_rounds(
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, &battle.start)?;
     let opening_determinism =
         opening_determinism(db, &fight, &captured_start_round).map_err(anyhow::Error::msg)?;
-    let mut runtime = ReplayBattle::new_with_attributes(
+    let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
-        ex_attributes,
-        sp_attributes,
+        battle::tooling::replay::RuntimeOptions {
+            ex_attributes,
+            sp_attributes,
+            ..Default::default()
+        },
     )
     .map_err(anyhow::Error::msg)
     .context("initialize replay from captured setup")?;

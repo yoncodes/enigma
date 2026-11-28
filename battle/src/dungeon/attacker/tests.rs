@@ -228,6 +228,7 @@ fn configured_aids_build_as_allied_monsters_and_reserve_their_uids() {
     let mut runtime = crate::engine::runtime::BattleRuntime::new(
         crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
         built.fight.clone(),
+        Default::default(),
     )
     .unwrap();
     let round = runtime.start_round().unwrap();

@@ -29,6 +29,7 @@ fn import_does_not_guess_the_source_after_unobserved_hand_changes() {
     let runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(config::configs::get()),
         fight,
+        Default::default(),
     )
     .unwrap();
     let effect = |kind: EffectType| ActEffect {

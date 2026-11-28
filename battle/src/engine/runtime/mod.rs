@@ -58,6 +58,13 @@ pub struct BattleRuntime {
     objectives: objective::ObjectiveProgress,
 }
 
+#[derive(Default)]
+pub struct RuntimeOptions {
+    pub ex_attributes: Vec<(i64, HeroExAttribute)>,
+    pub sp_attributes: Vec<(i64, HeroSpAttribute)>,
+    pub player_level: i32,
+}
+
 #[derive(Debug, Clone)]
 pub struct AutoRoundPlanner {
     fight: Fight,
@@ -444,36 +451,17 @@ impl BattleRuntime {
         self.managers.battle_rule.extend_owned_skills(skills);
     }
 
-    /// Builds a runtime by seeding every manager and exact skill catalog from a fight.
-    pub fn new(catalog: BattleCatalog, fight: Fight) -> Result<Self, String> {
-        Self::new_with_ex_attributes(catalog, fight, std::iter::empty())
-    }
-
-    pub fn new_with_ex_attributes(
+    /// Seeds managers and the exact skill catalog from a fight.
+    pub fn new(
         catalog: BattleCatalog,
         fight: Fight,
-        ex_attributes: impl IntoIterator<Item = (i64, HeroExAttribute)>,
+        options: RuntimeOptions,
     ) -> Result<Self, String> {
-        Self::new_with_attributes(catalog, fight, ex_attributes, std::iter::empty())
-    }
-
-    /// Builds a runtime and applies persisted extended and special attributes.
-    pub fn new_with_attributes(
-        catalog: BattleCatalog,
-        fight: Fight,
-        ex_attributes: impl IntoIterator<Item = (i64, HeroExAttribute)>,
-        sp_attributes: impl IntoIterator<Item = (i64, HeroSpAttribute)>,
-    ) -> Result<Self, String> {
-        Self::new_with_player_level(catalog, fight, ex_attributes, sp_attributes, 0)
-    }
-
-    pub(crate) fn new_with_player_level(
-        catalog: BattleCatalog,
-        fight: Fight,
-        ex_attributes: impl IntoIterator<Item = (i64, HeroExAttribute)>,
-        sp_attributes: impl IntoIterator<Item = (i64, HeroSpAttribute)>,
-        player_level: i32,
-    ) -> Result<Self, String> {
+        let RuntimeOptions {
+            ex_attributes,
+            sp_attributes,
+            player_level,
+        } = options;
         let wire = fight.version.ok_or_else(|| "FightVersion(0)".to_owned())?;
         let fight_version = FightVersion::try_from(wire).map_err(|error| error.to_string())?;
         let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight, fight_version)

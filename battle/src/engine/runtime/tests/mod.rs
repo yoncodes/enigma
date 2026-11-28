@@ -19,6 +19,7 @@ fn runtime(mut fight: Fight) -> BattleRuntime {
     BattleRuntime::new(
         crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
         fight,
+        Default::default(),
     )
     .unwrap()
 }

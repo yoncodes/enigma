@@ -63,6 +63,7 @@ fn act128_runtime_with_score(
             }),
             ..Default::default()
         },
+        Default::default(),
     )
     .unwrap();
     runtime
