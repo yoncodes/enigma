@@ -82,36 +82,24 @@ impl BattleRuntime {
     }
 
     pub fn build_start_steps(&mut self, cards: CardSetup) -> Result<Vec<FightStep>, String> {
-        self.build_start_schedule(cards, None)
-            .map(|(steps, _)| steps)
+        self.build_start_schedule(cards).map(|(steps, _)| steps)
     }
 
     fn build_start_schedule(
         &mut self,
         cards: CardSetup,
-        determinism: Option<&mut RoundDeterminism>,
     ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
         let hand_size =
             crate::engine::manager::card::start::hand_size(&self.fight, self.wire.version);
-        let determinism = determinism.unwrap_or(&mut self.determinism);
         run_start_schedule(
             &self.fight,
             &mut self.managers,
             &self.catalog,
             cards,
-            determinism,
+            &mut self.determinism,
             hand_size,
             self.wire,
         )
-    }
-
-    pub fn build_start_steps_with_determinism(
-        &mut self,
-        cards: CardSetup,
-        determinism: &mut RoundDeterminism,
-    ) -> Result<Vec<FightStep>, String> {
-        self.build_start_schedule(cards, Some(determinism))
-            .map(|(steps, _)| steps)
     }
 
     pub(super) fn build_start_round_from_schedule(&mut self) -> Result<FightRound, String> {
@@ -220,14 +208,11 @@ impl BattleRuntime {
                 cards: ai_deck,
             }))
             .map_err(|error| format!("{error:?}"))?;
-        let (steps, mut visible_cards) = self.build_start_schedule(
-            CardSetup {
-                hand: opening_deal,
-                draw_pile,
-                deck_num,
-            },
-            None,
-        )?;
+        let (steps, mut visible_cards) = self.build_start_schedule(CardSetup {
+            hand: opening_deal,
+            draw_pile,
+            deck_num,
+        })?;
         if preserve_refill_floor {
             self.managers
                 .execute_card(CardCommand::PreserveRefillFloor)
