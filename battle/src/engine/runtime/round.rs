@@ -619,7 +619,6 @@ impl BattleRuntime {
         } else {
             let mut prep_refill_limit = refill_limit;
             let prepared = loop {
-                // AP and hand size can depend on modifiers settled by round start.
                 self.round_state.act_point = next_action_points(
                     &self.fight,
                     &pool,
@@ -632,7 +631,7 @@ impl BattleRuntime {
                     self.round_state.power =
                         power.recover_round(self.round_state.power, self.round_state.cur_round);
                 }
-                let next_hand_size = prep_refill_limit.current(&self.fight, &self.managers);
+                let round_start_refill = prep_refill_limit.round_start(&self.fight, &self.managers);
                 let started = schedule::settle_round_start(
                     &mut self.managers,
                     &pool,
@@ -642,6 +641,12 @@ impl BattleRuntime {
                     &wave_entering_uids,
                 )
                 .map_err(|error| format!("{error:?}"))?;
+                let expiry_events = if version_seven {
+                    started.steps.events.as_slice()
+                } else {
+                    &[]
+                };
+                let next_hand_size = round_start_refill.after_expiry(expiry_events);
                 schedule::sync_cycle_roster(
                     &mut self.fight,
                     &mut self.managers,

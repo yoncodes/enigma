@@ -358,6 +358,56 @@ fn configured_buff_acts_adjust_the_normal_hand_limit() {
 }
 
 #[test]
+fn refill_limit_preserves_per_owner_sums() {
+    crate::test_support::init_config();
+    let buff = |uid, buff_id, count| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        count: Some(count),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![buff(20, 31490001, i32::MAX)],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(2),
+                    current_hp: Some(100),
+                    buffs: vec![buff(21, 31490001, 2), buff(22, 31370131, i32::MAX)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let limit = CardMechanic.refill_limit(5, &managers, &pool);
+
+    assert_eq!(limit.current(&fight, &managers), 8);
+    assert!(!limit.is_reduced_by_buff());
+
+    let mut fight = fight;
+    let attackers = &mut fight.attacker.as_mut().unwrap().entitys;
+    attackers.truncate(1);
+    attackers[0]
+        .buffs
+        .extend([buff(23, 31370131, 1), buff(24, 31490001, 1)]);
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let limit = CardMechanic.refill_limit(5, &managers, &pool);
+
+    assert_eq!(limit.buff_delta(|_, _| true), i32::MAX);
+    assert_eq!(limit.buff_delta(|_, buff| buff.uid != Some(23)), i32::MAX);
+}
+
+#[test]
 fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup() {
     crate::test_support::init_config();
     let mut fight = Fight {
@@ -387,8 +437,10 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
     };
 
     assert_eq!(limit.current(&fight, &managers), 8);
+    let round_start = limit.round_start(&fight, &managers);
     set_hp(&mut managers, 0);
     assert_eq!(limit.current(&fight, &managers), 6);
+    assert_eq!(round_start.after_expiry(&[]), 8);
     set_hp(&mut managers, 100);
     assert_eq!(limit.current(&fight, &managers), 8);
 

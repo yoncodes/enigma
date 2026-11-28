@@ -300,23 +300,33 @@ impl BuffManager {
         kind: BuffActKind,
         argument: usize,
     ) -> i32 {
+        self.buff_act_argument_by_instance(owner_uid, kind, argument)
+            .map(|(_, value)| value)
+            .sum()
+    }
+
+    pub(crate) fn buff_act_argument_by_instance(
+        &self,
+        owner_uid: i64,
+        kind: BuffActKind,
+        argument: usize,
+    ) -> impl Iterator<Item = (Option<i64>, i32)> + '_ {
         self.buffs
             .iter()
             .filter(|active| active.effective)
-            .filter(|active| active.owner_uid == owner_uid)
-            .filter_map(|active| {
+            .filter(move |active| active.owner_uid == owner_uid)
+            .filter_map(move |active| {
+                let definition = active.definition.as_ref()?;
                 let amount = count_or_layer_from(&active.buff, active.definition.as_ref()).max(1);
-                active.definition.as_ref().map(|definition| {
-                    definition
-                        .features()
-                        .iter()
-                        .filter(|feature| feature.kind == Some(kind) && feature.arguments_supported)
-                        .filter_map(|feature| feature.values.get(argument.saturating_add(1)))
-                        .map(|value| value.saturating_mul(amount))
-                        .sum::<i32>()
-                })
+                let value = definition
+                    .features()
+                    .iter()
+                    .filter(|feature| feature.kind == Some(kind) && feature.arguments_supported)
+                    .filter_map(|feature| feature.values.get(argument.saturating_add(1)))
+                    .map(|value| value.saturating_mul(amount))
+                    .sum::<i32>();
+                (value != 0).then_some((active.buff.uid, value))
             })
-            .sum()
     }
 
     pub(crate) fn grant_duration_delta(

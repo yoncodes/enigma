@@ -1,6 +1,7 @@
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::{
+    event::payload::{BattleEvent, BuffExpiry},
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
@@ -16,27 +17,92 @@ pub struct CardMechanic;
 
 pub(crate) struct RefillLimit {
     base: usize,
-    buff_delta: i32,
+    buffs_by_owner: Vec<RefillBuffs>,
     skill_delta: i32,
+}
+
+struct RefillBuffs {
+    owner_uid: i64,
+    buffs: Vec<RefillBuff>,
+}
+
+struct RefillBuff {
+    uid: Option<i64>,
+    delta: i32,
+}
+
+pub(crate) struct RoundStartRefill<'a> {
+    limit: &'a RefillLimit,
+    base: usize,
+    floor: usize,
+}
+
+impl RoundStartRefill<'_> {
+    pub(crate) fn after_expiry(self, events: &[BattleEvent]) -> usize {
+        let buff_delta = self.limit.buff_delta(|owner_uid, buff| {
+            !events.iter().any(|event| {
+                matches!(event, BattleEvent::BuffRemoved(change)
+                    if change.target_uid == owner_uid
+                        && buff.uid == Some(change.buff_uid)
+                        && matches!(change.expiry, BuffExpiry::Duration(_)))
+            })
+        });
+        self.limit.adjusted(self.base, buff_delta, self.floor)
+    }
 }
 
 impl RefillLimit {
     pub(crate) fn is_reduced_by_buff(&self) -> bool {
-        self.buff_delta < 0
+        self.buff_delta(|_, _| true) < 0
     }
 
-    fn adjusted(&self, base: usize, managers: &BattleManagers) -> usize {
+    fn buff_delta(&self, retains: impl Fn(i64, &RefillBuff) -> bool) -> i32 {
+        self.buffs_by_owner
+            .iter()
+            .map(|owner| {
+                let subtotal = owner
+                    .buffs
+                    .iter()
+                    .filter(|buff| retains(owner.owner_uid, buff))
+                    .map(|buff| i64::from(buff.delta))
+                    .sum::<i64>();
+                subtotal.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+            })
+            .fold(0_i32, i32::saturating_add)
+    }
+
+    fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> usize {
         usize::try_from(
             (base as i32)
-                .saturating_add(self.buff_delta)
+                .saturating_add(buff_delta)
                 .saturating_add(self.skill_delta)
                 .max(0),
         )
         .unwrap_or(usize::MAX)
-        .max(managers.card.refill_floor())
+        .max(floor)
     }
 
     pub(crate) fn current(&self, fight: &Fight, managers: &BattleManagers) -> usize {
+        self.adjusted(
+            self.roster_base(fight, managers),
+            self.buff_delta(|_, _| true),
+            managers.card.refill_floor(),
+        )
+    }
+
+    pub(crate) fn round_start(
+        &self,
+        fight: &Fight,
+        managers: &BattleManagers,
+    ) -> RoundStartRefill<'_> {
+        RoundStartRefill {
+            limit: self,
+            base: self.roster_base(fight, managers),
+            floor: managers.card.refill_floor(),
+        }
+    }
+
+    fn roster_base(&self, fight: &Fight, managers: &BattleManagers) -> usize {
         use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
 
         let mut base = self.base;
@@ -52,7 +118,7 @@ impl RefillLimit {
                 base = active * 2;
             }
         }
-        self.adjusted(base, managers)
+        base
     }
 }
 
@@ -91,8 +157,12 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> usize {
-        self.refill_limit(base, managers, pool)
-            .adjusted(base, managers)
+        let limit = self.refill_limit(base, managers, pool);
+        limit.adjusted(
+            base,
+            limit.buff_delta(|_, _| true),
+            managers.card.refill_floor(),
+        )
     }
 
     pub(crate) fn refill_limit(
@@ -101,19 +171,25 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> RefillLimit {
-        let buff_delta = pool
+        let buffs_by_owner = pool
             .attacker_main
             .iter()
             .filter(|entity| managers.hp.current(entity.uid) > 0)
-            .map(|entity| {
-                managers
+            .filter_map(|entity| {
+                let buffs: Vec<_> = managers
                     .buff
-                    .buff_act_scalar(entity.uid, BuffActKind::CardLimitAdd)
+                    .buff_act_argument_by_instance(entity.uid, BuffActKind::CardLimitAdd, 0)
+                    .map(|(uid, delta)| RefillBuff { uid, delta })
+                    .collect();
+                (!buffs.is_empty()).then_some(RefillBuffs {
+                    owner_uid: entity.uid,
+                    buffs,
+                })
             })
-            .fold(0_i32, i32::saturating_add);
+            .collect();
         RefillLimit {
             base,
-            buff_delta,
+            buffs_by_owner,
             skill_delta: managers.card.hand_limit_bonus(),
         }
     }
