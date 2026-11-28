@@ -57,8 +57,18 @@ fn post_action_refill_preserves_replacements_and_fills_normal_capacity() {
     managers.card.record_action_point_use(1, true);
     let refill_slots = RefillSlots::capture(&managers, &pool);
     assert_eq!(refill_slots.replacements(&managers), 1);
-    assert_eq!(refill_slots.target(&managers, &pool, 5), 7);
-    let target = refill_slots.target(&managers, &pool, 8);
+    let card_mechanic = crate::engine::mechanic::card::CardMechanic;
+    let reduced_base = card_mechanic.refill_limit(5, &managers, &pool);
+    assert_eq!(
+        refill_slots
+            .plan(&fight, &managers, &pool, &reduced_base)
+            .hand_size,
+        7
+    );
+    let normal = card_mechanic.refill_limit(8, &managers, &pool);
+    let target = refill_slots
+        .plan(&fight, &managers, &pool, &normal)
+        .hand_size;
     assert_eq!(target, 8);
 
     run_post_action_refill(

@@ -369,11 +369,9 @@ impl BattleRuntime {
         let wave_defeated_after_attacker_settlement =
             crate::engine::round::outcome::defenders_defeated(&pool, &self.managers);
         let runs_phase_two = !ended_after_attacker_settlement;
-        let hand_size = refill_limit.current(&self.fight, &self.managers);
-        let post_action_hand_size = refill_slots.target(&self.managers, &pool, hand_size);
-        let needs_refill = crate::engine::mechanic::card::CardMechanic
-            .refill_hand_len(&self.managers, &pool)
-            < post_action_hand_size;
+        let post_action_refill =
+            refill_slots.plan(&self.fight, &self.managers, &pool, &refill_limit);
+        let needs_refill = post_action_refill.needs_deal;
         let phase_two_refill_deferred = needs_refill && !runs_phase_two;
         if runs_phase_two {
             let refill_settlement = schedule::run_post_action_refill_settlement(
@@ -472,7 +470,7 @@ impl BattleRuntime {
                 catalog,
                 &mut self.determinism,
                 context,
-                post_action_hand_size,
+                post_action_refill.hand_size,
                 1,
             )
             .map_err(|error| format!("{error:?}"))?;

@@ -134,7 +134,8 @@ fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
     managers.card.record_action_point_use(1, true);
     let refill = RefillSlots::capture(&managers, &pool);
     assert_eq!(refill.replacements(&managers), 0);
-    assert_eq!(refill.target(&managers, &pool, 2), 2);
+    let limit = crate::engine::mechanic::card::CardMechanic.refill_limit(2, &managers, &pool);
+    assert_eq!(refill.plan(&fight, &managers, &pool, &limit).hand_size, 2);
     assert!(managers.card.played()[0].uses_action_point);
 
     run_action_phase_end(&mut managers, &pool, &catalog, &mut determinism, context, 1).unwrap();

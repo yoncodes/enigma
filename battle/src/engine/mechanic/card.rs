@@ -21,6 +21,10 @@ pub(crate) struct RefillLimit {
 }
 
 impl RefillLimit {
+    pub(crate) fn is_reduced_by_buff(&self) -> bool {
+        self.buff_delta < 0
+    }
+
     fn adjusted(&self, base: usize, managers: &BattleManagers) -> usize {
         usize::try_from(
             (base as i32)
