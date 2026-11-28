@@ -1,0 +1,446 @@
+use super::*;
+
+pub const fn definition(
+    opcode: i32,
+    type_name: &'static str,
+    parse: Parser,
+    metadata: ConditionMetadata,
+) -> ConditionDefinition {
+    ConditionDefinition {
+        key: DefinitionKey::new(opcode, type_name),
+        parse,
+        role: metadata.role,
+        read_timing: metadata.read_timing,
+        dependencies: metadata.dependencies,
+        dependency_phase: metadata.dependency_phase,
+        publication: metadata.publication,
+        reaction_timing: metadata.reaction_timing,
+        reaction_multiplicity: metadata.reaction_multiplicity,
+        consequence: metadata.consequence,
+        behavior_ownership: metadata.behavior_ownership,
+        standalone_behavior: metadata.standalone_behavior,
+        filters_behavior_targets: metadata.filters_behavior_targets,
+        behavior_target_order: metadata.behavior_target_order,
+        behavior_target_source: metadata.behavior_target_source,
+        child_target_source: metadata.child_target_source,
+        reaction_observer_scope: metadata.reaction_observer_scope,
+        reaction_frame_source: metadata.reaction_frame_source,
+        reaction_frame_target: metadata.reaction_frame_target,
+        reaction_frame_scope: metadata.reaction_frame_scope,
+        skill_action_observer: metadata.skill_action_observer,
+        skill_action_trigger: metadata.skill_action_trigger,
+        attack_modifier_side: metadata.attack_modifier_side,
+        companion_setup: metadata.companion_setup,
+        reactivation_events: metadata.reactivation_events,
+        setup_frame_scope: metadata.setup_frame_scope,
+        opening_owner_eligibility: metadata.opening_owner_eligibility,
+        attacker_setup_override: metadata.attacker_setup_override,
+    }
+}
+
+pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata {
+    ConditionMetadata {
+        role: ConditionRole::Predicate,
+        read_timing: ConditionReadTiming::Current,
+        dependencies,
+        dependency_phase: None,
+        publication: PublicationPhase::AfterPublish,
+        reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
+        reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        consequence: ConsequencePolicy::Default,
+        behavior_ownership: BehaviorOwnership::Skill,
+        standalone_behavior: None,
+        filters_behavior_targets: false,
+        behavior_target_order: BehaviorTargetOrder::Resolved,
+        behavior_target_source: BehaviorTargetSource::Resolved,
+        child_target_source: ChildTargetSource::Behavior,
+        reaction_observer_scope: ReactionObserverScope::AnySubscriber,
+        reaction_frame_source: ReactionFrameSource::Subscriber,
+        reaction_frame_target: ReactionFrameTarget::Counterparty,
+        reaction_frame_scope: ReactionFrameScope::Subscriber,
+        skill_action_observer: SkillActionObserver::Actor,
+        skill_action_trigger: SkillActionTriggerPolicy::Default,
+        attack_modifier_side: None,
+        companion_setup: &[],
+        reactivation_events: &[],
+        setup_frame_scope: SetupFrameScope::Entity,
+        opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
+        attacker_setup_override: None,
+    }
+}
+
+pub(super) const fn phased_predicate(
+    dependencies: &'static [EventKind],
+    phase: SkillPhase,
+) -> ConditionMetadata {
+    let mut metadata = predicate(dependencies);
+    metadata.dependency_phase = Some(phase);
+    metadata
+}
+
+pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> ConditionMetadata {
+    ConditionMetadata {
+        role: ConditionRole::Trigger { event, phase },
+        read_timing: ConditionReadTiming::Current,
+        dependencies: &[],
+        dependency_phase: None,
+        publication: PublicationPhase::AfterPublish,
+        reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
+        reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        consequence: ConsequencePolicy::Default,
+        behavior_ownership: BehaviorOwnership::Skill,
+        standalone_behavior: None,
+        filters_behavior_targets: false,
+        behavior_target_order: BehaviorTargetOrder::Resolved,
+        behavior_target_source: BehaviorTargetSource::Resolved,
+        child_target_source: ChildTargetSource::Behavior,
+        reaction_observer_scope: ReactionObserverScope::AnySubscriber,
+        reaction_frame_source: ReactionFrameSource::Subscriber,
+        reaction_frame_target: ReactionFrameTarget::Counterparty,
+        reaction_frame_scope: ReactionFrameScope::Subscriber,
+        skill_action_observer: SkillActionObserver::Actor,
+        skill_action_trigger: SkillActionTriggerPolicy::Default,
+        attack_modifier_side: None,
+        companion_setup: &[],
+        reactivation_events: &[],
+        setup_frame_scope: SetupFrameScope::Entity,
+        opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
+        attacker_setup_override: None,
+    }
+}
+
+pub const fn setup_route(
+    stage: SetupStage,
+    priority: i32,
+    dependencies: &'static [EventKind],
+) -> ConditionMetadata {
+    ConditionMetadata {
+        role: ConditionRole::Setup { stage, priority },
+        read_timing: ConditionReadTiming::Current,
+        dependencies,
+        dependency_phase: None,
+        publication: PublicationPhase::AfterPublish,
+        reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
+        reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        consequence: ConsequencePolicy::Default,
+        behavior_ownership: BehaviorOwnership::Skill,
+        standalone_behavior: None,
+        filters_behavior_targets: false,
+        behavior_target_order: BehaviorTargetOrder::Resolved,
+        behavior_target_source: BehaviorTargetSource::Resolved,
+        child_target_source: ChildTargetSource::Behavior,
+        reaction_observer_scope: ReactionObserverScope::AnySubscriber,
+        reaction_frame_source: ReactionFrameSource::Subscriber,
+        reaction_frame_target: ReactionFrameTarget::Counterparty,
+        reaction_frame_scope: ReactionFrameScope::Subscriber,
+        skill_action_observer: SkillActionObserver::Actor,
+        skill_action_trigger: SkillActionTriggerPolicy::Default,
+        attack_modifier_side: None,
+        companion_setup: &[],
+        reactivation_events: &[],
+        setup_frame_scope: SetupFrameScope::Entity,
+        opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
+        attacker_setup_override: None,
+    }
+}
+
+pub const fn before_publish(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.publication = PublicationPhase::BeforePublish;
+    metadata
+}
+
+pub const fn reads_action_start(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.read_timing = ConditionReadTiming::ActionStart;
+    metadata
+}
+
+pub(super) const fn reads_psychube_target_at_action_start(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.read_timing = ConditionReadTiming::PsychubeTargetAtActionStart;
+    metadata
+}
+
+pub const fn after_skill(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterSkill);
+    metadata
+}
+
+pub(super) const fn channel_psychube(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::ChannelPsychube;
+    metadata
+}
+
+pub const fn after_field_level_skill(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::AfterFieldLevelSkill;
+    metadata
+}
+
+pub const fn after_shared_hit(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterSharedHit);
+    metadata
+}
+
+pub(super) const fn released_target_hit(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::ReleasedTargetHit);
+    metadata
+}
+
+pub(super) const fn after_settlement(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterSettlement);
+    metadata
+}
+
+pub const fn attacked_skills(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills);
+    metadata
+}
+
+pub const fn hp_thresholds(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::HpThresholds);
+    metadata
+}
+
+pub const fn psychube_after_action(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::ByPassiveSource {
+        psychube: ReactionTiming::AfterAction,
+        battle_rule: ReactionTiming::Immediate,
+        fallback: ReactionTiming::Immediate,
+    };
+    metadata
+}
+
+pub const fn psychube_after_hit_observers(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::ByPassiveSource {
+        psychube: ReactionTiming::AfterHitObservers,
+        battle_rule: ReactionTiming::AfterSharedHit,
+        fallback: ReactionTiming::AttackedSkills,
+    };
+    metadata
+}
+
+pub const fn once_per_action(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_multiplicity = ReactionMultiplicity::OncePerAction;
+    metadata
+}
+
+pub const fn once_per_event_batch(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_multiplicity = ReactionMultiplicity::OncePerEventBatch;
+    metadata
+}
+
+pub const fn initial_critical_follow_up(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::InitialCriticalFollowUp;
+    metadata
+}
+
+pub const fn attack_only(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::AttackOnly;
+    metadata
+}
+
+pub const fn actions_only(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::ActionsOnly;
+    metadata
+}
+
+pub const fn skip_energy_cards(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::SkipEnergyCards;
+    metadata
+}
+
+pub const fn psychube_requires_synchronization_damage(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::PsychubeRequiresSynchronizationDamage;
+    metadata
+}
+
+pub const fn child_buff_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.consequence = ConsequencePolicy::ChildBuffGrant;
+    metadata
+}
+
+pub const fn ally_action_buff_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.consequence = ConsequencePolicy::AllyActionBuffGrant;
+    metadata
+}
+
+pub const fn latest_holder_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.consequence = ConsequencePolicy::LatestHolderGrant;
+    metadata
+}
+
+pub const fn matching_buff_act_owns_behavior(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.behavior_ownership = BehaviorOwnership::MatchingBuffAct;
+    metadata
+}
+
+pub(super) const fn bloodtithe_gain(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.standalone_behavior = Some(DefinitionKey::new(60107, "ProgressChange"));
+    metadata
+}
+
+pub(super) const fn team_buff_layer_reward(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.standalone_behavior = Some(DefinitionKey::new(1, "AddBuff"));
+    reaction_targets_owner(metadata)
+}
+
+pub const fn filters_behavior_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.filters_behavior_targets = true;
+    metadata.behavior_target_order = BehaviorTargetOrder::EntityIdentityMap;
+    metadata
+}
+
+pub const fn uses_active_skill_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.behavior_target_source = BehaviorTargetSource::ActiveSkillTargets;
+    metadata
+}
+
+pub const fn uses_active_skill_target_group(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.behavior_target_source = BehaviorTargetSource::ActiveSkillTargetGroup;
+    metadata
+}
+
+pub const fn uses_hit_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.behavior_target_source = BehaviorTargetSource::HitTargets;
+    metadata
+}
+
+pub const fn uses_event_subject(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.behavior_target_source = BehaviorTargetSource::EventSubject;
+    metadata
+}
+
+pub const fn child_targets_event(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.child_target_source = ChildTargetSource::Event;
+    metadata
+}
+
+pub(super) const fn moxie_spend_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnMoxieSpend;
+    metadata.child_target_source = ChildTargetSource::MoxieSpender;
+    metadata
+}
+
+pub const fn reaction_targets_owner(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::Owner;
+    metadata
+}
+
+pub const fn reaction_targets_owner_on_side(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnSide;
+    metadata
+}
+
+pub const fn reaction_targets_event(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::EventTarget;
+    metadata
+}
+
+pub const fn reaction_targets_event_source(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::EventSource;
+    metadata
+}
+
+pub const fn event_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_observer_scope = ReactionObserverScope::EventTarget;
+    metadata
+}
+
+pub const fn condition_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_observer_scope = ReactionObserverScope::ConditionTarget;
+    metadata
+}
+
+pub const fn side_reaction_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_source = ReactionFrameSource::Side;
+    metadata
+}
+
+pub const fn reaction_targets_causing_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::CausingFrame;
+    metadata
+}
+
+pub const fn in_causing_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_scope = ReactionFrameScope::Causing;
+    metadata
+}
+
+pub const fn in_independent_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_scope = ReactionFrameScope::Independent;
+    metadata
+}
+
+pub const fn in_event_sibling_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_scope = ReactionFrameScope::EventSibling;
+    metadata
+}
+
+pub const fn ally_of_attacked_target_observes(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.skill_action_observer = SkillActionObserver::AllyOfAttackedTarget;
+    metadata
+}
+
+pub const fn attack_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_observer = SkillActionObserver::AttackTarget;
+    metadata
+}
+
+pub const fn team_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_observer = SkillActionObserver::Team;
+    metadata
+}
+
+pub const fn opposing_team_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_observer = SkillActionObserver::OpposingTeam;
+    metadata
+}
+
+pub const fn incoming_attack_modifier(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.attack_modifier_side = Some(AttackModifierSide::IncomingTarget);
+    metadata
+}
+
+pub const fn companion_setup(
+    mut metadata: ConditionMetadata,
+    routes: &'static [(SetupStage, i32)],
+) -> ConditionMetadata {
+    metadata.companion_setup = routes;
+    metadata
+}
+
+pub const fn reactivates_on(
+    mut metadata: ConditionMetadata,
+    events: &'static [EventKind],
+) -> ConditionMetadata {
+    metadata.reactivation_events = events;
+    metadata
+}
+
+pub const fn setup_in_side_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.setup_frame_scope = SetupFrameScope::Side;
+    metadata
+}
+
+pub const fn opening_owner_both_sides(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opening_owner_eligibility = OpeningOwnerEligibility::BothSides;
+    metadata
+}
+
+pub(super) const fn with_attacker_setup_override(
+    mut metadata: ConditionMetadata,
+    stage: SetupStage,
+    priority: i32,
+) -> ConditionMetadata {
+    metadata.attacker_setup_override = Some((stage, priority));
+    metadata
+}
+
+pub const fn opening_buff_maintenance(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opening_owner_eligibility = OpeningOwnerEligibility::BuffMaintenance;
+    metadata
+}
