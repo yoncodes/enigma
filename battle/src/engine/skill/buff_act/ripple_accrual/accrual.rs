@@ -45,15 +45,18 @@ impl Accrue {
                 .map(|update| vec![update]);
         }
 
-        let grant = managers.plan_buff(BuffCommand::Grant(BuffGrant {
-            origin: self.origin,
-            source_uid: self.source_uid,
-            target_uid: self.target_uid,
-            buff_id: self.receiver,
-            amount: None,
-            occurrences: 1,
-            child_uid_reservations: 0,
-        }))?;
+        let grant = managers.plan_buff(
+            BuffCommand::Grant(BuffGrant {
+                origin: self.origin,
+                source_uid: self.source_uid,
+                target_uid: self.target_uid,
+                buff_id: self.receiver,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+            None,
+        )?;
         let mut staged = managers.buff.clone();
         let planned = staged.commit(&managers.hp, grant.clone());
         let Some(uid) = planned

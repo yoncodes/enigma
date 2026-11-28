@@ -64,18 +64,21 @@ pub(crate) fn execute(
         })
         .ok_or(HedoneStartingChargeError::InvalidCommand)?;
     let params = vec![command.amount, state.maximum, 1];
-    let buff_plan = managers.plan_buff(BuffCommand::SetInternalState(BuffSetState {
-        origin: command.origin,
-        target_uid: command.owner_uid,
-        buff_uid: state.buff_uid,
-        ex_info: None,
-        params: None,
-        act_info: Some(vec![BuffActInfo {
-            act_id: Some(state.act_id),
-            param: params.clone(),
-            str_param: Some(String::new()),
-        }]),
-    }))?;
+    let buff_plan = managers.plan_buff(
+        BuffCommand::SetInternalState(BuffSetState {
+            origin: command.origin,
+            target_uid: command.owner_uid,
+            buff_uid: state.buff_uid,
+            ex_info: None,
+            params: None,
+            act_info: Some(vec![BuffActInfo {
+                act_id: Some(state.act_id),
+                param: params.clone(),
+                str_param: Some(String::new()),
+            }]),
+        }),
+        None,
+    )?;
     let card = managers.execute_card(CardCommand::UnlockHedone(CardUnlockHedone {
         origin: command.origin,
         owner_uid: command.owner_uid,

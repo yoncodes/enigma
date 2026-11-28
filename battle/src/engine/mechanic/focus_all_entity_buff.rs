@@ -90,12 +90,14 @@ pub(crate) fn execute(
                 target_uid: *owner_uid,
                 selector: BuffRemoveSelector::Uid(*buff_uid),
             }))?);
-            let reservation =
-                next.plan_buff(BuffCommand::ReserveChildUids(BuffChildUidReservation {
+            let reservation = next.plan_buff(
+                BuffCommand::ReserveChildUids(BuffChildUidReservation {
                     origin: command.origin,
                     target_uid: command.target_uid,
                     count: 1,
-                }))?;
+                }),
+                None,
+            )?;
             let planned_uids = reservation
                 .planned_reservation_uids()
                 .ok_or(FocusAllEntityBuffError::InvalidCommand)?;
@@ -104,15 +106,18 @@ pub(crate) fn execute(
             };
             reservation_uids.push(*reservation_uid);
             next.commit_buff(reservation);
-            let plan = next.plan_buff(BuffCommand::Accumulate(BuffGrant {
-                origin: command.origin,
-                source_uid: command.source_uid,
-                target_uid: command.target_uid,
-                buff_id: command.buff_id,
-                amount: None,
-                occurrences: 1,
-                child_uid_reservations: 0,
-            }))?;
+            let plan = next.plan_buff(
+                BuffCommand::Accumulate(BuffGrant {
+                    origin: command.origin,
+                    source_uid: command.source_uid,
+                    target_uid: command.target_uid,
+                    buff_id: command.buff_id,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                }),
+                None,
+            )?;
             changes.push(next.commit_buff(plan));
         }
         Ok::<_, FocusAllEntityBuffError>((changes, reservation_uids))

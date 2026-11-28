@@ -318,7 +318,7 @@ impl BattleManagers {
         &mut self,
         command: BuffCommand,
     ) -> Result<BuffChanges, BuffCommandError> {
-        let plan = self.plan_buff(command)?;
+        let plan = self.plan_buff(command, None)?;
         Ok(self.commit_buff(plan))
     }
 
@@ -365,15 +365,11 @@ impl BattleManagers {
             }
             _ => None,
         };
-        let plan = self.plan_buff_with(command, resist_roll)?;
+        let plan = self.plan_buff(command, resist_roll)?;
         Ok(self.commit_buff(plan))
     }
 
-    pub(crate) fn plan_buff(&self, command: BuffCommand) -> Result<BuffPlan, BuffCommandError> {
-        self.plan_buff_with(command, None)
-    }
-
-    fn plan_buff_with(
+    pub(crate) fn plan_buff(
         &self,
         command: BuffCommand,
         resist_roll: Option<buff::ResistRoll>,
@@ -630,7 +626,7 @@ impl BattleManagers {
             }
             Some(ShareHurtPlan {
                 consume: self
-                    .plan_buff(split.consume)
+                    .plan_buff(split.consume, None)
                     .map_err(|_| hp::HpCommandError::InvalidShareHurtState)?,
                 shares,
             })
@@ -690,7 +686,7 @@ impl BattleManagers {
             .map(|update| {
                 Ok(FoundationCounterPlan {
                     buff: self
-                        .plan_buff(update.command)
+                        .plan_buff(update.command, None)
                         .map_err(|_| hp::HpCommandError::InvalidFoundationCounterState)?,
                     marker: update.marker,
                 })
@@ -790,7 +786,7 @@ impl BattleManagers {
             .ok_or(hp::HpCommandError::InvalidHpLossState)?;
             for update in updates {
                 let buff = self
-                    .plan_buff(update.command)
+                    .plan_buff(update.command, None)
                     .map_err(|_| hp::HpCommandError::InvalidHpLossState)?;
                 self.commit_buff(buff.clone());
                 plan.hp_loss_state.push(HpLossStatePlan {
@@ -1002,11 +998,14 @@ impl BattleManagers {
     ) -> Result<Option<BuffPlan>, hp::HpCommandError> {
         if absorption.after == 0 {
             return self
-                .plan_buff(BuffCommand::Remove(BuffRemove {
-                    origin,
-                    target_uid: absorption.owner_uid,
-                    selector: BuffRemoveSelector::Uid(absorption.buff_uid),
-                }))
+                .plan_buff(
+                    BuffCommand::Remove(BuffRemove {
+                        origin,
+                        target_uid: absorption.owner_uid,
+                        selector: BuffRemoveSelector::Uid(absorption.buff_uid),
+                    }),
+                    None,
+                )
                 .map(Some)
                 .map_err(|_| hp::HpCommandError::InvalidTeamSharedState);
         }
@@ -1021,14 +1020,17 @@ impl BattleManagers {
             .ok_or(hp::HpCommandError::InvalidTeamSharedState)?;
         info.param = vec![absorption.after];
         info.str_param = Some(String::new());
-        self.plan_buff(BuffCommand::SetInternalState(BuffSetState {
-            origin,
-            target_uid: absorption.owner_uid,
-            buff_uid: absorption.buff_uid,
-            ex_info: None,
-            params: None,
-            act_info: Some(buff.act_info),
-        }))
+        self.plan_buff(
+            BuffCommand::SetInternalState(BuffSetState {
+                origin,
+                target_uid: absorption.owner_uid,
+                buff_uid: absorption.buff_uid,
+                ex_info: None,
+                params: None,
+                act_info: Some(buff.act_info),
+            }),
+            None,
+        )
         .map(Some)
         .map_err(|_| hp::HpCommandError::InvalidTeamSharedState)
     }

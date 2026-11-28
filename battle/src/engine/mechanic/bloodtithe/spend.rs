@@ -54,7 +54,7 @@ pub(crate) fn execute(
         return Ok(None);
     }
 
-    let buff_plan = managers.plan_buff(command.buff)?;
+    let buff_plan = managers.plan_buff(command.buff, None)?;
     let mut next_gauge = managers.gauge.clone();
     let gauge = next_gauge.execute_command(command.gauge)?;
     if gauge.applied_delta != delta {

@@ -131,15 +131,18 @@ fn transaction_alternates_exact_removals_and_layer_refreshes() {
     assert_eq!(marker.reserve_str.as_deref(), Some(reserve_str.as_str()));
 
     let following = managers
-        .plan_buff(BuffCommand::Grant(BuffGrant {
-            origin: ORIGIN,
-            source_uid: -3,
-            target_uid: -3,
-            buff_id: 101,
-            amount: None,
-            occurrences: 1,
-            child_uid_reservations: 0,
-        }))
+        .plan_buff(
+            BuffCommand::Grant(BuffGrant {
+                origin: ORIGIN,
+                source_uid: -3,
+                target_uid: -3,
+                buff_id: 101,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+            None,
+        )
         .unwrap();
     assert_eq!(following.added_buff_uid(), Some(1053));
 }

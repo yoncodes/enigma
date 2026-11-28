@@ -44,7 +44,7 @@ pub(super) fn prepare(
     };
     let plan = |command| {
         managers
-            .plan_buff(command)
+            .plan_buff(command, None)
             .map_err(|_| hp::HpCommandError::InvalidRippleBalance)
     };
     Ok(Some(BalancePlan {
