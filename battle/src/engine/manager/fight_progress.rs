@@ -2,6 +2,11 @@ use sonettobuf::{Fight, FightProgressInfo};
 
 use crate::engine::skill::rule::CommandOrigin;
 
+mod legacy;
+
+use legacy::LegacyProgress;
+pub use legacy::{LegacyProgressAdd, LegacyProgressClear, LegacyProgressDelta, LegacyProgressInit};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FightProgressState {
     pub id: i32,
@@ -65,12 +70,38 @@ pub enum FightProgressError {
 
 #[derive(Debug, Clone, Default)]
 pub struct FightProgressManager {
+    legacy: LegacyProgress,
     records: Vec<FightProgressInfo>,
 }
 
 impl FightProgressManager {
     pub fn seed(&mut self, fight: &Fight) {
+        self.legacy = LegacyProgress::seed(fight);
         self.records.clone_from(&fight.progress_list);
+    }
+
+    pub(crate) fn initialize_legacy(
+        &mut self,
+        command: LegacyProgressInit,
+    ) -> Result<FightProgressChange, FightProgressError> {
+        self.legacy.initialize(command)
+    }
+
+    pub(crate) fn legacy_is_full(&self) -> bool {
+        self.legacy.is_full()
+    }
+
+    pub(crate) fn add_legacy(
+        &mut self,
+        command: LegacyProgressAdd,
+    ) -> Result<Option<LegacyProgressDelta>, FightProgressError> {
+        self.legacy.add(command)
+    }
+
+    pub(crate) fn clear_legacy(
+        &mut self,
+    ) -> Result<Option<LegacyProgressDelta>, FightProgressError> {
+        self.legacy.clear()
     }
 
     pub fn initialize(
@@ -183,6 +214,7 @@ impl FightProgressManager {
     }
 
     pub fn sync_fight(&self, fight: &mut Fight) {
+        self.legacy.sync(fight);
         fight.progress_list.clone_from(&self.records);
     }
 }

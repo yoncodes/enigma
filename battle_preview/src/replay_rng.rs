@@ -10,7 +10,11 @@ use battle::tooling::{
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod conduit_ex_point_rolls;
+mod opening_buffs;
+mod periodic_origin_crit;
+mod random_arsenal;
 mod random_buff;
+mod refill_conversion;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -21,7 +25,11 @@ pub fn opening_determinism(
     let mut determinism =
         RoundDeterminism::with_seed(fight.battle_id.unwrap_or_default().max(0) as u64);
     let catalog = SkillEffectCatalog::from_fight(game_data, fight);
-    determinism.replace_random_buff_pools(random_buff::choices(&catalog, round));
+    determinism.replace_random_buff_pools(
+        random_buff::choices(&catalog, round)
+            .into_iter()
+            .chain(random_arsenal::choices(&catalog, round)),
+    );
     determinism
         .enqueue_condition_random_choices(conduit_ex_point_rolls::choices(&catalog, round, true));
     determinism.enqueue_hand_rank_choices(opening_hand_rank_choices(game_data, fight, round));
@@ -39,6 +47,7 @@ pub fn opening_determinism(
         .flat_map(|team| &team.entitys)
         .filter_map(|entity| Some((entity.uid?, entity.ex_skill?)))
         .collect::<std::collections::HashSet<_>>();
+    let limit_fight = opening_buffs::before_deal(fight, round);
     let reserved_ultimate_slots = draws
         .iter()
         .filter(|card| {
@@ -49,12 +58,13 @@ pub fn opening_determinism(
         .try_fold(0, |count, card| {
             let ignores_limit = ultimate_ignores_limit(
                 battle::catalog::BattleCatalog::new(game_data),
-                fight,
+                &limit_fight,
                 card.uid.unwrap_or_default(),
                 card.skill_id.unwrap_or_default(),
             )?;
             Ok::<_, String>(count + usize::from(!ignores_limit))
-        })?;
+        })
+        .map_err(|error| format!("prepare opening hand for replay setup: {error}"))?;
     let normal_draws = draws
         .into_iter()
         .filter(|card| {
@@ -84,6 +94,7 @@ pub fn seed_round_determinism(
 ) {
     // The deal after actions draws teamACards2; the round-start refill then draws teamACards1.
     runtime.seed_card_draws(captured_round_draws(round));
+    runtime.seed_refill_conversion_choices(refill_conversion::choices(runtime, round));
     runtime.seed_crystal_cards(
         round
             .before_cards1
@@ -91,7 +102,7 @@ pub fn seed_round_determinism(
             .filter(|card| card.temp_card.unwrap_or_default())
             .cloned(),
     );
-    if runtime.fight_version() == 7 {
+    if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
     runtime.seed_condition_random_choices(conduit_ex_point_rolls::choices(catalog, round, false));
@@ -104,7 +115,11 @@ pub fn seed_action_determinism(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
 ) {
-    runtime.seed_random_buff_pools(random_buff::choices(catalog, round));
+    runtime.seed_random_buff_pools(
+        random_buff::choices(catalog, round)
+            .into_iter()
+            .chain(random_arsenal::choices(catalog, round)),
+    );
     runtime.seed_hand_rank_choices(card_level_add_choices(round));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
     runtime.seed_random_skills(random_skill_choices(catalog, round));
@@ -115,6 +130,8 @@ pub fn seed_action_determinism(
     ));
     let (hidden, additional, indirect_heals) = crit_choices(config::configs::get(), round);
     runtime.seed_crits(hidden, additional, indirect_heals);
+    runtime
+        .seed_periodic_origin_crits(periodic_origin_crit::choices(config::configs::get(), round));
 }
 
 fn card_energy_allocations(round: &FightRound) -> Vec<Vec<CardInfo>> {

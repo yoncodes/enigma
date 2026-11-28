@@ -71,22 +71,29 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
             ignore_riposte: false,
         });
         let reactions = dispatch_event_groups(
-            &pool,
-            &managers,
-            &catalog,
-            &mut determinism,
+            ReactionAccess {
+                pool: &pool,
+                managers: &managers,
+                catalog: &catalog,
+                determinism: &mut determinism,
+            },
             state,
             &[vec![hit]],
-            path,
-            path,
-            Some(path),
-            path,
-            Some((10, 1, Some(target_uid))),
-            false,
-            true,
-            PublicationPhase::AfterPublish,
+            EventFrame {
+                parent_path: path,
+                reuse_path: path,
+                action_path: Some(path),
+                entry_halo_scope: Some(path),
+                current_skill: Some((10, 1, Some(target_uid))),
+            },
+            ReactionSelection {
+                include_attack_consumption: false,
+                execute_unscoped_after_action: true,
+                publication_phase: PublicationPhase::AfterPublish,
+                owner_uids: None,
+                lane: Some(ReactionLane::BuffActs),
+            },
             None,
-            Some(ReactionLane::BuffActs),
             None,
         )
         .unwrap();
@@ -163,34 +170,44 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
     for path in [root, child] {
         state.open_action(path.clone());
         let reactions = dispatch_event_groups(
-            &pool,
-            &managers,
-            &catalog,
-            &mut determinism,
+            ReactionAccess {
+                pool: &pool,
+                managers: &managers,
+                catalog: &catalog,
+                determinism: &mut determinism,
+            },
             &mut state,
             &[vec![hit.clone()]],
-            &path,
-            &path,
-            Some(&path),
-            &path,
-            Some((10, 1, Some(-1))),
-            false,
-            true,
-            PublicationPhase::AfterPublish,
+            EventFrame {
+                parent_path: &path,
+                reuse_path: &path,
+                action_path: Some(&path),
+                entry_halo_scope: Some(&path),
+                current_skill: Some((10, 1, Some(-1))),
+            },
+            ReactionSelection {
+                include_attack_consumption: false,
+                execute_unscoped_after_action: true,
+                publication_phase: PublicationPhase::AfterPublish,
+                owner_uids: None,
+                lane: Some(ReactionLane::BuffActs),
+            },
             None,
-            Some(ReactionLane::BuffActs),
             None,
         )
         .unwrap();
         assert!(reactions.before_after_hit_observers.is_empty());
-        let result = drain_queue_with_frames(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut determinism,
-            TargetContext::default(),
+        let result = drain_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
             &mut reactions.into_ordered().into(),
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )
         .unwrap();
         reflected += result.outcomes.iter().filter(|outcome| {
@@ -279,14 +296,17 @@ fn an_ignored_hit_does_not_consume_the_casts_rebound() {
         queued(&cast, damage()),
         queued(&child, damage()),
     ]);
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
     let damage_targets = result

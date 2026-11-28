@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     manager::buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
     skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
@@ -295,7 +296,7 @@ fn critical_damage_snapshot_is_capped_and_lasts_until_removal() {
                     additional_is_crit: None,
                 },
                 crate::engine::damage::handler::DamageRuntime {
-                    fight_version: 7,
+                    fight_version: FightVersion::V7,
                     pool: &damage_pool,
                     attributes: &managers.attribute,
                     buffs: &managers.buff,
@@ -310,6 +311,7 @@ fn critical_damage_snapshot_is_capped_and_lasts_until_removal() {
                     key: DefinitionKey::new(1, "SkillDamage"),
                 },
             )
+            .map(|resolved| resolved.command)
             .unwrap();
             let HpCommand::Damage(damage) = command else {
                 unreachable!()

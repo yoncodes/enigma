@@ -1,4 +1,6 @@
 pub const SOURCE_TARGET_CODE: i32 = 103;
+pub(crate) const ALLIED_SIDE_TARGET_CODE: i32 = 4;
+pub(crate) const MAIN_ALLIES_TARGET_CODE: i32 = 101;
 pub(crate) const ALL_ENEMIES_TARGET_CODE: i32 = 202;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -16,10 +18,12 @@ impl TargetRequest {
     }
 }
 
+#[cfg(test)]
 pub fn target_count(db: &config::GameDB, code: i32) -> i32 {
     crate::catalog::target_count(db, code)
 }
 
+#[cfg(test)]
 pub fn damage_target_count_kind(db: &config::GameDB, code: i32) -> i32 {
     crate::catalog::damage_target_count_kind(db, code)
 }

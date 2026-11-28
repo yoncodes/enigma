@@ -11,6 +11,16 @@ struct BuffInsertion {
     effective: bool,
 }
 
+pub(super) struct GrantActionPlan<'a> {
+    pub(super) action: GrantAction,
+    pub(super) repeat: i32,
+    pub(super) uid: Option<uid_policy::UidAllocationPlan>,
+    pub(super) refresh_uids: &'a [uid_policy::UidAllocationPlan],
+    pub(super) layer_refresh: Option<LayerRefreshPlan>,
+    pub(super) layer_refresh_uid: Option<i64>,
+    pub(super) fanout: &'a [PlannedFanout],
+}
+
 impl BuffManager {
     #[cfg(test)]
     pub(crate) fn add(
@@ -40,7 +50,7 @@ impl BuffManager {
             input: command::GrantInput::UnconditionalLayer(layer),
             occurrences: 1,
             child_uid_reservations: 0,
-            force_normal_uid: false,
+            uid_mode: super::command::GrantUidMode::Configured,
         };
         self.plan_grant(hp, request)
             .ok()
@@ -82,7 +92,7 @@ impl BuffManager {
             },
             occurrences: 1,
             child_uid_reservations: 0,
-            force_normal_uid: false,
+            uid_mode: super::command::GrantUidMode::Configured,
         };
         self.plan_grant(hp, request)
             .map(|plan| self.commit_grant_plan(hp, plan))
@@ -105,7 +115,7 @@ impl BuffManager {
             input: command::GrantInput::Default,
             occurrences: u32::try_from(layer).unwrap_or_default(),
             child_uid_reservations: 0,
-            force_normal_uid: false,
+            uid_mode: super::command::GrantUidMode::Configured,
         };
         self.plan_grant(hp, request)
             .map(|plan| self.commit_grant_plan(hp, plan))
@@ -183,16 +193,20 @@ impl BuffManager {
             definition: Some(definition.clone()),
             fanout_emitter_uid: None,
             fanout_carrier_uid: None,
+            array_owner: None,
             effective,
+            moxie_field: moxie_field::MoxieField::from_buff(&buff, Some(definition)),
             buff: buff.clone(),
         });
-        if effective {
+        let added_type_total = if effective {
             self.record_added(
                 target_uid,
                 buff_id,
                 count_or_layer_from(&buff, Some(definition)),
-            );
-        }
+            )
+        } else {
+            None
+        };
         let (pre_markers, pre_effects, markers) = if effective {
             let pre_markers = pre_markers
                 .into_iter()
@@ -218,6 +232,7 @@ impl BuffManager {
             source_uid,
             target_uid,
             effective,
+            added_type_total,
             buff,
             pre_markers,
             pre_effects,
@@ -251,22 +266,24 @@ impl BuffManager {
         Some(applied)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn commit_grant_action(
         &mut self,
         hp: &HpManager,
         route: BuffRoute,
         definition: &BuffDefinition,
         args: BuffAddArgs,
-        repeat: i32,
-        action: GrantAction,
+        plan: GrantActionPlan<'_>,
         removed: Vec<BuffRemoveResult>,
-        uid: Option<uid_policy::UidAllocationPlan>,
-        refresh_uids: &[uid_policy::UidAllocationPlan],
-        layer_refresh: Option<LayerRefreshPlan>,
-        layer_refresh_uid: Option<i64>,
-        fanout: &[PlannedFanout],
     ) -> BuffReplaceResult {
+        let GrantActionPlan {
+            action,
+            repeat,
+            uid,
+            refresh_uids,
+            layer_refresh,
+            layer_refresh_uid,
+            fanout,
+        } = plan;
         let mut result = BuffReplaceResult::default();
         match action {
             GrantAction::Reject(blocker) => {
@@ -376,6 +393,7 @@ impl BuffManager {
             target_uid: route.target_uid,
             before,
             after: active.buff.clone(),
+            added_type_total: None,
         })
     }
 
@@ -408,6 +426,7 @@ impl BuffManager {
             target_uid: route.target_uid,
             before,
             after: active.buff.clone(),
+            added_type_total: None,
         })
     }
 
@@ -591,13 +610,15 @@ impl BuffManager {
             active.buff.count = Some(before.count.unwrap_or_default() + definition.count(0));
             active.buff.duration =
                 Some(before.duration.unwrap_or_default().max(definition.duration));
+            let after = active.buff.clone();
+            let added_type_total = self.record_added(target_uid, buff_id, definition.count(0));
             updates.push(BuffUpdateResult {
                 source_uid,
                 target_uid,
                 before,
-                after: active.buff.clone(),
+                after,
+                added_type_total,
             });
-            self.record_added(target_uid, buff_id, definition.count(0));
         }
         updates
     }
@@ -648,6 +669,7 @@ impl BuffManager {
                     target_uid,
                     before: active.buff.clone(),
                     after: active.buff.clone(),
+                    added_type_total: None,
                 });
             }
             LayerRefreshPlan::PromoteRestored {
@@ -680,16 +702,17 @@ impl BuffManager {
         }
         active.buff.layer = Some(next_layer);
         active.buff.duration = Some(next_duration);
-        let result = BuffUpdateResult {
+        let after = active.buff.clone();
+        let added = after.layer.unwrap_or_default() - before.layer.unwrap_or_default();
+        let added_type_total =
+            self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
+        Some(BuffUpdateResult {
             source_uid,
             target_uid,
             before,
-            after: active.buff.clone(),
-        };
-        let added =
-            result.after.layer.unwrap_or_default() - result.before.layer.unwrap_or_default();
-        self.record_added(target_uid, result.after.buff_id.unwrap_or_default(), added);
-        Some(result)
+            after,
+            added_type_total,
+        })
     }
 
     pub(in crate::engine::manager::buff) fn commit_fanout(
@@ -711,15 +734,15 @@ impl BuffManager {
         spec: &FanoutSpec,
         uid: uid_policy::UidAllocationPlan,
     ) -> Option<BuffApplyResult> {
-        let effective =
-            crate::engine::skill::buff_act::registry::kind(spec.rule.opcode, spec.rule.type_name)
-                == Some(BuffActKind::LayerMasterHalo)
-                || !self.buffs.iter().any(|active| {
-                    active.effective
-                        && active.owner_uid == spec.route.target_uid
-                        && active.buff.buff_id == Some(spec.route.buff_id)
-                        && active.buff.from_uid == Some(spec.route.source_uid)
-                });
+        let kind =
+            crate::engine::skill::buff_act::registry::kind(spec.rule.opcode, spec.rule.type_name);
+        let effective = kind == Some(BuffActKind::LayerMasterHalo)
+            || !self.buffs.iter().any(|active| {
+                active.effective
+                    && active.owner_uid == spec.route.target_uid
+                    && active.buff.buff_id == Some(spec.route.buff_id)
+                    && active.buff.from_uid == Some(spec.route.source_uid)
+            });
         let grant_values = self.plan_grant_values(&spec.definition, spec.route.source_uid);
         let mut initial_act_info = spec
             .definition
@@ -768,11 +791,20 @@ impl BuffManager {
                     }));
             }
         }
-        child.buff.duration = Some(spec.duration);
+        let untimed_slave = spec.definition.duration == 0
+            && spec.definition.features().iter().any(|feature| {
+                feature.arguments_supported && feature.kind == Some(BuffActKind::SlaveHalo)
+            });
+        let duration = if kind == Some(BuffActKind::MasterHalo) && untimed_slave {
+            0
+        } else {
+            spec.duration
+        };
+        child.buff.duration = Some(duration);
         if let Some(active) = self.buffs.iter_mut().find(|active| {
             active.owner_uid == child.target_uid && active.buff.uid == child.buff.uid
         }) {
-            active.buff.duration = Some(spec.duration);
+            active.buff.duration = Some(duration);
         }
         if effective {
             child.markers = halo::fanout_markers(self.catalog(), spec.route.buff_id)
@@ -881,14 +913,6 @@ impl BuffManager {
                 }),
         );
         Some(BuffFanoutUpdateResult { update, markers })
-    }
-
-    pub(super) fn has_source_buff(&self, owner_uid: i64, buff_id: i32, source_uid: i64) -> bool {
-        self.buffs.iter().any(|active| {
-            active.owner_uid == owner_uid
-                && active.buff.buff_id == Some(buff_id)
-                && active.buff.from_uid == Some(source_uid)
-        })
     }
 
     pub(super) fn allocator_for(&mut self, team_type: i32) -> &mut BuffUidAllocator {

@@ -26,10 +26,11 @@ pub mod target_identity;
 pub mod timing;
 pub mod trigger;
 
+#[cfg(test)]
+pub use evaluate::satisfied_condition;
+
 pub(crate) use evaluate::conditions_fire_count;
-pub use evaluate::{
-    conditions_match, satisfied_card_enchants, satisfied_condition, satisfied_conditions,
-};
+pub use evaluate::{conditions_match, satisfied_card_enchants, satisfied_conditions};
 pub use parse::{
     ConditionCompare, EntityCountScope, ParsedCondition, ParsedConditionKind, TargetIdentityMode,
     parse_conditions,

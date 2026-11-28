@@ -45,11 +45,16 @@ fn captured_derived_attributes_are_not_runtime_inputs() {
     let fight = fight(uid);
     write_roster(&directory, hero.clone());
     let entity = &fight.attacker.as_ref().unwrap().entitys[0];
-    let build = preview_build_input(entity, &hero).unwrap();
+    let build = preview_build_input(entity, &hero, None).unwrap();
     let equips = validated_equipment_loadout(entity, &hero, None, None).unwrap();
     let expected = Stats::build_for_loadout(&build, &equips);
 
-    let (ex, sp) = preview_attributes(&fight, &directory.join("BeginRoundReply_1.json")).unwrap();
+    let (ex, sp) = preview_attributes(
+        &fight,
+        &directory.join("BeginRoundReply_1.json"),
+        StartRequestSource::Discover,
+    )
+    .unwrap();
 
     assert_eq!(ex, vec![(uid, expected.ex())]);
     assert_eq!(sp, vec![(uid, expected.sp())]);
@@ -76,7 +81,14 @@ fn explicit_request_equipment_overrides_the_roster_default() {
         false,
     );
 
-    assert!(preview_attributes(&fight(uid), &directory.join("BeginRoundReply_1.json")).is_ok());
+    assert!(
+        preview_attributes(
+            &fight(uid),
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .is_ok()
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -97,10 +109,14 @@ fn request_and_entity_equipment_mismatch_fails_loudly() {
     );
 
     assert!(
-        preview_attributes(&fight(uid), &directory.join("BeginRoundReply_1.json"))
-            .unwrap_err()
-            .to_string()
-            .contains("invalid equipment metadata")
+        preview_attributes(
+            &fight(uid),
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("invalid equipment metadata")
     );
     fs::remove_dir_all(directory).unwrap();
 }
@@ -113,7 +129,14 @@ fn request_without_equipment_uses_the_roster_default() {
     write_roster(&directory, hero(uid));
     write_request(&directory, Vec::new(), false);
 
-    assert!(preview_attributes(&fight(uid), &directory.join("BeginRoundReply_1.json")).is_ok());
+    assert!(
+        preview_attributes(
+            &fight(uid),
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .is_ok()
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -167,13 +190,18 @@ fn preview_preserves_explicitly_empty_talent_layout() {
     let fight = fight(uid);
     write_roster(&directory, hero.clone());
     let entity = &fight.attacker.as_ref().unwrap().entitys[0];
-    let build = preview_build_input(entity, &hero).unwrap();
+    let build = preview_build_input(entity, &hero, None).unwrap();
     let equips = validated_equipment_loadout(entity, &hero, None, None).unwrap();
     let captured = Stats::build_for_captured_loadout(&build, &equips);
     let inferred = Stats::build_for_loadout(&build, &equips);
 
     assert_eq!(
-        preview_attributes(&fight, &directory.join("BeginRoundReply_1.json")).unwrap(),
+        preview_attributes(
+            &fight,
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .unwrap(),
         (vec![(uid, captured.ex())], vec![(uid, captured.sp())]),
     );
     assert_ne!(captured, inferred);
@@ -202,7 +230,14 @@ fn string_encoded_request_equipment_is_accepted() {
     )
     .unwrap();
 
-    assert!(preview_attributes(&fight(uid), &directory.join("BeginRoundReply_1.json")).is_ok());
+    assert!(
+        preview_attributes(
+            &fight(uid),
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .is_ok()
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -386,10 +421,14 @@ fn duplicate_request_equipment_rows_fail_loudly() {
     write_request(&directory, vec![selection.clone(), selection], false);
 
     assert!(
-        preview_attributes(&fight(uid), &directory.join("BeginRoundReply_1.json"))
-            .unwrap_err()
-            .to_string()
-            .contains("duplicate equipment selection")
+        preview_attributes(
+            &fight(uid),
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("duplicate equipment selection")
     );
     fs::remove_dir_all(directory).unwrap();
 }

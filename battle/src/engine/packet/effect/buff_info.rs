@@ -6,32 +6,6 @@ impl EffectPacket {
         buff_uid: i64,
         act_id: i32,
         params: Vec<i32>,
-    ) -> ActEffect {
-        Self::buff_act_info_with_team(target_uid, buff_uid, act_id, params, 0)
-    }
-
-    pub fn buff_act_info_with_team(
-        target_uid: i64,
-        buff_uid: i64,
-        act_id: i32,
-        params: Vec<i32>,
-        team_type: i32,
-    ) -> ActEffect {
-        Self::buff_act_info_with_team_and_str(
-            target_uid,
-            buff_uid,
-            act_id,
-            params,
-            String::new(),
-            team_type,
-        )
-    }
-
-    pub fn buff_act_info_with_team_and_str(
-        target_uid: i64,
-        buff_uid: i64,
-        act_id: i32,
-        params: Vec<i32>,
         str_param: String,
         team_type: i32,
     ) -> ActEffect {

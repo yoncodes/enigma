@@ -101,13 +101,14 @@ fn finisher_requires_the_owned_qte_carrier() {
         key: crate::engine::skill::rule::DefinitionKey::new(100000, "EzioProps"),
     };
     managers
-        .execute_ex_point(ExPointCommand::ConfigureSynchronization(
-            ExPointConfigureSynchronization {
+        .execute_ex_point(
+            ExPointCommand::ConfigureSynchronization(ExPointConfigureSynchronization {
                 origin,
                 target_uid: 10,
                 definition: SynchronizationDefinition::new([101, 102, 103], 4, 100).unwrap(),
-            },
-        ))
+            }),
+            false,
+        )
         .unwrap();
     let pool = TargetPool::from_fight(&fight);
     let behavior = ParsedBehavior::from_spec(

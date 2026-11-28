@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute, HeroExAttribute};
 
 use super::*;
@@ -104,7 +105,7 @@ fn exact_static_owner_converts_only_emitter_damage_to_reality() {
     assert!(!supports(&[2]));
     assert!(!supports(&[]));
     assert_eq!(
-        super::super::registry::destination(1092, "EmitterChangeDmgType", &[1]),
+        super::super::registry::destination(None, 1092, "EmitterChangeDmgType", &[1], None),
         Some(super::super::registry::BuffActDestination::StateConsumer)
     );
     let wire = super::super::registry::find(1092, "EmitterChangeDmgType")
@@ -219,7 +220,7 @@ fn converted_type_drives_defense_dodge_mitigation_consumption_and_critical_attri
                 additional_is_crit: None,
             },
             crate::engine::damage::handler::DamageRuntime {
-                fight_version: 7,
+                fight_version: FightVersion::V7,
                 pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -234,6 +235,7 @@ fn converted_type_drives_defense_dodge_mitigation_consumption_and_critical_attri
                 key: DefinitionKey::new(1092, "EmitterChangeDmgType"),
             },
         )
+        .map(|resolved| resolved.command)
         .unwrap() else {
             panic!("expected damage command")
         };

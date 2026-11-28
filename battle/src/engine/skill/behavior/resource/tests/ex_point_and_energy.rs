@@ -242,7 +242,7 @@ fn committed_card_ranks_scale_the_configured_power_gain() {
         },
     ]);
     while !managers.card.hand().is_empty() {
-        managers.card.play_card(0, None, None, None).unwrap();
+        managers.card.play_card(0, None, None, None, None).unwrap();
     }
     managers
         .execute_card(crate::engine::manager::card::CardCommand::QueueUseCard(

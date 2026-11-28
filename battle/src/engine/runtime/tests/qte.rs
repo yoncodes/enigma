@@ -82,6 +82,7 @@ fn ezio_cloth_choice_runs_the_configured_skill_and_advances_qte_state() {
                     .unwrap(),
                 },
             ),
+            false,
         )
         .unwrap();
     runtime
@@ -138,16 +139,19 @@ fn ezio_cloth_choice_runs_the_configured_skill_and_advances_qte_state() {
     );
     runtime
         .managers
-        .execute_ex_point(crate::engine::manager::ex_point::ExPointCommand::Change(
-            crate::engine::manager::ex_point::ExPointChange {
-                origin,
-                source_uid: 10,
-                target_uid: 10,
-                delta: 1,
-                config_effect: 0,
-                effect_type: 0,
-            },
-        ))
+        .execute_ex_point(
+            crate::engine::manager::ex_point::ExPointCommand::Change(
+                crate::engine::manager::ex_point::ExPointChange {
+                    origin,
+                    source_uid: 10,
+                    target_uid: 10,
+                    delta: 1,
+                    config_effect: 0,
+                    effect_type: 0,
+                },
+            ),
+            false,
+        )
         .unwrap();
     let mut remaining = Vec::new();
     let mut replies = Vec::new();
@@ -424,7 +428,7 @@ fn battle_start_configures_synchronization_from_the_owner_passive() {
         ..Default::default()
     });
 
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
 
     assert_eq!(
         runtime
@@ -494,6 +498,7 @@ fn ally_psychube_assassination_waits_for_the_synchronization_finisher() {
                     .unwrap(),
                 },
             ),
+            false,
         )
         .unwrap();
     runtime
@@ -517,16 +522,19 @@ fn ally_psychube_assassination_waits_for_the_synchronization_finisher() {
     );
     runtime
         .managers
-        .execute_ex_point(crate::engine::manager::ex_point::ExPointCommand::Change(
-            crate::engine::manager::ex_point::ExPointChange {
-                origin,
-                source_uid: 10,
-                target_uid: 10,
-                delta: 1,
-                config_effect: 0,
-                effect_type: 0,
-            },
-        ))
+        .execute_ex_point(
+            crate::engine::manager::ex_point::ExPointCommand::Change(
+                crate::engine::manager::ex_point::ExPointChange {
+                    origin,
+                    source_uid: 10,
+                    target_uid: 10,
+                    delta: 1,
+                    config_effect: 0,
+                    effect_type: 0,
+                },
+            ),
+            false,
+        )
         .unwrap();
 
     fn count_skill(steps: &[sonettobuf::FightStep], skill_id: i32, source_uid: i64) -> usize {

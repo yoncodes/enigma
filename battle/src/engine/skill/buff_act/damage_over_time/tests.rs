@@ -3,7 +3,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 use super::*;
 use crate::engine::{
     event::{bus::EventBus, kind::EventKind, subscription::SubscriptionKey},
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
 };
 
 #[test]
@@ -338,6 +338,7 @@ fn corrode_uses_current_hp_damage_capped_by_the_casters_max_hp() {
             &pool,
             &mut RoundDeterminism::default(),
             &subscriber,
+            false
         ),
         Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
             HpLoss { amount: 150, .. }
@@ -575,11 +576,11 @@ fn dot_applies_source_and_target_genesis_modifiers_without_a_hit_event() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut determinism = RoundDeterminism::default();
-    let output = damage_rule_op(&managers, &pool, &mut determinism, &subscriber).unwrap();
+    let output = damage_rule_op(&managers, &pool, &mut determinism, &subscriber, false).unwrap();
     let mut events = EventBus::default();
 
     assert_eq!(managers.hp.current(-1), 1_000);
-    execute_rule_op(&mut managers, &mut events, output).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, output).unwrap();
 
     assert_eq!(managers.hp.current(-1), 901);
     assert!(matches!(
@@ -685,11 +686,12 @@ fn caster_scaled_dot_keeps_its_grant_snapshot_and_commits_hp_loss() {
         &pool,
         &mut RoundDeterminism::default(),
         &subscriber,
+        false,
     )
     .unwrap();
     let mut events = EventBus::default();
 
-    execute_rule_op(&mut managers, &mut events, output).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, output).unwrap();
 
     assert_eq!(managers.hp.current(-1), 4_000);
     assert!(matches!(
@@ -780,10 +782,11 @@ fn holder_scaled_dot_reads_current_hp_when_the_action_triggers() {
         &TargetPool::from_fight(&fight),
         &mut RoundDeterminism::default(),
         &subscriber,
+        false,
     )
     .unwrap();
 
-    execute_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
+    execute_test_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
 
     assert_eq!(managers.hp.current(10), 720);
 }

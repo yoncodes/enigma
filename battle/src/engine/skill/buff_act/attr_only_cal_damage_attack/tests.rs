@@ -78,10 +78,12 @@ fn extra_action_attribute_waits_for_the_exact_action_kind() {
             &managers.attribute,
             &managers.buff,
             &managers.hp,
-            false,
-            false,
-            true,
-            true,
+            super::super::AttackAttributeScope {
+                is_big_skill: false,
+                extra_action: false,
+                performs_extra_action: true,
+                source_performs_extra_action: true,
+            },
         ),
         200
     );
@@ -92,10 +94,12 @@ fn extra_action_attribute_waits_for_the_exact_action_kind() {
             &managers.attribute,
             &managers.buff,
             &managers.hp,
-            false,
-            true,
-            false,
-            false,
+            super::super::AttackAttributeScope {
+                is_big_skill: false,
+                extra_action: true,
+                performs_extra_action: false,
+                source_performs_extra_action: false,
+            },
         ),
         0
     );
@@ -188,7 +192,7 @@ fn be_attacked_attribute_is_applied_then_consumed_from_the_target() {
                     uid: Some(3),
                     buff_id: Some(302),
                     from_uid: Some(-1),
-                    count: Some(1),
+                    count: Some(3),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -223,7 +227,7 @@ fn be_attacked_attribute_is_applied_then_consumed_from_the_target() {
     };
     managers.execute_buff(command.clone()).unwrap();
 
-    assert!(managers.buff.snapshot(-1, 3).is_none());
+    assert_eq!(managers.buff.snapshot(-1, 3).unwrap().count, Some(2));
 }
 
 #[test]
@@ -313,7 +317,7 @@ fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
                     buff_id: Some(228101),
                     from_uid: Some(1),
                     count: Some(1),
-                    layer: Some(1),
+                    layer: Some(8),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -322,7 +326,7 @@ fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let feature = managers
         .buff
         .active_features(&managers.hp)
@@ -355,11 +359,14 @@ fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
             true,
             false,
         ),
-        30
+        240
     );
     assert!(super::super::attack_consumption_rule_ops(&managers, 1, false).is_empty());
-    assert_eq!(
-        super::super::attack_consumption_rule_ops(&managers, 1, true).len(),
-        1
-    );
+    let [(consumed, op)] = super::super::attack_consumption_rule_ops(&managers, 1, true)
+        .try_into()
+        .expect("the damaging Ultimate triggers one carrier");
+    assert_eq!(consumed.buff_uid, 3);
+    let mut events = crate::engine::event::bus::EventBus::default();
+    crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op).unwrap();
+    assert!(managers.buff.snapshot(1, 3).is_none());
 }

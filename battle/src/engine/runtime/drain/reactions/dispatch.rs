@@ -3,20 +3,18 @@ use super::{
     *,
 };
 use crate::engine::{
-    event::subscription::{PublicationPhase, ReactionTiming},
+    event::{
+        kind::EventKind,
+        subscription::{PublicationPhase, ReactionTiming},
+    },
     skill::buff_act::registry::RuntimeFrameScope,
 };
 
 /// One dispatch of an event's reactions: where they attach and which ones are selected.
 #[derive(Clone, Copy)]
 pub(in crate::engine::runtime::drain) struct ReactionDispatch<'a> {
-    pub event: &'a BattleEvent,
-    pub parent_path: Option<&'a [usize]>,
-    pub reuse_path: Option<&'a [usize]>,
-    pub action_path: Option<&'a [usize]>,
+    pub frame: ReactionFrame<'a>,
     pub entry_halo_scope: Option<&'a [usize]>,
-    pub reentry_skill: Option<(i64, i32, Option<i64>)>,
-    pub current_skill_target: Option<i64>,
     pub lane: Option<ReactionLane>,
     pub owner_uids: Option<&'a [i64]>,
     pub execute_unscoped_after_action: bool,
@@ -28,19 +26,40 @@ impl<'a> ReactionDispatch<'a> {
     /// An unscoped dispatch of every reaction to `event`.
     pub(in crate::engine::runtime::drain) fn for_event(event: &'a BattleEvent) -> Self {
         Self {
-            event,
-            parent_path: None,
-            reuse_path: None,
-            action_path: None,
+            frame: ReactionFrame::for_event(event),
             entry_halo_scope: None,
-            reentry_skill: None,
-            current_skill_target: None,
             lane: None,
             owner_uids: None,
             execute_unscoped_after_action: false,
             publication_phase: None,
             hit_passives_pending: false,
         }
+    }
+}
+
+struct ReactionPlan<'a> {
+    dispatch: ReactionDispatch<'a>,
+    subscribers: crate::engine::skill::subscriber::EventSubscribers,
+}
+
+impl<'a> ReactionPlan<'a> {
+    fn new(
+        pool: &TargetPool,
+        managers: &BattleManagers,
+        catalog: &SkillEffectCatalog,
+        dispatch: ReactionDispatch<'a>,
+    ) -> Result<Self, DrainError> {
+        let subscribers = dispatcher::discover_selected_event(
+            pool,
+            managers,
+            catalog,
+            dispatch.frame.event,
+            dispatch.owner_uids,
+        )?;
+        Ok(Self {
+            dispatch,
+            subscribers,
+        })
     }
 }
 
@@ -53,13 +72,15 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     mut multiplicity: Option<&mut crate::engine::event::dispatcher::DispatchMultiplicity<'_>>,
 ) -> Result<ReactionBatch, DrainError> {
     let ReactionDispatch {
-        event,
-        parent_path,
-        reuse_path,
-        action_path,
+        frame:
+            ReactionFrame {
+                event,
+                parent_path,
+                reuse_path,
+                action_path,
+                ..
+            },
         entry_halo_scope,
-        reentry_skill: _,
-        current_skill_target: _,
         lane,
         owner_uids,
         execute_unscoped_after_action,
@@ -82,21 +103,30 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         owner_uids.or_else(|| lifecycle_owner.as_ref().map(|owners| owners.as_slice()));
     let scoped_owner_uids = terminal_owner_scope(pool, managers, requested_owner_uids);
     let owner_uids = scoped_owner_uids.as_deref();
-    if let BattleEvent::SkillEffectsPrepared(action) = event {
+    if let BattleEvent::SkillEffectsPrepared(action) = event
+        && !managers.buff.observes(EventKind::SkillEffectsPrepared)
+    {
         if publication_phase != Some(PublicationPhase::BeforePublish)
             && matches!(lane, None | Some(ReactionLane::Skills))
             && owner_uids.is_none_or(|owners| owners.contains(&action.source_uid))
         {
+            let owner = [action.source_uid];
+            let plan = ReactionPlan::new(
+                pool,
+                managers,
+                catalog,
+                ReactionDispatch {
+                    lane: Some(ReactionLane::Skills),
+                    owner_uids: Some(&owner),
+                    ..dispatch
+                },
+            )?;
             reactions.after_publish = queued_selected_timing(
                 pool,
                 managers,
                 catalog,
                 determinism,
-                ReactionDispatch {
-                    lane: Some(ReactionLane::Skills),
-                    owner_uids: Some(&[action.source_uid]),
-                    ..dispatch
-                },
+                &plan,
                 (PublicationPhase::AfterPublish, ReactionTiming::Immediate),
                 multiplicity,
             )?;
@@ -200,6 +230,15 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         };
         destination.push(queued);
     }
+    let plan = ReactionPlan::new(
+        pool,
+        managers,
+        catalog,
+        ReactionDispatch {
+            owner_uids,
+            ..dispatch
+        },
+    )?;
     let runs_before =
         publication_phase.is_none_or(|phase| phase == PublicationPhase::BeforePublish);
     let runs_after = publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish);
@@ -209,10 +248,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             managers,
             catalog,
             determinism,
-            ReactionDispatch {
-                owner_uids,
-                ..dispatch
-            },
+            &plan,
             (PublicationPhase::BeforePublish, ReactionTiming::Immediate),
             multiplicity.as_deref_mut(),
         )?);
@@ -221,7 +257,14 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     if lane.is_none()
         && let BattleEvent::SkillAction(action) = event
     {
-        for settlement in managers.buff.plan_action_settlements(action) {
+        let owner_cast_slot = managers
+            .conduit
+            .incantation_cast_slot(action)
+            .unwrap_or(action.skill_slot);
+        for settlement in managers
+            .buff
+            .plan_action_settlements(action, owner_cast_slot)
+        {
             let in_action = settlement.in_action;
             let queue = if settlement.after_hit_reactions {
                 &mut after_hit_settlements
@@ -258,10 +301,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             managers,
             catalog,
             determinism,
-            ReactionDispatch {
-                owner_uids,
-                ..dispatch
-            },
+            &plan,
             (PublicationPhase::AfterPublish, ReactionTiming::Immediate),
             multiplicity.as_deref_mut(),
         )?;
@@ -324,10 +364,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
                 managers,
                 catalog,
                 determinism,
-                ReactionDispatch {
-                    owner_uids,
-                    ..dispatch
-                },
+                &plan,
                 (publication, timing),
                 multiplicity.as_deref_mut(),
             )?);
@@ -411,21 +448,17 @@ fn queued_selected_timing(
     managers: &BattleManagers,
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
-    dispatch: ReactionDispatch<'_>,
+    plan: &ReactionPlan<'_>,
     (publication, timing): (PublicationPhase, ReactionTiming),
     multiplicity: Option<&mut crate::engine::event::dispatcher::DispatchMultiplicity<'_>>,
 ) -> Result<Vec<QueuedOp>, DrainError> {
-    let ReactionDispatch {
+    let frame = plan.dispatch.frame;
+    let ReactionFrame {
         event,
-        parent_path,
-        reuse_path,
-        action_path,
         reentry_skill,
-        current_skill_target,
-        lane,
-        owner_uids,
         ..
-    } = dispatch;
+    } = frame;
+    let lane = plan.dispatch.lane;
     let reaction_scope = multiplicity.as_ref().map(|multiplicity| {
         (
             multiplicity.event_batch_id,
@@ -448,12 +481,12 @@ fn queued_selected_timing(
         determinism,
         event,
         dispatcher::DispatchSelection {
-            owner_uids,
+            subscribers: &plan.subscribers,
             publication: Some(publication),
             completing_skill: selected_completion,
             lane,
             timing,
-            hit_passives_pending: dispatch.hit_passives_pending,
+            hit_passives_pending: plan.dispatch.hit_passives_pending,
         },
         multiplicity,
     )?;
@@ -483,12 +516,10 @@ fn queued_selected_timing(
         pool,
         catalog,
         dispatched,
-        event,
-        parent_path,
-        reuse_path,
-        action_path,
-        reentry_skill.filter(|_| !matches!(event, BattleEvent::AllyAction(_))),
-        current_skill_target,
+        ReactionFrame {
+            reentry_skill: reentry_skill.filter(|_| !matches!(event, BattleEvent::AllyAction(_))),
+            ..frame
+        },
         reaction_scope,
     )?;
     if matches!(lane, None | Some(ReactionLane::Skills))
@@ -508,18 +539,7 @@ fn queued_selected_timing(
                 timing,
             },
         )?;
-        queued.extend(queued_reactions(
-            pool,
-            catalog,
-            selected,
-            event,
-            parent_path,
-            reuse_path,
-            action_path,
-            reentry_skill,
-            current_skill_target,
-            None,
-        )?);
+        queued.extend(queued_reactions(pool, catalog, selected, frame, None)?);
     }
     Ok(queued)
 }
@@ -543,7 +563,11 @@ pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(
         &scoped_owner_uids,
     )?;
     let mut reactions = queued_reactions(
-        pool, catalog, dispatched, event, None, None, None, None, None, None,
+        pool,
+        catalog,
+        dispatched,
+        ReactionFrame::for_event(event),
+        None,
     )?;
     if let Some(fanout) = queued_entity_entry_halo_fanout(event, None, None) {
         reactions.push(fanout);
@@ -552,7 +576,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(
     Ok(reactions)
 }
 
-pub(super) fn terminal_owner_scope(
+pub(in crate::engine::runtime::drain) fn terminal_owner_scope(
     pool: &TargetPool,
     managers: &BattleManagers,
     requested: Option<&[i64]>,

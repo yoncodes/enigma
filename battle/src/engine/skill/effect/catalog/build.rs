@@ -3,6 +3,7 @@ use super::parse::{
     row_slots, rule_issue, target_issue,
 };
 use super::*;
+use crate::engine::skill::behavior::registry::BehaviorConfigError;
 
 impl SkillEffectCatalog {
     pub fn from_game_db(db: &GameDB) -> Self {
@@ -66,7 +67,7 @@ impl SkillEffectCatalog {
                     .filter_map(|skill| skill.skill_id),
             );
         }
-        if let Some(battle) = crate::engine::fight::configured_battle_with_game_data(db, fight) {
+        if let Some(battle) = crate::engine::fight::configured_battle(db, fight) {
             for rule_id in
                 numeric_ids(&battle.addition_rule).chain(numeric_ids(&battle.hidden_rule))
             {
@@ -154,6 +155,7 @@ impl SkillEffectCatalog {
                 if !seen_skills.insert(skill_id) {
                     continue;
                 }
+                skills.extend(crate::catalog::configured_card_choices(db, skill_id));
                 if let Some(reinforced) = db
                     .hero_upgrade_breaklevel
                     .iter()
@@ -335,13 +337,33 @@ impl SkillEffectCatalog {
                     }
                     slots.push(slot);
                 }
-                Err(SlotParseError::Behavior) => {
-                    self.issues.entry(row.id).or_default().push(rule_issue(
-                        db,
-                        row.id,
-                        index as u8 + 1,
-                        behavior,
-                    ));
+                Err(error @ (SlotParseError::Behavior | SlotParseError::BehaviorConfig(_))) => {
+                    let mut issue = rule_issue(db, row.id, index as u8 + 1, behavior);
+                    if let SlotParseError::BehaviorConfig(error) = error {
+                        issue.reason = match error {
+                            BehaviorConfigError::MalformedCondition => {
+                                issue.raw = condition.to_owned();
+                                RuleIssueReason::MalformedCondition
+                            }
+                            BehaviorConfigError::MissingBuff => RuleIssueReason::MissingBuff,
+                            BehaviorConfigError::Unsupported => {
+                                RuleIssueReason::UnsupportedBehavior
+                            }
+                        };
+                    }
+                    self.issues.entry(row.id).or_default().push(issue);
+                }
+                Err(SlotParseError::StandaloneCondition {
+                    condition: key,
+                    required,
+                }) => {
+                    let mut issue = rule_issue(db, row.id, index as u8 + 1, behavior);
+                    issue.reason = RuleIssueReason::StandaloneConditionRequired {
+                        condition: key,
+                        required,
+                    };
+                    issue.raw = condition.to_owned();
+                    self.issues.entry(row.id).or_default().push(issue);
                 }
                 Err(SlotParseError::Target {
                     raw,
@@ -435,7 +457,7 @@ impl SkillEffectCatalog {
             }
         }
 
-        for effect in self.effects.values() {
+        for effect in self.effects.values().map(|entry| &entry.parsed) {
             if !include(effect.skill_id) {
                 continue;
             }
@@ -497,23 +519,14 @@ impl SkillEffectCatalog {
             let Some(buff) = db.skill_buff.get(buff_id) else {
                 continue;
             };
-            let handler_owns_duration = buff.features.split('|').any(|raw| {
-                let Some(feature) =
-                    crate::engine::skill::buff_act::registry::resolve_feature(Some(db), raw)
-                else {
-                    return false;
-                };
-                let Some(act_id) = feature.act_id else {
-                    return false;
-                };
-                db.buff_act.get(act_id).is_some_and(|act| {
-                    crate::engine::skill::buff_act::registry::owns_duration(act.id, &act.r#type)
-                })
-            });
             if let Ok(policy) = crate::engine::manager::buff::BuffPolicy::try_for_buff_id(buff_id)
                 && policy.lifetime.duration > 0
-                && !handler_owns_duration
                 && !crate::engine::skill::buff_act::effect_time::supports_duration_policy(
+                    policy.lifetime.take_stage,
+                )
+                && !crate::engine::skill::buff_act::registry::owns_buff_duration(
+                    db,
+                    &buff.features,
                     policy.lifetime.take_stage,
                 )
             {
@@ -656,6 +669,101 @@ fn warn_unsupported_conditions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_argument_legacy_progress_initializers_remain_nonblocking() {
+        crate::test_support::init_config();
+        let db = crate::test_support::game_data();
+        let mut catalog = SkillEffectCatalog::default();
+
+        for effect_id in [823000201, 823500201, 104332241] {
+            catalog.insert_configured_effect(db, db.skill_effect.get(effect_id).unwrap());
+            let issue = catalog
+                .issues(effect_id)
+                .iter()
+                .find(|issue| issue.slot == 1)
+                .unwrap();
+            assert_eq!(issue.opcode, Some(60106));
+            assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+            assert!(!issue.reason.is_blocking());
+        }
+
+        let mut malformed = db.skill_effect.get(823500201).unwrap().clone();
+        malformed.behavior1.push('#');
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert_configured_effect(db, &malformed);
+        let [issue] = catalog.issues(malformed.id) else {
+            panic!("expected one malformed initializer issue");
+        };
+        assert_eq!(issue.reason, RuleIssueReason::MalformedBehavior);
+        assert!(issue.reason.is_blocking());
+    }
+
+    #[test]
+    fn legacy_progress_admits_own_death_gain_and_expiry_clear() {
+        crate::test_support::init_config();
+        let db = crate::test_support::game_data();
+        let mut catalog = SkillEffectCatalog::default();
+
+        let defeat = db.skill_effect.get(9260008).unwrap();
+        catalog.insert_configured_effect(db, defeat);
+        assert!(catalog.issues(defeat.id).is_empty());
+        assert_eq!(catalog.get(defeat.id).unwrap().slots.len(), 1);
+
+        let mut all_enemies = defeat.clone();
+        all_enemies.behavior_target1 = "202".to_owned();
+        let mut targets_catalog = SkillEffectCatalog::default();
+        targets_catalog.insert_configured_effect(db, &all_enemies);
+        let [issue] = targets_catalog.issues(defeat.id) else {
+            panic!("expected the multi-target scalar gain to be unsupported");
+        };
+        assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+        assert!(!issue.reason.is_blocking());
+
+        for (effect_id, slot) in [(9260005, 3), (9260006, 1)] {
+            let row = db.skill_effect.get(effect_id).unwrap();
+            catalog.insert_configured_effect(db, row);
+            let effect = catalog.get(effect_id).unwrap();
+            assert!(effect.slots.iter().any(|rule| rule.behavior.slot == slot));
+            assert!(
+                !catalog
+                    .issues(effect_id)
+                    .iter()
+                    .any(|issue| issue.slot == slot)
+            );
+        }
+
+        for (effect_id, slot) in [(823500202, 1), (104331023, 1)] {
+            let row = db.skill_effect.get(effect_id).unwrap();
+            catalog.insert_configured_effect(db, row);
+            let issue = catalog
+                .issues(effect_id)
+                .iter()
+                .find(|issue| issue.slot == slot)
+                .unwrap();
+            assert_eq!(issue.opcode, Some(60107));
+            assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+            assert!(!issue.reason.is_blocking());
+        }
+    }
+
+    #[test]
+    fn missing_team_moxie_buff_is_a_blocking_catalog_issue() {
+        crate::test_support::init_config();
+        let db = crate::test_support::game_data();
+        let mut effect = db.skill_effect.get(312101412).unwrap().clone();
+        assert!(db.skill_buff.get(i32::MAX).is_none());
+        effect.behavior4 = format!("60203#{}", i32::MAX);
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert_configured_effect(db, &effect);
+
+        let [issue] = catalog.issues(effect.id) else {
+            panic!("expected one missing-buff issue");
+        };
+        assert_eq!(issue.opcode, Some(60203));
+        assert_eq!(issue.reason, RuleIssueReason::MissingBuff);
+        assert!(issue.reason.is_blocking());
+    }
 
     #[test]
     fn missing_summoned_reference_is_a_blocking_catalog_issue() {

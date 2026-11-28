@@ -1,17 +1,18 @@
+use crate::engine::fight::versions::FightVersion;
 pub(super) const ATTACKER_BUFF_UID_START: i64 = 2;
 pub(super) const DEFENDER_BUFF_UID_START: i64 = 100001;
 const ATTACKER_BUFF_UID_START_V7: i64 = 1002;
 const NORMAL_UID_STEP: i64 = 2;
 
-pub(super) fn attacker_start(fight_version: i32) -> i64 {
+pub(super) fn attacker_start(fight_version: FightVersion) -> i64 {
     match fight_version {
-        7 => ATTACKER_BUFF_UID_START_V7,
-        _ => ATTACKER_BUFF_UID_START,
+        FightVersion::V7 => ATTACKER_BUFF_UID_START_V7,
+        FightVersion::V6 => ATTACKER_BUFF_UID_START,
     }
 }
 
-pub(super) fn uses_shared_lane(fight_version: i32) -> bool {
-    fight_version == 7
+pub(super) fn uses_shared_lane(fight_version: FightVersion) -> bool {
+    fight_version == FightVersion::V7
 }
 
 #[derive(Debug, Clone)]
@@ -88,10 +89,16 @@ mod tests {
 
     #[test]
     fn attacker_lane_is_selected_by_the_exact_fight_protocol_version() {
-        assert_eq!(BuffUidAllocator::new(attacker_start(6)).next(), 2);
-        assert_eq!(BuffUidAllocator::new(attacker_start(7)).next(), 1002);
-        assert!(!uses_shared_lane(6));
-        assert!(uses_shared_lane(7));
+        assert_eq!(
+            BuffUidAllocator::new(attacker_start(FightVersion::V6)).next(),
+            2
+        );
+        assert_eq!(
+            BuffUidAllocator::new(attacker_start(FightVersion::V7)).next(),
+            1002
+        );
+        assert!(!uses_shared_lane(FightVersion::V6));
+        assert!(uses_shared_lane(FightVersion::V7));
         assert_eq!(
             BuffUidAllocator::new(DEFENDER_BUFF_UID_START).next(),
             100001

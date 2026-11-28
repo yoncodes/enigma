@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub(crate) use resolve::DamageFraction;
+
 use crate::engine::{
     damage::{butterfly_damage, formula::scaled_butterfly_damage},
     entity::attr::AttrId,
@@ -20,23 +23,21 @@ use crate::engine::manager::buff::BuffManager;
 mod affinity;
 mod critical;
 mod heal;
-mod loss;
+pub(crate) mod loss;
+mod might;
 mod origin;
 mod resolve;
 
 use affinity::{critical_technique_bonus, regular_multiplier};
 pub(crate) use affinity::{restrains_target, restrains_target_either};
 pub(crate) use critical::{
-    CriticalHealMultiplier, chance as crit_chance,
-    chance_with_attack_attributes as crit_chance_with_attack_attributes,
-    damage_multiplier as crit_damage_multiplier, excess_rate as excess_crit_rate,
-    heal_multiplier as crit_heal_multiplier,
+    CriticalHealMultiplier, chance as crit_chance, damage_multiplier as crit_damage_multiplier,
+    excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,
 };
 pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
 pub(crate) use resolve::{
-    DamageFraction, DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
-    resolve_additional_damage_command, resolve_attack_command,
-    resolve_attack_command_with_precision, resolve_avoided_attack_command,
+    DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
+    resolve_additional_damage_command, resolve_attack_command, resolve_avoided_attack_command,
     resolve_configured_replacement_damage_command, resolve_proportional_additional_damage_command,
 };
 use resolve::{DirectOptions, direct_damage};
@@ -45,9 +46,6 @@ use resolve::{DirectOptions, direct_damage};
 use affinity::technique_bonus;
 #[cfg(test)]
 use resolve::{composed_damage_rates, minimum_damage_for_direct_formula};
-
-#[cfg(test)]
-use crate::engine::damage::calculate as calculate_damage;
 
 pub(crate) struct Handler;
 
@@ -162,7 +160,7 @@ impl BehaviorHandler for Handler {
                         context.active_skill_id,
                         source_uid,
                         target_uid,
-                        crit_chance(source_uid, target_uid, context.pool, context.managers),
+                        crit_chance(source_uid, target_uid, context.pool, context.managers, &[]),
                     );
                 return heal::amount(
                     source_uid,
@@ -225,7 +223,13 @@ impl BehaviorHandler for Handler {
                             context.active_skill_id,
                             source_uid,
                             target_uid,
-                            crit_chance(source_uid, target_uid, context.pool, context.managers),
+                            crit_chance(
+                                source_uid,
+                                target_uid,
+                                context.pool,
+                                context.managers,
+                                &[],
+                            ),
                         ));
                 let amount = origin::amount(
                     source_uid,
@@ -294,7 +298,7 @@ impl BehaviorHandler for Handler {
                         context.active_skill_id,
                         source_uid,
                         target_uid,
-                        crit_chance(source_uid, target_uid, context.pool, context.managers),
+                        crit_chance(source_uid, target_uid, context.pool, context.managers, &[]),
                     );
                 let amount = origin::buff_group_amount(
                     source_uid,
@@ -443,35 +447,6 @@ impl BehaviorHandler for Handler {
                     },
                 )))]);
             }
-            (30005 | 30006 | 30018 | 60288, BehaviorKind::LostLife)
-            | (60310, BehaviorKind::ToughnessOverflowDamage) => {
-                let amount = loss::amount(target_uid, context.managers, behavior)?;
-                if amount <= 0 {
-                    return Some(Vec::new());
-                }
-                return Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                    HpLoss {
-                        origin,
-                        source_uid,
-                        target_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        hurt: (context.active_skill_id != 0).then_some(HurtInfoData {
-                            from_uid: source_uid,
-                            is_crit: false,
-                            career_restraint: false,
-                            reduce_hp: 0,
-                            effect_id: context.active_skill_id,
-                            skill_id: context.target.active_skill_id,
-                            damage_from: HurtDamageFromType::SkillEffect,
-                            buff_act_id: 0,
-                            buff_uid: 0,
-                            hurt_effect_type: 0,
-                            display_amount: None,
-                        }),
-                    },
-                )))]);
-            }
             (60212, BehaviorKind::LostAllLifeByAttr) => {
                 let [raw_current_hp, current_rate, raw_max_hp, max_rate] = behavior.args.as_slice()
                 else {
@@ -572,7 +547,7 @@ impl BehaviorHandler for Handler {
                     context.active_skill_id,
                     source_uid,
                     target_uid,
-                    crit_chance_with_attack_attributes(
+                    crit_chance(
                         source_uid,
                         target_uid,
                         context.pool,
@@ -789,14 +764,6 @@ pub(crate) fn supports_team_attr_damage(behavior: &ParsedBehavior) -> bool {
     matches!(
         behavior.args.as_slice(),
         [1, raw_attr, rate] if AttrId::from_raw(*raw_attr).is_some() && *rate >= 0
-    )
-}
-
-pub(crate) fn supports_lost_life(behavior: &ParsedBehavior) -> bool {
-    matches!(
-        behavior.args.as_slice(),
-        [mode @ (0 | 1), raw_attr, permille]
-            if AttrId::from_raw(*raw_attr).is_some() && *permille >= 0 && *mode <= 1
     )
 }
 

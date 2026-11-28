@@ -117,7 +117,13 @@ pub fn incoming_attribute_delta(
                 _ => 0,
             }
         }
-        _ => attribute_delta(feature, attr_id),
+        Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttacked) => {
+            match feature.values.as_slice() {
+                [_, raw_attr, value, _] if AttrId::from_raw(*raw_attr) == Some(attr_id) => *value,
+                _ => 0,
+            }
+        }
+        _ => 0,
     }
 }
 
@@ -166,7 +172,7 @@ fn consume_command(managers: &BattleManagers, feature: &ActiveBuffFeature) -> Op
     managers
         .buff
         .snapshot(feature.owner_uid, feature.buff_uid)?;
-    Some(BuffCommand::Consume(BuffConsume {
+    Some(BuffCommand::ConsumeAttackCharge(BuffConsume {
         origin: super::feature_command_origin(feature)?,
         target_uid: feature.owner_uid,
         selector: BuffSelector::Uid(feature.buff_uid),
@@ -174,6 +180,8 @@ fn consume_command(managers: &BattleManagers, feature: &ActiveBuffFeature) -> Op
         depleted: DepletedBuff::Remove,
     }))
 }
+
+pub(super) mod ultimate;
 
 #[cfg(test)]
 mod tests;

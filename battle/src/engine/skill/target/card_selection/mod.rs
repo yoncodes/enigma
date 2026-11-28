@@ -52,6 +52,14 @@ impl CardSelectionResolver {
         if !uses_enemy_aim(catalog, skill_id, source_uid, Some(managers)) {
             return None;
         }
+        Self::enemy_aim(source_uid, pool, preferred_target)
+    }
+
+    pub(crate) fn enemy_aim(
+        source_uid: i64,
+        pool: &TargetPool,
+        preferred_target: Option<i64>,
+    ) -> Option<i64> {
         selectable_enemies(pool, source_uid)
             .min_by_key(|enemy| {
                 (
@@ -63,17 +71,24 @@ impl CardSelectionResolver {
             .map(|enemy| enemy.uid)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn is_enemy_aim(source_uid: i64, target_uid: i64, pool: &TargetPool) -> bool {
+        selectable_enemies(pool, source_uid).any(|enemy| enemy.uid == target_uid)
+    }
+
     pub(crate) fn candidates(
         request: &TargetRequest,
-        skill_id: i32,
-        source_uid: i64,
+        actor: crate::engine::skill::action::SkillRequest,
+
         pool: &TargetPool,
         catalog: &SkillEffectCatalog,
         determinism: &RoundDeterminism,
         managers: Option<&BattleManagers>,
         context: TargetContext,
     ) -> Vec<i64> {
+        let crate::engine::skill::action::SkillRequest {
+            skill_id,
+            source_uid,
+        } = actor;
         if request.code == super::request::SOURCE_TARGET_CODE
             && catalog.get(skill_id).is_some_and(|effect| {
                 effect.slots.iter().any(|slot| {

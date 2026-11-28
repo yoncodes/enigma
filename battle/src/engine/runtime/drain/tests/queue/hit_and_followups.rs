@@ -12,6 +12,8 @@ fn active_hit_deferral_carries_its_primary_skill_hp_transaction() {
         skill_id,
         target_uid,
         amount: 100,
+        requested_loss: None,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType::None,
         buff_uid: None,
     };
     let hit = |skill_id, target_uid, damage_from| {
@@ -85,7 +87,7 @@ fn active_hit_deferral_carries_its_primary_skill_hp_transaction() {
             vec![additional_loss.clone(), additional_hit.clone()],
         ],
     );
-    let (immediate, deferred) = split_active_hit_event_groups(groups);
+    let (immediate, deferred) = split_active_hit_event_groups(groups, &[]);
 
     assert_eq!(
         immediate,
@@ -237,7 +239,7 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
         kind: ParsedConditionKind::None(NoneMode::SkillActionStart),
         raw_args: Vec::new(),
     }];
-    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions);
+    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 200,
         slots: vec![reaction],
@@ -344,14 +346,17 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
         queued(RuleOp::Skill(continuation), Some(execution)),
     ]);
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -734,7 +739,7 @@ fn lethal_injury_consumption_is_its_appliers_buff_act_step() {
         }
     }
     let mut found = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         lethal_injury_steps(&step.act_effect, &mut found);
     }
     assert_eq!(managers.buff.max_id_or_type_layer(-1, 31240121), 0);

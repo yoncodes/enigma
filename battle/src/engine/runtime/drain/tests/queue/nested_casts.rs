@@ -56,16 +56,19 @@ fn nested_cast_keeps_its_frame_target_without_reordering_damage() {
     invocation.target = SkillTarget::Explicit(-4);
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
-    let parent = crate::engine::packet::timeline::project(&result.frames)
+    let parent = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(100))
@@ -149,16 +152,19 @@ fn target_expansion_consumes_its_cost_only_when_it_adds_a_target() {
         invocation.target = SkillTarget::Explicit(-1);
 
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
-        let step = crate::engine::packet::timeline::project(&result.frames)
+        let step = crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .into_iter()
             .find(|step| step.act_id == Some(100))
@@ -247,15 +253,18 @@ fn direct_action_cast_completes_before_its_parent_without_a_terminal_outcome() {
         invocation.target = SkillTarget::Explicit(-1);
 
         run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext {
-                battle_id: 1,
-                ..Default::default()
-            },
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    battle_id: 1,
+                    ..Default::default()
+                },
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap()
@@ -325,15 +334,18 @@ fn self_destructing_attack_finishes_its_damage_phase() {
     invocation.target = SkillTarget::Explicit(-1);
 
     run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            battle_id: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -383,12 +395,15 @@ fn each_gash_type_on_the_main_target_casts_sparta_kick_again() {
         invocation.target = SkillTarget::Explicit(-1);
         invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
@@ -545,17 +560,20 @@ fn shell_necklace_cast_follows_the_attack_inside_its_own_step() {
     let mut determinism = RoundDeterminism::default();
     determinism.enqueue_hidden_crits(31090114, 10, [true]);
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -710,17 +728,20 @@ fn shell_necklace_cast_stays_with_its_triggering_action() {
     invocation.mode = SkillExecutionMode::Active;
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -840,17 +861,20 @@ fn shell_necklace_cast_does_not_rebind_to_the_following_riposte() {
     invocation.mode = SkillExecutionMode::Active;
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -904,7 +928,7 @@ pub(super) fn direct_use_passive(
             .expect("registered condition"),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     slot.condition_target = TargetRequest {
         code: condition_target,
         raw: Vec::new(),
@@ -972,12 +996,15 @@ pub(super) fn attack_with_passives(
         None => invocation.mode = SkillExecutionMode::Active,
     }
     run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap()
@@ -1000,7 +1027,7 @@ fn assert_passive_cast_follows_the_attack(
         extra_kind,
     );
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -1051,7 +1078,7 @@ fn a_direct_cast_stays_with_its_action_when_an_ally_reaction_starts_an_action() 
         None,
     );
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -1159,16 +1186,19 @@ fn direct_use_skill_cast_names_its_destination_while_hitting_its_configured_targ
     invocation.target = SkillTarget::Explicit(-5);
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let child = steps
         .iter()
         .flat_map(|step| {
@@ -1191,4 +1221,140 @@ fn direct_use_skill_cast_names_its_destination_while_hitting_its_configured_targ
             .collect::<Vec<_>>(),
         vec![-4]
     );
+}
+
+#[test]
+fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
+    use crate::engine::runtime::record::FrameItem;
+
+    fn count_skill(frame: &SemanticFrame, skill_id: i32) -> usize {
+        let direct =
+            matches!(frame.owner, FrameOwner::Skill { skill_id: id, .. } if id == skill_id);
+        usize::from(direct)
+            + frame
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    FrameItem::Child(child) => Some(count_skill(child, skill_id)),
+                    _ => None,
+                })
+                .sum::<usize>()
+    }
+
+    let passive = 435211;
+    let reward = 435221;
+    let offensive = 312451011;
+    let halo = 312411442;
+    let entity = |uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        battle_id: Some(120384100),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    passive_skill: vec![passive],
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(halo),
+                        uid: Some(20),
+                        from_uid: Some(10),
+                        layer: Some(1),
+                        r#type: Some(1),
+                        ..Default::default()
+                    }],
+                    ..entity(10, 100)
+                },
+                entity(11, 100),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let db = crate::test_support::game_data();
+    let mut catalog = SkillEffectCatalog::from_fight(db, &fight);
+    catalog.extend_roots(db, [offensive], []);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    assert!(catalog.is_attack(reward));
+    assert!(managers.wave.has_next_wave());
+    let context = TargetContext {
+        battle_id: 120384100,
+        current_round: 1,
+        ..Default::default()
+    };
+
+    let cast = |managers: &mut BattleManagers, skill_id, target_uid| {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(target_uid);
+        run(
+            managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap()
+    };
+    for (skill, target) in [(offensive, -1), (offensive, 10), (reward, 10)] {
+        assert!(cast(&mut managers, skill, target).frames.is_empty());
+    }
+
+    let settle = |managers: &mut BattleManagers, catalog: &SkillEffectCatalog| {
+        let result = run_event(
+            managers,
+            &pool,
+            catalog,
+            &mut RoundDeterminism::default(),
+            context,
+            BattleEvent::AllyAction(ActionEvent {
+                source_uid: 10,
+                target_uid: -1,
+                skill_id: offensive,
+                is_attack: true,
+                mode: SkillExecutionMode::Active,
+                assassinate: true,
+                damage_amount: 100,
+                ..Default::default()
+            }),
+        )
+        .unwrap();
+        result
+            .frames
+            .iter()
+            .map(|frame| count_skill(frame, reward))
+            .sum::<usize>()
+    };
+    for target in [103, 202] {
+        let mut unrelated = catalog.clone();
+        let mut effect = unrelated.get(reward).unwrap().clone();
+        effect.slots[0].target.code = target;
+        unrelated.insert(effect);
+        assert_eq!(settle(&mut managers, &unrelated), 0);
+    }
+    assert_eq!(managers.buff.buff_id_amount(10, reward), 0);
+    assert_eq!(managers.buff.buff_id_amount(11, reward), 0);
+    assert_eq!(settle(&mut managers, &catalog), 1);
+    assert_eq!(managers.buff.buff_id_amount(10, reward), 1);
+    assert_eq!(managers.buff.buff_id_amount(11, reward), 1);
+
+    assert!(managers.commit_terminal(crate::engine::round::outcome::BattleOutcome::Victory));
+    assert_eq!(settle(&mut managers, &catalog), 0);
+    assert_eq!(managers.buff.buff_id_amount(10, reward), 1);
+    assert_eq!(managers.buff.buff_id_amount(11, reward), 1);
 }

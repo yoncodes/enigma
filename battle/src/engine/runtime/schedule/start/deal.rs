@@ -1,0 +1,180 @@
+use super::*;
+
+pub(crate) fn deal_round_start(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    started: RoundStart,
+    hand_size: usize,
+) -> Result<
+    (
+        DrainResult,
+        DrainResult,
+        Vec<sonettobuf::CardInfo>,
+        Vec<sonettobuf::CardInfo>,
+    ),
+    DrainError,
+> {
+    let RoundStart {
+        steps: mut fight_steps,
+        owner_uids,
+    } = started;
+    let hand_snapshot = managers.card.hand().to_vec();
+    let after_round_start = drain::run_setup_stage(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        SetupStage::AfterRoundStart,
+        0,
+    )?;
+    // Captured hands place the round-start refill ahead of cards generated at round start.
+    let refill_start = managers.card.refilled().len();
+    let round_start_refill =
+        run_round_start_refill(managers, pool, catalog, determinism, context, hand_size, 1)?;
+    push_cue(
+        &mut fight_steps.frames,
+        RoundCue::DeckCount {
+            count: managers.card.deck_num(),
+            team_type: 1,
+        },
+    );
+    let mut next_round_begin_steps = DrainResult::default();
+    push_cue(&mut next_round_begin_steps.frames, RoundCue::DealCard1);
+    let mut dealt_cards = managers.card.refilled()[refill_start..].to_vec();
+    let setup_layout = managers.fight_version();
+    let buff_threshold_setup = if setup_layout == FightVersion::V7 {
+        drain::run_round_start_buff_setup(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            ROUND_START_THRESHOLD_SETUP,
+        )?
+    } else {
+        DrainResult::default()
+    };
+    let round_start_cards = drain::run_round_start_card_event(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        &owner_uids,
+    )?;
+    let card_energy = run_card_energy_allocation(managers, pool, catalog, determinism, context, 1)?;
+    let card_setup = drain::run_setup_stage(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        SetupStage::CardSetup,
+        0,
+    )?;
+    if crate::engine::round::outcome::battle_ended_for_battle_id(context.battle_id, pool, managers)
+    {
+        append(&mut fight_steps, after_round_start);
+        append(&mut fight_steps, buff_threshold_setup);
+        append(&mut fight_steps, round_start_cards);
+        append(&mut fight_steps, card_setup);
+        append(&mut next_round_begin_steps, round_start_refill);
+        append(&mut next_round_begin_steps, card_energy);
+    } else {
+        append(&mut next_round_begin_steps, after_round_start);
+        append(&mut next_round_begin_steps, round_start_refill);
+        append(&mut next_round_begin_steps, buff_threshold_setup);
+        append(&mut next_round_begin_steps, round_start_cards);
+        append(&mut next_round_begin_steps, card_energy);
+        append(&mut next_round_begin_steps, card_setup);
+    }
+    push_cue(
+        &mut next_round_begin_steps.frames,
+        RoundCue::LayerHaloSync {
+            buffs: managers.buff.layer_halo_sync(),
+        },
+    );
+    let team_cards = crate::engine::mechanic::card::CardMechanic.special_team_cards(
+        pool,
+        managers,
+        managers.card.hand(),
+    );
+    append(
+        &mut next_round_begin_steps,
+        drain::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            [RuleOp::Command(BattleCommand::Card(
+                CardCommand::SetTeamCards(crate::engine::manager::card::CardSetTeamCards {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "RoundStartTeamCards"),
+                    },
+                    cards: team_cards,
+                }),
+            ))],
+        )?,
+    );
+    dealt_cards.extend_from_slice(managers.card.team_cards());
+    let next_cards = managers
+        .card
+        .hand()
+        .iter()
+        .chain(managers.card.team_cards())
+        .cloned()
+        .collect();
+    push_cue(
+        &mut next_round_begin_steps.frames,
+        RoundCue::NextRoundCards {
+            cards: next_cards,
+            deck_count: managers.card.deck_num(),
+            team_type: 1,
+        },
+    );
+    if managers.card.hand_limit_bonus() != 0 {
+        append(
+            &mut next_round_begin_steps,
+            drain::run(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [RuleOp::Command(BattleCommand::Card(
+                    CardCommand::ClearHandLimit {
+                        origin: HAND_LIMIT_CLEANUP_ORIGIN,
+                    },
+                ))],
+            )?,
+        );
+    }
+    Ok((
+        fight_steps,
+        next_round_begin_steps,
+        hand_snapshot,
+        dealt_cards,
+    ))
+}
+
+pub fn run_finished_round_transition(managers: &BattleManagers) -> (DrainResult, DrainResult) {
+    let mut fight_steps = DrainResult::default();
+    push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round: 0 });
+
+    let mut next_round_begin_steps = DrainResult::default();
+    push_cue(
+        &mut next_round_begin_steps.frames,
+        RoundCue::NextRoundCards {
+            cards: managers.card.hand().to_vec(),
+            deck_count: managers.card.deck_num(),
+            team_type: 1,
+        },
+    );
+    (fight_steps, next_round_begin_steps)
+}

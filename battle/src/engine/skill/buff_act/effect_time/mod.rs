@@ -6,18 +6,25 @@ pub const ROUND_END_ENTITY_SETTLEMENT: i32 = 303;
 pub const ROUND_END_AFTER_SETTLEMENT: i32 = 304;
 pub const ROUND_END_FINAL_SETTLEMENT: i32 = 307;
 pub const ROUND_START_INITIAL_DURATION: i32 = 100;
+pub const ROUND_START_ACTOR_DURATION: i32 = 101;
 pub const ROUND_START_BEFORE_CONDITION_DURATION: i32 = 102;
-pub const ROUND_START_CONDITION_DURATION_STAGES: [i32; 2] = [
+pub const ROUND_START_CONDITION_DURATION_STAGES: [i32; 3] = [
     ROUND_START_INITIAL_DURATION,
+    ROUND_START_ACTOR_DURATION,
     ROUND_START_BEFORE_CONDITION_DURATION,
 ];
 pub const ROUND_START_DURATION: i32 = 103;
 pub const ROUND_START_AFTER_REACTION_DURATION: i32 = 104;
 pub const ROUND_START_DURATION_STAGES: [i32; 2] =
     [ROUND_START_DURATION, ROUND_START_AFTER_REACTION_DURATION];
+pub const ROUND_START_CARD_REACTION_DURATION: i32 = 105;
 pub const ROUND_START_CARD_SETTLED_DURATION: i32 = 106;
-pub const ROUND_START_CARD_STAGES: [i32; 2] = [105, ROUND_START_CARD_SETTLED_DURATION];
+pub const ROUND_START_CARD_STAGES: [i32; 2] = [
+    ROUND_START_CARD_REACTION_DURATION,
+    ROUND_START_CARD_SETTLED_DURATION,
+];
 pub(crate) const AFTER_HIT_DURATION: i32 = 210;
+pub(super) const ACTION_RESOLUTION_DURATION: i32 = 108;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuffActEvent {
@@ -31,6 +38,7 @@ pub enum BuffActEvent {
     CardChoice,
     CardRecord,
     CardCastChannel,
+    TriggeredDuration,
     Unknown(i32),
 }
 
@@ -61,13 +69,14 @@ effect_time_definitions! {
     0 => BuffActEvent::StaticRead,
     12 => BuffActEvent::Runtime(EventKind::EntityDied),
     ROUND_START_INITIAL_DURATION => BuffActEvent::Runtime(EventKind::RoundStart),
-    101 => BuffActEvent::Runtime(EventKind::RoundStart),
+    ROUND_START_ACTOR_DURATION => BuffActEvent::Runtime(EventKind::RoundStart),
     102 => BuffActEvent::Runtime(EventKind::RoundStart),
     103 => BuffActEvent::Runtime(EventKind::RoundStart),
     104 => BuffActEvent::Runtime(EventKind::RoundStart),
-    105 => BuffActEvent::Runtime(EventKind::RoundStartCard),
+    ROUND_START_CARD_REACTION_DURATION => BuffActEvent::Runtime(EventKind::RoundStartCard),
     ROUND_START_CARD_SETTLED_DURATION => BuffActEvent::Runtime(EventKind::RoundStartCard),
     107 => BuffActEvent::Runtime(EventKind::ActionQueueCommitted),
+    ACTION_RESOLUTION_DURATION => BuffActEvent::TriggeredDuration,
     201 => BuffActEvent::Runtime(EventKind::SkillAction); SkillPhase::Immediate,
     AFTER_HIT_DURATION => BuffActEvent::Runtime(EventKind::SkillAction); SkillPhase::AfterHit,
     208 => BuffActEvent::Runtime(EventKind::SkillCast),

@@ -9,8 +9,10 @@ fn catalog(condition: ParsedCondition) -> SkillEffectCatalog {
         },
     );
     slot.conditions = vec![condition];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
 
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
@@ -293,8 +295,10 @@ fn round_end_indicator_delete_emits_a_clear_command() {
         )),
         raw_args: vec!["42".to_owned(), "10".to_owned()],
     }];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,

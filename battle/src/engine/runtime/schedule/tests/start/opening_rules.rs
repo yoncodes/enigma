@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn start_schedule_finishes_unconditional_setup_before_round_start() {
@@ -107,14 +108,16 @@ fn opening_sync_runs_marsha_and_isolde_in_position_order() {
         let mut managers = BattleManagers::seeded(&fight);
         let (opening, _) = run_start(
             managers.catalog(),
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext {
-                current_round: 1,
-                ..Default::default()
-            },
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    current_round: 1,
+                    ..Default::default()
+                },
+            ),
             CardSetup {
                 hand: Vec::new(),
                 draw_pile: Vec::new(),
@@ -285,14 +288,16 @@ fn version_seven_opening_checks_round_start_skills_before_reset_and_buff_acts() 
     let mut managers = BattleManagers::seeded(&fight);
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -301,7 +306,9 @@ fn version_seven_opening_checks_round_start_skills_before_reset_and_buff_acts() 
         0,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project_for_version(&start.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&start.frames, FightVersion::V7)
+            .unwrap();
     let call = steps
         .iter()
         .position(|step| step_contains_act(step, 305301511))
@@ -434,14 +441,16 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
     let mut determinism = RoundDeterminism::default();
     let (opening, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -453,7 +462,8 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
 
     let contract_type = sonettobuf::effect_type_enum::EffectType::Notifiyherocontract as i32;
     let opening_steps =
-        crate::engine::packet::timeline::project_for_version(&opening.frames, 7).unwrap();
+        crate::engine::packet::timeline::project_wire_fixture(&opening.frames, FightVersion::V7)
+            .unwrap();
     let mut opening_contracts = Vec::new();
     for effect in opening_steps.iter().flat_map(|step| &step.act_effect) {
         collect_effects_of_type(effect, contract_type, &mut opening_contracts);
@@ -512,8 +522,11 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
             1,
         )
         .unwrap();
-        let steps =
-            crate::engine::packet::timeline::project_for_version(&transition.frames, 7).unwrap();
+        let steps = crate::engine::packet::timeline::project_wire_fixture(
+            &transition.frames,
+            FightVersion::V7,
+        )
+        .unwrap();
         let mut contracts = Vec::new();
         for effect in steps.iter().flat_map(|step| &step.act_effect) {
             collect_effects_of_type(effect, contract_type, &mut contracts);
@@ -576,14 +589,16 @@ fn configured_special_temp_card_runs_during_the_opening_round_start_card_event()
     let catalog = SkillEffectCatalog::default();
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: (0..7)
                 .map(|index| CardInfo {
@@ -608,7 +623,7 @@ fn configured_special_temp_card_runs_during_the_opening_round_start_card_event()
         managers.buff.active_features(&managers.hp),
     );
     assert!(!managers.buff.has_buff_id(10, 31140143));
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let temp = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -644,14 +659,16 @@ fn buff_gated_skill_rule_runs_during_the_opening_round_start_card_event() {
     let mut managers = BattleManagers::seeded(&fight);
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -693,14 +710,16 @@ fn configured_hero_temp_card_uses_the_live_group_rank_and_projection() {
     let mut managers = BattleManagers::seeded(&fight);
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 4,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 4,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -735,7 +754,7 @@ fn configured_hero_temp_card_uses_the_live_group_rank_and_projection() {
             }
         }
     }
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let mut effects = Vec::new();
     for effect in steps.iter().flat_map(|step| &step.act_effect) {
         collect_card_effects(effect, &mut effects);
@@ -783,14 +802,16 @@ fn configured_skill3_buff_adds_the_captured_card_and_removes_its_carrier() {
     let mut managers = BattleManagers::seeded(&fight);
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 2,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -829,7 +850,7 @@ fn configured_skill3_buff_adds_the_captured_card_and_removes_its_carrier() {
         }
         step.act_effect.iter().find_map(captured_step)
     }
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let nested = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -924,7 +945,7 @@ fn twins_round_start_passive_adds_the_captured_precast_card() {
                 .as_ref()
                 .is_some_and(|step| step.act_effect.iter().any(has_precast))
     }
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     assert!(
         steps
             .iter()
@@ -1055,7 +1076,7 @@ fn side_owned_round_start_skill_only_runs_for_the_scheduled_side() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     for skill_id in [40, 41] {
         catalog.insert(ParsedSkillEffect {
@@ -1066,14 +1087,16 @@ fn side_owned_round_start_skill_only_runs_for_the_scheduled_side() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -1143,14 +1166,16 @@ fn twins_battle_rule_unlocks_the_precast_card_after_two_round_starts() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),

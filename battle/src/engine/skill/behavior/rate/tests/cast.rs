@@ -295,7 +295,7 @@ fn excess_crit_conversion_is_a_supported_static_destination() {
             ),
             Some(ops) if ops.is_empty()
         ));
-        assert_eq!(modifiers.excess_crit_conversion_rate, rate);
+        assert_eq!(modifiers.critical_conversion_rate(), rate);
     }
 }
 
@@ -323,8 +323,10 @@ fn bullet_crit_conversion_counts_configured_buff_group_types() {
             raw_args: Vec::new(),
         },
     ];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     assert!(slot.compiled_subscriptions().unwrap().is_empty());
     assert!(slot.subscriptions().is_empty());
     let no_group = crate::engine::skill::effect::catalog::global()
@@ -391,5 +393,12 @@ fn bullet_crit_conversion_counts_configured_buff_group_types() {
         &mut RoundDeterminism::default(),
     );
 
-    assert_eq!(modifiers.excess_crit_conversion_rate, 850);
+    assert_eq!(modifiers.critical_conversion_rate(), 850);
+    for (ultimate_rate, expected) in [(800, 850), (1000, 1000)] {
+        let behavior = ParsedBehavior::new(40001, "CritRateAlter", vec![ultimate_rate]);
+        let mut ultimate = crate::engine::skill::action::SkillModifiers::default();
+        assert!(emit(&mut ultimate, 10, 10, None, 100, 0, &behavior));
+        ultimate.merge(modifiers.clone());
+        assert_eq!(ultimate.critical_conversion_rate(), expected);
+    }
 }

@@ -1,11 +1,12 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 use super::*;
 use crate::engine::{
     event::payload::HitEvent,
-    packet::timeline::project_for_version,
+    packet::timeline::project_wire_fixture,
     runtime::{
-        executor::execute_rule_op,
+        executor::execute_test_rule_op,
         record::{FrameItem, FrameOwner, FrameTrigger, SemanticFrame},
     },
     skill::{
@@ -111,7 +112,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
         panic!("expected damage settlement followed by consumption");
     };
     let mut events = Default::default();
-    let outcome = execute_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
+    let outcome = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     let frame = SemanticFrame {
         owner: FrameOwner::BuffAct {
             owner_uid: subscriber.owner_uid,
@@ -127,7 +128,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
             .map(|change| FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    let steps = project_for_version(&[frame], 7).unwrap();
+    let steps = project_wire_fixture(&[frame], FightVersion::V7).unwrap();
     let effect = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -143,11 +144,11 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
     assert_eq!(managers.hp.shield(10), 763);
 
     managers.hp.set_shield(10, 0);
-    managers.hp.lose(10, 1_999, 0).unwrap();
-    let lethal = execute_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
+    managers.hp.lose(10, 1_999, 0, None).unwrap();
+    let lethal = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     assert!(!lethal.changes().is_empty());
     assert_eq!(managers.hp.current(10), 0);
-    let after_death = execute_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
+    let after_death = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     assert!(after_death.changes().is_empty());
 
     let RuleOp::Command(BattleCommand::ReboundDamage(mut invalid)) = damage.clone() else {

@@ -202,12 +202,15 @@ fn restrained_ultimate_consumes_bedrock_before_damage_once_per_round() {
     let normal_pool = TargetPool::from_fight(&normal_fight);
     let mut normal_managers = BattleManagers::seeded(&normal_fight);
     run_action(
-        &mut normal_managers,
-        &normal_pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        context,
+        BattleAccess::new(
+            &mut normal_managers,
+            &normal_pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
         [],
+        None,
         action(30060111),
     )
     .unwrap();
@@ -216,12 +219,14 @@ fn restrained_ultimate_consumes_bedrock_before_damage_once_per_round() {
     let ultimate_fight = fight();
     let ultimate_pool = TargetPool::from_fight(&ultimate_fight);
     let mut ultimate_managers = BattleManagers::seeded(&ultimate_fight);
-    let ultimate_result = run_action_with_cost(
-        &mut ultimate_managers,
-        &ultimate_pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        context,
+    let ultimate_result = run_action(
+        BattleAccess::new(
+            &mut ultimate_managers,
+            &ultimate_pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
         [],
         Some(ExPointCommand::Spend(ExPointChange {
             origin: CARD_PLAY_ORIGIN,
@@ -301,12 +306,15 @@ fn restrained_ultimate_consumes_bedrock_before_damage_once_per_round() {
     )
     .unwrap();
     run_action(
-        &mut ultimate_managers,
-        &ultimate_pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        context,
+        BattleAccess::new(
+            &mut ultimate_managers,
+            &ultimate_pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
         [],
+        None,
         action(30060133),
     )
     .unwrap();
@@ -357,7 +365,7 @@ fn gorgon_death_kills_tentacles_and_exposes_the_core() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    managers.hp.lose(-1, 10_000, 10);
+    managers.hp.lose(-1, 10_000, 10, None);
 
     run_event(
         &mut managers,
@@ -484,7 +492,7 @@ fn active_skill_publishes_hits_between_after_damage_and_after_hit_rows() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = &steps
         .iter()
         .find(|step| step.act_id == Some(31280111))

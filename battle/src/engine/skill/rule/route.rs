@@ -1,12 +1,18 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::kind::EventKind,
     skill::{
         action::SkillPhase,
+        behavior::{
+            classify::{BehaviorKey, BehaviorSpec},
+            registry::ConditionRouteOverride,
+        },
         condition::{
             ParsedCondition, ParsedConditionKind,
             registry::{self, ConditionRole},
         },
-        rule::{RuleDescriptor, RuleDomain, SetupStage},
+        effect::ParsedBehavior,
+        rule::{DefinitionKey, RuleDescriptor, RuleDomain, SetupStage},
     },
 };
 
@@ -62,7 +68,7 @@ impl ConditionBranchRoute {
                             .map(|event| ConditionTrigger {
                                 key: definition.key,
                                 event,
-                                phase: None,
+                                phase: definition.dependency_phase,
                             })
                             .collect()
                     })
@@ -75,6 +81,7 @@ impl ConditionBranchRoute {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConditionRoute {
     pub branches: Vec<ConditionBranchRoute>,
+    attacker_setup_override: Option<(SetupStage, i32)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,57 +94,105 @@ pub enum RouteError {
         first: ConditionDriver,
         second: ConditionDriver,
     },
+    StandaloneConditionRequired {
+        condition: DefinitionKey,
+        actual: BehaviorKey,
+        required: DefinitionKey,
+    },
+}
+
+#[derive(Default)]
+pub struct RouteOptions {
+    contextual_route: Option<ConditionRouteOverride>,
+    predicate_only: bool,
 }
 
 impl ConditionRoute {
-    pub fn compile(conditions: &[ParsedCondition]) -> Result<Self, RouteError> {
-        Self::compile_with_driver(conditions, None, false)
+    pub(crate) fn setup_drivers(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        owner: Option<(FightVersion, i32)>,
+    ) -> impl Iterator<Item = DefinitionKey> + '_ {
+        let applies_attacker_override =
+            owner.is_some_and(|(version, team)| team == 1 && version == FightVersion::V7);
+        self.branches.iter().filter_map(move |branch| {
+            let Some(ConditionDriver::Setup(setup)) = branch.driver else {
+                return None;
+            };
+            let default = (setup.stage, setup.priority);
+            let timing = if applies_attacker_override {
+                self.attacker_setup_override.unwrap_or(default)
+            } else {
+                default
+            };
+            (timing == (stage, priority)).then_some(setup.key)
+        })
     }
 
     pub fn compile_for_behavior(
         conditions: &[ParsedCondition],
-        behavior: &crate::engine::skill::behavior::classify::BehaviorSpec,
+        behavior: &BehaviorSpec,
     ) -> Result<Self, RouteError> {
-        use crate::engine::skill::behavior::registry::ConditionRouteOverride;
+        Self::compile_slot(conditions, behavior, None)
+    }
 
+    pub(crate) fn compile_configured(
+        db: &config::GameDB,
+        conditions: &[ParsedCondition],
+        behavior: &ParsedBehavior,
+    ) -> Result<Self, RouteError> {
+        let setup = crate::engine::skill::buff_act::riposte::grant_setup(db, behavior, conditions);
+        Self::compile_slot(conditions, &behavior.spec, setup)
+    }
+
+    fn compile_slot(
+        conditions: &[ParsedCondition],
+        behavior: &BehaviorSpec,
+        configured_setup: Option<ConditionSetup>,
+    ) -> Result<Self, RouteError> {
+        validate_behavior(conditions, behavior, conditions.len() == 1)?;
         let definition = crate::engine::skill::behavior::registry::find_key(
             behavior.key.opcode,
             &behavior.key.type_name,
         );
-        let driver = definition
+        let contextual_route = definition
             .and_then(|definition| definition.condition_route_override)
-            .and_then(|route| match route {
-                ConditionRouteOverride::ActiveCompletion(_)
-                | ConditionRouteOverride::OwnerFrame(_)
-                | ConditionRouteOverride::ActiveBuffPresence { .. } => None,
-                ConditionRouteOverride::Trigger { key, event, phase } => {
-                    Some(ConditionDriver::Trigger(ConditionTrigger {
-                        key,
-                        event,
-                        phase,
-                    }))
-                }
-                ConditionRouteOverride::Setup {
-                    key,
-                    stage,
-                    priority,
-                } => Some(ConditionDriver::Setup(ConditionSetup {
-                    key,
-                    stage,
-                    priority,
-                })),
+            .filter(|route| {
+                matches!(
+                    route,
+                    ConditionRouteOverride::Trigger { .. }
+                        | ConditionRouteOverride::Triggers(_)
+                        | ConditionRouteOverride::Setup { .. }
+                )
+            })
+            .or_else(|| {
+                configured_setup.map(|setup| ConditionRouteOverride::Setup {
+                    key: setup.key,
+                    stage: setup.stage,
+                    priority: setup.priority,
+                })
             });
-        let predicate_only = driver.is_none()
+        let predicate_only = contextual_route.is_none()
             && definition.is_some_and(|definition| definition.attack_modifier_only)
             && registry::attack_modifier_side(conditions).is_some();
-        Self::compile_with_driver(conditions, driver, predicate_only)
+        Self::compile(
+            conditions,
+            RouteOptions {
+                contextual_route,
+                predicate_only,
+            },
+        )
     }
 
-    fn compile_with_driver(
+    pub fn compile(
         conditions: &[ParsedCondition],
-        driver: Option<ConditionDriver>,
-        predicate_only: bool,
+        options: RouteOptions,
     ) -> Result<Self, RouteError> {
+        let RouteOptions {
+            contextual_route,
+            predicate_only,
+        } = options;
         let branches = if let [
             ParsedCondition {
                 kind: ParsedConditionKind::Any(groups),
@@ -147,19 +202,68 @@ impl ConditionRoute {
         {
             groups
                 .iter()
-                .map(|group| compile_branch(group, driver, predicate_only))
+                .map(|group| compile_branch(group, contextual_route, predicate_only))
                 .collect::<Result<Vec<_>, _>>()?
         } else {
-            vec![compile_branch(conditions, driver, predicate_only)?]
+            vec![compile_branch(
+                conditions,
+                contextual_route,
+                predicate_only,
+            )?]
         };
 
-        Ok(Self { branches })
+        let attacker_setup_override = match (conditions, branches.as_slice()) {
+            ([condition], [branch])
+                if contextual_route.is_none()
+                    && !matches!(
+                        condition.kind,
+                        ParsedConditionKind::Any(_) | ParsedConditionKind::Not(_)
+                    ) =>
+            {
+                branch
+                    .driver_key()
+                    .and_then(|key| registry::find_key(key.opcode, key.type_name))
+                    .and_then(|definition| definition.attacker_setup_override)
+            }
+            _ => None,
+        };
+        Ok(Self {
+            branches,
+            attacker_setup_override,
+        })
     }
+}
+
+fn validate_behavior(
+    conditions: &[ParsedCondition],
+    behavior: &BehaviorSpec,
+    standalone: bool,
+) -> Result<(), RouteError> {
+    for condition in conditions {
+        if let ParsedConditionKind::Any(groups) = &condition.kind {
+            for group in groups {
+                validate_behavior(group, behavior, false)?;
+            }
+        } else if let Some(definition) = registry::find_key(condition.opcode, &condition.type_name)
+            && let Some(required) = definition.standalone_behavior
+            && (!standalone
+                || matches!(condition.kind, ParsedConditionKind::Not(_))
+                || behavior.key.opcode != required.opcode
+                || behavior.key.type_name != required.type_name)
+        {
+            return Err(RouteError::StandaloneConditionRequired {
+                condition: definition.key,
+                actual: behavior.key.clone(),
+                required,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn compile_branch(
     conditions: &[ParsedCondition],
-    contextual_driver: Option<ConditionDriver>,
+    contextual_route: Option<ConditionRouteOverride>,
     predicate_only: bool,
 ) -> Result<ConditionBranchRoute, RouteError> {
     let mut driver = None;
@@ -179,30 +283,27 @@ fn compile_branch(
             continue;
         }
 
-        let contextual = contextual_driver.is_some_and(|driver| match driver {
-            ConditionDriver::Trigger(trigger) => trigger.key == definition.key,
-            ConditionDriver::Setup(setup) => setup.key == definition.key,
-        });
-        let candidate = match (contextual, contextual_driver) {
-            (true, Some(driver)) => driver,
-            _ => match definition.role {
-                ConditionRole::Predicate => continue,
-                ConditionRole::Trigger { event, phase } => {
-                    ConditionDriver::Trigger(ConditionTrigger {
-                        key: definition.key,
-                        event,
-                        phase,
-                    })
-                }
-                ConditionRole::Setup { stage, priority } => {
-                    ConditionDriver::Setup(ConditionSetup {
-                        key: definition.key,
-                        stage,
-                        priority,
-                    })
-                }
-            },
-        };
+        let candidate =
+            match contextual_route.and_then(|route| contextual_driver(route, definition.key)) {
+                Some(driver) => driver,
+                None => match definition.role {
+                    ConditionRole::Predicate => continue,
+                    ConditionRole::Trigger { event, phase } => {
+                        ConditionDriver::Trigger(ConditionTrigger {
+                            key: definition.key,
+                            event,
+                            phase,
+                        })
+                    }
+                    ConditionRole::Setup { stage, priority } => {
+                        ConditionDriver::Setup(ConditionSetup {
+                            key: definition.key,
+                            stage,
+                            priority,
+                        })
+                    }
+                },
+            };
         if let Some(first) = driver {
             driver = Some(merge_driver(first, candidate)?);
             continue;
@@ -214,6 +315,36 @@ fn compile_branch(
         driver,
         conditions: descriptors,
     })
+}
+
+fn contextual_driver(
+    route: ConditionRouteOverride,
+    condition: DefinitionKey,
+) -> Option<ConditionDriver> {
+    match route {
+        ConditionRouteOverride::Trigger { key, event, phase } if key == condition => {
+            Some(ConditionDriver::Trigger(ConditionTrigger {
+                key,
+                event,
+                phase,
+            }))
+        }
+        ConditionRouteOverride::Triggers(triggers) => triggers
+            .iter()
+            .find(|trigger| trigger.key == condition)
+            .copied()
+            .map(ConditionDriver::Trigger),
+        ConditionRouteOverride::Setup {
+            key,
+            stage,
+            priority,
+        } if key == condition => Some(ConditionDriver::Setup(ConditionSetup {
+            key,
+            stage,
+            priority,
+        })),
+        _ => None,
+    }
 }
 
 fn merge_driver(

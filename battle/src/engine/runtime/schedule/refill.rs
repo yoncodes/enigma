@@ -1,4 +1,6 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
+mod conversion;
 mod post_action;
 
 pub(crate) use post_action::RefillSlots;
@@ -71,6 +73,7 @@ pub fn run_temporary_card_expiration(
     )
 }
 
+#[cfg(test)]
 /// Refills the normal hand deficit, then resolves composition and replacement rules.
 pub fn run_round_refill(
     managers: &mut BattleManagers,
@@ -82,11 +85,7 @@ pub fn run_round_refill(
     team_type: i32,
 ) -> Result<DrainResult, DrainError> {
     run_card_refill(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         hand_size,
         team_type,
         CardRefillStage::AfterActions,
@@ -104,11 +103,7 @@ pub(super) fn run_round_start_refill(
     team_type: i32,
 ) -> Result<DrainResult, DrainError> {
     run_card_refill(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         hand_size,
         team_type,
         CardRefillStage::RoundStart,
@@ -126,11 +121,7 @@ pub(super) fn run_opening_hand_refill(
     seed: OpeningRefillSeed,
 ) -> Result<DrainResult, DrainError> {
     run_card_refill(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         hand_size,
         1,
         CardRefillStage::Opening,
@@ -138,18 +129,20 @@ pub(super) fn run_opening_hand_refill(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_card_refill(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     hand_size: usize,
     team_type: i32,
     stage: CardRefillStage,
     opening_draws: Vec<sonettobuf::CardInfo>,
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut opening_draws = opening_draws.into_iter();
     let mut result = begin_round_phase(RoundPhase::CardRefill);
     let origin = CommandOrigin {
@@ -171,47 +164,19 @@ fn run_card_refill(
             )?,
         );
     }
-    let composition = drain::run(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        [RuleOp::Command(BattleCommand::Card(
-            CardCommand::ComposeAdjacent { origin },
-        ))],
-    )?;
-    let initial_composed = composition
-        .outcomes
-        .iter()
-        .filter_map(|outcome| match outcome {
-            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
-            _ => None,
-        })
-        .flatten()
-        .copied()
-        .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
-        .collect::<Vec<_>>();
-    append_round_phase(
+    settle_adjacent_cards(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        origin,
         &mut result,
-        run_card_composition_rewards(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            origin,
-            initial_composed.into_iter().map(|owner_uid| (owner_uid, 1)),
-        )?,
-    );
-    append_round_phase(&mut result, composition);
+    )?;
+    let card_mechanic = crate::engine::mechanic::card::CardMechanic;
+    let fight_version = managers.fight_version();
     loop {
         let needs_normal_card = match stage {
-            CardRefillStage::Opening => managers.card.hand().len() < hand_size,
-            CardRefillStage::AfterActions | CardRefillStage::RoundStart => {
-                crate::engine::mechanic::card::CardMechanic.refill_hand_len(managers, pool)
-                    < hand_size
+            CardRefillStage::Opening if fight_version != FightVersion::V7 => {
+                managers.card.hand().len() < hand_size
             }
+            _ => card_mechanic.refill_hand_len(managers, pool) < hand_size,
         };
         let ready_normal = if stage == CardRefillStage::Opening {
             Vec::new()
@@ -387,8 +352,67 @@ fn run_card_refill(
             }],
         );
         append_round_phase(&mut result, summary);
+        append(
+            &mut result,
+            conversion::run(BattleAccess::new(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+            ))?,
+        );
     }
     Ok(result)
+}
+
+fn settle_adjacent_cards(
+    battle: BattleAccess<'_>,
+    origin: CommandOrigin,
+    result: &mut DrainResult,
+) -> Result<(), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let composition = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::ComposeAdjacent { origin },
+        ))],
+    )?;
+    let initial_composed = composition
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
+        .collect::<Vec<_>>();
+    append_round_phase(
+        result,
+        run_card_composition_rewards(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            origin,
+            initial_composed.into_iter().map(|owner_uid| (owner_uid, 1)),
+        )?,
+    );
+    append_round_phase(result, composition);
+    Ok(())
 }
 
 pub fn run_post_action_refill_settlement(

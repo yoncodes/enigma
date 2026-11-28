@@ -6,20 +6,13 @@ pub fn round_count(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
     })
 }
 
-pub fn teammate_count(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
-    teammate_count_with_persistence(args, false)
-}
-
-pub fn persistent_teammate_count(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
-    teammate_count_with_persistence(args, true)
-}
-
-fn teammate_count_with_persistence(
+pub fn teammate_count<const PERSISTENT: bool>(
+    _: i32,
+    _: &str,
     args: &[String],
-    persistent: bool,
 ) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::TeammateInjuryCount {
-        persistent,
+        persistent: PERSISTENT,
         threshold: args.first().and_then(|arg| parse_i32(arg)).unwrap_or(1),
     })
 }

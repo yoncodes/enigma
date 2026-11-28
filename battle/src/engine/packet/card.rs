@@ -1,10 +1,19 @@
 use sonettobuf::{ActEffect, CardInfo, effect_type_enum::EffectType};
 
-use crate::engine::{fight::versions::RedealWireLayout, manager::card::CardChange};
+use crate::engine::{
+    fight::versions::FightVersion,
+    manager::card::{CardChange, SovereignChargeTarget},
+};
 
 pub(super) mod sovereign;
 
 pub struct CardPacket;
+
+#[derive(Clone, Copy)]
+pub(crate) enum SkillConversion {
+    Upgrade,
+    ScopedReplacement,
+}
 
 impl CardPacket {
     pub fn enter_fight_deal() -> ActEffect {
@@ -35,15 +44,36 @@ impl CardPacket {
 
     pub fn from_change(change: CardChange) -> ActEffect {
         match change {
+            CardChange::ConvertRefilled {
+                index,
+                card,
+                team_type,
+            } => ActEffect {
+                target_id: card.uid,
+                effect_type: Some(EffectType::Cardaconvertcardb as i32),
+                effect_num: Some(i32::try_from(index + 1).expect("committed conversion position")),
+                config_effect: Some(0),
+                buff_act_id: Some(0),
+                reserve_id: Some(0),
+                card_info: Some(wire_card(card)),
+                team_type: Some(team_type),
+                effect_num1: Some(0),
+                ..Default::default()
+            },
             CardChange::SovereignUnlocked { card, team_type } => {
                 Self::update_data(0, card, team_type)
             }
             CardChange::SovereignCharged {
                 card,
-                index,
+                target,
                 team_type,
-            }
-            | CardChange::HedoneUnlocked {
+            } => match target {
+                SovereignChargeTarget::Hand(index) => Self::update_data(index, card, team_type),
+                SovereignChargeTarget::Queued(card_index) => {
+                    Self::update_data_at(card_index, 1, card, team_type)
+                }
+            },
+            CardChange::HedoneUnlocked {
                 card,
                 index,
                 team_type,
@@ -107,11 +137,16 @@ impl CardPacket {
     }
 
     pub(crate) fn update_data(index: usize, card: CardInfo, team_type: i32) -> ActEffect {
+        let position = i32::try_from(index + 1).expect("committed card position");
+        Self::update_data_at(position, 0, card, team_type)
+    }
+
+    fn update_data_at(position: i32, area: i32, card: CardInfo, team_type: i32) -> ActEffect {
         ActEffect {
             target_id: Some(0),
             effect_type: Some(EffectType::Updatecarddata as i32),
-            effect_num: Some(i32::try_from(index + 1).expect("committed card position")),
-            effect_num1: Some(0),
+            effect_num: Some(position),
+            effect_num1: Some(area),
             config_effect: Some(0),
             buff_act_id: Some(0),
             reserve_id: Some(0),
@@ -239,11 +274,12 @@ impl CardPacket {
         effect
     }
 
-    pub fn convert_owner_skill_card(
+    pub(crate) fn convert_owner_skill_card(
         owner_uid: i64,
         hand_index: usize,
         card: CardInfo,
         team_type: i32,
+        conversion: SkillConversion,
     ) -> ActEffect {
         let card = wire_card(card);
         ActEffect {
@@ -254,7 +290,10 @@ impl CardPacket {
                 .and_then(|index| index.checked_add(1)),
             config_effect: card.skill_id,
             buff_act_id: Some(0),
-            reserve_id: Some(1),
+            reserve_id: Some(match conversion {
+                SkillConversion::Upgrade => 0,
+                SkillConversion::ScopedReplacement => 1,
+            }),
             card_info: Some(card),
             team_type: Some(team_type),
             effect_num1: Some(0),
@@ -275,17 +314,17 @@ impl CardPacket {
     pub(crate) fn redeal_keep_ranks(
         cards: Vec<CardInfo>,
         config_effect: i32,
-        layout: RedealWireLayout,
+        layout: FightVersion,
     ) -> ActEffect {
         match layout {
-            RedealWireLayout::Version6 => ActEffect {
+            FightVersion::V6 => ActEffect {
                 target_id: Some(0),
                 effect_type: Some(EffectType::Redealcard as i32),
                 config_effect: Some(config_effect),
                 team_type: Some(0),
                 ..Default::default()
             },
-            RedealWireLayout::Version7 => ActEffect {
+            FightVersion::V7 => ActEffect {
                 target_id: Some(0),
                 effect_type: Some(EffectType::Afterredealcard as i32),
                 effect_num: Some(0),

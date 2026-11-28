@@ -1,5 +1,47 @@
 use super::*;
 
+pub(super) fn run_round_start_side_clock(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    const SETUP: &[(SetupStage, i32)] = &[(SetupStage::RoundStart, -1)];
+    let mut result = drain::run_skill_setup_schedule(
+        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+        SETUP,
+        Some(owner_uids),
+        drain::SetupFrameContainer::Standalone,
+    )?;
+    let timers = duration_snapshot(managers, &[crate::engine::fight::rules::ATTACKER_SIDE_UID]);
+    append(
+        &mut result,
+        drain::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            duration_advance_rule(effect_time::ROUND_START_INITIAL_DURATION, &timers),
+        )?,
+    );
+    append(
+        &mut result,
+        drain::run_buff_act_setup_schedule_for_owners_in_round_phase(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            SETUP,
+            owner_uids,
+        )?,
+    );
+    Ok(result)
+}
+
 pub(super) fn duration_advance_rule(take_stage: i32, snapshot: &[(i64, i64)]) -> Option<RuleOp> {
     (!snapshot.is_empty()).then(|| {
         RuleOp::Command(BattleCommand::BuffBatch(
@@ -109,7 +151,32 @@ pub(super) fn duration_snapshot(managers: &BattleManagers, owner_uids: &[i64]) -
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) fn granted_timers(
+    managers: &BattleManagers,
+    owner_uids: &[i64],
+    before: &[(i64, i64)],
+) -> Vec<(i64, i64)> {
+    duration_snapshot(managers, owner_uids)
+        .into_iter()
+        .filter(|timer| !before.contains(timer))
+        .collect()
+}
+
+pub(super) fn settlement_timers(
+    managers: &BattleManagers,
+    owner_uids: &[i64],
+    original: &[(i64, i64)],
+    grants: &[(i64, i64)],
+) -> Vec<(i64, i64)> {
+    if grants.is_empty() {
+        return original.to_vec();
+    }
+    duration_snapshot(managers, owner_uids)
+        .into_iter()
+        .filter(|timer| original.contains(timer) || grants.contains(timer))
+        .collect()
+}
+
 pub(super) fn run_owned_duration_advances(
     managers: &mut BattleManagers,
     pool: &TargetPool,

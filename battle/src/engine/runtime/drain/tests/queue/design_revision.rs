@@ -51,7 +51,8 @@ fn design_revision_threshold_belongs_to_the_committed_grant() {
         config::configs::get(),
         &format!("581#{iteration}#8"),
     );
-    observer_slot.compiled_route = ConditionRoute::compile(&observer_slot.conditions);
+    observer_slot.compiled_route =
+        ConditionRoute::compile(&observer_slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: observer,
         slots: vec![observer_slot],
@@ -76,7 +77,7 @@ fn design_revision_threshold_belongs_to_the_committed_grant() {
     assert_eq!(managers.buff.buff_id_amount(10, revision), 1);
     assert_eq!(managers.buff.buff_id_amount(10, observed), 1);
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let [step] = steps.as_slice() else {
         panic!("expected one causing action")
     };

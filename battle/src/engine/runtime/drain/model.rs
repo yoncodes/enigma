@@ -28,6 +28,7 @@ pub enum DrainError {
     RecursionLimitExceeded,
     MissingActiveSkillContext,
     MissingRoundEndPaymentFrame,
+    MissingDelegatedPaymentCast,
     MissingReactionSide(i64),
     MissingCardStateTeam(i64),
 }
@@ -115,8 +116,8 @@ pub struct DrainResult {
     pub frames: Vec<SemanticFrame>,
 }
 
-pub(super) struct QueuedOp {
-    pub(super) op: RuleOp,
+pub(super) struct QueuedOp<T = RuleOp> {
+    pub(super) op: T,
     pub(super) trigger: SkillOpTrigger,
     pub(super) skill_execution: Option<SkillExecution>,
     pub(super) frame_path: Option<FramePath>,
@@ -134,6 +135,8 @@ pub(super) struct SubscriberContext {
     pub(super) owner_uid: i64,
     pub(super) skill_id: Option<i32>,
     pub(super) group: Option<Rc<RefCell<SubscriberDeathGroup>>>,
+    pub(super) settlement_owner: Option<FramePath>,
+    pub(super) field_level: Option<super::field_level::Scope>,
 }
 
 impl SubscriberContext {
@@ -142,6 +145,8 @@ impl SubscriberContext {
             owner_uid,
             skill_id: None,
             group: None,
+            settlement_owner: None,
+            field_level: None,
         }
     }
 
@@ -150,6 +155,8 @@ impl SubscriberContext {
             owner_uid,
             skill_id: Some(skill_id),
             group: None,
+            settlement_owner: None,
+            field_level: None,
         }
     }
 }
@@ -329,6 +336,14 @@ pub(in crate::engine::runtime) fn attack_has_no_target(
     };
     let logic_target = request.code;
     match invocation.target {
+        SkillTarget::Explicit(uid)
+            if uid == invocation.plan.source_uid
+                && logic_target == crate::engine::skill::target::request::SOURCE_TARGET_CODE
+                && managers.wave.has_next_wave()
+                && is_assassination_reward(invocation, catalog) =>
+        {
+            false
+        }
         SkillTarget::Configured | SkillTarget::LogicRule(_)
             if targets_enemy(logic_target).is_some() =>
         {
@@ -354,6 +369,35 @@ pub(in crate::engine::runtime) fn attack_has_no_target(
         | SkillTarget::Inherited
         | SkillTarget::Explicit(_) => pool.enemies(invocation.plan.source_uid, false).is_empty(),
     }
+}
+
+fn is_assassination_reward(
+    invocation: &crate::engine::skill::action::SkillInvocation,
+    catalog: &SkillEffectCatalog,
+) -> bool {
+    use crate::engine::skill::{
+        action::{SkillExecutionMode, SkillTrigger},
+        behavior::registry::ADD_BUFF_KEY,
+        condition::{ParsedConditionKind, registry::AFTER_HIT_MASTER_HALO_KEY},
+        target::request::{MAIN_ALLIES_TARGET_CODE, SOURCE_TARGET_CODE},
+    };
+
+    invocation.trigger == SkillTrigger::AssassinationReward
+        && invocation.mode == SkillExecutionMode::Nested
+        && catalog.damage_rate(invocation.plan.skill_id) == 0
+        && catalog.get(invocation.plan.skill_id).is_some_and(|effect| {
+            matches!(effect.slots.as_slice(), [slot]
+                if ADD_BUFF_KEY.matches(slot.behavior.spec.key.opcode, &slot.behavior.spec.key.type_name)
+                    && !slot.target_from_condition
+                    && slot.target.code == MAIN_ALLIES_TARGET_CODE
+                    && slot.target.raw.is_empty()
+                    && slot.condition_target.code == SOURCE_TARGET_CODE
+                    && slot.condition_target.raw.is_empty()
+                    && matches!(slot.conditions.as_slice(), [condition]
+                        if AFTER_HIT_MASTER_HALO_KEY.matches(condition.opcode, &condition.type_name)
+                            && condition.raw_args.is_empty()
+                            && condition.kind == ParsedConditionKind::MasterHalo))
+        })
 }
 
 #[derive(Default)]
@@ -461,7 +505,7 @@ pub(super) fn assign_subscriber_death_groups(queues: &mut [&mut Vec<QueuedOp>]) 
             trigger: after.trigger.clone(),
             skill_execution: None,
             frame_path: None,
-            parent_path: None,
+            parent_path: super::field_level::completion_anchor(after).cloned(),
             frame_group: None,
             independent_parent_group: None,
             frame_owner: None,
@@ -473,7 +517,7 @@ pub(super) fn assign_subscriber_death_groups(queues: &mut [&mut Vec<QueuedOp>]) 
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum DefenderCardCleanupOwner {
+pub(in crate::engine::runtime) enum DefenderCardCleanupOwner {
     #[default]
     DeathAction,
     ScheduledRoundPhase,

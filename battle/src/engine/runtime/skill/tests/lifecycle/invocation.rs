@@ -590,8 +590,10 @@ fn zero_cost_skill_publishes_exact_pre_effect_event_before_its_commands() {
         kind: ParsedConditionKind::ActiveSkillEffectTag(vec![4]),
         raw_args: vec!["4".to_owned()],
     }];
-    passive.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&passive.conditions);
+    passive.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &passive.conditions,
+        Default::default(),
+    );
     catalog.insert(ParsedSkillEffect {
         skill_id: 200,
         slots: vec![passive],

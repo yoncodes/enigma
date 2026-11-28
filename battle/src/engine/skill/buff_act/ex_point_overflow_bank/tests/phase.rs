@@ -1,8 +1,10 @@
+use crate::engine::fight::versions::FightVersion;
+use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::effect_type_enum::EffectType;
 
 use super::*;
 use crate::engine::{
-    packet::timeline::project_for_version,
+    packet::timeline::project_wire_fixture,
     runtime::{
         determinism::RoundDeterminism,
         drain::{ReactionLane, run, run_group_event_lanes},
@@ -51,17 +53,19 @@ fn round_end_bank_owns_a_gain_that_entirely_overflows() {
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31390151], [31270400]);
     let result = run_group_event_lanes(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         BattleEvent::Kind(EventKind::RoundEnd),
         &[ReactionLane::Skills],
         Some(&[10, 11]),
     )
     .unwrap();
-    let steps = project_for_version(&result.frames, 7).unwrap();
+    let steps = project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let owner_steps = |step: &sonettobuf::FightStep| {
         step.act_effect
             .iter()
@@ -171,7 +175,7 @@ fn hit_passive_finishes_before_banking_moxie() {
         [RuleOp::Skill(attack)],
     )
     .unwrap();
-    let steps = project_for_version(&result.frames, 7).unwrap();
+    let steps = project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let effects = &steps
         .iter()
         .find(|step| step.act_id == Some(31270111))

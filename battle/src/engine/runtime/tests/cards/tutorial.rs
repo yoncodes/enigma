@@ -39,7 +39,7 @@ fn tutorial_without_scripted_cards_uses_the_normal_opening() {
     }]);
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round_with_determinism(determinism).unwrap();
+    let round = runtime.start_round(Some(determinism)).unwrap();
 
     assert!(!runtime.determinism.has_queued_card_draw());
     let push = runtime.card_info_push();
@@ -100,7 +100,7 @@ fn tutorial_without_scripted_refill_uses_the_normal_round_refill() {
     };
     let mut runtime = runtime(fight);
     runtime
-        .start_round_with_determinism(RoundDeterminism::with_seed(0x5eed))
+        .start_round(Some(RoundDeterminism::with_seed(0x5eed)))
         .unwrap();
 
     runtime
@@ -148,7 +148,7 @@ fn tutorial_without_scripted_opening_uses_the_normal_hand_size() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     let push = runtime.card_info_push();
     // Captured episode 10003 deals 7 and composes to a 4-card hand.
@@ -191,7 +191,7 @@ fn tutorial_without_scripted_draws_refills_normally_after_plays() {
     };
     let mut runtime = runtime(fight);
     runtime
-        .start_round_with_determinism(RoundDeterminism::with_seed(0x5eed))
+        .start_round(Some(RoundDeterminism::with_seed(0x5eed)))
         .unwrap();
     assert_eq!(runtime.managers.card.normal_hand_len(), 5);
     for hand_index in [4, 3] {
@@ -252,7 +252,7 @@ fn tutorial_without_scripted_refills_preserves_the_normal_hand_size() {
     };
     let mut runtime = runtime(fight);
     runtime
-        .start_round_with_determinism(RoundDeterminism::with_seed(0x5eed))
+        .start_round(Some(RoundDeterminism::with_seed(0x5eed)))
         .unwrap();
     let opening_size = runtime.managers.card.normal_hand_len();
     assert_eq!(opening_size, 4);
@@ -272,7 +272,7 @@ fn tutorial_without_scripted_refills_preserves_the_normal_hand_size() {
         .unwrap();
     let pool = crate::engine::skill::target::TargetPool::from_fight(&runtime.fight);
     let hand_size = crate::engine::mechanic::card::CardMechanic.normal_hand_limit(
-        crate::engine::manager::card::start::hand_size(&runtime.fight),
+        crate::engine::manager::card::start::hand_size(&runtime.fight, runtime.wire.version),
         &runtime.managers,
         &pool,
     );
@@ -348,7 +348,7 @@ fn kiperina_runtime(episode_id: i32, battle_id: i32) -> BattleRuntime {
     };
     let mut runtime = runtime(fight);
     runtime
-        .start_round_with_determinism(RoundDeterminism::with_seed(0x5eed))
+        .start_round(Some(RoundDeterminism::with_seed(0x5eed)))
         .unwrap();
     runtime
 }
@@ -369,7 +369,7 @@ fn refill_after_one_play(runtime: &mut BattleRuntime) {
         .unwrap();
     let pool = crate::engine::skill::target::TargetPool::from_fight(&runtime.fight);
     let hand_size = crate::engine::mechanic::card::CardMechanic.normal_hand_limit(
-        crate::engine::manager::card::start::hand_size(&runtime.fight),
+        crate::engine::manager::card::start::hand_size(&runtime.fight, runtime.wire.version),
         &runtime.managers,
         &pool,
     );

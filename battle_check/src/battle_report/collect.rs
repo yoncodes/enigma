@@ -5,7 +5,7 @@ use battle::tooling::scan::{
     ConditionRoute, Destiny, ParsedBehavior, ParsedCondition, ParsedConditionKind,
     SkillEffectCatalog,
     behavior::{self, classify::BehaviorSpec},
-    buff_act::{effect_time, registry as buff_act_registry, wire},
+    buff_act::{effect_time, registry as buff_act_registry},
     condition_registry, parse_conditions,
 };
 
@@ -571,9 +571,19 @@ fn buff_act(
     let opcode = feature.act_id?;
     let row = db.buff_act.get(opcode)?;
     let definition = feature.definition;
-    let destination = buff_act_registry::destination_for_feature(Some(db), &feature);
+    let missing_description = definition.is_some_and(|definition| definition.description_required)
+        && db
+            .skill_buff
+            .get(buff_id)
+            .is_none_or(|buff| !buff_act_registry::has_authored_description(db, &buff.desc));
+    let destination = if missing_description {
+        None
+    } else {
+        buff_act_registry::destination_for_feature(Some(db), &feature)
+    };
     let semantic = match definition {
         None => "route missing",
+        Some(_) if missing_description => "missing description evidence",
         Some(_) if feature.is_malformed() => "malformed arguments",
         Some(_) if !feature.arguments_supported => "unsupported arguments",
         Some(definition) if destination.is_some() => {
@@ -582,6 +592,14 @@ fn buff_act(
         Some(_) if destination.is_none() => "no semantic owner",
         Some(_) => "supported",
     };
+    let wire = if missing_description {
+        None
+    } else {
+        feature.wire()
+    };
+    let capture_sources = wire.map_or_else(Vec::new, |_| {
+        wire_evidence.carrier_sources(opcode, &row.r#type, buff_id)
+    });
     Some(BuffAct {
         node: Node {
             opcode: Some(opcode),
@@ -597,15 +615,12 @@ fn buff_act(
             detail: definition
                 .map(|definition| format!("kind={:?}", definition.kind))
                 .unwrap_or_default(),
-            observation: if !wire_evidence
-                .carrier_sources(opcode, &row.r#type, buff_id)
-                .is_empty()
-            {
-                "Exact wire marker observed"
-            } else {
+            observation: if capture_sources.is_empty() {
                 "Unexercised"
+            } else {
+                "Exact wire marker observed"
             },
-            capture_sources: wire_evidence.carrier_sources(opcode, &row.r#type, buff_id),
+            capture_sources,
         },
         effect_time: row.effect_time,
         event: buff_act_registry::runtime_event(opcode, &row.r#type, row.effect_time).map_or_else(
@@ -614,11 +629,7 @@ fn buff_act(
         ),
         destination: destination.map_or_else(|| "—".to_owned(), |value| format!("{value:?}")),
         owns_duration: buff_act_registry::owns_duration(opcode, &row.r#type),
-        wire: if wire::find(opcode, &row.r#type).is_some() {
-            "mapped"
-        } else {
-            "missing"
-        },
+        wire: if wire.is_some() { "mapped" } else { "missing" },
     })
 }
 

@@ -1,3 +1,5 @@
+use crate::engine::fight::versions::FightVersion;
+use crate::engine::runtime::drain::BattleAccess;
 use crate::engine::{
     manager::{
         BattleManagers,
@@ -12,7 +14,7 @@ use crate::engine::{
 };
 use crate::test_support::{contains_skill, find_step};
 use sonettobuf::{
-    BuffInfo, CardData, CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightStep, FightTeam,
+    BuffInfo, CardData, CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightTeam,
     card_data::CardDataKey, effect_type_enum::EffectType,
 };
 
@@ -58,11 +60,13 @@ fn opening_unlocks_rightmost() {
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     schedule::run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![
                 CardInfo {
@@ -142,11 +146,13 @@ fn handoff_unlocks_once() {
         .unwrap();
     let handoff = |managers: &mut BattleManagers| {
         schedule::run_before_ai_round_start(
-            managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             1,
             &[],
             None,
@@ -171,7 +177,7 @@ fn handoff_unlocks_once() {
     assert_eq!(managers.card.hand(), &[expected.clone()]);
     assert!(!managers.card.can_use_card(&expected));
     assert_eq!(managers.ex_point.get(10), 3);
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let unlock = projected
         .iter()
         .find_map(|step| find_step(step, 31470007))
@@ -195,7 +201,7 @@ fn handoff_unlocks_once() {
     assert_eq!(callback.act_effect[1].effect_num, Some(3));
     let repeated = handoff(&mut managers);
     assert!(
-        !timeline::project_for_version(&repeated.frames, 7)
+        !timeline::project_wire_fixture(&repeated.frames, FightVersion::V7)
             .unwrap()
             .iter()
             .any(|step| contains_skill(step, 31470007))

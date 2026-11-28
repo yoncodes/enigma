@@ -1,5 +1,81 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::test_support::frame_contains_skill;
+
+#[test]
+fn version_seven_round_start_reads_readiness_before_its_duration_tick() {
+    init_config();
+    let readiness = |uid, duration, layer| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(31210125),
+        from_uid: Some(10),
+        duration: Some(duration),
+        layer: Some(layer),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![312101452, 40],
+                    buffs: vec![readiness(20, 1, 10), readiness(21, 2, 20)],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3149),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut expiry = SkillEffectSlot::new(
+        ParsedBehavior::new(60291, "AddDevicePower", vec![1, 3]),
+        TargetRequest::self_only(),
+    );
+    expiry.conditions = vec![ParsedCondition {
+        opcode: 515005,
+        type_name: "BuffIdExpireOnly".into(),
+        kind: ParsedConditionKind::BuffExpired(vec![31210125]),
+        raw_args: vec!["31210125".into()],
+    }];
+    expiry.compiled_route = ConditionRoute::compile(&expiry.conditions, Default::default());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 40,
+        slots: vec![expiry],
+    });
+    let mut managers = BattleManagers::seeded(&fight);
+
+    settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 3,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+
+    assert!(managers.buff.has_buff_id(10, 312101452));
+    assert!(managers.buff.snapshot(10, 20).is_none());
+    let remaining = managers.buff.snapshot(10, 21).unwrap();
+    assert_eq!(remaining.layer, Some(20));
+    assert_eq!(remaining.duration, Some(1));
+    assert_eq!(managers.conduit.power(1, 1), 3);
+}
 
 #[test]
 fn version_seven_round_start_event_schedule_runs_each_owners_buff_gate() {
@@ -60,7 +136,7 @@ fn version_seven_round_start_event_schedule_runs_each_owners_buff_gate() {
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let round_start = || ParsedCondition {
@@ -163,7 +239,7 @@ fn version_seven_sync_interleaves_buff_sync_and_late_setup_by_owner() {
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -285,13 +361,9 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut catalog = crate::engine::skill::effect::catalog::global().clone();
-    let slot = |opcode, amount| {
+    let slot = |opcode, amount, resource| {
         let mut slot = SkillEffectSlot::new(
-            ParsedBehavior::from_spec(
-                BehaviorSpec::new(20002, "AddExPoint"),
-                vec![amount],
-                Vec::new(),
-            ),
+            ParsedBehavior::from_spec(resource, vec![amount], Vec::new()),
             TargetRequest::self_only(),
         );
         slot.conditions = vec![ParsedCondition {
@@ -300,18 +372,19 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
             kind: ParsedConditionKind::None(NoneMode::RoundStart),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
+    let harmonization = BehaviorSpec::new(60292, "AddDeviceExPoint");
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
-        slots: vec![slot(104, 1)],
+        slots: vec![slot(104, 1, harmonization.clone())],
     });
     catalog.insert(ParsedSkillEffect {
         skill_id: 50,
-        slots: vec![slot(10411, 2)],
+        slots: vec![slot(10411, 2, harmonization.clone())],
     });
-    let mut priority_one = slot(103, 1);
+    let mut priority_one = slot(103, 1, harmonization.clone());
     priority_one.conditions.push(ParsedCondition {
         opcode: 57100,
         type_name: "NoBuffId".to_owned(),
@@ -321,12 +394,13 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
         },
         raw_args: vec!["2112021".to_owned()],
     });
-    priority_one.compiled_route = ConditionRoute::compile(&priority_one.conditions);
+    priority_one.compiled_route =
+        ConditionRoute::compile(&priority_one.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 60,
         slots: vec![priority_one],
     });
-    let mut sync = slot(19104, 1);
+    let mut sync = slot(19104, 1, harmonization);
     sync.conditions[0] = ParsedCondition {
         opcode: 19104,
         type_name: "HasBuffId".to_owned(),
@@ -336,14 +410,14 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
         },
         raw_args: vec!["31270413".to_owned()],
     };
-    sync.compiled_route = ConditionRoute::compile(&sync.conditions);
+    sync.compiled_route = ConditionRoute::compile(&sync.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 70,
         slots: vec![sync],
     });
     catalog.insert(ParsedSkillEffect {
         skill_id: 80,
-        slots: vec![slot(103, 3)],
+        slots: vec![slot(103, 3, BehaviorSpec::new(20002, "AddExPoint"))],
     });
     let mut managers = BattleManagers::seeded(&fight);
     let gauge_origin = CommandOrigin {
@@ -635,7 +709,7 @@ fn round_start_event_setup_preserves_stage_then_owner_order_for_each_layout() {
                 TargetRequest::self_only(),
             );
             slot.conditions = vec![condition];
-            slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
             slot
         };
         let round_start = || ParsedCondition {
@@ -733,7 +807,7 @@ fn round_start_excludes_before_ap_resolution_from_its_phase_buckets() {
             kind: ParsedConditionKind::None(mode),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     catalog.insert(ParsedSkillEffect {
@@ -789,9 +863,9 @@ fn round_start_excludes_before_ap_resolution_from_its_phase_buckets() {
         })
         .expect("layer-halo synchronization is recorded");
     assert!(after_round_start < layer_halo_sync);
-    let fight_steps = crate::engine::packet::timeline::project(&fight_steps.frames).unwrap();
+    let fight_steps = crate::engine::packet::timeline::project_test(&fight_steps.frames).unwrap();
     let next_round_begin_steps =
-        crate::engine::packet::timeline::project(&next_round_begin_steps.frames).unwrap();
+        crate::engine::packet::timeline::project_test(&next_round_begin_steps.frames).unwrap();
     fn collect_ex_point_changes(effects: &[sonettobuf::ActEffect], changes: &mut Vec<i32>) {
         for effect in effects {
             if effect.effect_type
@@ -874,7 +948,7 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -896,7 +970,8 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
     assert!(!managers.buff.has_buff_id(10, 31390132));
     assert!(!managers.buff.has_buff_id(20, 31390132));
     let steps =
-        crate::engine::packet::timeline::project_for_version(&next_round.frames, 7).unwrap();
+        crate::engine::packet::timeline::project_wire_fixture(&next_round.frames, FightVersion::V7)
+            .unwrap();
     let expiry_groups = steps
         .iter()
         .map(|step| {

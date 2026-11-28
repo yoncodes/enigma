@@ -1,3 +1,4 @@
+use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::{
     entity::attr::AttrId,
     manager::{BattleManagers, buff::BuffManager, hp::HpManager},
@@ -45,41 +46,32 @@ pub fn persistent_attribute_delta(
     uid: i64,
     attr_id: AttrId,
 ) -> i32 {
-    crate::engine::manager::persistent_attribute_delta(buffs, hp, uid, attr_id)
-}
-
-pub fn genesis_multiplier(managers: &BattleManagers, source_uid: i64, target_uid: i64) -> i32 {
-    genesis_multiplier_with(
-        managers,
-        source_uid,
-        target_uid,
-        dynamic_attribute_delta,
-        "genesis",
+    crate::engine::manager::persistent_attribute_delta(
+        buffs,
+        hp,
+        uid,
+        attr_id,
+        crate::engine::manager::DynamicAttributes::All,
     )
 }
 
-pub fn periodic_genesis_multiplier(
-    managers: &BattleManagers,
-    source_uid: i64,
-    target_uid: i64,
-) -> i32 {
-    genesis_multiplier_with(
-        managers,
-        source_uid,
-        target_uid,
-        persistent_attribute_delta,
-        "periodic genesis",
-    )
+pub(crate) enum GenesisSource {
+    Direct,
+    Periodic,
 }
 
-fn genesis_multiplier_with(
+pub(crate) fn genesis_multiplier(
     managers: &BattleManagers,
     source_uid: i64,
     target_uid: i64,
-    attribute_delta: fn(&BuffManager, &HpManager, i64, AttrId) -> i32,
-    trace_label: &str,
+    source: GenesisSource,
 ) -> i32 {
     let base = managers.attribute.get(source_uid, AttrId::GenesisDmgBonus);
+    type AttributeDelta = fn(&BuffManager, &HpManager, i64, AttrId) -> i32;
+    let (attribute_delta, trace_label): (AttributeDelta, &str) = match source {
+        GenesisSource::Direct => (dynamic_attribute_delta, "genesis"),
+        GenesisSource::Periodic => (persistent_attribute_delta, "periodic genesis"),
+    };
     let buffs = attribute_delta(
         &managers.buff,
         &managers.hp,
@@ -93,7 +85,7 @@ fn genesis_multiplier_with(
         .buff
         .buff_act_scalar(target_uid, BuffActKind::RealHurtFix);
     let multiplier = (1000 + base + buffs + dealt + taken).max(0);
-    if super::trace::enabled() {
+    if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "{trace_label} modifiers source={source_uid} target={target_uid} base={base} buffs={buffs} dealt={dealt} taken={taken} multiplier={multiplier}"
         );

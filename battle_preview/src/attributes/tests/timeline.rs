@@ -134,10 +134,16 @@ fn capture_timeline_supplies_selected_assist_build_metadata() {
         ..Default::default()
     };
 
-    assert_eq!(preview_attributes(&fight, &battle_path).unwrap().0.len(), 1);
+    assert_eq!(
+        preview_attributes(&fight, &battle_path, StartRequestSource::Discover)
+            .unwrap()
+            .0
+            .len(),
+        1
+    );
     fight.attacker.as_mut().unwrap().entitys[0].uid = Some(unselected_uid);
     assert!(
-        preview_attributes(&fight, &battle_path)
+        preview_attributes(&fight, &battle_path, StartRequestSource::Discover)
             .unwrap_err()
             .to_string()
             .contains("missing build metadata")
@@ -145,7 +151,7 @@ fn capture_timeline_supplies_selected_assist_build_metadata() {
     fight.attacker.as_mut().unwrap().entitys[0].uid = Some(selected_uid);
     write_assist_request(selected_uid, 9);
     assert!(
-        preview_attributes(&fight, &battle_path)
+        preview_attributes(&fight, &battle_path, StartRequestSource::Discover)
             .unwrap_err()
             .to_string()
             .contains("user mismatch")
@@ -156,7 +162,7 @@ fn capture_timeline_supplies_selected_assist_build_metadata() {
         vec![assist(unselected_uid, 8, 1, 61)],
     );
     assert!(
-        preview_attributes(&fight, &battle_path)
+        preview_attributes(&fight, &battle_path, StartRequestSource::Discover)
             .unwrap_err()
             .to_string()
             .contains("missing from the captured assist roster")
@@ -168,7 +174,7 @@ fn capture_timeline_supplies_selected_assist_build_metadata() {
         vec![assist(42, 7, 2, 64)],
     );
     assert!(
-        preview_attributes(&fight, &battle_path)
+        preview_attributes(&fight, &battle_path, StartRequestSource::Discover)
             .unwrap_err()
             .to_string()
             .contains("conflicts with owned roster")

@@ -307,7 +307,7 @@ fn lorentz_team_ultimate_spends_beryl_moxie_and_is_not_regenerated() {
     determinism.enqueue_start_decks(Vec::new(), normal_cards.clone());
     determinism.enqueue_card_draws(normal_cards);
     let mut runtime = runtime(fight);
-    runtime.start_round_with_determinism(determinism).unwrap();
+    runtime.start_round(Some(determinism)).unwrap();
     assert!(
         runtime
             .use_cloth_skill(UseClothSkillRequest {

@@ -1,11 +1,14 @@
+#[cfg(test)]
+use super::is_kind;
+#[cfg(test)]
+use crate::engine::manager::buff::ActiveBuffFeature;
+
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
-    fight::versions::{RoundStartSetupLayout, round_start_setup_layout},
     manager::{
         BattleManagers,
-        buff::{
-            ActiveBuffFeature, BuffCommand, BuffDurationAdvance, BuffRemove, BuffRemoveSelector,
-        },
+        buff::{BuffCommand, BuffDurationAdvance, BuffRemove, BuffRemoveSelector},
         card::{CardAddTemporary, CardCommand, TemporaryCardKind},
     },
     skill::{
@@ -15,7 +18,7 @@ use crate::engine::{
     },
 };
 
-use super::{effect_time::ROUND_START_CARD_SETTLED_DURATION, is_kind, registry::BuffActKind};
+use super::{effect_time::ROUND_START_CARD_SETTLED_DURATION, registry::BuffActKind};
 
 pub(crate) fn opening_duration(
     managers: &BattleManagers,
@@ -42,6 +45,7 @@ pub(crate) fn opening_duration(
     BuffDurationAdvance::new(stage, owner_uids.to_vec(), Some(buff_uids))
 }
 
+#[cfg(test)]
 pub fn skill_id(feature: &ActiveBuffFeature) -> Option<i32> {
     if !is_kind(feature, BuffActKind::AddSpTempCard) {
         return None;
@@ -52,6 +56,7 @@ pub fn skill_id(feature: &ActiveBuffFeature) -> Option<i32> {
     (*skill_id > 0).then_some(*skill_id)
 }
 
+#[cfg(test)]
 pub fn rule_op(feature: &ActiveBuffFeature, target_uid: i64, reserve_id: i64) -> Option<RuleOp> {
     Some(RuleOp::Command(BattleCommand::Card(
         CardCommand::AddTemporary(CardAddTemporary {
@@ -91,7 +96,7 @@ pub fn subscriber_rule_ops(
         TemporaryCardKind::ConfiguredSkill,
         subscriber.amount,
     )?;
-    if round_start_setup_layout(managers.fight_version()) != Some(RoundStartSetupLayout::Version7)
+    if managers.fight_version() != FightVersion::V7
         || managers
             .buff
             .duration_stage(subscriber.owner_uid, subscriber.buff_uid)

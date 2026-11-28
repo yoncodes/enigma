@@ -101,12 +101,12 @@ fn third_wave_entity_info_uses_the_latest_authoritative_roster() {
 
     runtime
         .managers
-        .advance_wave(&mut runtime.fight)
+        .advance_wave(&mut runtime.fight, 1)
         .unwrap()
         .unwrap();
     let third = runtime
         .managers
-        .advance_wave(&mut runtime.fight)
+        .advance_wave(&mut runtime.fight, 1)
         .unwrap()
         .unwrap();
     let uid = third.entering_uids[0];
@@ -125,6 +125,69 @@ fn third_wave_entity_info_uses_the_latest_authoritative_roster() {
     assert!(expected.current_hp.unwrap_or_default() > 0);
     assert_eq!(runtime.entity_info(uid).as_ref(), Some(expected));
     assert_eq!(runtime.reconnect_state().0.cur_wave, Some(3));
+}
+
+#[test]
+fn wave_replacement_keeps_waiting_reserves_out_of_halo_fanout() {
+    use crate::engine::{
+        fight::rules::ATTACKER_SIDE_UID,
+        manager::buff::{BuffCommand, BuffGrant},
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        battle_id: Some(120384600),
+        episode_id: Some(2600101),
+        version: Some(7),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam::default()),
+        defender: Some(FightTeam::default()),
+        ..Default::default()
+    });
+    let change = runtime
+        .managers
+        .advance_wave(&mut runtime.fight, 3)
+        .unwrap()
+        .unwrap();
+    let defenders = change.fight.defender.unwrap();
+    assert_eq!(
+        (defenders.entitys.len(), defenders.sub_entitys.len()),
+        (4, 2)
+    );
+
+    runtime
+        .managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: ATTACKER_SIDE_UID,
+            target_uid: ATTACKER_SIDE_UID,
+            buff_id: 9260101,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+
+    for defender in defenders.entitys {
+        assert!(
+            runtime
+                .managers
+                .buff
+                .has_buff_id(defender.uid.unwrap(), 9260103)
+        );
+    }
+    for reserve in defenders.sub_entitys {
+        assert!(
+            !runtime
+                .managers
+                .buff
+                .has_buff_id(reserve.uid.unwrap(), 9260103)
+        );
+    }
 }
 
 #[test]
@@ -409,9 +472,13 @@ fn end_fight_statistics_project_owned_runtime_history() {
             skill_id: Some(101),
             ..Default::default()
         }],
+        Vec::new(),
         0,
     );
-    runtime.managers.card.play_card(0, Some(-1), None, None);
+    runtime
+        .managers
+        .card
+        .play_card(0, Some(-1), None, None, None);
     runtime
         .managers
         .execute_buff(BuffCommand::Grant(BuffGrant {

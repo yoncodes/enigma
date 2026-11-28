@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::manager::buff::BuffDurationAdvance;
+use crate::engine::{event::kind::EventKind, manager::buff::BuffDurationAdvance};
 
 pub fn run_event(
     managers: &mut BattleManagers,
@@ -34,30 +34,27 @@ pub fn run_event(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_group_event(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     event: BattleEvent,
     lane: ReactionLane,
     owner_uids: Option<&[i64]>,
 ) -> Result<DrainResult, DrainError> {
-    run_group_event_lanes(
+    let BattleAccess {
         managers,
         pool,
         catalog,
         determinism,
         context,
+    } = battle;
+    run_group_event_lanes(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         event,
         &[lane],
         owner_uids,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_round_start_card_event(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -70,19 +67,11 @@ pub fn run_round_start_card_event(
     let advances = crate::engine::skill::buff_act::effect_time::ROUND_START_CARD_STAGES
         .into_iter()
         .filter_map(|take_stage| {
-            let buff_uids = managers.buff.duration_buff_uids(take_stage, owner_uids);
-            if buff_uids.is_empty() {
-                return None;
-            }
-            BuffDurationAdvance::new(take_stage, owner_uids.to_vec(), Some(buff_uids))
+            super::round_start_card::duration_snapshot(managers, owner_uids, take_stage)
         })
         .collect::<Vec<_>>();
     let mut result = run_group_event_lanes(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         event,
         &[ReactionLane::BuffActs, ReactionLane::Skills],
         Some(owner_uids),
@@ -126,14 +115,11 @@ pub(crate) fn run_round_start_card_duration(
             subscriber: None,
             caster_frame: None,
         }]);
-        let settled = drain_queue_with_frames(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+        let settled = drain_queue(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             &mut queue,
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )?;
         result.outcomes.extend(settled.outcomes);
         result.events.extend(settled.events);
@@ -142,17 +128,59 @@ pub(crate) fn run_round_start_card_duration(
     Ok(result)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_group_event_lanes(
+    battle: BattleAccess<'_>,
+    event: BattleEvent,
+    lanes: &[ReactionLane],
+    owner_uids: Option<&[i64]>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    drain_group_event(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        event,
+        lanes,
+        owner_uids,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+pub(in crate::engine::runtime) fn run_attacker_round_end_skills(
     managers: &mut BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     context: TargetContext,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    drain_group_event(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::Kind(EventKind::RoundEnd),
+        &[ReactionLane::Skills],
+        Some(owner_uids),
+        DefenderCardCleanupOwner::ScheduledRoundPhase,
+    )
+}
+
+fn drain_group_event(
+    battle: BattleAccess<'_>,
     event: BattleEvent,
     lanes: &[ReactionLane],
     owner_uids: Option<&[i64]>,
+    cleanup_owner: DefenderCardCleanupOwner,
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut frames = Vec::new();
     let root = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
     let mut result = DrainResult {
@@ -171,16 +199,13 @@ pub fn run_group_event_lanes(
                     FrameTrigger::Event(event.clone()),
                 );
                 let next = drain_group_event_lane(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
                     &event,
                     lane,
                     Some(std::slice::from_ref(owner_uid)),
                     &scope,
                     std::mem::take(&mut result.frames),
+                    cleanup_owner,
                 )?;
                 result.outcomes.extend(next.outcomes);
                 result.events.extend(next.events);
@@ -200,16 +225,13 @@ pub fn run_group_event_lanes(
             | ReactionLane::BuffActsAfterSettlement => root.clone(),
         };
         let next = drain_group_event_lane(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             &event,
             lane,
             owner_uids,
             &scope,
             std::mem::take(&mut result.frames),
+            cleanup_owner,
         )?;
         result.outcomes.extend(next.outcomes);
         result.events.extend(next.events);
@@ -220,19 +242,22 @@ pub fn run_group_event_lanes(
     Ok(result)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn drain_group_event_lane(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     event: &BattleEvent,
     lane: ReactionLane,
     owner_uids: Option<&[i64]>,
     scope: &FramePath,
     frames: Vec<SemanticFrame>,
+    cleanup_owner: DefenderCardCleanupOwner,
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let current_pool = subscriber_view(pool, managers, event);
     let mut reactions = dispatch_reactions(
         &current_pool,
@@ -240,7 +265,10 @@ fn drain_group_event_lane(
         catalog,
         determinism,
         ReactionDispatch {
-            parent_path: Some(scope),
+            frame: ReactionFrame {
+                parent_path: Some(scope),
+                ..ReactionFrame::for_event(event)
+            },
             lane: Some(lane),
             owner_uids,
             execute_unscoped_after_action: context.current_round > 0,
@@ -250,51 +278,59 @@ fn drain_group_event_lane(
     )?;
     reactions.assign_subscriber_death_groups(None);
     let mut queue = reactions.into_ordered().into();
-    drain_queue_with_frames(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    if matches!(event, BattleEvent::RoundStart) && lane == ReactionLane::BuffActsBeforeSettlement {
+        return super::super::round_start_loss::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            &mut queue,
+            frames,
+        );
+    }
+    drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
+        cleanup_owner,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_grouped_owner_event(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     event: BattleEvent,
     owner_uids: &[i64],
     lane: ReactionLane,
 ) -> Result<DrainResult, DrainError> {
-    run_grouped_owner_event_lanes(
+    let BattleAccess {
         managers,
         pool,
         catalog,
         determinism,
         context,
+    } = battle;
+    run_grouped_owner_event_lanes(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         event,
         owner_uids,
         &[lane],
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_grouped_owner_event_lanes(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     event: BattleEvent,
     owner_uids: &[i64],
     lanes: &[ReactionLane],
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result = DrainResult::default();
     let root = push_root(
         &mut result.frames,
@@ -302,11 +338,7 @@ pub fn run_grouped_owner_event_lanes(
         FrameTrigger::Active,
     );
     run_grouped_owner_event_at(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         event,
         owner_uids,
         lanes,
@@ -334,11 +366,7 @@ pub(in crate::engine::runtime) fn run_settlement_tail(
         operations,
     )?;
     run_grouped_owner_event_at(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndAfterOwnerSettlement),
         owner_uids,
         &[ReactionLane::Skills],
@@ -347,19 +375,21 @@ pub(in crate::engine::runtime) fn run_settlement_tail(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_grouped_owner_event_at(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     event: BattleEvent,
     owner_uids: &[i64],
     lanes: &[ReactionLane],
     mut result: DrainResult,
     root: FramePath,
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let event_index = result.events.len();
     managers.buff.begin_transaction();
     let result = (|| {
@@ -381,7 +411,10 @@ fn run_grouped_owner_event_at(
                     catalog,
                     determinism,
                     ReactionDispatch {
-                        parent_path: Some(&scope),
+                        frame: ReactionFrame {
+                            parent_path: Some(&scope),
+                            ..ReactionFrame::for_event(&event)
+                        },
                         lane: Some(lane),
                         owner_uids: Some(std::slice::from_ref(owner_uid)),
                         execute_unscoped_after_action: context.current_round > 0,
@@ -390,15 +423,19 @@ fn run_grouped_owner_event_at(
                     None,
                 )?;
                 reactions.assign_subscriber_death_groups(None);
-                let mut queue = reactions.into_ordered().into();
-                let next = drain_queue_with_frames(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                let mut queue: VecDeque<_> = reactions.into_ordered().into();
+                if lane == ReactionLane::Skills && event.kind() == EventKind::SmallRoundEnd {
+                    for operation in &mut queue {
+                        if let Some(subscriber) = &mut operation.subscriber {
+                            subscriber.settlement_owner = Some(scope.clone());
+                        }
+                    }
+                }
+                let next = drain_queue(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
                     &mut queue,
                     std::mem::take(&mut result.frames),
+                    DefenderCardCleanupOwner::DeathAction,
                 )?;
                 result.outcomes.extend(next.outcomes);
                 result.events.extend(next.events);
@@ -464,7 +501,12 @@ fn run_event_queue(
     initial: Vec<QueuedOp>,
 ) -> Result<DrainResult, DrainError> {
     let mut queue = initial.into();
-    let mut result = drain_queue(managers, pool, catalog, determinism, context, &mut queue)?;
+    let mut result = drain_queue(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
     result.events.insert(0, event);
     Ok(result)
 }

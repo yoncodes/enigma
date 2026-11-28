@@ -29,10 +29,6 @@ pub enum SkillOpError {
         skill_id: i32,
         key: DefinitionKey,
     },
-    AmbiguousConditionDriver {
-        skill_id: i32,
-        opcode: i32,
-    },
     UnsupportedAssassinationReactionCardinality {
         skill_id: i32,
         buff_id: i32,
@@ -46,6 +42,13 @@ impl From<crate::engine::skill::subscriber::SubscriberError> for SkillOpError {
             crate::engine::skill::subscriber::SubscriberError::MissingSkill {
                 skill_id, ..
             } => Self::MissingSkill(skill_id),
+            crate::engine::skill::subscriber::SubscriberError::MalformedCondition {
+                skill_id,
+                issue,
+            } => Self::InvalidSkillDefinition {
+                skill_id,
+                issues: vec![*issue],
+            },
             crate::engine::skill::subscriber::SubscriberError::UncompiledRoute {
                 skill_id,
                 route,

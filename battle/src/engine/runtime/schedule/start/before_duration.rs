@@ -1,0 +1,325 @@
+use super::*;
+
+pub(super) fn run_round_start_before_duration(
+    battle: BattleAccess<'_>,
+    team: i32,
+    owner_uids: &[i64],
+    split_settlement: bool,
+    wave_entry_condition_uids: &[i64],
+    defer_round_start_duration: bool,
+    opposing_round_start_owner_uids: &[i64],
+) -> Result<(RoundStartConditions, RoundStartSettlementPlan, DrainResult), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let actor_timers = duration_snapshot(managers, owner_uids);
+    let setup_owner_uids = round_start_setup_owner_uids(owner_uids, team);
+    let field_ops = managers
+        .field
+        .states()
+        .filter(|state| state.team == team)
+        .filter_map(|state| {
+            let thresholds = crate::engine::skill::behavior::magic_circle::field_thresholds(
+                state.definition.field_id,
+                state.team,
+                managers,
+            );
+            (!thresholds.is_empty()).then_some(RuleOp::Command(BattleCommand::Field(
+                crate::engine::manager::field::FieldCommand {
+                    origin: state.origin,
+                    team: state.team,
+                    operation: crate::engine::manager::field::FieldOperation::ResolveLevel {
+                        thresholds,
+                    },
+                },
+            )))
+        })
+        .collect::<Vec<_>>();
+    let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
+    let fight_version = managers.fight_version();
+    let setup = if team == 2 && fight_version == FightVersion::V7 {
+        ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7
+    } else {
+        ROUND_START_BEFORE_DURATION_SETUP
+    };
+    let mut condition_timers = Vec::new();
+    for &(stage, priority) in setup {
+        if stage == SetupStage::RoundStartCondition
+            && effect_time::ROUND_START_CONDITION_DURATION_STAGES.contains(&priority)
+        {
+            append(
+                &mut result,
+                drain::run(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    duration_advance_rule(priority, &actor_timers),
+                )?,
+            );
+        }
+        let pending_owner_uids = if stage == SetupStage::RoundStartCondition && priority == 100 {
+            setup_owner_uids
+                .iter()
+                .copied()
+                .filter(|uid| !wave_entry_condition_uids.contains(uid))
+                .collect::<Vec<_>>()
+        } else if (stage, priority) == (SetupStage::RoundStart, -1) {
+            setup_owner_uids
+                .iter()
+                .chain(opposing_round_start_owner_uids)
+                .copied()
+                .collect::<Vec<_>>()
+        } else {
+            setup_owner_uids.clone()
+        };
+        if fight_version == FightVersion::V7
+            && team == 1
+            && (stage, priority) == (SetupStage::RoundStart, -1)
+        {
+            append(
+                &mut result,
+                run_round_start_side_clock(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    &pending_owner_uids,
+                )?,
+            );
+            continue;
+        }
+        let before_conditions = (fight_version == FightVersion::V7
+            && split_settlement
+            && (stage, priority)
+                == (
+                    SetupStage::RoundStartCondition,
+                    effect_time::ROUND_START_ACTOR_DURATION,
+                ))
+            .then(|| duration_snapshot(managers, owner_uids));
+        append(
+            &mut result,
+            drain::run_setup_stage_for_owners(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                stage,
+                priority,
+                &pending_owner_uids,
+            )?,
+        );
+        if let Some(before) = before_conditions {
+            condition_timers = granted_timers(managers, owner_uids, &before);
+        }
+    }
+    append(
+        &mut result,
+        drain::run_setup_stage_for_owners(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupStage::RoundTransitionStart,
+            0,
+            &setup_owner_uids,
+        )?,
+    );
+    let (losses, settlement_plan) = run_round_start_loss_mechanics(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        Some(owner_uids),
+    )?;
+    if split_settlement {
+        return Ok((
+            RoundStartConditions {
+                result,
+                granted_timers: condition_timers,
+            },
+            settlement_plan,
+            losses,
+        ));
+    }
+    let mut round_start_event = begin_round_start_event();
+    append_round_phase(&mut round_start_event, losses);
+    append_round_phase(
+        &mut round_start_event,
+        run_round_start_after_loss_mechanics(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            owner_uids,
+            settlement_plan,
+        )?,
+    );
+    if !defer_round_start_duration {
+        append_round_phase(
+            &mut round_start_event,
+            run_round_start_durations(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &actor_timers,
+            )?,
+        );
+    }
+    append_round_phase(
+        &mut round_start_event,
+        drain::run_setup_schedule(
+            drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+            ROUND_START_EVENT_SETUP,
+            drain::SetupScope {
+                owner_uids: Some(&setup_owner_uids),
+                frame_container: drain::SetupFrameContainer::RoundPhase,
+                cleanup_owner: drain::DefenderCardCleanupOwner::DeathAction,
+            },
+        )?,
+    );
+    append(&mut result, round_start_event);
+    Ok((
+        RoundStartConditions {
+            result,
+            granted_timers: condition_timers,
+        },
+        RoundStartSettlementPlan::default(),
+        DrainResult::default(),
+    ))
+}
+
+pub(super) fn run_round_start_loss_mechanics(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    buff_owner_uids: Option<&[i64]>,
+) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
+    let active_features = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .collect::<Vec<_>>();
+    let result = drain::run_group_event(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::RoundStart,
+        drain::ReactionLane::BuffActsBeforeSettlement,
+        buff_owner_uids,
+    )?;
+    let loss_by_instance = raspberry_losses(&result);
+    let capacity_groups = crate::engine::mechanic::shadow_cloak::capacity_rule_groups(
+        managers,
+        &active_features,
+        &loss_by_instance,
+    )?;
+    let buff_owner_uids = buff_owner_uids.map_or_else(
+        || {
+            active_features
+                .iter()
+                .map(|feature| feature.owner_uid)
+                .fold(Vec::new(), |mut owners, owner_uid| {
+                    if !owners.contains(&owner_uid) {
+                        owners.push(owner_uid);
+                    }
+                    owners
+                })
+        },
+        <[i64]>::to_vec,
+    );
+    Ok((
+        result,
+        RoundStartSettlementPlan::new(capacity_groups, buff_owner_uids),
+    ))
+}
+
+pub(in super::super) fn raspberry_losses(
+    result: &DrainResult,
+) -> std::collections::HashMap<(i64, i64), i32> {
+    let mut losses = std::collections::HashMap::new();
+    for outcome in &result.outcomes {
+        match outcome {
+            RuleOutcome::Hp(execution) => record_raspberry_loss(&execution.changes, &mut losses),
+            RuleOutcome::HpBatch(batch) => {
+                for execution in batch {
+                    record_raspberry_loss(&execution.changes, &mut losses);
+                }
+            }
+            _ => {}
+        }
+    }
+    losses
+}
+
+fn record_raspberry_loss(
+    changes: &crate::engine::manager::hp::HpChanges,
+    losses: &mut std::collections::HashMap<(i64, i64), i32>,
+) {
+    if !buff_act::raspberry::owns_loss(changes.origin) {
+        return;
+    }
+    let Some(hp) = changes.hp.filter(|hp| hp.delta < 0) else {
+        return;
+    };
+    let Some(hurt) = hp.hurt.filter(|hurt| hurt.buff_uid != 0) else {
+        return;
+    };
+    let loss = losses.entry((hp.target_uid, hurt.buff_uid)).or_default();
+    *loss = loss.saturating_add(hp.delta.saturating_abs());
+}
+
+pub(super) fn run_round_start_skill_mechanics(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    drain::run_group_event(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::RoundStart,
+        drain::ReactionLane::Skills,
+        Some(owner_uids),
+    )
+}
+
+pub(super) fn run_round_start_damage_heal_settlement(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(managers);
+    drain::run(managers, pool, catalog, determinism, context, ops)
+}
+
+pub(super) fn run_round_start_after_loss_mechanics(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    owner_uids: &[i64],
+    settlement_plan: RoundStartSettlementPlan,
+) -> Result<DrainResult, DrainError> {
+    let mut result = run_round_start_owner_settlement(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        settlement_plan,
+    )?;
+    append(
+        &mut result,
+        run_round_start_skill_mechanics(managers, pool, catalog, determinism, context, owner_uids)?,
+    );
+    Ok(result)
+}

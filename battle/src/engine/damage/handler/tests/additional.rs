@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::damage::DamageFormula;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn performed_extra_actions_add_the_shared_and_specific_action_lanes() {
@@ -70,7 +71,7 @@ fn performed_extra_actions_add_the_shared_and_specific_action_lanes() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 6,
+                fight_version: FightVersion::V6,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -85,6 +86,7 @@ fn performed_extra_actions_add_the_shared_and_specific_action_lanes() {
                 key: crate::engine::skill::rule::DefinitionKey::new(100, "SkillDamage"),
             },
         )
+        .map(|resolved| resolved.command)
         .unwrap();
         let HpCommand::Damage(damage) = command else {
             panic!("expected damage");
@@ -158,7 +160,7 @@ fn additional_damage_ignores_direct_hit_crit_defense_and_career_lanes() {
         },
     );
     let runtime = DamageRuntime {
-        fight_version: 6,
+        fight_version: FightVersion::V6,
         pool: &pool,
         attributes: &managers.attribute,
         buffs: &managers.buff,
@@ -236,7 +238,7 @@ fn additional_damage_ignores_direct_hit_crit_defense_and_career_lanes() {
             performs_extra_action: false,
         },
         DamageRuntime {
-            fight_version: 6,
+            fight_version: FightVersion::V6,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -324,7 +326,7 @@ fn credited_source_additional_damage_uses_the_sources_career() {
             performs_extra_action: false,
         },
         DamageRuntime {
-            fight_version: 6,
+            fight_version: FightVersion::V6,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -369,7 +371,7 @@ fn proportional_additional_damage_uses_the_credited_sources_career() {
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
     let runtime = DamageRuntime {
-        fight_version: 6,
+        fight_version: FightVersion::V6,
         pool: &pool,
         attributes: &managers.attribute,
         buffs: &managers.buff,
@@ -450,7 +452,7 @@ fn proportional_additional_damage_scales_the_unrounded_main_hit() {
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
     let runtime = DamageRuntime {
-        fight_version: 6,
+        fight_version: FightVersion::V6,
         pool: &pool,
         attributes: &managers.attribute,
         buffs: &managers.buff,
@@ -551,7 +553,7 @@ fn career_ratio_fix_extends_the_existing_advantage_lane() {
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
     let runtime = DamageRuntime {
-        fight_version: 6,
+        fight_version: FightVersion::V6,
         pool: &pool,
         attributes: &managers.attribute,
         buffs: &managers.buff,
@@ -592,6 +594,7 @@ fn career_ratio_fix_extends_the_existing_advantage_lane() {
                 key: crate::engine::skill::rule::DefinitionKey::new(60058, "CareerRatioFix"),
             },
         )
+        .map(|resolved| resolved.command)
         .expect("the attack should resolve") else {
             panic!("expected damage");
         };
@@ -666,7 +669,7 @@ fn stronger_afflatus_multiplier_extends_the_advantage_lane() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 6,
+                fight_version: FightVersion::V6,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -681,6 +684,7 @@ fn stronger_afflatus_multiplier_extends_the_advantage_lane() {
                 key: crate::engine::skill::rule::DefinitionKey::new(100, "Attr"),
             },
         )
+        .map(|resolved| resolved.command)
         .expect("the attack should resolve") else {
             panic!("expected damage");
         };

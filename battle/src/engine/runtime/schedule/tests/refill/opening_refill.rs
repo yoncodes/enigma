@@ -121,7 +121,7 @@ fn opening_refill_defers_an_ultimate_made_ready_during_setup() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],
@@ -129,11 +129,13 @@ fn opening_refill_defers_an_ultimate_made_ready_during_setup() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![CardInfo {
                 uid: Some(10),
@@ -227,7 +229,7 @@ fn opening_refill_includes_an_ultimate_made_ready_during_enter_fight() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],
@@ -235,11 +237,13 @@ fn opening_refill_includes_an_ultimate_made_ready_during_enter_fight() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![CardInfo {
                 uid: Some(10),
@@ -299,7 +303,7 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut later_slot = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![-5], Vec::new()),
         TargetRequest::self_only(),
@@ -312,7 +316,7 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
         ),
         raw_args: Vec::new(),
     }];
-    later_slot.compiled_route = ConditionRoute::compile(&later_slot.conditions);
+    later_slot.compiled_route = ConditionRoute::compile(&later_slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot, later_slot],
@@ -320,11 +324,13 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![CardInfo {
                 uid: Some(10),
@@ -351,10 +357,10 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
 }
 
 #[test]
-fn opening_team_cards_use_battle_start_ultimate_readiness() {
+fn legacy_opening_team_cards_use_battle_start_ultimate_readiness() {
     init_config();
     let fight = Fight {
-        version: Some(7),
+        version: Some(6),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -391,7 +397,7 @@ fn opening_team_cards_use_battle_start_ultimate_readiness() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],
@@ -399,11 +405,13 @@ fn opening_team_cards_use_battle_start_ultimate_readiness() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![CardInfo {
                 uid: Some(10),
@@ -430,6 +438,175 @@ fn opening_team_cards_use_battle_start_ultimate_readiness() {
 }
 
 #[test]
+fn opening_deal_includes_the_skill_exempt_ultimate() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3137),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                ex_skill: Some(31370134),
+                passive_skill: vec![31370172],
+                skill_group1: vec![31370114],
+                skill_group2: vec![31370128],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let hand = [31370114, 31370128]
+        .into_iter()
+        .map(|skill_id| CardInfo {
+            uid: Some(10),
+            skill_id: Some(skill_id),
+            ..Default::default()
+        })
+        .collect();
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand,
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        2,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(10), 5);
+    assert_eq!(
+        managers
+            .card
+            .hand()
+            .iter()
+            .map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        [Some(31370134), Some(31370114), Some(31370128)]
+    );
+    assert_eq!(managers.card.opening_deal().unwrap(), managers.card.hand());
+    assert!(managers.card.team_cards().is_empty());
+}
+
+#[test]
+fn opening_deal_keeps_entity_exempt_ultimate_ahead_of_ordinary_cards() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3157),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ex_skill: Some(31571131),
+                passive_skill: vec![31571143],
+                skill_group1: vec![31570111, 31570112],
+                skill_group2: vec![31571121],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let card = |skill_id| CardInfo {
+        uid: Some(10),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: vec![card(31570111), card(31570111)],
+            draw_pile: vec![card(31571121)],
+            deck_num: 1,
+        },
+        2,
+    )
+    .unwrap();
+
+    assert_eq!(
+        managers
+            .card
+            .hand()
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![31571131, 31570112, 31571121]
+    );
+    assert_eq!(
+        managers.card.opening_deal().unwrap()[0].skill_id,
+        Some(31571131)
+    );
+}
+
+#[test]
+fn opening_refill_leaves_temporary_cards_out_of_the_normal_capacity() {
+    use super::super::super::refill::{OpeningRefillSeed, run_opening_hand_refill};
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let card = |skill_id, temp_card| CardInfo {
+        uid: Some(10),
+        skill_id: Some(skill_id),
+        temp_card,
+        ..Default::default()
+    };
+    let normal = card(100, None);
+    let temporary = card(200, Some(true));
+    let draw = card(300, None);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![normal.clone(), temporary.clone()],
+            draw_pile: vec![draw.clone()],
+            deck_num: 1,
+        }))
+        .unwrap();
+
+    run_opening_hand_refill(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        2,
+        OpeningRefillSeed { draws: Vec::new() },
+    )
+    .unwrap();
+
+    assert_eq!(managers.card.hand(), [normal, temporary, draw]);
+}
+
+#[test]
 fn opening_setup_rejects_an_ineligible_seeded_ultimate() {
     init_config();
     let fight = Fight {
@@ -452,11 +629,13 @@ fn opening_setup_rejects_an_ineligible_seeded_ultimate() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![CardInfo {
                 uid: Some(10),

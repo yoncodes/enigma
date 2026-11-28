@@ -295,7 +295,7 @@ fn process_rule_ops(
                         spec.deployed_buff_id,
                         subscriber.owner_uid,
                         ally.uid,
-                        damage::crit_chance(subscriber.owner_uid, ally.uid, pool, managers),
+                        damage::crit_chance(subscriber.owner_uid, ally.uid, pool, managers, &[]),
                     );
                     let multiplier = if is_crit {
                         damage::crit_heal_multiplier(subscriber.owner_uid, ally.uid, pool, managers)

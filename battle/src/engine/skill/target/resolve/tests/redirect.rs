@@ -197,7 +197,7 @@ fn runtime_view_sees_buffs_and_deaths_applied_after_fight_setup() {
             },
         ))
         .unwrap();
-    managers.hp.lose(11, 100, 0);
+    managers.hp.lose(11, 100, 0, None);
 
     let pool = initial_pool.runtime_view(&managers);
     let mut determinism = RoundDeterminism::default();

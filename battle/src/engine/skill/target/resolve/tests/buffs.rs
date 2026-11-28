@@ -38,6 +38,8 @@ fn resolves_buff_type_feature_and_monster_label_targets() {
             10,
             &pool,
             &mut determinism,
+            None,
+            Default::default()
         ),
         vec![-10]
     );
@@ -58,6 +60,51 @@ fn resolves_buff_type_feature_and_monster_label_targets() {
     );
     assert_eq!(resolve_code(230, 10, &pool, &mut determinism), vec![-14]);
     assert_eq!(resolve_code(4101, 10, &pool, &mut determinism), vec![-11]);
+}
+
+#[test]
+fn compiled_buff_type_priority_picks_mark_then_boss_then_lowest_hp() {
+    init_config();
+    let request = compile_logic_target(TargetRequest {
+        code: 247,
+        raw: vec![31350161],
+    })
+    .unwrap();
+    let mut fight = Fight {
+        battle_id: Some(103370111),
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                enemy_with_buff(-10, 1, 50, buff(31350161, 500)),
+                FightEntityInfo {
+                    model_id: Some(103370111),
+                    ..entity_stats(-11, 2, 100, 100, 0)
+                },
+                enemy_with_buff(-12, 3, 40, buff(31350162, 31350161)),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let select = |fight: &Fight| {
+        TargetResolver::resolve(
+            &request,
+            31350143,
+            10,
+            &TargetPool::from_fight(fight),
+            &mut RoundDeterminism::default(),
+            None,
+            Default::default(),
+        )
+    };
+    assert_eq!(select(&fight), [-12]);
+    fight.defender.as_mut().unwrap().entitys[2].buffs.clear();
+    assert_eq!(select(&fight), [-11]);
+    fight.battle_id = None;
+    assert_eq!(select(&fight), [-12]);
 }
 
 #[test]
@@ -219,7 +266,7 @@ fn shell_target_235_selects_the_enemy_with_most_configured_shell() {
     let managers = BattleManagers::seeded(&fight);
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 235,
                 raw: Vec::new(),
@@ -269,7 +316,7 @@ fn shell_target_235_still_selects_an_enemy_when_none_have_shell() {
     let managers = BattleManagers::seeded(&fight);
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 235,
                 raw: Vec::new(),
@@ -319,7 +366,7 @@ fn target_244_selects_the_enemy_with_most_queued_attack_incantations() {
         .unwrap();
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 244,
                 raw: Vec::new(),
@@ -366,7 +413,9 @@ fn marked_ally_target_matches_the_exact_buff_id_on_its_own_side() {
             30920221,
             10,
             &pool,
-            &mut RoundDeterminism::default()
+            &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![11]
     );

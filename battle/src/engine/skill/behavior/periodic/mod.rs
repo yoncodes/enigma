@@ -40,7 +40,7 @@ impl BehaviorHandler for Handler {
         for _ in 0..*rounds {
             for dot in &dots {
                 let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss)))) =
-                    buff_act::damage_over_time::detonation_rule_op(
+                    buff_act::damage_over_time::damage_rule_op(
                         context.managers,
                         context.pool,
                         context.determinism,

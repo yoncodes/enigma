@@ -150,12 +150,12 @@ fn disposable_round_candidate_matches_transactional_advance() {
 }
 
 #[test]
-fn advance_round_discards_state_after_late_projection_failure() {
+fn advance_round_discards_state_after_round_processing_fails() {
     crate::test_support::init_config();
     let fight = Fight {
         battle_id: Some(77),
         cur_round: Some(1),
-        version: Some(8),
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -177,7 +177,22 @@ fn advance_round_discards_state_after_late_projection_failure() {
     let mut runtime = runtime(fight);
     let before = format!("{runtime:?}");
 
-    assert!(runtime.advance_round(BeginRoundRequest::default()).is_err());
+    let request = BeginRoundRequest {
+        opers: vec![BeginRoundOper {
+            oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
+            param1: Some(0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut candidate = runtime.clone();
+    let error = candidate
+        .advance_round_candidate(request.clone())
+        .unwrap_err();
+    assert!(error.contains("InvalidPlayIndex"), "{error}");
+    assert_eq!(candidate.current_round(), 2);
+
+    assert_eq!(runtime.advance_round(request).unwrap_err(), error);
     assert_eq!(format!("{runtime:?}"), before);
 }
 
@@ -448,7 +463,7 @@ fn opening_round_uses_action_point_buffs_applied_during_setup() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     assert_eq!(round.act_point, Some(2));
     let reset = round
@@ -507,7 +522,7 @@ fn twins_full_harmonization_switches_to_the_special_conduit_group() {
     let mut runtime = runtime(fight);
     runtime.managers.ex_point.set(10, 10, 100, 0);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     assert_eq!(runtime.managers.conduit.selected_group(10), Some(3));
     fn has_switch(step: &sonettobuf::FightStep) -> bool {
@@ -551,7 +566,7 @@ fn opening_round_collects_static_ap_rules_without_runtime_dispatch() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     assert_eq!(round.act_point, Some(2));
 }
@@ -685,7 +700,7 @@ fn round_start_keeps_precast_above_normal_hand_capacity() {
     let fight: Fight = serde_json::from_value(value["fight"].clone()).unwrap();
     let mut runtime = runtime(fight);
 
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     assert!(
         runtime
             .use_cloth_skill(UseClothSkillRequest {
@@ -753,7 +768,7 @@ fn rank_three_emanation_updates_lingering_glow() {
     sonettobuf::normalize::normalize_live_json(&mut value);
     let fight: Fight = serde_json::from_value(value["fight"].clone()).unwrap();
     let mut runtime = runtime(fight);
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     assert!(
         runtime
             .use_cloth_skill(UseClothSkillRequest {
@@ -1037,7 +1052,7 @@ fn finished_round_does_not_promote_reserves_and_still_projects_the_next_round() 
         }),
         ..Default::default()
     });
-    runtime.managers.hp.lose(10, 100, -1);
+    runtime.managers.hp.lose(10, 100, -1, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())

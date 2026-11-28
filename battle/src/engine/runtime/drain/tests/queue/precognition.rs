@@ -55,11 +55,13 @@ fn settlement_owner_and_feedback_target_remain_distinct() {
     };
     let mut managers = BattleManagers::seeded(&fight);
     let result = run_grouped_owner_event(
-        &mut managers,
-        &TargetPool::from_fight(&fight),
-        &SkillEffectCatalog::from_fight(config::configs::get(), &fight),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            &SkillEffectCatalog::from_fight(config::configs::get(), &fight),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndAfterSideFinalExpiry),
         &[10],
         ReactionLane::Skills,
@@ -74,7 +76,7 @@ fn settlement_owner_and_feedback_target_remain_distinct() {
                 .find_map(|child| find(child, id))
         })
     }
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let observer = steps.iter().find_map(|step| find(step, passive)).unwrap();
     assert_eq!(observer.to_id, Some(10));
     assert_eq!(find(observer, feedback).unwrap().to_id, Some(-1));

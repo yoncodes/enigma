@@ -8,6 +8,26 @@ use crate::engine::{
 
 use super::parse::parse_fixed;
 
+pub fn team_enemy_layers(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [type_id, threshold] = parse_fixed(args)?;
+    (type_id > 0 && threshold > 0)
+        .then_some(ParsedConditionKind::AccTeamEnemyBuffLayers { type_id, threshold })
+}
+
+pub fn team_enemy_layer_repeats(
+    type_id: i32,
+    threshold: i32,
+    source_team: Option<i32>,
+    context: crate::engine::skill::target::TargetContext,
+) -> i32 {
+    context
+        .team_buff_layers
+        .filter(|settled| Some(settled.team) == source_team && settled.type_id == type_id)
+        .map_or(0, |settled| {
+            settled.after / threshold - settled.before / threshold
+        })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffConditionMode {
     Present,
@@ -70,20 +90,30 @@ pub fn added_type_count_repeats(
     managers: &BattleManagers,
     context: crate::engine::skill::target::TargetContext,
 ) -> i32 {
-    let ParsedConditionKind::AccBuffTypeAddedCount {
-        type_ids,
-        threshold,
-    } = &condition.kind
-    else {
-        return 0;
-    };
-    if context.added_buff_amount <= 0 || !type_ids.contains(&context.added_buff_type_id) {
+    if context.added_buff_amount <= 0 {
         return 0;
     }
-    let total = managers
-        .buff
-        .added_type_count_for_owner(context.added_buff_target_uid, type_ids);
-    let threshold = (*threshold).max(1);
+    let (total, threshold) = match &condition.kind {
+        ParsedConditionKind::AccBuffTypeAddedCount {
+            type_ids,
+            threshold,
+        } if type_ids.contains(&context.added_buff_type_id) => (
+            managers
+                .buff
+                .added_type_count_for_owner(context.added_buff_target_uid, type_ids),
+            *threshold,
+        ),
+        ParsedConditionKind::AccCommittedBuffTypeAddedCount { type_id, threshold }
+            if *type_id == context.added_buff_type_id =>
+        {
+            (
+                context.added_buff_type_total.unwrap_or_default(),
+                *threshold,
+            )
+        }
+        _ => return 0,
+    };
+    let threshold = threshold.max(1);
     let previous = (total - context.added_buff_amount).max(0);
     total / threshold - previous / threshold
 }
@@ -132,10 +162,18 @@ pub fn self_buff_type_target_buff_types(
 }
 
 pub fn per_type_layer(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [layers_per_repeat, max_repeats, type_ids] = raw_args else {
+        return None;
+    };
+    let layers_per_repeat = layers_per_repeat.parse().ok()?;
+    let max_repeats = max_repeats.parse().ok()?;
+    if layers_per_repeat <= 0 || max_repeats <= 0 {
+        return None;
+    }
     Some(ParsedConditionKind::PerBuffTypeLayer {
-        min: raw_args.first()?.parse().ok()?,
-        max: raw_args.get(1)?.parse().ok()?,
-        type_ids: parse_buff_ids(raw_args.get(2..3)?)?,
+        layers_per_repeat,
+        max_repeats,
+        type_ids: parse_buff_ids(std::slice::from_ref(type_ids))?,
     })
 }
 
@@ -260,6 +298,16 @@ pub fn owner_added_type_count(_: i32, _: &str, raw_args: &[String]) -> Option<Pa
         type_ids: parse_buff_ids(raw_args.get(..1)?)?,
         threshold: raw_args.get(1)?.parse().ok()?,
     })
+}
+
+pub fn owner_added_single_type(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [type_id, threshold] = parse_fixed(raw_args)?;
+    (type_id > 0 && threshold > 0)
+        .then_some(ParsedConditionKind::AccCommittedBuffTypeAddedCount { type_id, threshold })
 }
 
 pub fn buff_type_at_least(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
@@ -402,18 +450,6 @@ pub fn buff_status_at_most(_: i32, _: &str, raw_args: &[String]) -> Option<Parse
     })
 }
 
-pub fn visible_buff_status_types_at_least(
-    _: i32,
-    _: &str,
-    raw_args: &[String],
-) -> Option<ParsedConditionKind> {
-    Some(ParsedConditionKind::VisibleBuffStatusTypeCount {
-        status_ids: parse_buff_ids(raw_args.get(1..2)?)?,
-        compare: ConditionCompare::GreaterThanOrEqual,
-        threshold: raw_args.first()?.parse().ok()?,
-    })
-}
-
 pub fn visible_stacked_status_types_at_least(
     _: i32,
     _: &str,
@@ -507,6 +543,12 @@ pub fn burn_overflow(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCondi
         .then_some(ParsedConditionKind::BurnOverflow)
 }
 
+pub fn main_burn_overflow(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::MainBurnOverflow)
+}
+
 pub fn master_halo(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     raw_args
         .is_empty()
@@ -584,27 +626,57 @@ pub fn per_type_layer_count(
     conditions
         .iter()
         .filter_map(|condition| match &condition.kind {
-            ParsedConditionKind::PerBuffTypeLayer { type_ids, min, max } => {
-                let count = targets
-                    .iter()
-                    .map(|uid| {
-                        type_ids
-                            .iter()
-                            .map(|type_id| managers.buff.buff_type_amount(*uid, *type_id))
-                            .sum::<i32>()
-                    })
-                    .sum::<i32>();
-                let min = (*min).max(0);
-                Some(if count < min {
-                    0
-                } else {
-                    count.min((*max).max(min))
-                })
+            ParsedConditionKind::PerBuffTypeLayer {
+                type_ids,
+                layers_per_repeat,
+                max_repeats,
+            } => {
+                let count = holder_layers(type_ids, targets, managers).unwrap_or_default();
+                Some((count / layers_per_repeat).min(*max_repeats))
             }
             _ => None,
         })
         .min()
         .unwrap_or(1)
+}
+
+pub(super) fn holder_layers(
+    type_ids: &[i32],
+    targets: &[i64],
+    managers: &BattleManagers,
+) -> Option<i32> {
+    let [holder] = targets else {
+        return None;
+    };
+    Some(
+        type_ids
+            .iter()
+            .map(|id| managers.buff.buff_type_amount(*holder, *id))
+            .sum(),
+    )
+}
+
+pub(crate) fn reads_one_holder(conditions: &[ParsedCondition]) -> bool {
+    fn reads(kind: &ParsedConditionKind) -> bool {
+        match kind {
+            ParsedConditionKind::PerBuffTypeLayer { .. } => true,
+            ParsedConditionKind::Not(condition) => reads(condition),
+            ParsedConditionKind::Any(branches) => {
+                branches.iter().any(|branch| reads_one_holder(branch))
+            }
+            _ => false,
+        }
+    }
+    conditions.iter().any(|condition| reads(&condition.kind))
+}
+
+pub(crate) fn reads_hit_recipient_layers(conditions: &[ParsedCondition]) -> bool {
+    let [condition] = conditions else {
+        return false;
+    };
+    matches!(condition.kind, ParsedConditionKind::PerBuffTypeLayer { .. })
+        && super::registry::find_key(condition.opcode, &condition.type_name)
+            .is_some_and(|definition| definition.role == super::registry::ConditionRole::Predicate)
 }
 
 fn parse_buff_ids(raw_args: &[String]) -> Option<Vec<i32>> {

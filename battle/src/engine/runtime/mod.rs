@@ -8,8 +8,8 @@ use sonettobuf::{
 use crate::{
     catalog::BattleCatalog,
     engine::{
-        fight::versions::AbsorbHurtMapLayout,
-        manager::BattleManagers,
+        fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
+        manager::{BattleManagers, card::RefilledCardSource},
         round::{outcome::battle_outcome, state::RoundState},
         skill::effect::SkillEffectCatalog,
     },
@@ -18,7 +18,6 @@ use crate::{
 use self::determinism::RoundDeterminism;
 
 pub use crate::engine::round::outcome::BattleOutcome;
-pub(crate) use round::selected_enemy_target;
 
 pub(crate) mod change;
 pub mod cloth_skill;
@@ -44,6 +43,7 @@ pub use self::cloth_skill::ClothSkillType;
 pub struct BattleRuntime {
     catalog_data: Option<BattleCatalog>,
     fight: Fight,
+    wire: WireProfile,
     managers: BattleManagers,
     catalog: SkillEffectCatalog,
     round: Option<FightRound>,
@@ -55,7 +55,13 @@ pub struct BattleRuntime {
     cloth_skill_uses: HashMap<i32, usize>,
     cloth_redealt: bool,
     objectives: objective::ObjectiveProgress,
-    absorb_hurt_map_layout: AbsorbHurtMapLayout,
+}
+
+#[derive(Default)]
+pub struct RuntimeOptions {
+    pub ex_attributes: Vec<(i64, HeroExAttribute)>,
+    pub sp_attributes: Vec<(i64, HeroSpAttribute)>,
+    pub player_level: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -82,11 +88,13 @@ impl AutoRoundPlanner {
     ) -> Result<sonettobuf::AutoRoundReply, AutoRoundError> {
         crate::engine::auto_battle::plan(
             request,
-            &self.fight,
-            &self.managers,
-            &self.catalog,
-            &self.round_state,
-            &self.determinism,
+            crate::engine::auto_battle::RoundSnapshot {
+                fight: &self.fight,
+                managers: &self.managers,
+                catalog: &self.catalog,
+                round_state: &self.round_state,
+                determinism: &self.determinism,
+            },
             self.devices.clone(),
             self.cloth_redealt,
         )
@@ -129,11 +137,13 @@ impl BattleRuntime {
         let (managers, round_state) = self.auto_round_state();
         crate::engine::auto_battle::plan(
             request,
-            &self.fight,
-            &managers,
-            &self.catalog,
-            &round_state,
-            &self.determinism,
+            crate::engine::auto_battle::RoundSnapshot {
+                fight: &self.fight,
+                managers: &managers,
+                catalog: &self.catalog,
+                round_state: &round_state,
+                determinism: &self.determinism,
+            },
             self.conduit_operations(),
             self.cloth_redealt,
         )
@@ -166,14 +176,22 @@ impl BattleRuntime {
         self.round_state.cur_round
     }
 
-    pub fn fight_version(&self) -> i32 {
-        self.fight.version.unwrap_or_default()
+    pub(crate) fn fight_version(&self) -> FightVersion {
+        self.wire.version
+    }
+
+    pub fn uses_absolute_round_numbers(&self) -> bool {
+        self.wire.version.uses_absolute_round_numbers()
+    }
+
+    pub fn uses_current_round_setup(&self) -> bool {
+        self.wire.version == FightVersion::V7
     }
 
     /// Preserves the absorb-map schema already established by an authoritative opening round.
     pub fn inherit_absorb_hurt_map_layout(&mut self, round: &FightRound) -> Result<(), String> {
         if let Some(layout) = observed_absorb_hurt_map_layout(round)? {
-            self.absorb_hurt_map_layout = layout;
+            self.wire.absorb = layout;
         }
         Ok(())
     }
@@ -223,11 +241,18 @@ impl BattleRuntime {
     }
 
     pub(crate) fn seed_observed_redeal(&mut self, hand: &[CardInfo]) -> Result<(), String> {
+        let pool = crate::engine::skill::target::TargetPool::from_fight_with_catalog(
+            self.catalog_data
+                .expect("battle runtime was not constructed with a catalog"),
+            &self.fight,
+        );
+        let basics =
+            crate::engine::mechanic::card::CardMechanic.redeal_basics(&self.managers, &pool);
         let draws = self
             .managers
             .card
-            .observed_redeal_draws(hand)
-            .ok_or_else(|| "captured redeal is not reachable from the current hand".to_owned())?;
+            .observed_redeal_draws(hand, &basics)
+            .map_err(|reason| format!("captured redeal is not reachable: {reason}"))?;
         self.seed_card_draws(draws);
         Ok(())
     }
@@ -277,6 +302,13 @@ impl BattleRuntime {
         self.determinism.enqueue_indirect_heal_crits(indirect_heals);
     }
 
+    pub fn seed_periodic_origin_crits(
+        &mut self,
+        choices: impl IntoIterator<Item = ((i32, i64, i64), bool)>,
+    ) {
+        self.determinism.replace_periodic_origin_crits(choices);
+    }
+
     /// Seeds observed hands after weighted card-energy allocations; each round replaces the last.
     pub fn seed_card_energy_allocations(&mut self, hands: impl IntoIterator<Item = Vec<CardInfo>>) {
         self.determinism.replace_card_energy_allocations(hands);
@@ -291,6 +323,24 @@ impl BattleRuntime {
         choices: impl IntoIterator<Item = determinism::RandomBuffChoice>,
     ) {
         self.determinism.replace_random_buff_pools(choices);
+    }
+
+    pub fn seed_refill_conversion_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::RefillConversionChoice>,
+    ) {
+        self.determinism.replace_refill_conversion_choices(choices);
+    }
+
+    pub fn observed_refill_sources(
+        &self,
+        before: &[CardInfo],
+        drawn: &[CardInfo],
+        raw_compositions: usize,
+    ) -> Option<Vec<(usize, RefilledCardSource)>> {
+        self.managers
+            .card
+            .observed_refill_sources(before, drawn, raw_compositions)
     }
 
     pub fn seed_hand_rank_choices(
@@ -400,38 +450,21 @@ impl BattleRuntime {
         self.managers.battle_rule.extend_owned_skills(skills);
     }
 
-    /// Builds a runtime by seeding every manager and exact skill catalog from a fight.
-    pub fn new(catalog: BattleCatalog, fight: Fight) -> Result<Self, String> {
-        Self::new_with_ex_attributes(catalog, fight, std::iter::empty())
-    }
-
-    pub fn new_with_ex_attributes(
+    /// Seeds managers and the exact skill catalog from a fight.
+    pub fn new(
         catalog: BattleCatalog,
         fight: Fight,
-        ex_attributes: impl IntoIterator<Item = (i64, HeroExAttribute)>,
+        options: RuntimeOptions,
     ) -> Result<Self, String> {
-        Self::new_with_attributes(catalog, fight, ex_attributes, std::iter::empty())
-    }
-
-    /// Builds a runtime and applies persisted extended and special attributes.
-    pub fn new_with_attributes(
-        catalog: BattleCatalog,
-        fight: Fight,
-        ex_attributes: impl IntoIterator<Item = (i64, HeroExAttribute)>,
-        sp_attributes: impl IntoIterator<Item = (i64, HeroSpAttribute)>,
-    ) -> Result<Self, String> {
-        Self::new_with_player_level(catalog, fight, ex_attributes, sp_attributes, 0)
-    }
-
-    pub(crate) fn new_with_player_level(
-        catalog: BattleCatalog,
-        fight: Fight,
-        ex_attributes: impl IntoIterator<Item = (i64, HeroExAttribute)>,
-        sp_attributes: impl IntoIterator<Item = (i64, HeroSpAttribute)>,
-        player_level: i32,
-    ) -> Result<Self, String> {
-        let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight)
-            .map_err(|error| error.to_string())?;
+        let RuntimeOptions {
+            ex_attributes,
+            sp_attributes,
+            player_level,
+        } = options;
+        let wire = fight.version.ok_or_else(|| "FightVersion(0)".to_owned())?;
+        let fight_version = FightVersion::try_from(wire).map_err(|error| error.to_string())?;
+        let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight, fight_version)
+            .map_err(|error| format!("{error:#}"))?;
         managers.player = crate::engine::manager::player::BattlePlayerManager::new(player_level);
         if let Some(target_model_ids) = catalog.boss_rush_target_models(
             fight.episode_id.unwrap_or_default(),
@@ -463,13 +496,14 @@ impl BattleRuntime {
         let determinism =
             RoundDeterminism::with_seed(fight.battle_id.unwrap_or_default().max(0) as u64);
         let skill_catalog = catalog.skill_effects_for_fight(&fight);
-        let absorb_hurt_map_layout = crate::engine::fight::versions::absorb_hurt_map_layout(
-            fight.version.unwrap_or_default(),
-        );
 
         Ok(Self {
             catalog_data: Some(catalog),
             fight,
+            wire: WireProfile {
+                version: fight_version,
+                absorb: fight_version.default_absorb_layout(),
+            },
             managers,
             catalog: skill_catalog,
             round: None,
@@ -480,26 +514,16 @@ impl BattleRuntime {
             cloth_skill_uses: HashMap::new(),
             cloth_redealt: false,
             objectives: Default::default(),
-            absorb_hurt_map_layout,
         })
     }
 }
 
 fn project_result(
     result: drain::DrainResult,
-    fight_version: i32,
-    absorb_hurt_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<sonettobuf::FightStep>, String> {
-    let projected = if absorb_hurt_map_layout == AbsorbHurtMapLayout::default() {
-        crate::engine::packet::timeline::project_for_version(&result.frames, fight_version)
-    } else {
-        crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-            &result.frames,
-            fight_version,
-            absorb_hurt_map_layout,
-        )
-    };
-    projected.map_err(|error| format!("{error:?}"))
+    crate::engine::packet::timeline::project(&result.frames, wire)
+        .map_err(|error| format!("{error:?}"))
 }
 
 fn observed_absorb_hurt_map_layout(

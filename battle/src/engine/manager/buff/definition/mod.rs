@@ -167,12 +167,7 @@ impl BuffDefinition {
         let include_entries = parse_include_entries(include_types);
         let include_types_valid = include_entries.is_ok();
         let mut resolved_features = super::feature::resolve_features_from(Some(game), features);
-        let has_description = !row.desc.trim().is_empty()
-            && game
-                .language_en
-                .get(&row.desc)
-                .is_some_and(|description| !description.trim().is_empty());
-        if !has_description {
+        if !crate::engine::skill::buff_act::registry::has_authored_description(game, &row.desc) {
             for feature in &mut resolved_features {
                 if feature.values.first().is_some_and(|act_id| {
                     crate::engine::skill::buff_act::registry::find(*act_id, &feature.act_type)
@@ -268,6 +263,7 @@ impl BuffDefinition {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn wire_markers(
         &self,
         phase: crate::engine::skill::buff_act::wire::WirePhase,
@@ -299,12 +295,7 @@ impl BuffDefinition {
                     || !mutates_max_hp(feature))
                     && !transaction_owns_marker(feature, transaction_event)
             })
-            .flat_map(|feature| {
-                feature
-                    .wire
-                    .into_iter()
-                    .flat_map(move |definition| definition.markers(phase).iter().copied())
-            })
+            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
             .collect()
     }
 
@@ -325,12 +316,7 @@ impl BuffDefinition {
                         || (command_owns_attribute_markers
                             && feature.kind == Some(BuffActKind::Attr)))
             })
-            .flat_map(|feature| {
-                feature
-                    .wire
-                    .into_iter()
-                    .flat_map(move |definition| definition.markers(phase).iter().copied())
-            })
+            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
             .collect()
     }
 
@@ -369,14 +355,18 @@ impl BuffDefinition {
         effect_type: i32,
         act_common_params: Option<&str>,
     ) -> i32 {
-        if effect_type == sonettobuf::effect_type_enum::EffectType::Exskillpointchange as i32 {
+        use sonettobuf::effect_type_enum::EffectType;
+
+        let kind = match EffectType::try_from(effect_type) {
+            Ok(EffectType::Exskillpointchange) => Some(BuffActKind::ExSkillPointChange),
+            Ok(EffectType::Skillleveljudgeadd) => Some(BuffActKind::SkillLevelJudgeAdd),
+            _ => None,
+        };
+        if let Some(kind) = kind {
             return self
                 .features
                 .iter()
-                .filter(|feature| {
-                    feature.kind == Some(BuffActKind::ExSkillPointChange)
-                        && feature.arguments_supported
-                })
+                .filter(|feature| feature.kind == Some(kind) && feature.arguments_supported)
                 .filter_map(|feature| feature.values.get(1))
                 .sum();
         }
@@ -440,12 +430,7 @@ impl BuffDefinition {
                     )
                 ) && !mutates_max_hp(feature)
             })
-            .flat_map(|feature| {
-                feature
-                    .wire
-                    .into_iter()
-                    .flat_map(|definition| definition.markers(phase).iter().copied())
-            })
+            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
             .collect()
     }
 
@@ -519,7 +504,8 @@ impl BuffDefinition {
                     BuffActInitialStateRule::SourceAttackThreshold
                     | BuffActInitialStateRule::SourceAttackAttribute
                     | BuffActInitialStateRule::SourceAttack
-                    | BuffActInitialStateRule::FoundationCounter => return None,
+                    | BuffActInitialStateRule::FoundationCounter
+                    | BuffActInitialStateRule::RippleCapacity => return None,
                     BuffActInitialStateRule::FirstArgument => (
                         vec![feature.values.get(1).copied().unwrap_or_default()],
                         String::new(),
@@ -621,6 +607,11 @@ impl BuffDefinition {
                         param: vec![source_attack?.max(0)],
                         str_param: Some(String::new()),
                     }),
+                    BuffActInitialStateRule::RippleCapacity =>
+                        crate::engine::skill::buff_act::ripple_accrual::initial_act_info(
+                            source_attack?,
+                            &feature.values,
+                        ),
                     BuffActInitialStateRule::FoundationCounter => Some(
                         crate::engine::skill::buff_act::foundation_counter::initial_act_info(
                             source_attack?,
@@ -806,7 +797,7 @@ impl BuffDefinition {
             })
     }
 
-    fn is_layer_type(&self) -> bool {
+    pub(super) fn is_layer_type(&self) -> bool {
         self.has_include_type(BuffIncludeType::Layer)
     }
 
@@ -1024,7 +1015,7 @@ impl BuffDefinition {
         self.preserves_action_lifetime()
             && !(self.is_no_show
                 && !self.has_features
-                && self.cannot_remove
+                && (self.cannot_remove || self.take_act.is_empty())
                 && self.has_include_type(BuffIncludeType::ReplaceExisting))
     }
 

@@ -96,7 +96,7 @@ impl BattleBalance {
         let base = self.configured(game, StatInputs::from_build_input(hero, None));
         equips
             .iter()
-            .fold(Stats::configured(game, &base), |stats, equip| {
+            .fold(Stats::configured(game, &base, true), |stats, equip| {
                 let input = self.configured(game, StatInputs::from_build_input(hero, Some(equip)));
                 stats + Stats::equipment(game, &input)
             })
@@ -190,13 +190,12 @@ impl Stats {
     ) -> Self {
         let game = crate::catalog::BattleCatalog::global().game_data();
         let base = StatInputs::from_build_input(hero, None);
-        equips.iter().fold(
-            Self::configured_with_talent_layout(game, &base, false),
-            |stats, equip| {
+        equips
+            .iter()
+            .fold(Self::configured(game, &base, false), |stats, equip| {
                 let input = StatInputs::from_build_input(hero, Some(equip));
                 stats + Self::equipment(game, &input)
-            },
-        )
+            })
     }
 
     pub(crate) fn loadout(
@@ -207,21 +206,21 @@ impl Stats {
         let base = StatInputs::from_build_input(hero, None);
         equips
             .iter()
-            .fold(Self::configured(game, &base), |stats, equip| {
+            .fold(Self::configured(game, &base, true), |stats, equip| {
                 let input = StatInputs::from_build_input(hero, Some(equip));
                 stats + Self::equipment(game, &input)
             })
     }
 
     pub fn build(input: &StatInputs) -> Self {
-        Self::configured(crate::catalog::BattleCatalog::global().game_data(), input)
+        Self::configured(
+            crate::catalog::BattleCatalog::global().game_data(),
+            input,
+            true,
+        )
     }
 
-    pub(crate) fn configured(game: &config::GameDB, input: &StatInputs) -> Self {
-        Self::configured_with_talent_layout(game, input, true)
-    }
-
-    fn configured_with_talent_layout(
+    pub(crate) fn configured(
         game: &config::GameDB,
         input: &StatInputs,
         infer_empty_layout: bool,
@@ -286,15 +285,16 @@ impl Stats {
     }
 }
 
-pub fn monster_instance_ex_stats(model_id: i32, level: i32) -> Option<Stats> {
-    monster_instance_ex_stats_with_game_data(
+#[cfg(test)]
+fn test_monster_ex_stats(model_id: i32, level: i32) -> Option<Stats> {
+    monster_instance_ex_stats(
         crate::catalog::BattleCatalog::global().game_data(),
         model_id,
         level,
     )
 }
 
-pub(crate) fn monster_instance_ex_stats_with_game_data(
+pub(crate) fn monster_instance_ex_stats(
     game: &config::GameDB,
     model_id: i32,
     level: i32,
@@ -348,14 +348,6 @@ pub(crate) fn monster_instance_ex_stats_with_game_data(
     })
 }
 
-pub fn monster_stats(model_id: i32, level: i32) -> Option<Stats> {
-    configured_monster_stats(
-        crate::catalog::BattleCatalog::global().game_data(),
-        model_id,
-        level,
-    )
-}
-
 pub(crate) fn configured_monster_stats(
     game: &config::GameDB,
     model_id: i32,
@@ -394,8 +386,7 @@ pub(crate) fn configured_monster_stats(
         if instance.multi_hp > 1 {
             hp /= instance.multi_hp;
         }
-        let hidden =
-            monster_instance_ex_stats_with_game_data(game, model_id, level).unwrap_or_default();
+        let hidden = monster_instance_ex_stats(game, model_id, level).unwrap_or_default();
         return Some(Stats {
             hp,
             atk: scale(
@@ -435,10 +426,7 @@ pub(crate) fn configured_monster_stats(
     } else {
         model_id
     };
-    let template = game
-        .monster_template
-        .iter()
-        .find(|template| template.template == template_id)?;
+    let template = game.monster_template.get(template_id)?;
     Some(Stats {
         hp: template.life + template.life_grow * level,
         atk: template.attack + template.attack_grow * level,
@@ -455,6 +443,7 @@ pub(crate) fn configured_monster_stats(
     })
 }
 
+#[cfg(test)]
 pub fn rank_from_level(hero_id: i32, level: i32) -> i32 {
     configured_rank(
         crate::catalog::BattleCatalog::global().game_data(),

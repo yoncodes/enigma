@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     manager::card::{CARD_PLAY_ORIGIN, CardChangeKind, CardCommand, CardInsertSovereign},
     packet::timeline,
@@ -77,7 +78,7 @@ fn initial_boost_keeps_identity() {
         );
         assert_eq!(boost.card, expected);
         manager.resync_hand(Vec::new());
-        let steps = timeline::project_for_version(
+        let steps = timeline::project_wire_fixture(
             &[SemanticFrame {
                 owner: FrameOwner::Command,
                 trigger: FrameTrigger::Active,
@@ -85,7 +86,7 @@ fn initial_boost_keeps_identity() {
                     changes,
                 ))))],
             }],
-            7,
+            FightVersion::V7,
         )
         .unwrap();
         let effects = &steps[0].act_effect;
@@ -147,7 +148,7 @@ fn shift_moves_right_and_enhances_the_fewest_types_first() {
             Some(format!(r#"{{"lock":true,"strengthen":{levels}}}"#))
         );
         assert_eq!(manager.hand().len(), hand_size + 1);
-        let effects = timeline::project_for_version(
+        let effects = timeline::project_wire_fixture(
             &[SemanticFrame {
                 owner: FrameOwner::Command,
                 trigger: FrameTrigger::Active,
@@ -155,7 +156,7 @@ fn shift_moves_right_and_enhances_the_fewest_types_first() {
                     changes,
                 ))))],
             }],
-            7,
+            FightVersion::V7,
         )
         .unwrap()[0]
             .act_effect

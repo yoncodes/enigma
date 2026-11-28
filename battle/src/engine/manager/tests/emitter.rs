@@ -104,7 +104,7 @@ fn emitter_keeps_all_allies_in_the_average_after_a_defeat() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(11, 1_000, 0);
+    managers.hp.lose(11, 1_000, 0, None);
     let runtime_pool = pool.runtime_view(&managers);
 
     assert_eq!(pool.entity(emitter::UID).unwrap().attack, 2_000);

@@ -39,11 +39,11 @@ fn fight_version_selects_the_default_absorb_layout() {
     });
 
     assert_eq!(
-        version_six.absorb_hurt_map_layout,
+        version_six.wire.absorb,
         crate::engine::fight::versions::AbsorbHurtMapLayout::TwoMaps
     );
     assert_eq!(
-        version_seven_replay.absorb_hurt_map_layout,
+        version_seven_replay.wire.absorb,
         crate::engine::fight::versions::AbsorbHurtMapLayout::ThreeMaps
     );
 }

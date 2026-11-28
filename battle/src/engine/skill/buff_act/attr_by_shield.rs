@@ -53,15 +53,27 @@ mod tests {
         assert!(!supports(&[AttrId::DmgBonus.id(), 0]));
         assert!(!supports(&[AttrId::DmgBonus.id(), 25, 1]));
         assert_eq!(
-            destination(955, "AttrByShield", &[AttrId::DmgBonus.id(), 25],),
+            destination(
+                None,
+                955,
+                "AttrByShield",
+                &[AttrId::DmgBonus.id(), 25],
+                None
+            ),
             Some(BuffActDestination::StateConsumer)
         );
         assert_eq!(
-            destination(955, "AttrByShield", &[AttrId::DmgBonus.id(), 0]),
+            destination(None, 955, "AttrByShield", &[AttrId::DmgBonus.id(), 0], None),
             None
         );
         assert_eq!(
-            destination(955, "AttrByHeatScale", &[AttrId::DmgBonus.id(), 25],),
+            destination(
+                None,
+                955,
+                "AttrByHeatScale",
+                &[AttrId::DmgBonus.id(), 25],
+                None
+            ),
             None
         );
     }

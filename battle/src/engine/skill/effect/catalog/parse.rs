@@ -1,16 +1,11 @@
 use super::*;
+use crate::engine::skill::behavior::registry::BehaviorConfigError;
 
 pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
     raw.split(|character: char| !character.is_ascii_digit() && character != '-')
         .filter(|part| !part.is_empty())
         .filter_map(|part| part.parse().ok())
         .filter(|id| *id > 0)
-}
-
-pub fn configured_effect_id(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_effect_id(skill_id))
-        .unwrap_or(skill_id)
 }
 
 pub fn configured_extra_kind(skill_id: i32) -> i32 {
@@ -28,18 +23,6 @@ pub fn configured_big_skill_point(skill_id: i32) -> i32 {
 pub fn configured_is_big_skill(skill_id: i32) -> bool {
     crate::catalog::BattleCatalog::try_global()
         .is_some_and(|catalog| catalog.skill_is_big(skill_id))
-}
-
-pub fn configured_skill_type(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_type(skill_id))
-        .unwrap_or_default()
-}
-
-pub fn configured_effect_tag(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_effect_tag(skill_id))
-        .unwrap_or_default()
 }
 
 pub fn configured_is_attack(skill_id: i32) -> bool {
@@ -113,6 +96,11 @@ pub(super) struct RawSlot<'a> {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum SlotParseError {
     Behavior,
+    BehaviorConfig(BehaviorConfigError),
+    StandaloneCondition {
+        condition: DefinitionKey,
+        required: DefinitionKey,
+    },
     Target {
         raw: String,
         opcode: i32,
@@ -169,13 +157,20 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         opcode: behavior.spec.key.opcode,
         type_name: behavior.spec.key.type_name.to_owned(),
     };
-    let supports = crate::engine::skill::behavior::registry::find(&behavior)
-        .and_then(|definition| definition.supports);
-    if supports.is_some_and(|supports| !supports(&behavior))
-        || (has_registered_syntax && supports.is_none())
+    let definition = crate::engine::skill::behavior::registry::find(&behavior)
+        .ok_or(SlotParseError::Behavior)?;
+    if definition
+        .supports
+        .is_some_and(|supports| !supports(&behavior))
+        || (has_registered_syntax && definition.supports.is_none())
     {
-        return Err(SlotParseError::Behavior);
+        return Err(if (definition.unsupported_args)(&behavior) {
+            SlotParseError::BehaviorConfig(BehaviorConfigError::Unsupported)
+        } else {
+            SlotParseError::Behavior
+        });
     }
+    (definition.validate_config)(db, &behavior).map_err(SlotParseError::BehaviorConfig)?;
 
     let conditions = parse_conditions(db, condition);
     let round_limit = crate::engine::skill::condition::lifecycle::team_entity_exit_limit(
@@ -188,16 +183,57 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
             condition_limit
         }
     });
-    let compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile_for_behavior(
+    let compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile_configured(
+        db,
         &conditions,
-        &behavior.spec,
+        &behavior,
     );
+    if let Err(crate::engine::skill::rule::route::RouteError::StandaloneConditionRequired {
+        condition,
+        required,
+        ..
+    }) = &compiled_route
+    {
+        return Err(SlotParseError::StandaloneCondition {
+            condition: *condition,
+            required: *required,
+        });
+    }
     let parsed_condition_target =
         parse_target(condition_target).ok_or_else(|| target_error(condition_target))?;
     if !crate::engine::skill::target::is_supported_target(&parsed_condition_target) {
         return Err(target_error(condition_target));
     }
     let parsed_target = parse_target(target).ok_or_else(|| target_error(target))?;
+    if crate::engine::skill::condition::buff::reads_one_holder(&conditions) {
+        let self_only = parsed_condition_target.code
+            == crate::engine::skill::target::request::SOURCE_TARGET_CODE;
+        let hit_recipient = parsed_condition_target.code == 0
+            && parsed_target.code == 999
+            && parsed_target.raw.is_empty()
+            && definition.key == crate::engine::skill::behavior::registry::ATTR_FIX_KEY
+            && crate::engine::skill::condition::buff::reads_hit_recipient_layers(&conditions);
+        if !parsed_condition_target.raw.is_empty() || !(self_only || hit_recipient) {
+            return Err(target_error(condition_target));
+        }
+    }
+    if let [condition] = conditions.as_slice()
+        && let ParsedConditionKind::AccTeamEnemyBuffLayers { type_id, .. } = condition.kind
+    {
+        if parsed_condition_target.code != 206 || !parsed_condition_target.raw.is_empty() {
+            return Err(target_error(condition_target));
+        }
+        if db.skill_bufftype.get(type_id).is_none() {
+            return Err(SlotParseError::BehaviorConfig(
+                BehaviorConfigError::Unsupported,
+            ));
+        }
+        if parsed_target.code != crate::engine::skill::target::request::SOURCE_TARGET_CODE
+            || !parsed_target.raw.is_empty()
+        {
+            return Err(target_error(target));
+        }
+    }
     if parsed_target.code != 999
         && !crate::engine::skill::target::is_supported_target(&parsed_target)
     {
@@ -218,7 +254,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         target => target,
     };
 
-    Ok(SkillEffectSlot {
+    let slot = SkillEffectSlot {
         behavior,
         conditions,
         compiled_route,
@@ -229,7 +265,9 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         ordered_phase: None,
         limit,
         round_limit,
-    })
+    };
+    (definition.validate_slot)(&slot, condition).map_err(SlotParseError::BehaviorConfig)?;
+    Ok(slot)
 }
 
 pub(super) fn parse_target(raw: &str) -> Option<TargetRequest> {
@@ -246,6 +284,7 @@ pub(super) fn parse_target(raw: &str) -> Option<TargetRequest> {
     Some(TargetRequest { code, raw: values })
 }
 
+#[cfg(test)]
 pub(super) fn parse_i32_list(raw: &str) -> Vec<i32> {
     parse_parts(raw)
         .into_iter()

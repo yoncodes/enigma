@@ -1,6 +1,7 @@
 use super::*;
 
 mod cycle_substitution;
+mod stage_halo;
 
 #[test]
 fn player_and_marked_monster_reserves_promote_after_the_action() {
@@ -63,7 +64,7 @@ fn player_and_marked_monster_reserves_promote_after_the_action() {
         ops,
     )
     .unwrap();
-    managers.hp.lose(12, 100, -1);
+    managers.hp.lose(12, 100, -1, None);
     managers
         .execute_card(CardCommand::Setup(CardSetup {
             hand: vec![
@@ -94,11 +95,13 @@ fn player_and_marked_monster_reserves_promote_after_the_action() {
 
     let result = run_player_phase(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
         [
             RoundCommand::PlayCard {
                 card_index: 0,
@@ -152,7 +155,7 @@ fn player_and_marked_monster_reserves_promote_after_the_action() {
         }
     }
     let mut order = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut order);
     }
     assert_eq!(order, ["death", "promotion", "promotion", "next action"]);
@@ -180,7 +183,7 @@ fn reserve_promotion_records_roster_change_and_removes_the_old_ai_cards() {
         ..Default::default()
     };
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-1, 100, 10);
+    managers.hp.lose(-1, 100, 10, None);
     let promotions = managers.promote_reserves(&mut fight);
     let pool = TargetPool::from_fight(&fight);
     managers
@@ -208,7 +211,7 @@ fn reserve_promotion_records_roster_change_and_removes_the_old_ai_cards() {
         &promotions,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert!(managers.card.ai_queue().is_empty());
     assert_eq!(steps.len(), 1);
@@ -271,7 +274,7 @@ fn promoted_defender_joins_the_normal_round_start_once() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -293,11 +296,7 @@ fn promoted_defender_joins_the_normal_round_start_once() {
     )
     .unwrap();
     run_before_ai_round_start(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        context,
+        BattleAccess::new(&mut managers, &pool, &catalog, &mut determinism, context),
         2,
         &[],
         None,
@@ -343,7 +342,7 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
         kind: ParsedConditionKind::None(NoneMode::EnterBattle),
         raw_args: Vec::new(),
     }];
-    entry_slot.compiled_route = ConditionRoute::compile(&entry_slot.conditions);
+    entry_slot.compiled_route = ConditionRoute::compile(&entry_slot.conditions, Default::default());
     let mut alternative = SkillEffectSlot::new(
         ParsedBehavior::new(20002, "AddExPoint", vec![2]),
         TargetRequest::self_only(),
@@ -352,7 +351,8 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
         config::configs::get(),
         "5&19012#4130045|5021",
     );
-    alternative.compiled_route = ConditionRoute::compile(&alternative.conditions);
+    alternative.compiled_route =
+        ConditionRoute::compile(&alternative.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![entry_slot, alternative],
@@ -370,7 +370,8 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
         },
         raw_args: Vec::new(),
     }];
-    early_round_slot.compiled_route = ConditionRoute::compile(&early_round_slot.conditions);
+    early_round_slot.compiled_route =
+        ConditionRoute::compile(&early_round_slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 50,
         slots: vec![early_round_slot],
@@ -396,7 +397,7 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
     })
     .unwrap();
     let mut wave_act_ids = Vec::new();
-    for step in crate::engine::packet::timeline::project(&wave.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&wave.frames).unwrap() {
         collect_act_ids(&step, &mut wave_act_ids);
     }
     assert!(wave_act_ids.is_empty());
@@ -413,7 +414,7 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
         &[-3],
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut act_ids = Vec::new();
     for step in &steps {
         collect_act_ids(step, &mut act_ids);
@@ -551,7 +552,7 @@ fn wave_entry_round_start_condition_runs_once_before_the_first_ai_turn() {
             kind,
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         catalog.insert(ParsedSkillEffect {
             skill_id,
             slots: vec![slot],
@@ -574,11 +575,7 @@ fn wave_entry_round_start_condition_runs_once_before_the_first_ai_turn() {
     .unwrap();
     managers.begin_round();
     let before_ai = run_before_ai_round_start(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        context,
+        BattleAccess::new(&mut managers, &pool, &catalog, &mut determinism, context),
         2,
         &[-3],
         None,
@@ -599,7 +596,7 @@ fn wave_entry_round_start_condition_runs_once_before_the_first_ai_turn() {
             }
         }
         let mut result_ids = Vec::new();
-        for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+        for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
             collect(&step, &mut result_ids);
         }
         result_ids
@@ -768,7 +765,7 @@ fn entity_entry_fans_existing_halo_to_each_entrant() {
         vec![-3, -4, -5]
     );
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 3);
     let children = steps
         .iter()

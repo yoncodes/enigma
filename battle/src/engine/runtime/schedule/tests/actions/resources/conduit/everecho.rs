@@ -60,12 +60,15 @@ fn interval_consumes_mend_and_restarts_only_its_device() {
         invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-1);
 
         let result = crate::engine::runtime::drain::run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            crate::engine::runtime::drain::BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
@@ -87,7 +90,7 @@ fn interval_consumes_mend_and_restarts_only_its_device() {
             .collect::<Vec<_>>();
         assert_eq!(restarts, expected_restarts);
         if skill_id == 31450111 {
-            let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+            let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
             let skill = steps
                 .iter()
                 .find_map(|step| find_step(step, skill_id))
@@ -170,16 +173,18 @@ fn free_skill_repeats_then_continues_in_the_selected_group() {
 
     let result = run_conduit_phase(
         managers.catalog(),
-        &fight,
+        crate::engine::runtime::schedule::ConduitPhase {
+            fight: &fight,
+            operations: &[sonettobuf::FightDeviceOper {
+                uid: Some(10),
+                index: Some(1),
+            }],
+        },
         &mut managers,
         &pool,
         &mut catalog,
         &mut RoundDeterminism::default(),
         TargetContext::default(),
-        &[sonettobuf::FightDeviceOper {
-            uid: Some(10),
-            index: Some(1),
-        }],
     )
     .unwrap();
 
@@ -281,16 +286,18 @@ fn mend_restart_reopens_a_device_after_its_group_changes() {
 
     let result = run_conduit_phase(
         managers.catalog(),
-        &fight,
+        crate::engine::runtime::schedule::ConduitPhase {
+            fight: &fight,
+            operations: &[sonettobuf::FightDeviceOper {
+                uid: Some(10),
+                index: Some(1),
+            }],
+        },
         &mut managers,
         &pool,
         &mut catalog,
         &mut RoundDeterminism::default(),
         TargetContext::default(),
-        &[sonettobuf::FightDeviceOper {
-            uid: Some(10),
-            index: Some(1),
-        }],
     )
     .unwrap();
 

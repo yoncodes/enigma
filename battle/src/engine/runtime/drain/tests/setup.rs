@@ -28,7 +28,7 @@ fn compiled_setup_schedule_owns_stage_order() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut battle_start = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![2], Vec::new()),
         TargetRequest::self_only(),
@@ -39,7 +39,8 @@ fn compiled_setup_schedule_owns_stage_order() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::BattleStart),
         raw_args: Vec::new(),
     }];
-    battle_start.compiled_route = ConditionRoute::compile(&battle_start.conditions);
+    battle_start.compiled_route =
+        ConditionRoute::compile(&battle_start.conditions, Default::default());
 
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
@@ -48,12 +49,15 @@ fn compiled_setup_schedule_owns_stage_order() {
     });
 
     let result = run_setup_schedule(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         crate::engine::runtime::schedule::START,
+        SetupScope::default(),
     )
     .unwrap();
 
@@ -125,7 +129,7 @@ fn progress_init_new_commits_during_enter_fight() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 119381117,
@@ -180,12 +184,16 @@ fn event_required_behavior_does_not_run_from_its_configured_setup_route() {
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
     let result = run_skill_setup_schedule(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &[(SetupStage::RoundStart, 1)],
+        None,
+        SetupFrameContainer::Standalone,
     )
     .unwrap();
 
@@ -226,7 +234,7 @@ fn exact_setup_routes_share_their_skill_activation_frame() {
                 .expect("test condition is registered"),
             raw_args: args.to_vec(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -310,10 +318,9 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let transformed =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(30111005, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(30111005, -1, 1, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         transformed.passive_skill,
@@ -386,8 +393,7 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
 fn transform_retires_held_casts_from_replaced_passives() {
     crate::test_support::init_config();
     let mut target =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(119382110, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(119382110, -1, 1, 2).unwrap();
     target.current_hp = Some(1);
     let fight = Fight {
         battle_id: Some(119382110),
@@ -487,8 +493,7 @@ fn entry_halo_summon_fixture() -> (TargetPool, BattleManagers, SkillEffectCatalo
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
     let summoned =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(116330100, -2, 3, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(116330100, -2, 3, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         summoned.passive_skill,
@@ -527,7 +532,7 @@ fn combatant_entry_runs_its_enter_fight_passives() {
     );
     opening.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "5021");
-    opening.compiled_route = ConditionRoute::compile(&opening.conditions);
+    opening.compiled_route = ConditionRoute::compile(&opening.conditions, Default::default());
     passive.slots.push(opening);
     catalog.insert(passive);
 
@@ -592,7 +597,7 @@ fn special_entry_runs_its_enter_fight_passives() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let summoned =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(151416, -2, 5, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(151416, -2, 5, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         summoned.passive_skill,
@@ -657,14 +662,17 @@ fn entry_halos_share_the_event_rule_that_cast_the_summon() {
         caster_frame: None,
     }]);
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -712,14 +720,17 @@ fn entry_halos_stay_in_a_nested_active_skill() {
         caster_frame: None,
     }]);
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -957,7 +968,7 @@ fn repeated_power_skill_interleaves_each_spend_with_its_cast() {
         }
     }
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut sequence = Vec::new();
     for step in &steps {
         collect(&step.act_effect, &mut sequence);
@@ -1025,11 +1036,13 @@ fn channel_round_start_casts_once_per_converted_incantation() {
         let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
         let result = run_buff_act_setup_stage_for_owners(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             SetupStage::RoundStart,
             2,
             &[10],
@@ -1043,7 +1056,7 @@ fn channel_round_start_casts_once_per_converted_incantation() {
                 .map(|step| usize::from(step.act_id == Some(31050151)) + casts(&step.act_effect))
                 .sum()
         }
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         (
             managers.card.hand().len(),
             steps

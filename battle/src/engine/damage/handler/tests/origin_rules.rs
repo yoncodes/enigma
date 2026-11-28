@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn origin_damage_accepts_only_a_known_basis_attribute_and_nonnegative_rate() {
@@ -329,7 +330,7 @@ fn direct_damage_uses_manager_combat_stats_instead_of_stale_pool_values() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 6,
+            fight_version: FightVersion::V6,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -344,11 +345,93 @@ fn direct_damage_uses_manager_combat_stats_instead_of_stale_pool_values() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "Damage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
         command,
         HpCommand::Damage(HpDamage { amount: 1_500, .. })
+    ));
+}
+
+#[test]
+fn direct_damage_rounds_the_attack_only_bonus_separately() {
+    init_config();
+    let mut source = entity(10, 1, 1, 1_857, 0);
+    source.buffs = vec![
+        BuffInfo {
+            uid: Some(1),
+            buff_id: Some(101),
+            from_uid: Some(10),
+            ..Default::default()
+        },
+        BuffInfo {
+            uid: Some(2),
+            buff_id: Some(30920155),
+            from_uid: Some(10),
+            count: Some(1),
+            ..Default::default()
+        },
+    ];
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![source],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 0, 542)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let command = resolve_attack_command(
+        &AttackPlan {
+            source_uid: 10,
+            target_uid: -1,
+            skill_id: 1,
+            rate: 1_000,
+            rate_terms: Vec::new(),
+            attack_bonus: 0,
+            attack_attributes: Vec::new(),
+            career_ratio_bonus: 0,
+            attack_career: None,
+            additional_attack_career: None,
+            force_career_restraint: false,
+            critical_multiplier_remainder: 0,
+            is_conduit: false,
+            is_crit: false,
+            assassinate: false,
+            main_target: true,
+            extra_skill_kind: 0,
+            performs_extra_action: false,
+            additional_enabled: false,
+            additional_is_crit: None,
+        },
+        DamageRuntime {
+            fight_version: FightVersion::V7,
+            pool: &pool,
+            attributes: &managers.attribute,
+            buffs: &managers.buff,
+            target_buffs: &managers.buff,
+            hp: &managers.hp,
+            fields: None,
+            emitter: None,
+            team_inspiration: 0,
+        },
+        CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Skill,
+            key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
+        },
+    )
+    .map(|resolved| resolved.command)
+    .unwrap();
+
+    assert!(matches!(
+        command,
+        HpCommand::Damage(HpDamage { amount: 1_592, .. })
     ));
 }
 
@@ -407,7 +490,7 @@ fn direct_damage_uses_each_change_attr_attack_snapshot() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -422,6 +505,7 @@ fn direct_damage_uses_each_change_attr_attack_snapshot() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -483,7 +567,7 @@ fn direct_damage_uses_after_add_damage_bonus_snapshot() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -498,6 +582,7 @@ fn direct_damage_uses_after_add_damage_bonus_snapshot() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(

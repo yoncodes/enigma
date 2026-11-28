@@ -60,6 +60,10 @@ pub enum GaugeOperation {
         amount: i32,
         stream: i32,
     },
+    AccumulateRawValueAndProgress {
+        amount: i32,
+        stream: i32,
+    },
     AccumulateValue {
         amount: i32,
         threshold: i32,
@@ -238,16 +242,17 @@ pub struct GaugeManager {
     states: HashMap<GaugeKey, GaugeState>,
     raw_values: HashMap<GaugeKey, i32>,
     base_max: HashMap<GaugeKey, i32>,
-    opening_max: HashMap<GaugeKey, i32>,
-    opening_setup: bool,
     accumulators: HashMap<GaugeKey, i32>,
     positive_gains: HashMap<GaugeKey, i32>,
+    positive_gains_claimed: HashMap<(GaugeKey, i32), i32>,
     positive_raw_gains: HashMap<GaugeKey, i32>,
     consumed_raw_progress: HashMap<(GaugeKey, i64, i32), i32>,
     pending_raw_batches: HashMap<GaugeBatchId, PendingRawGaugeBatch>,
     positive_gain_round_start: HashMap<GaugeKey, i32>,
-    positive_threshold_crossings_paid_this_round: HashMap<(GaugeKey, i64, i32), i32>,
+    positive_threshold_crossings_claimed: HashMap<(GaugeKey, i64, i32), i32>,
 }
+
+mod positive_gains;
 
 impl GaugeManager {
     pub fn get(&self, key: GaugeKey) -> Option<GaugeState> {
@@ -256,15 +261,6 @@ impl GaugeManager {
 
     pub fn base_max(&self, key: GaugeKey) -> Option<i32> {
         self.base_max.get(&key).copied()
-    }
-
-    pub fn accumulation_max(&self, key: GaugeKey) -> Option<i32> {
-        if self.opening_setup
-            && let Some(max) = self.opening_max.get(&key)
-        {
-            return Some(*max);
-        }
-        self.states.get(&key)?.max
     }
 
     pub fn raw_value(&self, key: GaugeKey) -> Option<i32> {
@@ -391,19 +387,8 @@ impl GaugeManager {
         Some((accumulated / threshold).min(capacity))
     }
 
-    pub fn begin_opening_setup(&mut self) {
-        self.opening_setup = true;
-        self.opening_max.clear();
-    }
-
-    pub fn finish_opening_setup(&mut self) {
-        self.opening_setup = false;
-        self.opening_max.clear();
-    }
-
     pub fn begin_combat_round(&mut self) {
         self.positive_gain_round_start = self.positive_gains.clone();
-        self.positive_threshold_crossings_paid_this_round.clear();
     }
 
     pub fn positive_gain_since_round_start(&self, key: GaugeKey) -> i32 {
@@ -434,7 +419,7 @@ impl GaugeManager {
             self.preview_positive_threshold(key, listener_uid, listener_opcode, threshold, amount);
         if delta > 0 {
             *self
-                .positive_threshold_crossings_paid_this_round
+                .positive_threshold_crossings_claimed
                 .entry((key, listener_uid, listener_opcode))
                 .or_default() += delta / amount;
         }
@@ -453,18 +438,13 @@ impl GaugeManager {
             return 0;
         }
         let total = self.positive_gains.get(&key).copied().unwrap_or_default();
-        let round_start = self
-            .positive_gain_round_start
-            .get(&key)
-            .copied()
-            .unwrap_or_default();
-        let eligible_crossings = total.saturating_sub(round_start).max(0) / threshold;
-        let paid_crossings = self
-            .positive_threshold_crossings_paid_this_round
+        let eligible_crossings = total / threshold;
+        let claimed_crossings = self
+            .positive_threshold_crossings_claimed
             .get(&(key, listener_uid, listener_opcode))
             .copied()
             .unwrap_or_default();
-        eligible_crossings.saturating_sub(paid_crossings) * amount
+        eligible_crossings.saturating_sub(claimed_crossings) * amount
     }
 
     pub(crate) fn execute_command(
@@ -488,9 +468,6 @@ impl GaugeManager {
                     && let Some(max) = max
                 {
                     self.base_max.insert(command.key, max);
-                    if self.opening_setup {
-                        self.opening_max.insert(command.key, max);
-                    }
                 }
                 let before = existing.unwrap_or_default();
                 let after = *self
@@ -511,7 +488,8 @@ impl GaugeManager {
                 ))
             }
             GaugeOperation::ChangeValue { delta } => self.change_value(command, delta, false),
-            GaugeOperation::AccumulateRawValue { amount, stream } => {
+            GaugeOperation::AccumulateRawValue { amount, stream }
+            | GaugeOperation::AccumulateRawValueAndProgress { amount, stream } => {
                 if amount <= 0 || stream <= 0 {
                     return Err(GaugeCommandError::InvalidCommand);
                 }
@@ -522,6 +500,13 @@ impl GaugeManager {
                     .ok_or(GaugeCommandError::MissingGauge(command.key))?;
                 let capacity = state.max.map_or(i32::MAX, |max| max - state.current).max(0);
                 if capacity == 0 {
+                    if matches!(
+                        command.operation,
+                        GaugeOperation::AccumulateRawValueAndProgress { .. }
+                    ) {
+                        return Ok(self
+                            .accumulate_progress(command.with_progress_raw_delta(amount), amount));
+                    }
                     return self.change_value(command, 0, true);
                 }
                 let raw_before = self
@@ -674,25 +659,7 @@ impl GaugeManager {
                 self.states
                     .get(&command.key)
                     .ok_or(GaugeCommandError::MissingGauge(command.key))?;
-                let raw = self.positive_raw_gains.entry(command.key).or_default();
-                let before = *raw / 1000;
-                *raw = raw.saturating_add(raw_amount);
-                let after = *raw / 1000;
-                Ok(change(
-                    command,
-                    GaugeChangeKind::Accumulated,
-                    GaugeState {
-                        current: before,
-                        max: None,
-                    },
-                    GaugeState {
-                        current: after,
-                        max: None,
-                    },
-                    raw_amount / 1000,
-                    0,
-                    (true, true),
-                ))
+                Ok(self.accumulate_progress(command, raw_amount))
             }
             GaugeOperation::Snapshot => {
                 let state = self
@@ -712,15 +679,16 @@ impl GaugeManager {
             }
             GaugeOperation::Disable => {
                 self.base_max.remove(&command.key);
-                self.opening_max.remove(&command.key);
                 self.accumulators.remove(&command.key);
                 self.raw_values.remove(&command.key);
                 self.positive_gains.remove(&command.key);
+                self.positive_gains_claimed
+                    .retain(|(key, _), _| *key != command.key);
                 self.positive_raw_gains.remove(&command.key);
                 self.consumed_raw_progress
                     .retain(|(key, _, _), _| *key != command.key);
                 self.positive_gain_round_start.remove(&command.key);
-                self.positive_threshold_crossings_paid_this_round
+                self.positive_threshold_crossings_claimed
                     .retain(|(key, _, _), _| *key != command.key);
                 let before = self
                     .states
@@ -860,6 +828,28 @@ impl GaugeManager {
             ..first
         };
         Ok(GaugeBatchChanges { combined })
+    }
+
+    fn accumulate_progress(&mut self, command: GaugeCommand, raw_amount: i32) -> GaugeChange {
+        let raw = self.positive_raw_gains.entry(command.key).or_default();
+        let before = *raw / 1000;
+        *raw = raw.saturating_add(raw_amount);
+        let after = *raw / 1000;
+        change(
+            command,
+            GaugeChangeKind::Accumulated,
+            GaugeState {
+                current: before,
+                max: None,
+            },
+            GaugeState {
+                current: after,
+                max: None,
+            },
+            raw_amount / 1000,
+            0,
+            (true, true),
+        )
     }
 
     fn change_value(

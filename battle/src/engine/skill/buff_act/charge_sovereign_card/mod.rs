@@ -4,7 +4,7 @@ use super::{
 };
 use crate::engine::{
     event::payload::BattleEvent,
-    manager::card::{CardCommand, ChargeTarget, SovereignEnhancement},
+    manager::card::{CardCommand, SovereignEnhancement},
     skill::{
         action::{SkillExecutionMode, SkillPhase},
         effect::catalog::SkillEffectTag,
@@ -20,7 +20,6 @@ pub enum ChargeFailure {
     InvalidContext,
     TargetDefinition,
     InvalidCard,
-    QueuedCard { card_index: i32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,18 +107,15 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Result<Vec<BuffActRuleOp>, 
         }
         _ => return Ok(Vec::new()),
     };
-    match context
+    if context
         .managers
         .card
         .charge_target(subscriber.owner_uid, kind, action.card_index)
         .map_err(|_| error(ChargeFailure::InvalidCard))?
+        .is_none()
     {
-        Some(ChargeTarget::Hand) => {}
-        Some(ChargeTarget::Queued(card_index)) => {
-            return Err(error(ChargeFailure::QueuedCard { card_index }));
-        }
-        None => return Ok(Vec::new()),
-    }
+        return Ok(Vec::new());
+    };
     let origin =
         super::command_origin(subscriber).ok_or_else(|| error(ChargeFailure::InvalidContext))?;
     Ok(vec![BuffActRuleOp::subscriber_from_owner(RuleOp::Command(
@@ -127,6 +123,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Result<Vec<BuffActRuleOp>, 
             origin,
             owner_uid: subscriber.owner_uid,
             kind,
+            after_card_index: action.card_index,
             team_type: subscriber.team_type,
         }),
     ))])

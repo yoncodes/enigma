@@ -128,7 +128,7 @@ pub(super) fn available(
         return false;
     }
 
-    let targets = TargetResolver::resolve_with_managers_and_context(
+    let targets = TargetResolver::resolve(
         &upgraded.target,
         next,
         owner,

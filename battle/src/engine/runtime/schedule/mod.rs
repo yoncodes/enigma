@@ -1,6 +1,7 @@
 //! Owns when declared setup, actions, transitions, and settlement run.
 //! Scheduling orders semantic work; it does not define rule meaning or mutate protobuf output.
 
+use crate::engine::runtime::drain::BattleAccess;
 use crate::engine::{
     event::{
         kind::EventKind,
@@ -69,13 +70,19 @@ const ROUND_START_EVENT_SETUP: &[(SetupStage, i32)] = &[
 const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
     (SetupStage::RoundStart, -1),
     (SetupStage::RoundStartCondition, 100),
-    (SetupStage::RoundStartCondition, 101),
+    (
+        SetupStage::RoundStartCondition,
+        effect_time::ROUND_START_ACTOR_DURATION,
+    ),
     (SetupStage::RoundStartCondition, 102),
 ];
 
 const ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7: &[(SetupStage, i32)] = &[
     (SetupStage::RoundStartCondition, 100),
-    (SetupStage::RoundStartCondition, 101),
+    (
+        SetupStage::RoundStartCondition,
+        effect_time::ROUND_START_ACTOR_DURATION,
+    ),
     (SetupStage::RoundStartCondition, 102),
 ];
 
@@ -97,7 +104,9 @@ const ROUND_START_VERSION6_SYNC_SETUP: &[(SetupStage, i32)] =
 mod ai;
 mod card_rewards;
 mod duration;
+mod extra_round;
 mod player;
+mod promotion;
 mod refill;
 mod resolution;
 mod settlement;
@@ -106,11 +115,14 @@ mod start;
 
 use ai::run_ai_preparation;
 use duration::*;
+pub(super) use extra_round::run_extra_round_skill;
 pub(crate) use player::card_skill_is_blocked;
 pub use player::*;
 use player::{
     ActiveActionRequest, card_play_resource_delta, run_active_action, run_card_composition_rewards,
 };
+pub use promotion::run_promotions;
+pub(super) use promotion::sync_cycle_roster;
 use refill::run_opening_hand_refill;
 pub use refill::*;
 pub use resolution::*;
@@ -301,7 +313,7 @@ impl AiTurnPlan {
         cards: &[sonettobuf::CardInfo],
     ) -> Result<Self, String> {
         // Enemies do not act in an allied extra round, so a captured enemy action there has no owner.
-        if round == ActionRound::AlliedExtra
+        if matches!(round, ActionRound::AlliedExtra(_))
             && let Some(captured) = captured.as_ref().filter(|choices| !choices.is_empty())
         {
             return Err(format!(
@@ -357,17 +369,19 @@ impl AiTurnPlan {
 }
 
 /// Executes registered AI choices through the same skill and manager pipeline.
-#[allow(clippy::too_many_arguments)]
 pub fn run_ai_actions(
     fight: &sonettobuf::Fight,
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     choices: impl IntoIterator<Item = AiSkillChoice>,
     promotions: &[crate::engine::fight::reserve::Promotion],
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result = DrainResult::default();
     append(
         &mut result,
@@ -401,8 +415,11 @@ pub fn run_ai_actions(
                 .find(|promotion| promotion.defeated_uid == choice.source_uid)
                 .map(|promotion| promotion.entering_uid)
                 .or_else(|| {
-                    (managers.entity.roster_lane(choice.source_uid) != Some(RosterLane::Replaced))
-                        .then_some(choice.source_uid)
+                    (!matches!(
+                        managers.entity.roster_lane(choice.source_uid),
+                        Some(RosterLane::Replaced | RosterLane::Inactive)
+                    ))
+                    .then_some(choice.source_uid)
                 });
             push_attributed_cue(
                 &mut result.frames,
@@ -569,145 +586,12 @@ pub fn run_no_action_round(
         append(
             &mut result,
             drain::run_group_event(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
+                BattleAccess::new(managers, pool, catalog, determinism, context),
                 BattleEvent::Kind(EventKind::NoActionRound),
                 drain::ReactionLane::Skills,
                 Some(std::slice::from_ref(&owner_uid)),
             )?,
         );
-    }
-    Ok(result)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn run_promotions(
-    pool: &TargetPool,
-    managers: &mut BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    promotions: &crate::engine::fight::reserve::PromotionBatch,
-) -> Result<DrainResult, DrainError> {
-    let pool = pool.runtime_view(managers);
-    let mut result = DrainResult::default();
-    let mut retire = Vec::new();
-    for mut promotion in promotions.promotions().iter().cloned() {
-        let entering_uid = promotion.entering_uid;
-        let origin = CommandOrigin {
-            domain: RuleDomain::Lifecycle,
-            key: DefinitionKey::new(0, "ReservePromotion"),
-        };
-        let mut promoted = drain::run_command_group(
-            managers,
-            &pool,
-            catalog,
-            determinism,
-            context,
-            [RuleOp::Command(BattleCommand::Card(
-                CardCommand::remove_owner(crate::engine::manager::card::CardRemoveOwner {
-                    origin,
-                    owner_uid: promotion.defeated_uid,
-                    team_type: promotion.team_type,
-                }),
-            ))],
-        )?;
-        let composed_owners = promoted
-            .outcomes
-            .iter()
-            .filter_map(|outcome| match outcome {
-                RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
-                _ => None,
-            })
-            .flatten()
-            .copied()
-            .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
-            .collect::<Vec<_>>();
-        let mut rewards = run_card_composition_rewards(
-            managers,
-            &pool,
-            catalog,
-            determinism,
-            context,
-            origin,
-            composed_owners.into_iter().map(|owner_uid| (owner_uid, 1)),
-        )?;
-        promoted.outcomes.append(&mut rewards.outcomes);
-        promoted.events.append(&mut rewards.events);
-        promoted
-            .frames
-            .first_mut()
-            .expect("a promotion command group owns one root frame")
-            .items
-            .extend(
-                rewards
-                    .frames
-                    .pop()
-                    .expect("composition rewards own one root frame")
-                    .items,
-            );
-        debug_assert!(rewards.frames.is_empty());
-        let command_frame = promoted
-            .frames
-            .pop()
-            .expect("a promotion command group owns one root frame");
-        debug_assert!(promoted.frames.is_empty());
-        let mut items = vec![FrameItem::Child(Box::new(command_frame))];
-        let queued = promotion.queued_reserve.take();
-        if queued.is_some() {
-            retire.push(promotion.defeated_uid);
-        }
-        items.push(FrameItem::Change(Box::new(BattleChange::EntityPromotion(
-            Box::new(promotion),
-        ))));
-        if let Some(queued) = queued {
-            items.push(FrameItem::Change(Box::new(BattleChange::ReserveQueued(
-                Box::new(queued),
-            ))));
-        }
-        let entered = drain::run_owner_event(
-            managers,
-            &pool,
-            catalog,
-            determinism,
-            context,
-            BattleEvent::EntityEntered {
-                target_uid: entering_uid,
-                entry: EntityEntry::Reserve,
-            },
-            std::slice::from_ref(&entering_uid),
-        )?;
-        items.extend(
-            entered
-                .frames
-                .into_iter()
-                .map(|frame| FrameItem::Child(Box::new(frame))),
-        );
-        promoted.frames.push(SemanticFrame {
-            owner: FrameOwner::Command,
-            trigger: FrameTrigger::Active,
-            items,
-        });
-        promoted.outcomes.extend(entered.outcomes);
-        promoted.events.extend(entered.events);
-        append(&mut result, promoted);
-    }
-    for uid in retire {
-        let retired = managers
-            .entity
-            .retire_reserve(uid)
-            .map_err(|error| DrainError::Command(error.into()))?;
-        result
-            .frames
-            .last_mut()
-            .expect("reserve retirement follows a promotion")
-            .items
-            .push(FrameItem::Change(Box::new(BattleChange::ReserveRetired(
-                retired,
-            ))));
     }
     Ok(result)
 }
@@ -742,11 +626,7 @@ pub fn run_wave_entry_setup(
     }
     for (stage, priority) in [(SetupStage::RoundStartCondition, 100)] {
         let next = drain::run_setup_stage_for_owners(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             stage,
             priority,
             owner_uids,

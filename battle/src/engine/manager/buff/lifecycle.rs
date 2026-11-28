@@ -1,5 +1,14 @@
 use super::*;
-use crate::engine::skill::action::SkillPhase;
+use crate::engine::fight::versions::FightVersion;
+use crate::engine::{
+    entity::attr::AttrId,
+    skill::{
+        action::SkillPhase, buff_act::registry::BuffActKind,
+        condition::extra::skill_kind_from_is_extra,
+    },
+};
+
+const EXTRA_ATTACK_CAST_SLOT: i32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -143,10 +152,16 @@ impl BuffManager {
     pub(crate) fn plan_action_settlements(
         &self,
         action: &crate::engine::skill::action::SkillActionEvent,
+        owner_cast_slot: i32,
     ) -> Vec<BuffActionSettlement> {
-        if action.phase != crate::engine::skill::action::SkillPhase::HitPassives {
+        if action.phase != SkillPhase::HitPassives {
             return Vec::new();
         }
+
+        let extra_attack = owner_cast_slot == -1
+            && action.is_attack
+            && skill_kind_from_is_extra(action.extra_skill_kind)
+                .is_some_and(|kind| kind.is_extra_action());
 
         let mut settled_copies = Vec::new();
         let mut settlements = self
@@ -177,8 +192,17 @@ impl BuffManager {
                             }
                     }
                     BuffTakeActionTrigger::OwnerCastSkill => {
-                        take_action.skill_slots.contains(&action.skill_slot)
-                            && active.owner_uid == action.source_uid
+                        active.owner_uid == action.source_uid
+                            && (take_action.skill_slots.contains(&owner_cast_slot)
+                                || (extra_attack
+                                    && take_action.skill_slots == [1, 2, EXTRA_ATTACK_CAST_SLOT]
+                                    && definition.features().iter().any(|feature| {
+                                        feature.arguments_supported
+                                            && feature.kind
+                                                == Some(BuffActKind::AttrOnlyCalDamageAttack)
+                                            && feature.values.get(1)
+                                                == Some(&(AttrId::IncantationMight as i32))
+                                    })))
                     }
                     BuffTakeActionTrigger::OwnerAttackedBySkill => {
                         take_action.skill_slots.contains(&action.skill_slot) && attacked
@@ -226,13 +250,11 @@ impl BuffManager {
                     trigger: take_action.trigger,
                     command,
                     in_action: copy,
-                    after_hit_reactions: take_action.trigger == BuffTakeActionTrigger::OwnerCastSkill
+                    after_hit_reactions: take_action.trigger
+                        == BuffTakeActionTrigger::OwnerCastSkill
                         && definition.features().iter().any(|feature| {
                             feature.arguments_supported
-                                && feature.kind
-                                    == Some(
-                                        crate::engine::skill::buff_act::registry::BuffActKind::AttrOnlyCalDamageAttack,
-                                    )
+                                && feature.kind == Some(BuffActKind::AttrOnlyCalDamageAttack)
                         }),
                 })
             })
@@ -299,11 +321,20 @@ impl BuffManager {
             .collect()
     }
 
+    #[cfg(test)]
     pub(crate) fn seed(&mut self, fight: &Fight) {
+        self.seed_snapshot(
+            fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        );
+    }
+
+    pub(crate) fn seed_snapshot(&mut self, fight: &Fight, fight_version: FightVersion) {
         self.buffs.clear();
         self.entities.clear();
         self.team_types.clear();
         self.added_by_owner.clear();
+        self.added_by_owner_type.clear();
         self.added_by_team.clear();
         self.added_history.clear();
         self.act_states.clear();
@@ -312,7 +343,6 @@ impl BuffManager {
         self.attr_snapshots.clear();
         (self.mode_career, self.mode_attributes) = rouge2_mode(fight);
         self.transition_progress.clear();
-        let fight_version = fight.version.unwrap_or_default();
         self.shared_uid_lane = uid::uses_shared_lane(fight_version);
         self.attacker = BuffUidAllocator::new(uid::attacker_start(fight_version));
         self.defender = BuffUidAllocator::new(DEFENDER_BUFF_UID_START);
@@ -334,6 +364,13 @@ impl BuffManager {
 
     pub(crate) fn mode_career(&self) -> i32 {
         self.mode_career
+    }
+
+    pub(crate) fn recommended_mode_total(&self) -> i32 {
+        self.catalog()
+            .rouge2_recommended_attributes(self.mode_career)
+            .map(|id| self.mode_attribute(id))
+            .fold(0, i32::saturating_add)
     }
 
     fn seed_rouge2_hp_deltas(&mut self) {
@@ -429,6 +466,7 @@ impl BuffManager {
             target_uid: plan.target_uid,
             before,
             after: self.buffs[index].buff.clone(),
+            added_type_total: None,
         })
     }
 
@@ -509,7 +547,7 @@ impl BuffManager {
     pub(crate) fn settling_expiries(
         &self,
         take_stage: i32,
-        fight_version: i32,
+        fight_version: FightVersion,
     ) -> HashSet<(i64, i64)> {
         use crate::engine::skill::buff_act::registry;
         self.buffs
@@ -663,6 +701,7 @@ impl BuffManager {
                     target_uid: plan.target_uid,
                     before,
                     after,
+                    added_type_total: None,
                 }],
                 ..Default::default()
             })
@@ -716,9 +755,11 @@ impl BuffManager {
                 owner_uid: uid,
                 team_type,
                 type_id,
+                moxie_field: moxie_field::MoxieField::from_buff(&buff, definition.as_ref()),
                 definition,
                 fanout_emitter_uid: None,
                 fanout_carrier_uid: None,
+                array_owner: None,
                 effective: true,
                 buff,
             });
@@ -773,6 +814,20 @@ impl BuffManager {
                 .chain(fight.defender.iter())
                 .flat_map(|team| &team.entitys)
                 .any(|entity| entity.uid == Some(tracked.uid));
+        }
+    }
+
+    pub(crate) fn sync_promotion(&mut self, promotion: &crate::engine::fight::reserve::Promotion) {
+        let queued_uid = promotion
+            .queued_reserve
+            .as_ref()
+            .and_then(|reserve| reserve.entity.uid);
+        for tracked in &mut self.entities {
+            if tracked.uid == promotion.entering_uid {
+                tracked.active = true;
+            } else if tracked.uid == promotion.defeated_uid || Some(tracked.uid) == queued_uid {
+                tracked.active = false;
+            }
         }
     }
 

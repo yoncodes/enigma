@@ -20,14 +20,14 @@ fn blocked_ultimate_falls_back_to_the_first_normal_skill() {
     };
 
     assert_eq!(
-        player_candidate_pool_with(crate::test_support::game_data(), &fight, |_| true)
+        player_candidate_pool(crate::test_support::game_data(), &fight, |_| true)
             .into_iter()
             .filter_map(|card| card.skill_id)
             .collect::<Vec<_>>(),
         vec![103, 102]
     );
     assert_eq!(
-        player_candidate_pool_with(crate::test_support::game_data(), &fight, |_| false)
+        player_candidate_pool(crate::test_support::game_data(), &fight, |_| false)
             .into_iter()
             .filter_map(|card| card.skill_id)
             .collect::<Vec<_>>(),

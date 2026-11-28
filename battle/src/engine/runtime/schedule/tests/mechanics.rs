@@ -538,7 +538,7 @@ fn action_queue_commit_collects_played_card_energy_as_inspiration() {
         3
     );
     assert_eq!(managers.card.queued_use_cards().len(), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 3);
     assert_eq!(steps[0].act_effect.len(), 3);
     assert_eq!(
@@ -651,7 +651,7 @@ fn player_actions_resolved_groups_visible_inspiration_thresholds() {
             EventKind::BuffAdded,
         ]
     );
-    let steps = crate::engine::packet::timeline::project(&activated.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&activated.frames).unwrap();
     assert_eq!(steps.len(), 1);
     let threshold = steps[0].act_effect[0].fight_step.as_ref().unwrap();
     assert_eq!(threshold.from_id, Some(10));
@@ -772,7 +772,7 @@ fn idle_impromptu_finalizes_card_and_emitter_energy_once() {
     .unwrap();
 
     assert!(result.card_energy_finalized);
-    let steps = crate::engine::packet::timeline::project(&result.drain.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.drain.frames).unwrap();
     assert!(matches!(
         steps.as_slice(),
         [finalization]
@@ -904,7 +904,7 @@ fn impromptu_owns_its_clear_after_owner_death_across_conduit() {
             ..
         }
     )));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps.first().unwrap().act_effect[0].effect_type,
         Some(sonettobuf::effect_type_enum::EffectType::Allocatecardenergy as i32)
@@ -927,7 +927,7 @@ fn impromptu_owns_its_clear_after_owner_death_across_conduit() {
         .unwrap()
         .owner_uid;
     let tag_owner_hp = managers.hp.current(tag_owner_uid);
-    managers.hp.lose(tag_owner_uid, tag_owner_hp, 0);
+    managers.hp.lose(tag_owner_uid, tag_owner_hp, 0, None);
     assert_eq!(managers.hp.current(tag_owner_uid), 0);
     assert!(
         managers
@@ -942,13 +942,15 @@ fn impromptu_owns_its_clear_after_owner_death_across_conduit() {
     let battle_catalog = managers.catalog();
     let conduit = run_conduit_phase(
         battle_catalog,
-        &fight,
+        crate::engine::runtime::schedule::ConduitPhase {
+            fight: &fight,
+            operations: &[],
+        },
         &mut managers,
         &pool,
         &mut catalog,
         &mut determinism,
         TargetContext::default(),
-        &[],
     )
     .unwrap();
     assert!(conduit.frames.is_empty());

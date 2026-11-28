@@ -17,13 +17,19 @@ use crate::engine::{
         },
     },
     skill::rule::{
-        CommandOrigin,
+        CommandOrigin, RuleDomain,
         output::{BattleCommand, RuleOp},
     },
     skill::subscriber::BuffActSubscriber,
 };
 
 use super::{is_kind, registry::BuffActKind, subscriber_is_kind};
+
+pub(crate) fn owns_loss(origin: CommandOrigin) -> bool {
+    origin.domain == RuleDomain::BuffAct
+        && super::registry::kind(origin.key.opcode, origin.key.type_name)
+            == Some(BuffActKind::Raspberry)
+}
 
 pub fn attribute_delta(buffs: &BuffManager, owner_uid: i64, attr_id: AttrId) -> i32 {
     let Some(catalog) = buffs.try_catalog().or_else(BattleCatalog::try_global) else {
@@ -354,14 +360,18 @@ pub fn add_count_rule_ops(
     target_uid: i64,
     attr_id: AttrId,
     rate: i32,
-) -> Option<Vec<RuleOp>> {
-    managers
+) -> Vec<RuleOp> {
+    let has_capacity = managers
         .buff
         .active_features(&managers.hp)
         .into_iter()
-        .filter(|feature| feature.owner_uid == target_uid)
-        .find_map(|feature| RaspberryBuffAct::from_feature(&feature))?;
-    Some(vec![RuleOp::Command(BattleCommand::RaspberryAddCount(
+        .any(|feature| {
+            feature.owner_uid == target_uid && RaspberryBuffAct::from_feature(&feature).is_some()
+        });
+    if !has_capacity {
+        return Vec::new();
+    }
+    vec![RuleOp::Command(BattleCommand::RaspberryAddCount(
         AddCountCommand {
             origin,
             source_uid,
@@ -369,7 +379,7 @@ pub fn add_count_rule_ops(
             attr_id,
             rate,
         },
-    ))])
+    ))]
 }
 
 pub(crate) fn execute_add_count(
@@ -416,16 +426,17 @@ pub(crate) fn execute_add_count(
         );
     }
     let ex_point = if act.crossed_cap(current, next, cap) {
-        Some(
-            managers.execute_ex_point(ExPointCommand::Change(ExPointChange {
+        Some(managers.execute_ex_point(
+            ExPointCommand::Change(ExPointChange {
                 origin: command.origin,
                 source_uid: command.source_uid,
                 target_uid: command.source_uid,
                 delta: 1,
                 config_effect: 0,
                 effect_type: 0,
-            }))?,
-        )
+            }),
+            false,
+        )?)
     } else {
         None
     };
@@ -454,7 +465,7 @@ pub fn capacity_rule_op(
     cap: i32,
     delta: i32,
 ) -> Option<RuleOp> {
-    (delta != 0).then_some({
+    (delta != 0 || cap > 0 && current == cap).then_some({
         RuleOp::Command(BattleCommand::RaspberryCapacity(CapacityCommand {
             origin,
             source_uid,
@@ -466,6 +477,45 @@ pub fn capacity_rule_op(
             delta,
         }))
     })
+}
+
+pub(crate) fn settle_capacity(
+    managers: &mut BattleManagers,
+    command: CapacityCommand,
+) -> Result<Option<CapacityResult>, CapacityError> {
+    if command.delta != 0 {
+        return execute_capacity(managers, command)
+            .map(|changes| Some(CapacityResult::Applied(Box::new(changes))));
+    }
+    if command.source_uid == 0
+        || command.target_uid == 0
+        || command.buff_uid == 0
+        || command.cap <= 0
+        || command.current != command.cap
+    {
+        return Err(CapacityError::InvalidCommand);
+    }
+    if !managers
+        .buff
+        .buff_has_act(command.target_uid, command.buff_uid, BuffActKind::Raspberry)
+    {
+        return Ok(None);
+    }
+    let capacity = managers
+        .buff
+        .snapshot(command.target_uid, command.buff_uid)
+        .and_then(|buff| recorded_capacity(Some(managers.catalog()), &buff));
+    let Some((current, cap)) = capacity.filter(|(current, cap)| *cap > 0 && current == cap) else {
+        return Ok(None);
+    };
+    Ok(Some(CapacityResult::AtCap(CapacityAtCap {
+        target_uid: command.target_uid,
+        buff_uid: command.buff_uid,
+        buff_act_id: command.buff_act_id,
+        current,
+        cap,
+        max_hp: managers.hp.max(command.target_uid),
+    })))
 }
 
 pub(crate) fn execute_capacity(
@@ -597,37 +647,6 @@ fn big_skill_act_id(catalog: BattleCatalog, buff_id: i32) -> Option<i32> {
             let act_id = raw.split('#').next()?.parse().ok()?;
             is_big_skill_act_id(catalog, act_id).then_some(act_id)
         })
-}
-
-pub fn round_start_rule_op(
-    managers: &BattleManagers,
-    feature: &ActiveBuffFeature,
-) -> Option<RuleOp> {
-    let act = RaspberryBuffAct::from_feature(feature)?;
-    let amount = act.loss_from_current_hp(managers.hp.current(act.owner_uid));
-    (amount > 0).then(|| {
-        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-            origin: super::feature_command_origin(feature)
-                .expect("a registered Raspberry feature has an origin"),
-            source_uid: act.source_or_owner_uid(),
-            target_uid: act.owner_uid,
-            amount,
-            config_effect: 0,
-            hurt: Some(HurtInfoData {
-                from_uid: act.source_or_owner_uid(),
-                is_crit: false,
-                career_restraint: false,
-                reduce_hp: 0,
-                effect_id: 0,
-                skill_id: 0,
-                damage_from: HurtDamageFromType::Buff,
-                buff_act_id: act.act_id,
-                buff_uid: act.buff_uid,
-                hurt_effect_type: 0,
-                display_amount: None,
-            }),
-        })))
-    })
 }
 
 pub fn rule_ops(

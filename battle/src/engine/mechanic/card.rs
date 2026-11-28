@@ -1,8 +1,11 @@
-use sonettobuf::CardInfo;
+use crate::engine::fight::versions::FightVersion;
+use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::{
+    event::payload::{BattleEvent, BuffExpiry},
     manager::{
         BattleManagers,
+        buff::ActiveBuffFeature,
         eureka::{EurekaState, PowerType},
         ex_point::ExPointKind,
     },
@@ -12,6 +15,110 @@ use crate::engine::{
 
 #[derive(Debug, Clone, Default)]
 pub struct CardMechanic;
+
+pub(crate) struct RefillLimit {
+    base: usize,
+    buffs_by_owner: Vec<RefillBuffs>,
+    skill_delta: i32,
+}
+
+struct RefillBuffs {
+    owner_uid: i64,
+    buffs: Vec<RefillBuff>,
+}
+
+struct RefillBuff {
+    uid: Option<i64>,
+    delta: i32,
+}
+
+pub(crate) struct RoundStartRefill<'a> {
+    limit: &'a RefillLimit,
+    base: usize,
+    floor: usize,
+}
+
+impl RoundStartRefill<'_> {
+    pub(crate) fn after_expiry(self, events: &[BattleEvent]) -> usize {
+        let buff_delta = self.limit.buff_delta(|owner_uid, buff| {
+            !events.iter().any(|event| {
+                matches!(event, BattleEvent::BuffRemoved(change)
+                    if change.target_uid == owner_uid
+                        && buff.uid == Some(change.buff_uid)
+                        && matches!(change.expiry, BuffExpiry::Duration(_)))
+            })
+        });
+        self.limit.adjusted(self.base, buff_delta, self.floor)
+    }
+}
+
+impl RefillLimit {
+    pub(crate) fn is_reduced_by_buff(&self) -> bool {
+        self.buff_delta(|_, _| true) < 0
+    }
+
+    fn buff_delta(&self, retains: impl Fn(i64, &RefillBuff) -> bool) -> i32 {
+        self.buffs_by_owner
+            .iter()
+            .map(|owner| {
+                let subtotal = owner
+                    .buffs
+                    .iter()
+                    .filter(|buff| retains(owner.owner_uid, buff))
+                    .map(|buff| i64::from(buff.delta))
+                    .sum::<i64>();
+                subtotal.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+            })
+            .fold(0_i32, i32::saturating_add)
+    }
+
+    fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> usize {
+        usize::try_from(
+            (base as i32)
+                .saturating_add(buff_delta)
+                .saturating_add(self.skill_delta)
+                .max(0),
+        )
+        .unwrap_or(usize::MAX)
+        .max(floor)
+    }
+
+    pub(crate) fn current(&self, fight: &Fight, managers: &BattleManagers) -> usize {
+        self.adjusted(
+            self.roster_base(fight, managers),
+            self.buff_delta(|_, _| true),
+            managers.card.refill_floor(),
+        )
+    }
+
+    pub(crate) fn round_start(
+        &self,
+        fight: &Fight,
+        managers: &BattleManagers,
+    ) -> RoundStartRefill<'_> {
+        RoundStartRefill {
+            limit: self,
+            base: self.roster_base(fight, managers),
+            floor: managers.card.refill_floor(),
+        }
+    }
+
+    fn roster_base(&self, fight: &Fight, managers: &BattleManagers) -> usize {
+        let mut base = self.base;
+        if managers.fight_version() == FightVersion::V7
+            && fight
+                .attacker
+                .as_ref()
+                .is_some_and(|team| team.entitys.len() == 4)
+        {
+            let active = managers.entity.alive_combatants(1, &managers.hp).len();
+            if active == 3 && !managers.entity.team_has_pending_promotion(1, &managers.hp) {
+                base = active * 2;
+            }
+        }
+        base
+    }
+}
 
 impl CardMechanic {
     pub(crate) fn uses_action_point(
@@ -48,24 +155,41 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> usize {
-        let modifier = pool
+        let limit = self.refill_limit(base, managers, pool);
+        limit.adjusted(
+            base,
+            limit.buff_delta(|_, _| true),
+            managers.card.refill_floor(),
+        )
+    }
+
+    pub(crate) fn refill_limit(
+        &self,
+        base: usize,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> RefillLimit {
+        let buffs_by_owner = pool
             .attacker_main
             .iter()
             .filter(|entity| managers.hp.current(entity.uid) > 0)
-            .map(|entity| {
-                managers
+            .filter_map(|entity| {
+                let buffs: Vec<_> = managers
                     .buff
-                    .buff_act_scalar(entity.uid, BuffActKind::CardLimitAdd)
+                    .buff_act_argument_by_instance(entity.uid, BuffActKind::CardLimitAdd, 0)
+                    .map(|(uid, delta)| RefillBuff { uid, delta })
+                    .collect();
+                (!buffs.is_empty()).then_some(RefillBuffs {
+                    owner_uid: entity.uid,
+                    buffs,
+                })
             })
-            .fold(0_i32, i32::saturating_add);
-        usize::try_from(
-            (base as i32)
-                .saturating_add(modifier)
-                .saturating_add(managers.card.hand_limit_bonus())
-                .max(0),
-        )
-        .unwrap_or(usize::MAX)
-        .max(managers.card.refill_floor())
+            .collect();
+        RefillLimit {
+            base,
+            buffs_by_owner,
+            skill_delta: managers.card.hand_limit_bonus(),
+        }
     }
 
     pub fn ultimate_cost_offset(&self, managers: &BattleManagers, owner_uid: i64) -> i32 {
@@ -83,6 +207,25 @@ impl CardMechanic {
                 crate::engine::skill::buff_act::registry::BuffActKind::SpExPointMaxAdd,
                 1,
             ))
+    }
+
+    pub(crate) fn redeal_basics(
+        &self,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> Vec<CardInfo> {
+        if managers.fight_version() != FightVersion::V7 {
+            return Vec::new();
+        }
+        let current_pool = pool.runtime_view(managers);
+        let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(
+            &current_pool.attacker_main,
+        );
+        if basics.len() == current_pool.attacker_main.len().saturating_mul(2) {
+            basics
+        } else {
+            Vec::new()
+        }
     }
 
     pub fn required_ultimate_cost(&self, managers: &BattleManagers, entity: &TargetEntity) -> i32 {
@@ -251,6 +394,61 @@ impl CardMechanic {
         self.skill_ignores_limit(managers, owner_uid, skill_id, true)
     }
 
+    pub(crate) fn entity_ultimate_ignores_limit(
+        &self,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+        card: &CardInfo,
+    ) -> bool {
+        pool.entity(card.uid.unwrap_or_default())
+            .is_some_and(|entity| {
+                managers
+                    .buff
+                    .has_buff_act_kind(entity.uid, BuffActKind::EntityExSkillNotCalSize)
+                    && self.is_ultimate(managers, card, entity)
+            })
+    }
+
+    pub(crate) fn carried_team_cards(&self, managers: &BattleManagers) -> Vec<(i64, i32)> {
+        let team_cards = managers.card.team_cards();
+        if team_cards.is_empty() {
+            return Vec::new();
+        }
+        let ignores_draw_limit = self.round_draw_waiver(managers);
+        team_cards
+            .iter()
+            .filter(|card| ignores_draw_limit(card))
+            .filter_map(|card| card.uid.zip(card.skill_id))
+            .collect()
+    }
+
+    pub(crate) fn round_draw_waiver(
+        &self,
+        managers: &BattleManagers,
+    ) -> impl Fn(&CardInfo) -> bool {
+        use crate::engine::skill::buff_act::registry;
+
+        let features = if managers.fight_version() == FightVersion::V7 {
+            managers
+                .buff
+                .active_features_where(&managers.hp, |opcode, name, _| {
+                    opcode.and_then(|opcode| registry::kind(opcode, name))
+                        == Some(BuffActKind::CardNotCalSize)
+                })
+        } else {
+            Vec::new()
+        };
+        move |card| {
+            card.uid
+                .zip(card.skill_id)
+                .is_some_and(|(owner_uid, skill_id)| {
+                    features.iter().any(|feature| {
+                        feature.owner_uid == owner_uid && card_ignores_limit(feature, skill_id)
+                    })
+                })
+        }
+    }
+
     fn skill_ignores_limit(
         &self,
         managers: &BattleManagers,
@@ -264,8 +462,7 @@ impl CardMechanic {
             .iter()
             .any(|feature| {
                 feature.owner_uid == owner_uid
-                    && ((is_kind(feature, BuffActKind::CardNotCalSize)
-                        && feature.values.contains(&skill_id))
+                    && (card_ignores_limit(feature, skill_id)
                         || (is_ultimate && is_kind(feature, BuffActKind::EntityExSkillNotCalSize)))
             })
     }
@@ -292,6 +489,10 @@ impl CardMechanic {
             })
             .collect()
     }
+}
+
+fn card_ignores_limit(feature: &ActiveBuffFeature, skill_id: i32) -> bool {
+    is_kind(feature, BuffActKind::CardNotCalSize) && feature.values.contains(&skill_id)
 }
 
 #[cfg(test)]

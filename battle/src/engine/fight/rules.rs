@@ -1,3 +1,4 @@
+#[cfg(test)]
 use sonettobuf::Fight;
 
 pub const ATTACKER_SIDE_UID: i64 = 0;
@@ -71,16 +72,11 @@ pub struct ConfiguredBattleRule {
     pub rule_type: AdditionRuleType,
 }
 
+#[cfg(test)]
 pub fn configured(fight: &Fight) -> Vec<ConfiguredBattleRule> {
     crate::catalog::BattleCatalog::try_global()
         .map(|catalog| catalog.battle_rules(fight))
         .unwrap_or_default()
-}
-
-pub fn configured_fight_skills(fight: &Fight) -> impl Iterator<Item = ConfiguredBattleRule> {
-    configured(fight)
-        .into_iter()
-        .filter(|rule| rule.rule_type == AdditionRuleType::FightSkill)
 }
 
 #[cfg(test)]

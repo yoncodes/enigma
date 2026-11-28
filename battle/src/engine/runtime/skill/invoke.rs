@@ -100,7 +100,10 @@ pub(super) fn apply_event_context(
 ) {
     let catalog = managers.catalog();
     context.event_source_uid = event.source_uid().unwrap_or_default();
+    context.main_burn_overflow = 0;
     if let Some(action) = event.skill_action_event() {
+        context.main_burn_overflow =
+            crate::engine::skill::action::main_burn_overflow(&action.buff_additions);
         context.runtime_target_uid = action.target_uid;
         context.active_skill_id = action.skill_id;
         context.active_skill_source_uid = action.source_uid;
@@ -126,11 +129,15 @@ pub(super) fn apply_event_context(
         return;
     }
     match event {
+        BattleEvent::TeamBuffLayersSettled(settled) => {
+            context.team_buff_layers = Some(*settled);
+        }
         BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change) => {
             context.runtime_target_uid = change.target_uid;
             context.added_buff_id = change.buff_id;
             context.added_buff_type_id = catalog.buff_type_id(change.buff_id);
             context.added_buff_amount = (change.after_amount - change.before_amount).max(0);
+            context.added_buff_type_total = change.added_type_total;
             context.added_buff_target_uid = change.target_uid;
             context.added_buff_status_id = catalog
                 .buff_status(change.buff_id)
@@ -176,9 +183,14 @@ pub(super) fn apply_event_context(
         BattleEvent::HpLost { target_uid, .. } | BattleEvent::HpHealed { target_uid, .. } => {
             context.runtime_target_uid = *target_uid
         }
-        BattleEvent::ToughnessBroken { target_uid, .. } => {
+        BattleEvent::ToughnessBroken {
+            target_uid,
+            target_defeated,
+            ..
+        } => {
             context.runtime_target_uid = *target_uid;
             context.toughness_broken_uid = *target_uid;
+            context.toughness_break_defeated = *target_defeated;
         }
         BattleEvent::Hit(hit) => {
             context.runtime_target_uid = hit.target_uid;
@@ -276,38 +288,20 @@ pub(super) fn apply_event_context(
         | BattleEvent::RoundStart
         | BattleEvent::ActionQueueSubmitted { .. }
         | BattleEvent::ActionQueueCommitted { .. }
+        | BattleEvent::EmptyActionAreaResolving { .. }
         | BattleEvent::PlayerActionsResolved { .. }
+        | BattleEvent::HealResolved(_)
+        | BattleEvent::UltimateMoxiePaid(_)
         | BattleEvent::BuffsSettled(_)
         | BattleEvent::AfterSideFinalExpiry(_)
         | BattleEvent::CardChanged(_)
+        | BattleEvent::FieldTransferred { .. }
         | BattleEvent::SummonChanged(_)
         | BattleEvent::BloodtitheChanged { .. }
         | BattleEvent::Kind(_) => {}
         BattleEvent::SkillEffectStarted(_)
         | BattleEvent::SkillEffectsPrepared(_)
         | BattleEvent::SkillAction(_) => unreachable!(),
-        BattleEvent::AllyAction(action) => {
-            context.runtime_target_uid = action.target_uid;
-            context.active_skill_id = action.skill_id;
-            context.active_skill_source_uid = action.source_uid;
-            context.active_skill_slot = action.skill_slot;
-            context.active_skill_is_attack = action.is_attack;
-            context.active_skill_rank = action.rank;
-            context.active_skill_type = action.skill_type;
-            context.damage_target_count_kind = action.skill_type;
-            context.active_skill_effect_tag = action.effect_tag;
-            context.additional_moxie = action.additional_moxie;
-            context.active_skill_mode = action.mode;
-            context.extra_skill_kind = action.extra_skill_kind;
-            context.action_damage_amount = action.damage_amount;
-            context.action_dealt_damage = action.damage_amount > 0;
-            context.action_kill_count = action.kill_count;
-            context.action_crit_count = action.crit_count;
-            context.active_skill_assassinate = action.assassinate;
-            context.teammate_injury_count = action.teammate_injury_count;
-            context.teammate_injury_count_not_reset = action.teammate_injury_count_not_reset;
-            context.team_injury_count_round = action.team_injury_count_round;
-            context.direct_skill_body = true;
-        }
+        BattleEvent::AllyAction(action) => action.apply_context(context),
     }
 }

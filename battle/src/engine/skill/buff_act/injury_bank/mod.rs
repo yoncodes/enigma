@@ -24,6 +24,7 @@ pub struct InjuryBankState {
     pub cap: i32,
 }
 
+#[cfg(test)]
 pub fn rule_op(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Option<RuleOp> {
     if !buff_act::subscriber_is_kind(subscriber, BuffActKind::InjuryBank) {
         return None;

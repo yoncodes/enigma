@@ -300,6 +300,7 @@ fn add_to_target_frames_are_owned_by_the_carrier() {
         &event,
         &SkillEffectCatalog::default(),
         &pool,
+        RecipientScope::Action,
     )
     .unwrap();
 
@@ -399,14 +400,14 @@ fn limited_attack_target_grant_consumes_one_configured_use() {
 
     assert!(matches!(
         ops.last(),
-        Some(RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(
-            BuffConsume {
+        Some(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::ConsumeAttackCharge(BuffConsume {
                 target_uid: 99_998,
                 selector: BuffSelector::Uid(20),
                 amount: 1,
                 depleted: DepletedBuff::Remove,
                 ..
-            }
-        ))))
+            })
+        )))
     ));
 }

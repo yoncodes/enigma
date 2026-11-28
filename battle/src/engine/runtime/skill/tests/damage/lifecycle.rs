@@ -357,9 +357,9 @@ fn mei_lei_er_extra_round_attack_forces_afflatus_advantage() {
 fn dodged_attack_does_not_apply_effects_to_the_target_hit() {
     crate::test_support::init_config();
     let attacker =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100109, 10, 1, 1).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
     let mut defender =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100108, -1, 1, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100108, -1, 1, 2).unwrap();
     defender.buffs.push(BuffInfo {
         uid: Some(1002),
         buff_id: Some(22181),
@@ -404,12 +404,88 @@ fn dodged_attack_does_not_apply_effects_to_the_target_hit() {
 }
 
 #[test]
+fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
+    use crate::engine::runtime::executor::RuleOutcome;
+
+    crate::test_support::init_config();
+    let skill_id = 72540313;
+    let mut attacker =
+        crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
+    attacker.ex_skill = Some(skill_id);
+    let enemy = |uid, position| {
+        crate::engine::fight::defender::Defender::test_monster(100108, uid, position, 2).unwrap()
+    };
+    let mut dodging = enemy(-2, 2);
+    dodging.buffs.push(BuffInfo {
+        uid: Some(1002),
+        buff_id: Some(90201),
+        duration: Some(2),
+        count: Some(1),
+        from_uid: Some(-2),
+        ..Default::default()
+    });
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-1, 1), dodging, enemy(-3, 3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let hp_before = managers.hp.current(-2);
+    let result = crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        crate::engine::skill::effect::catalog::global(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(
+            SkillRequest {
+                source_uid: 10,
+                skill_id,
+            }
+            .into(),
+        )],
+    )
+    .unwrap();
+
+    let markers = result
+        .outcomes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, outcome)| match outcome {
+            RuleOutcome::EffectMarker(marker)
+                if marker.effect_type
+                    == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32 =>
+            {
+                Some((index, marker.target_uid, marker.reserve_id))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let hits = result
+        .outcomes
+        .iter()
+        .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
+        .unwrap();
+    assert!(
+        matches!(markers.as_slice(), [(first, 10, Some(-1)), (last, 10, Some(-3))] if first < last && *last < hits)
+    );
+    assert_eq!(managers.hp.current(-2), hp_before);
+}
+
+#[test]
 fn counted_dodge_is_removed_after_the_triggering_attack() {
     crate::test_support::init_config();
     let attacker =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100109, 10, 1, 1).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
     let mut defender =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100108, -1, 1, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100108, -1, 1, 2).unwrap();
     defender.buffs.push(BuffInfo {
         uid: Some(1002),
         buff_id: Some(90201),
@@ -567,7 +643,7 @@ fn an_action_not_played_from_a_card_is_forced_critical_by_the_gust_force_field()
 #[test]
 fn an_assassination_adds_the_holders_force_field_damage_only_on_marked_targets() {
     crate::test_support::init_config();
-    let additional_damage = |marked: bool| {
+    let additional_damage = |marked: bool, rate_bonus, additional_crit| {
         let fight = Fight {
             attacker: Some(FightTeam {
                 entitys: vec![FightEntityInfo {
@@ -624,16 +700,27 @@ fn an_assassination_adds_the_holders_force_field_damage_only_on_marked_targets()
         .into();
         let mut execution = SkillExecution::new(TargetContext::default());
         execution.configured_targets = Some(vec![-1]);
+        if rate_bonus > 0 {
+            execution
+                .modifiers
+                .rates
+                .push(crate::engine::skill::action::SkillRateModifier::fixed(
+                    -1, 10001, rate_bonus, true,
+                ));
+        }
         for activation in plan::LinkedDamagePlan::activations(&invocation, &managers, &execution) {
             execution.activate_additional_damage(activation.additional);
         }
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_hidden_crits(100, 10, [false]);
+        determinism.enqueue_additional_crits(100, 10, -1, [additional_crit]);
         let ops = plan::damage_ops(
             &invocation,
             &managers,
             &pool,
             &catalog,
             100,
-            &mut RoundDeterminism::default(),
+            &mut determinism,
             &mut execution,
         )
         .unwrap();
@@ -648,19 +735,25 @@ fn an_assassination_adds_the_holders_force_field_damage_only_on_marked_targets()
 
     // Way of Ares: "When an allied [Assassination] is triggered, deal an additional 125% DMG of
     // the attacker's type."
-    let (main, marked) = additional_damage(true);
-    assert!(matches!(
-        marked.as_slice(),
-        [HpCommand::Damage(damage)] if damage.source_uid == 10
-    ));
-    let main_amount = match main.as_slice() {
-        [HpCommand::Damage(damage)] => damage.amount,
-        _ => panic!("expected one main damage command"),
+    let hits = |rate_bonus, additional_crit| {
+        let (main, linked) = additional_damage(true, rate_bonus, additional_crit);
+        let [HpCommand::Damage(main)] = main.as_slice() else {
+            panic!("expected one main damage command");
+        };
+        let [HpCommand::Damage(linked)] = linked.as_slice() else {
+            panic!("expected one linked damage command");
+        };
+        assert_eq!(linked.source_uid, 10);
+        assert_eq!(linked.hurt.is_crit, additional_crit);
+        (main.amount, linked.amount)
     };
-    let linked_amount = match marked.as_slice() {
-        [HpCommand::Damage(damage)] => damage.amount,
-        _ => panic!("expected one linked damage command"),
-    };
-    assert_eq!(linked_amount, main_amount * 1_250 / 6_000);
-    assert!(additional_damage(false).1.is_empty());
+
+    let (main, linked) = hits(0, false);
+    assert_eq!(linked, main * 1_250 / 6_000);
+    assert_eq!(hits(1_000, false), (main * 7 / 6, linked));
+
+    let (main, critical_linked) = hits(0, true);
+    assert!(critical_linked > linked);
+    assert_eq!(hits(1_000, true), (main * 7 / 6, critical_linked));
+    assert!(additional_damage(false, 1_000, false).1.is_empty());
 }

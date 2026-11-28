@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn forced_restraint_marks_the_resolved_hit() {
@@ -48,7 +49,7 @@ fn forced_restraint_marks_the_resolved_hit() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -63,6 +64,7 @@ fn forced_restraint_marks_the_resolved_hit() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -124,7 +126,7 @@ fn emitter_career_marks_the_resolved_hit() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -139,6 +141,7 @@ fn emitter_career_marks_the_resolved_hit() {
             key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
         },
     )
+    .map(|resolved| resolved.command)
     .unwrap();
 
     assert!(matches!(
@@ -170,12 +173,13 @@ fn skill_might_uses_classification_and_cross_attributes() {
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
     let cross = AttrId::from_raw(232).expect("configured ultimate incantation might multiplier");
-    for (skill_id, incantation_might, conversion, expected) in [
-        (30230134, 0, 0, 1_180),
-        (30230134, 333, 500, 1_346),
-        (31472131, 333, 1_000, 1_513),
-        (31470112, 333, 0, 1_513),
-        (31470112, 333, 1_000, 1_513),
+    for (skill_id, incantation_might, conversion, effectiveness, expected) in [
+        (30230134, 0, 0, 0, 11_800),
+        (30230134, 333, 500, 0, 13_460),
+        (30230134, 333, 500, 80, 13_604),
+        (31472131, 333, 1_000, 0, 15_130),
+        (31470112, 333, 0, 0, 15_130),
+        (31470112, 333, 1_000, 0, 15_130),
     ] {
         for fight_version in [6, 7] {
             let command = resolve_attack_command(
@@ -183,11 +187,12 @@ fn skill_might_uses_classification_and_cross_attributes() {
                     source_uid: 10,
                     target_uid: -1,
                     skill_id,
-                    rate: 1_000,
+                    rate: 10_000,
                     rate_terms: Vec::new(),
                     attack_bonus: 0,
                     attack_attributes: vec![
                         (AttrId::UltimateMight, 180),
+                        (AttrId::UltimateMightMultiplier, effectiveness),
                         (AttrId::IncantationMight, incantation_might),
                         (AttrId::IncantationSkillUltMightMultiplier, 1_000),
                         (cross, conversion),
@@ -207,7 +212,7 @@ fn skill_might_uses_classification_and_cross_attributes() {
                     additional_is_crit: None,
                 },
                 DamageRuntime {
-                    fight_version,
+                    fight_version: FightVersion::try_from(fight_version).unwrap(),
                     pool: &pool,
                     attributes: &managers.attribute,
                     buffs: &managers.buff,
@@ -222,6 +227,7 @@ fn skill_might_uses_classification_and_cross_attributes() {
                     key: crate::engine::skill::rule::DefinitionKey::new(skill_id, "SkillDamage"),
                 },
             )
+            .map(|resolved| resolved.command)
             .unwrap();
 
             assert!(matches!(
@@ -288,7 +294,7 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 6,
+                fight_version: FightVersion::V6,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -300,6 +306,7 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
             },
             origin,
         )
+        .map(|resolved| resolved.command)
         .unwrap();
 
         assert!(matches!(
@@ -310,17 +317,28 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
 }
 
 #[test]
-fn conduit_might_only_scales_conduit_skills() {
+fn conduit_skill_might_uses_the_conduit_lane() {
     init_config();
+    let mut source = entity(10, 1, 1, 1_000, 0);
+    source.buffs.push(BuffInfo {
+        uid: Some(1),
+        buff_id: Some(108300003),
+        from_uid: Some(0),
+        ..Default::default()
+    });
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![entity(10, 1, 1, 1_000, 0)],
+            entitys: vec![source],
             ..Default::default()
         }),
         defender: Some(FightTeam {
             entitys: vec![entity(-1, 2, 1, 0, 0)],
             ..Default::default()
         }),
+        custom_data: vec![sonettobuf::CustomData {
+            r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+            data: Some(r#"{"attrFinalVal":{"103":4,"104":2}}"#.to_owned()),
+        }],
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
@@ -330,12 +348,17 @@ fn conduit_might_only_scales_conduit_skills() {
         key: crate::engine::skill::rule::DefinitionKey::new(10004, "AttrFix"),
     };
 
-    for (is_conduit, expected) in [(false, 1_000), (true, 1_300)] {
+    for (skill_id, is_conduit, expected) in [
+        (1, false, 1_160),
+        (1, true, 1_300),
+        (30230134, false, 1_080),
+        (30230134, true, 1_300),
+    ] {
         let command = resolve_attack_command(
             &AttackPlan {
                 source_uid: 10,
                 target_uid: -1,
-                skill_id: 1,
+                skill_id,
                 rate: 1_000,
                 rate_terms: Vec::new(),
                 attack_bonus: 0,
@@ -355,7 +378,7 @@ fn conduit_might_only_scales_conduit_skills() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 7,
+                fight_version: FightVersion::V7,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -367,6 +390,87 @@ fn conduit_might_only_scales_conduit_skills() {
             },
             origin,
         )
+        .map(|resolved| resolved.command)
+        .unwrap();
+
+        assert!(matches!(
+            command,
+            HpCommand::Damage(HpDamage { amount, .. }) if amount == expected
+        ));
+    }
+}
+
+#[test]
+fn direct_ultimate_uses_the_team_moxie_field_snapshot() {
+    init_config();
+    let mut holder = entity(11, 1, 1, 0, 0);
+    holder.buffs.push(BuffInfo {
+        uid: Some(1),
+        buff_id: Some(31571007),
+        from_uid: Some(11),
+        act_info: vec![sonettobuf::BuffActInfo {
+            act_id: Some(1157),
+            param: vec![18],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 1_000, 0), holder],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 0, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+
+    for (skill_id, expected) in [(31570114, 1_760), (31570111, 1_000)] {
+        let command = resolve_attack_command(
+            &AttackPlan {
+                source_uid: 10,
+                target_uid: -1,
+                skill_id,
+                rate: 1_000,
+                rate_terms: Vec::new(),
+                attack_bonus: 0,
+                attack_attributes: Vec::new(),
+                career_ratio_bonus: 0,
+                attack_career: None,
+                additional_attack_career: None,
+                force_career_restraint: false,
+                critical_multiplier_remainder: 0,
+                is_conduit: false,
+                is_crit: false,
+                assassinate: false,
+                main_target: true,
+                extra_skill_kind: 0,
+                performs_extra_action: false,
+                additional_enabled: false,
+                additional_is_crit: None,
+            },
+            DamageRuntime {
+                fight_version: FightVersion::V7,
+                pool: &pool,
+                attributes: &managers.attribute,
+                buffs: &managers.buff,
+                target_buffs: &managers.buff,
+                hp: &managers.hp,
+                fields: None,
+                emitter: None,
+                team_inspiration: 0,
+            },
+            CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Skill,
+                key: crate::engine::skill::rule::DefinitionKey::new(skill_id, "SkillDamage"),
+            },
+        )
+        .map(|resolved| resolved.command)
         .unwrap();
 
         assert!(matches!(

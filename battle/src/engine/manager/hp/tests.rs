@@ -14,7 +14,7 @@ fn action_start_snapshot_is_stable_per_skill() {
     );
 
     hp.capture_action_start(10, 1001);
-    hp.lose(10, 30, 0).unwrap();
+    hp.lose(10, 30, 0, None).unwrap();
     hp.capture_action_start(10, 1002);
 
     assert_eq!(hp.action_start(10, 1001).unwrap().current, 80);
@@ -110,6 +110,8 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 skill_id: 0,
                 target_uid: 10,
                 amount: 50,
+                requested_loss: None,
+                damage_from: HurtDamageFromType::Skill,
                 buff_uid: None,
             },
             BattleEvent::Hit(HitEvent {
@@ -581,7 +583,7 @@ fn overkill_keeps_the_rolled_damage_for_the_packet() {
         },
     );
     let change = hp
-        .lose_with_hurt(
+        .lose(
             10,
             80,
             0,

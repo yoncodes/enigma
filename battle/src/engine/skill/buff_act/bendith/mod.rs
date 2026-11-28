@@ -50,11 +50,6 @@ fn parse_skill_group_parts<'a>(
     })
 }
 
-pub fn replacement_skill_ids(raw: &str) -> Option<Vec<i32>> {
-    let mapping = parse_skill_group_mapping(raw)?;
-    Some(mapping.group1.into_iter().chain(mapping.group2).collect())
-}
-
 pub fn parse_feature(raw_args: &[String]) -> Option<Vec<i32>> {
     let mut group1 = None;
     let mut group2 = None;

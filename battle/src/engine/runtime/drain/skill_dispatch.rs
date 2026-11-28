@@ -1,28 +1,70 @@
-use crate::engine::{runtime::change::BattleChange, skill::action::SkillExecutionMode};
+use crate::engine::{
+    entity::attr::AttrId,
+    runtime::change::BattleChange,
+    skill::{
+        action::{SkillExecutionMode, SkillRequest},
+        condition::registry::ConsequencePolicy,
+    },
+};
 
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_opening_might(
+    frames: &[SemanticFrame],
+    queue: &mut VecDeque<QueuedOp>,
+    frame: &FramePath,
+    action: SkillRequest,
+    modifier: (AttrId, i32),
+) -> Result<(), DrainError> {
+    let action_path =
+        active_skill_scope_path(frames, frame).ok_or(DrainError::MissingActiveSkillContext)?;
+    let execution = queue
+        .iter_mut()
+        .find_map(|queued| {
+            (matches!(queued.trigger, SkillOpTrigger::Active)
+                && queued.frame_path.as_ref() == Some(&action_path)
+                && matches!(
+                    &queued.op,
+                    RuleOp::Skill(invocation)
+                        if invocation.plan == action && invocation.phase == Some(SkillPhase::Immediate)
+                ))
+            .then_some(queued.skill_execution.as_mut())
+            .flatten()
+        })
+        .ok_or(DrainError::MissingActiveSkillContext)?;
+    execution.apply_opening_might(modifier);
+    Ok(())
+}
+
 pub(super) fn drain_skill(
-    managers: &mut BattleManagers,
+    access: DrainAccess<'_>,
     base_pool: &TargetPool,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
+
     context: TargetContext,
     queue: &mut VecDeque<QueuedOp>,
-    result: &mut DrainResult,
-    state: &mut DrainState,
-    mut invocation: crate::engine::skill::action::SkillInvocation,
-    trigger: SkillOpTrigger,
-    skill_execution: Option<SkillExecution>,
-    frame_path: Option<FramePath>,
-    parent_path: Option<FramePath>,
-    frame_group: Option<Rc<RefCell<Option<FramePath>>>>,
-    frame_owner: Option<FrameOwner>,
-    subscriber: Option<SubscriberContext>,
-    caster_frame: Option<FrameOwner>,
+
+    operation: QueuedOp<crate::engine::skill::action::SkillInvocation>,
 ) -> Result<(), DrainError> {
+    let DrainAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        result,
+        state,
+    } = access;
+    let QueuedOp {
+        op: mut invocation,
+        trigger,
+        skill_execution,
+        frame_path,
+        parent_path,
+        frame_group,
+        frame_owner,
+        mut subscriber,
+        caster_frame,
+        ..
+    } = operation;
     if let Some(FrameOwner::BuffAct { key, .. }) = &frame_owner
         && let Some(route) =
             crate::engine::skill::buff_act::registry::find(key.opcode, key.type_name)
@@ -42,6 +84,21 @@ pub(super) fn drain_skill(
         && !invocation.mode.finishes_selected_conduit_phase()
     {
         cancel_invocation_progress(managers, state, None, &invocation);
+        return Ok(());
+    }
+    if skill_execution.is_none()
+        && invocation.requires_live_pair
+        && (managers.hp.current(invocation.plan.source_uid) <= 0
+            || !matches!(
+                invocation.target,
+                SkillTarget::Explicit(uid)
+                    if managers.hp.current(uid) > 0
+                        && pool.field_enemies(invocation.plan.source_uid)
+                            .iter()
+                            .any(|enemy| enemy.uid == uid)
+            ))
+    {
+        cancel_invocation_progress(managers, state, frame_path.as_ref(), &invocation);
         return Ok(());
     }
     let paid_ultimate = invocation.paid_ultimate.take();
@@ -66,11 +123,20 @@ pub(super) fn drain_skill(
             && pool.entity(invocation.plan.source_uid).is_none())
             || attack_has_no_target)
     {
+        if let Some(path) = frame_path.as_deref() {
+            prepend(queue, state.take_followup_cleanup(path));
+        }
         cancel_invocation_progress(managers, state, frame_path.as_ref(), &invocation);
         return Ok(());
     }
     if reaction_already_fired(state, &invocation) {
         return Ok(());
+    }
+    if let Some(cap) = invocation.round_cap.take() {
+        if !managers.can_fire_buff_act(cap.owner_uid, cap.buff_uid, cap.key, cap.limit) {
+            return Ok(());
+        }
+        managers.mark_buff_act_fired(cap.owner_uid, cap.buff_uid, cap.key);
     }
 
     let parent_path = match caster_frame {
@@ -138,6 +204,9 @@ pub(super) fn drain_skill(
         }),
         &trigger,
     );
+    if let Some(subscriber) = &mut subscriber {
+        super::field_level::start_grant(&mut subscriber.field_level, &frame_path);
+    }
     if matches!(trigger, SkillOpTrigger::Event(_))
         && let Some(action_path) = active_skill_scope_path(&result.frames, &frame_path)
         && let FrameOwner::Skill {
@@ -209,7 +278,18 @@ pub(super) fn drain_skill(
                 result,
                 state,
             )?;
-            push_death(&mut result.frames, &frame_path, managers, death);
+            settle_defeat(
+                DrainAccess {
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    result,
+                    state,
+                },
+                &frame_path,
+                death,
+            )?;
             defeated_owner_card_cleanups.push(death.transition());
         }
     }
@@ -352,13 +432,38 @@ pub(super) fn drain_skill(
                     .filter(|action_path| state.action_in_progress(action_path))
                 {
                     Some(action_path) => {
-                        let caster =
-                            casting_reaction(&result.frames, &action_path, &frame_path);
                         queued.parent_path = Some(action_path.clone());
-                        state.push_after_action_cast(action_path, caster, queued)
+                        if consequence == ConsequencePolicy::AfterHitCast && action_path == frame_path {
+                            state.push_after_hit_cast(action_path, queued);
+                        } else {
+                            let caster = casting_reaction(&result.frames, &action_path, &frame_path);
+                            state.push_after_action_cast(action_path, caster, queued);
+                        }
                     }
                     None => outputs.push(queued),
                 }
+            }
+            command if consequence == ConsequencePolicy::AfterHitCastCleanup
+                && state.action_in_progress(&frame_path)
+                && matches!(&command, RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
+                    crate::engine::manager::buff::BuffCommand::ForceExpire(_)
+                ))) =>
+            {
+                outputs.extend(state.bind_followup_cleanup(
+                    &frame_path,
+                    QueuedOp {
+                        op: command,
+                        trigger: trigger.clone(),
+                        skill_execution: None,
+                        frame_path: Some(frame_path.clone()),
+                        parent_path: None,
+                        frame_group: None,
+                        independent_parent_group: None,
+                        frame_owner: None,
+                        subscriber: subscriber.clone(),
+                        caster_frame: None,
+                    },
+                ));
             }
             command => outputs.push(match frame_owner {
                 Some(frame_owner) => QueuedOp {

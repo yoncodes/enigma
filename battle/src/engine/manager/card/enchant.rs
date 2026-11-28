@@ -49,6 +49,7 @@ pub struct RoundEndCurrentHpLoss {
     pub permille: i32,
 }
 
+#[cfg(test)]
 pub fn round_end_current_hp_losses(
     game_data: &config::GameDB,
     cards: &[CardInfo],

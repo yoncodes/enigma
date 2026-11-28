@@ -116,11 +116,14 @@ pub(super) fn plan_break(
         .buff
         .shield_carrier_uid(absorption.target_uid)
         .map(|buff_uid| {
-            managers.plan_buff(BuffCommand::BreakShield(BuffRemove {
-                origin: changes.origin,
-                target_uid: absorption.target_uid,
-                selector: BuffRemoveSelector::Uid(buff_uid),
-            }))
+            managers.plan_buff(
+                BuffCommand::BreakShield(BuffRemove {
+                    origin: changes.origin,
+                    target_uid: absorption.target_uid,
+                    selector: BuffRemoveSelector::Uid(buff_uid),
+                }),
+                None,
+            )
         })
         .transpose()
         .map_err(|_| HpCommandError::InvalidPersonalShieldState)
@@ -188,12 +191,15 @@ fn plan(
                         && current_duration > 0
                         && configured_duration > 0)
                         .then(|| {
-                            managers.plan_buff(BuffCommand::RefreshDuration(BuffRefreshDuration {
-                                origin: command.origin,
-                                target_uid: command.target_uid,
-                                buff_uid,
-                                minimum_duration: configured_duration,
-                            }))
+                            managers.plan_buff(
+                                BuffCommand::RefreshDuration(BuffRefreshDuration {
+                                    origin: command.origin,
+                                    target_uid: command.target_uid,
+                                    buff_uid,
+                                    minimum_duration: configured_duration,
+                                }),
+                                None,
+                            )
                         })
                         .transpose()?
                 }
@@ -247,14 +253,17 @@ fn plan(
                 sort_act_info(&managers.buff, command.buff_id, &mut snapshot.act_info);
                 (
                     Some(PlannedBuff {
-                        plan: managers.plan_buff(BuffCommand::SetInternalState(BuffSetState {
-                            origin: command.origin,
-                            target_uid: command.target_uid,
-                            buff_uid,
-                            ex_info: None,
-                            params: None,
-                            act_info: Some(snapshot.act_info),
-                        }))?,
+                        plan: managers.plan_buff(
+                            BuffCommand::SetInternalState(BuffSetState {
+                                origin: command.origin,
+                                target_uid: command.target_uid,
+                                buff_uid,
+                                ex_info: None,
+                                params: None,
+                                act_info: Some(snapshot.act_info),
+                            }),
+                            None,
+                        )?,
                         expose: false,
                     }),
                     Some(buff_uid),
@@ -314,13 +323,18 @@ fn plan_carrier(
         occurrences: 1,
         child_uid_reservations: 0,
     };
-    Ok(managers.plan_buff(match command.carrier_uid {
-        ShieldCarrierUid::Child => BuffCommand::GrantUsingChildUid(grant),
-        ShieldCarrierUid::SharedChild if managers.buff.uses_shared_uid_lane() => {
-            BuffCommand::GrantUsingChildUid(grant)
-        }
-        ShieldCarrierUid::Definition | ShieldCarrierUid::SharedChild => BuffCommand::Grant(grant),
-    })?)
+    Ok(managers.plan_buff(
+        match command.carrier_uid {
+            ShieldCarrierUid::Child => BuffCommand::GrantUsingChildUid(grant),
+            ShieldCarrierUid::SharedChild if managers.buff.uses_shared_uid_lane() => {
+                BuffCommand::GrantUsingChildUid(grant)
+            }
+            ShieldCarrierUid::Definition | ShieldCarrierUid::SharedChild => {
+                BuffCommand::Grant(grant)
+            }
+        },
+        None,
+    )?)
 }
 
 fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {

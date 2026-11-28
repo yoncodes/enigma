@@ -47,6 +47,7 @@ fn crystal_selection_confirms_choice_and_reveals_existing_hand() {
     let mut runtime = BattleRuntime::new(
         crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
         fight,
+        Default::default(),
     )
     .unwrap();
     let card = CardInfo {

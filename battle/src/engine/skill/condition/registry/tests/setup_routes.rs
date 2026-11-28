@@ -325,7 +325,7 @@ fn round_after_uses_an_inclusive_round_start_threshold() {
     );
     assert_eq!(
         find_key(19100, "HasBuffId").map(|definition| definition.opening_owner_eligibility),
-        Some(OpeningOwnerEligibility::SelfBuffMaintenance)
+        Some(OpeningOwnerEligibility::BuffMaintenance)
     );
     assert_eq!(
         opening_owner_eligibility(101, "None"),
@@ -333,6 +333,27 @@ fn round_after_uses_an_inclusive_round_start_threshold() {
     );
     assert!(find_key(727100, "None").is_none());
     assert_eq!(opening_owner_eligibility(727100, "None"), None);
+}
+
+#[test]
+fn opening_side_buff_maintenance_requires_explicit_targets() {
+    crate::test_support::init_config();
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [116320000],
+        std::iter::empty(),
+    );
+    let mut slot = catalog.get(116320000).unwrap().slots[3].clone();
+    let rule = OpeningOwnerEligibility::BuffMaintenance;
+    assert!(rule.includes_defender(&slot));
+
+    slot.target_from_condition = true;
+    assert!(!rule.includes_defender(&slot));
+
+    slot.target_from_condition = false;
+    slot.condition_target.raw.push(1);
+    slot.target.raw.push(1);
+    assert!(!rule.includes_defender(&slot));
 }
 
 #[test]
@@ -911,7 +932,7 @@ fn child_buff_allocation_is_owned_by_the_exact_condition_route() {
     );
     assert_eq!(
         find_key(502212, "ActiveUseSkill").map(|definition| definition.consequence),
-        Some(ConsequencePolicy::NormalBuffGrant)
+        Some(ConsequencePolicy::AllyActionBuffGrant)
     );
     assert_eq!(
         find_key(662208, "ActiveUseSkillId").map(|definition| definition.behavior_target_source),
@@ -934,7 +955,10 @@ fn active_ally_reactions_inherit_the_causing_frame_target() {
         definition.reaction_frame_target,
         ReactionFrameTarget::CausingFrame
     );
-    assert_eq!(definition.consequence, ConsequencePolicy::NormalBuffGrant);
+    assert_eq!(
+        definition.consequence,
+        ConsequencePolicy::AllyActionBuffGrant
+    );
 }
 
 #[test]

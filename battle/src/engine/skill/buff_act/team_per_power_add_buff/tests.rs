@@ -61,7 +61,7 @@ fn route_and_arguments_are_exact() {
         RuntimeFrameScope::CausingFrame
     );
     assert_eq!(
-        destination(1085, "TeamPerPowerAddBuff", &feature.args),
+        destination(None, 1085, "TeamPerPowerAddBuff", &feature.args, None),
         Some(BuffActDestination::Runtime)
     );
     let wire = find(1085, "TeamPerPowerAddBuff").unwrap().wire.unwrap();

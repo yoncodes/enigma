@@ -5,8 +5,7 @@ fn lock_hp_caps_damage_and_hp_loss_at_the_configured_max_hp_floor() {
     crate::test_support::init_config();
     let target = |uid, buff_uid| {
         let mut target =
-            crate::engine::fight::defender::Defender::build_monster_with_uid(119383111, uid, 1, 2)
-                .unwrap();
+            crate::engine::fight::defender::Defender::test_monster(119383111, uid, 1, 2).unwrap();
         target.current_hp = Some(27_082);
         target.attr.as_mut().unwrap().hp = Some(27_082);
         target.base_attr.as_mut().unwrap().hp = Some(27_082);
@@ -174,8 +173,7 @@ fn transform_projects_active_primary_attribute_buffs_without_rewriting_the_base(
         ..Default::default()
     };
     let mut original =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(30111001, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(30111001, -1, 1, 2).unwrap();
     original.current_hp = base.hp;
     original.attr = Some(base);
     original.base_attr = Some(base);
@@ -230,7 +228,7 @@ fn transform_projects_active_primary_attribute_buffs_without_rewriting_the_base(
 fn transform_reset_mode_removes_carried_buffs_from_manager_state() {
     crate::test_support::init_config();
     let mut original =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(251417, -7, 1, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(251417, -7, 1, 2).unwrap();
     original.buffs.push(BuffInfo {
         buff_id: Some(229103),
         uid: Some(100_007),

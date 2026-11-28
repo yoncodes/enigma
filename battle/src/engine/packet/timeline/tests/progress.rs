@@ -5,7 +5,7 @@ use crate::engine::{
         BattleManagers,
         fight_progress::{FightProgressChange, FightProgressState, FightProgressValueChange},
     },
-    runtime::{determinism::RoundDeterminism, executor::execute_rule_op},
+    runtime::{determinism::RoundDeterminism, executor::execute_test_rule_op},
     skill::{
         action::SkillModifiers,
         behavior::{BehaviorOpContext, rule_ops},
@@ -161,7 +161,7 @@ fn configured_progress_reset_commits_and_projects_its_signed_delta() {
     .unwrap()
     .try_into()
     .unwrap();
-    let outcome = execute_rule_op(&mut managers, &mut EventBus::default(), operation).unwrap();
+    let outcome = execute_test_rule_op(&mut managers, &mut EventBus::default(), operation).unwrap();
     let [change] = outcome.changes().try_into().unwrap();
     let [effect] = project_change_with_reduce_hp(&change, true)
         .unwrap()

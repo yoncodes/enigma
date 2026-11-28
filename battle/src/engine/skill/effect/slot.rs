@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::subscription::{PublicationPhase, SubscriptionKey},
     skill::{
@@ -6,7 +7,7 @@ use crate::engine::{
         condition::{ParsedCondition, registry},
         rule::{
             SetupStage,
-            route::{ConditionDriver, ConditionRoute, RouteError},
+            route::{ConditionRoute, RouteError},
         },
         target::TargetRequest,
     },
@@ -46,7 +47,7 @@ impl SkillEffectSlot {
         Self {
             behavior,
             conditions: Vec::new(),
-            compiled_route: ConditionRoute::compile(&[]),
+            compiled_route: ConditionRoute::compile(&[], Default::default()),
             condition_target: TargetRequest::self_only(),
             target,
             target_from_condition: false,
@@ -60,9 +61,10 @@ impl SkillEffectSlot {
     pub fn subscriptions(&self) -> Vec<SubscriptionKey> {
         if crate::engine::skill::behavior::registry::find(&self.behavior).is_some_and(
             |definition| {
-                definition
-                    .attack_context
-                    .is_some_and(|matches| matches(&self.conditions))
+                definition.setup_only
+                    || definition
+                        .attack_context
+                        .is_some_and(|matches| matches(&self.conditions))
             },
         ) {
             return Vec::new();
@@ -80,9 +82,10 @@ impl SkillEffectSlot {
         };
         if crate::engine::skill::behavior::registry::find(&self.behavior).is_some_and(
             |definition| {
-                definition
-                    .attack_context
-                    .is_some_and(|matches| matches(&self.conditions))
+                definition.setup_only
+                    || definition
+                        .attack_context
+                        .is_some_and(|matches| matches(&self.conditions))
                     || definition.round_modifier_only
                     || definition.card_play_role
                         == crate::engine::skill::behavior::registry::CardPlayRole::QueuePreparation
@@ -319,6 +322,29 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        self.compiled_setup_keys_at(stage, priority, None)
+    }
+
+    pub(crate) fn compiled_setup_keys_for_owner(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        fight_version: FightVersion,
+        owner_team: Option<i32>,
+    ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        self.compiled_setup_keys_at(
+            stage,
+            priority,
+            owner_team.map(|team| (fight_version, team)),
+        )
+    }
+
+    fn compiled_setup_keys_at(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        owner: Option<(FightVersion, i32)>,
+    ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         let Some(route) = self.usable_route()? else {
             return Ok(Vec::new());
         };
@@ -333,16 +359,7 @@ impl SkillEffectSlot {
             return Ok(Vec::new());
         }
         let mut keys = route
-            .branches
-            .iter()
-            .filter_map(|branch| match branch.driver {
-                Some(ConditionDriver::Setup(setup))
-                    if setup.stage == stage && setup.priority == priority =>
-                {
-                    Some(setup.key)
-                }
-                _ => None,
-            })
+            .setup_drivers(stage, priority, owner)
             .collect::<Vec<_>>();
         let needs_companion_setup = route.branches.iter().any(|branch| branch.driver.is_none());
         keys.extend(self.conditions.iter().filter_map(|condition| {

@@ -1,4 +1,81 @@
 use super::*;
+use crate::engine::event::payload::BattleEvent;
+
+#[test]
+fn death_linked_max_hp_loss_uses_the_defeated_source_and_preserves_overkill() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(1, 1, 1, 100, 0)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    current_hp: Some(0),
+                    attr: Some(HeroAttribute {
+                        hp: Some(40),
+                        ..Default::default()
+                    }),
+                    ..entity(-1, 2, 1, 40, 0)
+                },
+                FightEntityInfo {
+                    current_hp: Some(25),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    ..entity(-2, 2, 2, 100, 0)
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let event = BattleEvent::EntityDied(crate::engine::event::payload::EntityDiedEvent {
+        source_uid: 1,
+        target_uid: -1,
+    });
+    let behavior = ParsedBehavior::new(30005, "LostLife", vec![0, AttrId::Hp.id(), 1000]);
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -2,
+            active_skill_id: 20,
+            transfer_count: 1,
+            event: Some(&event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut Default::default(),
+            modifiers: &mut Default::default(),
+            target: &mut TargetContext {
+                active_skill_id: 20,
+                ..Default::default()
+            },
+        },
+        &behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(command)))] = ops.as_slice() else {
+        panic!("expected the death-linked Hp loss");
+    };
+
+    assert_eq!(
+        (command.source_uid, command.target_uid, command.amount),
+        (-1, -2, 40)
+    );
+    let hp = managers
+        .execute_hp(HpCommand::Lose(*command))
+        .unwrap()
+        .hp
+        .unwrap();
+    assert_eq!(hp.delta, -25);
+    assert_eq!(hp.display_amount, Some(40));
+    assert_eq!(hp.hurt.unwrap().reduce_hp, -25);
+}
 
 #[test]
 fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
@@ -136,16 +213,141 @@ fn configured_hp_loss_floor_uses_only_supported_thresholds() {
         ..Default::default()
     };
     let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
     let behavior = ParsedBehavior::from_spec(
-        BehaviorSpec::new(30006, "LostLifeByAttr"),
+        BehaviorSpec::new(30006, "LostLife"),
         vec![1, AttrId::CurrentHp as i32, 1_000],
         Vec::new(),
     );
 
     assert_eq!(managers.buff.lost_life_floor_permille(1), 150);
-    assert_eq!(loss::amount(1, &managers, &behavior), Some(500));
+    assert_eq!(
+        loss_command(&managers, &pool, 1, &behavior, None).amount,
+        500
+    );
     assert_eq!(managers.buff.lost_life_floor_permille(2), 160);
-    assert_eq!(loss::amount(2, &managers, &behavior), Some(400));
+    assert_eq!(
+        loss_command(&managers, &pool, 2, &behavior, None).amount,
+        400
+    );
     assert_eq!(managers.buff.lost_life_floor_permille(3), 0);
-    assert_eq!(loss::amount(3, &managers, &behavior), Some(2_000));
+    assert_eq!(
+        loss_command(&managers, &pool, 3, &behavior, None).amount,
+        2_000
+    );
+
+    let break_loss = ParsedBehavior::from_spec(
+        BehaviorSpec::new(30005, "LostLife"),
+        vec![0, AttrId::Hp.id(), 1_000],
+        Vec::new(),
+    );
+    let broken = BattleEvent::ToughnessBroken {
+        source_uid: -1,
+        target_uid: 1,
+        skill_id: 10,
+        target_defeated: false,
+    };
+    assert_eq!(
+        loss_command(&managers, &pool, 1, &break_loss, Some(&broken)).amount,
+        500
+    );
+}
+
+fn loss_command(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    target_uid: i64,
+    behavior: &ParsedBehavior,
+    event: Option<&BattleEvent>,
+) -> HpLoss {
+    let commands = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: target_uid,
+            source_team: if pool.source_is_attacker(target_uid) {
+                1
+            } else {
+                2
+            },
+            target_uid,
+            active_skill_id: 20,
+            transfer_count: 1,
+            event,
+            managers,
+            pool,
+            determinism: &mut Default::default(),
+            modifiers: &mut Default::default(),
+            target: &mut TargetContext {
+                active_skill_id: 20,
+                ..Default::default()
+            },
+        },
+        behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(command)))] = commands.as_slice() else {
+        panic!("expected one lost-life command");
+    };
+    *command
+}
+
+#[test]
+fn guard_break_loss_preserves_amount_and_credit_through_settlement() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(1, 1, 1, 100, 0)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                current_hp: Some(50),
+                ..entity(-1, 2, 1, 100, 0)
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let broken = BattleEvent::ToughnessBroken {
+        source_uid: 1,
+        target_uid: -1,
+        skill_id: 10,
+        target_defeated: false,
+    };
+    for (opcode, rate, event, skill_id, requested, applied) in [
+        (30005, 100, Some(&broken), 10, 100, 50),
+        (60310, 100, Some(&broken), 10, 100, 50),
+        (30006, 100, Some(&broken), 20, 50, 50),
+        (30005, 100, None, 20, 50, 50),
+    ] {
+        let mut managers = BattleManagers::seeded(&fight);
+        let behavior = ParsedBehavior::from_spec(
+            BehaviorSpec::new(opcode, "LostLife"),
+            vec![0, AttrId::Hp.id(), rate],
+            Vec::new(),
+        );
+        let command = loss_command(&managers, &pool, -1, &behavior, event);
+        assert_eq!(command.amount, requested);
+        let result = managers.execute_hp(HpCommand::Lose(command)).unwrap();
+        assert!(matches!(
+            result.events().first(),
+            Some(BattleEvent::HpLost {
+                amount,
+                requested_loss: Some(request),
+                ..
+            }) if *amount == applied && *request == requested
+        ));
+        let hp = result.hp.unwrap();
+        let hurt = hp.hurt.unwrap();
+        assert_eq!(managers.hp.current(-1), 50 - applied);
+        assert_eq!((hp.delta, hurt.reduce_hp), (-applied, -applied));
+        assert_eq!(
+            (hp.display_amount, hurt.display_amount),
+            (Some(requested), Some(requested))
+        );
+        assert_eq!(
+            (hurt.from_uid, hurt.effect_id, hurt.skill_id),
+            (-1, 20, skill_id)
+        );
+    }
 }

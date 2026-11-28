@@ -1,5 +1,4 @@
-pub mod hp_loss;
+mod hp_loss;
+pub(crate) mod progress;
 pub mod rule;
 pub mod spend;
-
-pub use hp_loss::threshold as hp_loss_threshold;

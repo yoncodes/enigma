@@ -1,4 +1,4 @@
-use super::configured_battle;
+use super::test_battle;
 
 #[test]
 fn explicit_battle_identity_never_falls_back_to_the_episode() {
@@ -9,14 +9,14 @@ fn explicit_battle_identity_never_falls_back_to_the_episode() {
         battle_id: Some(i32::MAX),
         ..Default::default()
     };
-    assert!(configured_battle(&invalid).is_none());
+    assert!(test_battle(&invalid).is_none());
 
     let episode_only = sonettobuf::Fight {
         episode_id: Some(10103),
         ..Default::default()
     };
     assert_eq!(
-        configured_battle(&episode_only).map(|battle| battle.id),
+        test_battle(&episode_only).map(|battle| battle.id),
         Some(1102)
     );
 }

@@ -633,18 +633,32 @@ fn tower_assist_boss_forms_accept_the_implemented_group_capacity_policy() {
 fn semantic_destination_is_independent_from_wire_metadata() {
     assert_eq!(buff_act_capability(None), None);
     assert_eq!(
-        buff_act_capability(buff_act::registry::destination(100, "Attr", &[])),
+        buff_act_capability(buff_act::registry::destination(
+            None,
+            100,
+            "Attr",
+            &[],
+            None
+        )),
         Some("transaction")
     );
     assert_eq!(
-        buff_act_capability(buff_act::registry::destination(10000, "EzioBigSkill", &[],)),
+        buff_act_capability(buff_act::registry::destination(
+            None,
+            10000,
+            "EzioBigSkill",
+            &[],
+            None
+        )),
         Some("state-consumer")
     );
     assert_eq!(
         buff_act_capability(buff_act::registry::destination(
+            None,
             1150,
             "LostHpToFakeHp",
             &[102, 4_000],
+            None
         )),
         Some("hp-loss-state")
     );

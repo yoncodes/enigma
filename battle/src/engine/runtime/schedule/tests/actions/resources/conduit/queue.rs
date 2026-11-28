@@ -65,11 +65,13 @@ fn device_only_queue_runs_configured_group_switches() {
             let mut determinism = RoundDeterminism::default();
             let result = run_player_phase(
                 &fight,
-                &mut managers,
-                &pool,
-                &catalog,
-                &mut determinism,
-                TargetContext::default(),
+                BattleAccess::new(
+                    &mut managers,
+                    &pool,
+                    &catalog,
+                    &mut determinism,
+                    TargetContext::default(),
+                ),
                 move_only.then_some(RoundCommand::MoveCard {
                     from_index: 0,
                     to_index: 1,
@@ -114,7 +116,7 @@ fn device_only_queue_runs_configured_group_switches() {
                     < owner_index(FrameOwner::ConduitSelectionCommit)
             );
 
-            let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+            let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
             let effects = steps
                 .iter()
                 .flat_map(|step| &step.act_effect)

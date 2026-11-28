@@ -51,6 +51,7 @@ pub enum BattleChange {
     Field(FieldChange),
     FightProgress(FightProgressChange),
     FightProgressValue(FightProgressValueChange),
+    LegacyProgressDelta(crate::engine::manager::fight_progress::LegacyProgressDelta),
     FightTask(crate::engine::manager::fight_task::FightTaskChange),
     RaspberryCapacity(Box<crate::engine::skill::buff_act::raspberry::CapacityResult>),
     Summon(SummonChanges),
@@ -61,5 +62,6 @@ pub enum BattleChange {
     EntityPromotion(Box<crate::engine::fight::reserve::Promotion>),
     ReserveQueued(Box<crate::engine::fight::reserve::ReserveQueued>),
     ReserveRetired(crate::engine::fight::reserve::ReserveRetired),
+    ReservesCleared(crate::engine::fight::reserve::ReservesCleared),
     WaveAdvanced(Box<crate::engine::manager::wave::WaveAdvanced>),
 }

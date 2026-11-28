@@ -37,8 +37,10 @@ fn source_opening_and_pre_effect_reactions_precede_action_cost() {
         ),
         raw_args: Vec::new(),
     }];
-    opening.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&opening.conditions);
+    opening.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &opening.conditions,
+        Default::default(),
+    );
     let mut passive = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
         TargetRequest::self_only(),
@@ -49,8 +51,10 @@ fn source_opening_and_pre_effect_reactions_precede_action_cost() {
         kind: ParsedConditionKind::ActiveSkillEffectTag(vec![4]),
         raw_args: vec!["4".to_owned()],
     }];
-    passive.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&passive.conditions);
+    passive.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &passive.conditions,
+        Default::default(),
+    );
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,

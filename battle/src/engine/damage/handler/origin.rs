@@ -1,5 +1,6 @@
+use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::{
-    damage::{DamageFormulaInput, attribute_scaled_damage, calculate_with_trace, modifiers},
+    damage::{DamageFormulaInput, attribute_scaled_damage, calculate_genesis, modifiers},
     entity::attr::AttrId,
     manager::BattleManagers,
     skill::{effect::ParsedBehavior, target::TargetPool},
@@ -92,8 +93,8 @@ pub(super) fn amount(
     );
     formula.crit_multiplier = crit_multiplier;
     formula.is_crit = is_crit;
-    let trace = calculate_with_trace(formula);
-    if crate::engine::damage::trace::enabled() {
+    let trace = calculate_genesis(formula);
+    if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "genesis behavior={} source={source_uid} target={target_uid} basis_uid={basis_uid} attr={attr_id:?} trace={trace:?}",
             behavior.spec.key.opcode,
@@ -157,12 +158,12 @@ pub(super) fn team_attribute_amount(
         .map(|entity| i128::from(managers.origin_attribute(entity.uid, attr_id)))
         .sum::<i128>()
         .clamp(0, i128::from(i32::MAX)) as i32;
-    let trace = calculate_with_trace(DamageFormulaInput::genesis(
+    let trace = calculate_genesis(DamageFormulaInput::genesis(
         basis,
         *rate,
         genesis_multiplier(managers, source_uid, target_uid, runtime),
     ));
-    if crate::engine::damage::trace::enabled() {
+    if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "genesis behavior={} source={source_uid} target={target_uid} team_attr={attr_id:?} basis={basis} trace={trace:?}",
             behavior.spec.key.opcode,
@@ -198,15 +199,19 @@ fn genesis_multiplier(
                     &managers.attribute,
                     &managers.buff,
                     &managers.hp,
-                    runtime.pool.catalog().skill_is_big(runtime.skill_id),
-                    false,
-                    true,
-                    true,
+                    crate::engine::skill::buff_act::AttackAttributeScope { is_big_skill: runtime.pool.catalog().skill_is_big(runtime.skill_id), extra_action: false, performs_extra_action: true, source_performs_extra_action: true },
+
                 )
             })
             .sum::<i32>()
     } else {
         0
     };
-    modifiers::genesis_multiplier(managers, source_uid, target_uid).saturating_add(local)
+    modifiers::genesis_multiplier(
+        managers,
+        source_uid,
+        target_uid,
+        modifiers::GenesisSource::Direct,
+    )
+    .saturating_add(local)
 }

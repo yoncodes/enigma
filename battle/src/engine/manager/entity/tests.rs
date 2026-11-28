@@ -1,10 +1,58 @@
-use sonettobuf::{BuffInfo, FightTeam, HeroAttribute, PowerInfo};
+use sonettobuf::{BuffInfo, EnhanceInfoBox, FightTeam, HeroAttribute, PowerInfo};
 
 use super::*;
 use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
 
 fn catalog() -> crate::catalog::BattleCatalog {
     crate::catalog::BattleCatalog::new(crate::test_support::game_data())
+}
+
+#[test]
+fn clearing_reserves_removes_only_the_owners_queue_in_roster_order() {
+    use crate::engine::fight::reserve::ClearReserves;
+
+    let entity = |uid, team_type, position, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(current_hp),
+        ..Default::default()
+    };
+    let mut fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(1, 1, 1, 100)],
+            sub_entitys: vec![entity(2, 1, -1, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 0)],
+            sub_entitys: vec![entity(-7, 2, -1, 100), entity(-3, 2, -2, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = EntityManager::seed(&fight);
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let command = ClearReserves {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60178, "ClearMonsterSub"),
+        },
+        owner_uid: -1,
+    };
+    assert!(manager.has_pending_reserve_promotion(-1, &hp));
+    let change = manager.clear_reserves(command).unwrap().unwrap();
+    assert_eq!(change.team_type, 2);
+    assert_eq!(change.uids, [-7, -3]);
+    assert_eq!(manager.roster_lane(-1), Some(RosterLane::Main));
+    assert_eq!(hp.current(-7), 100);
+    assert!(!manager.has_pending_reserve_promotion(-1, &hp));
+    assert!(manager.clear_reserves(command).unwrap().is_none());
+
+    manager.sync_to_fight(&mut fight);
+    assert!(fight.defender.unwrap().sub_entitys.is_empty());
+    assert_eq!(fight.attacker.unwrap().sub_entitys[0].uid, Some(2));
 }
 
 #[test]
@@ -366,15 +414,20 @@ fn promoted_defeated_unit_moves_behind_the_remaining_reserves() {
 }
 
 #[test]
-fn cycle_substitution_replaces_the_defeated_reserve_with_a_fresh_copy() {
+fn cycle_substitution_queues_a_fresh_copy_of_the_entrant() {
     let entity = |uid, hp, position| FightEntityInfo {
         uid: Some(uid),
-        model_id: Some(116_320_003),
+        model_id: Some(if uid == -1 { 120384122 } else { 120384123 }),
         team_type: Some(2),
         current_hp: Some(hp),
         ex_point: Some(3),
         shield_value: Some(20),
         position: Some(position),
+        enhance_info_box: Some(EnhanceInfoBox {
+            uid: Some(uid),
+            upgraded_options: vec![7],
+            ..Default::default()
+        }),
         attr: Some(HeroAttribute {
             hp: Some(100),
             ..Default::default()
@@ -409,12 +462,21 @@ fn cycle_substitution_replaces_the_defeated_reserve_with_a_fresh_copy() {
         catalog(),
         crate::engine::fight::reserve::CycleCommand {
             defeated_uid: promotion.defeated_uid,
+            entering_uid: promotion.entering_uid,
             team_type: promotion.team_type,
         },
     );
     manager.sync_to_fight(&mut fight);
 
     assert_eq!(queued.entity.uid, Some(-4));
+    assert_eq!(queued.entity.model_id, Some(120384123));
+    let enhance = queued.entity.enhance_info_box.unwrap();
+    assert_eq!(enhance.uid, queued.entity.uid);
+    assert_eq!(enhance.upgraded_options, [7]);
+    assert_eq!(
+        manager.snapshot(-2).unwrap().enhance_info_box.unwrap().uid,
+        Some(-2)
+    );
     assert_eq!(queued.entity.current_hp, Some(100));
     assert_eq!(queued.entity.position, Some(-2));
     assert_eq!(queued.entity.ex_point, Some(3));
@@ -424,7 +486,7 @@ fn cycle_substitution_replaces_the_defeated_reserve_with_a_fresh_copy() {
     assert_eq!(manager.snapshot(-3).unwrap().position, Some(-1));
     assert_eq!(manager.roster_lane(-1), Some(RosterLane::RetiringReserve));
     assert_eq!(manager.retire_reserve(-1).unwrap().uid, -1);
-    assert_eq!(manager.roster_lane(-1), Some(RosterLane::Replaced));
+    assert_eq!(manager.roster_lane(-1), Some(RosterLane::Inactive));
     assert_eq!(
         manager.retire_reserve(-1),
         Err(EntityCommandError::InvalidCommand)
@@ -480,7 +542,7 @@ fn defeated_combatant_count_keeps_prior_waves_and_excludes_special_entities() {
 #[test]
 fn transform_replaces_identity_without_changing_uid_or_position() {
     crate::test_support::init_config();
-    let mut original = Defender::build_monster_with_uid(251417, -7, 1, 2).unwrap();
+    let mut original = Defender::test_monster(251417, -7, 1, 2).unwrap();
     original.passive_skill.push(71004);
     original.buffs.push(BuffInfo {
         buff_id: Some(229103),
@@ -537,7 +599,7 @@ fn transform_replaces_identity_without_changing_uid_or_position() {
 #[test]
 fn transform_carries_encounter_attribute_scaling_into_the_new_form() {
     crate::test_support::init_config();
-    let mut original = Defender::build_monster_with_uid(30111001, -1, 1, 2).unwrap();
+    let mut original = Defender::test_monster(30111001, -1, 1, 2).unwrap();
     original.passive_skill.splice(0..0, [530000151, 71004]);
     let captured = HeroAttribute {
         hp: Some(67_680),
@@ -599,7 +661,7 @@ fn transform_carries_encounter_attribute_scaling_into_the_new_form() {
 #[test]
 fn transform_without_hp_restoration_preserves_current_hp_and_phase_marker() {
     crate::test_support::init_config();
-    let mut original = Defender::build_monster_with_uid(900110103, -2, 1, 2).unwrap();
+    let mut original = Defender::test_monster(900110103, -2, 1, 2).unwrap();
     original.current_hp = Some(658_185);
     let fight = Fight {
         defender: Some(FightTeam {

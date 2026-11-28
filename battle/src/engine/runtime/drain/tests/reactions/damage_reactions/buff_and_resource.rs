@@ -85,7 +85,7 @@ fn rapport_debuff_projects_add_remove_and_recast_in_capture_order() {
         }
 
         let mut types = Vec::new();
-        for effect in crate::engine::packet::timeline::project(&result.frames)
+        for effect in crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .iter()
             .flat_map(|step| &step.act_effect)
@@ -418,7 +418,7 @@ fn active_skill_publishes_exact_phase_to_its_psychube_passive() {
         Some("1003#0")
     );
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let root = steps
         .iter()
         .find(|step| step.act_id == Some(31070111))

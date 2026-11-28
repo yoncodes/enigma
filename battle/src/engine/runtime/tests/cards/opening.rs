@@ -142,7 +142,7 @@ fn rejected_opening_seed_does_not_retain_captured_draws() {
     };
     let mut baseline = runtime(fight.clone());
     install_ai_skill(&mut baseline);
-    let baseline_round = baseline.start_round().unwrap();
+    let baseline_round = baseline.start_round(None).unwrap();
     let mut determinism = RoundDeterminism::with_seed(17);
     determinism.enqueue_opening_seed(
         vec![ai_card.clone(), ai_card],
@@ -152,7 +152,7 @@ fn rejected_opening_seed_does_not_retain_captured_draws() {
     );
     let mut replay = runtime(fight);
     install_ai_skill(&mut replay);
-    let replay_round = replay.start_round_with_determinism(determinism).unwrap();
+    let replay_round = replay.start_round(Some(determinism)).unwrap();
 
     assert_eq!(replay_round.ai_use_cards, baseline_round.ai_use_cards);
     assert_eq!(replay_round.team_a_cards1, baseline_round.team_a_cards1);
@@ -254,7 +254,7 @@ fn version_seven_opening_deals_before_composition_and_hands_after() {
     );
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round_with_determinism(determinism).unwrap();
+    let round = runtime.start_round(Some(determinism)).unwrap();
     let push = runtime.card_info_push();
     let skills = |cards: &[CardInfo]| {
         cards
@@ -349,7 +349,7 @@ fn opening_deal_records_setup_additions_but_not_round_start_insertions() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
     let push = runtime.card_info_push();
 
     assert!(
@@ -418,7 +418,7 @@ fn configured_enter_fight_card_reaches_the_opening_deal() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
     let push = runtime.card_info_push();
 
     assert!(
@@ -484,7 +484,7 @@ fn version_six_opening_keeps_the_legacy_deal_snapshot_after_composition() {
     );
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round_with_determinism(determinism).unwrap();
+    let round = runtime.start_round(Some(determinism)).unwrap();
     let push = runtime.card_info_push();
     let skills = |cards: &[CardInfo]| {
         cards

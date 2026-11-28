@@ -237,7 +237,7 @@ fn guard_broken_only_matches_the_entity_from_the_break_event() {
         kind: ParsedConditionKind::GuardBroken,
         raw_args: Vec::new(),
     };
-    let matches = |condition_target, toughness_broken_uid| {
+    let matches = |condition_target, toughness_broken_uid, toughness_break_defeated| {
         conditions_match(
             std::slice::from_ref(&condition),
             condition_target,
@@ -246,13 +246,15 @@ fn guard_broken_only_matches_the_entity_from_the_break_event() {
             &TargetPool::default(),
             TargetContext {
                 toughness_broken_uid,
+                toughness_break_defeated,
                 ..Default::default()
             },
         )
     };
 
-    assert!(matches(-1, -1));
-    assert!(!matches(-1, -2));
+    assert!(matches(-1, -1, false));
+    assert!(!matches(-1, -2, false));
+    assert!(!matches(-1, -1, true));
 }
 
 #[test]
@@ -369,9 +371,9 @@ fn per_hp_repeats_for_each_complete_target_hp_interval() {
     };
 
     assert_eq!(fires(&managers), 5);
-    managers.hp.lose(-1, 1, -1);
+    managers.hp.lose(-1, 1, -1, None);
     assert_eq!(fires(&managers), 4);
-    managers.hp.lose(-1, 799, -1);
+    managers.hp.lose(-1, 799, -1, None);
     assert_eq!(fires(&managers), 1);
 }
 
@@ -504,23 +506,26 @@ fn per_buff_type_layer_preserves_its_stack_count() {
         type_name: "PerHasBuffTypeLayer".into(),
         kind: ParsedConditionKind::PerBuffTypeLayer {
             type_ids: vec![31340002],
-            min: 1,
-            max: 20,
+            layers_per_repeat: 1,
+            max_repeats: 20,
         },
         raw_args: vec!["1".into(), "20".into(), "31340002".into()],
     };
 
-    assert_eq!(
-        conditions_fire_count(
-            &[condition],
-            10,
-            &[10],
-            Some(&managers),
-            &TargetPool::from_fight(&fight),
-            TargetContext::default(),
-        ),
-        7
-    );
+    let pool = TargetPool::from_fight(&fight);
+    for (targets, count) in [(&[10][..], 7), (&[10, 11][..], 0)] {
+        assert_eq!(
+            conditions_fire_count(
+                std::slice::from_ref(&condition),
+                10,
+                targets,
+                Some(&managers),
+                &pool,
+                TargetContext::default(),
+            ),
+            count
+        );
+    }
 }
 
 #[test]

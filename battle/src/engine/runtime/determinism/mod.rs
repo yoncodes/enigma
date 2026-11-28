@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use sonettobuf::CardInfo;
 
-use crate::engine::manager::card::CardPlayChoice;
+use crate::engine::manager::card::{CardPlayChoice, RefilledCardSource};
 
 mod random_buff;
 pub use random_buff::RandomBuffChoice;
@@ -59,6 +59,14 @@ pub struct HandRankChoice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefillConversionChoice {
+    pub hand_index: usize,
+    pub source: RefilledCardSource,
+    pub target_uid: i64,
+    pub skill_id: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandCardChoice {
     pub skill_id: i32,
     pub opcode: i32,
@@ -75,6 +83,7 @@ pub struct RoundDeterminism {
     condition_random_choices: Vec<ConditionRandomChoice>,
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,
     indirect_heal_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
+    periodic_origin_crits: HashMap<(i32, i64, i64), bool>,
     shell_moxie_choices: VecDeque<bool>,
     crystal_reuse_choices: VecDeque<CrystalReuseChoice>,
     moxie_reduction_resistance_choices: VecDeque<MoxieReductionResistanceChoice>,
@@ -87,6 +96,7 @@ pub struct RoundDeterminism {
     random_buff_pools: VecDeque<RandomBuffChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
     hand_card_choices: VecDeque<HandCardChoice>,
+    refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,
     permille_rolls: VecDeque<i32>,
     crit_seed: u64,
@@ -236,7 +246,15 @@ impl RoundDeterminism {
     pub fn clear_crit_choices(&mut self) {
         self.hidden_crit_choices.clear();
         self.indirect_heal_crit_choices.clear();
+        self.periodic_origin_crits.clear();
         self.additional_crit_choices.clear();
+    }
+
+    pub(crate) fn replace_periodic_origin_crits(
+        &mut self,
+        choices: impl IntoIterator<Item = ((i32, i64, i64), bool)>,
+    ) {
+        self.periodic_origin_crits = choices.into_iter().collect();
     }
 
     pub fn replace_shell_moxie_choices(&mut self, choices: impl IntoIterator<Item = bool>) {
@@ -284,6 +302,19 @@ impl RoundDeterminism {
             .get_mut(&(skill_id, source_uid))
             .and_then(VecDeque::pop_front)
             .unwrap_or_else(|| self.roll_crit(skill_id, source_uid, target_uid, chance))
+    }
+
+    pub(crate) fn roll_periodic_origin_crit(
+        &mut self,
+        carrier_id: i32,
+        source_uid: i64,
+        target_uid: i64,
+        chance: i32,
+    ) -> bool {
+        let natural = self.roll_crit(carrier_id, source_uid, target_uid, chance);
+        self.periodic_origin_crits
+            .remove(&(carrier_id, source_uid, target_uid))
+            .unwrap_or(natural)
     }
 
     pub fn roll_additional_crit(
@@ -586,6 +617,35 @@ impl RoundDeterminism {
         value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
         value ^= value >> 31;
         (value % 1000) < chance.clamp(0, 1000) as u64
+    }
+
+    pub fn replace_refill_conversion_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = RefillConversionChoice>,
+    ) {
+        self.refill_conversion_choices = choices.into_iter().collect();
+    }
+
+    pub(crate) fn refill_conversion_index(
+        &mut self,
+        hand_index: usize,
+        source: RefilledCardSource,
+        candidates: &[CardInfo],
+    ) -> Option<usize> {
+        if let Some(index) = self
+            .refill_conversion_choices
+            .iter()
+            .position(|choice| choice.hand_index == hand_index)
+            && let Some(recorded) = self.refill_conversion_choices.remove(index)
+            && recorded.source == source
+            && let Some(index) = candidates.iter().position(|candidate| {
+                candidate.uid == Some(recorded.target_uid)
+                    && candidate.skill_id == Some(recorded.skill_id)
+            })
+        {
+            return Some(index);
+        }
+        self.card_random_index(candidates.len())
     }
 
     pub fn card_random_index(&mut self, len: usize) -> Option<usize> {

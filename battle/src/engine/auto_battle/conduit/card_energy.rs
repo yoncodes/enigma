@@ -1,19 +1,28 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt};
 
 use crate::engine::{
     manager::{BattleManagers, card::CardManager},
     mechanic::{card::CardMechanic, hedone_device_power},
     skill::{
+        action::SkillRequest,
         behavior::hedone_device_power::{CardReleaseError, card_release},
         effect::SkillEffectCatalog,
         target::TargetPool,
     },
 };
 
-#[derive(Debug)]
 pub(crate) enum CardEnergyError {
     HedoneRelease(CardReleaseError),
     Hedone(hedone_device_power::HedoneDevicePowerError),
+}
+
+impl fmt::Debug for CardEnergyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::HedoneRelease(error) => f.debug_tuple("HedoneRelease").field(error).finish(),
+            Self::Hedone(error) => f.debug_tuple("Hedone").field(error).finish(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -56,17 +65,19 @@ impl Priority {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(in crate::engine::auto_battle) fn card_energy(
     cards: &CardManager,
     managers: &BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
-    source_uid: i64,
-    skill_id: i32,
+    skill: SkillRequest,
     temporary: bool,
     selected_power_types: &HashSet<(i32, i32)>,
 ) -> Result<Option<CardEnergy>, CardEnergyError> {
+    let SkillRequest {
+        source_uid,
+        skill_id,
+    } = skill;
     let Some(energy) = cards.conduit_skill_energy(skill_id) else {
         return Ok(None);
     };

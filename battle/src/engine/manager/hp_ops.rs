@@ -1,0 +1,533 @@
+use super::*;
+
+pub(super) struct HpPlan {
+    command: hp::HpCommand,
+    fake_hp: Option<crate::engine::skill::buff_act::lost_hp_to_fake_hp::DamagePlan>,
+    team_shared: Option<hp::TeamSharedShieldPlan>,
+    team_shared_buff: Option<BuffPlan>,
+    shield_break: Option<BuffPlan>,
+    share: Option<ShareHurtPlan>,
+    foundation_counter: Option<FoundationCounterPlan>,
+    ripple: Option<ripple::BalancePlan>,
+    hp_loss_state: Vec<HpLossStatePlan>,
+    shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
+}
+
+struct ShareHurtPlan {
+    consume: BuffPlan,
+    shares: Vec<hp::HpCommand>,
+}
+
+struct HpLossStatePlan {
+    buff: BuffPlan,
+    marker: buff::BuffActInfoMarkerResult,
+    after_hp: bool,
+}
+
+struct FoundationCounterPlan {
+    buff: BuffPlan,
+    marker: buff::BuffActInfoMarkerResult,
+}
+
+impl HpPlan {
+    fn commit_damage(&self, hp: &mut HpManager) -> hp::HpChanges {
+        hp.commit_validated_command(
+            self.command,
+            self.team_shared,
+            self.fake_hp.as_ref().and_then(|plan| plan.loss_limit),
+        )
+    }
+}
+
+impl BattleManagers {
+    pub(crate) fn execute_hp(
+        &mut self,
+        command: hp::HpCommand,
+    ) -> Result<hp::HpChanges, hp::HpCommandError> {
+        self.execute_hp_commit_with_target_count(command, 1)
+            .map(|commit| commit.changes)
+    }
+
+    pub(crate) fn execute_rule_hp(
+        &mut self,
+        command: hp::HpCommand,
+    ) -> Result<HpExecution, hp::HpCommandError> {
+        let commit = self.execute_hp_commit_with_target_count(command, 1)?;
+        let indicator = self
+            .record_damage_indicator(commit.changes.target_uid, commit.changes.applied_damage());
+        Ok(HpExecution {
+            changes: commit.changes,
+            resolved_heal: commit.resolved_heal,
+            before_hp_markers: commit.before_hp_markers,
+            after_hp_markers: commit.after_hp_markers,
+            shield_counter_credits: commit.shield_counter_credits,
+            indicator,
+        })
+    }
+
+    fn execute_hp_commit_with_target_count(
+        &mut self,
+        command: hp::HpCommand,
+        target_count: usize,
+    ) -> Result<HpCommit, hp::HpCommandError> {
+        let mut plan = self.plan_hp(
+            command,
+            target_count,
+            &self.hp,
+            &mut HashMap::new(),
+            &mut HashMap::new(),
+        )?;
+        let mut staged = self.clone();
+        staged.prepare_damage_state(&mut plan)?;
+        Ok(self.commit_hp(plan))
+    }
+
+    pub(super) fn plan_hp(
+        &self,
+        mut command: hp::HpCommand,
+        target_count: usize,
+        hp: &HpManager,
+        shared_values: &mut HashMap<i64, i32>,
+        share_spent: &mut HashMap<i64, i32>,
+    ) -> Result<HpPlan, hp::HpCommandError> {
+        let ripple = ripple::prepare(
+            self,
+            hp,
+            target_count,
+            shared_values,
+            share_spent,
+            &mut command,
+        )?;
+        let share = if let hp::HpCommand::Damage(damage)
+        | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
+            && let Some(split) = crate::engine::skill::buff_act::share_hurt::plan(
+                &self.buff,
+                hp,
+                &self.entity,
+                damage,
+                share_spent,
+            ) {
+            damage.amount = split.holder_amount;
+            *share_spent.entry(split.buff_uid).or_default() += 1;
+            let shares = split
+                .shares
+                .into_iter()
+                .map(hp::HpCommand::Lose)
+                .collect::<Vec<_>>();
+            for share in &shares {
+                hp.validate_command(*share)?;
+            }
+            Some(ShareHurtPlan {
+                consume: self
+                    .plan_buff(split.consume, None)
+                    .map_err(|_| hp::HpCommandError::InvalidShareHurtState)?,
+                shares,
+            })
+        } else {
+            None
+        };
+        let damage_cap = if let hp::HpCommand::Damage(damage)
+        | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
+        {
+            self.damage_cap(hp, damage.target_uid)
+        } else {
+            None
+        };
+        if let hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) =
+            &mut command
+            && let Some(cap) = damage_cap
+        {
+            damage.amount = damage.amount.min(cap);
+        }
+        let mut foundation_counter = None;
+        if let hp::HpCommand::Damage(damage) = &mut command
+            && matches!(
+                damage.effect_kind,
+                hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
+            )
+            && let Some(mitigation) = crate::engine::skill::buff_act::foundation::mitigate(
+                self,
+                damage.target_uid,
+                damage.amount,
+            )
+            .map_err(|_| hp::HpCommandError::InvalidFoundationState)?
+        {
+            let unsupported = share.is_some()
+                || damage_cap.is_some()
+                || crate::engine::skill::buff_act::lock_hp::max_loss(
+                    &self.buff,
+                    hp,
+                    damage.target_uid,
+                )
+                .is_some()
+                || self.buff.has_buff_act_kind(
+                    damage.target_uid,
+                    crate::engine::skill::buff_act::registry::BuffActKind::LostHpToFakeHp,
+                )
+                || !self
+                    .team_shared_shield_plans(hp, damage.target_uid, target_count)
+                    .is_empty();
+            if unsupported {
+                return Err(hp::HpCommandError::UnsupportedFoundationInteraction);
+            }
+            foundation_counter = crate::engine::skill::buff_act::foundation_counter::update(
+                self,
+                mitigation.source_uid,
+                mitigation.prevented,
+            )
+            .map_err(|_| hp::HpCommandError::InvalidFoundationCounterState)?
+            .map(|update| {
+                Ok(FoundationCounterPlan {
+                    buff: self
+                        .plan_buff(update.command, None)
+                        .map_err(|_| hp::HpCommandError::InvalidFoundationCounterState)?,
+                    marker: update.marker,
+                })
+            })
+            .transpose()?;
+            damage.amount = mitigation.damage;
+        }
+        match &mut command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+                if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
+                    &self.buff,
+                    hp,
+                    damage.target_uid,
+                ) {
+                    damage.amount = damage.amount.min(cap);
+                }
+            }
+            hp::HpCommand::Lose(loss) => {
+                if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
+                    &self.buff,
+                    hp,
+                    loss.target_uid,
+                ) {
+                    loss.amount = loss.amount.min(cap);
+                }
+            }
+            _ => {}
+        }
+        hp.validate_command(command)?;
+        let team_shared = match command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
+                if damage.amount > 0 =>
+            {
+                self.team_shared_shield_for_hit(hp, damage.target_uid, target_count, shared_values)
+                    .inspect(|plan| {
+                        shared_values.entry(plan.buff_uid).or_insert(plan.current);
+                    })
+            }
+            _ => None,
+        };
+        let fake_hp = match command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
+                if damage.amount > 0 && damage.effect_kind != hp::DamageEffectKind::Avoided =>
+            {
+                crate::engine::skill::buff_act::lost_hp_to_fake_hp::plan_damage(
+                    self,
+                    damage.target_uid,
+                    hp.damage_after_shields(damage.target_uid, damage.amount, team_shared),
+                )
+                .map_err(|_| hp::HpCommandError::InvalidHpLossState)?
+            }
+            _ => None,
+        };
+        let team_shared_buff = if let hp::HpCommand::Damage(damage)
+        | hp::HpCommand::SettleAccumulatedDamage(damage) = command
+            && let Some(absorption) = team_shared.and_then(|plan| plan.absorption(damage.amount))
+        {
+            let plan = self.plan_team_shared_shield_absorption(absorption, damage.origin)?;
+            shared_values.insert(absorption.buff_uid, absorption.after);
+            plan
+        } else {
+            None
+        };
+        Ok(HpPlan {
+            command,
+            fake_hp,
+            team_shared,
+            team_shared_buff,
+            shield_break: None,
+            share,
+            foundation_counter,
+            ripple,
+            hp_loss_state: Vec::new(),
+            shield_counter_credits: Vec::new(),
+        })
+    }
+
+    pub(super) fn prepare_damage_state(
+        &mut self,
+        plan: &mut HpPlan,
+    ) -> Result<(), hp::HpCommandError> {
+        let mut hp = self.hp.clone();
+        let mut losses = Vec::new();
+        for command in plan.share.iter().flat_map(|share| &share.shares) {
+            let changes = hp.commit_validated_command(*command, None, None);
+            losses.extend(hp_loss(&changes).map(|(uid, amount)| (uid, amount, None)));
+        }
+        let changes = plan.commit_damage(&mut hp);
+        losses.push((
+            changes.target_uid,
+            hp_loss(&changes).map_or(0, |(_, amount)| amount),
+            plan.fake_hp.as_mut().and_then(|plan| plan.update.take()),
+        ));
+        plan.shield_counter_credits =
+            crate::engine::skill::buff_act::shield_counter::credits(self, &changes);
+        for (target_uid, amount, resolved) in losses {
+            let updates = crate::engine::skill::buff_act::hp_loss_state_updates(
+                self, target_uid, amount, resolved,
+            )
+            .ok_or(hp::HpCommandError::InvalidHpLossState)?;
+            for update in updates {
+                let buff = self
+                    .plan_buff(update.command, None)
+                    .map_err(|_| hp::HpCommandError::InvalidHpLossState)?;
+                self.commit_buff(buff.clone());
+                plan.hp_loss_state.push(HpLossStatePlan {
+                    buff,
+                    marker: update.marker,
+                    after_hp: update.after_hp,
+                });
+            }
+        }
+        plan.shield_break = shield::plan_break(self, &changes)?;
+        Ok(())
+    }
+
+    pub(super) fn commit_hp_preview(&mut self, plan: &HpPlan) {
+        if let Some(state) = &plan.foundation_counter {
+            self.commit_buff(state.buff.clone());
+        }
+        if let Some(ripple) = &plan.ripple {
+            self.commit_buff(ripple.reset.clone());
+        }
+        for share in plan.share.iter().flat_map(|share| &share.shares) {
+            self.hp.commit_validated_command(*share, None, None);
+        }
+        plan.commit_damage(&mut self.hp);
+        if let Some(shield_break) = &plan.shield_break {
+            self.commit_buff(shield_break.clone());
+        }
+        if let Some(ripple) = &plan.ripple {
+            self.commit_buff(ripple.remove.clone());
+        }
+    }
+
+    pub(super) fn commit_hp(&mut self, plan: HpPlan) -> HpCommit {
+        let mut before_hp_markers = Vec::new();
+        let ripple_expiry = plan.ripple.map(|ripple| {
+            self.commit_buff(ripple.reset);
+            before_hp_markers.push(ripple.marker);
+            ripple.remove
+        });
+        if let Some(state) = plan.foundation_counter {
+            self.commit_buff(state.buff);
+            before_hp_markers.push(state.marker);
+        }
+        let mut after_hp_markers = Vec::new();
+        for state in plan.hp_loss_state {
+            self.commit_buff(state.buff);
+            if state.after_hp {
+                after_hp_markers.push(state.marker);
+            } else {
+                before_hp_markers.push(state.marker);
+            }
+        }
+        let loss_limit = plan.fake_hp.as_ref().and_then(|plan| plan.loss_limit);
+        let shared_hurt = plan.share.map(|share| {
+            let consumed = self.commit_buff(share.consume);
+            let shares = share
+                .shares
+                .into_iter()
+                .map(|share| {
+                    let changes = self.hp.commit_validated_command(share, None, None);
+                    crate::engine::damage::export::settlement(share, &changes, &self.hp, None);
+                    changes
+                })
+                .collect();
+            Box::new(hp::SharedHurt { consumed, shares })
+        });
+        let toughness = match plan.command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
+                if damage.effect_kind != hp::DamageEffectKind::Avoided
+                    && damage.hurt.damage_from == hp::HurtDamageFromType::Skill =>
+            {
+                self.toughness.reduce(
+                    damage.target_uid,
+                    damage.amount,
+                    damage.hurt.career_restraint || self.conduit.is_running(damage.source_uid),
+                )
+            }
+            _ => None,
+        };
+        if let Some(crossing) = toughness
+            && crossing.point_delta > 0
+            && self.buff.has_buff_act_kind(
+                crossing.target_uid,
+                crate::engine::skill::buff_act::registry::BuffActKind::ToughnessOverflowRecord,
+            )
+        {
+            self.toughness.record_crossing(crossing);
+        }
+        let team_shared_shield_removed = plan.team_shared_buff.map(|plan| self.commit_buff(plan));
+        let mut command = plan.command;
+        if plan.fake_hp.is_none()
+            && plan.team_shared.is_none()
+            && shared_hurt.is_none()
+            && let hp::HpCommand::Damage(damage) = &mut command
+            && damage.hurt.damage_from == hp::HurtDamageFromType::Skill
+            && (1..damage.amount).contains(&self.hp.shield(damage.target_uid))
+        {
+            damage.hurt.display_amount.get_or_insert(damage.amount);
+        }
+        let mut changes = self
+            .hp
+            .commit_validated_command(command, plan.team_shared, loss_limit);
+        changes.fake_hp_consumed = plan.fake_hp.map(|plan| plan.consumption);
+        changes.toughness = toughness;
+        changes.team_shared_shield_removed = team_shared_shield_removed;
+        changes.shared_hurt = shared_hurt;
+        if let Some(shield) = &mut changes.shield_absorbed {
+            shield.buff_uid = self
+                .buff
+                .shield_carrier_uid(changes.target_uid)
+                .unwrap_or_default();
+        }
+        if let (Some(shield_break), Some(absorption)) = (plan.shield_break, changes.shield_absorbed)
+        {
+            changes.shield_broken = shield::commit_break(self, shield_break, absorption);
+        }
+        changes.post_damage_expiry = ripple_expiry.map(|remove| Box::new(self.commit_buff(remove)));
+        crate::engine::damage::export::settlement(command, &changes, &self.hp, loss_limit);
+        HpCommit {
+            changes,
+            resolved_heal: hp::healing::resolved_amount(command),
+            shield_counter_credits: plan.shield_counter_credits,
+            before_hp_markers,
+            after_hp_markers,
+        }
+    }
+
+    pub(super) fn damage_cap(&self, hp: &HpManager, target_uid: i64) -> Option<i32> {
+        self.buff
+            .active_features(hp)
+            .iter()
+            .filter(|feature| feature.owner_uid == target_uid)
+            .filter_map(|feature| {
+                crate::engine::skill::buff_act::damage_not_more_than::cap(feature, hp)
+            })
+            .min()
+    }
+
+    pub(super) fn team_shared_shield_for_hit(
+        &self,
+        hp: &HpManager,
+        target_uid: i64,
+        target_count: usize,
+        shared_values: &HashMap<i64, i32>,
+    ) -> Option<hp::TeamSharedShieldPlan> {
+        self.team_shared_shield_plans(hp, target_uid, target_count)
+            .into_iter()
+            .find_map(|mut plan| {
+                if let Some(balance) = shared_values.get(&plan.buff_uid) {
+                    plan.current = *balance;
+                }
+                (plan.current > 0).then_some(plan)
+            })
+    }
+
+    fn team_shared_shield_plans(
+        &self,
+        hp: &HpManager,
+        target_uid: i64,
+        target_count: usize,
+    ) -> Vec<hp::TeamSharedShieldPlan> {
+        let Some(team) = self.entity.team_type(target_uid) else {
+            return Vec::new();
+        };
+        let mut plans = self
+            .buff
+            .active_features(hp)
+            .into_iter()
+            .filter(|feature| {
+                feature.team_type == team
+                    && feature.owner_alive
+                    && crate::engine::skill::buff_act::is_kind(
+                        feature,
+                        crate::engine::skill::buff_act::registry::BuffActKind::TeamShareShield,
+                    )
+            })
+            .filter_map(|feature| {
+                let block_rate = crate::engine::skill::buff_act::team_share_shield::block_rate(
+                    feature.values.get(1..)?,
+                    target_count,
+                )?;
+                let buff_act_id = feature.act_id()?;
+                let current = self
+                    .buff
+                    .snapshot(feature.owner_uid, feature.buff_uid)?
+                    .act_info
+                    .iter()
+                    .find(|info| info.act_id == Some(buff_act_id))?
+                    .param
+                    .first()
+                    .copied()?;
+                (current > 0).then_some(hp::TeamSharedShieldPlan {
+                    buff_uid: feature.buff_uid,
+                    owner_uid: feature.owner_uid,
+                    buff_act_id,
+                    current,
+                    block_rate,
+                })
+            })
+            .collect::<Vec<_>>();
+        plans.sort_by_key(|plan| plan.buff_uid);
+        plans
+    }
+
+    fn plan_team_shared_shield_absorption(
+        &self,
+        absorption: hp::TeamSharedShieldAbsorption,
+        origin: crate::engine::skill::rule::CommandOrigin,
+    ) -> Result<Option<BuffPlan>, hp::HpCommandError> {
+        if absorption.after == 0 {
+            return self
+                .plan_buff(
+                    BuffCommand::Remove(BuffRemove {
+                        origin,
+                        target_uid: absorption.owner_uid,
+                        selector: BuffRemoveSelector::Uid(absorption.buff_uid),
+                    }),
+                    None,
+                )
+                .map(Some)
+                .map_err(|_| hp::HpCommandError::InvalidTeamSharedState);
+        }
+        let mut buff = self
+            .buff
+            .snapshot(absorption.owner_uid, absorption.buff_uid)
+            .ok_or(hp::HpCommandError::InvalidTeamSharedState)?;
+        let info = buff
+            .act_info
+            .iter_mut()
+            .find(|info| info.act_id == Some(absorption.buff_act_id))
+            .ok_or(hp::HpCommandError::InvalidTeamSharedState)?;
+        info.param = vec![absorption.after];
+        info.str_param = Some(String::new());
+        self.plan_buff(
+            BuffCommand::SetInternalState(BuffSetState {
+                origin,
+                target_uid: absorption.owner_uid,
+                buff_uid: absorption.buff_uid,
+                ex_info: None,
+                params: None,
+                act_info: Some(buff.act_info),
+            }),
+            None,
+        )
+        .map(Some)
+        .map_err(|_| hp::HpCommandError::InvalidTeamSharedState)
+    }
+}

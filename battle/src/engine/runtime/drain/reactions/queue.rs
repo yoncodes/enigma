@@ -1,17 +1,34 @@
 use super::*;
 use crate::engine::skill::behavior::registry::ConditionRouteOverride;
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+pub(in crate::engine::runtime::drain) struct ReactionFrame<'a> {
+    pub event: &'a BattleEvent,
+    pub parent_path: Option<&'a [usize]>,
+    pub reuse_path: Option<&'a [usize]>,
+    pub action_path: Option<&'a [usize]>,
+    pub reentry_skill: Option<(i64, i32, Option<i64>)>,
+    pub current_skill_target: Option<i64>,
+}
+
+impl<'a> ReactionFrame<'a> {
+    pub(in crate::engine::runtime::drain) fn for_event(event: &'a BattleEvent) -> Self {
+        Self {
+            event,
+            parent_path: None,
+            reuse_path: None,
+            action_path: None,
+            reentry_skill: None,
+            current_skill_target: None,
+        }
+    }
+}
+
 pub(in crate::engine::runtime::drain) fn queued_reactions(
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
     dispatched: dispatcher::DispatchBatch,
-    event: &BattleEvent,
-    parent_path: Option<&[usize]>,
-    reuse_path: Option<&[usize]>,
-    action_path: Option<&[usize]>,
-    reentry_skill: Option<(i64, i32, Option<i64>)>,
-    current_skill_target: Option<i64>,
+    frame: ReactionFrame<'_>,
     reaction_scope: Option<(u64, Option<Vec<usize>>)>,
 ) -> Result<Vec<QueuedOp>, DrainError> {
     let mut reactions = Vec::new();
@@ -20,31 +37,28 @@ pub(in crate::engine::runtime::drain) fn queued_reactions(
             pool,
             catalog,
             pass,
-            event,
-            parent_path,
-            reuse_path,
-            action_path,
-            reentry_skill,
-            current_skill_target,
+            frame,
             reaction_scope.clone(),
         )?);
     }
     Ok(reactions)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn queued_reaction_pass(
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
     dispatched: dispatcher::DispatchBatch,
-    event: &BattleEvent,
-    parent_path: Option<&[usize]>,
-    reuse_path: Option<&[usize]>,
-    action_path: Option<&[usize]>,
-    reentry_skill: Option<(i64, i32, Option<i64>)>,
-    current_skill_target: Option<i64>,
+    frame: ReactionFrame<'_>,
     reaction_scope: Option<(u64, Option<Vec<usize>>)>,
 ) -> Result<Vec<QueuedOp>, DrainError> {
+    let ReactionFrame {
+        event,
+        parent_path,
+        reuse_path,
+        action_path,
+        reentry_skill,
+        current_skill_target,
+    } = frame;
     let mut skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let skills = dispatched
@@ -182,6 +196,13 @@ fn queued_reaction_pass(
             } else {
                 definition.reaction_frame_target
             };
+            let mut context =
+                SubscriberContext::for_skill(subscriber.owner_uid, subscriber.skill_id);
+            context.field_level = super::super::field_level::grant_scope(
+                definition.key,
+                event,
+                parent_path.as_deref(),
+            );
             Ok(QueuedOp {
                 op,
                 trigger: SkillOpTrigger::Event(event.clone()),
@@ -210,14 +231,27 @@ fn queued_reaction_pass(
                     )
                     .or(reentry_target),
                 }),
-                subscriber: Some(SubscriberContext::for_skill(
-                    subscriber.owner_uid,
-                    subscriber.skill_id,
-                )),
+                subscriber: Some(context),
                 caster_frame: None,
             })
         })
         .collect::<Result<Vec<_>, DrainError>>()?;
+    let mut instance_groups = std::collections::HashMap::new();
+    for (subscriber, ops) in &dispatched.buff_acts {
+        if let Ok(Some(ops)) = ops
+            && ops.iter().any(|op| {
+                op.frame_owner == crate::engine::skill::buff_act::BuffActFrameOwner::Instance
+            })
+        {
+            let key = subscriber.key.definition;
+            let (first, group) = instance_groups
+                .entry((subscriber.owner_uid, subscriber.buff_uid))
+                .or_insert((key, None));
+            if *first != key {
+                group.get_or_insert_with(|| Rc::new(RefCell::new(None)));
+            }
+        }
+    }
     for (subscriber, ops) in dispatched.buff_acts {
         let ops = ops?.ok_or(DrainError::MissingBuffActOp(
             subscriber.key.definition.opcode,
@@ -230,12 +264,23 @@ fn queued_reaction_pass(
         let frame_group = Rc::new(RefCell::new(None));
         let independent_parent_group = Rc::new(RefCell::new(None));
         reactions.extend(ops.into_iter().map(|scoped| {
-            let causing_frame =
-                scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::CausingFrame;
+            use crate::engine::skill::buff_act::BuffActFrameScope;
+            let causing_path = reuse_path.or(parent_path);
+            let reused_path = match scoped.scope {
+                BuffActFrameScope::CausingFrame => causing_path,
+                BuffActFrameScope::ParentFrame => causing_path.map(|path| {
+                    if path.len() > 1 {
+                        &path[..path.len() - 1]
+                    } else {
+                        path
+                    }
+                }),
+                _ => None,
+            };
             let action_frame =
                 scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::ActionFrame;
-            let independent_event = scoped.scope
-                == crate::engine::skill::buff_act::BuffActFrameScope::IndependentEvent;
+            let independent_event =
+                scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::IndependentEvent;
             let source_uid = match scoped.source {
                 crate::engine::skill::buff_act::BuffActFrameSource::Counterparty => {
                     reaction_counterparty(pool, event, subscriber.owner_uid)
@@ -249,14 +294,22 @@ fn queued_reaction_pass(
                     subscriber.source_uid
                 }
             };
+            let instance_group = if scoped.frame_owner
+                == crate::engine::skill::buff_act::BuffActFrameOwner::Instance
+            {
+                instance_groups
+                    .get(&(subscriber.owner_uid, subscriber.buff_uid))
+                    .and_then(|(_, group)| group.clone())
+            } else {
+                None
+            };
+            let instance_owned = instance_group.is_some();
             QueuedOp {
                 op: scoped.op,
                 trigger: SkillOpTrigger::Event(event.clone()),
                 skill_execution: None,
-                frame_path: causing_frame
-                    .then(|| reuse_path.or(parent_path).map(|path| path.to_vec()))
-                    .flatten(),
-                parent_path: (!causing_frame && !independent_event)
+                frame_path: reused_path.map(|path| path.to_vec()),
+                parent_path: (reused_path.is_none() && !independent_event)
                     .then(|| {
                         if action_frame {
                             action_path
@@ -266,40 +319,46 @@ fn queued_reaction_pass(
                         .map(|path| path.to_vec())
                     })
                     .flatten(),
-                frame_group: scoped.group_with_siblings.then(|| frame_group.clone()),
+                frame_group: instance_group
+                    .or_else(|| scoped.group_with_siblings.then(|| frame_group.clone())),
                 independent_parent_group: (independent_event && scoped.group_with_siblings)
                     .then(|| independent_parent_group.clone()),
-                frame_owner: Some(
-                    if scoped.frame_owner
-                        == crate::engine::skill::buff_act::BuffActFrameOwner::Command
-                    {
-                        FrameOwner::Command
-                    } else if scoped.frame_owner
-                        == crate::engine::skill::buff_act::BuffActFrameOwner::Event
-                        || scoped.frame_owner
+                frame_owner: Some(if instance_owned {
+                    FrameOwner::BuffInstance {
+                        owner_uid: subscriber.owner_uid,
+                        source_uid,
+                        buff_uid: subscriber.buff_uid,
+                        buff_id: subscriber.buff_id,
+                    }
+                } else if scoped.frame_owner
+                    == crate::engine::skill::buff_act::BuffActFrameOwner::Command
+                {
+                    FrameOwner::Command
+                } else if scoped.frame_owner
+                    == crate::engine::skill::buff_act::BuffActFrameOwner::Event
+                    || scoped.frame_owner
+                        == crate::engine::skill::buff_act::BuffActFrameOwner::UntargetedEvent
+                    || independent_event && !scoped.group_with_siblings
+                {
+                    FrameOwner::EventEffect {
+                        source_uid,
+                        target_uid: if scoped.frame_owner
                             == crate::engine::skill::buff_act::BuffActFrameOwner::UntargetedEvent
-                        || independent_event && !scoped.group_with_siblings
-                    {
-                        FrameOwner::EventEffect {
-                            source_uid,
-                            target_uid: if scoped.frame_owner
-                                == crate::engine::skill::buff_act::BuffActFrameOwner::UntargetedEvent
-                            {
-                                0
-                            } else {
-                                source_uid
-                            },
-                        }
-                    } else {
-                        FrameOwner::BuffAct {
-                            owner_uid: subscriber.owner_uid,
-                            source_uid,
-                            buff_uid: subscriber.buff_uid,
-                            buff_id: subscriber.buff_id,
-                            key,
-                        }
-                    },
-                ),
+                        {
+                            0
+                        } else {
+                            source_uid
+                        },
+                    }
+                } else {
+                    FrameOwner::BuffAct {
+                        owner_uid: subscriber.owner_uid,
+                        source_uid,
+                        buff_uid: subscriber.buff_uid,
+                        buff_id: subscriber.buff_id,
+                        key,
+                    }
+                }),
                 subscriber: Some(SubscriberContext::new(subscriber.owner_uid)),
                 caster_frame: None,
             }
@@ -430,6 +489,13 @@ pub(in crate::engine::runtime::drain) fn reaction_skill_target(
             reaction_counterparty(pool, event, owner_uid)
         }
         ReactionFrameTarget::Owner => Some(owner_uid),
+        ReactionFrameTarget::OwnerOnMoxieSpend => {
+            if event.moxie_spender().is_some() {
+                Some(owner_uid)
+            } else {
+                reaction_counterparty(pool, event, owner_uid)
+            }
+        }
         ReactionFrameTarget::EventTarget => event.target_uid(),
         ReactionFrameTarget::EventSource => event.source_uid(),
         ReactionFrameTarget::CausingFrame => current_skill_target.or_else(|| event.target_uid()),

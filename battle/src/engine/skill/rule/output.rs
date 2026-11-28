@@ -1,4 +1,5 @@
 use crate::engine::{
+    entity::attr::AttrId,
     manager::{
         buff::{BuffCommand, BuffConsume},
         card::CardCommand,
@@ -11,7 +12,10 @@ use crate::engine::{
         eureka::EurekaCommand,
         ex_point::{ExPointCommand, LowestExPointChange},
         field::FieldCommand,
-        fight_progress::{FightProgressCommand, FightProgressValueCommand},
+        fight_progress::{
+            FightProgressCommand, FightProgressValueCommand, LegacyProgressAdd,
+            LegacyProgressClear, LegacyProgressInit,
+        },
         gauge::{GaugeBatchId, GaugeCommand},
         hedone_counter::{HedoneCounterClearCommand, HedoneCounterCommand, HedoneDamageCommand},
         hp::{HpCommand, LinkedHit},
@@ -34,6 +38,7 @@ use crate::engine::{
     skill::action::{SkillInvocation, SkillLifecycle, SkillRequest},
     skill::buff_act::{
         blood_pool::count_add_ex_point::BloodPoolCountAddExPointCommand,
+        ex_point_add_by_hit::HitMoxieAward,
         raspberry::{AddCountCommand, CapacityCommand},
     },
 };
@@ -64,6 +69,9 @@ pub struct EffectMarker {
 pub enum BattleCommand {
     Buff(BuffCommand),
     BuffBatch(Vec<BuffCommand>),
+    RippleAccrual(crate::engine::skill::buff_act::ripple_accrual::Accrue),
+    MoxieFieldCredit(crate::engine::manager::buff::moxie_field::Credit),
+    MoxieFieldSample(crate::engine::manager::buff::moxie_field::Sample),
     BuffMoveToHolder(crate::engine::manager::buff::BuffGrant),
     Hp(HpCommand),
     HpBatch(Vec<HpCommand>),
@@ -89,6 +97,7 @@ pub enum BattleCommand {
     ContinueRawGaugeBatch(GaugeBatchId),
     CommitRawGaugeBatch(GaugeBatchId),
     Emitter(EmitterCommand),
+    ClearReserves(crate::engine::fight::reserve::ClearReserves),
     Entity(EntityCommand),
     MoveFront(MoveFrontCommand),
     MonsterChange(MonsterChangeCommand),
@@ -101,6 +110,10 @@ pub enum BattleCommand {
     Contract(ContractCommand),
     Field(FieldCommand),
     FightProgress(FightProgressCommand),
+    LegacyProgressInit(LegacyProgressInit),
+    LegacyProgressAdd(LegacyProgressAdd),
+    LegacyProgressClear(LegacyProgressClear),
+    LegacyProgressBloodtithe(crate::engine::mechanic::bloodtithe::progress::Gain),
     FightProgressValue(FightProgressValueCommand),
     FieldTransfer(FieldTransferCommand),
     MagicCircleLevel(MagicCircleLevelCommand),
@@ -110,6 +123,7 @@ pub enum BattleCommand {
     RaspberryCapacity(CapacityCommand),
     RaspberryAddCount(AddCountCommand),
     BloodPoolCountAddExPoint(BloodPoolCountAddExPointCommand),
+    HitMoxieAward(HitMoxieAward),
     Summon(SummonCommand),
     Upgrade(UpgradeCommand),
     ToughnessRecover(ToughnessRecover),
@@ -140,6 +154,15 @@ pub enum RuleOp {
     PaySkillAction {
         action: SkillRequest,
         cost: ExPointCommand,
+    },
+    DebitUltimate {
+        action: SkillRequest,
+        cost: ExPointCommand,
+    },
+    PayDelegatedUltimate {
+        action: SkillRequest,
+        cost: crate::engine::manager::ex_point::ExPointChange,
+        refund_cap: i32,
     },
     PaidSkillStarted(SkillLifecycle),
     BuffFeatureMarker {
@@ -178,6 +201,11 @@ pub enum RuleOp {
         consume: Option<BuffConsume>,
     },
     FreezeActiveSkillRates,
+    ApplyOpeningMight {
+        action: SkillRequest,
+        attribute: AttrId,
+        delta: i32,
+    },
     NuoDiKaHit(crate::engine::mechanic::nuo_di_ka::NuoDiKaHit),
 }
 

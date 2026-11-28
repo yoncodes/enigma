@@ -1,4 +1,6 @@
-use super::{CardChange, CardCommandError, CardManager, SovereignState, state};
+use super::{
+    CardChange, CardCommandError, CardManager, MAX_ENHANCEMENT_LEVEL, SovereignState, state,
+};
 use sonettobuf::{CardInfo, card_data::CardDataKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,8 +12,8 @@ pub enum SovereignEnhancement {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ChargeTarget {
-    Hand,
+pub enum SovereignChargeTarget {
+    Hand(usize),
     Queued(i32),
 }
 
@@ -47,21 +49,25 @@ impl CardManager {
         owner_uid: i64,
         kind: SovereignEnhancement,
         after_index: i32,
-    ) -> Result<Option<ChargeTarget>, CardCommandError> {
-        if let Some(card) = self
+    ) -> Result<Option<SovereignChargeTarget>, CardCommandError> {
+        if let Some((index, card)) = self
             .hand()
             .iter()
-            .find(|card| card.uid == Some(owner_uid) && Self::is_sovereign(card))
+            .enumerate()
+            .find(|(_, card)| card.uid == Some(owner_uid) && Self::is_sovereign(card))
         {
-            return Ok((required_state(card)?.level(kind) < 4).then_some(ChargeTarget::Hand));
+            return Ok((required_state(card)?.level(kind) < MAX_ENHANCEMENT_LEVEL)
+                .then_some(SovereignChargeTarget::Hand(index)));
         }
         if let Some(played) = self.played().iter().find(|played| {
             played.card.uid == Some(owner_uid)
                 && Self::is_sovereign(&played.card)
                 && played.card_index > after_index
         }) {
-            return Ok((required_state(&played.card)?.level(kind) < 4)
-                .then_some(ChargeTarget::Queued(played.card_index)));
+            return Ok(
+                (required_state(&played.card)?.level(kind) < MAX_ENHANCEMENT_LEVEL)
+                    .then_some(SovereignChargeTarget::Queued(played.card_index)),
+            );
         }
         Ok(None)
     }
@@ -70,34 +76,36 @@ impl CardManager {
         &mut self,
         owner_uid: i64,
         kind: SovereignEnhancement,
+        after_card_index: i32,
         team_type: i32,
     ) -> Result<CardChange, CardCommandError> {
-        if owner_uid == 0 || team_type != 1 {
+        if owner_uid == 0 || team_type != 1 || after_card_index < 0 {
             return Err(CardCommandError::InvalidCommand);
         }
-        let (index, card) = self
-            .hand()
-            .iter()
-            .enumerate()
-            .find(|(_, card)| card.uid == Some(owner_uid) && Self::is_sovereign(card))
+        let target = self
+            .charge_target(owner_uid, kind, after_card_index)?
             .ok_or(CardCommandError::InvalidCommand)?;
-        let mut state = required_state(card)?;
-        let level = state.level_mut(kind);
-        if *level >= 4 {
-            return Err(CardCommandError::InvalidCommand);
+        let card = match target {
+            SovereignChargeTarget::Hand(index) => self.deck.hand_mut().get_mut(index),
+            SovereignChargeTarget::Queued(card_index) => self
+                .played
+                .iter_mut()
+                .find(|played| played.card_index == card_index)
+                .map(|played| &mut played.card),
         }
-        *level += 1;
-        let mut card = card.clone();
+        .filter(|card| card.uid == Some(owner_uid))
+        .ok_or(CardCommandError::InvalidCommand)?;
+        let mut state = required_state(card)?;
+        *state.level_mut(kind) += 1;
         card.card_dataes
             .iter_mut()
             .find(|data| data.key == Some(CardDataKey::Unnamed as i32))
             .ok_or(CardCommandError::InvalidCommand)?
             .value =
             Some(serde_json::to_string(&state).map_err(|_| CardCommandError::InvalidCommand)?);
-        self.deck.hand_mut()[index] = card.clone();
         Ok(CardChange::SovereignCharged {
-            card,
-            index,
+            card: card.clone(),
+            target,
             team_type,
         })
     }

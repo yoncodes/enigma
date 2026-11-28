@@ -72,7 +72,7 @@ mod tests {
         );
         managers.hp.set_shield(10, 600);
         assert_eq!(managers.hp.absorb_shield(10, 600).unwrap().absorbed, 600);
-        assert_eq!(managers.hp.lose(10, 50, 0).unwrap().delta, -50);
+        assert_eq!(managers.hp.lose(10, 50, 0, None).unwrap().delta, -50);
 
         let ops = take_settlement_rule_ops(&mut managers);
         assert!(matches!(

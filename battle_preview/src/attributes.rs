@@ -15,6 +15,7 @@ use std::fs;
 
 mod metadata;
 mod request;
+mod rouge2;
 
 pub use metadata::opening_card_push_path;
 #[cfg(test)]
@@ -24,6 +25,7 @@ use request::{
     battle_request_metadata, configured_trial, request_battle_balance, request_metadata,
     start_request_path, validated_equipment_loadout,
 };
+pub use rouge2::rouge2_side_skills;
 
 type PreviewAttributes = (Vec<(i64, HeroExAttribute)>, Vec<(i64, HeroSpAttribute)>);
 
@@ -33,20 +35,24 @@ struct BuildMetadata {
     talent_styles: HashMap<i64, i32>,
 }
 
-pub fn preview_attributes(fight: &Fight, battle_path: &Path) -> anyhow::Result<PreviewAttributes> {
-    preview_attributes_with_request(
-        fight,
-        battle_path,
-        start_request_path(battle_path)?.as_deref(),
-    )
+pub enum StartRequestSource<'a> {
+    Discover,
+    Captured(Option<&'a Path>),
 }
 
-/// `request_path` is the start request of this battle, when one was captured.
-pub fn preview_attributes_with_request(
+pub fn preview_attributes(
     fight: &Fight,
     battle_path: &Path,
-    request_path: Option<&Path>,
+    request_source: StartRequestSource<'_>,
 ) -> anyhow::Result<PreviewAttributes> {
+    let discovered;
+    let request_path = match request_source {
+        StartRequestSource::Discover => {
+            discovered = start_request_path(battle_path)?;
+            discovered.as_deref()
+        }
+        StartRequestSource::Captured(path) => path,
+    };
     let request = request_path
         .map(request_metadata)
         .transpose()?
@@ -95,11 +101,7 @@ pub fn preview_attributes_with_request(
         let hero = metadata.heroes.get(&uid).ok_or_else(|| {
             anyhow::anyhow!("attribute preview missing build metadata uid={uid} hero={model_id}")
         })?;
-        let build = preview_build_input_with_style(
-            entity,
-            hero,
-            metadata.talent_styles.get(&uid).copied(),
-        )?;
+        let build = preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
         let equips = validated_equipment_loadout(
             entity,
             hero,
@@ -151,11 +153,8 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
             let hero = metadata.heroes.get(&uid).ok_or_else(|| {
                 anyhow::anyhow!("loadout preview missing build metadata uid={uid}")
             })?;
-            let build = preview_build_input_with_style(
-                entity,
-                hero,
-                metadata.talent_styles.get(&uid).copied(),
-            )?;
+            let build =
+                preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
             let mut builder = EntityBuilder::new(
                 build.clone(),
                 entity.position.unwrap_or_default(),
@@ -213,15 +212,7 @@ fn battle_build_metadata(path: &Path) -> anyhow::Result<HashMap<i64, HeroInfo>> 
     Ok(resolve_build_metadata(path, None)?.0.heroes)
 }
 
-#[cfg(test)]
 fn preview_build_input(
-    entity: &FightEntityInfo,
-    hero: &HeroInfo,
-) -> anyhow::Result<HeroBuildInput> {
-    preview_build_input_with_style(entity, hero, None)
-}
-
-fn preview_build_input_with_style(
     entity: &FightEntityInfo,
     hero: &HeroInfo,
     talent_style: Option<i32>,

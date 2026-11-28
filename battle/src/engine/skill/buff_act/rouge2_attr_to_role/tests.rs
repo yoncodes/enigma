@@ -7,7 +7,7 @@ use crate::engine::{
         payload::{BattleEvent, BuffChangeEvent},
     },
     manager::buff::BuffGrant,
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
     skill::buff_act::{registry, wire::WirePhase},
 };
 
@@ -143,14 +143,14 @@ fn hp_rule_shifts_current_and_max_on_add_and_remove() {
     let mut events = EventBus::default();
 
     let add = max_hp_rule_op(&feature(), add_hp_delta(&managers, &feature()).unwrap()).unwrap();
-    execute_rule_op(&mut managers, &mut events, add).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, add).unwrap();
     assert_eq!(
         (managers.hp.current(10), managers.hp.max(10)),
         (1_180, 1_180)
     );
 
     let remove = max_hp_rule_op(&feature(), -180).unwrap();
-    execute_rule_op(&mut managers, &mut events, remove).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, remove).unwrap();
     assert_eq!(
         (managers.hp.current(10), managers.hp.max(10)),
         (1_000, 1_000)
@@ -209,6 +209,7 @@ fn hp_rule_shifts_current_and_max_on_add_and_remove() {
             buff_id: 108_300_003,
             before_amount: 1,
             after_amount: 0,
+            added_type_total: None,
             act_id: ACT_ID,
             act_value,
             replaced_fixed_max_hp: None,
@@ -241,6 +242,7 @@ fn configured_transaction_emits_one_hp_change_and_five_ordered_markers() {
         buff_id: 108_300_003,
         before_amount: 0,
         after_amount: 1,
+        added_type_total: None,
         act_id: 0,
         act_value: 0,
         replaced_fixed_max_hp: None,

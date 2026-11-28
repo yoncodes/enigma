@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn multiple_round_advances_require_each_ordered_transition_in_the_reply() {
+    let previous = FightRound {
+        cur_round: Some(1),
+        ..Default::default()
+    };
+    let reply = |markers: &[i32]| FightRound {
+        cur_round: Some(3),
+        fight_step: markers
+            .iter()
+            .map(|&round| FightStep {
+                act_effect: vec![sonettobuf::ActEffect {
+                    effect_type: Some(EffectType::Changeround as i32),
+                    effect_num: Some(round),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+
+    assert!(validate_captured_round_continuity(&previous, &reply(&[2, 3]), false, true).is_ok());
+    assert!(validate_captured_round_continuity(&previous, &reply(&[2, 3]), false, false).is_err());
+    for markers in [&[3][..], &[3, 2], &[2, 2, 3], &[2, 3, 4]] {
+        assert!(
+            validate_captured_round_continuity(&previous, &reply(markers), false, true).is_err()
+        );
+    }
+    let extra = FightRound {
+        cur_round: Some(2),
+        ..reply(&[2])
+    };
+    assert!(validate_captured_round_continuity(&previous, &extra, true, true).is_err());
+}
+
+#[test]
 fn auto_reply_diffs_report_each_mismatched_field() {
     let generated = serde_json::json!({
         "clothSkill": null,
@@ -36,12 +72,12 @@ fn captured_round_continuity_rejects_skips_and_reversals() {
         ..Default::default()
     };
 
-    let error = validate_captured_round_continuity(&previous, &skipped, false).unwrap_err();
+    let error = validate_captured_round_continuity(&previous, &skipped, false, true).unwrap_err();
 
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     assert!(error.to_string().contains("previous round 1"));
     assert!(error.to_string().contains("next round 3"));
-    assert!(validate_captured_round_continuity(&previous, &reversed, false).is_err());
+    assert!(validate_captured_round_continuity(&previous, &reversed, false, true).is_err());
 }
 
 #[test]
@@ -58,10 +94,10 @@ fn captured_round_continuity_accepts_next_terminal_and_missing_evidence() {
         is_finish: Some(true),
         ..next.clone()
     };
-    assert!(validate_captured_round_continuity(&previous, &next, false).is_ok());
-    assert!(validate_captured_round_continuity(&next, &terminal, false).is_ok());
-    assert!(validate_captured_round_continuity(&FightRound::default(), &next, false).is_ok());
-    assert!(validate_captured_round_continuity(&next, &FightRound::default(), false).is_ok());
+    assert!(validate_captured_round_continuity(&previous, &next, false, true).is_ok());
+    assert!(validate_captured_round_continuity(&next, &terminal, false, true).is_ok());
+    assert!(validate_captured_round_continuity(&FightRound::default(), &next, false, true).is_ok());
+    assert!(validate_captured_round_continuity(&next, &FightRound::default(), false, true).is_ok());
 }
 
 #[test]
@@ -71,14 +107,14 @@ fn captured_round_continuity_accepts_same_round_from_extra_round_input() {
         ..Default::default()
     };
 
-    assert!(validate_captured_round_continuity(&round, &round, false).is_err());
-    assert!(validate_captured_round_continuity(&round, &round, true).is_ok());
+    assert!(validate_captured_round_continuity(&round, &round, false, true).is_err());
+    assert!(validate_captured_round_continuity(&round, &round, true, true).is_ok());
 
     let maximum = FightRound {
         cur_round: Some(i32::MAX),
         ..Default::default()
     };
-    assert!(validate_captured_round_continuity(&maximum, &maximum, false).is_err());
+    assert!(validate_captured_round_continuity(&maximum, &maximum, false, true).is_err());
 }
 
 #[test]
@@ -417,15 +453,18 @@ fn captured_116385711_keeps_opening_owner_and_source_threshold_semantics() {
     let fight: Fight = serde_json::from_value(value["fight"].clone()).unwrap();
     let captured: FightRound = serde_json::from_value(value["round"].clone()).unwrap();
     let (ex_attributes, sp_attributes) =
-        preview_attributes_with_request(&fight, &path, None).unwrap();
-    let mut runtime = ReplayBattle::new_with_attributes(
+        preview_attributes(&fight, &path, StartRequestSource::Captured(None)).unwrap();
+    let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
-        ex_attributes,
-        sp_attributes,
+        battle::tooling::replay::RuntimeOptions {
+            ex_attributes,
+            sp_attributes,
+            ..Default::default()
+        },
     )
     .unwrap();
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     let generated = battle::tooling::start_reply(&runtime).round.unwrap();
 
     assert_eq!(generated.fight_step.len(), captured.fight_step.len());
