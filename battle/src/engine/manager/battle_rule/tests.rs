@@ -32,7 +32,7 @@ fn max_round_increase_uses_the_battle_base_and_configured_cap() {
         battle_id: Some(1_211),
         ..Default::default()
     };
-    let mut manager = BattleRuleManager::seed_with_catalog(catalog, &fight);
+    let mut manager = BattleRuleManager::seed(catalog, &fight);
 
     let marker = manager
         .add_max_round(MaxRoundCommand {
