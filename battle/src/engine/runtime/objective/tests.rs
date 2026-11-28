@@ -137,7 +137,7 @@ fn promoted_reserve_does_not_erase_casualty_objectives() {
         ..Default::default()
     };
 
-    runtime.managers.hp.lose(1, 100, -1);
+    runtime.managers.hp.lose(1, 100, -1, None);
     let promotions = runtime.managers.promote_reserves(&mut runtime.fight);
     runtime
         .objectives

@@ -191,7 +191,7 @@ fn a_cycle_reserve_enters_after_the_action_without_promoting_ordinary_deaths() {
         Some(EffectType::Splitend as i32)
     );
 
-    managers.hp.lose(-1, 100, 10);
+    managers.hp.lose(-1, 100, 10, None);
     let summoned = managers
         .execute_entity(EntityCommand {
             origin: CommandOrigin {
@@ -301,7 +301,7 @@ fn reaction_cycle_only_promotes_defeats_from_its_group() {
         ..Default::default()
     };
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-2, 100, 10);
+    managers.hp.lose(-2, 100, 10, None);
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
     let mut determinism = RoundDeterminism::default();
@@ -385,7 +385,7 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
 
     for batch_index in 0..4 {
         for uid in managers.entity.alive_combatants(2, &managers.hp) {
-            managers.hp.lose(uid, 100, 0);
+            managers.hp.lose(uid, 100, 0, None);
         }
         let promotions = managers.promote_immediate_reserves();
         assert_eq!(promotions.len(), 3);

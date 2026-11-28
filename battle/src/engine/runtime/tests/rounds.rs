@@ -1052,7 +1052,7 @@ fn finished_round_does_not_promote_reserves_and_still_projects_the_next_round() 
         }),
         ..Default::default()
     });
-    runtime.managers.hp.lose(10, 100, -1);
+    runtime.managers.hp.lose(10, 100, -1, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())

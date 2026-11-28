@@ -927,7 +927,7 @@ fn impromptu_owns_its_clear_after_owner_death_across_conduit() {
         .unwrap()
         .owner_uid;
     let tag_owner_hp = managers.hp.current(tag_owner_uid);
-    managers.hp.lose(tag_owner_uid, tag_owner_hp, 0);
+    managers.hp.lose(tag_owner_uid, tag_owner_hp, 0, None);
     assert_eq!(managers.hp.current(tag_owner_uid), 0);
     assert!(
         managers

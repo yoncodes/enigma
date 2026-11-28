@@ -64,7 +64,7 @@ fn player_and_marked_monster_reserves_promote_after_the_action() {
         ops,
     )
     .unwrap();
-    managers.hp.lose(12, 100, -1);
+    managers.hp.lose(12, 100, -1, None);
     managers
         .execute_card(CardCommand::Setup(CardSetup {
             hand: vec![
@@ -183,7 +183,7 @@ fn reserve_promotion_records_roster_change_and_removes_the_old_ai_cards() {
         ..Default::default()
     };
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-1, 100, 10);
+    managers.hp.lose(-1, 100, 10, None);
     let promotions = managers.promote_reserves(&mut fight);
     let pool = TargetPool::from_fight(&fight);
     managers

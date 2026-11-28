@@ -359,7 +359,7 @@ fn gorgon_death_kills_tentacles_and_exposes_the_core() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    managers.hp.lose(-1, 10_000, 10);
+    managers.hp.lose(-1, 10_000, 10, None);
 
     run_event(
         &mut managers,

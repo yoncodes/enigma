@@ -167,7 +167,7 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
     ));
 
     let mut killed = managers;
-    killed.hp.lose(20, 300, 0);
+    killed.hp.lose(20, 300, 0, None);
     assert!(matches!(
         rule_ops(&killed, &subscriber, &event),
         Some(ops) if ops.is_empty()

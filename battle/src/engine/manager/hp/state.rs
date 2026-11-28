@@ -173,11 +173,7 @@ impl HpManager {
         Some(absorption)
     }
 
-    pub fn lose(&mut self, uid: i64, amount: i32, config_effect: i32) -> Option<HpChange> {
-        self.lose_with_hurt(uid, amount, config_effect, None)
-    }
-
-    pub fn lose_with_hurt(
+    pub fn lose(
         &mut self,
         uid: i64,
         amount: i32,

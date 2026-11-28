@@ -603,7 +603,7 @@ fn alive_team_count_reads_manager_hp_not_the_fight_snapshot() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(11, 100, -1);
+    managers.hp.lose(11, 100, -1, None);
     let condition = ParsedCondition {
         opcode: 616012,
         type_name: "TeammateAliveNumNoSp".into(),
@@ -644,7 +644,7 @@ fn other_teammate_count_excludes_the_alive_source() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(11, 100, -1);
+    managers.hp.lose(11, 100, -1, None);
 
     assert!(conditions_match(
         &[exact_condition(73301, "TeammateAliveNum", &["0"])],

@@ -279,7 +279,7 @@ fn targetless_round_end_channel_does_not_start_its_attack() {
     let fight = fight(110, 0);
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-1, 1_000, 10);
+    managers.hp.lose(-1, 1_000, 10, None);
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [31280115]);
 
     let result = drain::run_group_event(

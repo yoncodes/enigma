@@ -273,7 +273,7 @@ fn highest_hp_enemy_waits_for_reserve_entry() {
     };
 
     assert_eq!(select(&managers), vec![-2]);
-    managers.hp.lose(-2, 40, 0);
+    managers.hp.lose(-2, 40, 0, None);
     assert!(select(&managers).is_empty());
     assert_eq!(managers.entity.promote_reserves(&managers.hp).len(), 1);
     assert_eq!(select(&managers), vec![-3]);
@@ -549,8 +549,8 @@ fn lowest_moxie_ignores_a_defeated_source_kept_for_attribution() {
         resolve_code(111, 10, &current, &mut RoundDeterminism::default())
     };
     assert_eq!(select(&managers), vec![10]);
-    managers.hp.lose(10, 100, 0);
+    managers.hp.lose(10, 100, 0, None);
     assert_eq!(select(&managers), vec![20]);
-    managers.hp.lose(20, 100, 0);
+    managers.hp.lose(20, 100, 0, None);
     assert!(select(&managers).is_empty());
 }

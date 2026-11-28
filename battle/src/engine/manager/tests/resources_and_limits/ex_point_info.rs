@@ -27,7 +27,7 @@ fn ex_point_info_uses_synced_manager_state() {
 
     let mut managers = BattleManagers::seeded(&fight);
     managers.ex_point.add(10, 10, 4, 0);
-    managers.hp.lose(10, 25, 0);
+    managers.hp.lose(10, 25, 0, None);
     managers.eureka.set(10, 2, 3);
     managers.sync_entities(&mut fight);
 

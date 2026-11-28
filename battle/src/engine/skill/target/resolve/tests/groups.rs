@@ -282,7 +282,7 @@ fn other_allies_preserves_the_committed_dead_event_target() {
     };
     let base_pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-2, 100, 0);
+    managers.hp.lose(-2, 100, 0, None);
     let pool = base_pool.runtime_view(&managers);
 
     assert_eq!(
@@ -316,7 +316,7 @@ fn side_state_target_resolves_to_the_attacker_side() {
     };
     let base_pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-2, 100, 0);
+    managers.hp.lose(-2, 100, 0, None);
     let pool = base_pool.runtime_view(&managers);
 
     assert_eq!(

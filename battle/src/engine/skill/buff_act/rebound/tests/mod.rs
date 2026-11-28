@@ -144,7 +144,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
     assert_eq!(managers.hp.shield(10), 763);
 
     managers.hp.set_shield(10, 0);
-    managers.hp.lose(10, 1_999, 0).unwrap();
+    managers.hp.lose(10, 1_999, 0, None).unwrap();
     let lethal = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     assert!(!lethal.changes().is_empty());
     assert_eq!(managers.hp.current(10), 0);

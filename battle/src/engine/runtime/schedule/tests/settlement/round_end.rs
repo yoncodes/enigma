@@ -140,7 +140,7 @@ fn conduit_roster_refreshes_at_the_matching_round_end_boundary() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut uncommitted = BattleManagers::seeded(&fight);
-    uncommitted.hp.lose(10, 100, -1);
+    uncommitted.hp.lose(10, 100, -1, None);
     run_after_ai_round_end(
         &mut uncommitted,
         &pool,
@@ -285,7 +285,7 @@ fn conduit_roster_refreshes_at_the_matching_round_end_boundary() {
     let mut revived = BattleManagers::seeded(&fight);
     commit_death(&mut revived);
     revived.hp.heal(10, 100, 0);
-    revived.hp.lose(10, 100, 0);
+    revived.hp.lose(10, 100, 0, None);
     run_after_ai_round_end(
         &mut revived,
         &pool,

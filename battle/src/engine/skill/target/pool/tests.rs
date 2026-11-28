@@ -339,7 +339,7 @@ fn runtime_view_keeps_a_replacement_before_its_defeated_event_subject() {
     };
     let base = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-4, 100, 0);
+    managers.hp.lose(-4, 100, 0, None);
     let replacement = managers
         .execute_entity(crate::engine::manager::entity::EntityCommand {
             origin: crate::engine::skill::rule::CommandOrigin {

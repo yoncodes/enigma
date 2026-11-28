@@ -371,9 +371,9 @@ fn per_hp_repeats_for_each_complete_target_hp_interval() {
     };
 
     assert_eq!(fires(&managers), 5);
-    managers.hp.lose(-1, 1, -1);
+    managers.hp.lose(-1, 1, -1, None);
     assert_eq!(fires(&managers), 4);
-    managers.hp.lose(-1, 799, -1);
+    managers.hp.lose(-1, 799, -1, None);
     assert_eq!(fires(&managers), 1);
 }
 

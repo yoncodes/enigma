@@ -122,7 +122,7 @@ fn ripple_accrues_overheal_and_keeps_the_qualifying_cast() {
     };
     assert_eq!(ripple(&managers), 160);
 
-    managers.hp.lose(11, 50, 0);
+    managers.hp.lose(11, 50, 0, None);
     let mut cast = SkillInvocation::from(SkillRequest {
         source_uid: 10,
         skill_id: 31570124,

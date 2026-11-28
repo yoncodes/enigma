@@ -160,7 +160,7 @@ fn terminal_attacker_settlement_does_not_enter_defender_card_cleanup() {
             },
         ))
         .unwrap();
-    runtime.managers.hp.lose(-1, 100, 10);
+    runtime.managers.hp.lose(-1, 100, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -225,7 +225,7 @@ fn version_seven_terminal_round_does_not_advance_to_an_unplayed_round() {
             },
         ))
         .unwrap();
-    runtime.managers.hp.lose(-1, 100, 10);
+    runtime.managers.hp.lose(-1, 100, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -570,8 +570,8 @@ fn terminal_during_wave_preparation_promotes_deferred_card_snapshots() {
         ))
         .unwrap();
     runtime.determinism.enqueue_card_draws(dealt.clone());
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -682,8 +682,8 @@ fn configured_wave_advances_before_the_next_round_cue() {
     runtime.catalog = SkillEffectCatalog::default();
     runtime.managers.card.set_deck_num(44);
     runtime.round_state.power = 31;
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())

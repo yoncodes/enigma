@@ -23,7 +23,7 @@ fn conduit_dead_source_does_not_complete_activation() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(10, 100, 0);
+    managers.hp.lose(10, 100, 0, None);
     managers
         .conduit
         .execute(
@@ -127,7 +127,7 @@ fn conduit_attack_does_not_begin_without_a_living_enemy() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-1, 100, 0);
+    managers.hp.lose(-1, 100, 0, None);
     managers
         .conduit
         .execute(

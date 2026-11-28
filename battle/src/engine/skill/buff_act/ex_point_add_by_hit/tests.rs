@@ -147,7 +147,7 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
         [BattleEvent::ExPointOverflow(change)] if change.target_uid == 11 && change.overflow == 1
     ));
 
-    managers.hp.lose(-1, 100, 0);
+    managers.hp.lose(-1, 100, 0, None);
     let dead_holder =
         crate::engine::skill::subscriber::for_active_buffs(&managers, EventKind::BeAttacked)
             .into_iter()

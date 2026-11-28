@@ -276,6 +276,6 @@ fn feature_liveness_reads_hp_manager() {
     hp.seed(&fight);
 
     assert!(buffs.active_features(&hp)[0].owner_alive);
-    hp.lose(10, 100, 0).unwrap();
+    hp.lose(10, 100, 0, None).unwrap();
     assert!(!buffs.active_features(&hp)[0].owner_alive);
 }

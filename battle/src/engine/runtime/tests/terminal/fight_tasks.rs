@@ -43,7 +43,7 @@ fn round_deadline_completes_only_for_victory_within_the_limit() {
             }),
             ..Default::default()
         });
-        runtime.managers.hp.lose(defeated_uid, 100, 0);
+        runtime.managers.hp.lose(defeated_uid, 100, 0, None);
 
         let reply = runtime
             .build_begin_round_from_schedule(&BeginRoundRequest::default())

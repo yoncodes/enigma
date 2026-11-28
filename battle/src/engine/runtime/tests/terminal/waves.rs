@@ -77,8 +77,8 @@ fn wave_entry_round_start_condition_is_not_repeated_on_the_next_request() {
             slots: vec![slot],
         });
     }
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -180,8 +180,8 @@ fn twins_full_harmonization_proc_survives_a_wave_transition() {
         ..Default::default()
     });
     runtime.managers.ex_point.set(10, 10, 100, 0);
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -418,8 +418,8 @@ fn predepleted_wave_runs_phase_two_refill_before_wave_transition() {
         )
         .collect::<Vec<_>>();
     seed_ai_turn(&mut runtime, ai_choices);
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
