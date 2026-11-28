@@ -84,7 +84,7 @@ fn route_is_owned_by_the_applier_at_hit_passives() {
     assert!(supports(&[300]));
     assert!(!supports(&[0]));
     assert_eq!(
-        destination(1087, "EmitterExtraDamage", &[300]),
+        destination(None, 1087, "EmitterExtraDamage", &[300], None),
         Some(BuffActDestination::Runtime)
     );
     assert_eq!(

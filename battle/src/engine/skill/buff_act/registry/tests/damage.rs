@@ -78,7 +78,13 @@ fn foundation_shield_is_an_exact_snapshotted_damage_consumer() {
             .initial_state_marker
     );
     assert_eq!(
-        destination(1146, "FoundationShield", &[102, 800, 31_400_007, 1600]),
+        destination(
+            None,
+            1146,
+            "FoundationShield",
+            &[102, 800, 31_400_007, 1600],
+            None
+        ),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(!has_destination(
@@ -103,7 +109,7 @@ fn foundation_counter_is_an_exact_snapshotted_state_consumer() {
     assert!(!definition.accepts_route(202, 0));
     assert!(!definition.accepts_route(203, 1));
     assert_eq!(
-        destination(1147, "FoundationCounter", &[5000, 1000, 1000]),
+        destination(None, 1147, "FoundationCounter", &[5000, 1000, 1000], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(!has_destination(
@@ -286,7 +292,7 @@ fn lucy_static_combat_rules_keep_distinct_add_markers() {
         let definition = find(act_id, act_type).unwrap();
         assert_eq!(definition.kind, kind);
         assert_eq!(
-            destination(act_id, act_type, &[]),
+            destination(None, act_id, act_type, &[], None),
             Some(BuffActDestination::StateConsumer)
         );
         assert!(!has_destination(act_id, act_type, &[1]));

@@ -62,7 +62,7 @@ fn transferred_moxie_keeps_its_exact_state_route() {
 
     assert_eq!(definition.kind, BuffActKind::TransferAddExPoint);
     assert_eq!(
-        destination(833, "TransferAddExPoint", &[]),
+        destination(None, 833, "TransferAddExPoint", &[], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(!has_destination(833, "TransferAddExPoint", &[1]));

@@ -86,7 +86,7 @@ fn emitter_card_allocation_is_an_exact_state_consumer() {
     assert!(definition.state.consumer);
     assert!(!definition.runtime.effect_time_subscription);
     assert_eq!(
-        destination(879, "EmitterCardAllocateChange", &args),
+        destination(None, 879, "EmitterCardAllocateChange", &args, None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(has_destination(879, "EmitterCardAllocateChange", &args));

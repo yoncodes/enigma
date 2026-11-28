@@ -66,7 +66,7 @@ fn bound_channel_lock_keeps_its_exact_state_route() {
 
     assert_eq!(definition.kind, BuffActKind::NoneCastChannel);
     assert_eq!(
-        destination(837, "NoneCastChannel", &[]),
+        destination(None, 837, "NoneCastChannel", &[], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(!has_destination(837, "NoneCastChannel", &[1]));
@@ -115,7 +115,7 @@ fn buff_owned_charge_keeps_its_exact_state_route() {
         assert_eq!(configured.features, raw);
         let values = crate::engine::entity::skill::split_ids(&configured.features);
         assert_eq!(
-            destination(1139, "MeiLeiErCharge", &values[1..]),
+            destination(None, 1139, "MeiLeiErCharge", &values[1..], None),
             Some(BuffActDestination::StateConsumer)
         );
     }

@@ -230,7 +230,7 @@ fn disarm_blocks_basic_attack_incantations_through_card_legality() {
 fn seal_blocks_only_ultimate_incantations() {
     init_config();
     assert_eq!(
-        buff_act::registry::destination(407, "Seal", &[]),
+        buff_act::registry::destination(None, 407, "Seal", &[], None),
         Some(buff_act::registry::BuffActDestination::StateConsumer)
     );
 

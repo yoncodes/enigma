@@ -256,11 +256,23 @@ fn layer_gated_passive_keeps_its_exact_static_route() {
 #[test]
 fn absolute_missing_hp_attributes_keep_their_exact_static_routes() {
     assert_eq!(
-        destination(853, "AttrByLostHp", &[10_000_000, 215, 100, 1, 1, 0]),
+        destination(
+            None,
+            853,
+            "AttrByLostHp",
+            &[10_000_000, 215, 100, 1, 1, 0],
+            None
+        ),
         Some(BuffActDestination::StateConsumer)
     );
     assert_eq!(
-        destination(1056, "AttrByLostHp", &[10_000_000, 216, 150, 1, 1, 1]),
+        destination(
+            None,
+            1056,
+            "AttrByLostHp",
+            &[10_000_000, 216, 150, 1, 1, 1],
+            None
+        ),
         Some(BuffActDestination::StateConsumer)
     );
     for act_id in [853, 1056] {

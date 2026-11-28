@@ -10,7 +10,7 @@ fn registry_requires_exact_id_and_type() {
     let leech_reduction = find(716, "InjuryAbsorb").unwrap();
     assert_eq!(leech_reduction.kind, BuffActKind::InjuryAbsorb);
     assert_eq!(
-        destination(716, "InjuryAbsorb", &[300]),
+        destination(None, 716, "InjuryAbsorb", &[300], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(!has_destination(716, "InjuryAbsorb", &[1001]));
@@ -26,7 +26,7 @@ fn registry_requires_exact_id_and_type() {
         BuffActKind::HealCritFix
     );
     assert_eq!(
-        destination(717, "HealCritFix", &[500]),
+        destination(None, 717, "HealCritFix", &[500], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert_eq!(
@@ -34,15 +34,15 @@ fn registry_requires_exact_id_and_type() {
         BuffActKind::EntityExSkillNotCalSize
     );
     assert_eq!(
-        destination(1137, "EntityExSkillNotCalSize", &[]),
+        destination(None, 1137, "EntityExSkillNotCalSize", &[], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(find(1137, "CardNotCalSize").is_none());
     assert_eq!(
-        destination(951, "CardNotCalSize", &[1]),
+        destination(None, 951, "CardNotCalSize", &[1], None),
         Some(BuffActDestination::StateConsumer)
     );
-    assert_eq!(destination(951, "CardNotCalSize", &[]), None);
+    assert_eq!(destination(None, 951, "CardNotCalSize", &[], None), None);
     assert_eq!(
         find(1028, "RealDamageKill").unwrap().kind,
         BuffActKind::RealDamageKill
@@ -105,7 +105,7 @@ fn registry_requires_exact_id_and_type() {
     let fake_hp = find(1150, "LostHpToFakeHp").expect("LostHpToFakeHp must be registered");
     assert_eq!(fake_hp.kind, BuffActKind::LostHpToFakeHp);
     assert_eq!(
-        destination(1150, "LostHpToFakeHp", &[102, 4_000]),
+        destination(None, 1150, "LostHpToFakeHp", &[102, 4_000], None),
         Some(BuffActDestination::HpLossState)
     );
     assert!(!fake_hp.runtime.effect_time_subscription);
@@ -125,11 +125,11 @@ fn registry_requires_exact_id_and_type() {
         BuffActKind::ChangeRemoveBuffUseSkillParam
     );
     assert_eq!(
-        destination(728, "ChangeRemoveBuffUseSkillParam", &[1, 1]),
+        destination(None, 728, "ChangeRemoveBuffUseSkillParam", &[1, 1], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert_eq!(
-        destination(728, "ChangeRemoveBuffUseSkillParam", &[1, 2]),
+        destination(None, 728, "ChangeRemoveBuffUseSkillParam", &[1, 2], None),
         None
     );
     assert!(find(728, "RemoveBuffUseSkill").is_none());

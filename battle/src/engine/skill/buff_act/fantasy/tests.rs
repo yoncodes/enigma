@@ -126,7 +126,7 @@ fn grammar_uses_the_configured_cap_to_parse_bonus_buffs() {
 
     assert!(supports(&parsed));
     assert_eq!(
-        super::super::registry::destination(1086, "ToothFairyFantasy", &parsed),
+        super::super::registry::destination(None, 1086, "ToothFairyFantasy", &parsed, None),
         Some(super::super::registry::BuffActDestination::Runtime)
     );
     let wire = super::super::registry::find(1086, "ToothFairyFantasy")

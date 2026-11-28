@@ -415,11 +415,11 @@ fn resolves_exact_buff_act_command_origins() {
     use crate::engine::skill::buff_act::registry::{BuffActDestination, destination};
     for args in [[50], [100]] {
         assert_eq!(
-            destination(1062, "HeatScaleDecrCounter", &args),
+            destination(None, 1062, "HeatScaleDecrCounter", &args, None),
             Some(BuffActDestination::StateConsumer)
         );
     }
-    assert!(destination(1062, "HeatScaleDecrCounter", &[50, 100]).is_none());
+    assert!(destination(None, 1062, "HeatScaleDecrCounter", &[50, 100], None).is_none());
     assert!(
         catalog
             .buff_act_origin(

@@ -20,15 +20,15 @@ mod tests {
     #[test]
     fn emitter_career_comes_from_its_own_opcode_876_feature() {
         assert_eq!(
-            super::super::registry::destination(876, "EmitterCareerChange", &[2]),
+            super::super::registry::destination(None, 876, "EmitterCareerChange", &[2], None),
             Some(super::super::registry::BuffActDestination::StateConsumer)
         );
         assert_eq!(
-            super::super::registry::destination(876, "EmitterCareerChange", &[]),
+            super::super::registry::destination(None, 876, "EmitterCareerChange", &[], None),
             None
         );
         assert_eq!(
-            super::super::registry::destination(876, "EmitterCareerChange", &[2, 3]),
+            super::super::registry::destination(None, 876, "EmitterCareerChange", &[2, 3], None),
             None
         );
         let feature = ActiveBuffFeature {

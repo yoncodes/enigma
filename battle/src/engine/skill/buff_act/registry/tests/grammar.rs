@@ -10,7 +10,7 @@ fn bendith_rules_keep_distinct_exact_routes_and_structured_support() {
         &[EventKind::BuffAdded, EventKind::BuffRemoved]
     );
     assert_eq!(
-        destination_with_raw(
+        destination(
             config::try_get(),
             1138,
             "ReplaceEntitySkillGroup",
@@ -20,7 +20,7 @@ fn bendith_rules_keep_distinct_exact_routes_and_structured_support() {
         Some(BuffActDestination::Transaction)
     );
     assert_eq!(
-        destination_with_raw(
+        destination(
             config::try_get(),
             1138,
             "ReplaceEntitySkillGroup",
@@ -33,10 +33,13 @@ fn bendith_rules_keep_distinct_exact_routes_and_structured_support() {
     let no_cost = find(1140, "SkillNoUseActPoint").unwrap();
     assert_eq!(no_cost.kind, BuffActKind::SkillNoUseActPoint);
     assert_eq!(
-        destination(1140, "SkillNoUseActPoint", &[]),
+        destination(None, 1140, "SkillNoUseActPoint", &[], None),
         Some(BuffActDestination::StateConsumer)
     );
-    assert_eq!(destination(1140, "SkillNoUseActPoint", &[1]), None);
+    assert_eq!(
+        destination(None, 1140, "SkillNoUseActPoint", &[1], None),
+        None
+    );
     assert!(find(1140, "BigSkillNoUseActPoint").is_none());
 }
 

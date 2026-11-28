@@ -181,11 +181,7 @@ pub fn linked_rule_ops(
         .map(|plan| vec![RuleOp::Skill(plan.into())])
 }
 
-pub fn destination(opcode: i32, type_name: &str, args: &[i32]) -> Option<BuffActDestination> {
-    destination_with_raw(None, opcode, type_name, args, None)
-}
-
-pub fn destination_with_raw(
+pub fn destination(
     game: Option<&config::GameDB>,
     opcode: i32,
     type_name: &str,
@@ -204,7 +200,7 @@ pub fn destination_with_raw(
 }
 
 pub fn has_destination(opcode: i32, type_name: &str, args: &[i32]) -> bool {
-    destination(opcode, type_name, args).is_some()
+    destination(None, opcode, type_name, args, None).is_some()
 }
 
 #[cfg(test)]

@@ -85,7 +85,7 @@ fn buff_type_duration_extension_is_an_exact_state_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::BuffRoundAddByBuffTypeId);
     assert_eq!(
-        destination(608, "BuffRoundAddByBuffTypeId", &[6003, 1]),
+        destination(None, 608, "BuffRoundAddByBuffTypeId", &[6003, 1], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert!(!has_destination(608, "BuffRoundAddByBuffTypeId", &[]));

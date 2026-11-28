@@ -105,7 +105,7 @@ fn exact_static_owner_converts_only_emitter_damage_to_reality() {
     assert!(!supports(&[2]));
     assert!(!supports(&[]));
     assert_eq!(
-        super::super::registry::destination(1092, "EmitterChangeDmgType", &[1]),
+        super::super::registry::destination(None, 1092, "EmitterChangeDmgType", &[1], None),
         Some(super::super::registry::BuffActDestination::StateConsumer)
     );
     let wire = super::super::registry::find(1092, "EmitterChangeDmgType")
