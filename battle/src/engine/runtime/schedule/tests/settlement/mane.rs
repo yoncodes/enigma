@@ -322,6 +322,7 @@ fn blood_debt_replaces_its_expired_defense_debuff_after_settlement() {
             &managers.hp,
             -1,
             crate::engine::entity::attr::AttrId::MentalDef,
+            crate::engine::manager::DynamicAttributes::All
         ),
         -300
     );

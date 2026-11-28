@@ -136,25 +136,21 @@ struct FoundationCounterPlan {
     marker: buff::BuffActInfoMarkerResult,
 }
 
+pub(crate) enum DynamicAttributes {
+    All,
+    ExcludeSettledLoss,
+}
+
 pub(crate) fn persistent_attribute_delta(
     buffs: &BuffManager,
     hp: &HpManager,
     uid: i64,
     attr_id: crate::engine::entity::attr::AttrId,
+    dynamic: DynamicAttributes,
 ) -> i32 {
-    persistent_attribute_delta_with(buffs, hp, uid, attr_id, |feature| {
-        crate::engine::skill::buff_act::dynamic_attribute_delta(feature, attr_id, buffs, hp, true)
-    })
-}
-
-fn persistent_attribute_delta_with(
-    buffs: &BuffManager,
-    hp: &HpManager,
-    uid: i64,
-    attr_id: crate::engine::entity::attr::AttrId,
-    dynamic_delta: impl Fn(&buff::ActiveBuffFeature) -> i32,
-) -> i32 {
-    use crate::engine::skill::buff_act::{self, registry::BuffActKind};
+    use crate::engine::skill::buff_act::{
+        self, attr_by_lost_hp::OutgoingEvaluation, registry::BuffActKind,
+    };
 
     let active_features = buffs.active_features(hp);
     buffs.attribute_delta(uid, attr_id)
@@ -189,7 +185,15 @@ fn persistent_attribute_delta_with(
         + active_features
             .iter()
             .filter(|feature| feature.owner_uid == uid)
-            .map(dynamic_delta)
+            .map(|feature| {
+                if matches!(dynamic, DynamicAttributes::ExcludeSettledLoss)
+                    && OutgoingEvaluation::applies(feature)
+                {
+                    0
+                } else {
+                    buff_act::dynamic_attribute_delta(feature, attr_id, buffs, hp, true)
+                }
+            })
             .sum::<i32>()
         + buff_act::raspberry::attribute_delta(buffs, uid, attr_id)
         + buff_act::moxie_might_field::team_might(buffs, hp, &active_features, uid, attr_id)
@@ -310,7 +314,7 @@ impl BattleManagers {
         uid: i64,
         attr_id: crate::engine::entity::attr::AttrId,
     ) -> i32 {
-        persistent_attribute_delta(&self.buff, &self.hp, uid, attr_id)
+        persistent_attribute_delta(&self.buff, &self.hp, uid, attr_id, DynamicAttributes::All)
     }
 
     /// Commits one buff transaction and returns its ordered semantic changes.
@@ -1871,21 +1875,18 @@ impl BattleManagers {
     }
 
     pub(crate) fn settled_playmode_increase(&self, uid: i64) -> i32 {
-        use crate::engine::{
-            entity::attr::AttrId,
-            skill::buff_act::{self, attr_by_lost_hp::OutgoingEvaluation},
-        };
+        use crate::engine::entity::attr::AttrId;
 
         let attr = AttrId::PlaymodeDmgIncrease;
         self.attribute.get(uid, attr)
             + self.outgoing_loss_rate.rate(uid)
-            + persistent_attribute_delta_with(&self.buff, &self.hp, uid, attr, |feature| {
-                if OutgoingEvaluation::applies(feature) {
-                    0
-                } else {
-                    buff_act::dynamic_attribute_delta(feature, attr, &self.buff, &self.hp, true)
-                }
-            })
+            + persistent_attribute_delta(
+                &self.buff,
+                &self.hp,
+                uid,
+                attr,
+                DynamicAttributes::ExcludeSettledLoss,
+            )
     }
 
     pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {

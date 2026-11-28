@@ -45,7 +45,13 @@ pub fn persistent_attribute_delta(
     uid: i64,
     attr_id: AttrId,
 ) -> i32 {
-    crate::engine::manager::persistent_attribute_delta(buffs, hp, uid, attr_id)
+    crate::engine::manager::persistent_attribute_delta(
+        buffs,
+        hp,
+        uid,
+        attr_id,
+        crate::engine::manager::DynamicAttributes::All,
+    )
 }
 
 pub(crate) enum GenesisSource {
