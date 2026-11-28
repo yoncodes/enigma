@@ -164,6 +164,7 @@ pub mod ultimate_moxie_heal;
 pub mod unlock_sovereign_card;
 pub mod use_damage_skill_add_to_target;
 pub mod use_skill;
+mod use_skill_by_target;
 pub mod use_skill_modifier;
 pub mod use_skill_team_add_emitter_energy;
 pub mod wire;

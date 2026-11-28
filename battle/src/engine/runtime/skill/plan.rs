@@ -315,6 +315,18 @@ impl SkillExecution {
         }
     }
 
+    pub(super) fn attack_target(&self) -> Option<i64> {
+        if let Some(uid) = self.primary_target_uid
+            && self.attacked_targets.contains(&uid)
+        {
+            return Some(uid);
+        }
+        let [uid] = self.attacked_targets.as_slice() else {
+            return None;
+        };
+        Some(*uid)
+    }
+
     pub(super) fn record_triggered_buff_feature(&mut self, event: BuffFeatureTriggeredEvent) {
         self.triggered_buff_features.push(event);
     }

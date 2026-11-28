@@ -55,6 +55,21 @@ pub(super) fn drain_skill(
         cancel_invocation_progress(managers, state, None, &invocation);
         return Ok(());
     }
+    if skill_execution.is_none()
+        && invocation.requires_live_pair
+        && (managers.hp.current(invocation.plan.source_uid) <= 0
+            || !matches!(
+                invocation.target,
+                SkillTarget::Explicit(uid)
+                    if managers.hp.current(uid) > 0
+                        && pool.field_enemies(invocation.plan.source_uid)
+                            .iter()
+                            .any(|enemy| enemy.uid == uid)
+            ))
+    {
+        cancel_invocation_progress(managers, state, frame_path.as_ref(), &invocation);
+        return Ok(());
+    }
     let paid_ultimate = invocation.paid_ultimate.take();
     if let Some(paid) = paid_ultimate {
         if managers.ex_point.get(paid.cost.target_uid) < -paid.cost.delta {
@@ -85,6 +100,12 @@ pub(super) fn drain_skill(
     }
     if reaction_already_fired(state, &invocation) {
         return Ok(());
+    }
+    if let Some(cap) = invocation.round_cap.take() {
+        if !managers.can_fire_buff_act(cap.owner_uid, cap.buff_uid, cap.key, cap.limit) {
+            return Ok(());
+        }
+        managers.mark_buff_act_fired(cap.owner_uid, cap.buff_uid, cap.key);
     }
 
     let parent_path = match caster_frame {

@@ -1,5 +1,7 @@
 use super::*;
 
+mod work_as_one;
+
 mod bullet_timing;
 mod burn_application;
 mod conduit_timing;

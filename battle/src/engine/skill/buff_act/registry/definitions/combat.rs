@@ -114,6 +114,11 @@ buff_act_definitions! {
         event: EventKind::RoundStart, scoped_runtime: buff_act::continue_channel::rule_ops,
         supports: buff_act::continue_channel::supports, references: references_for_feature, effect_route: (103, 0),
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1093, "ContinueChannel"), &[]));
+    (1074, "UseSkillByTarget") => UseSkillByTarget,
+        event: EventKind::AllyAction, source: Owner, team: Same,
+        scoped_runtime: buff_act::use_skill_by_target::rule_ops,
+        supports: buff_act::use_skill_by_target::supports, references: references_for_feature, effect_route: (212, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1074, "UseSkillByTarget"), &[]));
     (726, "Burn") => Burn, stat_read: OnTrigger,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));

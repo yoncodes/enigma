@@ -145,6 +145,7 @@ pub struct ActionEvent {
     pub source_uid: i64,
     pub skill_id: i32,
     pub target_uid: i64,
+    pub attack_target_uid: Option<i64>,
     pub target_uids: Vec<i64>,
     pub skill_slot: i32,
     // The played card's hand index; 0 for a cast made by a skill.
@@ -234,6 +235,7 @@ pub struct SkillInvocation {
     pub(crate) reaction_action_path: Option<Vec<usize>>,
     pub phase: Option<SkillPhase>,
     pub target: SkillTarget,
+    pub(crate) requires_live_pair: bool,
     pub frame_target: Option<i64>,
     pub extra_skill_kind: Option<crate::engine::skill::condition::extra::ExtraSkillKind>,
     /// Whether target-owned "when the attacker performs an extra action" rules observe this cast.
@@ -276,6 +278,7 @@ impl From<SkillRequest> for SkillInvocation {
             reaction_action_path: None,
             phase: None,
             target: SkillTarget::Configured,
+            requires_live_pair: false,
             frame_target: None,
             extra_skill_kind: None,
             target_observed_extra_action: None,

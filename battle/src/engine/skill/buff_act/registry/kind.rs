@@ -80,6 +80,7 @@ pub enum BuffActKind {
     CareerRestraint,
     CastChannel,
     ContinueChannel,
+    UseSkillByTarget,
     ChangeRemoveBuffUseSkillParam,
     ContractCastChannel,
     NoneCastChannel,

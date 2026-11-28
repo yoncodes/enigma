@@ -86,6 +86,9 @@ pub(super) fn references_for_feature(
         Some(BuffActKind::SovereignCardUnlock) => {
             add_skill(&mut references, feature.args.first().copied());
         }
+        Some(BuffActKind::UseSkillByTarget) => {
+            add_skill(&mut references, feature.args.get(1).copied());
+        }
         Some(BuffActKind::SovereignCardGeneration) => {
             add_skill(&mut references, feature.args.first().copied());
             add_buff(&mut references, feature.args.get(2).copied());

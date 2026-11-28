@@ -19,6 +19,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         reaction_action_path: None,
         phase: Some(SkillPhase::AfterDamage),
         target: SkillTarget::Explicit(-1),
+        requires_live_pair: false,
         frame_target: None,
         extra_skill_kind: Some(ExtraSkillKind::FollowUp),
         target_observed_extra_action: None,
