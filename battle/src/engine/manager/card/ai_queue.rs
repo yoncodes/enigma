@@ -1,0 +1,66 @@
+use super::*;
+
+impl CardManager {
+    pub fn ai_queue(&self) -> &[CardInfo] {
+        &self.ai_queue
+    }
+
+    pub(crate) fn prepared_ai_skills(&self) -> &[PreparedAiSkill] {
+        &self.prepared_ai_skills
+    }
+
+    pub(super) fn set_ai_queue(&mut self, cards: Vec<CardInfo>) {
+        for owner_uid in cards.iter().filter_map(|card| card.uid) {
+            self.cleaned_owners.remove(&owner_uid);
+        }
+        self.ai_queue = cards;
+        self.prepared_ai_skills.clear();
+    }
+
+    pub(super) fn refresh_ai_queue(&mut self, cards: Vec<CardInfo>) -> Vec<i64> {
+        let composed_owners = cards
+            .iter()
+            .filter_map(|card| Some((card.uid?, card.skill_id?)))
+            .flat_map(|(owner_uid, skill_id)| {
+                let depth = self.rank_depth(owner_uid, skill_id);
+                std::iter::repeat_n(owner_uid, (1_usize << depth).saturating_sub(1))
+            })
+            .collect();
+        self.set_ai_queue(cards);
+        composed_owners
+    }
+
+    pub(super) fn invalidate_ai_owner(&mut self, owner_uid: i64) -> Vec<(i32, CardInfo)> {
+        self.prepared_ai_skills
+            .retain(|prepared| prepared.owner_uid != owner_uid);
+        let mut card_index = 0;
+        let mut invalidated = Vec::new();
+        self.ai_queue.retain(|card| {
+            card_index += 1;
+            if card.uid == Some(owner_uid) {
+                invalidated.push((card_index, card.clone()));
+                false
+            } else {
+                true
+            }
+        });
+        invalidated
+    }
+
+    pub(super) fn remove_ai_owner_cards(&mut self, owner_uid: i64) -> Option<Vec<i64>> {
+        self.prepared_ai_skills
+            .retain(|prepared| prepared.owner_uid != owner_uid);
+        if !self.cleaned_owners.insert(owner_uid) {
+            return None;
+        }
+        self.ai_queue.retain(|card| card.uid != Some(owner_uid));
+        let catalog = self.deck.attached_catalog();
+        let mut deck = CardDeck::new(std::mem::take(&mut self.ai_queue));
+        if let Some(catalog) = catalog {
+            deck = deck.with_catalog(catalog);
+        }
+        let composed_owners = deck.compose_adjacent(&self.rank_up);
+        self.ai_queue = deck.into_hand();
+        Some(composed_owners)
+    }
+}
