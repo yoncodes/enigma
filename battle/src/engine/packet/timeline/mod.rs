@@ -3,11 +3,14 @@ mod conduit;
 mod gauge;
 mod hp;
 
+#[cfg(test)]
+use crate::engine::fight::versions::AbsorbHurtMapLayout;
+
 use sonettobuf::effect_type_enum::EffectType;
 use sonettobuf::{ActEffect, FightStep, MagicCircleInfo};
 
 use crate::engine::{
-    fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
+    fight::versions::{FightVersion, WireProfile},
     manager::{
         card::CardChangeKind,
         eureka::EurekaChanges,

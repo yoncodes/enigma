@@ -136,16 +136,4 @@ impl EffectPacket {
             ..Default::default()
         }
     }
-
-    pub fn fight_step(effects: Vec<ActEffect>) -> ActEffect {
-        Self::nested_step(fight_step::ActType::Effect as i32, 0, 0, 0, 0, effects)
-    }
-
-    pub fn fake_fight_step(effects: Vec<ActEffect>) -> ActEffect {
-        let mut effect = Self::fight_step(effects);
-        if let Some(step) = effect.fight_step.as_mut() {
-            step.fake_timeline = Some(true);
-        }
-        effect
-    }
 }

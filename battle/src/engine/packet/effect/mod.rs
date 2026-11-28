@@ -1,3 +1,6 @@
+#[cfg(test)]
+use crate::engine::buff::marker;
+
 use sonettobuf::{
     ActEffect, BuffActInfo, BuffInfo, CardInfo, EmitterInfo, FightEntityInfo, FightHurtInfo,
     FightStep, MagicCircleInfo, PowerInfo, SummonedInfo, effect_type_enum::EffectType,
@@ -5,7 +8,6 @@ use sonettobuf::{
 };
 
 use crate::engine::{
-    buff::marker,
     fight::versions::{AbsorbHurtMapLayout, FightVersion},
     manager::{
         buff::{
@@ -157,6 +159,7 @@ mod state;
 mod step;
 mod turn;
 
+#[cfg(test)]
 fn refresh_increases_effect_value(change: &BuffUpdateResult) -> bool {
     change.before.buff_id != change.after.buff_id
         || change.after.layer.unwrap_or_default() > change.before.layer.unwrap_or_default()

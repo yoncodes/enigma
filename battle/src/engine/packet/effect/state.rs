@@ -168,16 +168,6 @@ impl EffectPacket {
         }
     }
 
-    pub fn ex_point_overflow_bank(target_uid: i64, delta: i32) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(EffectType::Expointoverflowbank as i32),
-            effect_num: Some(delta),
-            config_effect: Some(0),
-            ..Default::default()
-        }
-    }
-
     pub fn eureka(change: EurekaApplyResult) -> ActEffect {
         let effect_type = if change.effect_type == 0 {
             EffectType::Powerinfochange as i32
@@ -220,20 +210,6 @@ impl EffectPacket {
         ActEffect {
             target_id: Some(target_uid),
             effect_type: Some(EffectType::Directuseexskill as i32),
-            effect_num: Some(0),
-            config_effect: Some(0),
-            buff_act_id: Some(0),
-            reserve_id: Some(0),
-            team_type: Some(0),
-            effect_num1: Some(0),
-            ..Default::default()
-        }
-    }
-
-    pub fn attr_marker(target_uid: i64) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(EffectType::Attr as i32),
             effect_num: Some(0),
             config_effect: Some(0),
             buff_act_id: Some(0),
@@ -356,15 +332,6 @@ impl EffectPacket {
             effect_type: Some(EffectType::Kill as i32),
             effect_num: Some(0),
             config_effect: Some(config_effect),
-            ..Default::default()
-        }
-    }
-
-    pub fn bloodlust(target_uid: i64, amount: i32) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(EffectType::Bloodlust as i32),
-            effect_num: Some(amount),
             ..Default::default()
         }
     }

@@ -295,14 +295,6 @@ impl EffectPacket {
         effect
     }
 
-    pub fn marker(target_uid: i64, effect_type: i32) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(effect_type),
-            ..Default::default()
-        }
-    }
-
     pub fn summoned_add(change: &SummonApplyResult) -> ActEffect {
         ActEffect {
             target_id: Some(change.target_uid),

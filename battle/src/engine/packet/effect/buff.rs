@@ -10,6 +10,7 @@ impl EffectPacket {
         effects
     }
 
+    #[cfg(test)]
     pub fn buff_changes(
         change: &crate::engine::manager::buff::BuffReplaceResult,
     ) -> Vec<ActEffect> {

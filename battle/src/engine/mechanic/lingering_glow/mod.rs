@@ -1,3 +1,6 @@
+#[cfg(test)]
+use crate::engine::manager::gauge::{GaugeChange, GaugeChangeKind};
+#[cfg(test)]
 use std::collections::HashMap;
 
 use sonettobuf::BuffActInfo;
@@ -9,10 +12,7 @@ use crate::engine::{
             BuffManager, BuffSelector, BuffSetState, DepletedBuff,
         },
         emanation::EmanationManager,
-        gauge::{
-            GaugeChange, GaugeChangeKind, GaugeCommand, GaugeKey, GaugeKind, GaugeManager,
-            GaugeOperation, GaugeOwner,
-        },
+        gauge::{GaugeCommand, GaugeKey, GaugeKind, GaugeManager, GaugeOperation, GaugeOwner},
     },
     mechanic::{
         bloodtithe,
@@ -30,6 +30,7 @@ use crate::engine::{
     },
 };
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RawState {
     current: i32,
@@ -37,6 +38,7 @@ struct RawState {
     source_buff_id: i32,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Default)]
 pub struct LingeringGlowRuntime {
     raw: HashMap<i32, RawState>,
@@ -444,6 +446,7 @@ pub fn ready_cast_rule_ops(
     Some(LingeringGlowCast { cast, outputs })
 }
 
+#[cfg(test)]
 impl LingeringGlowRuntime {
     pub fn register(&mut self, gauges: &GaugeManager, create: HeatScaleCreate) -> bool {
         if gauges.get(key(create.team)).is_none() || self.raw.contains_key(&create.team) {
@@ -482,13 +485,6 @@ impl LingeringGlowRuntime {
         self.raw
             .get(&team)
             .map(|state| state.current)
-            .unwrap_or_default()
-    }
-
-    pub fn source_buff_id(&self, team: i32) -> i32 {
-        self.raw
-            .get(&team)
-            .map(|state| state.source_buff_id)
             .unwrap_or_default()
     }
 
