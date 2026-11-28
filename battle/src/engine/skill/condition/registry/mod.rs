@@ -545,11 +545,6 @@ const fn released_target_hit(mut metadata: ConditionMetadata) -> ConditionMetada
     metadata
 }
 
-pub const fn after_hit_skills(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterHitSkills);
-    metadata
-}
-
 const fn after_settlement(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterSettlement);
     metadata
@@ -562,11 +557,6 @@ pub const fn attacked_skills(mut metadata: ConditionMetadata) -> ConditionMetada
 
 pub const fn hp_thresholds(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::HpThresholds);
-    metadata
-}
-
-pub const fn before_after_hit_observers(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::BeforeAfterHitObservers);
     metadata
 }
 

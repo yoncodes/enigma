@@ -1,3 +1,6 @@
+#[cfg(test)]
+use crate::engine::skill::target::TargetContext;
+
 use crate::engine::{
     entity::attr::AttrId,
     manager::{
@@ -15,12 +18,12 @@ use crate::engine::{
             registry::{BehaviorHandler, OutputOwner},
         },
         condition::conditions_match,
-        effect::{ParsedBehavior, SkillEffectCatalog},
+        effect::ParsedBehavior,
         rule::{
             RuleReferences,
             output::{BattleCommand, RuleOp},
         },
-        target::{TargetContext, TargetPool, TargetResolver},
+        target::{TargetPool, TargetResolver},
     },
 };
 

@@ -2,8 +2,8 @@ use crate::engine::fight::versions::FightVersion;
 use crate::engine::runtime::drain::BattleAccess;
 use crate::test_support::effects;
 use sonettobuf::{
-    ActEffect, BuffActInfo, BuffInfo, CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightStep,
-    FightTeam, effect_type_enum::EffectType,
+    BuffActInfo, BuffInfo, CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightTeam,
+    effect_type_enum::EffectType,
 };
 
 use crate::engine::{
@@ -16,7 +16,6 @@ use crate::engine::{
     runtime::{determinism::RoundDeterminism, drain},
     skill::{
         effect::SkillEffectCatalog,
-        subscriber,
         target::{TargetContext, TargetPool},
     },
 };

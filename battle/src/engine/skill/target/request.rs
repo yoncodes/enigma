@@ -18,10 +18,12 @@ impl TargetRequest {
     }
 }
 
+#[cfg(test)]
 pub fn target_count(db: &config::GameDB, code: i32) -> i32 {
     crate::catalog::target_count(db, code)
 }
 
+#[cfg(test)]
 pub fn damage_target_count_kind(db: &config::GameDB, code: i32) -> i32 {
     crate::catalog::damage_target_count_kind(db, code)
 }

@@ -7,7 +7,7 @@ use crate::engine::{
         condition::{ParsedCondition, registry},
         rule::{
             SetupStage,
-            route::{ConditionDriver, ConditionRoute, RouteError},
+            route::{ConditionRoute, RouteError},
         },
         target::TargetRequest,
     },

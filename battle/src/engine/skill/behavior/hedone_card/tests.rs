@@ -1,6 +1,6 @@
 use crate::engine::fight::versions::FightVersion;
 use crate::test_support::effects;
-use sonettobuf::{ActEffect, Fight, FightEntityInfo, FightTeam, effect_type_enum::EffectType};
+use sonettobuf::{Fight, FightEntityInfo, FightTeam, effect_type_enum::EffectType};
 
 use crate::engine::{
     manager::{

@@ -2,10 +2,10 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{
-            BuffAmount, BuffChangeDuration, BuffChildUidReservation, BuffCommand, BuffConsume,
-            BuffConvert, BuffDispel, BuffGrant, BuffGrantChild, BuffRefreshDurationBySelector,
-            BuffRemove, BuffRemoveSelector, BuffReplace, BuffSelector, BuffSetAmount, BuffSetState,
-            BuffStatus, CommandOrigin, DepletedBuff,
+            BuffChangeDuration, BuffChildUidReservation, BuffCommand, BuffConsume, BuffConvert,
+            BuffDispel, BuffGrant, BuffGrantChild, BuffRefreshDurationBySelector, BuffRemove,
+            BuffRemoveSelector, BuffReplace, BuffSelector, BuffSetState, BuffStatus, CommandOrigin,
+            DepletedBuff,
         },
         card::{CardCommand, CardConsumeForEffect},
         eureka::{EUREKA_RESOURCE_ID, EurekaChange, EurekaCommand},

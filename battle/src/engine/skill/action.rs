@@ -1,5 +1,3 @@
-use sonettobuf::CardInfo;
-
 mod payment;
 pub use payment::ActionPayment;
 
@@ -498,25 +496,3 @@ impl SkillModifiers {
 
 #[cfg(test)]
 mod rate_amount_tests;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlannedSkill {
-    pub plan: SkillRequest,
-    pub target_uid: Option<i64>,
-    pub card_index: i32,
-    pub card: CardInfo,
-}
-
-impl From<crate::engine::manager::card::PlayedCard> for PlannedSkill {
-    fn from(played: crate::engine::manager::card::PlayedCard) -> Self {
-        Self {
-            plan: SkillRequest {
-                source_uid: played.caster_uid,
-                skill_id: played.skill_id,
-            },
-            target_uid: played.target_uid,
-            card_index: played.card_index,
-            card: played.card,
-        }
-    }
-}

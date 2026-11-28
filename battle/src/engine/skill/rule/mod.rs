@@ -1,3 +1,4 @@
+#[cfg(test)]
 pub mod catalog;
 pub mod output;
 pub mod ownership;
@@ -91,22 +92,6 @@ impl DefinitionKey {
 
     pub fn matches(&self, opcode: i32, type_name: &str) -> bool {
         self.opcode == opcode && self.type_name == type_name
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandleOutcome {
-    Handled { emitted: usize },
-    ConditionFalse,
-    NoTargets,
-    NotApplicable(&'static str),
-    Malformed(&'static str),
-    Unsupported(&'static str),
-}
-
-impl HandleOutcome {
-    pub fn is_handled(self) -> bool {
-        matches!(self, Self::Handled { .. } | Self::NotApplicable(_))
     }
 }
 

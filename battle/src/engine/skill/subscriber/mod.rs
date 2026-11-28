@@ -91,6 +91,7 @@ fn check_conditions(catalog: &SkillEffectCatalog, skill_id: i32) -> Result<(), S
     Ok(())
 }
 
+#[cfg(test)]
 pub fn for_entity(
     entity: &TargetEntity,
     catalog: &SkillEffectCatalog,
@@ -118,6 +119,7 @@ pub fn active_skills(pool: &TargetPool, managers: &BattleManagers) -> Vec<(i64, 
     skills
 }
 
+#[cfg(test)]
 pub fn for_skills(
     owner_uid: i64,
     skill_ids: &[i32],
@@ -282,6 +284,7 @@ pub fn buff_acts_for_setup_stage(
         .collect()
 }
 
+#[cfg(test)]
 pub fn for_damage_calculation(managers: &BattleManagers) -> Vec<BuffActSubscriber> {
     managers
         .buff

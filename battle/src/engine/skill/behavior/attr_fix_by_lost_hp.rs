@@ -1,6 +1,8 @@
+#[cfg(test)]
+use crate::engine::manager::BattleManagers;
+
 use crate::engine::{
     entity::attr::AttrId,
-    manager::BattleManagers,
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
@@ -32,6 +34,7 @@ impl BehaviorHandler for Handler {
     }
 }
 
+#[cfg(test)]
 pub fn resolve(
     source_uid: i64,
     managers: &BattleManagers,

@@ -649,37 +649,6 @@ fn big_skill_act_id(catalog: BattleCatalog, buff_id: i32) -> Option<i32> {
         })
 }
 
-pub fn round_start_rule_op(
-    managers: &BattleManagers,
-    feature: &ActiveBuffFeature,
-) -> Option<RuleOp> {
-    let act = RaspberryBuffAct::from_feature(feature)?;
-    let amount = act.loss_from_current_hp(managers.hp.current(act.owner_uid));
-    (amount > 0).then(|| {
-        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-            origin: super::feature_command_origin(feature)
-                .expect("a registered Raspberry feature has an origin"),
-            source_uid: act.source_or_owner_uid(),
-            target_uid: act.owner_uid,
-            amount,
-            config_effect: 0,
-            hurt: Some(HurtInfoData {
-                from_uid: act.source_or_owner_uid(),
-                is_crit: false,
-                career_restraint: false,
-                reduce_hp: 0,
-                effect_id: 0,
-                skill_id: 0,
-                damage_from: HurtDamageFromType::Buff,
-                buff_act_id: act.act_id,
-                buff_uid: act.buff_uid,
-                hurt_effect_type: 0,
-                display_amount: None,
-            }),
-        })))
-    })
-}
-
 pub fn rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,

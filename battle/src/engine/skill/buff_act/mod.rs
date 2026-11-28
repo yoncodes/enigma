@@ -272,26 +272,6 @@ pub fn subscriber_from_feature(
     })
 }
 
-pub fn feature_runtime_frame_scope(
-    feature: &ActiveBuffFeature,
-) -> Option<registry::RuntimeFrameScope> {
-    Some(
-        registry::find(feature.act_id()?, &feature.act_type)?
-            .runtime
-            .frame_scope,
-    )
-}
-
-pub fn feature_reaction_timing(
-    feature: &ActiveBuffFeature,
-) -> Option<crate::engine::event::subscription::ReactionTiming> {
-    Some(
-        registry::find(feature.act_id()?, &feature.act_type)?
-            .runtime
-            .reaction_timing,
-    )
-}
-
 pub fn transaction_publication(
     feature: &ActiveBuffFeature,
     op: &RuleOp,
@@ -336,6 +316,7 @@ pub fn transaction_publication(
     ))
 }
 
+#[cfg(test)]
 pub fn transaction_rule_ops(
     managers: &BattleManagers,
     event: &BattleEvent,
@@ -642,6 +623,7 @@ pub fn be_attacked_consumption_rule_ops(
         .collect()
 }
 
+#[cfg(test)]
 pub fn configured_command_origin(
     act_id: i32,
     expected_kind: registry::BuffActKind,
@@ -838,6 +820,7 @@ impl BuffActRuleOp {
     }
 }
 
+#[cfg(test)]
 pub fn rule_ops(
     managers: &BattleManagers,
     pool: &crate::engine::skill::target::TargetPool,
@@ -1280,6 +1263,7 @@ pub fn attack_replacement_rule(
     (definition.state.attack_replacement?)(feature, hp)
 }
 
+#[cfg(test)]
 pub fn attack_replacement(
     feature: &ActiveBuffFeature,
     hp: &crate::engine::manager::hp::HpManager,
@@ -1296,15 +1280,6 @@ pub fn direct_attack_replacement_rule(
     })
 }
 
-pub fn skill_rate_bonus(feature: &ActiveBuffFeature) -> i32 {
-    match feature_kind(feature) {
-        Some(registry::BuffActKind::LifeAttackFixRate) => {
-            life_attack_fix_rate::skill_rate_bonus(feature)
-        }
-        _ => 0,
-    }
-}
-
 pub fn career_ratio_bonus(feature: &ActiveBuffFeature) -> i32 {
     match feature_kind(feature) {
         Some(registry::BuffActKind::CareerRatioFix) => career_ratio_fix::bonus(feature),
@@ -1317,14 +1292,6 @@ pub fn forces_career_restraint(feature: &ActiveBuffFeature) -> bool {
         Some(registry::BuffActKind::CareerRestraint) => career_restraint::active(feature),
         _ => false,
     }
-}
-
-pub fn configured_attack_attribute_delta(
-    buff_id: i32,
-    owner_uid: i64,
-    managers: &BattleManagers,
-) -> Option<(AttrId, i32)> {
-    attr_from_entity::configured_delta(buff_id, owner_uid, managers)
 }
 
 #[cfg(test)]

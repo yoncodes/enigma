@@ -518,6 +518,7 @@ impl BattleCatalog {
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub(crate) fn skill_type(self, skill_id: i32) -> i32 {
         self.skill_effect(skill_id)
             .map(|effect| effect.r#type)

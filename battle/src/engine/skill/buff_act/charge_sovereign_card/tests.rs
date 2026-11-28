@@ -20,7 +20,7 @@ use crate::engine::{
 };
 use crate::test_support::{contains_skill, find_step};
 use sonettobuf::{
-    BuffInfo, CardInfo, Fight, FightEntityInfo, FightStep, FightTeam, HeroAttribute,
+    BuffInfo, CardInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute,
     effect_type_enum::EffectType,
 };
 

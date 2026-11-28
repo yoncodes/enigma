@@ -864,21 +864,6 @@ fn direct_no_action_skill(
     Some(vec![RuleOp::Skill(invocation)])
 }
 
-pub fn is_consume_power_use_skill(behavior: &ParsedBehavior) -> bool {
-    behavior.spec.kind == BehaviorKind::ConsumePowerUseSkill
-}
-
-pub fn direct_skill_id_for_power_event(behavior: &ParsedBehavior) -> Option<i32> {
-    matches!(
-        behavior.spec.kind,
-        BehaviorKind::DirectUseSkill
-            | BehaviorKind::DirectUseSkillNoAct
-            | BehaviorKind::DirectUseSkillNotExtra
-    )
-    .then(|| behavior.arg(0))
-    .flatten()
-}
-
 pub fn resolve_targets(
     skill_id: i32,
     source_uid: i64,

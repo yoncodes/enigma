@@ -1,7 +1,10 @@
+#[cfg(test)]
+use crate::engine::event::payload::BattleEvent;
+
 use crate::engine::{
     damage::formula::scale_permille_stacks,
     entity::attr::AttrId,
-    event::{kind::EventKind, payload::BattleEvent},
+    event::kind::EventKind,
     manager::{
         buff::{BuffCommand, BuffConsume, BuffGrant, BuffSelector, DepletedBuff},
         emitter,

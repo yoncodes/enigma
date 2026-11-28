@@ -18,7 +18,6 @@ pub struct TargetResolver;
 enum TargetRule {
     Logic,
     Fixed(i64),
-    EventSubject,
     EventSource,
     Source,
     AllActiveEntities,
@@ -68,13 +67,6 @@ enum TargetRule {
     AlliesWithoutStatus,
     SelectedTarget,
     PriorityEnemyWithMonsterLabel(i32),
-}
-
-pub fn is_random_other_ally(target_code: i32) -> bool {
-    matches!(
-        target_rule(target_code),
-        Some(TargetRule::RandomOtherAllyByRng)
-    )
 }
 
 pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
@@ -263,7 +255,6 @@ impl TargetResolver {
                 logic_target(source_uid, skill_id, pool, determinism, managers, context)
             }
             TargetRule::Fixed(uid) => vec![uid],
-            TargetRule::EventSubject => runtime_target(context),
             TargetRule::EventSource => event_source(context),
             TargetRule::Source => vec![source_uid],
             TargetRule::AllActiveEntities => {
@@ -707,7 +698,6 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::EnemiesWithMonsterLabel(_) => Some(true),
         TargetRule::Logic
         | TargetRule::Fixed(_)
-        | TargetRule::EventSubject
         | TargetRule::EventSource
         | TargetRule::AllActiveEntities
         | TargetRule::Runtime

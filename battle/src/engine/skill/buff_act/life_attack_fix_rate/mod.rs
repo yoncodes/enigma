@@ -1,13 +1,13 @@
+#[cfg(test)]
+use crate::catalog::BattleCatalog;
+
 use std::collections::HashSet;
 
-use crate::{
-    catalog::BattleCatalog,
-    engine::{
-        damage::{DamageRateComposition, DamageRateTerm},
-        manager::{
-            buff::{ActiveBuffFeature, BuffManager},
-            hp::HpManager,
-        },
+use crate::engine::{
+    damage::{DamageRateComposition, DamageRateTerm},
+    manager::{
+        buff::{ActiveBuffFeature, BuffManager},
+        hp::HpManager,
     },
 };
 
@@ -19,12 +19,14 @@ pub fn skill_rate_bonus(feature: &ActiveBuffFeature) -> i32 {
     values_bonus(&feature.values, feature.amount)
 }
 
+#[cfg(test)]
 pub fn buff_id_skill_rate_bonus(buff_id: i32) -> i32 {
     BattleCatalog::try_global()
         .map(|catalog| resolve_buff_id_skill_rate_bonus(catalog, buff_id))
         .unwrap_or_default()
 }
 
+#[cfg(test)]
 fn resolve_buff_id_skill_rate_bonus(catalog: BattleCatalog, buff_id: i32) -> i32 {
     catalog
         .buff_feature_rows(buff_id)

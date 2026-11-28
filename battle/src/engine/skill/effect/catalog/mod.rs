@@ -624,8 +624,8 @@ mod build;
 mod parse;
 
 pub use parse::{
-    configured_big_skill_point, configured_effect_id, configured_effect_tag, configured_extra_kind,
-    configured_is_attack, configured_is_big_skill, configured_skill_type, global,
+    configured_big_skill_point, configured_extra_kind, configured_is_attack,
+    configured_is_big_skill, global,
 };
 #[cfg(test)]
 use parse::{parse_i32_list, parse_target};

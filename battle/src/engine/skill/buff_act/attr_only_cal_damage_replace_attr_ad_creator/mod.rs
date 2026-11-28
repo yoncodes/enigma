@@ -35,6 +35,7 @@ pub fn additional_damage(feature: &ActiveBuffFeature) -> Option<AdditionalDamage
     })
 }
 
+#[cfg(test)]
 pub fn attack_replacement(feature: &ActiveBuffFeature, hp: &HpManager) -> Option<i32> {
     replacement(feature, hp).map(|(_, _, amount)| amount)
 }

@@ -94,6 +94,7 @@ pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) 
         })
 }
 
+#[cfg(test)]
 pub fn runtime_marker(key: DefinitionKey) -> Option<RuntimeMarker> {
     find(key.opcode, key.type_name)?.runtime.marker
 }
@@ -199,6 +200,7 @@ pub fn destination(
     })
 }
 
+#[cfg(test)]
 pub fn has_destination(opcode: i32, type_name: &str, args: &[i32]) -> bool {
     destination(None, opcode, type_name, args, None).is_some()
 }

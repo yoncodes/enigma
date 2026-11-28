@@ -40,6 +40,7 @@ fn delta_from_values(
     Some((target_attr, source.max(0) * rate / 1000))
 }
 
+#[cfg(test)]
 pub fn configured_delta(
     buff_id: i32,
     owner_uid: i64,

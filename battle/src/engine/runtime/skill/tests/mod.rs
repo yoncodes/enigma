@@ -12,10 +12,7 @@ use crate::engine::{
     },
     runtime::determinism::RoundDeterminism,
     skill::{
-        action::{
-            AdditionalDamageModifier, SkillExecutionMode, SkillInvocation, SkillPhase,
-            SkillRequest, SkillTarget,
-        },
+        action::{SkillExecutionMode, SkillInvocation, SkillPhase, SkillRequest, SkillTarget},
         behavior::classify::BehaviorSpec,
         condition::{ConditionCompare, ParsedCondition, ParsedConditionKind},
         effect::{

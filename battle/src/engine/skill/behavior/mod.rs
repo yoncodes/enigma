@@ -58,6 +58,9 @@ pub mod toughness;
 pub mod ultimate_kind;
 pub mod use_skill;
 
+#[cfg(test)]
+use crate::engine::skill::rule::output::RuleOp;
+
 use crate::engine::{
     event::payload::BattleEvent,
     manager::BattleManagers,
@@ -65,7 +68,6 @@ use crate::engine::{
     skill::{
         action::SkillModifiers,
         effect::{ParsedBehavior, SkillEffectSlot},
-        rule::output::RuleOp,
         target::{TargetContext, TargetPool},
     },
 };
@@ -90,6 +92,7 @@ pub struct AttackModifierContext<'a> {
     pub conditions: &'a [crate::engine::skill::condition::ParsedCondition],
 }
 
+#[cfg(test)]
 pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
     let definition = registry::find(behavior)?;
     if definition
@@ -125,6 +128,7 @@ pub fn has_destination(behavior: &ParsedBehavior) -> bool {
     registry::find(behavior).is_some_and(|definition| definition.destination)
 }
 
+#[cfg(test)]
 pub fn runs_after_row_damage(behavior: &ParsedBehavior) -> bool {
     registry::find(behavior)
         .is_some_and(|definition| definition.phase == registry::BehaviorPhase::AfterDamage)

@@ -8,12 +8,6 @@ pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
         .filter(|id| *id > 0)
 }
 
-pub fn configured_effect_id(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_effect_id(skill_id))
-        .unwrap_or(skill_id)
-}
-
 pub fn configured_extra_kind(skill_id: i32) -> i32 {
     crate::catalog::BattleCatalog::try_global()
         .map(|catalog| catalog.skill_extra_kind(skill_id))
@@ -29,18 +23,6 @@ pub fn configured_big_skill_point(skill_id: i32) -> i32 {
 pub fn configured_is_big_skill(skill_id: i32) -> bool {
     crate::catalog::BattleCatalog::try_global()
         .is_some_and(|catalog| catalog.skill_is_big(skill_id))
-}
-
-pub fn configured_skill_type(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_type(skill_id))
-        .unwrap_or_default()
-}
-
-pub fn configured_effect_tag(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_effect_tag(skill_id))
-        .unwrap_or_default()
 }
 
 pub fn configured_is_attack(skill_id: i32) -> bool {
@@ -302,6 +284,7 @@ pub(super) fn parse_target(raw: &str) -> Option<TargetRequest> {
     Some(TargetRequest { code, raw: values })
 }
 
+#[cfg(test)]
 pub(super) fn parse_i32_list(raw: &str) -> Vec<i32> {
     parse_parts(raw)
         .into_iter()
