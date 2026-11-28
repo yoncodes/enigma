@@ -350,6 +350,35 @@ pub fn extra_action_attribute_delta(
         .unwrap_or_default()
 }
 
+pub(crate) struct ExtraActionAttributes {
+    follow_up_critical_damage: Option<i32>,
+}
+
+impl ExtraActionAttributes {
+    pub(crate) fn new(extra_skill_kind: i32) -> Self {
+        use crate::engine::skill::condition::extra::{ExtraSkillKind, skill_kind_from_is_extra};
+        let follow_up =
+            skill_kind_from_is_extra(extra_skill_kind) == Some(ExtraSkillKind::FollowUp);
+        Self {
+            follow_up_critical_damage: follow_up.then_some(0),
+        }
+    }
+
+    pub(crate) fn direct_delta(&mut self, attr_id: AttrId, local: i32, first_target: bool) -> i32 {
+        let Some(critical_damage) = self
+            .follow_up_critical_damage
+            .as_mut()
+            .filter(|_| attr_id == AttrId::CriticalDmg)
+        else {
+            return local;
+        };
+        if first_target {
+            *critical_damage = local;
+        }
+        if local == 0 { *critical_damage } else { local }
+    }
+}
+
 pub(crate) fn linked_damage_inherits_attribute(extra_skill_kind: i32, attr_id: AttrId) -> bool {
     attr_id == AttrId::DmgBonus
         || (attr_id == AttrId::CriticalDmg

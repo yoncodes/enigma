@@ -136,6 +136,9 @@ pub(in super::super) fn damage_ops(
     let mut additional_damage_commands = Vec::new();
     let mut avoided = Vec::new();
     let mut crit_count = 0;
+    let mut shell_attributes = crate::engine::skill::buff_act::shell::ExtraActionAttributes::new(
+        execution.context.extra_skill_kind,
+    );
     let inherent_assassinate = execution.context.active_skill_assassinate;
     for (index, target_uid) in targets.into_iter().enumerate() {
         if !crate::engine::skill::buff_act::dodge_spec_skill::ignored(managers, source_uid)
@@ -288,16 +291,19 @@ pub(in super::super) fn damage_ops(
                 extra_action,
                 attr_id,
             );
-            if delta != 0 {
-                attack_attributes.push((attr_id, delta));
-                // A linked producer shares the triggering action's damage lane, while its
-                // independently rolled critical hit keeps its own critical-damage lane.
-                if crate::engine::skill::buff_act::shell::linked_damage_inherits_attribute(
+            let direct_delta = shell_attributes.direct_delta(attr_id, delta, index == 0);
+            if direct_delta != 0 {
+                attack_attributes.push((attr_id, direct_delta));
+            }
+            // A linked producer shares the triggering action's damage lane, while its
+            // independently rolled critical hit keeps its own critical-damage lane.
+            if delta != 0
+                && crate::engine::skill::buff_act::shell::linked_damage_inherits_attribute(
                     execution.context.extra_skill_kind,
                     attr_id,
-                ) {
-                    linked_attack_attributes.push((attr_id, delta));
-                }
+                )
+            {
+                linked_attack_attributes.push((attr_id, delta));
             }
         }
         if index >= base_count + behavior_extra_count
