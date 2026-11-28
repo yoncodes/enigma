@@ -88,22 +88,13 @@ pub fn matches(subscriber: &BuffActSubscriber) -> bool {
     DamageOverTimeKind::from_subscriber(subscriber).is_some()
 }
 
-pub fn damage_rule_op(
-    managers: &BattleManagers,
-    pool: &TargetPool,
-    determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-) -> Option<RuleOp> {
-    damage_rule_op_with_duration(managers, pool, determinism, subscriber, false)
-}
-
 pub fn damage_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Vec<RuleOp> {
-    let Some(damage) = damage_rule_op(managers, pool, determinism, subscriber) else {
+    let Some(damage) = damage_rule_op(managers, pool, determinism, subscriber, false) else {
         return Vec::new();
     };
     let mut ops = Vec::new();
@@ -138,17 +129,7 @@ pub fn layered_damage_rule_ops(
         .collect()
 }
 
-pub(crate) fn detonation_rule_op(
-    managers: &BattleManagers,
-    pool: &TargetPool,
-    determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-    consume: bool,
-) -> Option<RuleOp> {
-    damage_rule_op_with_duration(managers, pool, determinism, subscriber, consume)
-}
-
-fn damage_rule_op_with_duration(
+pub(crate) fn damage_rule_op(
     managers: &BattleManagers,
     pool: &TargetPool,
     determinism: &mut RoundDeterminism,
