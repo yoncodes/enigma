@@ -3,7 +3,8 @@ use std::borrow::Cow;
 use sonettobuf::{Fight, FightEntityInfo, FightRound, FightStep, effect_type_enum::EffectType};
 
 pub(super) fn before_deal<'a>(fight: &'a Fight, round: &FightRound) -> Cow<'a, Fight> {
-    if fight.version != Some(7) || fight.attacker.is_none() {
+    if !battle::tooling::replay::uses_current_round_setup(fight.version) || fight.attacker.is_none()
+    {
         return Cow::Borrowed(fight);
     }
     let mut view = fight.clone();

@@ -22,6 +22,7 @@ fn victory_runtime(battle_id: i32) -> ::battle::Battle {
     ::battle::tooling::unstarted_battle(
         ::battle::catalog::BattleCatalog::new(configs::get()),
         Fight {
+            version: Some(6),
             battle_id: Some(battle_id),
             cur_round: Some(1),
             cur_wave: Some(wave),

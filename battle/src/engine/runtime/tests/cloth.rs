@@ -63,21 +63,32 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         }),
         ..Default::default()
     };
-    let mut runtime = runtime(fight);
-    runtime.catalog =
-        SkillEffectCatalog::from_roots(config::configs::get(), [30010201, 30010202], []);
-    runtime
-        .managers
-        .execute_card(crate::engine::manager::card::CardCommand::Setup(
-            crate::engine::manager::card::CardSetup {
-                hand: vec![card(101)],
-                draw_pile: vec![card(101), card(201)],
-                deck_num: 16,
-            },
-        ))
-        .unwrap();
-
-    runtime.fight.version = Some(7);
+    let make_runtime = |version: FightVersion, power, hand, draw_pile| {
+        let mut fight = fight.clone();
+        fight.version = Some(version.as_i32());
+        fight.attacker.as_mut().unwrap().power = Some(power);
+        let mut runtime = runtime(fight);
+        runtime.round_state.power = power;
+        runtime.catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [30010201, 30010202], []);
+        runtime
+            .managers
+            .execute_card(crate::engine::manager::card::CardCommand::Setup(
+                CardSetup {
+                    hand,
+                    draw_pile,
+                    deck_num: 16,
+                },
+            ))
+            .unwrap();
+        runtime
+    };
+    let mut runtime = make_runtime(
+        FightVersion::V7,
+        99,
+        vec![card(101)],
+        vec![card(101), card(201)],
+    );
     let defender_snapshot = runtime.managers.hero_sp_attributes(&runtime.fight);
     assert_eq!(defender_snapshot.len(), 1);
     runtime.round_state.hero_sp_attributes = defender_snapshot.clone();
@@ -120,7 +131,12 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     );
     assert_eq!(universal.fight_step[1].act_effect[1].effect_num, Some(16));
 
-    runtime.fight.version = Some(6);
+    let mut runtime = make_runtime(
+        FightVersion::V6,
+        59,
+        runtime.card_hand().to_vec(),
+        runtime.managers.card.draw_pile().to_vec(),
+    );
     runtime.round_state.hero_sp_attributes = runtime.managers.hero_sp_attributes(&runtime.fight);
     runtime.determinism.enqueue_card_draws(vec![card(201)]);
     let redeal = runtime
@@ -148,7 +164,12 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         runtime.card_hand()
     );
 
-    runtime.fight.version = Some(7);
+    let mut runtime = make_runtime(
+        FightVersion::V7,
+        34,
+        runtime.card_hand().to_vec(),
+        runtime.managers.card.draw_pile().to_vec(),
+    );
     runtime.round_state.hero_sp_attributes = defender_snapshot.clone();
     let ultimate = card(30280131);
     runtime

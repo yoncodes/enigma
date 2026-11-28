@@ -6,7 +6,7 @@ use sonettobuf::{
 
 use crate::engine::{
     buff::marker,
-    fight::versions::{AbsorbHurtMapLayout, HurtInfoWireLayout},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion},
     manager::{
         buff::{
             BuffActInfoMarkerResult, BuffApplyResult, BuffMarkerResult, BuffRejectResult,

@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
 use super::*;
@@ -249,7 +250,8 @@ fn lethal_hp_loss_keeps_hurt_attribution_and_bypasses_shield() {
             crate::engine::runtime::change::BattleChange::Hp(Box::new(changes)),
         ))],
     };
-    let steps = crate::engine::packet::timeline::project_for_version(&[frame], 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&[frame], FightVersion::V7).unwrap();
     let effects = &steps[0].act_effect;
     let projected_hurt = effects[0].hurt_info.as_ref().unwrap();
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::manager::card::enchant::collect_round_end_current_hp_losses;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettlementSide {
@@ -312,7 +313,7 @@ fn run_defender_settlement(
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
         )
     };
-    let small_first = managers.fight_version() == 7;
+    let small_first = managers.fight_version() == FightVersion::V7;
     let mut result = DrainResult::default();
     if small_first {
         append(&mut result, small_round_end(managers, determinism)?);

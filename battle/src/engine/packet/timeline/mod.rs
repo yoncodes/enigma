@@ -7,9 +7,7 @@ use sonettobuf::effect_type_enum::EffectType;
 use sonettobuf::{ActEffect, FightStep, MagicCircleInfo};
 
 use crate::engine::{
-    fight::versions::{
-        AbsorbHurtMapLayout, ChangeRoundWireLayout, HurtInfoWireLayout, RedealWireLayout,
-    },
+    fight::versions::{AbsorbHurtMapLayout, FightVersion},
     manager::{
         card::CardChangeKind,
         eureka::EurekaChanges,
@@ -33,7 +31,6 @@ pub enum ProjectionError {
     Gauge(GaugeKind),
     Field(FieldChangeKind),
     Upgrade,
-    FightVersion(i32),
 }
 
 #[cfg(test)]
@@ -45,7 +42,7 @@ pub fn project(frames: &[SemanticFrame]) -> Result<Vec<FightStep>, ProjectionErr
 /// Version gates may change fields, never state, targets, UIDs, timing, or ordering.
 pub fn project_for_version(
     frames: &[SemanticFrame],
-    fight_version: i32,
+    fight_version: FightVersion,
 ) -> Result<Vec<FightStep>, ProjectionError> {
     project_for_version_with_absorb_map_layout(
         frames,
@@ -56,23 +53,14 @@ pub fn project_for_version(
 
 pub(crate) fn project_for_version_with_absorb_map_layout(
     frames: &[SemanticFrame],
-    fight_version: i32,
+    fight_version: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
 ) -> Result<Vec<FightStep>, ProjectionError> {
-    let hurt_info_layout = crate::engine::fight::versions::hurt_info_wire_layout(fight_version)
-        .ok_or(ProjectionError::FightVersion(fight_version))?;
-    let redeal_layout = crate::engine::fight::versions::redeal_wire_layout(fight_version)
-        .ok_or(ProjectionError::FightVersion(fight_version))?;
-    let change_round_layout =
-        crate::engine::fight::versions::change_round_wire_layout(fight_version)
-            .ok_or(ProjectionError::FightVersion(fight_version))?;
     project_frames(
         frames,
-        crate::engine::fight::versions::writes_reduce_hp(fight_version),
-        hurt_info_layout,
+        fight_version.writes_reduce_hp(),
+        fight_version,
         absorb_map_layout,
-        redeal_layout,
-        change_round_layout,
     )
 }
 
@@ -84,31 +72,22 @@ fn project_with_reduce_hp(
     project_frames(
         frames,
         writes_reduce_hp,
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
-        RedealWireLayout::Version6,
-        ChangeRoundWireLayout::Incremental,
     )
 }
 
 fn project_frames(
     frames: &[SemanticFrame],
     writes_reduce_hp: bool,
-    hurt_info_layout: HurtInfoWireLayout,
+    fight_version: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
-    redeal_layout: RedealWireLayout,
-    change_round_layout: ChangeRoundWireLayout,
 ) -> Result<Vec<FightStep>, ProjectionError> {
     let mut steps = Vec::new();
     for frame in frames {
-        if let Some(step) = project_frame(
-            frame,
-            writes_reduce_hp,
-            hurt_info_layout,
-            absorb_map_layout,
-            redeal_layout,
-            change_round_layout,
-        )? {
+        if let Some(step) =
+            project_frame(frame, writes_reduce_hp, fight_version, absorb_map_layout)?
+        {
             if frame.owner == FrameOwner::ConduitSelectionCommit {
                 steps.push(step.clone());
             }
@@ -121,18 +100,14 @@ fn project_frames(
 fn project_frame(
     frame: &SemanticFrame,
     writes_reduce_hp: bool,
-    hurt_info_layout: HurtInfoWireLayout,
+    fight_version: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
-    redeal_layout: RedealWireLayout,
-    change_round_layout: ChangeRoundWireLayout,
 ) -> Result<Option<FightStep>, ProjectionError> {
     let effects = project_frame_items(
         &frame.items,
         writes_reduce_hp,
-        hurt_info_layout,
+        fight_version,
         absorb_map_layout,
-        redeal_layout,
-        change_round_layout,
     )?;
     if effects.is_empty()
         && !frame
@@ -248,10 +223,8 @@ fn project_frame(
 fn project_frame_items(
     items: &[FrameItem],
     writes_reduce_hp: bool,
-    hurt_info_layout: HurtInfoWireLayout,
+    fight_version: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
-    redeal_layout: RedealWireLayout,
-    change_round_layout: ChangeRoundWireLayout,
 ) -> Result<Vec<ActEffect>, ProjectionError> {
     let mut effects = Vec::new();
     for item in items {
@@ -259,34 +232,27 @@ fn project_frame_items(
             FrameItem::Change(change) => effects.extend(project_change(
                 change.as_ref(),
                 writes_reduce_hp,
-                hurt_info_layout,
+                fight_version,
                 absorb_map_layout,
-                redeal_layout,
             )?),
             FrameItem::Child(frame) => {
                 if matches!(frame.owner, FrameOwner::BuffDuration { .. }) {
                     effects.extend(project_frame_items(
                         &frame.items,
                         writes_reduce_hp,
-                        hurt_info_layout,
+                        fight_version,
                         absorb_map_layout,
-                        redeal_layout,
-                        change_round_layout,
                     )?);
                 } else {
                     effects.extend(project_child(
                         frame,
                         writes_reduce_hp,
-                        hurt_info_layout,
+                        fight_version,
                         absorb_map_layout,
-                        redeal_layout,
-                        change_round_layout,
                     )?);
                 }
             }
-            FrameItem::Cue(cue) => {
-                effects.extend(project_cue(cue, redeal_layout, change_round_layout))
-            }
+            FrameItem::Cue(cue) => effects.extend(project_cue(cue, fight_version)),
         }
     }
     Ok(effects)
@@ -295,20 +261,13 @@ fn project_frame_items(
 fn project_child(
     frame: &SemanticFrame,
     writes_reduce_hp: bool,
-    hurt_info_layout: HurtInfoWireLayout,
+    fight_version: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
-    redeal_layout: RedealWireLayout,
-    change_round_layout: ChangeRoundWireLayout,
 ) -> Result<Option<ActEffect>, ProjectionError> {
-    Ok(project_frame(
-        frame,
-        writes_reduce_hp,
-        hurt_info_layout,
-        absorb_map_layout,
-        redeal_layout,
-        change_round_layout,
-    )?
-    .map(EffectPacket::from_fight_step))
+    Ok(
+        project_frame(frame, writes_reduce_hp, fight_version, absorb_map_layout)?
+            .map(EffectPacket::from_fight_step),
+    )
 }
 
 fn normalize_framed_step(effect: ActEffect) -> FightStep {
@@ -332,18 +291,16 @@ fn project_change_with_reduce_hp(
     project_change(
         change,
         writes_reduce_hp,
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
-        RedealWireLayout::Version6,
     )
 }
 
 fn project_change(
     change: &BattleChange,
     writes_reduce_hp: bool,
-    hurt_info_layout: HurtInfoWireLayout,
+    fight_version: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
-    redeal_layout: RedealWireLayout,
 ) -> Result<Vec<ActEffect>, ProjectionError> {
     Ok(match change {
         BattleChange::UltimateDelegated { caster_uid } => {
@@ -448,12 +405,9 @@ fn project_change(
             )]
         }
         BattleChange::CrystalSelected(choice) => vec![EffectPacket::crystal_selected(*choice)],
-        BattleChange::Hp(changes) => hp::project_hp(
-            changes,
-            writes_reduce_hp,
-            hurt_info_layout,
-            absorb_map_layout,
-        ),
+        BattleChange::Hp(changes) => {
+            hp::project_hp(changes, writes_reduce_hp, fight_version, absorb_map_layout)
+        }
         BattleChange::Death(death) => vec![EffectPacket::dead(death.target_uid)],
         BattleChange::NuoDiKaHit(hit) => vec![EffectPacket::nuo_di_ka_hit(*hit)],
         BattleChange::Injury(change) => {
@@ -497,7 +451,7 @@ fn project_change(
         }) => vec![EffectPacket::synchronization_damage(
             *action_target_uid,
             *damage,
-            hurt_info_layout,
+            fight_version,
             absorb_map_layout,
         )],
         BattleChange::ExPoint(_) => Vec::new(),
@@ -521,9 +475,9 @@ fn project_change(
             .collect(),
         BattleChange::NuoDiKa(change) => vec![EffectPacket::nuo_di_ka_channel(*change)],
         BattleChange::Conduit(change) => conduit::project_conduit(change),
-        BattleChange::Card(changes) => card::project_card(changes, redeal_layout)?,
+        BattleChange::Card(changes) => card::project_card(changes, fight_version)?,
         BattleChange::CardStateSnapshot(snapshot) => {
-            card::project_snapshot(snapshot, redeal_layout)
+            card::project_snapshot(snapshot, fight_version)
         }
         BattleChange::ActionQueueCardState(snapshot) => vec![
             CardPacket::hand_after_use_cards(snapshot.hand.clone()),
@@ -764,11 +718,7 @@ fn magic_circle_snapshot(
     )
 }
 
-fn project_cue(
-    cue: &RoundCue,
-    redeal_layout: RedealWireLayout,
-    change_round_layout: ChangeRoundWireLayout,
-) -> Vec<ActEffect> {
+fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
     match cue {
         RoundCue::CastStep => Vec::new(),
         RoundCue::EnterFightDeal => vec![CardPacket::enter_fight_deal()],
@@ -799,17 +749,17 @@ fn project_cue(
             reason.config_effect(),
         )],
         RoundCue::CardsCompose { .. } => vec![CardPacket::cards_compose(Vec::new())],
-        RoundCue::RedealHandSync { cards } => match redeal_layout {
-            RedealWireLayout::Version6 => Vec::new(),
-            RedealWireLayout::Version7 => vec![CardPacket::redeal_hand_sync(cards.clone())],
+        RoundCue::RedealHandSync { cards } => match fight_version {
+            FightVersion::V6 => Vec::new(),
+            FightVersion::V7 => vec![CardPacket::redeal_hand_sync(cards.clone())],
         },
         RoundCue::SmallRoundEnd { team_type } => {
             vec![EffectPacket::small_round_end(*team_type)]
         }
         RoundCue::ChangeRound { round } => {
-            vec![EffectPacket::change_round(match change_round_layout {
-                ChangeRoundWireLayout::Incremental => 0,
-                ChangeRoundWireLayout::CurrentRound => *round,
+            vec![EffectPacket::change_round(match fight_version {
+                FightVersion::V6 => 0,
+                FightVersion::V7 => *round,
             })]
         }
         RoundCue::ReserveSplitStart { team_type } => {

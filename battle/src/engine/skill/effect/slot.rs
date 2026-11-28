@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::subscription::{PublicationPhase, SubscriptionKey},
     skill::{
@@ -328,7 +329,7 @@ impl SkillEffectSlot {
         &self,
         stage: SetupStage,
         priority: i32,
-        fight_version: i32,
+        fight_version: FightVersion,
         owner_team: Option<i32>,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         self.compiled_setup_keys_at(
@@ -342,7 +343,7 @@ impl SkillEffectSlot {
         &self,
         stage: SetupStage,
         priority: i32,
-        owner: Option<(i32, i32)>,
+        owner: Option<(FightVersion, i32)>,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         let Some(route) = self.usable_route()? else {
             return Ok(Vec::new());

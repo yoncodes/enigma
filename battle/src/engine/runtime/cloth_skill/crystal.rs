@@ -46,7 +46,7 @@ impl BattleRuntime {
         ];
         crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
             &frames,
-            self.fight.version.unwrap_or_default(),
+            self.fight_version,
             self.absorb_hurt_map_layout,
         )
         .inspect_err(|error| tracing::warn!(?error, "crystal selection projection failed"))

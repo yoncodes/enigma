@@ -8,7 +8,7 @@ use sonettobuf::{
 use crate::{
     catalog::BattleCatalog,
     engine::{
-        fight::versions::AbsorbHurtMapLayout,
+        fight::versions::{AbsorbHurtMapLayout, FightVersion},
         manager::{BattleManagers, card::RefilledCardSource},
         round::{outcome::battle_outcome, state::RoundState},
         skill::effect::SkillEffectCatalog,
@@ -44,6 +44,7 @@ pub use self::cloth_skill::ClothSkillType;
 pub struct BattleRuntime {
     catalog_data: Option<BattleCatalog>,
     fight: Fight,
+    fight_version: FightVersion,
     managers: BattleManagers,
     catalog: SkillEffectCatalog,
     round: Option<FightRound>,
@@ -171,7 +172,15 @@ impl BattleRuntime {
     }
 
     pub fn fight_version(&self) -> i32 {
-        self.fight.version.unwrap_or_default()
+        self.fight_version.as_i32()
+    }
+
+    pub fn uses_absolute_round_numbers(&self) -> bool {
+        self.fight_version.uses_absolute_round_numbers()
+    }
+
+    pub fn uses_current_round_setup(&self) -> bool {
+        self.fight_version == FightVersion::V7
     }
 
     /// Preserves the absorb-map schema already established by an authoritative opening round.
@@ -466,7 +475,9 @@ impl BattleRuntime {
         sp_attributes: impl IntoIterator<Item = (i64, HeroSpAttribute)>,
         player_level: i32,
     ) -> Result<Self, String> {
-        let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight)
+        let wire = fight.version.ok_or_else(|| "FightVersion(0)".to_owned())?;
+        let fight_version = FightVersion::try_from(wire).map_err(|error| error.to_string())?;
+        let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight, fight_version)
             .map_err(|error| format!("{error:#}"))?;
         managers.player = crate::engine::manager::player::BattlePlayerManager::new(player_level);
         if let Some(target_model_ids) = catalog.boss_rush_target_models(
@@ -499,13 +510,12 @@ impl BattleRuntime {
         let determinism =
             RoundDeterminism::with_seed(fight.battle_id.unwrap_or_default().max(0) as u64);
         let skill_catalog = catalog.skill_effects_for_fight(&fight);
-        let absorb_hurt_map_layout = crate::engine::fight::versions::absorb_hurt_map_layout(
-            fight.version.unwrap_or_default(),
-        );
+        let absorb_hurt_map_layout = fight_version.default_absorb_layout();
 
         Ok(Self {
             catalog_data: Some(catalog),
             fight,
+            fight_version,
             managers,
             catalog: skill_catalog,
             round: None,
@@ -523,7 +533,7 @@ impl BattleRuntime {
 
 fn project_result(
     result: drain::DrainResult,
-    fight_version: i32,
+    fight_version: FightVersion,
     absorb_hurt_map_layout: AbsorbHurtMapLayout,
 ) -> Result<Vec<sonettobuf::FightStep>, String> {
     let projected = if absorb_hurt_map_layout == AbsorbHurtMapLayout::default() {

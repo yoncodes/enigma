@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     fight::reserve::{Promotion, PromotionBatch},
     mechanic::reserve_cycle::{self, Window},
@@ -78,9 +79,7 @@ fn settle_cycles(
     context: TargetContext,
     window: Window<'_>,
 ) -> Result<DrainResult, DrainError> {
-    use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
-
-    if round_start_setup_layout(managers.fight_version()) != Some(RoundStartSetupLayout::Version7)
+    if managers.fight_version() != FightVersion::V7
         || crate::engine::round::outcome::battle_ended_for_battle_id(
             context.battle_id,
             pool,

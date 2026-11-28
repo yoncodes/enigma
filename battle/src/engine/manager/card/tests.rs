@@ -5,7 +5,7 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 #[test]
 fn opening_deal_uses_the_layout_for_round_start_temporary_grants() {
     use crate::engine::{
-        fight::versions::RoundStartSetupLayout,
+        fight::versions::FightVersion,
         skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
     };
 
@@ -26,12 +26,9 @@ fn opening_deal_uses_the_layout_for_round_start_temporary_grants() {
         team_type: 1,
         kind: TemporaryCardKind::RoundStartSkill3,
     };
-    for (layout, separately_granted) in [
-        (RoundStartSetupLayout::Version6, false),
-        (RoundStartSetupLayout::Version7, true),
-    ] {
+    for (layout, separately_granted) in [(FightVersion::V6, false), (FightVersion::V7, true)] {
         let mut manager = CardManager::new(vec![initial.clone()]);
-        manager.begin_opening_deal(Some(layout));
+        manager.begin_opening_deal(layout);
         let generated = manager
             .execute_command(CardCommand::AddTemporary(grant))
             .unwrap();

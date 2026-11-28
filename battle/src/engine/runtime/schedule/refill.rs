@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 mod conversion;
 mod post_action;
 
@@ -168,12 +169,12 @@ fn run_card_refill(
         &mut result,
     )?;
     let card_mechanic = crate::engine::mechanic::card::CardMechanic;
-    let version7 =
-        crate::engine::fight::versions::round_start_setup_layout(managers.fight_version())
-            == Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7);
+    let fight_version = managers.fight_version();
     loop {
         let needs_normal_card = match stage {
-            CardRefillStage::Opening if !version7 => managers.card.hand().len() < hand_size,
+            CardRefillStage::Opening if fight_version != FightVersion::V7 => {
+                managers.card.hand().len() < hand_size
+            }
             _ => card_mechanic.refill_hand_len(managers, pool) < hand_size,
         };
         let ready_normal = if stage == CardRefillStage::Opening {

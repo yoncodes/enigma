@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     entity::passive::PassiveSourceKind,
     event::{kind::EventKind, subscription::SubscriptionKey},
@@ -676,16 +677,13 @@ fn collect_setup_stage(
         Option<i32>,
     ) -> Result<Vec<DefinitionKey>, RouteError>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
-    use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
-
     let route_stage = match stage {
         SetupStage::DefenderArraySync => SetupStage::BuffSync,
         _ => stage,
     };
     let split_array_sync = route_stage == SetupStage::BuffSync
         && managers.field.get(2).is_some()
-        && round_start_setup_layout(managers.fight_version())
-            == Some(RoundStartSetupLayout::Version7);
+        && managers.fight_version() == FightVersion::V7;
     if !split_array_sync && stage == SetupStage::DefenderArraySync {
         return Ok(Vec::new());
     }

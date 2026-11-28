@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::Fight;
 
 use super::*;
@@ -18,9 +19,7 @@ impl RefillSlots {
     pub(crate) fn capture(managers: &BattleManagers, pool: &TargetPool) -> Self {
         let card_mechanic = CardMechanic;
         let ignores_draw_limit = card_mechanic.round_draw_waiver(managers);
-        let version7 =
-            crate::engine::fight::versions::round_start_setup_layout(managers.fight_version())
-                == Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7);
+        let fight_version = managers.fight_version();
         let exempt_ultimate =
             |card| card_mechanic.entity_ultimate_ignores_limit(managers, pool, card);
         Self {
@@ -31,7 +30,7 @@ impl RefillSlots {
                 .filter(|card| {
                     !(card.temp_card.unwrap_or_default()
                         || ignores_draw_limit(card)
-                        || (version7 && exempt_ultimate(card)))
+                        || (fight_version == FightVersion::V7 && exempt_ultimate(card)))
                 })
                 .count(),
             played: managers

@@ -150,12 +150,12 @@ fn disposable_round_candidate_matches_transactional_advance() {
 }
 
 #[test]
-fn advance_round_discards_state_after_late_projection_failure() {
+fn advance_round_discards_state_after_round_processing_fails() {
     crate::test_support::init_config();
     let fight = Fight {
         battle_id: Some(77),
         cur_round: Some(1),
-        version: Some(8),
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -177,7 +177,22 @@ fn advance_round_discards_state_after_late_projection_failure() {
     let mut runtime = runtime(fight);
     let before = format!("{runtime:?}");
 
-    assert!(runtime.advance_round(BeginRoundRequest::default()).is_err());
+    let request = BeginRoundRequest {
+        opers: vec![BeginRoundOper {
+            oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
+            param1: Some(0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut candidate = runtime.clone();
+    let error = candidate
+        .advance_round_candidate(request.clone())
+        .unwrap_err();
+    assert!(error.contains("InvalidPlayIndex"), "{error}");
+    assert_eq!(candidate.current_round(), 2);
+
+    assert_eq!(runtime.advance_round(request).unwrap_err(), error);
     assert_eq!(format!("{runtime:?}"), before);
 }
 

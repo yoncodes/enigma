@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
@@ -48,7 +49,7 @@ pub struct DamageRequest<'a> {
 
 #[derive(Clone, Copy)]
 pub struct DamageRuntime<'a> {
-    pub fight_version: i32,
+    pub fight_version: FightVersion,
     pub pool: &'a TargetPool,
     pub attributes: &'a AttributeManager,
     pub buffs: &'a BuffManager,
@@ -1164,7 +1165,7 @@ fn direct_damage_trace(
         skill_id,
         source_uid: source.uid,
         target_uid: target.uid,
-        fight_version: runtime.fight_version,
+        fight_version: runtime.fight_version.as_i32(),
         formula,
         trace: &damage_trace,
     }

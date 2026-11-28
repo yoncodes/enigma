@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn origin_damage_accepts_only_a_known_basis_attribute_and_nonnegative_rate() {
@@ -329,7 +330,7 @@ fn direct_damage_uses_manager_combat_stats_instead_of_stale_pool_values() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 6,
+            fight_version: FightVersion::V6,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -409,7 +410,7 @@ fn direct_damage_rounds_the_attack_only_bonus_separately() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -487,7 +488,7 @@ fn direct_damage_uses_each_change_attr_attack_snapshot() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -563,7 +564,7 @@ fn direct_damage_uses_after_add_damage_bonus_snapshot() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,

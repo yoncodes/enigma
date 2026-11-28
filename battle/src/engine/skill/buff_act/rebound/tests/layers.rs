@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::kind::EventKind,
     runtime::{determinism::RoundDeterminism, drain::run},
@@ -127,7 +128,7 @@ fn lethal_thorny_keeps_the_second_activation_without_damage() {
         [RuleOp::Publish(hit())],
     )
     .unwrap();
-    let steps = project_for_version(&result.frames, 7).unwrap();
+    let steps = project_for_version(&result.frames, FightVersion::V7).unwrap();
     let reflection = steps
         .iter()
         .find_map(|step| crate::test_support::find_step(step, 90021))

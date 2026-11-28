@@ -1,6 +1,6 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::kind::EventKind,
-    fight::versions::{RoundStartSetupLayout, round_start_setup_layout},
     skill::{
         action::SkillPhase,
         behavior::{
@@ -106,11 +106,10 @@ impl ConditionRoute {
         &self,
         stage: SetupStage,
         priority: i32,
-        owner: Option<(i32, i32)>,
+        owner: Option<(FightVersion, i32)>,
     ) -> impl Iterator<Item = DefinitionKey> + '_ {
-        let version7_attacker = owner.is_some_and(|(version, team)| {
-            team == 1 && round_start_setup_layout(version) == Some(RoundStartSetupLayout::Version7)
-        });
+        let version7_attacker =
+            owner.is_some_and(|(version, team)| team == 1 && version == FightVersion::V7);
         self.branches.iter().filter_map(move |branch| {
             let Some(ConditionDriver::Setup(setup)) = branch.driver else {
                 return None;

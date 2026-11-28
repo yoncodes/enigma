@@ -1,7 +1,8 @@
 use super::*;
 use sqlx::sqlite::SqlitePoolOptions;
 
-fn runtime(fight: sonettobuf::Fight) -> battle::Battle {
+fn runtime(mut fight: sonettobuf::Fight) -> battle::Battle {
+    fight.version.get_or_insert(6);
     battle::tooling::unstarted_battle(
         battle::catalog::BattleCatalog::new(config::configs::get()),
         fight,

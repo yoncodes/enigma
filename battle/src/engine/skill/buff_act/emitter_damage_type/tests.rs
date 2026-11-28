@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute, HeroExAttribute};
 
 use super::*;
@@ -219,7 +220,7 @@ fn converted_type_drives_defense_dodge_mitigation_consumption_and_critical_attri
                 additional_is_crit: None,
             },
             crate::engine::damage::handler::DamageRuntime {
-                fight_version: 7,
+                fight_version: FightVersion::V7,
                 pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,

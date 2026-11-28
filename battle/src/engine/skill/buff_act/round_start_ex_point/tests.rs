@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::subscription::SubscriptionKey,
     manager::BattleManagers,
@@ -93,7 +94,9 @@ fn round_start_gain_uses_the_holder() {
     .unwrap();
     assert_eq!(managers.ex_point.get(10), 5);
     assert_eq!(managers.ex_point.get(20), 0);
-    let steps = crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+            .unwrap();
     let gain = steps
         .iter()
         .flat_map(|step| &step.act_effect)

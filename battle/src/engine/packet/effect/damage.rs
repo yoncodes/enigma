@@ -4,7 +4,7 @@ impl EffectPacket {
     pub(crate) fn synchronization_damage(
         target_uid: i64,
         damage: DamageRecord,
-        hurt_info_layout: HurtInfoWireLayout,
+        hurt_info_layout: FightVersion,
         absorb_map_layout: AbsorbHurtMapLayout,
     ) -> ActEffect {
         let change = HpChange {
@@ -45,7 +45,7 @@ impl EffectPacket {
 
     pub(crate) fn hp_with_hurt_info_layout(
         change: HpChange,
-        hurt_info_layout: HurtInfoWireLayout,
+        hurt_info_layout: FightVersion,
         absorb_map_layout: AbsorbHurtMapLayout,
     ) -> ActEffect {
         Self::hp_with_hurt_info_and_toughness_layout(
@@ -59,7 +59,7 @@ impl EffectPacket {
     pub(crate) fn hp_with_hurt_info_and_toughness_layout(
         change: HpChange,
         toughness: Option<crate::engine::manager::toughness::ToughnessChange>,
-        hurt_info_layout: HurtInfoWireLayout,
+        hurt_info_layout: FightVersion,
         absorb_map_layout: AbsorbHurtMapLayout,
     ) -> ActEffect {
         let effect_type = if change.effect_type != 0 {
@@ -112,13 +112,13 @@ impl EffectPacket {
         target_uid: i64,
         damage: DamageRecord,
         toughness: Option<crate::engine::manager::toughness::ToughnessChange>,
-        hurt_info_layout: HurtInfoWireLayout,
+        hurt_info_layout: FightVersion,
         absorb_map_layout: AbsorbHurtMapLayout,
     ) -> ActEffect {
         let mut hurt = damage.hurt;
         hurt.display_amount = Some(match hurt_info_layout {
-            HurtInfoWireLayout::Version6 => 0,
-            HurtInfoWireLayout::Version7 => damage.amount,
+            FightVersion::V6 => 0,
+            FightVersion::V7 => damage.amount,
         });
         let mut effect = Self::hp_with_hurt_info_and_toughness_layout(
             HpChange {
@@ -191,7 +191,7 @@ impl EffectPacket {
         hurt: HurtInfoData,
         toughness: Option<crate::engine::manager::toughness::ToughnessChange>,
         effect_type: i32,
-        layout: HurtInfoWireLayout,
+        layout: FightVersion,
         absorb_map_layout: AbsorbHurtMapLayout,
     ) -> FightHurtInfo {
         let (effect_id, skill_id) = if hurt.damage_from == HurtDamageFromType::Skill {
@@ -233,11 +233,11 @@ impl EffectPacket {
             ..Default::default()
         };
         match layout {
-            HurtInfoWireLayout::Version6 => FightHurtInfo {
+            FightVersion::V6 => FightHurtInfo {
                 reduce_shield: Some(0),
                 ..common
             },
-            HurtInfoWireLayout::Version7 => FightHurtInfo {
+            FightVersion::V7 => FightHurtInfo {
                 toughness_value: Some(toughness.map_or(0, |change| change.value_delta)),
                 toughness_point: Some(toughness.map_or(0, |change| change.point_delta)),
                 broken: Some(toughness.is_some_and(|change| change.broke)),
@@ -259,7 +259,7 @@ impl EffectPacket {
     pub(crate) fn damage_by_buff_act_with_hurt_info_layout(
         change: HpChange,
         buff_act_id: i32,
-        hurt_info_layout: HurtInfoWireLayout,
+        hurt_info_layout: FightVersion,
         absorb_map_layout: AbsorbHurtMapLayout,
     ) -> ActEffect {
         ActEffect {

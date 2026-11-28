@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::test_support::frame_contains_skill;
 
 #[test]
@@ -968,7 +969,8 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
     assert!(!managers.buff.has_buff_id(10, 31390132));
     assert!(!managers.buff.has_buff_id(20, 31390132));
     let steps =
-        crate::engine::packet::timeline::project_for_version(&next_round.frames, 7).unwrap();
+        crate::engine::packet::timeline::project_for_version(&next_round.frames, FightVersion::V7)
+            .unwrap();
     let expiry_groups = steps
         .iter()
         .map(|step| {

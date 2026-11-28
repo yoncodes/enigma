@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::effect_type_enum::EffectType;
 
@@ -64,7 +65,7 @@ fn round_end_bank_owns_a_gain_that_entirely_overflows() {
         Some(&[10, 11]),
     )
     .unwrap();
-    let steps = project_for_version(&result.frames, 7).unwrap();
+    let steps = project_for_version(&result.frames, FightVersion::V7).unwrap();
     let owner_steps = |step: &sonettobuf::FightStep| {
         step.act_effect
             .iter()
@@ -174,7 +175,7 @@ fn hit_passive_finishes_before_banking_moxie() {
         [RuleOp::Skill(attack)],
     )
     .unwrap();
-    let steps = project_for_version(&result.frames, 7).unwrap();
+    let steps = project_for_version(&result.frames, FightVersion::V7).unwrap();
     let effects = &steps
         .iter()
         .find(|step| step.act_id == Some(31270111))

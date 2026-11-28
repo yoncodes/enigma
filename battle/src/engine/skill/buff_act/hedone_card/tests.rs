@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::runtime::drain::BattleAccess;
 use crate::test_support::effects;
 use sonettobuf::{
@@ -151,7 +152,7 @@ fn round_end_absorbs_normal_energy_through_the_registry() {
         })
     );
 
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     assert!(projected_effects.iter().any(|effect| {
@@ -265,7 +266,7 @@ fn round_end_stops_at_storage_capacity_without_scaling_stored_energy() {
         1
     );
 
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     assert_eq!(

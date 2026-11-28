@@ -1,6 +1,6 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
-    fight::versions::{RoundStartSetupLayout, round_start_setup_layout},
     manager::{
         BattleManagers,
         buff::{
@@ -91,7 +91,7 @@ pub fn subscriber_rule_ops(
         TemporaryCardKind::ConfiguredSkill,
         subscriber.amount,
     )?;
-    if round_start_setup_layout(managers.fight_version()) != Some(RoundStartSetupLayout::Version7)
+    if managers.fight_version() != FightVersion::V7
         || managers
             .buff
             .duration_stage(subscriber.owner_uid, subscriber.buff_uid)

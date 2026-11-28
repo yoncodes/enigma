@@ -6,9 +6,8 @@ fn wire(fanout: &crate::engine::manager::buff::BuffFanoutResult) -> Vec<WireLine
     project_change(
         &crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout.clone())),
         true,
-        HurtInfoWireLayout::Version7,
+        FightVersion::V7,
         AbsorbHurtMapLayout::default(),
-        RedealWireLayout::Version7,
     )
     .unwrap()
     .into_iter()

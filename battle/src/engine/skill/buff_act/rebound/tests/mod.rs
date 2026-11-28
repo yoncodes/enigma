@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 use super::*;
@@ -127,7 +128,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
             .map(|change| FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    let steps = project_for_version(&[frame], 7).unwrap();
+    let steps = project_for_version(&[frame], FightVersion::V7).unwrap();
     let effect = steps
         .iter()
         .flat_map(|step| &step.act_effect)

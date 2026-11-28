@@ -1,16 +1,16 @@
 use sonettobuf::CardInfo;
 
 use super::{CardChangeKind, CardManager, TemporaryCardKind};
-use crate::engine::fight::versions::RoundStartSetupLayout;
+use crate::engine::fight::versions::FightVersion;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct OpeningDeal {
     cards: Option<Vec<CardInfo>>,
-    layout: Option<RoundStartSetupLayout>,
+    layout: FightVersion,
 }
 
 impl OpeningDeal {
-    fn begin(&mut self, cards: Vec<CardInfo>, layout: Option<RoundStartSetupLayout>) {
+    fn begin(&mut self, cards: Vec<CardInfo>, layout: FightVersion) {
         self.cards = Some(cards);
         self.layout = layout;
     }
@@ -67,7 +67,7 @@ impl OpeningDeal {
 }
 
 impl CardManager {
-    pub(crate) fn begin_opening_deal(&mut self, layout: Option<RoundStartSetupLayout>) {
+    pub(crate) fn begin_opening_deal(&mut self, layout: FightVersion) {
         self.opening_deal.begin(self.hand().to_vec(), layout);
     }
 
@@ -78,8 +78,8 @@ impl CardManager {
     pub(super) fn record_opening_temporary(&mut self, kind: TemporaryCardKind, card: &CardInfo) {
         match kind {
             TemporaryCardKind::ConfiguredSkill => {}
-            TemporaryCardKind::RoundStartSkill3
-                if self.opening_deal.layout == Some(RoundStartSetupLayout::Version7) => {}
+            TemporaryCardKind::RoundStartSkill3 if self.opening_deal.layout == FightVersion::V7 => {
+            }
             TemporaryCardKind::RoundStartSkill3
             | TemporaryCardKind::GenericSkill
             | TemporaryCardKind::PrecastSkill

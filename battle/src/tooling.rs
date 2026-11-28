@@ -29,10 +29,10 @@ pub mod replay {
 
     pub use crate::engine::skill::rule::ConfiguredRuleKey;
 
-    pub fn uses_absolute_round_numbers(fight_version: i32) -> bool {
-        use crate::engine::fight::versions::{ChangeRoundWireLayout, change_round_wire_layout};
+    pub fn uses_current_round_setup(wire: Option<i32>) -> bool {
+        use crate::engine::fight::versions::FightVersion;
 
-        change_round_wire_layout(fight_version) == Some(ChangeRoundWireLayout::CurrentRound)
+        FightVersion::declared(wire) == Some(FightVersion::V7)
     }
 
     pub fn seed_observed_redeal(
@@ -163,7 +163,12 @@ pub fn start_reply(runtime: &replay::ReplayBattle) -> sonettobuf::StartDungeonRe
 }
 
 pub fn opening_hand_size(fight: &sonettobuf::Fight) -> usize {
-    crate::engine::manager::card::hand_size(fight)
+    use crate::engine::fight::versions::FightVersion;
+
+    crate::engine::manager::card::hand_size(
+        fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
 }
 
 pub fn configured_opening_cards(game_data: &config::GameDB, episode_id: i32) -> Option<String> {
@@ -196,8 +201,11 @@ pub fn ultimate_ignores_limit(
     owner_uid: i64,
     skill_id: i32,
 ) -> Result<bool, String> {
-    let managers = crate::engine::manager::BattleManagers::seeded_with_catalog(catalog, fight)
-        .map_err(|error| format!("{error:#}"))?;
+    let version =
+        crate::engine::fight::versions::FightVersion::declared(fight.version).unwrap_or_default();
+    let managers =
+        crate::engine::manager::BattleManagers::seeded_with_catalog(catalog, fight, version)
+            .map_err(|error| format!("{error:#}"))?;
     Ok(crate::engine::mechanic::card::CardMechanic
         .ultimate_ignores_limit(&managers, owner_uid, skill_id))
 }

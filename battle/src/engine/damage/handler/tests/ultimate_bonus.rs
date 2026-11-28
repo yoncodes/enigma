@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn tactical_coordination_applies_to_ultimate_damage_before_target_reduction() {
@@ -33,7 +34,7 @@ fn tactical_coordination_applies_to_ultimate_damage_before_target_reduction() {
     );
 
     let runtime = DamageRuntime {
-        fight_version: 7,
+        fight_version: FightVersion::V7,
         pool: &pool,
         attributes: &managers.attribute,
         buffs: &managers.buff,

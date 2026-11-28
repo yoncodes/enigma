@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::damage::pipeline::{
     DamageRemainders, calculate_with_trace_for_formula_and_remainders,
 };
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn fractional_minimum_is_limited_to_standard_skills() {
@@ -43,7 +44,7 @@ fn standard_critical_hit_preserves_the_version_seven_minimum() {
         ..DamageInputs::genesis(0, 0, 1_000)
     };
 
-    for (version, expected) in [(7, 3_129), (6, 3_116)] {
+    for (version, expected) in [(FightVersion::V7, 3_129), (FightVersion::V6, 3_116)] {
         let trace = calculate_with_trace_for_formula_and_remainders(
             input,
             version,

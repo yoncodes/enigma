@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn synchronization_action_publishes_card_state_after_the_skill() {
@@ -111,7 +112,9 @@ fn synchronization_action_publishes_card_state_after_the_skill() {
         result.frames.last().map(|frame| &frame.owner),
         Some(FrameOwner::SynchronizationCardState { source_uid: 10 })
     ));
-    let steps = crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+            .unwrap();
     let published = steps.last().unwrap();
     assert_eq!(
         published
@@ -195,7 +198,7 @@ fn each_change_attr_one_way_hp_replacement_releases_before_buff_deletion() {
     assert_eq!(managers.hp.max(11), 3250);
     let current_hp = sonettobuf::effect_type_enum::EffectType::Currenthpchange as i32;
     let grant_hp_reports: Vec<_> =
-        crate::engine::packet::timeline::project_for_version(&first.frames, 7)
+        crate::engine::packet::timeline::project_for_version(&first.frames, FightVersion::V7)
             .unwrap()
             .into_iter()
             .flat_map(|step| step.act_effect)
@@ -215,20 +218,21 @@ fn each_change_attr_one_way_hp_replacement_releases_before_buff_deletion() {
     .unwrap();
     assert_eq!(managers.hp.current(11), 1550);
     assert_eq!(managers.hp.max(11), 3250);
-    let relevant = crate::engine::packet::timeline::project_for_version(&replaced.frames, 7)
-        .unwrap()
-        .into_iter()
-        .flat_map(|step| step.act_effect)
-        .filter(|effect| {
-            effect.target_id == Some(11)
-                && (effect.effect_type
-                    == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
-                    || effect.effect_type == Some(current_hp)
-                    || effect.effect_type
-                        == Some(sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32)
-                        && effect.buff_act_id == Some(1131))
-        })
-        .collect::<Vec<_>>();
+    let relevant =
+        crate::engine::packet::timeline::project_for_version(&replaced.frames, FightVersion::V7)
+            .unwrap()
+            .into_iter()
+            .flat_map(|step| step.act_effect)
+            .filter(|effect| {
+                effect.target_id == Some(11)
+                    && (effect.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                        || effect.effect_type == Some(current_hp)
+                        || effect.effect_type
+                            == Some(sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32)
+                            && effect.buff_act_id == Some(1131))
+            })
+            .collect::<Vec<_>>();
     assert_eq!(
         relevant
             .iter()

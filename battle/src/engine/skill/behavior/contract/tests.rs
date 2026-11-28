@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::bus::EventBus,
     manager::BattleManagers,
@@ -85,7 +86,7 @@ fn offer_projects_the_alive_other_allies_from_the_exact_behavior() {
             .map(|change| FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    let effect = crate::engine::packet::timeline::project_for_version(&[frame], 7)
+    let effect = crate::engine::packet::timeline::project_for_version(&[frame], FightVersion::V7)
         .unwrap()
         .into_iter()
         .flat_map(|step| step.act_effect)

@@ -57,7 +57,7 @@ pub fn build_fight(
             is_finish: Some(false),
             cur_wave: Some(1),
             battle_id: Some(battle_id),
-            version: Some(versions::current(catalog)?),
+            version: Some(versions::current(catalog)?.as_i32()),
             is_record: Some(options.use_record),
             episode_id: Some(episode_id),
             fight_act_type: Some(FightActType::Normal.into()),

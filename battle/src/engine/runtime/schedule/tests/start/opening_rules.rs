@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn start_schedule_finishes_unconditional_setup_before_round_start() {
@@ -305,7 +306,9 @@ fn version_seven_opening_checks_round_start_skills_before_reset_and_buff_acts() 
         0,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project_for_version(&start.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&start.frames, FightVersion::V7)
+            .unwrap();
     let call = steps
         .iter()
         .position(|step| step_contains_act(step, 305301511))
@@ -459,7 +462,8 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
 
     let contract_type = sonettobuf::effect_type_enum::EffectType::Notifiyherocontract as i32;
     let opening_steps =
-        crate::engine::packet::timeline::project_for_version(&opening.frames, 7).unwrap();
+        crate::engine::packet::timeline::project_for_version(&opening.frames, FightVersion::V7)
+            .unwrap();
     let mut opening_contracts = Vec::new();
     for effect in opening_steps.iter().flat_map(|step| &step.act_effect) {
         collect_effects_of_type(effect, contract_type, &mut opening_contracts);
@@ -518,8 +522,11 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
             1,
         )
         .unwrap();
-        let steps =
-            crate::engine::packet::timeline::project_for_version(&transition.frames, 7).unwrap();
+        let steps = crate::engine::packet::timeline::project_for_version(
+            &transition.frames,
+            FightVersion::V7,
+        )
+        .unwrap();
         let mut contracts = Vec::new();
         for effect in steps.iter().flat_map(|step| &step.act_effect) {
             collect_effects_of_type(effect, contract_type, &mut contracts);

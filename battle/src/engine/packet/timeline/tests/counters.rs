@@ -329,8 +329,11 @@ fn client_conduit_group_selection_projects_two_top_level_confirmations() {
         )))],
     }];
 
-    let steps = project_for_version(&frames, 7).unwrap();
-    assert_eq!(steps, project_for_version(&frames, 6).unwrap());
+    let steps = project_for_version(&frames, FightVersion::V7).unwrap();
+    assert_eq!(
+        steps,
+        project_for_version(&frames, FightVersion::V6).unwrap()
+    );
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[0], steps[1]);
     assert!(steps.iter().all(|step| step.act_effect.len() == 1));

@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 pub mod attribute;
 pub mod battle_rule;
 pub mod buff;
@@ -60,7 +61,7 @@ use self::{
 #[derive(Debug, Clone, Default)]
 pub struct BattleManagers {
     catalog_data: Option<crate::catalog::BattleCatalog>,
-    fight_version: i32,
+    fight_version: FightVersion,
     terminal_outcome: Option<crate::engine::round::outcome::BattleOutcome>,
     pub attribute: AttributeManager,
     pub(crate) outgoing_loss_rate:
@@ -253,7 +254,7 @@ impl BattleManagers {
         panic!("battle managers were not constructed with a catalog")
     }
 
-    pub(crate) fn fight_version(&self) -> i32 {
+    pub(crate) fn fight_version(&self) -> FightVersion {
         self.fight_version
     }
 
@@ -1705,13 +1706,14 @@ impl BattleManagers {
     }
 
     /// Seeds every manager from the initial fight snapshot exactly once.
-    pub fn seeded_with_catalog(
+    pub(crate) fn seeded_with_catalog(
         catalog: crate::catalog::BattleCatalog,
         fight: &Fight,
+        fight_version: FightVersion,
     ) -> anyhow::Result<Self> {
         let mut managers = Self {
             catalog_data: Some(catalog),
-            fight_version: fight.version.unwrap_or_default(),
+            fight_version,
             ..Self::default()
         };
         managers.attribute.seed_with_catalog(catalog, fight);
@@ -1722,7 +1724,7 @@ impl BattleManagers {
         managers.ex_point.seed_configured(catalog, fight);
         managers.eureka.seed(fight);
         managers.buff.set_catalog(catalog);
-        managers.buff.seed(fight);
+        managers.buff.seed_snapshot(fight, fight_version);
         for uid in entities(fight)
             .chain(
                 fight
@@ -1752,6 +1754,7 @@ impl BattleManagers {
         Self::seeded_with_catalog(
             crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
             fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
         )
         .expect("test fight must have a valid task snapshot")
     }
@@ -1888,7 +1891,7 @@ impl BattleManagers {
     }
 
     pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {
-        let fight_version = fight.version.unwrap_or_default();
+        let fight_version = self.fight_version;
         entities(fight)
             .filter(|entity| entity.team_type == Some(2))
             .filter(|entity| entity.uid.is_some_and(|uid| self.hp.current(uid) > 0))
@@ -1915,8 +1918,8 @@ impl BattleManagers {
                 attribute.rebound_dmg = Some(self.origin_attribute(uid, AttrId::ReboundDmg));
                 attribute.extra_dmg = Some(self.origin_attribute(uid, AttrId::ExtraDmg));
                 attribute.reuse_dmg = Some(self.origin_attribute(uid, AttrId::ReuseDmg));
-                attribute.device_skill_rate =
-                    (fight_version == 7).then(|| self.origin_attribute(uid, AttrId::ConduitMight));
+                attribute.device_skill_rate = (fight_version == FightVersion::V7)
+                    .then(|| self.origin_attribute(uid, AttrId::ConduitMight));
                 Some(FightHeroSpAttributeInfo {
                     uid: Some(uid),
                     attribute: Some(attribute),
@@ -1936,7 +1939,7 @@ impl BattleManagers {
 
 fn monster_sp_attribute(
     resistance: Option<MonsterResistances>,
-    fight_version: i32,
+    fight_version: FightVersion,
 ) -> HeroSpAttribute {
     let Some(resistance) = resistance else {
         return base_hero_sp_attribute(fight_version);
@@ -1961,7 +1964,7 @@ fn monster_sp_attribute(
     }
 }
 
-fn base_hero_sp_attribute(fight_version: i32) -> HeroSpAttribute {
+fn base_hero_sp_attribute(fight_version: FightVersion) -> HeroSpAttribute {
     let mut attribute = HeroSpAttribute {
         revive: Some(0),
         heal: Some(0),
@@ -1995,7 +1998,7 @@ fn base_hero_sp_attribute(fight_version: i32) -> HeroSpAttribute {
         nowmal_dmg: Some(0),
         ..Default::default()
     };
-    if fight_version == 7 {
+    if fight_version == FightVersion::V7 {
         attribute.toughness_add = Some(0);
         attribute.toughness_drop = Some(0);
         attribute.multi_weak_dmg_add = Some(0);

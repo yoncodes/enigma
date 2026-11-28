@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn free_ultimate_runs_the_current_skill_below_its_normal_cost() {
@@ -83,7 +84,9 @@ fn free_ultimate_runs_the_current_skill_below_its_normal_cost() {
             .count(),
         1
     );
-    let steps = crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+            .unwrap();
     let parent = steps.iter().find(|step| step.act_id == Some(100)).unwrap();
     let nested = parent
         .act_effect

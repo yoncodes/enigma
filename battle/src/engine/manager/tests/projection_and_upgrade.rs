@@ -1,9 +1,10 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn hero_sp_attribute_wire_fields_follow_the_fight_version() {
-    let version6 = base_hero_sp_attribute(6);
-    let version7 = base_hero_sp_attribute(7);
+    let version6 = base_hero_sp_attribute(FightVersion::V6);
+    let version7 = base_hero_sp_attribute(FightVersion::V7);
 
     assert_eq!(version6.toughness_add, None);
     assert_eq!(version6.play_drop_rate2, None);

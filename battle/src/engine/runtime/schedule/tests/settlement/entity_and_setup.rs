@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn round_end_settlement_drains_dot_layers_then_durations() {
@@ -297,7 +298,7 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
     );
     let expired_effects = crate::engine::packet::timeline::project_for_version(
         std::slice::from_ref(duration_frames[0]),
-        7,
+        FightVersion::V7,
     )
     .unwrap()
     .into_iter()
@@ -311,20 +312,23 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
             sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
         ]
     );
-    let effects = crate::engine::packet::timeline::project_for_version(&result.output.frames, 7)
-        .unwrap()
-        .into_iter()
-        .flat_map(|step| step.act_effect)
-        .filter_map(|effect| effect.effect_type)
-        .filter(|effect| {
-            [
-                sonettobuf::effect_type_enum::EffectType::Buffdel as i32,
-                sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
-                sonettobuf::effect_type_enum::EffectType::Buffupdate as i32,
-            ]
-            .contains(effect)
-        })
-        .collect::<Vec<_>>();
+    let effects = crate::engine::packet::timeline::project_for_version(
+        &result.output.frames,
+        FightVersion::V7,
+    )
+    .unwrap()
+    .into_iter()
+    .flat_map(|step| step.act_effect)
+    .filter_map(|effect| effect.effect_type)
+    .filter(|effect| {
+        [
+            sonettobuf::effect_type_enum::EffectType::Buffdel as i32,
+            sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
+            sonettobuf::effect_type_enum::EffectType::Buffupdate as i32,
+        ]
+        .contains(effect)
+    })
+    .collect::<Vec<_>>();
     assert_eq!(
         effects,
         vec![

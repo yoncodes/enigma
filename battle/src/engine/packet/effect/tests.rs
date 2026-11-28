@@ -1,4 +1,4 @@
-use crate::engine::fight::versions::{AbsorbHurtMapLayout, HurtInfoWireLayout};
+use crate::engine::fight::versions::{AbsorbHurtMapLayout, FightVersion};
 use crate::engine::manager::{
     ex_point::{ExPointApplyResult, ExPointKind, ExPointMaxApplyResult, ExPointMaxWire},
     hp::DamageEffectKind,
@@ -89,7 +89,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             effect_type: 0,
             display_amount: None,
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
     let heal = EffectPacket::hp_with_hurt_info_layout(
@@ -105,7 +105,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             effect_type: 0,
             display_amount: None,
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
     let overheal = EffectPacket::hp_with_hurt_info_layout(
@@ -121,7 +121,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             effect_type: 0,
             display_amount: Some(2),
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -161,7 +161,7 @@ fn crit_is_encoded_by_effect_type() {
             effect_type: 0,
             display_amount: None,
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -205,7 +205,7 @@ fn career_restraint_projection_follows_damage_origin() {
                 effect_type: 0,
                 display_amount: None,
             },
-            HurtInfoWireLayout::Version6,
+            FightVersion::V6,
             AbsorbHurtMapLayout::default(),
         )
         .hurt_info
@@ -278,7 +278,7 @@ fn version7_damage_projects_committed_toughness_delta() {
             after,
             broke: false,
         }),
-        HurtInfoWireLayout::Version7,
+        FightVersion::V7,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -334,7 +334,7 @@ fn fully_absorbed_buff_damage_keeps_its_exact_buff_act_opcode() {
             },
         },
         None,
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -370,7 +370,7 @@ fn assassinate_is_carried_by_the_damage_change() {
             effect_type: 0,
             display_amount: Some(500),
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 

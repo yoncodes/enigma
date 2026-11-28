@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum DamageKind {
     Reality,
@@ -126,19 +127,19 @@ pub(crate) fn multiply_reduced_fraction(
 }
 
 pub fn calculate_with_trace(input: DamageFormulaInput) -> DamageTrace {
-    calculate_with_trace_for_version(input, 6)
+    calculate_with_trace_for_version(input, FightVersion::V6)
 }
 
 pub fn calculate_with_trace_for_version(
     input: DamageFormulaInput,
-    fight_version: i32,
+    fight_version: FightVersion,
 ) -> DamageTrace {
     calculate_with_trace_for_version_and_remainder(input, fight_version, 0)
 }
 
 pub(crate) fn calculate_with_trace_for_version_and_remainder(
     input: DamageFormulaInput,
-    fight_version: i32,
+    fight_version: FightVersion,
     critical_multiplier_remainder: i32,
 ) -> DamageTrace {
     calculate_with_trace_for_policy_and_remainder(
@@ -160,7 +161,7 @@ pub(crate) struct DamageRemainders {
 
 pub(crate) fn calculate_with_trace_for_formula_and_remainders(
     input: DamageFormulaInput,
-    fight_version: i32,
+    fight_version: FightVersion,
     remainders: DamageRemainders,
     formula: super::DamageFormula,
 ) -> DamageTrace {
@@ -174,17 +175,19 @@ pub(crate) fn calculate_with_trace_for_formula_and_remainders(
 
 fn calculate_with_trace_for_policy_and_remainder(
     input: DamageFormulaInput,
-    fight_version: i32,
+    fight_version: FightVersion,
     remainders: DamageRemainders,
     truncates_signed_defense_rate_delta: bool,
 ) -> DamageTrace {
-    let preserve_effective_defense = fight_version == 7;
+    let preserve_effective_defense = fight_version == FightVersion::V7;
     let (defense, post_defense_fraction) = match input.kind {
         kind @ (DamageKind::Reality | DamageKind::Mental) => {
             let defense_multiplier = input.defense_multiplier.max(0);
             let penetration = input.penetration.clamp(0, 1000);
             let base_defense = i64::from(input.defense.max(0));
-            let modified_defense = if fight_version == 7 && truncates_signed_defense_rate_delta {
+            let modified_defense = if fight_version == FightVersion::V7
+                && truncates_signed_defense_rate_delta
+            {
                 let defense_delta = base_defense * i64::from(defense_multiplier - 1_000) / 1_000;
                 base_defense + defense_delta
             } else {

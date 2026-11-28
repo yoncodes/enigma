@@ -2,6 +2,13 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
 use super::*;
 
+fn hand_size(fight: &Fight) -> usize {
+    super::hand_size(
+        fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+}
+
 #[test]
 fn builds_start_decks_from_fight_entities() {
     let fight = Fight {
@@ -104,7 +111,11 @@ fn generated_basic_coverage_is_versioned_and_does_not_require_device_owners() {
         card(13, 301),
     ];
     let mut covered = original.clone();
-    preserve_generated_basic_coverage(&fight, &mut covered);
+    preserve_generated_basic_coverage(
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+        &mut covered,
+    );
 
     for skill_id in [101, 201, 102, 202, 103, 203] {
         assert!(covered.iter().any(|card| card.skill_id == Some(skill_id)));
@@ -117,7 +128,11 @@ fn generated_basic_coverage_is_versioned_and_does_not_require_device_owners() {
     let mut legacy = original.clone();
     let mut legacy_fight = fight.clone();
     legacy_fight.version = Some(6);
-    preserve_generated_basic_coverage(&legacy_fight, &mut legacy);
+    preserve_generated_basic_coverage(
+        &legacy_fight,
+        FightVersion::declared(legacy_fight.version).unwrap_or_default(),
+        &mut legacy,
+    );
     assert_eq!(legacy, original);
 
     let mut devices = vec![card(13, 301), card(13, 301)];
@@ -129,7 +144,11 @@ fn generated_basic_coverage_is_versioned_and_does_not_require_device_owners() {
         }),
         ..Default::default()
     };
-    preserve_generated_basic_coverage(&device_fight, &mut devices);
+    preserve_generated_basic_coverage(
+        &device_fight,
+        FightVersion::declared(device_fight.version).unwrap_or_default(),
+        &mut devices,
+    );
     assert_eq!(devices, vec![card(13, 301), card(13, 301)]);
 }
 
@@ -583,8 +602,16 @@ fn configured_opening_deals_do_not_change_version_six_replays() {
             .unwrap()
             .is_empty()
     );
-    assert!(opening_deal(catalog, &fight).unwrap().is_none());
-    assert!(refill_draws(catalog, &fight).unwrap().is_empty());
+    assert!(
+        opening_deal(catalog, &fight, FightVersion::V6)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        refill_draws(catalog, &fight, FightVersion::V6)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

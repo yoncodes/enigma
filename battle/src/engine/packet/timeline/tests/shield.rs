@@ -120,9 +120,8 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
     let effects = project_change(
         &change,
         true,
-        HurtInfoWireLayout::Version7,
+        FightVersion::V7,
         AbsorbHurtMapLayout::default(),
-        RedealWireLayout::Version7,
     )
     .unwrap();
 
@@ -145,9 +144,8 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
     let two_map = project_change(
         &change,
         true,
-        HurtInfoWireLayout::Version7,
+        FightVersion::V7,
         AbsorbHurtMapLayout::TwoMaps,
-        RedealWireLayout::Version7,
     )
     .unwrap();
     assert_eq!(
@@ -219,9 +217,8 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             death: None,
         })),
         true,
-        HurtInfoWireLayout::Version7,
+        FightVersion::V7,
         AbsorbHurtMapLayout::default(),
-        RedealWireLayout::Version7,
     )
     .unwrap();
 
@@ -289,30 +286,24 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         death: None,
     }));
 
-    let v6 =
-        project_change_with_reduce_hp(&change, crate::engine::fight::versions::writes_reduce_hp(6))
-            .unwrap();
-    let v7 =
-        project_change_with_reduce_hp(&change, crate::engine::fight::versions::writes_reduce_hp(7))
-            .unwrap();
+    let v6 = project_change_with_reduce_hp(&change, FightVersion::V6.writes_reduce_hp()).unwrap();
+    let v7 = project_change_with_reduce_hp(&change, FightVersion::V7.writes_reduce_hp()).unwrap();
 
     assert_eq!(v6[0].hurt_info.as_ref().unwrap().reduce_hp, Some(0));
     assert_eq!(v7[0].hurt_info.as_ref().unwrap().reduce_hp, Some(-40));
 
     let v6 = project_change(
         &change,
-        crate::engine::fight::versions::writes_reduce_hp(6),
-        crate::engine::fight::versions::hurt_info_wire_layout(6).unwrap(),
+        FightVersion::V6.writes_reduce_hp(),
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
-        crate::engine::fight::versions::redeal_wire_layout(6).unwrap(),
     )
     .unwrap();
     let v7 = project_change(
         &change,
-        crate::engine::fight::versions::writes_reduce_hp(7),
-        crate::engine::fight::versions::hurt_info_wire_layout(7).unwrap(),
+        FightVersion::V7.writes_reduce_hp(),
+        FightVersion::V7,
         AbsorbHurtMapLayout::default(),
-        crate::engine::fight::versions::redeal_wire_layout(7).unwrap(),
     )
     .unwrap();
     assert_eq!(v6[0].hurt_info.as_ref().unwrap().absorb_hurt_param, None);
@@ -341,10 +332,9 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
     );
     let v7_two_map = project_change(
         &change,
-        crate::engine::fight::versions::writes_reduce_hp(7),
-        crate::engine::fight::versions::hurt_info_wire_layout(7).unwrap(),
+        FightVersion::V7.writes_reduce_hp(),
+        FightVersion::V7,
         AbsorbHurtMapLayout::TwoMaps,
-        crate::engine::fight::versions::redeal_wire_layout(7).unwrap(),
     )
     .unwrap();
     assert_eq!(

@@ -1,7 +1,7 @@
 use sonettobuf::ActEffect;
 
 use crate::engine::{
-    fight::versions::RedealWireLayout,
+    fight::versions::FightVersion,
     manager::card::{CARD_PLAY_ORIGIN, CardChangeKind, CardChanges, CardStateSnapshot},
     packet::{
         card::{CardPacket, SkillConversion, sovereign},
@@ -13,7 +13,7 @@ use super::ProjectionError;
 
 pub(super) fn project_card(
     changes: &CardChanges,
-    redeal_layout: RedealWireLayout,
+    redeal_layout: FightVersion,
 ) -> Result<Vec<ActEffect>, ProjectionError> {
     Ok(match changes.kind {
         CardChangeKind::Setup
@@ -402,11 +402,11 @@ pub(super) fn project_card(
 
 pub(super) fn project_snapshot(
     snapshot: &CardStateSnapshot,
-    redeal_layout: RedealWireLayout,
+    redeal_layout: FightVersion,
 ) -> Vec<ActEffect> {
     let mut effects = match redeal_layout {
-        RedealWireLayout::Version6 => Vec::new(),
-        RedealWireLayout::Version7 => {
+        FightVersion::V6 => Vec::new(),
+        FightVersion::V7 => {
             vec![CardPacket::redeal_hand_sync(snapshot.hand.clone())]
         }
     };

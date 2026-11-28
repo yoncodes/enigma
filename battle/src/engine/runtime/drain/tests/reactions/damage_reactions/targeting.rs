@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn reactive_skill_frame_targets_the_other_team_of_a_hit() {
@@ -307,7 +308,8 @@ fn target_bullet_proc_spends_a_charge_after_granting_the_debuff() {
         .unwrap();
 
         let steps =
-            crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+            crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+                .unwrap();
         let attack = steps
             .iter()
             .find_map(|step| crate::test_support::find_step(step, 30920131))

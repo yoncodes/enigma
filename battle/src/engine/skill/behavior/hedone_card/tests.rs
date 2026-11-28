@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::test_support::effects;
 use sonettobuf::{ActEffect, Fight, FightEntityInfo, FightTeam, effect_type_enum::EffectType};
 
@@ -113,7 +114,7 @@ fn exact_two_argument_form_grants_the_carrier_then_adds_the_locked_card() {
             .any(|info| info.key == Some(key) && info.values == ["HedoneCard"])
     }));
 
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     let state = projected_effects
@@ -261,7 +262,7 @@ fn starting_charge_unlocks_the_card_and_updates_the_carrier() {
     assert!(!tagged(card, 5));
     assert!(tagged(card, 8));
 
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     let state_positions = projected_effects

@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn stage_102_duration_expires_before_condition_102_actions() {
@@ -670,8 +671,11 @@ fn scheduled_round_start(version: i32, model_id: Option<i32>, is_record: bool) -
 }
 
 fn change_round_effect_num(round: &DrainResult, version: i32) -> i32 {
-    let steps =
-        crate::engine::packet::timeline::project_for_version(&round.frames, version).unwrap();
+    let steps = crate::engine::packet::timeline::project_for_version(
+        &round.frames,
+        FightVersion::try_from(version).unwrap(),
+    )
+    .unwrap();
     steps
         .iter()
         .flat_map(|step| &step.act_effect)

@@ -40,7 +40,7 @@ fn run_start_schedule(
     .map_err(|error| format!("{error:?}"))?;
     let steps = crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
         &result.frames,
-        fight.version.unwrap_or_default(),
+        managers.fight_version(),
         absorb_hurt_map_layout,
     )
     .map_err(|error| format!("{error:?}"))?;
@@ -94,7 +94,8 @@ impl BattleRuntime {
         cards: CardSetup,
         determinism: Option<&mut RoundDeterminism>,
     ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
-        let hand_size = crate::engine::manager::card::start::hand_size(&self.fight);
+        let hand_size =
+            crate::engine::manager::card::start::hand_size(&self.fight, self.fight_version);
         let determinism = determinism.unwrap_or(&mut self.determinism);
         run_start_schedule(
             &self.fight,
@@ -178,8 +179,11 @@ impl BattleRuntime {
             .filter(|card| !card.temp_card.unwrap_or_default())
             .count();
         let (opening_deal, preserve_refill_floor) = if let Some(configured) =
-            crate::engine::manager::card::start::opening_deal(self.managers.catalog(), &self.fight)?
-        {
+            crate::engine::manager::card::start::opening_deal(
+                self.managers.catalog(),
+                &self.fight,
+                self.fight_version,
+            )? {
             (configured, true)
         } else {
             let mut drawn = self.determinism.draw_cards(
@@ -189,6 +193,7 @@ impl BattleRuntime {
             if !used_capture {
                 crate::engine::manager::card::start::preserve_generated_basic_coverage(
                     &self.fight,
+                    self.fight_version,
                     &mut drawn,
                 );
             }
@@ -202,6 +207,7 @@ impl BattleRuntime {
             .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
                 self.managers.catalog(),
                 &self.fight,
+                self.fight_version,
             )?);
         let draw_pile = crate::engine::manager::card::start::configured_draw_bag(
             self.managers.catalog(),

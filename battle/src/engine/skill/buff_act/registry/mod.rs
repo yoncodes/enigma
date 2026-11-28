@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 #[macro_use]
 mod schema;
 
@@ -44,10 +45,9 @@ pub(crate) fn expiry_publication(
     feature: &[i32],
     act_type: &str,
     stage: i32,
-    fight_version: i32,
+    fight_version: FightVersion,
 ) -> Option<PublicationPhase> {
-    use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
-    if round_start_setup_layout(fight_version) != Some(RoundStartSetupLayout::Version7) {
+    if fight_version != FightVersion::V7 {
         return None;
     }
     let [opcode, attribute, ..] = feature else {

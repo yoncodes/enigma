@@ -102,7 +102,7 @@ pub fn seed_round_determinism(
             .filter(|card| card.temp_card.unwrap_or_default())
             .cloned(),
     );
-    if runtime.fight_version() == 7 {
+    if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
     runtime.seed_condition_random_choices(conduit_ex_point_rolls::choices(catalog, round, false));

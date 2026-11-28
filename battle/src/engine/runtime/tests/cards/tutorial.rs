@@ -272,7 +272,7 @@ fn tutorial_without_scripted_refills_preserves_the_normal_hand_size() {
         .unwrap();
     let pool = crate::engine::skill::target::TargetPool::from_fight(&runtime.fight);
     let hand_size = crate::engine::mechanic::card::CardMechanic.normal_hand_limit(
-        crate::engine::manager::card::start::hand_size(&runtime.fight),
+        crate::engine::manager::card::start::hand_size(&runtime.fight, runtime.fight_version),
         &runtime.managers,
         &pool,
     );
@@ -369,7 +369,7 @@ fn refill_after_one_play(runtime: &mut BattleRuntime) {
         .unwrap();
     let pool = crate::engine::skill::target::TargetPool::from_fight(&runtime.fight);
     let hand_size = crate::engine::mechanic::card::CardMechanic.normal_hand_limit(
-        crate::engine::manager::card::start::hand_size(&runtime.fight),
+        crate::engine::manager::card::start::hand_size(&runtime.fight, runtime.fight_version),
         &runtime.managers,
         &pool,
     );

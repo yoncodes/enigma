@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::{BeginRoundRequest, Fight, FightRound, FightStep};
 
@@ -42,7 +43,7 @@ fn advance_wave_transition(
     pool: &crate::engine::skill::target::TargetPool,
     power: i32,
     round: i32,
-    fight_version: i32,
+    fight_version: FightVersion,
     absorb_hurt_map_layout: crate::engine::fight::versions::AbsorbHurtMapLayout,
 ) -> Result<Option<WaveTransition>, String> {
     let WaveState {
@@ -107,7 +108,7 @@ impl BattleRuntime {
         .map_err(|error| format!("{error:?}"))?;
         crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
             &result.frames,
-            self.fight.version.unwrap_or_default(),
+            self.fight_version,
             self.absorb_hurt_map_layout,
         )
         .map_err(|error| format!("{error:?}"))
@@ -183,12 +184,9 @@ impl BattleRuntime {
             ..context
         };
         let commands = commands_from_opers(&request.opers);
-        let fight_version = self.fight.version.unwrap_or_default();
+        let fight_version = self.fight_version;
         let absorb_hurt_map_layout = self.absorb_hurt_map_layout;
-        let setup_layout = crate::engine::fight::versions::round_start_setup_layout(fight_version);
-        let version_seven =
-            setup_layout == Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7);
-        let uses_action_phase_power_clear = version_seven;
+
         let device_operations = &request.devices_opers;
 
         let player = schedule::run_player_phase(
@@ -278,7 +276,7 @@ impl BattleRuntime {
         )
         .map_err(|error| format!("{error:?}"))?;
         let refill_limit = crate::engine::mechanic::card::CardMechanic.refill_limit(
-            crate::engine::manager::card::start::hand_size(&self.fight),
+            crate::engine::manager::card::start::hand_size(&self.fight, fight_version),
             &self.managers,
             &pool,
         );
@@ -485,7 +483,7 @@ impl BattleRuntime {
         if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
             let defender_context = crate::engine::skill::target::TargetContext {
-                defender_start_round: version_seven
+                defender_start_round: (fight_version == FightVersion::V7)
                     .then(|| self.round_state.start_defender_round()),
                 ..context
             };
@@ -499,7 +497,7 @@ impl BattleRuntime {
                 ),
                 1,
                 &wave_entry_condition_uids,
-                (uses_action_phase_power_clear && !wave_defeated_after_attacker_settlement)
+                (fight_version == FightVersion::V7 && !wave_defeated_after_attacker_settlement)
                     .then_some(2),
             )
             .map_err(|error| format!("{error:?}"))?;
@@ -602,7 +600,7 @@ impl BattleRuntime {
             next_round_dealt_cards,
             next_round_prepared,
         ) = if self.round_state.is_finish {
-            if uses_action_phase_power_clear {
+            if fight_version == FightVersion::V7 {
                 let (_, next_round) = schedule::run_finished_round_transition(&self.managers);
                 (
                     Default::default(),
@@ -641,7 +639,7 @@ impl BattleRuntime {
                     &wave_entering_uids,
                 )
                 .map_err(|error| format!("{error:?}"))?;
-                let expiry_events = if version_seven {
+                let expiry_events = if fight_version == FightVersion::V7 {
                     started.steps.events.as_slice()
                 } else {
                     &[]
@@ -656,7 +654,7 @@ impl BattleRuntime {
                 if !wave_entering_uids.is_empty() {
                     self.wave_entry_condition_uids = wave_entering_uids;
                 }
-                if !version_seven
+                if fight_version != FightVersion::V7
                     || !self.managers.wave.has_next_wave()
                     || !should_advance_wave(&self.fight, &pool, &self.managers)
                 {
@@ -699,7 +697,7 @@ impl BattleRuntime {
                 pool = transition.pool;
                 wave_entering_uids = transition.entering_uids;
                 prep_refill_limit = crate::engine::mechanic::card::CardMechanic.refill_limit(
-                    crate::engine::manager::card::start::hand_size(&self.fight),
+                    crate::engine::manager::card::start::hand_size(&self.fight, fight_version),
                     &self.managers,
                     &pool,
                 );
@@ -837,7 +835,7 @@ impl BattleRuntime {
 
         self.managers.sync_entities(&mut self.fight);
         self.managers.sync_roster(&self.fight);
-        if uses_action_phase_power_clear
+        if fight_version == FightVersion::V7
             && self.round_state.is_finish
             && !terminal_during_next_round_preparation
             && !round_limit_reached(&self.fight, &self.managers)

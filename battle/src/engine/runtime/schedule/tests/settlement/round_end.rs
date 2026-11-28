@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::test_support::{contains_effect, contains_skill, find_step};
 
 #[test]
@@ -538,7 +539,9 @@ fn wangqi_return_uses_its_lifecycle_frame_after_final_settlement() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+            .unwrap();
     let parent = steps
         .iter()
         .find(|step| {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     manager::hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
     skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
@@ -150,7 +151,7 @@ fn critical_multiplier_preserves_conversion_remainder_until_settlement() {
             crit_multiplier: 1_820,
             is_crit: true,
         },
-        7,
+        FightVersion::V7,
         500,
     );
 
@@ -180,7 +181,7 @@ fn critical_damage_uses_the_capture_proven_minimum_multiplier() {
             crit_multiplier: 82,
             is_crit: true,
         },
-        7,
+        FightVersion::V7,
     );
 
     assert_eq!(trace.critical.multiplier, 1_100);
@@ -335,8 +336,14 @@ fn version_seven_preserves_effective_defense_until_final_settlement() {
         (input(436, 1_300, 2_027, true), 183_560, 183_477),
     ];
     for (input, legacy, current) in cases {
-        assert_eq!(calculate_with_trace_for_version(input, 6).amount, legacy);
-        assert_eq!(calculate_with_trace_for_version(input, 7).amount, current);
+        assert_eq!(
+            calculate_with_trace_for_version(input, FightVersion::V6).amount,
+            legacy
+        );
+        assert_eq!(
+            calculate_with_trace_for_version(input, FightVersion::V7).amount,
+            current
+        );
     }
 }
 
@@ -368,7 +375,7 @@ fn version_seven_defense_attribute_rate_truncates_the_signed_delta() {
         for (version, expected) in [(6, legacy), (7, current)] {
             let trace = pipeline::calculate_with_trace_for_formula_and_remainders(
                 input,
-                version,
+                FightVersion::try_from(version).unwrap(),
                 pipeline::DamageRemainders::default(),
                 DamageFormula::StandardSkill,
             );
@@ -409,7 +416,7 @@ fn version_seven_non_standard_damage_keeps_nearest_defense_rate_rounding() {
 
     let trace = pipeline::calculate_with_trace_for_formula_and_remainders(
         input,
-        7,
+        FightVersion::V7,
         pipeline::DamageRemainders::default(),
         DamageFormula::AdditionalDamage,
     );
@@ -473,7 +480,7 @@ fn version_seven_preserves_fractional_minimum_damage_until_settlement() {
         is_crit: false,
     };
 
-    let legacy = calculate_with_trace_for_version(input, 6);
+    let legacy = calculate_with_trace_for_version(input, FightVersion::V6);
     assert!(matches!(
         legacy.defense,
         DefenseTrace::Applied {
@@ -484,7 +491,7 @@ fn version_seven_preserves_fractional_minimum_damage_until_settlement() {
         }
     ));
     assert_eq!(legacy.amount, 149);
-    let current = calculate_with_trace_for_version(input, 7);
+    let current = calculate_with_trace_for_version(input, FightVersion::V7);
     assert!(matches!(
         current.defense,
         DefenseTrace::Applied {

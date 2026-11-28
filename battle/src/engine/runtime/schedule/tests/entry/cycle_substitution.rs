@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 const PASSIVE: i32 = 116_320_000;
 
@@ -370,7 +371,12 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     };
     let battle_catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
     let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
-    let mut managers = BattleManagers::seeded_with_catalog(battle_catalog, &fight).unwrap();
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+    .unwrap();
     managers.battle_rule.enable_immediate_reserve_promotion(
         crate::engine::manager::battle_rule::ImmediateReservePromotionCommand { team_type: 2 },
     );

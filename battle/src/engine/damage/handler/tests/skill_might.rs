@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn forced_restraint_marks_the_resolved_hit() {
@@ -48,7 +49,7 @@ fn forced_restraint_marks_the_resolved_hit() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -124,7 +125,7 @@ fn emitter_career_marks_the_resolved_hit() {
             additional_is_crit: None,
         },
         DamageRuntime {
-            fight_version: 7,
+            fight_version: FightVersion::V7,
             pool: &pool,
             attributes: &managers.attribute,
             buffs: &managers.buff,
@@ -209,7 +210,7 @@ fn skill_might_uses_classification_and_cross_attributes() {
                     additional_is_crit: None,
                 },
                 DamageRuntime {
-                    fight_version,
+                    fight_version: FightVersion::try_from(fight_version).unwrap(),
                     pool: &pool,
                     attributes: &managers.attribute,
                     buffs: &managers.buff,
@@ -290,7 +291,7 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 6,
+                fight_version: FightVersion::V6,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -373,7 +374,7 @@ fn conduit_skill_might_uses_the_conduit_lane() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 7,
+                fight_version: FightVersion::V7,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -449,7 +450,7 @@ fn direct_ultimate_uses_the_team_moxie_field_snapshot() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: 7,
+                fight_version: FightVersion::V7,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,

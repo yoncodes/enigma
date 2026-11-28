@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     entity::attr::AttrId,
     skill::{
@@ -320,7 +321,15 @@ impl BuffManager {
             .collect()
     }
 
+    #[cfg(test)]
     pub(crate) fn seed(&mut self, fight: &Fight) {
+        self.seed_snapshot(
+            fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        );
+    }
+
+    pub(crate) fn seed_snapshot(&mut self, fight: &Fight, fight_version: FightVersion) {
         self.buffs.clear();
         self.entities.clear();
         self.team_types.clear();
@@ -334,7 +343,6 @@ impl BuffManager {
         self.attr_snapshots.clear();
         (self.mode_career, self.mode_attributes) = rouge2_mode(fight);
         self.transition_progress.clear();
-        let fight_version = fight.version.unwrap_or_default();
         self.shared_uid_lane = uid::uses_shared_lane(fight_version);
         self.attacker = BuffUidAllocator::new(uid::attacker_start(fight_version));
         self.defender = BuffUidAllocator::new(DEFENDER_BUFF_UID_START);
@@ -539,7 +547,7 @@ impl BuffManager {
     pub(crate) fn settling_expiries(
         &self,
         take_stage: i32,
-        fight_version: i32,
+        fight_version: FightVersion,
     ) -> HashSet<(i64, i64)> {
         use crate::engine::skill::buff_act::registry;
         self.buffs

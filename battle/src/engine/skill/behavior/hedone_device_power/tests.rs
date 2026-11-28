@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::test_support::effects;
 use sonettobuf::{
     ActEffect, BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightStep, FightTeam,
@@ -125,7 +126,7 @@ fn carrier_state_owns_the_power_change() {
     .unwrap();
 
     assert_eq!(managers.conduit.power(1, 1), 8);
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     let [change] = projected_effects.as_slice() else {

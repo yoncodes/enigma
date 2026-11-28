@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 pub(super) fn emit(
     invocation: &SkillInvocation,
@@ -620,7 +621,7 @@ fn consequence_policy(
     slot: &SkillEffectSlot,
     invocation: &SkillInvocation,
     trigger: &SkillOpTrigger,
-    setup_owner: (i32, i32),
+    setup_owner: (FightVersion, i32),
 ) -> Result<ConsequencePolicy, SkillOpError> {
     let Some(condition_key) = invocation.condition_key else {
         return Ok(ConsequencePolicy::Default);

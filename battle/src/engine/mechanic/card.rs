@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::{
@@ -103,11 +104,8 @@ impl RefillLimit {
     }
 
     fn roster_base(&self, fight: &Fight, managers: &BattleManagers) -> usize {
-        use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
-
         let mut base = self.base;
-        if round_start_setup_layout(managers.fight_version())
-            == Some(RoundStartSetupLayout::Version7)
+        if managers.fight_version() == FightVersion::V7
             && fight
                 .attacker
                 .as_ref()
@@ -216,9 +214,7 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> Vec<CardInfo> {
-        if crate::engine::fight::versions::round_start_setup_layout(managers.fight_version())
-            != Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7)
-        {
+        if managers.fight_version() != FightVersion::V7 {
             return Vec::new();
         }
         let current_pool = pool.runtime_view(managers);
@@ -430,12 +426,9 @@ impl CardMechanic {
         &self,
         managers: &BattleManagers,
     ) -> impl Fn(&CardInfo) -> bool {
-        use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
         use crate::engine::skill::buff_act::registry;
 
-        let features = if round_start_setup_layout(managers.fight_version())
-            == Some(RoundStartSetupLayout::Version7)
-        {
+        let features = if managers.fight_version() == FightVersion::V7 {
             managers
                 .buff
                 .active_features_where(&managers.hp, |opcode, name, _| {

@@ -1,7 +1,7 @@
 use sonettobuf::ActEffect;
 
 use crate::engine::{
-    fight::versions::{AbsorbHurtMapLayout, HurtInfoWireLayout},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion},
     manager::{hp::HpChanges, shield::ShieldChanges},
     packet::effect::EffectPacket,
 };
@@ -9,7 +9,7 @@ use crate::engine::{
 pub(super) fn project_hp(
     changes: &HpChanges,
     writes_reduce_hp: bool,
-    hurt_info_layout: HurtInfoWireLayout,
+    hurt_info_layout: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
 ) -> Vec<ActEffect> {
     if let Some(config_effect) = changes.kill {
@@ -30,7 +30,7 @@ pub(super) fn project_hp(
     }
     if let Some(shield) = changes
         .shield_absorbed
-        .filter(|_| hurt_info_layout == HurtInfoWireLayout::Version6)
+        .filter(|_| hurt_info_layout == FightVersion::V6)
     {
         effects.push(EffectPacket::shield(
             shield.target_uid,
@@ -197,10 +197,10 @@ fn apply_absorbed_shield_wire(
     fake_hp: Option<crate::engine::manager::hp::FakeHpConsumption>,
     team_shared: Option<crate::engine::manager::hp::TeamSharedShieldAbsorption>,
     shield: Option<crate::engine::manager::hp::ShieldChange>,
-    layout: HurtInfoWireLayout,
+    layout: FightVersion,
     absorb_map_layout: AbsorbHurtMapLayout,
 ) {
-    if layout != HurtInfoWireLayout::Version7
+    if layout != FightVersion::V7
         || (fake_hp.is_none() && team_shared.is_none() && shield.is_none())
     {
         return;

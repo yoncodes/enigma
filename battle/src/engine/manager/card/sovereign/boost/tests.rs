@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     manager::card::{CARD_PLAY_ORIGIN, CardChangeKind, CardCommand, CardInsertSovereign},
     packet::timeline,
@@ -85,7 +86,7 @@ fn initial_boost_keeps_identity() {
                     changes,
                 ))))],
             }],
-            7,
+            FightVersion::V7,
         )
         .unwrap();
         let effects = &steps[0].act_effect;
@@ -155,7 +156,7 @@ fn shift_moves_right_and_enhances_the_fewest_types_first() {
                     changes,
                 ))))],
             }],
-            7,
+            FightVersion::V7,
         )
         .unwrap()[0]
             .act_effect

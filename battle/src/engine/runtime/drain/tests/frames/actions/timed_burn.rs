@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::effect_type_enum::EffectType;
 
 #[test]
@@ -67,7 +68,9 @@ fn timed_carrier_grants_burn_before_a_mass_attack() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+            .unwrap();
     let attack = steps
         .iter()
         .find_map(|step| crate::test_support::find_step(step, 31050112))

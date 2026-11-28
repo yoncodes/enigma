@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 fn pending_death(
     managers: &mut BattleManagers,
@@ -48,7 +49,12 @@ fn queued_death_updates_kill_task_for_an_entrant_before_dead() {
         ),
         ..Default::default()
     };
-    let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight).unwrap();
+    let mut managers = BattleManagers::seeded_with_catalog(
+        catalog,
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+    .unwrap();
     managers.register_entity(&FightEntityInfo {
         uid: Some(-1),
         model_id: Some(116_370_081),
@@ -121,7 +127,12 @@ fn enemy_death_awards_the_health_task_before_kill_progress() {
             }),
             ..Default::default()
         };
-        let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight).unwrap();
+        let mut managers = BattleManagers::seeded_with_catalog(
+            catalog,
+            &fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        )
+        .unwrap();
         let result = if nested_defeat {
             let primary_death = pending_death(&mut managers, -2);
             let reaction_death = pending_death(&mut managers, -1);

@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::event::payload::BuffExpiry;
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{BuffActInfo, effect_type_enum::EffectType};
 
 #[test]
@@ -103,7 +104,9 @@ fn stat_share_expiry_settles_each_holder_before_the_next_tick() {
             (12, BuffExpiry::Duration(103))
         ],
     );
-    let steps = crate::engine::packet::timeline::project_for_version(&tick.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_for_version(&tick.frames, FightVersion::V7)
+            .unwrap();
     let [step] = steps.as_slice() else {
         panic!("expiry must share its round-start step")
     };

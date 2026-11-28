@@ -11,7 +11,12 @@ fn version_seven_attacker_setup_keeps_compound_condition_timing() {
         ("1103#500|508104#0", [1103, 508104].as_slice()),
     ] {
         let route = ConditionRoute::compile(&parse_conditions(db, raw)).unwrap();
-        for owner in [Some((7, 1)), Some((7, 2)), Some((6, 1)), None] {
+        for owner in [
+            Some((FightVersion::V7, 1)),
+            Some((FightVersion::V7, 2)),
+            Some((FightVersion::V6, 1)),
+            None,
+        ] {
             assert_eq!(
                 route
                     .setup_drivers(SetupStage::RoundStart, 1, owner)

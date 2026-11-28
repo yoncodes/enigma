@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 use super::*;
@@ -92,7 +93,7 @@ fn foundation_riposte_uses_credited_attack_and_target_reduction() {
         .unwrap()
         .unwrap();
     let runtime = damage::DamageRuntime {
-        fight_version: 7,
+        fight_version: FightVersion::V7,
         pool: &pool,
         attributes: &managers.attribute,
         buffs: &managers.buff,
