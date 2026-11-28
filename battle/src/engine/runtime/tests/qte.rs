@@ -428,7 +428,7 @@ fn battle_start_configures_synchronization_from_the_owner_passive() {
         ..Default::default()
     });
 
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
 
     assert_eq!(
         runtime

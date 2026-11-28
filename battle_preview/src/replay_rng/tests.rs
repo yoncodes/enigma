@@ -530,7 +530,7 @@ fn action_rng_import_does_not_queue_the_cloth_replys_ai_snapshot() {
         Default::default(),
     )
     .unwrap();
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     let stale = card(-1, 40340111, false);
     let expected = card(-1, 40340121, false);
 

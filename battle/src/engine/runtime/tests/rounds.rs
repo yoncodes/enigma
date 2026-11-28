@@ -463,7 +463,7 @@ fn opening_round_uses_action_point_buffs_applied_during_setup() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     assert_eq!(round.act_point, Some(2));
     let reset = round
@@ -522,7 +522,7 @@ fn twins_full_harmonization_switches_to_the_special_conduit_group() {
     let mut runtime = runtime(fight);
     runtime.managers.ex_point.set(10, 10, 100, 0);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     assert_eq!(runtime.managers.conduit.selected_group(10), Some(3));
     fn has_switch(step: &sonettobuf::FightStep) -> bool {
@@ -566,7 +566,7 @@ fn opening_round_collects_static_ap_rules_without_runtime_dispatch() {
     };
     let mut runtime = runtime(fight);
 
-    let round = runtime.start_round().unwrap();
+    let round = runtime.start_round(None).unwrap();
 
     assert_eq!(round.act_point, Some(2));
 }
@@ -700,7 +700,7 @@ fn round_start_keeps_precast_above_normal_hand_capacity() {
     let fight: Fight = serde_json::from_value(value["fight"].clone()).unwrap();
     let mut runtime = runtime(fight);
 
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     assert!(
         runtime
             .use_cloth_skill(UseClothSkillRequest {
@@ -768,7 +768,7 @@ fn rank_three_emanation_updates_lingering_glow() {
     sonettobuf::normalize::normalize_live_json(&mut value);
     let fight: Fight = serde_json::from_value(value["fight"].clone()).unwrap();
     let mut runtime = runtime(fight);
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     assert!(
         runtime
             .use_cloth_skill(UseClothSkillRequest {

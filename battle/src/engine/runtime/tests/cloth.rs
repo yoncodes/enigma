@@ -954,7 +954,7 @@ fn configured_upgrade_and_contract_prompts_resolve_in_opening_order() {
         ..Default::default()
     };
     let mut runtime = runtime(fight);
-    let opening = runtime.start_round().unwrap();
+    let opening = runtime.start_round(None).unwrap();
     let upgrade = sonettobuf::effect_type_enum::EffectType::Notifyupgradehero as i32;
     let contract = sonettobuf::effect_type_enum::EffectType::Notifiyherocontract as i32;
     fn collect_prompts(

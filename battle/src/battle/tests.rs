@@ -35,7 +35,7 @@ fn start_preserves_runtime_setup_order() {
     let mut expected = BattleRuntime::new(catalog, fight.clone(), Default::default()).unwrap();
     expected.extend_battle_rule_skills([rule_skill]);
     expected
-        .start_round_with_determinism(RoundDeterminism::with_seed(seed))
+        .start_round(Some(RoundDeterminism::with_seed(seed)))
         .unwrap();
 
     let actual = Battle::start(

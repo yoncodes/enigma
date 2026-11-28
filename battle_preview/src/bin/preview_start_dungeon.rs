@@ -171,7 +171,7 @@ fn generate_reply(
     .map_err(io::Error::other)?;
     runtime.extend_battle_rule_skills(tower_rule_skills.into_iter().chain(rouge2_rule_skills));
     runtime
-        .start_round_with_determinism(determinism)
+        .start_round(Some(determinism))
         .map_err(io::Error::other)?;
 
     Ok((

@@ -464,7 +464,7 @@ fn captured_116385711_keeps_opening_owner_and_source_threshold_semantics() {
         },
     )
     .unwrap();
-    runtime.start_round().unwrap();
+    runtime.start_round(None).unwrap();
     let generated = battle::tooling::start_reply(&runtime).round.unwrap();
 
     assert_eq!(generated.fight_step.len(), captured.fight_step.len());

@@ -63,18 +63,16 @@ impl BattleRuntime {
             .extend_skill_roots(&mut self.catalog, skill_ids, std::iter::empty());
     }
 
-    pub fn start_round(&mut self) -> Result<FightRound, String> {
+    pub fn start_round(
+        &mut self,
+        determinism: Option<RoundDeterminism>,
+    ) -> Result<FightRound, String> {
+        if let Some(determinism) = determinism {
+            self.determinism = determinism;
+        }
         let round = self.build_start_round_from_schedule()?;
         self.round = Some(round.clone());
         Ok(round)
-    }
-
-    pub fn start_round_with_determinism(
-        &mut self,
-        determinism: RoundDeterminism,
-    ) -> Result<FightRound, String> {
-        self.determinism = determinism;
-        self.start_round()
     }
 
     pub(crate) fn start_state(&self) -> (&Fight, Option<&FightRound>) {

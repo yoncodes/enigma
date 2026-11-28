@@ -484,7 +484,7 @@ fn replay_rounds(
         0,
         &battle.start,
         |round| Some(round),
-        || runtime.start_round_with_determinism(opening_determinism),
+        || runtime.start_round(Some(opening_determinism)),
     )?
     .map_err(io::Error::other)?;
     if damage_tracing_enabled() {

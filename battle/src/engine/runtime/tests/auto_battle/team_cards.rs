@@ -166,7 +166,7 @@ fn auto_round_plays_a_ready_opening_ultimate_at_its_visible_index() {
             ..Default::default()
         };
         let mut runtime = runtime(fight);
-        runtime.start_round().unwrap();
+        runtime.start_round(None).unwrap();
         let cards = &runtime.managers.card;
         let visible_index = if version == 6 {
             assert_eq!(cards.team_cards()[0].skill_id, Some(31390131));

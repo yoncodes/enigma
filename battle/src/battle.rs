@@ -38,7 +38,7 @@ impl Battle {
             },
         )?;
         runtime.extend_battle_rule_skills(battle_rule_skills);
-        runtime.start_round_with_determinism(RoundDeterminism::with_seed(seed))?;
+        runtime.start_round(Some(RoundDeterminism::with_seed(seed)))?;
         Ok(Self { runtime })
     }
 
