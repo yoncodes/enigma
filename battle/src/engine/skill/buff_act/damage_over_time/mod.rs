@@ -228,7 +228,7 @@ fn damage_rule_op_with_duration(
             subscriber.buff_id,
             source_uid,
             subscriber.owner_uid,
-            damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers),
+            damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers, &[]),
         );
     let crit_multiplier = if is_crit {
         damage::crit_damage_multiplier(source_uid, subscriber.owner_uid, pool, managers)

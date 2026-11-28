@@ -78,7 +78,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
         subscriber.buff_id,
         source_uid,
         target_uid,
-        crit_chance(source_uid, target_uid, context.pool, managers),
+        crit_chance(source_uid, target_uid, context.pool, managers, &[]),
     );
     if formula.is_crit {
         formula.crit_multiplier =

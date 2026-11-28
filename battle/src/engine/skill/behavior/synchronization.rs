@@ -295,7 +295,7 @@ fn damage_rule_ops(
         if forces_critical {
             1000
         } else {
-            crate::engine::damage::handler::crit_chance_with_attack_attributes(
+            crate::engine::damage::handler::crit_chance(
                 context.source_uid,
                 context.target_uid,
                 context.pool,

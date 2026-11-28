@@ -980,13 +980,8 @@ pub(super) fn damage_ops(
         let (converted, critical_multiplier_remainder) =
             split_excess_crit_conversion(excess_crit, crit_conversion_rate);
         if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage) {
-            let crit_chance = damage::crit_chance_with_attack_attributes(
-                source_uid,
-                target_uid,
-                pool,
-                managers,
-                &attack_attributes,
-            );
+            let crit_chance =
+                damage::crit_chance(source_uid, target_uid, pool, managers, &attack_attributes);
             eprintln!(
                 "crit chance skill={skill_id} source={source_uid} target={target_uid} chance={crit_chance} excess={excess_crit} conversion_rate={crit_conversion_rate} converted={converted} conversion_remainder={critical_multiplier_remainder}"
             );
@@ -1153,7 +1148,7 @@ pub(super) fn damage_ops(
                     source_uid,
                     additional.credited_source_uid,
                     target_uid,
-                    damage::crit_chance_with_attack_attributes(
+                    damage::crit_chance(
                         additional.credited_source_uid,
                         target_uid,
                         pool,
@@ -1223,7 +1218,7 @@ pub(super) fn damage_ops(
                     source_uid,
                     additional.credited_source_uid,
                     target_uid,
-                    damage::crit_chance_with_attack_attributes(
+                    damage::crit_chance(
                         additional.credited_source_uid,
                         target_uid,
                         pool,
@@ -1532,11 +1527,5 @@ fn planned_crit_chance(
     {
         return 1000;
     }
-    damage::crit_chance_with_attack_attributes(
-        source_uid,
-        target_uid,
-        pool,
-        managers,
-        attack_attributes,
-    )
+    damage::crit_chance(source_uid, target_uid, pool, managers, attack_attributes)
 }

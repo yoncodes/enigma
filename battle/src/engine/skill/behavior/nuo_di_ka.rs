@@ -165,6 +165,7 @@ fn emit_ops(
                 target_uid,
                 context.pool,
                 context.managers,
+                &[],
             ) + critical_rate,
         );
         let command = resolve_configured_replacement_damage_command(

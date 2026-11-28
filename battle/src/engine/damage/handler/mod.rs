@@ -28,10 +28,8 @@ mod resolve;
 use affinity::{critical_technique_bonus, regular_multiplier};
 pub(crate) use affinity::{restrains_target, restrains_target_either};
 pub(crate) use critical::{
-    CriticalHealMultiplier, chance as crit_chance,
-    chance_with_attack_attributes as crit_chance_with_attack_attributes,
-    damage_multiplier as crit_damage_multiplier, excess_rate as excess_crit_rate,
-    heal_multiplier as crit_heal_multiplier,
+    CriticalHealMultiplier, chance as crit_chance, damage_multiplier as crit_damage_multiplier,
+    excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,
 };
 pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
 pub(crate) use resolve::{
@@ -160,7 +158,7 @@ impl BehaviorHandler for Handler {
                         context.active_skill_id,
                         source_uid,
                         target_uid,
-                        crit_chance(source_uid, target_uid, context.pool, context.managers),
+                        crit_chance(source_uid, target_uid, context.pool, context.managers, &[]),
                     );
                 return heal::amount(
                     source_uid,
@@ -223,7 +221,13 @@ impl BehaviorHandler for Handler {
                             context.active_skill_id,
                             source_uid,
                             target_uid,
-                            crit_chance(source_uid, target_uid, context.pool, context.managers),
+                            crit_chance(
+                                source_uid,
+                                target_uid,
+                                context.pool,
+                                context.managers,
+                                &[],
+                            ),
                         ));
                 let amount = origin::amount(
                     source_uid,
@@ -292,7 +296,7 @@ impl BehaviorHandler for Handler {
                         context.active_skill_id,
                         source_uid,
                         target_uid,
-                        crit_chance(source_uid, target_uid, context.pool, context.managers),
+                        crit_chance(source_uid, target_uid, context.pool, context.managers, &[]),
                     );
                 let amount = origin::buff_group_amount(
                     source_uid,
@@ -541,7 +545,7 @@ impl BehaviorHandler for Handler {
                     context.active_skill_id,
                     source_uid,
                     target_uid,
-                    crit_chance_with_attack_attributes(
+                    crit_chance(
                         source_uid,
                         target_uid,
                         context.pool,
