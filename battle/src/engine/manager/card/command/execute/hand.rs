@@ -191,7 +191,7 @@ pub(super) fn play(
     }
     manager.check_play_permission(play.hand_index, play.choice.as_ref())?;
     let played = manager
-        .play_card_with_record(
+        .play_card(
             play.hand_index,
             play.target_uid,
             play.chosen_skill_id,

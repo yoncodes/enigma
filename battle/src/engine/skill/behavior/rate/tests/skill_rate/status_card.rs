@@ -254,9 +254,9 @@ fn card_rank_skill_rate_reads_the_selected_action_area_and_caps_the_total() {
             ..Default::default()
         },
     ]);
-    cards.play_card(0, None, None, None).unwrap();
-    cards.play_card(0, None, None, None).unwrap();
-    cards.play_card(0, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
     cards.queue_use_card(crate::engine::manager::card::QueuedUseCard {
         card_index: 4,
         card: sonettobuf::CardInfo {

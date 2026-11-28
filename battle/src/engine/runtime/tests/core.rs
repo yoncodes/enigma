@@ -472,9 +472,13 @@ fn end_fight_statistics_project_owned_runtime_history() {
             skill_id: Some(101),
             ..Default::default()
         }],
+        Vec::new(),
         0,
     );
-    runtime.managers.card.play_card(0, Some(-1), None, None);
+    runtime
+        .managers
+        .card
+        .play_card(0, Some(-1), None, None, None);
     runtime
         .managers
         .execute_buff(BuffCommand::Grant(BuffGrant {

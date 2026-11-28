@@ -12,7 +12,7 @@ pub(super) fn setup(
     {
         return Err(CardCommandError::InvalidCommand);
     }
-    manager.reset_with_draw_pile(setup.hand, setup.draw_pile, setup.deck_num);
+    manager.reset(setup.hand, setup.draw_pile, setup.deck_num);
     Ok(CardChanges::new(None, CardChangeKind::Setup))
 }
 

@@ -465,7 +465,9 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
     assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
 
     set_hp(&mut managers, 0);
-    managers.card.reset(vec![CardInfo::default(); 8], 0);
+    managers
+        .card
+        .reset(vec![CardInfo::default(); 8], Vec::new(), 0);
     managers.card.preserve_refill_floor();
     assert_eq!(limit.current(&fight, &managers), 8);
 

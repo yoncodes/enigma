@@ -444,7 +444,7 @@ fn moves_cards_before_playing() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
 
     cards.move_card(0, 2);
-    let plan = cards.play_card(0, Some(-1), None, None);
+    let plan = cards.play_card(0, Some(-1), None, None, None);
 
     assert_eq!(
         plan,
@@ -481,8 +481,8 @@ fn moves_cards_before_playing() {
 fn fight_step_card_index_is_play_order_not_hand_slot() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
 
-    let first = cards.play_card(0, None, None, None).unwrap();
-    let second = cards.play_card(1, None, None, None).unwrap();
+    let first = cards.play_card(0, None, None, None, None).unwrap();
+    let second = cards.play_card(1, None, None, None, None).unwrap();
 
     assert_eq!((first.card_index, second.card_index), (1, 2));
     assert_eq!((first.hand_index, second.hand_index), (Some(0), Some(2)));
@@ -493,7 +493,7 @@ fn queued_rank_up_uses_the_cards_owner_skill_group() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
     cards.rank_up.insert((10, 100), 101);
     cards.rank_up.insert((10, 101), 102);
-    let played = cards.play_card(0, None, None, None).unwrap();
+    let played = cards.play_card(0, None, None, None, None).unwrap();
 
     assert_eq!(cards.rank_up_played(played.card_index, 2, true), Some(102));
     assert_eq!(cards.played()[0].skill_id, 102);
@@ -510,9 +510,9 @@ fn queued_rank_up_changes_only_the_requested_following_cards() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
     cards.rank_up.insert((11, 200), 201);
     cards.rank_up.insert((12, 300), 301);
-    cards.play_card(0, None, None, None).unwrap();
-    cards.play_card(0, None, None, None).unwrap();
-    cards.play_card(0, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
 
     cards.rank_up_played_after(1, 1, 1);
 
@@ -530,7 +530,7 @@ fn queued_rank_up_changes_only_the_requested_following_cards() {
 fn selecting_an_alternate_skill_does_not_create_a_rank_change() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
 
-    let played = cards.play_card(0, None, Some(900), None).unwrap();
+    let played = cards.play_card(0, None, Some(900), None, None).unwrap();
 
     assert_eq!(played.skill_id, 900);
     assert_eq!(played.card.skill_id, Some(100));
@@ -541,7 +541,7 @@ fn selecting_an_alternate_skill_does_not_create_a_rank_change() {
 fn chosen_skill_overrides_choice_card_skill() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
 
-    let plan = cards.play_card(0, None, Some(999), None);
+    let plan = cards.play_card(0, None, Some(999), None, None);
 
     assert_eq!(plan.unwrap().skill_id, 999);
 }
@@ -609,6 +609,7 @@ fn captured_choice_prefers_the_client_slot_between_duplicate_sources() {
             source,
             played: card(12, 999),
         }),
+        None,
     );
 
     assert_eq!(plan.unwrap().skill_id, 999);
@@ -629,6 +630,7 @@ fn captured_choice_does_not_replace_manager_owned_card_identity() {
                 source: captured.clone(),
                 played: captured.clone(),
             }),
+            None,
         )
         .unwrap();
 
@@ -652,6 +654,7 @@ fn rewritten_choice_keeps_consumed_card_and_resolved_caster_distinct() {
                 source: card(20, 200),
                 played: card(20, 200),
             }),
+            None,
         )
         .unwrap();
 
@@ -680,6 +683,7 @@ fn wire_temp_card_uid_does_not_erase_its_manager_owned_caster() {
                 source: wire.clone(),
                 played: wire,
             }),
+            None,
         )
         .unwrap();
 
@@ -696,16 +700,16 @@ fn recorded_skill_survives_action_queue_card_removal() {
     let mut cards = CardManager::new(vec![card(10, 900), card(11, 200)]);
 
     let ultimate = cards
-        .play_card_with_record(0, None, None, None, Some(recorded))
+        .play_card(0, None, None, None, Some(recorded))
         .unwrap();
-    cards.play_card(0, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
 
     assert_eq!(ultimate.recorded_skill, Some(recorded));
     assert!(cards.hand().is_empty());
 
     let mut cards = CardManager::new(vec![card(10, 900)]);
     let spoofed = cards
-        .play_card_with_record(
+        .play_card(
             0,
             None,
             None,
@@ -733,6 +737,7 @@ fn team_card_is_playable_without_counting_as_a_hand_card() {
             source: team_card.clone(),
             played: team_card,
         }),
+        None,
     );
 
     assert_eq!(played.unwrap().skill_id, 900);
@@ -830,7 +835,7 @@ fn reset_preserves_the_attached_catalog() {
     let mut manager = CardManager::default();
     manager.set_catalog(catalog);
 
-    manager.reset_with_draw_pile(vec![card(10, 100)], vec![card(11, 200)], 2);
+    manager.reset(vec![card(10, 100)], vec![card(11, 200)], 2);
 
     assert_eq!(manager.deck.attached_catalog(), Some(catalog));
 }

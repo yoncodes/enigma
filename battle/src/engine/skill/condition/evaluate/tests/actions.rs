@@ -23,10 +23,10 @@ fn card_anchor_conditions_read_the_committed_hand_order() {
     };
     let matches = |hand, card_index, opcode, arg| {
         let mut managers = BattleManagers::seeded(&fight);
-        managers.card.reset(hand, 3);
+        managers.card.reset(hand, Vec::new(), 3);
         managers
             .card
-            .play_card(card_index, None, None, None)
+            .play_card(card_index, None, None, None, None)
             .unwrap();
         conditions_match(
             &[exact_condition(opcode, "UnnamedCardAnchor", &[arg])],
@@ -176,10 +176,11 @@ fn round_incantation_rank_count_reads_only_allied_played_cards() {
                 ..Default::default()
             },
         ],
+        Vec::new(),
         3,
     );
     while !managers.card.hand().is_empty() {
-        managers.card.play_card(0, None, None, None).unwrap();
+        managers.card.play_card(0, None, None, None, None).unwrap();
     }
     let condition = exact_condition(622304, "RoundUseSkillLevel", &["2", "2"]);
     let matches = |managers: &BattleManagers| {
@@ -199,7 +200,7 @@ fn round_incantation_rank_count_reads_only_allied_played_cards() {
         skill_id: Some(30950122),
         ..Default::default()
     });
-    managers.card.play_card(0, None, None, None).unwrap();
+    managers.card.play_card(0, None, None, None, None).unwrap();
     assert!(matches(&managers));
 }
 

@@ -596,7 +596,7 @@ fn precast_cards_cannot_enter_the_draw_pile_or_crystal_lane_as_normal_cards() {
     assert_eq!(manager.normal_hand_len(), 0);
     assert_eq!(manager.deck_num(), 0);
 
-    let played = manager.play_card(0, None, None, None).unwrap();
+    let played = manager.play_card(0, None, None, None, None).unwrap();
     assert_eq!(
         manager.rank_up_played(played.card_index, 1, true),
         Some(901)

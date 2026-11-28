@@ -395,16 +395,7 @@ impl CardManager {
         self.deck.replace_hand(hand);
     }
 
-    pub fn reset(&mut self, hand: Vec<CardInfo>, deck_num: i32) {
-        self.reset_with_draw_pile(hand, Vec::new(), deck_num);
-    }
-
-    pub fn reset_with_draw_pile(
-        &mut self,
-        hand: Vec<CardInfo>,
-        draw_pile: Vec<CardInfo>,
-        deck_num: i32,
-    ) {
+    pub fn reset(&mut self, hand: Vec<CardInfo>, draw_pile: Vec<CardInfo>, deck_num: i32) {
         let catalog = self.deck.attached_catalog();
         self.deck = CardDeck::with_draw_pile(hand, draw_pile);
         if let Some(catalog) = catalog {
@@ -1014,16 +1005,6 @@ impl CardManager {
     }
 
     pub fn play_card(
-        &mut self,
-        card_index: usize,
-        target_uid: Option<i64>,
-        chosen_skill_id: Option<i32>,
-        choice: Option<CardPlayChoice>,
-    ) -> Option<PlayedCard> {
-        self.take_for_play(card_index, target_uid, chosen_skill_id, choice, None)
-    }
-
-    pub fn play_card_with_record(
         &mut self,
         card_index: usize,
         target_uid: Option<i64>,
