@@ -544,6 +544,101 @@ fn eureka_threshold_reaction_observes_the_gain_from_the_same_action() {
 }
 
 #[test]
+fn critical_stage_reward_follows_preparation_once_per_attack() {
+    crate::test_support::init_config();
+    let entity = |uid, position, team_type| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(team_type),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                passive_skill: vec![1181002],
+                power_infos: vec![PowerInfo {
+                    power_id: Some(EUREKA_RESOURCE_ID),
+                    num: Some(0),
+                    max: Some(5),
+                }],
+                ..entity(10, 1, 1)
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1, 2), entity(-2, 2, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30770124, 1181002], []);
+    for (crit, expected_eureka) in [(0, 1), (1_000, 2)] {
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_ex(
+            10,
+            &HeroExAttribute {
+                cri: Some(crit),
+                cri_dmg: Some(1_500),
+                ..Default::default()
+            },
+        );
+        let result = run_action(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [],
+            SkillInvocation {
+                mode: SkillExecutionMode::Active,
+                target: SkillTarget::Explicit(-1),
+                ..SkillRequest {
+                    source_uid: 10,
+                    skill_id: 30770124,
+                }
+                .into()
+            },
+        )
+        .unwrap();
+        let settled: Vec<&str> = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::EurekaChanged(change)
+                    if change.target_uid == 10 && change.applied_delta == 1 =>
+                {
+                    Some("Eureka")
+                }
+                BattleEvent::BuffAdded(change)
+                    if change.target_uid == 10 && change.buff_id == 30770122 =>
+                {
+                    Some("Preparation")
+                }
+                _ => None,
+            })
+            .collect();
+        let expected = if crit == 0 {
+            &["Eureka", "Preparation"][..]
+        } else {
+            &["Eureka", "Preparation", "Eureka"][..]
+        };
+        assert_eq!(settled, expected);
+        assert_eq!(
+            managers.eureka.get(10, EUREKA_RESOURCE_ID).current,
+            expected_eureka
+        );
+    }
+}
+
+#[test]
 fn after_hit_passive_uses_the_active_skills_successful_buff_additions() {
     crate::test_support::init_config();
     let fight = Fight {

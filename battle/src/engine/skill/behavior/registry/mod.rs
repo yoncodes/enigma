@@ -5,7 +5,7 @@ use crate::engine::skill::{
     behavior::{AttackModifierContext, BehaviorOpContext, classify::BehaviorKind},
     condition::ParsedCondition,
     effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
-    rule::{DefinitionKey, RuleReferences, SetupStage, output::RuleOp},
+    rule::{DefinitionKey, RuleReferences, SetupStage, output::RuleOp, route::ConditionTrigger},
 };
 
 pub type BehaviorPhase = SkillPhase;
@@ -90,6 +90,7 @@ pub enum ConditionRouteOverride {
         event: EventKind,
         phase: Option<SkillPhase>,
     },
+    Triggers(&'static [ConditionTrigger]),
     Setup {
         key: DefinitionKey,
         stage: SetupStage,
@@ -703,7 +704,10 @@ behavior_definitions! {
     [30002] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [30011] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [20011] "AverageLife" => super::resource::Handler, AverageLife, Immediate, destination, super::resource::supports_average_life;
-    [50017] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) }), super::resource::supports_power_change;
+    [50017] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
+        ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) },
+        ConditionTrigger { key: DefinitionKey::new(30210, "AttackCrit"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) },
+    ])), super::resource::supports_power_change;
     [50037] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination;
     [60144] "RecoverPower" => super::resource::Handler, RecoverPower, Immediate, destination, super::resource::supports_recover_power;
     [60125] "RecoverPowerAndDelCardsUseSkill" => super::resource::Handler, RecoverPowerAndDelCardsUseSkill, Immediate, destination, super::resource::supports_recover_power_and_cast_cards;
