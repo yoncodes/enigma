@@ -105,7 +105,7 @@ fn rank_comes_from_character_rank_level_caps() {
 fn monster_hidden_stats_follow_the_model_template_curve() {
     crate::test_support::init_config();
 
-    let stats = monster_instance_ex_stats(30111001, 180).unwrap();
+    let stats = test_monster_ex_stats(30111001, 180).unwrap();
     assert_eq!(
         (
             stats.cri,
@@ -123,7 +123,7 @@ fn monster_hidden_stats_follow_the_model_template_curve() {
 fn monster_hidden_stats_truncate_after_normalized_terms_are_combined() {
     crate::test_support::init_config();
 
-    let stats = monster_instance_ex_stats(119384111, 90).unwrap();
+    let stats = test_monster_ex_stats(119384111, 90).unwrap();
 
     assert_eq!(stats.cri_dmg, 1242);
 }

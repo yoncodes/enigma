@@ -286,15 +286,16 @@ impl Stats {
     }
 }
 
-pub fn monster_instance_ex_stats(model_id: i32, level: i32) -> Option<Stats> {
-    monster_instance_ex_stats_with_game_data(
+#[cfg(test)]
+fn test_monster_ex_stats(model_id: i32, level: i32) -> Option<Stats> {
+    monster_instance_ex_stats(
         crate::catalog::BattleCatalog::global().game_data(),
         model_id,
         level,
     )
 }
 
-pub(crate) fn monster_instance_ex_stats_with_game_data(
+pub(crate) fn monster_instance_ex_stats(
     game: &config::GameDB,
     model_id: i32,
     level: i32,
@@ -394,8 +395,7 @@ pub(crate) fn configured_monster_stats(
         if instance.multi_hp > 1 {
             hp /= instance.multi_hp;
         }
-        let hidden =
-            monster_instance_ex_stats_with_game_data(game, model_id, level).unwrap_or_default();
+        let hidden = monster_instance_ex_stats(game, model_id, level).unwrap_or_default();
         return Some(Stats {
             hp,
             atk: scale(

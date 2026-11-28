@@ -975,7 +975,7 @@ impl BattleCatalog {
         let Some(monster) = self.game_data.monster.get(model_id) else {
             return EntityExAttributes::default();
         };
-        if let Some(stats) = crate::engine::entity::stats::monster_instance_ex_stats_with_game_data(
+        if let Some(stats) = crate::engine::entity::stats::monster_instance_ex_stats(
             self.game_data,
             model_id,
             level.unwrap_or_default(),
