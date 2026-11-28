@@ -171,6 +171,7 @@
     let statusTimer = 0;
     let materialRequest = 0;
     let materialTimer = 0;
+    let materialCommand = '';
     const catalog = { types: [], items: [] };
     const dungeonCatalog = { chapters: [], episodes: [] };
     const heroCatalog = { heroes: [], playerUid: '' };
@@ -224,7 +225,7 @@
     async function loadMaterials() {
       const request = ++materialRequest;
       const grant = document.getElementById('grant');
-      grant.disabled = true;
+      invalidateMaterialSelection();
       try {
         const type = document.getElementById('kind').value;
         if (!type) return;
@@ -602,23 +603,36 @@
     }
     async function grantSelected() {
       try {
-        const item = selectedMaterial();
-        if (!item) {
+        const command = selectedMaterialCommand();
+        if (!command) {
           out.textContent = 'Pick an item from the dropdown first.';
           return;
         }
-        const amount = Math.max(1, Number(document.getElementById('amount').value || 1));
-        document.getElementById('command').value = `material ${item.type} ${item.id} ${amount}`;
+        materialCommand = command;
+        document.getElementById('command').value = command;
         await run();
       } catch (err) {
         out.textContent = `Grant failed before request: ${err.message}`;
       }
     }
-    function updateCommandPreview() {
+    function invalidateMaterialSelection() {
+      document.getElementById('grant').disabled = true;
+      const command = document.getElementById('command');
+      if (command.value === materialCommand) command.value = '';
+      materialCommand = '';
+    }
+    function selectedMaterialCommand() {
+      if (document.getElementById('grant').disabled) return '';
       const item = selectedMaterial();
-      if (!item) return;
+      if (!item) return '';
       const amount = Math.max(1, Number(document.getElementById('amount').value || 1));
-      document.getElementById('command').value = `material ${item.type} ${item.id} ${amount}`;
+      return `material ${item.type} ${item.id} ${amount}`;
+    }
+    function updateCommandPreview() {
+      const command = document.getElementById('command');
+      if (command.value && command.value !== materialCommand) return;
+      materialCommand = selectedMaterialCommand();
+      command.value = materialCommand;
     }
     function escapeHtml(value) {
       return String(value)
@@ -647,7 +661,7 @@
     document.getElementById('materialSearch').addEventListener('input', event => {
       localStorage.setItem('enigmaMuipMaterialSearch', event.target.value);
       ++materialRequest;
-      document.getElementById('grant').disabled = true;
+      invalidateMaterialSelection();
       clearTimeout(materialTimer);
       materialTimer = setTimeout(loadMaterials, 150);
     });
@@ -657,6 +671,7 @@
       updateCommandPreview();
     });
     document.getElementById('amount').addEventListener('input', updateCommandPreview);
+    document.getElementById('command').addEventListener('input', () => { materialCommand = ''; });
     document.getElementById('dungeonKind').addEventListener('change', updateDungeonMode);
     document.getElementById('dungeonChapter').addEventListener('change', loadDungeonEpisodes);
     document.getElementById('heroUpgradeSearch').addEventListener('input', event => {
