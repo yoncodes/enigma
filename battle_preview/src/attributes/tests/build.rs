@@ -19,7 +19,7 @@ fn missing_talent_does_not_guess_a_default() {
     hero.talent = None;
 
     assert!(
-        preview_build_input(&fight(42).attacker.unwrap().entitys[0], &hero)
+        preview_build_input(&fight(42).attacker.unwrap().entitys[0], &hero, None)
             .unwrap_err()
             .to_string()
             .contains("missing talent")
@@ -33,7 +33,7 @@ fn missing_rank_does_not_infer_from_level() {
     hero.rank = None;
 
     assert!(
-        preview_build_input(&fight(42).attacker.unwrap().entitys[0], &hero)
+        preview_build_input(&fight(42).attacker.unwrap().entitys[0], &hero, None)
             .unwrap_err()
             .to_string()
             .contains("missing rank")
@@ -70,7 +70,7 @@ fn battle_balance_applies_to_the_full_equipment_loadout() {
         equip.equip_lv = Some(50);
     }
     let entity = &fight.attacker.as_ref().unwrap().entitys[0];
-    let build = preview_build_input(entity, &hero).unwrap();
+    let build = preview_build_input(entity, &hero, None).unwrap();
     let equips = validated_equipment_loadout(entity, &hero, None, None).unwrap();
     let balance = request_battle_balance(&fight, true).unwrap().unwrap();
     let expected = balance.stats_for(&build, &equips);
@@ -93,7 +93,7 @@ fn loadout_diffs_report_fields_that_differ_from_the_rebuilt_entity() {
     write_roster(&directory, hero.clone());
     let mut fight = fight(uid);
     let entity = &mut fight.attacker.as_mut().unwrap().entitys[0];
-    let built = EntityBuilder::new(preview_build_input(entity, &hero).unwrap(), 0, 0)
+    let built = EntityBuilder::new(preview_build_input(entity, &hero, None).unwrap(), 0, 0)
         .build()
         .unwrap();
     entity.skill_group1 = built.skill_group1.clone();

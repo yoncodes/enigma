@@ -97,11 +97,7 @@ pub fn preview_attributes_with_request(
         let hero = metadata.heroes.get(&uid).ok_or_else(|| {
             anyhow::anyhow!("attribute preview missing build metadata uid={uid} hero={model_id}")
         })?;
-        let build = preview_build_input_with_style(
-            entity,
-            hero,
-            metadata.talent_styles.get(&uid).copied(),
-        )?;
+        let build = preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
         let equips = validated_equipment_loadout(
             entity,
             hero,
@@ -153,11 +149,8 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
             let hero = metadata.heroes.get(&uid).ok_or_else(|| {
                 anyhow::anyhow!("loadout preview missing build metadata uid={uid}")
             })?;
-            let build = preview_build_input_with_style(
-                entity,
-                hero,
-                metadata.talent_styles.get(&uid).copied(),
-            )?;
+            let build =
+                preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
             let mut builder = EntityBuilder::new(
                 build.clone(),
                 entity.position.unwrap_or_default(),
@@ -215,15 +208,7 @@ fn battle_build_metadata(path: &Path) -> anyhow::Result<HashMap<i64, HeroInfo>> 
     Ok(resolve_build_metadata(path, None)?.0.heroes)
 }
 
-#[cfg(test)]
 fn preview_build_input(
-    entity: &FightEntityInfo,
-    hero: &HeroInfo,
-) -> anyhow::Result<HeroBuildInput> {
-    preview_build_input_with_style(entity, hero, None)
-}
-
-fn preview_build_input_with_style(
     entity: &FightEntityInfo,
     hero: &HeroInfo,
     talent_style: Option<i32>,

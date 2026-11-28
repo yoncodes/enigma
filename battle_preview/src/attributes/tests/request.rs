@@ -45,7 +45,7 @@ fn captured_derived_attributes_are_not_runtime_inputs() {
     let fight = fight(uid);
     write_roster(&directory, hero.clone());
     let entity = &fight.attacker.as_ref().unwrap().entitys[0];
-    let build = preview_build_input(entity, &hero).unwrap();
+    let build = preview_build_input(entity, &hero, None).unwrap();
     let equips = validated_equipment_loadout(entity, &hero, None, None).unwrap();
     let expected = Stats::build_for_loadout(&build, &equips);
 
@@ -167,7 +167,7 @@ fn preview_preserves_explicitly_empty_talent_layout() {
     let fight = fight(uid);
     write_roster(&directory, hero.clone());
     let entity = &fight.attacker.as_ref().unwrap().entitys[0];
-    let build = preview_build_input(entity, &hero).unwrap();
+    let build = preview_build_input(entity, &hero, None).unwrap();
     let equips = validated_equipment_loadout(entity, &hero, None, None).unwrap();
     let captured = Stats::build_for_captured_loadout(&build, &equips);
     let inferred = Stats::build_for_loadout(&build, &equips);
