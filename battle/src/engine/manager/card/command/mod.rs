@@ -250,6 +250,15 @@ pub struct CardOpeningDraw {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct CardConvertRefilled {
+    pub origin: CommandOrigin,
+    pub owner_uid: i64,
+    pub index: usize,
+    pub card: CardInfo,
+    pub team_type: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct CardRefillOne {
     pub origin: CommandOrigin,
     pub card: CardInfo,
@@ -508,6 +517,7 @@ pub enum CardCommand {
         team_type: i32,
     },
     RefillOne(CardRefillOne),
+    ConvertRefilled(CardConvertRefilled),
     SetUltimateAvailability(CardSetUltimateAvailability),
     RefreshAiQueue(CardRefreshAiQueue),
     PrepareAiSkill(CardPrepareAiSkill),
@@ -607,6 +617,7 @@ pub enum CardChangeKind {
     OpeningDrawn,
     DrawPileRecycled,
     Refilled,
+    RefilledConverted,
     UltimateAvailabilityChanged,
     AiQueueRefreshed,
     AiSkillPrepared,

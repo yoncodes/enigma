@@ -88,6 +88,7 @@ pub enum RoundPhase {
     ActionPhaseStart { team: i32 },
     ActionPhaseEnd { team: i32 },
     CardRefill,
+    DealtCardConversion,
     RoundStartEvent,
     RoundStartSettlement,
     RoundStartCapacitySync,

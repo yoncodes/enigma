@@ -184,6 +184,52 @@ fn card_draws_are_seeded_but_preview_can_supply_the_decision() {
 }
 
 #[test]
+fn refill_conversion_uses_the_roll_only_for_the_observed_source_card() {
+    use super::RefillConversionChoice;
+    use crate::engine::manager::card::RefilledCardSource;
+
+    let candidates = [30950111, 30950127].map(|skill_id| CardInfo {
+        uid: Some(11),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    });
+    let mut determinism = RoundDeterminism::with_seed(7);
+    let natural = determinism
+        .clone()
+        .card_random_index(candidates.len())
+        .unwrap();
+    let recorded = 1 - natural;
+    let source = RefilledCardSource {
+        owner_uid: 10,
+        draw_index: 0,
+        drawn_skill_id: 31370181,
+        composed_skill_id: 31370181,
+    };
+    let choice = RefillConversionChoice {
+        hand_index: 4,
+        source,
+        target_uid: 11,
+        skill_id: candidates[recorded].skill_id.unwrap(),
+    };
+    determinism.replace_refill_conversion_choices([choice]);
+    assert_eq!(
+        determinism.refill_conversion_index(4, source, &candidates),
+        Some(recorded)
+    );
+
+    determinism.replace_refill_conversion_choices([choice]);
+    let different_source = RefilledCardSource {
+        drawn_skill_id: 31370114,
+        composed_skill_id: 31370114,
+        ..source
+    };
+    assert_eq!(
+        determinism.refill_conversion_index(4, different_source, &candidates),
+        Some(natural)
+    );
+}
+
+#[test]
 fn injected_condition_roll_is_owned_by_source_skill_and_opcode() {
     let mut determinism = RoundDeterminism::default();
     determinism.enqueue_condition_random_choices(vec![ConditionRandomChoice {

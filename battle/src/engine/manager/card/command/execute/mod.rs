@@ -79,6 +79,7 @@ pub(in crate::engine::manager::card) fn execute(
             draw::recycle_draw_pile(manager, origin, team_type)?
         }
         CardCommand::RefillOne(refill) => draw::refill_one(manager, refill)?,
+        CardCommand::ConvertRefilled(convert) => draw::convert_refilled(manager, convert)?,
         CardCommand::SetUltimateAvailability(set) => hand::set_ultimate_availability(manager, set)?,
         CardCommand::PrepareAiSkill(prepare) => ai::prepare_ai_skill(manager, prepare)?,
         CardCommand::RefreshAiQueue(refresh) => ai::refresh_ai_queue(manager, refresh),

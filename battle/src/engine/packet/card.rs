@@ -44,6 +44,22 @@ impl CardPacket {
 
     pub fn from_change(change: CardChange) -> ActEffect {
         match change {
+            CardChange::ConvertRefilled {
+                index,
+                card,
+                team_type,
+            } => ActEffect {
+                target_id: card.uid,
+                effect_type: Some(EffectType::Cardaconvertcardb as i32),
+                effect_num: Some(i32::try_from(index + 1).expect("committed conversion position")),
+                config_effect: Some(0),
+                buff_act_id: Some(0),
+                reserve_id: Some(0),
+                card_info: Some(wire_card(card)),
+                team_type: Some(team_type),
+                effect_num1: Some(0),
+                ..Default::default()
+            },
             CardChange::SovereignUnlocked { card, team_type } => {
                 Self::update_data(0, card, team_type)
             }

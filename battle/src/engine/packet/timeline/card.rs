@@ -383,6 +383,13 @@ pub(super) fn project_card(
             vec![CardPacket::from_change(operation)]
         }
         CardChangeKind::Refilled => Vec::new(),
+        CardChangeKind::RefilledConverted => {
+            let operation = changes
+                .operation
+                .clone()
+                .ok_or(ProjectionError::Card(changes.kind))?;
+            vec![CardPacket::from_change(operation)]
+        }
         CardChangeKind::UltimateAvailabilityChanged => Vec::new(),
         CardChangeKind::PlayedInvalidated => changes
             .operation

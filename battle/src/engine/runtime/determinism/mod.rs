@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use sonettobuf::CardInfo;
 
-use crate::engine::manager::card::CardPlayChoice;
+use crate::engine::manager::card::{CardPlayChoice, RefilledCardSource};
 
 mod random_buff;
 pub use random_buff::RandomBuffChoice;
@@ -59,6 +59,14 @@ pub struct HandRankChoice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefillConversionChoice {
+    pub hand_index: usize,
+    pub source: RefilledCardSource,
+    pub target_uid: i64,
+    pub skill_id: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandCardChoice {
     pub skill_id: i32,
     pub opcode: i32,
@@ -88,6 +96,7 @@ pub struct RoundDeterminism {
     random_buff_pools: VecDeque<RandomBuffChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
     hand_card_choices: VecDeque<HandCardChoice>,
+    refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,
     permille_rolls: VecDeque<i32>,
     crit_seed: u64,
@@ -608,6 +617,35 @@ impl RoundDeterminism {
         value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
         value ^= value >> 31;
         (value % 1000) < chance.clamp(0, 1000) as u64
+    }
+
+    pub fn replace_refill_conversion_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = RefillConversionChoice>,
+    ) {
+        self.refill_conversion_choices = choices.into_iter().collect();
+    }
+
+    pub(crate) fn refill_conversion_index(
+        &mut self,
+        hand_index: usize,
+        source: RefilledCardSource,
+        candidates: &[CardInfo],
+    ) -> Option<usize> {
+        if let Some(index) = self
+            .refill_conversion_choices
+            .iter()
+            .position(|choice| choice.hand_index == hand_index)
+            && let Some(recorded) = self.refill_conversion_choices.remove(index)
+            && recorded.source == source
+            && let Some(index) = candidates.iter().position(|candidate| {
+                candidate.uid == Some(recorded.target_uid)
+                    && candidate.skill_id == Some(recorded.skill_id)
+            })
+        {
+            return Some(index);
+        }
+        self.card_random_index(candidates.len())
     }
 
     pub fn card_random_index(&mut self, len: usize) -> Option<usize> {

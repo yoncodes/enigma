@@ -16,13 +16,13 @@ pub mod replay {
     pub use crate::catalog::rouge2::side_buff_skills as rouge2_side_buff_skills;
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
-        manager::card::{CardOpType, CardSetup},
+        manager::card::{CardOpType, CardSetup, RefilledCardSource},
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType,
             determinism::{
                 ConditionRandomChoice, CrystalReuseChoice, HandRankChoice,
-                MoxieReductionResistanceChoice, RandomBuffChoice, RoundDeterminism,
-                SkillTargetChoice,
+                MoxieReductionResistanceChoice, RandomBuffChoice, RefillConversionChoice,
+                RoundDeterminism, SkillTargetChoice,
             },
         },
     };

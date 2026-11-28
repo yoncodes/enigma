@@ -38,6 +38,12 @@ buff_act_definitions! {
     (1070, "HeatScaleAddFix") => HeatScaleAddFix,
         effect_time_subscription: false,
         supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1070, "HeatScaleAddFix"), &[EffectType::None as i32]));
+    (811, "Dream") => Dream,
+        effect_time_subscription: false,
+        events: [EventKind::PostActionCardsDealt], frame: CausingFrame,
+        runtime: buff_act::dream::rule_ops, supports: buff_act::dream::supports, effect_route: (1051, 0),
+        completion_gap: "automatic refill conversion is observed; manual refresh remains unverified",
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(811, "Dream"), &[]));
     (1075, "CardLimitAdd") => CardLimitAdd, effect_time_subscription: false,
         supports: |args| matches!(args, [delta] if *delta != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1075, "CardLimitAdd"), &[EffectType::None as i32]));
     (1076, "PerElectricAddBuff") => PerElectricAddBuff, effect_time_subscription: false,

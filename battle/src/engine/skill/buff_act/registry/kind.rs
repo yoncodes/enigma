@@ -1,5 +1,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffActKind {
+    Dream,
     AddAttrByOtherBuffLayer,
     AddAttrBySourceBuffLayer,
     AddAttrBySpecialCount,

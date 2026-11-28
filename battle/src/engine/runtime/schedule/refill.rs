@@ -1,4 +1,5 @@
 use super::*;
+mod conversion;
 mod post_action;
 
 pub(crate) use post_action::RefillSlots;
@@ -161,40 +162,11 @@ fn run_card_refill(
             )?,
         );
     }
-    let composition = drain::run(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        [RuleOp::Command(BattleCommand::Card(
-            CardCommand::ComposeAdjacent { origin },
-        ))],
-    )?;
-    let initial_composed = composition
-        .outcomes
-        .iter()
-        .filter_map(|outcome| match outcome {
-            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
-            _ => None,
-        })
-        .flatten()
-        .copied()
-        .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
-        .collect::<Vec<_>>();
-    append_round_phase(
+    settle_adjacent_cards(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        origin,
         &mut result,
-        run_card_composition_rewards(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            origin,
-            initial_composed.into_iter().map(|owner_uid| (owner_uid, 1)),
-        )?,
-    );
-    append_round_phase(&mut result, composition);
+    )?;
     let card_mechanic = crate::engine::mechanic::card::CardMechanic;
     let version7 =
         crate::engine::fight::versions::round_start_setup_layout(managers.fight_version())
@@ -378,8 +350,67 @@ fn run_card_refill(
             }],
         );
         append_round_phase(&mut result, summary);
+        append(
+            &mut result,
+            conversion::run(BattleAccess::new(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+            ))?,
+        );
     }
     Ok(result)
+}
+
+fn settle_adjacent_cards(
+    battle: BattleAccess<'_>,
+    origin: CommandOrigin,
+    result: &mut DrainResult,
+) -> Result<(), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let composition = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::ComposeAdjacent { origin },
+        ))],
+    )?;
+    let initial_composed = composition
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
+        .collect::<Vec<_>>();
+    append_round_phase(
+        result,
+        run_card_composition_rewards(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            origin,
+            initial_composed.into_iter().map(|owner_uid| (owner_uid, 1)),
+        )?,
+    );
+    append_round_phase(result, composition);
+    Ok(())
 }
 
 pub fn run_post_action_refill_settlement(

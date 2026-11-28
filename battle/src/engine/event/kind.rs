@@ -49,6 +49,7 @@ pub enum EventKind {
     EmptyActionAreaResolving,
     PlayerActionsResolved,
     PostActionRefill,
+    PostActionCardsDealt,
     BeAttacked,
     BeAttackedDefense,
     AllyAction,

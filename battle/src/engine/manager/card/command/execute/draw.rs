@@ -106,9 +106,8 @@ pub(super) fn refill_one(
     if refill.consume_draw_pile && !manager.consume_draw_card(&refill.card) {
         return Err(CardCommandError::InvalidCommand);
     }
-    manager.add_to_hand(refill.card.clone());
-    manager.record_phase_refill(refill.stage, refill.card.clone());
-    let owners = manager.compose_adjacent();
+    let owners =
+        manager.settle_refill_card(refill.stage, refill.card.clone(), refill.consume_draw_pile);
     if refill.consume_deck {
         manager.set_deck_num(manager.deck_num().saturating_sub(1));
     }
@@ -116,6 +115,21 @@ pub(super) fn refill_one(
         drawn: vec![refill.card],
         composed_owners: owners,
         ..CardChanges::new(Some(refill.origin), CardChangeKind::Refilled)
+    })
+}
+
+pub(super) fn convert_refilled(
+    manager: &mut CardManager,
+    convert: CardConvertRefilled,
+) -> Result<CardChanges, CardCommandError> {
+    manager.convert_refilled_card(convert.index, convert.owner_uid, convert.card.clone())?;
+    Ok(CardChanges {
+        operation: Some(CardChange::ConvertRefilled {
+            index: convert.index,
+            card: convert.card,
+            team_type: convert.team_type,
+        }),
+        ..CardChanges::new(Some(convert.origin), CardChangeKind::RefilledConverted)
     })
 }
 

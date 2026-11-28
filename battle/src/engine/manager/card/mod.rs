@@ -14,6 +14,7 @@ pub mod op;
 mod opening;
 mod permissions;
 mod redeal;
+pub use action_phase::RefilledCardSource;
 pub(crate) use permissions::consumes_action_point;
 pub mod pool;
 pub(crate) mod prepared;
@@ -28,15 +29,15 @@ pub use command::{
     CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
     CardAddMissingPrecast, CardAddPrecast, CardAddTemporary, CardAddUniversal, CardChangeKind,
     CardChangeToTemporary, CardChanges, CardCommand, CardCommandError, CardConsumeForEffect,
-    CardConsumptionKind, CardDeckRankUpRange, CardDraw, CardEnchantHand, CardEnergyAllocation,
-    CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign,
-    CardInvalidateAiOwner, CardInvalidatePlayed, CardInvalidatedAi, CardMarkTemporary,
-    CardOpeningDraw, CardOwnerRemoval, CardPersistTemporary, CardPlay, CardQueueUse,
-    CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast, CardRecordCastChannel,
-    CardRedealKeepRanks, CardRefillOne, CardRefillStage, CardRefreshAiQueue, CardRemoveOwner,
-    CardReplaceOwnerSkills, CardSetAiQueue, CardSetTeamCards, CardSetUltimateAvailability,
-    CardSetup, CardUnlockHedone, CardUseUniversal, HandCardRankUp, QueuedCardRankChange,
-    QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
+    CardConsumptionKind, CardConvertRefilled, CardDeckRankUpRange, CardDraw, CardEnchantHand,
+    CardEnergyAllocation, CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost,
+    CardInsertSovereign, CardInvalidateAiOwner, CardInvalidatePlayed, CardInvalidatedAi,
+    CardMarkTemporary, CardOpeningDraw, CardOwnerRemoval, CardPersistTemporary, CardPlay,
+    CardQueueUse, CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast,
+    CardRecordCastChannel, CardRedealKeepRanks, CardRefillOne, CardRefillStage, CardRefreshAiQueue,
+    CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue, CardSetTeamCards,
+    CardSetUltimateAvailability, CardSetup, CardUnlockHedone, CardUseUniversal, HandCardRankUp,
+    QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
 };
 pub use deck::CardDeck;
 use deck::CardInstanceId;

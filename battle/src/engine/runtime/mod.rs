@@ -9,7 +9,7 @@ use crate::{
     catalog::BattleCatalog,
     engine::{
         fight::versions::AbsorbHurtMapLayout,
-        manager::BattleManagers,
+        manager::{BattleManagers, card::RefilledCardSource},
         round::{outcome::battle_outcome, state::RoundState},
         skill::effect::SkillEffectCatalog,
     },
@@ -309,6 +309,24 @@ impl BattleRuntime {
         choices: impl IntoIterator<Item = determinism::RandomBuffChoice>,
     ) {
         self.determinism.replace_random_buff_pools(choices);
+    }
+
+    pub fn seed_refill_conversion_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::RefillConversionChoice>,
+    ) {
+        self.determinism.replace_refill_conversion_choices(choices);
+    }
+
+    pub fn observed_refill_sources(
+        &self,
+        before: &[CardInfo],
+        drawn: &[CardInfo],
+        raw_compositions: usize,
+    ) -> Option<Vec<(usize, RefilledCardSource)>> {
+        self.managers
+            .card
+            .observed_refill_sources(before, drawn, raw_compositions)
     }
 
     pub fn seed_hand_rank_choices(

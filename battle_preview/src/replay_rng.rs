@@ -14,6 +14,7 @@ mod opening_buffs;
 mod periodic_origin_crit;
 mod random_arsenal;
 mod random_buff;
+mod refill_conversion;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -93,6 +94,7 @@ pub fn seed_round_determinism(
 ) {
     // The deal after actions draws teamACards2; the round-start refill then draws teamACards1.
     runtime.seed_card_draws(captured_round_draws(round));
+    runtime.seed_refill_conversion_choices(refill_conversion::choices(runtime, round));
     runtime.seed_crystal_cards(
         round
             .before_cards1
