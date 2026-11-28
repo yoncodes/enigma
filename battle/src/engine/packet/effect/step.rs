@@ -47,15 +47,6 @@ impl EffectPacket {
         act_id: i32,
         from_uid: i64,
         to_uid: i64,
-        effects: Vec<ActEffect>,
-    ) -> ActEffect {
-        Self::skill_fight_step_with_card_index(act_id, from_uid, to_uid, 0, effects)
-    }
-
-    pub fn skill_fight_step_with_card_index(
-        act_id: i32,
-        from_uid: i64,
-        to_uid: i64,
         card_index: i32,
         effects: Vec<ActEffect>,
     ) -> ActEffect {

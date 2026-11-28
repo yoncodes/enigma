@@ -96,15 +96,13 @@ fn project_frame(
             skill_id,
             card_index,
             target_uid,
-        } => Ok(Some(normalize_framed_step(
-            EffectPacket::skill_fight_step_with_card_index(
-                *skill_id,
-                *source_uid,
-                target_uid.unwrap_or_default(),
-                *card_index,
-                effects,
-            ),
-        ))),
+        } => Ok(Some(normalize_framed_step(EffectPacket::skill_fight_step(
+            *skill_id,
+            *source_uid,
+            target_uid.unwrap_or_default(),
+            *card_index,
+            effects,
+        )))),
         FrameOwner::ConduitSkill {
             source_uid,
             skill_id,
