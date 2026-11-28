@@ -500,7 +500,7 @@ fn timer_expiry_distinguishes_linked_removal_with_the_same_uid() {
     let changes = manager.advance_durations_for_snapshot(ROUND_START_DURATION, &[10], &[20]);
     let removals = changes
         .iter()
-        .flat_map(BuffReplaceResult::events)
+        .flat_map(|result| result.events(0))
         .filter_map(|event| match event {
             BattleEvent::BuffRemoved(change) => Some((change.target_uid, change.expiry)),
             _ => None,

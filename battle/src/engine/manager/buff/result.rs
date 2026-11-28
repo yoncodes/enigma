@@ -140,14 +140,7 @@ pub struct BuffReplaceResult {
 }
 
 impl BuffReplaceResult {
-    pub fn events(&self) -> Vec<BattleEvent> {
-        self.events_with_pre_add_refreshes(0)
-    }
-
-    pub(super) fn events_with_pre_add_refreshes(
-        &self,
-        pre_add_refreshes: usize,
-    ) -> Vec<BattleEvent> {
+    pub(super) fn events(&self, pre_add_refreshes: usize) -> Vec<BattleEvent> {
         fn push_added(
             events: &mut Vec<BattleEvent>,
             applied: &BuffApplyResult,
