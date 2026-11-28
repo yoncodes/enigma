@@ -5,7 +5,7 @@ use crate::engine::{
     manager::card::{CARD_PLAY_ORIGIN, CardChangeKind, CardChanges, CardStateSnapshot},
     packet::{
         card::{CardPacket, SkillConversion, sovereign},
-        effect::EffectPacket,
+        effect::{CardRemoval, EffectPacket},
     },
 };
 
@@ -214,9 +214,15 @@ pub(super) fn project_card(
                 )
             }
             Some(crate::engine::manager::card::CardConsumptionKind::Hedone) => {
-                vec![EffectPacket::hedone_card_remove(&changes.consumed_indices)]
+                vec![EffectPacket::card_remove(
+                    &changes.consumed_indices,
+                    CardRemoval::Hedone,
+                )]
             }
-            _ => vec![EffectPacket::card_remove(&changes.consumed_indices)],
+            _ => vec![EffectPacket::card_remove(
+                &changes.consumed_indices,
+                CardRemoval::Standard,
+            )],
         },
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
@@ -352,7 +358,8 @@ pub(super) fn project_card(
             .collect(),
         CardChangeKind::TemporaryExpired => (!changes.expired_indices.is_empty())
             .then(|| {
-                let mut effect = EffectPacket::card_remove(&changes.expired_indices);
+                let mut effect =
+                    EffectPacket::card_remove(&changes.expired_indices, CardRemoval::Standard);
                 effect.json_param = Some(r#"{"buffActActiveIds":""}"#.to_owned());
                 effect
             })

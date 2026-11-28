@@ -27,6 +27,11 @@ mod buff;
 
 pub struct EffectPacket;
 
+pub(crate) enum CardRemoval {
+    Standard,
+    Hedone,
+}
+
 impl EffectPacket {
     pub fn crystal_selected(
         choice: crate::engine::mechanic::crystal_selection::CrystalChoice,
@@ -91,15 +96,11 @@ impl EffectPacket {
         ]
     }
 
-    pub fn card_remove(indices: &[usize]) -> ActEffect {
-        Self::card_remove_with_type(indices, 0)
-    }
-
-    pub fn hedone_card_remove(indices: &[usize]) -> ActEffect {
-        Self::card_remove_with_type(indices, 2)
-    }
-
-    fn card_remove_with_type(indices: &[usize], remove_type: i32) -> ActEffect {
+    pub(crate) fn card_remove(indices: &[usize], removal: CardRemoval) -> ActEffect {
+        let remove_type = match removal {
+            CardRemoval::Standard => 0,
+            CardRemoval::Hedone => 2,
+        };
         ActEffect {
             target_id: Some(0),
             effect_type: Some(EffectType::Cardremove as i32),
