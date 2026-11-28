@@ -89,6 +89,7 @@ pub enum BuffActKind {
     CycleToSub,
     CreateAdditionalDamage,
     CreateHeroTempCards,
+    CreateTempCard,
     CreateTempSkill3Card,
     SovereignCardGeneration,
     SovereignCardUnlock,

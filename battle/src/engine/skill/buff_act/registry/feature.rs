@@ -119,6 +119,7 @@ pub(super) fn references_for_feature(
         | Some(BuffActKind::CastChannel)
         | Some(BuffActKind::ChangeEmitterSkill)
         | Some(BuffActKind::CountContinueChannel)
+        | Some(BuffActKind::CreateTempCard)
         | Some(BuffActKind::SpecialCountCastChannel) => {
             add_skill(&mut references, feature.values.get(1).copied())
         }

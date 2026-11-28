@@ -80,6 +80,10 @@ buff_act_definitions! {
     (107, "AttrSkillMultiple") => AttrSkillMultiple, effect_time_subscription: false,
         supports: buff_act::attr_by_skill_target_count::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(107, "AttrSkillMultiple"), &[EffectType::None as i32]));
+    (724, "CreateTempCard") => CreateTempCard,
+        source: Owner, scoped_runtime: buff_act::create_temp_card::rule_ops,
+        supports: buff_act::create_temp_card::supports, references: references_for_feature,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(724, "CreateTempCard"), &[EffectType::None as i32]));
     (739, "CreateHeroTempCards") => CreateHeroTempCards,
         scoped_runtime: |context| buff_act::add_sp_temp_card::hero_skill_subscriber_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::add_sp_temp_card::supports_hero_skill,
