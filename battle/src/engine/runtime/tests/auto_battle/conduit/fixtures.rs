@@ -1,30 +1,5 @@
 use super::*;
 
-pub(super) fn everecho_switch_runtime(hand: Vec<CardInfo>, act_point: i32) -> BattleRuntime {
-    let mut runtime = team_runtime(
-        vec![
-            team_hero(10, 3145, 1_000, [31450111, 31450121]),
-            team_hero(11, 3023, 500, [30230111, 30230121]),
-        ],
-        hand,
-    );
-    runtime.round_state.act_point = act_point;
-    runtime
-        .managers
-        .conduit
-        .execute(ConduitCommand::StopSkill {
-            origin: CommandOrigin {
-                domain: RuleDomain::Behavior,
-                key: DefinitionKey::new(60294, "StopDeviceSkill"),
-            },
-            source_uid: 10,
-            team: 1,
-            skill_id: 31450111,
-        })
-        .unwrap();
-    runtime
-}
-
 pub(super) fn coppelia_conduit_runtime(
     ally: FightEntityInfo,
     hand: Vec<CardInfo>,

@@ -14,8 +14,6 @@ use crate::engine::{
 
 use super::power::ClothPower;
 
-pub const FIRST_ACTION_ROUND: i32 = 2;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoundCardSnapshotPolicy {
     All,
@@ -42,6 +40,7 @@ pub struct RoundState {
 }
 
 impl RoundState {
+    #[cfg(test)]
     pub fn start(game_data: &config::GameDB, fight: &Fight) -> Self {
         Self::from_power(fight, ClothPower::initial(game_data, fight))
     }

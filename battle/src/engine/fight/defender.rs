@@ -17,6 +17,7 @@ pub struct DefenderSetup {
 }
 
 impl Defender {
+    #[cfg(test)]
     pub fn get(battle_id: i32, uid_offset: usize) -> Result<DefenderSetup> {
         Self::configured(
             crate::catalog::BattleCatalog::global(),

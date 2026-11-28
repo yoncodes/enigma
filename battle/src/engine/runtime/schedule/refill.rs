@@ -73,6 +73,7 @@ pub fn run_temporary_card_expiration(
     )
 }
 
+#[cfg(test)]
 /// Refills the normal hand deficit, then resolves composition and replacement rules.
 pub fn run_round_refill(
     managers: &mut BattleManagers,

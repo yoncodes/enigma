@@ -1,5 +1,5 @@
 use crate::engine::fight::versions::FightVersion;
-use std::{cmp::Reverse, collections::HashSet};
+use std::{cmp::Reverse, collections::HashSet, fmt};
 
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundOper, CardInfo, Fight, FightDeviceOper,
@@ -31,11 +31,20 @@ mod queue_setup;
 mod sovereign;
 mod tuning;
 
-#[derive(Debug)]
 pub(crate) enum AutoBattleError {
     InvalidChoice,
     MissingSkill(i32),
     ConduitEnergy(conduit::CardEnergyError),
+}
+
+impl fmt::Debug for AutoBattleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidChoice => f.write_str("InvalidChoice"),
+            Self::MissingSkill(id) => f.debug_tuple("MissingSkill").field(id).finish(),
+            Self::ConduitEnergy(error) => f.debug_tuple("ConduitEnergy").field(error).finish(),
+        }
+    }
 }
 
 const HEAL_BELOW_HP_PERCENT: i64 = 80;

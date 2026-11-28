@@ -24,6 +24,7 @@ pub struct DispatchBatch {
 }
 
 impl DispatchBatch {
+    #[cfg(test)]
     pub(crate) fn passes(&self) -> impl Iterator<Item = &Self> {
         std::iter::once(self).chain(&self.following)
     }
@@ -76,11 +77,6 @@ pub(crate) struct DispatchMultiplicity<'a> {
     pub once_per_action: &'a mut std::collections::HashSet<ReactionMultiplicityKey>,
     pub event_batch_id: u64,
     pub action_path: Option<&'a [usize]>,
-}
-
-pub(crate) struct DispatchOwnerPhase<'a> {
-    pub owner_uids: &'a [i64],
-    pub publication: crate::engine::event::subscription::PublicationPhase,
 }
 
 pub(crate) struct DispatchSkillSelection {
@@ -255,6 +251,7 @@ fn current_card_enchants(event: &BattleEvent) -> Option<Vec<i32>> {
     }
 }
 
+#[cfg(test)]
 pub fn dispatch_event(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -365,47 +362,6 @@ pub(crate) fn dispatch_selected_event(
     } else {
         dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
     })
-}
-
-pub fn dispatch_event_phase(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    publication: crate::engine::event::subscription::PublicationPhase,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds()).map(
-        |mut subscribers| {
-            retain_publication(&mut subscribers, publication, false);
-            dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
-        },
-    )
-}
-
-pub(crate) fn dispatch_event_phase_with_multiplicity(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    publication: crate::engine::event::subscription::PublicationPhase,
-    multiplicity: &mut DispatchMultiplicity<'_>,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds()).map(
-        |mut subscribers| {
-            retain_publication(&mut subscribers, publication, false);
-            dispatch_subscribers_with_multiplicity(
-                subscribers,
-                pool,
-                managers,
-                catalog,
-                determinism,
-                event,
-                multiplicity,
-            )
-        },
-    )
 }
 
 pub(crate) fn dispatch_selected_skill_event(
@@ -816,58 +772,6 @@ pub fn dispatch_owner_event(
     )
     .map(|subscribers| {
         dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
-    })
-}
-
-pub fn dispatch_owner_event_phase(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    owner_uids: &[i64],
-    publication: crate::engine::event::subscription::PublicationPhase,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_owner_events(
-        pool,
-        managers,
-        catalog,
-        event.subscription_kinds(),
-        owner_uids,
-    )
-    .map(|mut subscribers| {
-        retain_publication(&mut subscribers, publication, false);
-        dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
-    })
-}
-
-pub(crate) fn dispatch_owner_event_phase_with_multiplicity(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    scope: DispatchOwnerPhase<'_>,
-    multiplicity: &mut DispatchMultiplicity<'_>,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_owner_events(
-        pool,
-        managers,
-        catalog,
-        event.subscription_kinds(),
-        scope.owner_uids,
-    )
-    .map(|mut subscribers| {
-        retain_publication(&mut subscribers, scope.publication, false);
-        dispatch_subscribers_with_multiplicity(
-            subscribers,
-            pool,
-            managers,
-            catalog,
-            determinism,
-            event,
-            multiplicity,
-        )
     })
 }
 

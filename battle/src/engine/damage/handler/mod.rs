@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub(crate) use resolve::DamageFraction;
+
 use crate::engine::{
     damage::{butterfly_damage, formula::scaled_butterfly_damage},
     entity::attr::AttrId,
@@ -33,7 +36,7 @@ pub(crate) use critical::{
 };
 pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
 pub(crate) use resolve::{
-    DamageFraction, DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
+    DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
     resolve_additional_damage_command, resolve_attack_command, resolve_avoided_attack_command,
     resolve_configured_replacement_damage_command, resolve_proportional_additional_damage_command,
 };

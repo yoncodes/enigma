@@ -26,6 +26,7 @@ pub enum DefenseTrace {
 }
 
 impl DefenseTrace {
+    #[cfg(test)]
     pub fn output(self) -> i32 {
         match self {
             Self::Applied { output, .. } => output,
@@ -92,6 +93,7 @@ pub struct PoisonMultiplierTrace {
     pub output: i32,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DamageStageTrace {
     Defense(DefenseTrace),
@@ -134,6 +136,7 @@ impl HitTrace<'_> {
 }
 
 impl DamageTrace {
+    #[cfg(test)]
     pub fn stages(self) -> [Option<DamageStageTrace>; 5] {
         [
             Some(DamageStageTrace::Defense(self.defense)),

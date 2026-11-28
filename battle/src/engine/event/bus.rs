@@ -1,6 +1,9 @@
+#[cfg(test)]
+use crate::engine::event::kind::EventKind;
+
 use std::collections::VecDeque;
 
-use crate::engine::event::{kind::EventKind, payload::BattleEvent};
+use crate::engine::event::payload::BattleEvent;
 
 #[derive(Debug, Clone, Default)]
 pub struct EventBus {
@@ -16,6 +19,7 @@ impl EventBus {
         self.events.pop_front()
     }
 
+    #[cfg(test)]
     pub fn drain_kind(&mut self, kind: EventKind) -> Vec<BattleEvent> {
         let mut matched = Vec::new();
         let mut kept = VecDeque::new();
@@ -32,6 +36,7 @@ impl EventBus {
         matched
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }

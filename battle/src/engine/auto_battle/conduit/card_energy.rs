@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt};
 
 use crate::engine::{
     manager::{BattleManagers, card::CardManager},
@@ -11,10 +11,18 @@ use crate::engine::{
     },
 };
 
-#[derive(Debug)]
 pub(crate) enum CardEnergyError {
     HedoneRelease(CardReleaseError),
     Hedone(hedone_device_power::HedoneDevicePowerError),
+}
+
+impl fmt::Debug for CardEnergyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::HedoneRelease(error) => f.debug_tuple("HedoneRelease").field(error).finish(),
+            Self::Hedone(error) => f.debug_tuple("Hedone").field(error).finish(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

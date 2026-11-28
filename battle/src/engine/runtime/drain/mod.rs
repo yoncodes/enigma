@@ -1,3 +1,6 @@
+#[cfg(test)]
+use model::MAX_DRAIN_DEPTH;
+
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
@@ -11,10 +14,10 @@ use crate::engine::{
         determinism::RoundDeterminism,
         executor::{RuleExecutionError, RuleOutcome, execute_rule_op},
         record::{
-            FrameOwner, FramePath, FrameTrigger, RoundCue, RoundPhase, SemanticFrame, SetupSide,
+            FrameOwner, FramePath, FrameTrigger, RoundPhase, SemanticFrame, SetupSide,
             active_skill_scope_path, active_skill_target_uid, entity_entry_halo_scope_path,
-            event_scope_path, owner_at_path, push_change, push_child, push_cue, push_frame_child,
-            push_root, set_skill_target,
+            event_scope_path, owner_at_path, push_change, push_child, push_frame_child, push_root,
+            set_skill_target,
         },
         skill::{self, SkillExecution, SkillOpError, SkillOpTrigger},
     },
@@ -52,8 +55,8 @@ use defeat::settle_defeat;
 pub use entry::*;
 pub(super) use model::{DefenderCardCleanupOwner, attack_has_no_target};
 use model::{
-    DrainBudget, MAX_DRAIN_DEPTH, MAX_DRAIN_OPERATIONS, QueuedOp, ReactionBatch, SubscriberContext,
-    SubscriberDeathGroup, assign_subscriber_death_groups, queued_death_event_group_completion,
+    DrainBudget, QueuedOp, ReactionBatch, SubscriberContext, SubscriberDeathGroup,
+    assign_subscriber_death_groups, queued_death_event_group_completion,
     queued_death_event_group_settlement, queued_death_settlement,
     queued_defeated_entity_halo_cleanup, queued_defeated_owner_card_cleanup,
     queued_terminal_settlement, required_buff_act_definition,

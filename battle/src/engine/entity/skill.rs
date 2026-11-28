@@ -1,4 +1,3 @@
-use sonettobuf::CardInfo;
 use std::collections::HashMap;
 
 use super::{destiny::Destiny, input::HeroBuildInput};
@@ -95,15 +94,6 @@ impl Skill {
         (sg1, sg2)
     }
 
-    pub fn for_loadout(hero_id: i32, ex_level: i32) -> (Vec<i32>, Vec<i32>, i32) {
-        Self::active_skills(
-            crate::catalog::BattleCatalog::global().game_data(),
-            hero_id,
-            0,
-            ex_level,
-        )
-    }
-
     pub(crate) fn active_skills(
         game: &config::GameDB,
         hero_id: i32,
@@ -193,18 +183,6 @@ pub fn split_ids(value: &str) -> Vec<i32> {
         .split(['#', '|', ','])
         .filter_map(|s| s.trim().parse::<i32>().ok())
         .collect()
-}
-
-pub fn skill_rank(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_rank(skill_id))
-        .unwrap_or_default()
-}
-
-pub fn card_skill_rank(card: &CardInfo) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.card_skill_rank(card))
-        .unwrap_or_else(|| card.card_effect.unwrap_or_default())
 }
 
 #[cfg(test)]

@@ -5,8 +5,6 @@ pub mod tooling;
 pub mod tower;
 
 mod battle;
-// Internal families keep public visibility for sibling tests and explicit tooling exports.
-#[allow(dead_code, unused_imports)]
 mod engine;
 
 pub use battle::Battle;

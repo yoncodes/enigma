@@ -348,14 +348,6 @@ pub(crate) fn monster_instance_ex_stats(
     })
 }
 
-pub fn monster_stats(model_id: i32, level: i32) -> Option<Stats> {
-    configured_monster_stats(
-        crate::catalog::BattleCatalog::global().game_data(),
-        model_id,
-        level,
-    )
-}
-
 pub(crate) fn configured_monster_stats(
     game: &config::GameDB,
     model_id: i32,
@@ -451,6 +443,7 @@ pub(crate) fn configured_monster_stats(
     })
 }
 
+#[cfg(test)]
 pub fn rank_from_level(hero_id: i32, level: i32) -> i32 {
     configured_rank(
         crate::catalog::BattleCatalog::global().game_data(),
