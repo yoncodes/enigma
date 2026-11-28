@@ -442,14 +442,17 @@ pub fn emit(
             let Some(attr_id) = AttrId::from_raw(*attr_id) else {
                 return true;
             };
-            let mut delta = per_point * additional_moxie;
-            if additional_moxie >= *double_at
-                && AttrId::from_raw(*multiplier_attr) == Some(AttrId::UltimateMightMultiplier)
-            {
-                delta = delta * (1000 + multiplier) / 1000;
-            }
+            let delta = per_point * additional_moxie;
             if active_skill_id != 0 && delta != 0 {
                 modifiers.attack_attributes.push((attr_id, delta));
+                if additional_moxie >= *double_at
+                    && *multiplier != 0
+                    && let Some(multiplier_attr) = AttrId::from_raw(*multiplier_attr)
+                {
+                    modifiers
+                        .attack_attributes
+                        .push((multiplier_attr, *multiplier));
+                }
             }
             return true;
         }
