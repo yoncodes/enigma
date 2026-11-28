@@ -87,6 +87,7 @@ pub(super) struct GrantRequest {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum GrantUidMode {
     Configured,
+    RelatedChild,
     Normal,
     AllyAction,
 }
@@ -121,6 +122,7 @@ impl GrantRequest {
         let mut request = Self::from(grant);
         match relation {
             Some(BuffGrantRelation::Child) => {
+                request.uid_mode = GrantUidMode::RelatedChild;
                 request.input = GrantInput::ChildInstance {
                     layer: grant.amount.unwrap_or_default(),
                     layer_specified: grant.amount.is_some(),

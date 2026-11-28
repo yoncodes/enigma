@@ -4,7 +4,7 @@ impl BuffManager {
     pub(super) fn plan_grant_with_source_attack(
         &self,
         hp: &HpManager,
-        request: GrantRequest,
+        mut request: GrantRequest,
         inputs: GrantInputs,
     ) -> Result<GrantPlan, BuffCommandError> {
         if request.buff_id <= 0
@@ -25,8 +25,20 @@ impl BuffManager {
         let mut definition =
             BuffDefinition::configured(self.catalog().game_data(), request.buff_id)
                 .ok_or(BuffCommandError::MissingDefinition(request.buff_id))?;
+        if matches!(request.uid_mode, GrantUidMode::RelatedChild)
+            && definition.refreshes_related_count()
+            && let GrantInput::ChildInstance {
+                layer,
+                layer_specified,
+            } = request.input
+        {
+            request.input = GrantInput::ChildUid {
+                layer,
+                layer_specified,
+            };
+        }
         let force_normal_uid = match request.uid_mode {
-            GrantUidMode::Configured => false,
+            GrantUidMode::Configured | GrantUidMode::RelatedChild => false,
             GrantUidMode::Normal => true,
             GrantUidMode::AllyAction => {
                 !super::super::super::ally_action_grant::uses_configured_uid(
