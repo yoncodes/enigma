@@ -325,6 +325,7 @@ pub struct ConditionDefinition {
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
+    pub(crate) version7_attacker_setup: Option<(SetupStage, i32)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -354,6 +355,7 @@ pub struct ConditionMetadata {
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
+    version7_attacker_setup: Option<(SetupStage, i32)>,
 }
 
 pub const fn definition(
@@ -390,6 +392,7 @@ pub const fn definition(
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
+        version7_attacker_setup: metadata.version7_attacker_setup,
     }
 }
 
@@ -420,6 +423,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
+        version7_attacker_setup: None,
     }
 }
 
@@ -459,6 +463,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
+        version7_attacker_setup: None,
     }
 }
 
@@ -493,6 +498,7 @@ pub const fn setup_route(
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
+        version7_attacker_setup: None,
     }
 }
 
@@ -790,6 +796,15 @@ pub const fn setup_in_side_frame(mut metadata: ConditionMetadata) -> ConditionMe
 
 pub const fn opening_owner_both_sides(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.opening_owner_eligibility = OpeningOwnerEligibility::BothSides;
+    metadata
+}
+
+const fn setup_for_version7_attacker(
+    mut metadata: ConditionMetadata,
+    stage: SetupStage,
+    priority: i32,
+) -> ConditionMetadata {
+    metadata.version7_attacker_setup = Some((stage, priority));
     metadata
 }
 
@@ -1105,7 +1120,7 @@ condition_definitions! {
     [16210] "TargetCareer" => career::target_career, filters_behavior_targets(predicate(&[]));
     [36021] "HeroReal" => parse::hero_reality, setup_route(SetupStage::BattleStart, 0, &[]);
     [37021] "HeroMagic" => parse::hero_mental, setup_route(SetupStage::BattleStart, 0, &[]);
-    [508104] "CareerCheck" => career::parse_career_check, setup_route(SetupStage::RoundStart, 1, &[]);
+    [508104] "CareerCheck" => career::parse_career_check, setup_for_version7_attacker(setup_route(SetupStage::RoundStart, 1, &[]), SetupStage::RoundStartLate, 0);
     [516101] "HasTargetCareerNum" => career::target_team_career_count, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [565104] "EnemyHighestTypeIdBuffCountMoreThan" => buff::enemy_highest_buff_type_at_least, predicate(&[]);
     [508208] "CareerCheck" => career::parse_career_check, predicate(&[]);

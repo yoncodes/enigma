@@ -321,6 +321,29 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        self.compiled_setup_keys_at(stage, priority, None)
+    }
+
+    pub(crate) fn compiled_setup_keys_for_owner(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        fight_version: i32,
+        owner_team: Option<i32>,
+    ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        self.compiled_setup_keys_at(
+            stage,
+            priority,
+            owner_team.map(|team| (fight_version, team)),
+        )
+    }
+
+    fn compiled_setup_keys_at(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        owner: Option<(i32, i32)>,
+    ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         let Some(route) = self.usable_route()? else {
             return Ok(Vec::new());
         };
@@ -335,16 +358,7 @@ impl SkillEffectSlot {
             return Ok(Vec::new());
         }
         let mut keys = route
-            .branches
-            .iter()
-            .filter_map(|branch| match branch.driver {
-                Some(ConditionDriver::Setup(setup))
-                    if setup.stage == stage && setup.priority == priority =>
-                {
-                    Some(setup.key)
-                }
-                _ => None,
-            })
+            .setup_drivers(stage, priority, owner)
             .collect::<Vec<_>>();
         let needs_companion_setup = route.branches.iter().any(|branch| branch.driver.is_none());
         keys.extend(self.conditions.iter().filter_map(|condition| {

@@ -148,33 +148,25 @@ pub(super) fn emit(
                     Some(condition_key),
                 )
             }
-            (None, SkillOpTrigger::Setup { stage, priority }) => {
+            (condition_key, SkillOpTrigger::Setup { stage, priority }) => {
                 let keys = slot
-                    .compiled_setup_keys(*stage, *priority)
+                    .compiled_setup_keys_for_owner(
+                        *stage,
+                        *priority,
+                        managers.fight_version(),
+                        Some(source_team),
+                    )
                     .map_err(|route| SkillOpError::UncompiledRoute {
                         skill_id: invocation.plan.skill_id,
                         route,
                     })?;
-                let Some(&key) = keys.first() else {
+                let Some(key) = keys
+                    .into_iter()
+                    .find(|key| condition_key.is_none_or(|expected| *key == expected))
+                else {
                     continue;
                 };
                 (satisfied_conditions(&slot.conditions, key), None, Some(key))
-            }
-            (Some(condition_key), SkillOpTrigger::Setup { stage, priority }) => {
-                let keys = slot
-                    .compiled_setup_keys(*stage, *priority)
-                    .map_err(|route| SkillOpError::UncompiledRoute {
-                        skill_id: invocation.plan.skill_id,
-                        route,
-                    })?;
-                if !keys.contains(&condition_key) {
-                    continue;
-                }
-                (
-                    satisfied_conditions(&slot.conditions, condition_key),
-                    None,
-                    Some(condition_key),
-                )
             }
             _ => continue,
         };
@@ -318,7 +310,12 @@ pub(super) fn emit(
             if let Some(consequence) = followup_consequence(slot, active_phase, definition.kind) {
                 consequence
             } else {
-                consequence_policy(slot, invocation, trigger)?
+                consequence_policy(
+                    slot,
+                    invocation,
+                    trigger,
+                    (managers.fight_version(), source_team),
+                )?
             };
         let behavior_target_source = condition_key
             .and_then(|key| {
@@ -623,6 +620,7 @@ fn consequence_policy(
     slot: &SkillEffectSlot,
     invocation: &SkillInvocation,
     trigger: &SkillOpTrigger,
+    setup_owner: (i32, i32),
 ) -> Result<ConsequencePolicy, SkillOpError> {
     let Some(condition_key) = invocation.condition_key else {
         return Ok(ConsequencePolicy::Default);
@@ -634,38 +632,28 @@ fn consequence_policy(
             skill_id: invocation.plan.skill_id,
             route: route.clone(),
         })?;
-    let mut keys = route
-        .branches
-        .iter()
-        .filter_map(|branch| match (branch.driver, trigger) {
-            (Some(ConditionDriver::Trigger(driver)), SkillOpTrigger::Event(event))
-                if driver.key == condition_key
-                    && driver.event == event.kind()
-                    && driver.phase == invocation.phase =>
-            {
-                Some(driver.key)
-            }
-            (Some(ConditionDriver::Setup(driver)), SkillOpTrigger::Setup { stage, priority })
-                if driver.key == condition_key
-                    && driver.stage == *stage
-                    && driver.priority == *priority =>
-            {
-                Some(driver.key)
-            }
-            _ => None,
-        });
-    let Some(key) = keys.next() else {
-        return Ok(ConsequencePolicy::Default);
+    let matches_driver = match trigger {
+        SkillOpTrigger::Event(event) => route.branches.iter().any(|branch| {
+            matches!(
+                branch.driver,
+                Some(ConditionDriver::Trigger(driver))
+                    if driver.key == condition_key
+                        && driver.event == event.kind()
+                        && driver.phase == invocation.phase
+            )
+        }),
+        SkillOpTrigger::Setup { stage, priority } => route
+            .setup_drivers(*stage, *priority, Some(setup_owner))
+            .any(|key| key == condition_key),
+        _ => false,
     };
-    if keys.any(|candidate| candidate != key) {
-        return Err(SkillOpError::AmbiguousConditionDriver {
-            skill_id: invocation.plan.skill_id,
-            opcode: condition_key.opcode,
-        });
+    if !matches_driver {
+        return Ok(ConsequencePolicy::Default);
     }
-    Ok(
-        crate::engine::skill::condition::registry::find_key(key.opcode, key.type_name)
-            .map(|definition| definition.consequence)
-            .unwrap_or_default(),
+    Ok(crate::engine::skill::condition::registry::find_key(
+        condition_key.opcode,
+        condition_key.type_name,
     )
+    .map(|definition| definition.consequence)
+    .unwrap_or_default())
 }

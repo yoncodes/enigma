@@ -1,5 +1,6 @@
 use crate::engine::{
     event::kind::EventKind,
+    fight::versions::{RoundStartSetupLayout, round_start_setup_layout},
     skill::{
         action::SkillPhase,
         behavior::{
@@ -80,6 +81,7 @@ impl ConditionBranchRoute {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConditionRoute {
     pub branches: Vec<ConditionBranchRoute>,
+    version7_attacker_setup: Option<(SetupStage, i32)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +102,29 @@ pub enum RouteError {
 }
 
 impl ConditionRoute {
+    pub(crate) fn setup_drivers(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        owner: Option<(i32, i32)>,
+    ) -> impl Iterator<Item = DefinitionKey> + '_ {
+        let version7_attacker = owner.is_some_and(|(version, team)| {
+            team == 1 && round_start_setup_layout(version) == Some(RoundStartSetupLayout::Version7)
+        });
+        self.branches.iter().filter_map(move |branch| {
+            let Some(ConditionDriver::Setup(setup)) = branch.driver else {
+                return None;
+            };
+            let default = (setup.stage, setup.priority);
+            let timing = if version7_attacker {
+                self.version7_attacker_setup.unwrap_or(default)
+            } else {
+                default
+            };
+            (timing == (stage, priority)).then_some(setup.key)
+        })
+    }
+
     pub fn compile(conditions: &[ParsedCondition]) -> Result<Self, RouteError> {
         Self::compile_with_driver(conditions, None, false)
     }
@@ -177,7 +202,25 @@ impl ConditionRoute {
             )?]
         };
 
-        Ok(Self { branches })
+        let version7_attacker_setup = match (conditions, branches.as_slice()) {
+            ([condition], [branch])
+                if contextual_route.is_none()
+                    && !matches!(
+                        condition.kind,
+                        ParsedConditionKind::Any(_) | ParsedConditionKind::Not(_)
+                    ) =>
+            {
+                branch
+                    .driver_key()
+                    .and_then(|key| registry::find_key(key.opcode, key.type_name))
+                    .and_then(|definition| definition.version7_attacker_setup)
+            }
+            _ => None,
+        };
+        Ok(Self {
+            branches,
+            version7_attacker_setup,
+        })
     }
 }
 

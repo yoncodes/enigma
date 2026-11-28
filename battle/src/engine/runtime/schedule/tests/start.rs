@@ -1,5 +1,6 @@
 use super::*;
 
+mod career_check;
 mod electric_field;
 mod opening_card_duration;
 mod opening_rules;

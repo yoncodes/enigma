@@ -626,7 +626,16 @@ pub fn for_setup_stage(
         catalog,
         stage,
         priority,
-        |slot, route_stage| Ok(slot.setup_keys(route_stage, priority)),
+        |slot, route_stage, team| {
+            Ok(slot
+                .compiled_setup_keys_for_owner(
+                    route_stage,
+                    priority,
+                    managers.fight_version(),
+                    team,
+                )
+                .unwrap_or_default())
+        },
     )
     .expect("legacy setup opcode lookup is infallible")
 }
@@ -644,7 +653,14 @@ pub fn for_compiled_setup_stage(
         catalog,
         stage,
         priority,
-        |slot, route_stage| slot.compiled_setup_keys(route_stage, priority),
+        |slot, route_stage, team| {
+            slot.compiled_setup_keys_for_owner(
+                route_stage,
+                priority,
+                managers.fight_version(),
+                team,
+            )
+        },
     )
 }
 
@@ -654,7 +670,11 @@ fn collect_setup_stage(
     catalog: &SkillEffectCatalog,
     stage: SetupStage,
     priority: i32,
-    mut keys: impl FnMut(&SkillEffectSlot, SetupStage) -> Result<Vec<DefinitionKey>, RouteError>,
+    mut keys: impl FnMut(
+        &SkillEffectSlot,
+        SetupStage,
+        Option<i32>,
+    ) -> Result<Vec<DefinitionKey>, RouteError>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
     use crate::engine::fight::versions::{RoundStartSetupLayout, round_start_setup_layout};
 
@@ -701,7 +721,7 @@ fn collect_setup_stage(
         })?;
         check_conditions(catalog, skill_id)?;
         for (slot_index, slot) in effect.slots.iter().enumerate() {
-            for key in keys(slot, route_stage)
+            for key in keys(slot, route_stage, pool.team_type(owner_uid))
                 .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
             {
                 let subscriber = SetupSubscriber {

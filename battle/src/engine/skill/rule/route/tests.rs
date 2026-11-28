@@ -3,6 +3,35 @@ use crate::engine::skill::condition::parse_conditions;
 use crate::test_support::init_config;
 
 #[test]
+fn version_seven_attacker_setup_keeps_compound_condition_timing() {
+    init_config();
+    let db = config::configs::get();
+    for (raw, expected) in [
+        ("103&508104#0", [103].as_slice()),
+        ("1103#500|508104#0", [1103, 508104].as_slice()),
+    ] {
+        let route = ConditionRoute::compile(&parse_conditions(db, raw)).unwrap();
+        for owner in [Some((7, 1)), Some((7, 2)), Some((6, 1)), None] {
+            assert_eq!(
+                route
+                    .setup_drivers(SetupStage::RoundStart, 1, owner)
+                    .map(|key| key.opcode)
+                    .collect::<Vec<_>>(),
+                expected,
+                "{raw} {owner:?}",
+            );
+            assert!(
+                route
+                    .setup_drivers(SetupStage::RoundStartLate, 0, owner)
+                    .next()
+                    .is_none(),
+                "{raw} {owner:?}",
+            );
+        }
+    }
+}
+
+#[test]
 fn bloodtithe_gain_routes_require_scalar_progress() {
     init_config();
     let db = config::configs::get();
