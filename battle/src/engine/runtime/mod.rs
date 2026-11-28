@@ -176,8 +176,8 @@ impl BattleRuntime {
         self.round_state.cur_round
     }
 
-    pub fn fight_version(&self) -> i32 {
-        self.wire.version.as_i32()
+    pub(crate) fn fight_version(&self) -> FightVersion {
+        self.wire.version
     }
 
     pub fn uses_absolute_round_numbers(&self) -> bool {

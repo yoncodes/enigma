@@ -51,7 +51,7 @@ impl Battle {
     }
 
     pub fn fight_version(&self) -> i32 {
-        self.runtime.fight_version()
+        self.runtime.fight_version().as_i32()
     }
 
     pub fn reconnect_state(&self) -> (Fight, Option<FightRound>) {
