@@ -53,7 +53,7 @@ fn configured_pickles_stats_are_generated_from_build_inputs() {
     };
     let stats = Stats::build(&input);
     assert_eq!(
-        Stats::configured(crate::test_support::game_data(), &input),
+        Stats::configured(crate::test_support::game_data(), &input, true),
         stats
     );
     assert_eq!(

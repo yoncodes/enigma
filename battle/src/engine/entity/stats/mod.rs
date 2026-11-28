@@ -96,7 +96,7 @@ impl BattleBalance {
         let base = self.configured(game, StatInputs::from_build_input(hero, None));
         equips
             .iter()
-            .fold(Stats::configured(game, &base), |stats, equip| {
+            .fold(Stats::configured(game, &base, true), |stats, equip| {
                 let input = self.configured(game, StatInputs::from_build_input(hero, Some(equip)));
                 stats + Stats::equipment(game, &input)
             })
@@ -190,13 +190,12 @@ impl Stats {
     ) -> Self {
         let game = crate::catalog::BattleCatalog::global().game_data();
         let base = StatInputs::from_build_input(hero, None);
-        equips.iter().fold(
-            Self::configured_with_talent_layout(game, &base, false),
-            |stats, equip| {
+        equips
+            .iter()
+            .fold(Self::configured(game, &base, false), |stats, equip| {
                 let input = StatInputs::from_build_input(hero, Some(equip));
                 stats + Self::equipment(game, &input)
-            },
-        )
+            })
     }
 
     pub(crate) fn loadout(
@@ -207,21 +206,21 @@ impl Stats {
         let base = StatInputs::from_build_input(hero, None);
         equips
             .iter()
-            .fold(Self::configured(game, &base), |stats, equip| {
+            .fold(Self::configured(game, &base, true), |stats, equip| {
                 let input = StatInputs::from_build_input(hero, Some(equip));
                 stats + Self::equipment(game, &input)
             })
     }
 
     pub fn build(input: &StatInputs) -> Self {
-        Self::configured(crate::catalog::BattleCatalog::global().game_data(), input)
+        Self::configured(
+            crate::catalog::BattleCatalog::global().game_data(),
+            input,
+            true,
+        )
     }
 
-    pub(crate) fn configured(game: &config::GameDB, input: &StatInputs) -> Self {
-        Self::configured_with_talent_layout(game, input, true)
-    }
-
-    fn configured_with_talent_layout(
+    pub(crate) fn configured(
         game: &config::GameDB,
         input: &StatInputs,
         infer_empty_layout: bool,

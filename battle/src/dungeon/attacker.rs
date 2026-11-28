@@ -357,7 +357,7 @@ impl Attacker {
         ensure!(hero.hero_id == support.hero_id);
         ensure!(hero.ex_skill_level == support.lv);
 
-        let stats = Stats::configured(tables, &StatInputs::from_build_input(hero, None));
+        let stats = Stats::configured(tables, &StatInputs::from_build_input(hero, None), true);
         let attr = stats.base();
         let entity = FightEntityInfo {
             uid: Some(SUPPORT_UID),

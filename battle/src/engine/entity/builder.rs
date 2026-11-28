@@ -221,7 +221,7 @@ impl EntityBuilder {
             ..Default::default()
         };
         let linked_psychube = tables.linked_psychube_id(trial.hero_id, trial.equip_id);
-        let mut stats = Stats::configured(tables, &inputs);
+        let mut stats = Stats::configured(tables, &inputs, true);
         if let Some(equip_id) = linked_psychube {
             stats = stats
                 + Stats::equipment(
