@@ -81,7 +81,7 @@ impl ConditionBranchRoute {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConditionRoute {
     pub branches: Vec<ConditionBranchRoute>,
-    version7_attacker_setup: Option<(SetupStage, i32)>,
+    attacker_setup_override: Option<(SetupStage, i32)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,15 +108,15 @@ impl ConditionRoute {
         priority: i32,
         owner: Option<(FightVersion, i32)>,
     ) -> impl Iterator<Item = DefinitionKey> + '_ {
-        let version7_attacker =
+        let applies_attacker_override =
             owner.is_some_and(|(version, team)| team == 1 && version == FightVersion::V7);
         self.branches.iter().filter_map(move |branch| {
             let Some(ConditionDriver::Setup(setup)) = branch.driver else {
                 return None;
             };
             let default = (setup.stage, setup.priority);
-            let timing = if version7_attacker {
-                self.version7_attacker_setup.unwrap_or(default)
+            let timing = if applies_attacker_override {
+                self.attacker_setup_override.unwrap_or(default)
             } else {
                 default
             };
@@ -201,7 +201,7 @@ impl ConditionRoute {
             )?]
         };
 
-        let version7_attacker_setup = match (conditions, branches.as_slice()) {
+        let attacker_setup_override = match (conditions, branches.as_slice()) {
             ([condition], [branch])
                 if contextual_route.is_none()
                     && !matches!(
@@ -212,13 +212,13 @@ impl ConditionRoute {
                 branch
                     .driver_key()
                     .and_then(|key| registry::find_key(key.opcode, key.type_name))
-                    .and_then(|definition| definition.version7_attacker_setup)
+                    .and_then(|definition| definition.attacker_setup_override)
             }
             _ => None,
         };
         Ok(Self {
             branches,
-            version7_attacker_setup,
+            attacker_setup_override,
         })
     }
 }
