@@ -98,6 +98,7 @@ pub enum BehaviorKind {
     ConduitRateByConsumedPower,
     ConduitPowerUp,
     ConsumePowerUseSkill,
+    ConsumePowerSkillRateUp,
     ConsumePowerDirectUseSkill,
     PerConsumeExPointDirectUseSkill,
     ConsumeBuffUseSkill,

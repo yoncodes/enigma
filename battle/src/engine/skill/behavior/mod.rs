@@ -36,6 +36,7 @@ pub mod periodic;
 pub mod poison;
 pub mod position;
 pub mod power_queue_rank;
+mod power_skill_rate;
 pub mod precast;
 pub mod prepare_skill;
 pub(crate) mod queue_rank_by_tag;
