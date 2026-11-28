@@ -125,6 +125,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 career_restraint: true,
                 damage_from: HurtDamageFromType::Skill,
                 share_count: 0,
+                received_share_count: 0,
                 assassinate: false,
                 ignore_riposte: true,
             }),
@@ -249,6 +250,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
             career_restraint: false,
             damage_from: HurtDamageFromType::Skill,
             share_count: 0,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         })]

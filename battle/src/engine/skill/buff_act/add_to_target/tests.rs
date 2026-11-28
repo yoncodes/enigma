@@ -142,6 +142,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
             share_count: 0,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -288,6 +289,7 @@ fn add_to_target_frames_are_owned_by_the_carrier() {
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

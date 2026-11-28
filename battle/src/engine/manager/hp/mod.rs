@@ -391,15 +391,16 @@ impl HpChanges {
                         .map_or(self.origin, |share| share.origin),
                     source_uid: self.source_uid,
                     target_uid: self.target_uid,
-                    participant_uids: shared
+                    recipients: shared
                         .shares
                         .iter()
                         .filter(|share| share.hp.is_some_and(|change| change.delta < 0))
-                        .map(|share| share.target_uid)
+                        .map(|share| {
+                            crate::engine::event::payload::ShareRecipient::new(share.target_uid)
+                        })
                         .collect(),
                     amount,
                     share_count,
-                    action_share_count: share_count,
                     damage_from: self
                         .damage
                         .map(|damage| damage.hurt.damage_from)
@@ -462,6 +463,7 @@ impl HpChanges {
                 career_restraint: damage.hurt.career_restraint,
                 damage_from: damage.hurt.damage_from,
                 share_count,
+                received_share_count: 0,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
             }));

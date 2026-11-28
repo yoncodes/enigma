@@ -200,7 +200,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
         ..
     } = selection;
     let mut all_events = event_groups.iter().flatten().cloned().collect::<Vec<_>>();
-    drain_state.record_action_shared_damage(action_path, &mut all_events);
+    drain_state.bind_shared_damage(action_path, &mut all_events);
     let mut state = EventBatchState {
         batch_id: drain_state.next_event_batch_id(),
         field_transfer_owner,
@@ -297,7 +297,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
         ..
     } = selection;
     let mut events = events.to_vec();
-    DrainState::default().record_action_shared_damage(None, &mut events);
+    DrainState::default().bind_shared_damage(None, &mut events);
     let mut reactions = dispatch_event_batch_inner(
         ReactionAccess {
             pool,

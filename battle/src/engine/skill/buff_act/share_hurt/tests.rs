@@ -142,14 +142,17 @@ fn a_split_publishes_the_attacker_and_the_holder_once() {
             BattleEvent::DamageShared {
                 source_uid,
                 target_uid,
-                participant_uids,
+                recipients,
                 amount,
                 share_count,
                 ..
             } => Some((
                 source_uid,
                 target_uid,
-                participant_uids,
+                recipients
+                    .into_iter()
+                    .map(|recipient| recipient.uid)
+                    .collect::<Vec<_>>(),
                 amount,
                 share_count,
             )),

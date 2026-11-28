@@ -116,8 +116,24 @@ pub struct HitEvent {
     pub career_restraint: bool,
     pub damage_from: crate::engine::manager::hp::HurtDamageFromType,
     pub share_count: i32,
+    pub received_share_count: i32,
     pub assassinate: bool,
     pub ignore_riposte: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareRecipient {
+    pub uid: i64,
+    pub action_count: i32,
+}
+
+impl ShareRecipient {
+    pub fn new(uid: i64) -> Self {
+        Self {
+            uid,
+            action_count: 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -332,15 +348,14 @@ pub enum BattleEvent {
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
         buff_uid: Option<i64>,
     },
-    // A ShareHurt split: `source_uid` attacked `target_uid`, which shared damage with `participant_uids`.
+    // A ShareHurt split: the attacker hit the target, which shared damage with the recipients.
     DamageShared {
         origin: CommandOrigin,
         source_uid: i64,
         target_uid: i64,
-        participant_uids: Vec<i64>,
+        recipients: Vec<ShareRecipient>,
         amount: i32,
         share_count: i32,
-        action_share_count: i32,
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
     },
     HpHealed {

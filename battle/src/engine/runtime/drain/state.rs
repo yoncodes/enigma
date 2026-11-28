@@ -6,14 +6,14 @@ use std::{
 
 use crate::engine::{
     event::{dispatcher::OncePerTargetKey, payload::BattleEvent},
-    manager::hp::{HurtDamageFromType, PendingDeath},
+    manager::hp::PendingDeath,
     runtime::record::{FrameOwner, FramePath},
     skill::{rule::DefinitionKey, target::TargetContext},
 };
 
 use super::{
     DefenderCardCleanupOwner, DrainBudget, DrainError, QueuedOp, SubscriberDeathGroup,
-    assign_subscriber_death_groups,
+    assign_subscriber_death_groups, share_receipts::ShareReceipts,
 };
 
 struct DeferredCast {
@@ -51,7 +51,7 @@ pub(super) struct DrainState {
     completed_actions: HashSet<FramePath>,
     pub(super) shield_counter: super::shield_counter::Tally,
     action_reactions: HashMap<FramePath, ActionReactions>,
-    action_shared_damage: HashMap<FramePath, HashMap<i64, [i32; 2]>>,
+    action_shared_damage: HashMap<FramePath, ShareReceipts>,
     action_skill_reaction_frames: HashMap<(FramePath, i64, i32), FramePath>,
     event_batch_reactions: HashMap<u64, HashSet<ActionReactionKey>>,
     next_event_batch_id: u64,
@@ -477,52 +477,33 @@ impl DrainState {
 
     pub(super) fn record_action_shared_damage(
         &mut self,
-        action_path: Option<&[usize]>,
-        events: &mut [BattleEvent],
+        action_path: &[usize],
+        events: &[BattleEvent],
     ) {
-        let mut local = HashMap::new();
-        let counts = if let Some(action_path) = action_path {
+        if events
+            .iter()
+            .any(|event| matches!(event, BattleEvent::DamageShared { .. }))
+        {
             self.action_shared_damage
                 .entry(action_path.to_vec())
                 .or_default()
-        } else {
-            &mut local
-        };
-        for event in events.iter() {
-            let BattleEvent::DamageShared {
-                participant_uids,
-                share_count,
-                damage_from,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            let lane = match damage_from {
-                HurtDamageFromType::Skill => 0,
-                HurtDamageFromType::SkillEffect => 1,
-                _ => continue,
-            };
-            for owner_uid in participant_uids {
-                let owner = counts.entry(*owner_uid).or_insert([0, 0]);
-                owner[lane] = owner[lane].max(*share_count);
-            }
+                .record(events);
         }
-        for event in events {
-            let BattleEvent::DamageShared {
-                participant_uids,
-                action_share_count,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            *action_share_count = participant_uids
-                .iter()
-                .filter_map(|owner_uid| counts.get(owner_uid))
-                .map(|lanes| lanes.iter().sum())
-                .max()
-                .unwrap_or(*action_share_count);
+    }
+
+    pub(super) fn bind_shared_damage(
+        &self,
+        action_path: Option<&[usize]>,
+        events: &mut [BattleEvent],
+    ) {
+        if let Some(path) = action_path {
+            if let Some(receipts) = self.action_shared_damage.get(path) {
+                receipts.bind(events);
+            }
+        } else {
+            let mut receipts = ShareReceipts::default();
+            receipts.record(events);
+            receipts.bind(events);
         }
     }
 

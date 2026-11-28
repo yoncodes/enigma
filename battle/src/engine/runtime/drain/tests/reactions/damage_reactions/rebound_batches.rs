@@ -67,6 +67,7 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
             career_restraint: false,
             damage_from,
             share_count: 0,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         });
@@ -163,6 +164,7 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

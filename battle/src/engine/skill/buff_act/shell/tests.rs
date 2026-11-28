@@ -89,10 +89,11 @@ fn stock_shell_preserves_shared_damage_cardinality() {
         },
         source_uid: -1,
         target_uid: 10,
-        participant_uids: vec![10, 11, 12],
+        recipients: [10, 11, 12]
+            .map(crate::engine::event::payload::ShareRecipient::new)
+            .to_vec(),
         amount: 20,
         share_count: 3,
-        action_share_count: 6,
         damage_from: HurtDamageFromType::Skill,
     };
 
@@ -164,6 +165,7 @@ fn stock_shell_deploys_after_a_skill_effect_hit_but_not_after_buff_damage() {
             career_restraint: false,
             damage_from,
             share_count: 0,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         });
@@ -203,6 +205,7 @@ fn deployed_shell_retrieves_after_a_skill_effect_hit_but_not_after_buff_damage()
             career_restraint: false,
             damage_from,
             share_count: 0,
+            received_share_count: 0,
             assassinate: true,
             ignore_riposte: false,
         });

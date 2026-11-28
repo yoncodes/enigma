@@ -664,6 +664,7 @@ fn received_skill_rank_applies_only_its_configured_extra_burn() {
                 career_restraint: false,
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
                 share_count: 0,
+                received_share_count: 0,
                 assassinate: false,
                 ignore_riposte: false,
             }),

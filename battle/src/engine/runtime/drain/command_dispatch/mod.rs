@@ -290,6 +290,9 @@ pub(super) fn drain_command(
     }
 
     let action_scope = active_skill_scope_path(&result.frames, &frame_path);
+    if let Some(path) = action_scope.as_deref() {
+        state.record_action_shared_damage(path, &events);
+    }
     let has_active_continuation = queue.iter().any(|queued| {
         matches!(&queued.trigger, SkillOpTrigger::Active)
             && queued.frame_path.as_ref() == Some(&frame_path)

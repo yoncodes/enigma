@@ -319,6 +319,7 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         career_restraint: true,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

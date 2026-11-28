@@ -431,6 +431,7 @@ impl ExPointChanges {
                 // primary hit and therefore publishes the normal attacked-skill reactions.
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
                 share_count: 0,
+                received_share_count: 0,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
             })],

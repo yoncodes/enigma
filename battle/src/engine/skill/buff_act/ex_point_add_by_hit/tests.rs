@@ -76,6 +76,7 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

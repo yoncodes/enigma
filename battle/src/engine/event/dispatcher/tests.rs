@@ -168,6 +168,7 @@ fn shared_hit_delay_is_owned_by_the_subscription_timing() {
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
             share_count,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -916,6 +917,7 @@ fn committed_hit_discovers_target_attacked_skill_and_be_attacked_buff_act() {
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

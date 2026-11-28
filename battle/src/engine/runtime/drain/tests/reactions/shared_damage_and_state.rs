@@ -915,6 +915,7 @@ fn target_attacked_passive_and_be_attacked_buff_act_share_one_hit_payload() {
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

@@ -165,19 +165,16 @@ pub(super) fn apply_event_context(
         }
         BattleEvent::DamageShared {
             target_uid,
-            participant_uids,
-            action_share_count,
+            recipients,
             damage_from,
             ..
         } => {
             context.runtime_target_uid = *target_uid;
-            context.damage_shared_uid =
-                if participant_uids.contains(&context.active_skill_source_uid) {
-                    context.active_skill_source_uid
-                } else {
-                    0
-                };
-            context.damage_shared_count = *action_share_count;
+            let recipient = recipients
+                .iter()
+                .find(|recipient| recipient.uid == context.active_skill_source_uid);
+            context.damage_shared_uid = recipient.map_or(0, |recipient| recipient.uid);
+            context.damage_shared_count = recipient.map_or(0, |recipient| recipient.action_count);
             context.hit_damage_from = Some(*damage_from);
         }
         BattleEvent::HpLost { target_uid, .. } | BattleEvent::HpHealed { target_uid, .. } => {
@@ -199,10 +196,12 @@ pub(super) fn apply_event_context(
             context.hit_resolved_damage = hit.resolved_damage;
             context.hit_career_restraint = Some(hit.career_restraint);
             context.hit_damage_from = Some(hit.damage_from);
-            if hit.share_count > 0 {
-                context.damage_shared_uid = hit.target_uid;
-                context.damage_shared_count = hit.share_count;
-            }
+            context.damage_shared_uid = if hit.received_share_count > 0 {
+                hit.target_uid
+            } else {
+                0
+            };
+            context.damage_shared_count = hit.received_share_count;
             context.active_skill_id = hit.skill_id;
             context.active_skill_source_uid = hit.source_uid;
             context.active_skill_rank = catalog.skill_rank(hit.skill_id);
