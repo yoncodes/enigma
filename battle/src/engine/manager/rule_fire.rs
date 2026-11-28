@@ -1,0 +1,137 @@
+use super::*;
+
+impl BattleManagers {
+    pub(crate) fn passives_disabled(&self, owner_uid: i64) -> bool {
+        self.buff.has_buff_act_kind(
+            owner_uid,
+            crate::engine::skill::buff_act::registry::BuffActKind::PassiveSkillInvalid,
+        )
+    }
+
+    pub(crate) fn can_fire_rule(
+        &self,
+        owner_uid: i64,
+        skill_id: i32,
+        limit_owner: crate::engine::skill::effect::RuleLimitOwner,
+        limit: i32,
+        round_limit: i32,
+    ) -> bool {
+        let key = (owner_uid, skill_id, limit_owner);
+        (limit <= 0 || self.rule_fires.get(&key).copied().unwrap_or_default() < limit)
+            && (round_limit <= 0
+                || self.round_rule_fires.get(&key).copied().unwrap_or_default() < round_limit)
+    }
+
+    pub(crate) fn mark_rule_fired(
+        &mut self,
+        owner_uid: i64,
+        skill_id: i32,
+        limit_owner: crate::engine::skill::effect::RuleLimitOwner,
+    ) {
+        let key = (owner_uid, skill_id, limit_owner);
+        *self.rule_fires.entry(key).or_default() += 1;
+        *self.round_rule_fires.entry(key).or_default() += 1;
+    }
+
+    pub fn can_fire_buff_act(
+        &self,
+        owner_uid: i64,
+        buff_uid: i64,
+        key: crate::engine::skill::rule::DefinitionKey,
+        limit: i32,
+    ) -> bool {
+        self.buff_act_fires
+            .get(&(owner_uid, buff_uid, key))
+            .copied()
+            .unwrap_or_default()
+            < limit
+    }
+
+    pub fn mark_buff_act_fired(
+        &mut self,
+        owner_uid: i64,
+        buff_uid: i64,
+        key: crate::engine::skill::rule::DefinitionKey,
+    ) {
+        *self
+            .buff_act_fires
+            .entry((owner_uid, buff_uid, key))
+            .or_default() += 1;
+    }
+
+    pub fn begin_round(&mut self) {
+        self.begin_reaction_round();
+        self.begin_action_round();
+    }
+
+    pub(crate) fn begin_reaction_round(&mut self) {
+        self.round_rule_fires.clear();
+        self.buff_act_fires.clear();
+        self.configured_rule_progress.begin_round_start();
+        self.ex_point.clear_round_ultimate_spend();
+        self.hp.begin_round();
+    }
+
+    pub(crate) fn begin_action_round(&mut self) {
+        self.configured_rule_progress.begin_action_round();
+        self.card.begin_round();
+        self.injury.begin_round();
+        self.gauge.begin_combat_round();
+        self.field.begin_round();
+        self.conduit.begin_round();
+    }
+
+    pub(crate) fn begin_cloth_sequence(&mut self) {
+        self.configured_rule_progress.begin_cloth_sequence();
+    }
+
+    pub fn advance_configured_rule_progress_until_cast(
+        &mut self,
+        owner_uid: i64,
+        key: crate::engine::skill::rule::ConfiguredRuleKey,
+        threshold: i32,
+        delta: i32,
+    ) -> bool {
+        self.configured_rule_progress
+            .advance_until_cast(owner_uid, key, threshold, delta)
+    }
+
+    pub fn release_held_rule_progress(
+        &mut self,
+        owner_uid: i64,
+        key: crate::engine::skill::rule::ConfiguredRuleKey,
+    ) {
+        self.configured_rule_progress.release(owner_uid, key);
+    }
+
+    pub fn advance_rule_progress(
+        &mut self,
+        owner_uid: i64,
+        instance_uid: i64,
+        key: crate::engine::skill::rule::DefinitionKey,
+        threshold: i32,
+        delta: i32,
+    ) -> i32 {
+        if threshold <= 0 || delta <= 0 {
+            return 0;
+        }
+        let progress = self
+            .rule_progress
+            .entry((owner_uid, instance_uid, key, threshold))
+            .or_default();
+        let before = *progress;
+        *progress = progress.saturating_add(delta);
+        if *progress < threshold {
+            return 0;
+        }
+        let repeats = *progress / threshold;
+        *progress %= threshold;
+        if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Gauge) {
+            eprintln!(
+                "rule progress owner={owner_uid} key={key:?} delta={delta} threshold={threshold} progress={before}->{} repeats={repeats}",
+                *progress,
+            );
+        }
+        repeats
+    }
+}

@@ -1,0 +1,250 @@
+use super::*;
+
+fn monster_sp_attribute(
+    resistance: Option<MonsterResistances>,
+    fight_version: FightVersion,
+) -> HeroSpAttribute {
+    let Some(resistance) = resistance else {
+        return base_hero_sp_attribute(fight_version);
+    };
+
+    HeroSpAttribute {
+        dizzy_resistances: Some(resistance.dizzy),
+        sleep_resistances: Some(resistance.sleep),
+        petrified_resistances: Some(resistance.petrified),
+        frozen_resistances: Some(resistance.frozen),
+        disarm_resistances: Some(resistance.disarm),
+        forbid_resistances: Some(resistance.forbid),
+        seal_resistances: Some(resistance.seal),
+        cant_get_exskill_resistances: Some(resistance.cant_get_exskill),
+        del_ex_point_resistances: Some(resistance.del_ex_point),
+        stress_up_resistances: Some(resistance.stress_up),
+        control_resilience: Some(resistance.control_resilience),
+        del_ex_point_resilience: Some(resistance.del_ex_point_resilience),
+        stress_up_resilience: Some(resistance.stress_up_resilience),
+        charm_resistances: Some(resistance.charm),
+        ..base_hero_sp_attribute(fight_version)
+    }
+}
+
+pub(super) fn base_hero_sp_attribute(fight_version: FightVersion) -> HeroSpAttribute {
+    let mut attribute = HeroSpAttribute {
+        revive: Some(0),
+        heal: Some(0),
+        absorb: Some(0),
+        defense_ignore: Some(0),
+        clutch: Some(0),
+        final_add_dmg: Some(0),
+        final_drop_dmg: Some(0),
+        normal_skill_rate: Some(0),
+        play_add_rate: Some(0),
+        play_drop_rate: Some(0),
+        dizzy_resistances: Some(0),
+        sleep_resistances: Some(0),
+        petrified_resistances: Some(0),
+        frozen_resistances: Some(0),
+        disarm_resistances: Some(0),
+        forbid_resistances: Some(0),
+        seal_resistances: Some(0),
+        cant_get_exskill_resistances: Some(0),
+        del_ex_point_resistances: Some(0),
+        stress_up_resistances: Some(0),
+        control_resilience: Some(0),
+        del_ex_point_resilience: Some(0),
+        stress_up_resilience: Some(0),
+        charm_resistances: Some(0),
+        rebound_dmg: Some(0),
+        extra_dmg: Some(0),
+        reuse_dmg: Some(0),
+        big_skill_rate: Some(0),
+        clutch_dmg: Some(0),
+        nowmal_dmg: Some(0),
+        ..Default::default()
+    };
+    if fight_version == FightVersion::V7 {
+        attribute.toughness_add = Some(0);
+        attribute.toughness_drop = Some(0);
+        attribute.multi_weak_dmg_add = Some(0);
+        attribute.multi_weak_dmg_drop = Some(0);
+        attribute.play_add_rate2 = Some(0);
+        attribute.play_drop_rate2 = Some(0);
+        attribute.device_skill_rate = Some(0);
+    }
+    attribute
+}
+
+impl BattleManagers {
+    /// Projects manager-owned entity state into the response `Fight` snapshot.
+    ///
+    /// This is a serialization boundary, not a second mutation path.
+    pub fn sync_entities(&self, fight: &mut Fight) {
+        self.entity.sync_to_fight(fight);
+        for entity in entities_mut(fight) {
+            self.project_entity_state(entity);
+        }
+        for entity in fight
+            .attacker
+            .iter_mut()
+            .chain(fight.defender.iter_mut())
+            .filter_map(|team| team.assist_boss.as_mut())
+        {
+            self.project_entity_state(entity);
+        }
+        self.eureka.sync_fight(fight);
+        self.conduit.sync_fight(fight);
+        self.fight_progress.sync_fight(fight);
+        self.fight_task.sync_fight(fight);
+        let features = self.buff.active_features(&self.hp);
+        if let Some(attacker) = fight.attacker.as_mut() {
+            attacker.heat_scale = self.heat_scale_snapshot(1, &features);
+        }
+        if let Some(defender) = fight.defender.as_mut() {
+            defender.heat_scale = self.heat_scale_snapshot(2, &features);
+        }
+    }
+
+    fn heat_scale_snapshot(
+        &self,
+        team_type: i32,
+        features: &[buff::ActiveBuffFeature],
+    ) -> Option<sonettobuf::FightHeatScale> {
+        let state = self
+            .gauge
+            .get(crate::engine::mechanic::lingering_glow::key(team_type))?;
+        let crystal = features
+            .iter()
+            .find(|feature| {
+                feature.team_type == team_type
+                    && crate::engine::skill::buff_act::is_kind(
+                        feature,
+                        crate::engine::skill::buff_act::registry::BuffActKind::CrystalNotifySelect,
+                    )
+            })
+            .map(|feature| self.emanation.counts(feature.owner_uid))
+            .map(|[blue, purple, green]| blue * 100 + purple * 10 + green)
+            .unwrap_or_default();
+        Some(sonettobuf::FightHeatScale {
+            value: Some(i64::from(state.current)),
+            max: Some(i64::from(state.max.unwrap_or_default())),
+            crystal: Some(crystal),
+        })
+    }
+
+    pub(crate) fn entity_snapshot(&self, uid: i64) -> Option<FightEntityInfo> {
+        let mut entity = self.entity.snapshot(uid)?;
+        self.project_entity_state(&mut entity);
+        self.eureka.sync_entity(uid, &mut entity);
+        Some(entity)
+    }
+
+    fn project_entity_state(&self, entity: &mut FightEntityInfo) {
+        let Some(uid) = entity.uid else { return };
+        self.buff.sync_entity(entity);
+        for link in self.buff.passive_skill_links_for(uid) {
+            if !entity.passive_skill.contains(&link.skill_id) {
+                entity.passive_skill.push(link.skill_id);
+            }
+        }
+        self.project_primary_attributes(entity);
+        self.hp.sync_entity(entity);
+        self.toughness.sync_entity(entity);
+        self.ex_point.sync_entity_configured(self.catalog(), entity);
+        entity.ex_skill_point_change =
+            Some(crate::engine::mechanic::card::CardMechanic.ultimate_cost_offset(self, uid));
+    }
+
+    pub(super) fn project_primary_attributes(&self, entity: &mut FightEntityInfo) {
+        let (Some(uid), Some(attr)) = (entity.uid, entity.attr.as_mut()) else {
+            return;
+        };
+        attr.attack = Some(self.origin_attribute(uid, crate::engine::entity::attr::AttrId::Attack));
+        attr.defense =
+            Some(self.origin_attribute(uid, crate::engine::entity::attr::AttrId::RealityDef));
+        attr.mdefense =
+            Some(self.origin_attribute(uid, crate::engine::entity::attr::AttrId::MentalDef));
+        attr.technic = Some(
+            self.origin_attribute(uid, crate::engine::entity::attr::AttrId::CriticalTechnique),
+        );
+    }
+
+    pub(crate) fn sync_roster(&mut self, fight: &Fight) {
+        self.buff.sync_roster(fight);
+        let entity_order = self.entity.ordered_uids().collect::<Vec<_>>();
+        self.buff.sync_entity_order(&entity_order);
+    }
+
+    pub fn ex_point_info(&self, _fight: &Fight) -> Vec<FightExPointInfo> {
+        self.entity
+            .ordered_uids()
+            .filter(|uid| self.entity.roster_lane(*uid) != Some(entity::RosterLane::Inactive))
+            .map(|uid| FightExPointInfo {
+                uid: Some(uid),
+                ex_point: Some(self.ex_point.get(uid)),
+                power_infos: self.eureka.power_infos(uid),
+                current_hp: Some(self.hp.current(uid)),
+                ex_point_type: Some(self.ex_point.kind(uid)),
+            })
+            .collect()
+    }
+
+    pub(crate) fn settled_playmode_increase(&self, uid: i64) -> i32 {
+        use crate::engine::entity::attr::AttrId;
+
+        let attr = AttrId::PlaymodeDmgIncrease;
+        self.attribute.get(uid, attr)
+            + self.outgoing_loss_rate.rate(uid)
+            + persistent_attribute_delta(
+                &self.buff,
+                &self.hp,
+                uid,
+                attr,
+                DynamicAttributes::ExcludeSettledLoss,
+            )
+    }
+
+    pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {
+        let fight_version = self.fight_version;
+        entities(fight)
+            .filter(|entity| entity.team_type == Some(2))
+            .filter(|entity| entity.uid.is_some_and(|uid| self.hp.current(uid) > 0))
+            .filter_map(|entity| {
+                let uid = entity.uid?;
+                let mut attribute = monster_sp_attribute(
+                    self.catalog().monster_resistances(entity.model_id?),
+                    fight_version,
+                );
+                use crate::engine::entity::attr::AttrId;
+                attribute.revive = Some(self.origin_attribute(uid, AttrId::DmgHeal));
+                attribute.heal = Some(self.origin_attribute(uid, AttrId::HealingDone));
+                attribute.absorb = Some(self.origin_attribute(uid, AttrId::LeechRate));
+                attribute.defense_ignore = Some(self.origin_attribute(uid, AttrId::Penetration));
+                attribute.clutch = Some(self.origin_attribute(uid, AttrId::UltimateMight));
+                attribute.final_add_dmg = Some(self.origin_attribute(uid, AttrId::FinalDmgBonus));
+                attribute.final_drop_dmg =
+                    Some(self.origin_attribute(uid, AttrId::FinalDmgReduction));
+                attribute.normal_skill_rate =
+                    Some(self.origin_attribute(uid, AttrId::IncantationMight));
+                attribute.play_add_rate = Some(self.settled_playmode_increase(uid));
+                attribute.play_drop_rate =
+                    Some(self.origin_attribute(uid, AttrId::PlaymodeDmgImmunity));
+                attribute.rebound_dmg = Some(self.origin_attribute(uid, AttrId::ReboundDmg));
+                attribute.extra_dmg = Some(self.origin_attribute(uid, AttrId::ExtraDmg));
+                attribute.reuse_dmg = Some(self.origin_attribute(uid, AttrId::ReuseDmg));
+                attribute.device_skill_rate = (fight_version == FightVersion::V7)
+                    .then(|| self.origin_attribute(uid, AttrId::ConduitMight));
+                Some(FightHeroSpAttributeInfo {
+                    uid: Some(uid),
+                    attribute: Some(attribute),
+                })
+            })
+            .collect()
+    }
+
+    pub fn faith_ex_point_uids(&self, team_type: i32) -> Vec<i64> {
+        self.buff
+            .alive_team_uids(team_type, &self.hp)
+            .into_iter()
+            .filter(|uid| self.ex_point.kind(*uid) == ExPointKind::Faith.as_wire())
+            .collect()
+    }
+}
