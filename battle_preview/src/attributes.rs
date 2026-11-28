@@ -35,20 +35,24 @@ struct BuildMetadata {
     talent_styles: HashMap<i64, i32>,
 }
 
-pub fn preview_attributes(fight: &Fight, battle_path: &Path) -> anyhow::Result<PreviewAttributes> {
-    preview_attributes_with_request(
-        fight,
-        battle_path,
-        start_request_path(battle_path)?.as_deref(),
-    )
+pub enum StartRequestSource<'a> {
+    Discover,
+    Captured(Option<&'a Path>),
 }
 
-/// `request_path` is the start request of this battle, when one was captured.
-pub fn preview_attributes_with_request(
+pub fn preview_attributes(
     fight: &Fight,
     battle_path: &Path,
-    request_path: Option<&Path>,
+    request_source: StartRequestSource<'_>,
 ) -> anyhow::Result<PreviewAttributes> {
+    let discovered;
+    let request_path = match request_source {
+        StartRequestSource::Discover => {
+            discovered = start_request_path(battle_path)?;
+            discovered.as_deref()
+        }
+        StartRequestSource::Captured(path) => path,
+    };
     let request = request_path
         .map(request_metadata)
         .transpose()?

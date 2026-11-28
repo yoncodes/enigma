@@ -4,9 +4,13 @@ use super::*;
 fn missing_build_metadata_fails_loudly() {
     crate::init_test_config();
     let directory = test_directory("missing-build");
-    let error = preview_attributes(&fight(42), &directory.join("BeginRoundReply_1.json"))
-        .unwrap_err()
-        .to_string();
+    let error = preview_attributes(
+        &fight(42),
+        &directory.join("BeginRoundReply_1.json"),
+        StartRequestSource::Discover,
+    )
+    .unwrap_err()
+    .to_string();
 
     assert!(error.contains("missing build metadata"));
     fs::remove_dir_all(directory).unwrap();
@@ -48,10 +52,14 @@ fn invalid_positive_trial_id_fails_loudly() {
     fight.attacker.as_mut().unwrap().entitys[0].trial_id = Some(i32::MAX);
 
     assert!(
-        preview_attributes(&fight, &directory.join("BeginRoundReply_1.json"))
-            .unwrap_err()
-            .to_string()
-            .contains("invalid trial")
+        preview_attributes(
+            &fight,
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("invalid trial")
     );
     fs::remove_dir_all(directory).unwrap();
 }
@@ -77,7 +85,12 @@ fn battle_balance_applies_to_the_full_equipment_loadout() {
     let unbalanced = Stats::build_for_loadout(&build, &equips);
 
     assert_eq!(
-        preview_attributes(&fight, &directory.join("BeginRoundReply_1.json")).unwrap(),
+        preview_attributes(
+            &fight,
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .unwrap(),
         (vec![(uid, expected.ex())], vec![(uid, expected.sp())]),
     );
     assert_ne!(expected, unbalanced);
@@ -125,7 +138,12 @@ fn configured_trial_uses_configured_attributes_without_roster_metadata() {
     let (_, expected) = EntityBuilder::trial(trial_id, uid, 0, 0).unwrap();
 
     assert_eq!(
-        preview_attributes(&fight, &directory.join("BeginRoundReply_1.json")).unwrap(),
+        preview_attributes(
+            &fight,
+            &directory.join("BeginRoundReply_1.json"),
+            StartRequestSource::Discover
+        )
+        .unwrap(),
         (vec![(uid, expected.ex())], vec![(uid, expected.sp())]),
     );
     fs::remove_dir_all(directory).unwrap();

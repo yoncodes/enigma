@@ -453,7 +453,7 @@ fn captured_116385711_keeps_opening_owner_and_source_threshold_semantics() {
     let fight: Fight = serde_json::from_value(value["fight"].clone()).unwrap();
     let captured: FightRound = serde_json::from_value(value["round"].clone()).unwrap();
     let (ex_attributes, sp_attributes) =
-        preview_attributes_with_request(&fight, &path, None).unwrap();
+        preview_attributes(&fight, &path, StartRequestSource::Captured(None)).unwrap();
     let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,

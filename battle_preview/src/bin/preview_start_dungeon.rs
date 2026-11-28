@@ -6,10 +6,11 @@ use std::{
 
 use battle::tooling::replay::ReplayBattle;
 use battle_preview::{
-    array_len_diff_lines, battle_inputs, build_metadata_source, canonical_comparison,
-    comparable_json, expand_compressed_fight_steps, first_diff_path, loadout_diffs,
-    normalize_live_json, opening_card_push_path, opening_determinism, preview_attributes,
-    preview_output_text, render_json_with_capture_conventions, rouge2_side_skills, tower_plan_id,
+    StartRequestSource, array_len_diff_lines, battle_inputs, build_metadata_source,
+    canonical_comparison, comparable_json, expand_compressed_fight_steps, first_diff_path,
+    loadout_diffs, normalize_live_json, opening_card_push_path, opening_determinism,
+    preview_attributes, preview_output_text, render_json_with_capture_conventions,
+    rouge2_side_skills, tower_plan_id,
 };
 use sonettobuf::{CardInfoPush, Fight, FightRound, StartDungeonReply};
 
@@ -156,7 +157,8 @@ fn generate_reply(
         .map(|plan_id| battle::tooling::system_plan_rule_skills(db, &fight, plan_id))
         .unwrap_or_default();
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, path)?;
-    let (ex_attributes, sp_attributes) = preview_attributes(&fight, path)?;
+    let (ex_attributes, sp_attributes) =
+        preview_attributes(&fight, path, StartRequestSource::Discover)?;
     let loadout = loadout_diffs(&fight, path)?;
     let determinism = opening_determinism(db, &fight, &captured_round).map_err(io::Error::other)?;
     let mut runtime = ReplayBattle::new(
