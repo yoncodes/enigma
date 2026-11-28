@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub use rules::UidAllocationPolicy;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam};
@@ -35,33 +38,28 @@ pub use command::{
     BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand, BuffCommandError,
     BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance, BuffEntryHaloFanout, BuffGrant,
     BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation, BuffLifecycleTransition,
-    BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRefreshWire,
-    BuffRemove, BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffRoundStartDurationSync,
-    BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount, BuffStateSnapshotWire,
-    DepletedBuff, RelatedBuffGrant, SharedAttributeGrant, SourceRelativeBuffGrant,
+    BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRemove,
+    BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
+    BuffSetState, BuffSpecialCount, DepletedBuff, RelatedBuffGrant, SharedAttributeGrant,
+    SourceRelativeBuffGrant,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
 pub use feature::BuffPassiveSkillLink;
 pub use feature::{ActiveBuffFeature, BuffHpMaxAddRate, BuffPowerMaxAdd};
 use feature::{active_feature, hp_max_add_rate, passive_skill_links, power_max_add};
-pub(crate) use lifecycle::{
-    BuffDurationTarget, BuffTakeAction, BuffTakeActionTrigger, rouge2_event_type, rouge2_mode,
-};
-pub use query::SpecialCountOutput;
+pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type, rouge2_mode};
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,
     BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRemoveResult,
     BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
     BuffWireEffectResult, LayerHaloAllyResult,
 };
-pub use rules::{
-    BuffExclusions, BuffLifetime, BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant,
-    ExistingBuffMatch, SharedGroupCapacity, UidAllocationPolicy,
-};
+pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, ExistingBuffMatch};
 pub use status::BuffStatus;
 use uid::{ATTACKER_BUFF_UID_START, BuffUidAllocator, DEFENDER_BUFF_UID_START};
 
+#[cfg(test)]
 pub(crate) fn wire_markers(
     buff_id: i32,
     phase: crate::engine::skill::buff_act::wire::WirePhase,
@@ -501,6 +499,7 @@ pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id).is_some_and(|definition| definition.stacks_as_copies())
 }
 
+#[cfg(test)]
 pub(crate) fn emits_existing_layer_on_refresh(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id)
         .is_some_and(|definition| definition.emits_existing_layer_on_refresh())

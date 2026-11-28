@@ -28,14 +28,13 @@ pub use change::CardChange;
 pub use command::{
     CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
     CardAddMissingPrecast, CardAddPrecast, CardAddTemporary, CardAddUniversal, CardChangeKind,
-    CardChangeToTemporary, CardChanges, CardCommand, CardCommandError, CardConsumeForEffect,
-    CardConsumptionKind, CardConvertRefilled, CardDeckRankUpRange, CardDraw, CardEnchantHand,
-    CardEnergyAllocation, CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost,
-    CardInsertSovereign, CardInvalidateAiOwner, CardInvalidatePlayed, CardInvalidatedAi,
-    CardMarkTemporary, CardOpeningDraw, CardOwnerRemoval, CardPersistTemporary, CardPlay,
-    CardQueueUse, CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast,
-    CardRecordCastChannel, CardRedealKeepRanks, CardRefillOne, CardRefillStage, CardRefreshAiQueue,
-    CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue, CardSetTeamCards,
+    CardChanges, CardCommand, CardCommandError, CardConsumeForEffect, CardConsumptionKind,
+    CardConvertRefilled, CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation,
+    CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign,
+    CardInvalidateAiOwner, CardInvalidatePlayed, CardMarkTemporary, CardOpeningDraw,
+    CardPersistTemporary, CardPlay, CardQueueUse, CardRankChange, CardRankFailure, CardRankResult,
+    CardRecordAiCast, CardRecordCastChannel, CardRedealKeepRanks, CardRefillOne, CardRefillStage,
+    CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue, CardSetTeamCards,
     CardSetUltimateAvailability, CardSetup, CardUnlockHedone, CardUseUniversal, HandCardRankUp,
     QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
 };
@@ -44,7 +43,7 @@ use deck::CardInstanceId;
 pub use enchant::EnchantedType;
 pub use op::CardOpType;
 pub use prepared::{CardPrepareAiSkill, PreparedAiSkill};
-pub use start::{hand_size, start_decks_from_fight};
+pub use start::hand_size;
 pub use temp::{precast_card, selected_precast_card, temp_card};
 pub use types::{CardPlayChoice, PlayedCard, UniversalCardSkill};
 

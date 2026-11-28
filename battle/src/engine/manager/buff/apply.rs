@@ -915,14 +915,6 @@ impl BuffManager {
         Some(BuffFanoutUpdateResult { update, markers })
     }
 
-    pub(super) fn has_source_buff(&self, owner_uid: i64, buff_id: i32, source_uid: i64) -> bool {
-        self.buffs.iter().any(|active| {
-            active.owner_uid == owner_uid
-                && active.buff.buff_id == Some(buff_id)
-                && active.buff.from_uid == Some(source_uid)
-        })
-    }
-
     pub(super) fn allocator_for(&mut self, team_type: i32) -> &mut BuffUidAllocator {
         if self.shared_uid_lane {
             &mut self.attacker

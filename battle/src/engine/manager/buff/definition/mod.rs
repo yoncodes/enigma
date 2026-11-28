@@ -263,6 +263,7 @@ impl BuffDefinition {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn wire_markers(
         &self,
         phase: crate::engine::skill::buff_act::wire::WirePhase,

@@ -1,8 +1,11 @@
+#[cfg(test)]
+use super::hp::HpChanges;
+
 use std::collections::{HashMap, HashSet};
 
 use super::{
     BattleManagers, HpCommit, HpExecution,
-    hp::{HpChanges, HpCommand, HpCommandError, HpManager, LinkedHit},
+    hp::{HpCommand, HpCommandError, HpManager, LinkedHit},
 };
 
 enum BatchPart {
@@ -27,6 +30,7 @@ impl BatchPart {
 }
 
 impl BattleManagers {
+    #[cfg(test)]
     pub(crate) fn execute_hp_batch(
         &mut self,
         commands: Vec<HpCommand>,

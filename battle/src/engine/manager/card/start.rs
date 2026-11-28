@@ -76,6 +76,7 @@ fn same_card(left: &CardInfo, right: &CardInfo) -> bool {
     left.uid == right.uid && left.skill_id == right.skill_id
 }
 
+#[cfg(test)]
 pub fn configured_opening_deal(
     game_data: &config::GameDB,
     fight: &Fight,
@@ -112,6 +113,7 @@ fn opening_deal_from(
     Ok(Some(cards))
 }
 
+#[cfg(test)]
 pub fn configured_refill_draws(
     game_data: &config::GameDB,
     fight: &Fight,
@@ -200,6 +202,7 @@ fn resolve_configured_cards(fight: &Fight, entries: &str) -> Result<Vec<CardInfo
         .collect()
 }
 
+#[cfg(test)]
 pub fn draw_bag(game_data: &config::GameDB, fight: &Fight) -> Vec<CardInfo> {
     draw_bag_from(fight, |fight| {
         crate::engine::manager::card::pool::device_draw_bag(game_data, fight)
@@ -239,6 +242,7 @@ fn draw_bag_from(
     cards
 }
 
+#[cfg(test)]
 pub fn start_decks_from_fight(
     game_data: &config::GameDB,
     fight: &Fight,

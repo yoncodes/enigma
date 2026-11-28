@@ -40,7 +40,7 @@ use crate::catalog::MonsterResistances;
 use self::{
     attribute::AttributeManager,
     buff::{
-        BuffChanges, BuffCommand, BuffCommandError, BuffGrant, BuffManager, BuffPlan, BuffRemove,
+        BuffChanges, BuffCommand, BuffCommandError, BuffManager, BuffPlan, BuffRemove,
         BuffRemoveSelector, BuffSetState,
     },
     card::CardManager,

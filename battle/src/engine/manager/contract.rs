@@ -135,6 +135,7 @@ impl ContractManager {
     }
 }
 
+#[cfg(test)]
 pub fn binding_buffs(
     game_data: &config::GameDB,
     ex_skill_level: i32,
