@@ -93,12 +93,15 @@ fn ultimate_selects_field_casts_once_per_configured_slot_group() {
             .into()
         };
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             cast,
         )
         .unwrap();

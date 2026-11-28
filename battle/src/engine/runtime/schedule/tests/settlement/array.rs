@@ -51,12 +51,15 @@ fn cast(
     catalog: &SkillEffectCatalog,
 ) -> DrainResult {
     drain::run_action(
-        managers,
-        pool,
-        catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        drain::BattleAccess::new(
+            managers,
+            pool,
+            catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         SkillInvocation {
             target: SkillTarget::Explicit(10),
             ..SkillRequest {

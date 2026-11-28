@@ -202,12 +202,15 @@ fn restrained_ultimate_consumes_bedrock_before_damage_once_per_round() {
     let normal_pool = TargetPool::from_fight(&normal_fight);
     let mut normal_managers = BattleManagers::seeded(&normal_fight);
     run_action(
-        &mut normal_managers,
-        &normal_pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        context,
+        BattleAccess::new(
+            &mut normal_managers,
+            &normal_pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
         [],
+        None,
         action(30060111),
     )
     .unwrap();
@@ -216,7 +219,7 @@ fn restrained_ultimate_consumes_bedrock_before_damage_once_per_round() {
     let ultimate_fight = fight();
     let ultimate_pool = TargetPool::from_fight(&ultimate_fight);
     let mut ultimate_managers = BattleManagers::seeded(&ultimate_fight);
-    let ultimate_result = run_action_with_cost(
+    let ultimate_result = run_action(
         BattleAccess::new(
             &mut ultimate_managers,
             &ultimate_pool,
@@ -303,12 +306,15 @@ fn restrained_ultimate_consumes_bedrock_before_damage_once_per_round() {
     )
     .unwrap();
     run_action(
-        &mut ultimate_managers,
-        &ultimate_pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        context,
+        BattleAccess::new(
+            &mut ultimate_managers,
+            &ultimate_pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
         [],
+        None,
         action(30060133),
     )
     .unwrap();

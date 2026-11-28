@@ -56,12 +56,15 @@ fn configured_device_group_change_follows_its_after_hit_effects() {
         invocation.target = SkillTarget::Explicit(10);
 
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
@@ -123,12 +126,15 @@ fn configured_device_group_change_follows_its_after_hit_effects() {
             invocation.mode = SkillExecutionMode::Device;
             invocation.target = SkillTarget::Explicit(-1);
             let result = run_action(
-                &mut managers,
-                &pool,
-                &catalog,
-                &mut RoundDeterminism::default(),
-                TargetContext::default(),
+                BattleAccess::new(
+                    &mut managers,
+                    &pool,
+                    &catalog,
+                    &mut RoundDeterminism::default(),
+                    TargetContext::default(),
+                ),
                 [],
+                None,
                 invocation,
             )
             .unwrap();

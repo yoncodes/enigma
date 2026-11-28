@@ -78,23 +78,6 @@ pub fn run_skill(
     Ok(result)
 }
 
-pub fn run_action(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    prelude: impl IntoIterator<Item = RuleOp>,
-    invocation: crate::engine::skill::action::SkillInvocation,
-) -> Result<DrainResult, DrainError> {
-    run_action_with_cost(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        prelude,
-        None,
-        invocation,
-    )
-}
-
 fn append_fight_task_update(result: &mut DrainResult, managers: &mut BattleManagers) {
     if let Some(change) = managers.fight_task.take_pending(1) {
         push_fight_task_update(result, change);
@@ -127,7 +110,7 @@ pub(crate) fn settle_fight_tasks(
     }
 }
 
-pub fn run_action_with_cost(
+pub fn run_action(
     battle: BattleAccess<'_>,
     prelude: impl IntoIterator<Item = RuleOp>,
     action_cost: Option<crate::engine::manager::ex_point::ExPointCommand>,

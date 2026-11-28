@@ -140,12 +140,15 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
         let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [attack], []);
         let mut managers = BattleManagers::seeded(&fight);
         let result = drain::run_action(
-            &mut managers,
-            &TargetPool::from_fight(&fight),
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            drain::BattleAccess::new(
+                &mut managers,
+                &TargetPool::from_fight(&fight),
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             SkillInvocation {
                 target: SkillTarget::Explicit(10),
                 ..SkillRequest {

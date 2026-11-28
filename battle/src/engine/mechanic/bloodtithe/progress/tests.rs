@@ -130,15 +130,18 @@ fn incoming_bloodtithe_progress_settles_before_attacked_ally_reactions() {
         .into()
     };
     let result = drain::run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();

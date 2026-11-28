@@ -289,12 +289,15 @@ fn target_bullet_proc_spends_a_charge_after_granting_the_debuff() {
     let mut determinism = RoundDeterminism::default();
     for spends_charge in [true, false] {
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut determinism,
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
             [],
+            None,
             SkillInvocation {
                 mode: SkillExecutionMode::Active,
                 target: SkillTarget::Explicit(-1),

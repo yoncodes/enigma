@@ -61,12 +61,15 @@ fn selected_cast_completes_its_slots_after_the_hit() {
     .into();
     invocation.mode = SkillExecutionMode::Active;
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation.clone(),
     )
     .unwrap();
@@ -101,12 +104,15 @@ fn selected_cast_completes_its_slots_after_the_hit() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();

@@ -108,12 +108,15 @@ fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
     .into();
     invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -209,12 +212,15 @@ fn current_hp_damage_reads_each_target_after_prior_shared_damage_settles() {
     invocation.mode = SkillExecutionMode::Active;
 
     run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -592,12 +598,15 @@ fn critical_stage_reward_follows_preparation_once_per_attack() {
             },
         );
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             SkillInvocation {
                 mode: SkillExecutionMode::Active,
                 target: SkillTarget::Explicit(-1),

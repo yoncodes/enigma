@@ -79,12 +79,15 @@ fn opening_might_applies_to_the_subscribed_cast_only() {
         invocation.target = SkillTarget::Explicit(-1);
         let before = managers.hp.current(-1);
         run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut determinism,
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();

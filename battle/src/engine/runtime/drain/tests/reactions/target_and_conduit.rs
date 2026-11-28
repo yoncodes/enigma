@@ -138,12 +138,15 @@ fn main_ally_effects_keep_the_selected_target_on_reaction_frames() {
     invocation.mode = SkillExecutionMode::Active;
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();

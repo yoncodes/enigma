@@ -60,12 +60,15 @@ fn interval_consumes_mend_and_restarts_only_its_device() {
         invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-1);
 
         let result = crate::engine::runtime::drain::run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            crate::engine::runtime::drain::BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();

@@ -159,7 +159,7 @@ fn primary_ultimate_uses_preparatory_credit_and_excludes_its_own_payment_credit(
         })
     };
     let mut determinism = RoundDeterminism::default();
-    let result = run_action_with_cost(
+    let result = run_action(
         BattleAccess::new(
             &mut managers,
             &pool,
@@ -196,12 +196,15 @@ fn primary_ultimate_uses_preparatory_credit_and_excludes_its_own_payment_credit(
     assert_eq!(managers.hp.current(-1), 100_000 - 1_554);
 
     run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();

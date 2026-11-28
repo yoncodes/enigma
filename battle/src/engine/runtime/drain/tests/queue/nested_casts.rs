@@ -56,12 +56,15 @@ fn nested_cast_keeps_its_frame_target_without_reordering_damage() {
     invocation.target = SkillTarget::Explicit(-4);
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -149,12 +152,15 @@ fn target_expansion_consumes_its_cost_only_when_it_adds_a_target() {
         invocation.target = SkillTarget::Explicit(-1);
 
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
@@ -247,15 +253,18 @@ fn direct_action_cast_completes_before_its_parent_without_a_terminal_outcome() {
         invocation.target = SkillTarget::Explicit(-1);
 
         run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext {
-                battle_id: 1,
-                ..Default::default()
-            },
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    battle_id: 1,
+                    ..Default::default()
+                },
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap()
@@ -325,15 +334,18 @@ fn self_destructing_attack_finishes_its_damage_phase() {
     invocation.target = SkillTarget::Explicit(-1);
 
     run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            battle_id: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -383,12 +395,15 @@ fn each_gash_type_on_the_main_target_casts_sparta_kick_again() {
         invocation.target = SkillTarget::Explicit(-1);
         invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
@@ -545,12 +560,15 @@ fn shell_necklace_cast_follows_the_attack_inside_its_own_step() {
     let mut determinism = RoundDeterminism::default();
     determinism.enqueue_hidden_crits(31090114, 10, [true]);
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -710,12 +728,15 @@ fn shell_necklace_cast_stays_with_its_triggering_action() {
     invocation.mode = SkillExecutionMode::Active;
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -840,12 +861,15 @@ fn shell_necklace_cast_does_not_rebind_to_the_following_riposte() {
     invocation.mode = SkillExecutionMode::Active;
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -972,12 +996,15 @@ pub(super) fn attack_with_passives(
         None => invocation.mode = SkillExecutionMode::Active,
     }
     run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap()
@@ -1159,12 +1186,15 @@ fn direct_use_skill_cast_names_its_destination_while_hitting_its_configured_targ
     invocation.target = SkillTarget::Explicit(-5);
 
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();

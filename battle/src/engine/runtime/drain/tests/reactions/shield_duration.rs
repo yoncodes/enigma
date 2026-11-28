@@ -67,12 +67,15 @@ fn scaled_shield_stacks_before_its_configured_duration_refresh() {
     invocation.mode = SkillExecutionMode::Active;
     invocation.card_index = 1;
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();

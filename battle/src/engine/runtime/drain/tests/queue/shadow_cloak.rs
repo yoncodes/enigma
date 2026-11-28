@@ -47,12 +47,15 @@ fn shadow_sentry_heals_allies_without_shadow_friend() {
     invocation.mode = SkillExecutionMode::Active;
 
     run_action(
-        &mut managers,
-        &TargetPool::from_fight(&fight),
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
