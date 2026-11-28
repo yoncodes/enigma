@@ -3,7 +3,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 use super::*;
 use crate::engine::{
     event::{bus::EventBus, kind::EventKind, subscription::SubscriptionKey},
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
 };
 
 #[test]
@@ -52,7 +52,7 @@ fn injury_bank_cap_is_a_buff_command_not_private_scanner_state() {
     };
     let output = rule_op(&managers, &subscriber).unwrap();
 
-    execute_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
+    execute_test_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
 
     assert_eq!(
         managers

@@ -46,7 +46,7 @@ pub(super) fn apply(
 
     // This is the single durable commit point for non-skill RuleOps.
     // The returned outcome describes committed changes and follow-ups.
-    let mut outcome = execute_rule_op_with(managers, bus, determinism, command)?;
+    let mut outcome = execute_rule_op(managers, bus, determinism, command)?;
     let damage = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),
         RuleOutcome::HpBatch(hits) => hits.as_mut_slice(),

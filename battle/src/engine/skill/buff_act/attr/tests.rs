@@ -4,7 +4,7 @@ use super::*;
 use crate::engine::{
     event::{bus::EventBus, payload::BattleEvent},
     manager::buff::{BuffCommand, BuffGrant},
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
     skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
 };
 
@@ -51,7 +51,7 @@ fn replacing_hp_rate_keeps_the_aggregate_and_the_clamped_current_hp() {
         for event in changes.events() {
             for (feature, op) in transaction_rule_ops(&managers, &event) {
                 if matches!(&op, RuleOp::Command(BattleCommand::Hp(_))) {
-                    execute_rule_op(&mut managers, &mut events, op.clone()).unwrap();
+                    execute_test_rule_op(&mut managers, &mut events, op.clone()).unwrap();
                     observed.push(managers.hp.max(10));
                     assert_eq!(
                         super::super::transaction_publication(&feature, &op, &event, &managers),
@@ -106,7 +106,7 @@ fn configured_hp_rate_emits_one_max_hp_command() {
     };
     let output = max_hp_rule_op(&managers, &feature, 1).unwrap();
 
-    execute_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
+    execute_test_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
 
     assert_eq!(managers.hp.max(10), 1_500);
     assert_eq!(managers.hp.current(10), 1_500);

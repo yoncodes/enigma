@@ -6,7 +6,7 @@ use crate::engine::{
     event::payload::HitEvent,
     packet::timeline::project_wire_fixture,
     runtime::{
-        executor::execute_rule_op,
+        executor::execute_test_rule_op,
         record::{FrameItem, FrameOwner, FrameTrigger, SemanticFrame},
     },
     skill::{
@@ -112,7 +112,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
         panic!("expected damage settlement followed by consumption");
     };
     let mut events = Default::default();
-    let outcome = execute_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
+    let outcome = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     let frame = SemanticFrame {
         owner: FrameOwner::BuffAct {
             owner_uid: subscriber.owner_uid,
@@ -145,10 +145,10 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
 
     managers.hp.set_shield(10, 0);
     managers.hp.lose(10, 1_999, 0).unwrap();
-    let lethal = execute_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
+    let lethal = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     assert!(!lethal.changes().is_empty());
     assert_eq!(managers.hp.current(10), 0);
-    let after_death = execute_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
+    let after_death = execute_test_rule_op(&mut managers, &mut events, damage.clone()).unwrap();
     assert!(after_death.changes().is_empty());
 
     let RuleOp::Command(BattleCommand::ReboundDamage(mut invalid)) = damage.clone() else {

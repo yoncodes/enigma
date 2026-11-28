@@ -73,7 +73,8 @@ fn offer_projects_the_alive_other_allies_from_the_exact_behavior() {
     .into_iter()
     .next()
     .unwrap();
-    let outcome = executor::execute_rule_op(&mut managers, &mut EventBus::default(), op).unwrap();
+    let outcome =
+        executor::execute_test_rule_op(&mut managers, &mut EventBus::default(), op).unwrap();
     assert!(managers.contract.selection_origin(-1, 20).is_some());
     assert!(managers.contract.selection_origin(-1, 30).is_none());
 

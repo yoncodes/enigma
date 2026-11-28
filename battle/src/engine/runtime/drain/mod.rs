@@ -9,7 +9,7 @@ use crate::engine::{
     manager::{BattleManagers, buff::BuffCommand},
     runtime::{
         determinism::RoundDeterminism,
-        executor::{RuleExecutionError, RuleOutcome, execute_rule_op_with},
+        executor::{RuleExecutionError, RuleOutcome, execute_rule_op},
         record::{
             FrameOwner, FramePath, FrameTrigger, RoundCue, RoundPhase, SemanticFrame, SetupSide,
             active_skill_scope_path, active_skill_target_uid, entity_entry_halo_scope_path,

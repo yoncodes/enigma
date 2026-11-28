@@ -367,6 +367,6 @@ fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
         .expect("the damaging Ultimate triggers one carrier");
     assert_eq!(consumed.buff_uid, 3);
     let mut events = crate::engine::event::bus::EventBus::default();
-    crate::engine::runtime::executor::execute_rule_op(&mut managers, &mut events, op).unwrap();
+    crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op).unwrap();
     assert!(managers.buff.snapshot(1, 3).is_none());
 }

@@ -4,7 +4,7 @@ use crate::engine::{
         buff::BuffGrant,
         gauge::{GaugeCommand, GaugeOperation},
     },
-    runtime::{change::BattleChange, executor::execute_rule_op},
+    runtime::{change::BattleChange, executor::execute_test_rule_op},
     skill::rule::{DefinitionKey, RuleDomain},
 };
 use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute};
@@ -71,7 +71,7 @@ fn setup_reports_only_applied_threshold_rewards() {
             .unwrap()
             .into_iter()
             .flat_map(|op| {
-                execute_rule_op(managers, &mut events, op)
+                execute_test_rule_op(managers, &mut events, op)
                     .unwrap()
                     .changes()
             })

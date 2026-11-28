@@ -7,7 +7,7 @@ use crate::engine::{
         payload::{BattleEvent, BuffChangeEvent},
     },
     manager::buff::BuffGrant,
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
     skill::buff_act::{registry, wire::WirePhase},
 };
 
@@ -143,14 +143,14 @@ fn hp_rule_shifts_current_and_max_on_add_and_remove() {
     let mut events = EventBus::default();
 
     let add = max_hp_rule_op(&feature(), add_hp_delta(&managers, &feature()).unwrap()).unwrap();
-    execute_rule_op(&mut managers, &mut events, add).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, add).unwrap();
     assert_eq!(
         (managers.hp.current(10), managers.hp.max(10)),
         (1_180, 1_180)
     );
 
     let remove = max_hp_rule_op(&feature(), -180).unwrap();
-    execute_rule_op(&mut managers, &mut events, remove).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, remove).unwrap();
     assert_eq!(
         (managers.hp.current(10), managers.hp.max(10)),
         (1_000, 1_000)

@@ -3,7 +3,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 use super::*;
 use crate::engine::{
     event::{bus::EventBus, kind::EventKind, subscription::SubscriptionKey},
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
 };
 
 #[test]
@@ -580,7 +580,7 @@ fn dot_applies_source_and_target_genesis_modifiers_without_a_hit_event() {
     let mut events = EventBus::default();
 
     assert_eq!(managers.hp.current(-1), 1_000);
-    execute_rule_op(&mut managers, &mut events, output).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, output).unwrap();
 
     assert_eq!(managers.hp.current(-1), 901);
     assert!(matches!(
@@ -691,7 +691,7 @@ fn caster_scaled_dot_keeps_its_grant_snapshot_and_commits_hp_loss() {
     .unwrap();
     let mut events = EventBus::default();
 
-    execute_rule_op(&mut managers, &mut events, output).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, output).unwrap();
 
     assert_eq!(managers.hp.current(-1), 4_000);
     assert!(matches!(
@@ -786,7 +786,7 @@ fn holder_scaled_dot_reads_current_hp_when_the_action_triggers() {
     )
     .unwrap();
 
-    execute_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
+    execute_test_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
 
     assert_eq!(managers.hp.current(10), 720);
 }

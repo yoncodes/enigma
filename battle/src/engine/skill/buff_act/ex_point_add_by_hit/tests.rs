@@ -3,7 +3,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 use crate::engine::{
     event::{bus::EventBus, kind::EventKind, payload::HitEvent, subscription::SubscriptionKey},
     manager::BattleManagers,
-    runtime::{change::BattleChange, executor::execute_rule_op},
+    runtime::{change::BattleChange, executor::execute_test_rule_op},
     skill::{
         effect::SkillEffectCatalog,
         rule::{CommandOrigin, DefinitionKey, RuleDomain},
@@ -104,7 +104,11 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
         rule_ops(managers, &subscriber, &event)
             .unwrap()
             .into_iter()
-            .flat_map(|op| execute_rule_op(managers, events, op).unwrap().changes())
+            .flat_map(|op| {
+                execute_test_rule_op(managers, events, op)
+                    .unwrap()
+                    .changes()
+            })
             .collect::<Vec<_>>()
     };
     let changes = settle(&mut managers, &mut events);
@@ -123,7 +127,7 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
     assert_eq!(managers.ex_point.get(11), 1);
     let mut finished = managers.clone();
     for op in rule_ops(&finished, &subscriber, &event).unwrap() {
-        execute_rule_op(&mut finished, &mut events, op).unwrap();
+        execute_test_rule_op(&mut finished, &mut events, op).unwrap();
     }
     assert!(finished.buff.snapshot(-1, 20).is_none());
     assert_eq!(finished.ex_point.get(11), 2);

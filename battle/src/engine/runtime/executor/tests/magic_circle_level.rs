@@ -62,7 +62,7 @@ fn wangqi_level_transaction_preserves_captured_change_event_and_packet_order() {
         .unwrap();
     let mut events = EventBus::default();
 
-    let outcome = execute_rule_op(
+    let outcome = execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::MagicCircleLevel(MagicCircleLevelCommand {

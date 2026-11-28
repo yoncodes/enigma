@@ -7,7 +7,7 @@ use crate::engine::{
         payload::{EntityDiedEvent, HitEvent},
     },
     manager::buff::{BuffCommand, CommandOrigin},
-    runtime::{determinism::RoundDeterminism, executor::execute_rule_op},
+    runtime::{determinism::RoundDeterminism, executor::execute_test_rule_op},
     skill::{
         condition::{ParsedCondition, ParsedConditionKind, parse::BuffAddedScope},
         effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectSlot},
@@ -683,7 +683,7 @@ fn committed_buff_addition_selects_its_registered_subscriber() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let mut events = EventBus::default();
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         crate::engine::skill::rule::output::RuleOp::Command(BattleCommand::Buff(

@@ -69,7 +69,8 @@ fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
     ));
     let mut events = crate::engine::event::bus::EventBus::default();
     for op in ops {
-        crate::engine::runtime::executor::execute_rule_op(&mut managers, &mut events, op).unwrap();
+        crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
+            .unwrap();
     }
     assert_eq!(
         managers.buff.buff_act_amount(
@@ -98,7 +99,8 @@ fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
     )
     .unwrap();
     for op in ops {
-        crate::engine::runtime::executor::execute_rule_op(&mut managers, &mut events, op).unwrap();
+        crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
+            .unwrap();
     }
     assert_eq!(
         managers.buff.buff_act_amount(
@@ -155,7 +157,8 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
     };
     let mut events = crate::engine::event::bus::EventBus::default();
     for op in catapult_ops(&mut context, &poison).unwrap() {
-        crate::engine::runtime::executor::execute_rule_op(&mut managers, &mut events, op).unwrap();
+        crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
+            .unwrap();
     }
     let mut poison_uids = managers
         .buff
@@ -218,7 +221,8 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
     ));
     events = crate::engine::event::bus::EventBus::default();
     for op in ops {
-        crate::engine::runtime::executor::execute_rule_op(&mut managers, &mut events, op).unwrap();
+        crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
+            .unwrap();
     }
     for poison_uid in poison_uids {
         assert!(managers.buff.snapshot(-1, poison_uid).is_none());

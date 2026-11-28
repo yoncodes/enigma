@@ -683,12 +683,12 @@ impl From<crate::engine::manager::revive::ReviveError> for RuleExecutionError {
 }
 
 #[cfg(test)]
-pub(crate) fn execute_rule_op(
+pub(crate) fn execute_test_rule_op(
     managers: &mut BattleManagers,
     events: &mut EventBus,
     output: RuleOp,
 ) -> Result<RuleOutcome, RuleExecutionError> {
-    execute_rule_op_with(
+    execute_rule_op(
         managers,
         events,
         &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
@@ -730,7 +730,7 @@ fn move_to_holder_commands(
     commands
 }
 
-pub(crate) fn execute_rule_op_with(
+pub(crate) fn execute_rule_op(
     managers: &mut BattleManagers,
     events: &mut EventBus,
     determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
@@ -758,7 +758,7 @@ pub(crate) fn execute_rule_op_with(
             }
             Ok(RuleOutcome::Buff(Box::new(changes)))
         }
-        RuleOp::Command(BattleCommand::BuffMoveToHolder(grant)) => execute_rule_op_with(
+        RuleOp::Command(BattleCommand::BuffMoveToHolder(grant)) => execute_rule_op(
             managers,
             events,
             determinism,

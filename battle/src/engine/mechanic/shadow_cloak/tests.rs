@@ -5,7 +5,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 use crate::engine::{
     event::bus::EventBus,
     manager::{BattleManagers, buff::ActiveBuffFeature},
-    runtime::executor::{RuleOutcome, execute_rule_op},
+    runtime::executor::{RuleOutcome, execute_test_rule_op},
     skill::{
         buff_act::raspberry::CapacityResult,
         rule::output::{BattleCommand, RuleOp},
@@ -84,7 +84,7 @@ fn capacity_rules_keep_each_owners_operations_together() {
     let capped = groups.into_iter().last().unwrap().operations.pop().unwrap();
     let mut events = EventBus::default();
     let max_hp = managers.hp.max(10);
-    let outcome = execute_rule_op(&mut managers, &mut events, capped).unwrap();
+    let outcome = execute_test_rule_op(&mut managers, &mut events, capped).unwrap();
     assert!(matches!(
         outcome,
         RuleOutcome::RaspberryCapacity(result)
