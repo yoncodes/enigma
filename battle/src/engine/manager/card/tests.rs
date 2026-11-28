@@ -95,12 +95,12 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let (ready_ex_point, ready_eureka) = resources(&ready);
     let mut ready_rng = StdRng::seed_from_u64(1);
     assert_eq!(
-        ai::generate_ai_deck(&ready, &ready_ex_point, &ready_eureka, &mut ready_rng,)[0].skill_id,
+        ai::generate_ai_deck(&ready, &ready_ex_point, &ready_eureka, 0, &mut ready_rng)[0].skill_id,
         Some(900)
     );
     let mut extra_action_rng = StdRng::seed_from_u64(1);
     assert_eq!(
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &ready,
             &ready_ex_point,
             &ready_eureka,
@@ -112,7 +112,7 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     );
     let mut reduced_action_rng = StdRng::seed_from_u64(1);
     assert!(
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &ready,
             &ready_ex_point,
             &ready_eureka,
@@ -129,7 +129,7 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let (no_skill_ex_point, no_skill_eureka) = resources(&no_skill);
     let mut no_skill_rng = StdRng::seed_from_u64(1);
     assert!(
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &no_skill,
             &no_skill_ex_point,
             &no_skill_eureka,
@@ -158,14 +158,7 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
         3
     );
     assert_eq!(
-        ai::generate_ai_deck_with_extra_actions(
-            &mixed,
-            &mixed_ex_point,
-            &mixed_eureka,
-            1,
-            &mut mixed_rng,
-        )
-        .len(),
+        ai::generate_ai_deck(&mixed, &mixed_ex_point, &mixed_eureka, 1, &mut mixed_rng,).len(),
         3
     );
 
@@ -177,7 +170,8 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
             &fallback,
             &fallback_ex_point,
             &fallback_eureka,
-            &mut fallback_rng,
+            0,
+            &mut fallback_rng
         )[0]
         .skill_id,
         Some(100)
@@ -187,8 +181,14 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let (spent_ex_point, spent_eureka) = resources(&fight(0, Some(900)));
     let mut spent_rng = StdRng::seed_from_u64(1);
     assert_eq!(
-        ai::generate_ai_deck(&stale_fight, &spent_ex_point, &spent_eureka, &mut spent_rng,)[0]
-            .skill_id,
+        ai::generate_ai_deck(
+            &stale_fight,
+            &spent_ex_point,
+            &spent_eureka,
+            0,
+            &mut spent_rng
+        )[0]
+        .skill_id,
         Some(100)
     );
 }
@@ -227,7 +227,7 @@ fn every_alive_enemy_contributes_an_action_before_ap_reductions() {
     let mut eureka = crate::engine::manager::eureka::EurekaManager::default();
     eureka.seed(&fight);
     let deck = |extra| {
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &fight,
             &ex_point,
             &eureka,
@@ -291,7 +291,7 @@ fn enemy_ai_selects_boss_ultimate_from_full_named_power() {
         eureka.seed(&fight);
         let mut rng = StdRng::seed_from_u64(1);
         assert_eq!(
-            ai::generate_ai_deck(&fight, &ex_point, &eureka, &mut rng)[0].skill_id,
+            ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng)[0].skill_id,
             Some(expected)
         );
     }

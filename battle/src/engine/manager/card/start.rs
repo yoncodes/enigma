@@ -3,9 +3,7 @@ use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::manager::card::{
-    ai::{
-        generate_ai_deck_with_extra_actions, generated_ai_action_count, resolve_configured_targets,
-    },
+    ai::{generate_ai_deck, generated_ai_action_count, resolve_configured_targets},
     draw::draw_guaranteed_by_uid,
     pool::{
         active_enemy_entities, active_player_uids, card_for, normal_player_candidate_pool_with,
@@ -460,13 +458,7 @@ fn start_decks_from(
             && player_size_valid
             && let Some(player) = player
         {
-            let mut ai = generate_ai_deck_with_extra_actions(
-                fight,
-                ex_point,
-                eureka,
-                extra_ai_actions,
-                &mut rng,
-            );
+            let mut ai = generate_ai_deck(fight, ex_point, eureka, extra_ai_actions, &mut rng);
             ai.extend_from_slice(prepared);
             return ConfiguredStartDecks {
                 ai,
@@ -479,8 +471,7 @@ fn start_decks_from(
 
     let candidates = player_candidates(false);
     let player = draw_guaranteed_by_uid(&candidates, &required_uids, hand_size, &mut rng);
-    let mut ai =
-        generate_ai_deck_with_extra_actions(fight, ex_point, eureka, extra_ai_actions, &mut rng);
+    let mut ai = generate_ai_deck(fight, ex_point, eureka, extra_ai_actions, &mut rng);
     ai.extend_from_slice(prepared);
     ConfiguredStartDecks {
         ai,
