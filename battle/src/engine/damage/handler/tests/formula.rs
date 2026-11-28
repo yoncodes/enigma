@@ -1,8 +1,10 @@
 use super::*;
-use crate::engine::damage::pipeline::{
-    DamageRemainders, calculate_with_trace_for_formula_and_remainders,
-};
+use crate::engine::damage::{DamagePrecision, calculate_with_trace};
 use crate::engine::fight::versions::FightVersion;
+
+fn legacy_damage(input: DamageInputs) -> i32 {
+    calculate_with_trace(input, FightVersion::V6, DamagePrecision::default()).amount
+}
 
 #[test]
 fn fractional_minimum_is_limited_to_standard_skills() {
@@ -45,14 +47,16 @@ fn standard_critical_hit_preserves_the_version_seven_minimum() {
     };
 
     for (version, expected) in [(FightVersion::V7, 3_129), (FightVersion::V6, 3_116)] {
-        let trace = calculate_with_trace_for_formula_and_remainders(
+        let trace = calculate_with_trace(
             input,
             version,
-            DamageRemainders {
-                critical: 750,
-                might: 0,
+            DamagePrecision {
+                critical_remainder: 750,
+                truncates_signed_defense_rate_delta: formula
+                    .rules()
+                    .truncates_signed_defense_rate_delta,
+                ..DamagePrecision::default()
             },
-            formula,
         );
         assert_eq!(trace.amount, expected);
     }
@@ -81,9 +85,9 @@ fn formula_truncates_once_then_applies_crit() {
         is_crit: true,
     };
 
-    assert_eq!(calculate_damage(inputs), 4451);
+    assert_eq!(legacy_damage(inputs), 4451);
     assert_eq!(
-        calculate_damage(DamageInputs {
+        legacy_damage(DamageInputs {
             is_crit: false,
             ..inputs
         }),
@@ -113,9 +117,9 @@ fn attack_local_bonus_is_a_separate_multiplier() {
         is_crit: true,
     };
 
-    assert_eq!(calculate_damage(base), 978);
+    assert_eq!(legacy_damage(base), 978);
     assert_eq!(
-        calculate_damage(DamageInputs {
+        legacy_damage(DamageInputs {
             attack_local: 1500,
             ..base
         }),

@@ -5,9 +5,17 @@ use crate::engine::{
     skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
 };
 
+fn legacy_trace(input: DamageFormulaInput) -> DamageTrace {
+    calculate_with_trace(input, FightVersion::V6, DamagePrecision::default())
+}
+
+fn legacy_damage(input: DamageFormulaInput) -> i32 {
+    legacy_trace(input).amount
+}
+
 #[test]
 fn hit_trace_preserves_integer_precision_in_json() {
-    let mut result = calculate_with_trace(DamageFormulaInput::genesis(1_000, 1_000, 1_000));
+    let mut result = legacy_trace(DamageFormulaInput::genesis(1_000, 1_000, 1_000));
     result.skill_rate.numerator = i128::MAX;
     let json = serde_json::to_string(&trace::HitTrace {
         skill_id: 1,
@@ -72,7 +80,7 @@ fn settlement_calculates_once_and_emits_one_hp_command() {
     .command()
     .unwrap();
 
-    assert_eq!(calculate(formula), 1_200);
+    assert_eq!(legacy_damage(formula), 1_200);
     assert!(matches!(
         command,
         HpCommand::Damage(HpDamage {
@@ -106,16 +114,16 @@ fn trace_preserves_fractional_damage_until_final_settlement() {
         is_crit: true,
     };
 
-    let trace = calculate_with_trace(input);
+    let trace = legacy_trace(input);
 
-    assert_eq!(trace, calculate_with_trace(input));
+    assert_eq!(trace, legacy_trace(input));
     assert_eq!(trace.defense.output(), 1_356);
     assert_eq!(trace.skill_rate.output, 1_762);
     assert_eq!(trace.combined_multipliers.multipliers.regular, 903);
     assert_eq!(trace.skill_rate.career, 1_000);
     assert_eq!(trace.combined_multipliers.output, 1_591);
     assert_eq!(trace.critical.output, 2_142);
-    assert_eq!(trace.amount, calculate(input));
+    assert_eq!(trace.amount, legacy_damage(input));
     assert!(matches!(
         trace.stages(),
         [
@@ -130,7 +138,7 @@ fn trace_preserves_fractional_damage_until_final_settlement() {
 
 #[test]
 fn critical_multiplier_preserves_conversion_remainder_until_settlement() {
-    let trace = pipeline::calculate_with_trace_for_version_and_remainder(
+    let trace = calculate_with_trace(
         DamageFormulaInput {
             kind: DamageKind::Mental,
             attack: 1_860,
@@ -152,7 +160,10 @@ fn critical_multiplier_preserves_conversion_remainder_until_settlement() {
             is_crit: true,
         },
         FightVersion::V7,
-        500,
+        DamagePrecision {
+            critical_remainder: 500,
+            ..DamagePrecision::default()
+        },
     );
 
     assert_eq!(trace.amount, 14_660);
@@ -160,7 +171,7 @@ fn critical_multiplier_preserves_conversion_remainder_until_settlement() {
 
 #[test]
 fn critical_damage_uses_the_capture_proven_minimum_multiplier() {
-    let trace = pipeline::calculate_with_trace_for_version(
+    let trace = calculate_with_trace(
         DamageFormulaInput {
             kind: DamageKind::Reality,
             attack: 2_210,
@@ -182,6 +193,7 @@ fn critical_damage_uses_the_capture_proven_minimum_multiplier() {
             is_crit: true,
         },
         FightVersion::V7,
+        DamagePrecision::default(),
     );
 
     assert_eq!(trace.critical.multiplier, 1_100);
@@ -195,7 +207,7 @@ fn poison_has_its_capture_proven_floor_before_critical() {
     input.crit_multiplier = 1_301;
     input.is_crit = true;
 
-    let trace = calculate_with_trace(input);
+    let trace = legacy_trace(input);
 
     assert_eq!(trace.combined_multipliers.output, 637);
     assert_eq!(trace.poison_multiplier.unwrap().output, 935);
@@ -205,7 +217,7 @@ fn poison_has_its_capture_proven_floor_before_critical() {
 
 #[test]
 fn career_advantage_applies_only_to_the_configured_base_rate() {
-    let trace = calculate_with_trace(DamageFormulaInput {
+    let trace = legacy_trace(DamageFormulaInput {
         kind: DamageKind::Reality,
         attack: 1_000,
         defense: 0,
@@ -234,7 +246,7 @@ fn career_advantage_applies_only_to_the_configured_base_rate() {
 
 #[test]
 fn genesis_uses_the_same_pipeline_and_explicitly_skips_defense() {
-    let trace = calculate_with_trace(DamageFormulaInput {
+    let trace = legacy_trace(DamageFormulaInput {
         kind: DamageKind::Genesis,
         attack: 2_025,
         defense: 999,
@@ -261,7 +273,7 @@ fn genesis_uses_the_same_pipeline_and_explicitly_skips_defense() {
 
 #[test]
 fn genesis_constructor_shares_skill_and_modifier_stages() {
-    let trace = calculate_with_trace(DamageFormulaInput::genesis(1_000, 500, 1_200));
+    let trace = legacy_trace(DamageFormulaInput::genesis(1_000, 500, 1_200));
 
     assert_eq!(trace.defense, DefenseTrace::Skipped { input: 1_000 });
     assert_eq!(trace.skill_rate.output, 500);
@@ -272,7 +284,7 @@ fn genesis_constructor_shares_skill_and_modifier_stages() {
 
 #[test]
 fn defense_trace_keeps_modifier_and_penetration_divisions_separate() {
-    let trace = calculate_with_trace(DamageFormulaInput {
+    let trace = legacy_trace(DamageFormulaInput {
         kind: DamageKind::Reality,
         attack: 2_000,
         defense: 1_000,
@@ -337,11 +349,11 @@ fn version_seven_preserves_effective_defense_until_final_settlement() {
     ];
     for (input, legacy, current) in cases {
         assert_eq!(
-            calculate_with_trace_for_version(input, FightVersion::V6).amount,
+            calculate_with_trace(input, FightVersion::V6, DamagePrecision::default()).amount,
             legacy
         );
         assert_eq!(
-            calculate_with_trace_for_version(input, FightVersion::V7).amount,
+            calculate_with_trace(input, FightVersion::V7, DamagePrecision::default()).amount,
             current
         );
     }
@@ -373,11 +385,15 @@ fn version_seven_defense_attribute_rate_truncates_the_signed_delta() {
         };
 
         for (version, expected) in [(6, legacy), (7, current)] {
-            let trace = pipeline::calculate_with_trace_for_formula_and_remainders(
+            let trace = calculate_with_trace(
                 input,
                 FightVersion::try_from(version).unwrap(),
-                pipeline::DamageRemainders::default(),
-                DamageFormula::StandardSkill,
+                DamagePrecision {
+                    truncates_signed_defense_rate_delta: DamageFormula::StandardSkill
+                        .rules()
+                        .truncates_signed_defense_rate_delta,
+                    ..DamagePrecision::default()
+                },
             );
             assert!(matches!(
                 trace.defense,
@@ -414,11 +430,15 @@ fn version_seven_non_standard_damage_keeps_nearest_defense_rate_rounding() {
         is_crit: false,
     };
 
-    let trace = pipeline::calculate_with_trace_for_formula_and_remainders(
+    let trace = calculate_with_trace(
         input,
         FightVersion::V7,
-        pipeline::DamageRemainders::default(),
-        DamageFormula::AdditionalDamage,
+        DamagePrecision {
+            truncates_signed_defense_rate_delta: DamageFormula::AdditionalDamage
+                .rules()
+                .truncates_signed_defense_rate_delta,
+            ..DamagePrecision::default()
+        },
     );
     assert_eq!(trace.amount, 1_812);
     assert!(matches!(
@@ -432,7 +452,7 @@ fn version_seven_non_standard_damage_keeps_nearest_defense_rate_rounding() {
 
 #[test]
 fn defense_clamps_to_the_configured_minimum_damage() {
-    let trace = calculate_with_trace(DamageFormulaInput {
+    let trace = legacy_trace(DamageFormulaInput {
         kind: DamageKind::Reality,
         attack: 100,
         defense: 500,
@@ -480,7 +500,7 @@ fn version_seven_preserves_fractional_minimum_damage_until_settlement() {
         is_crit: false,
     };
 
-    let legacy = calculate_with_trace_for_version(input, FightVersion::V6);
+    let legacy = calculate_with_trace(input, FightVersion::V6, DamagePrecision::default());
     assert!(matches!(
         legacy.defense,
         DefenseTrace::Applied {
@@ -491,7 +511,7 @@ fn version_seven_preserves_fractional_minimum_damage_until_settlement() {
         }
     ));
     assert_eq!(legacy.amount, 149);
-    let current = calculate_with_trace_for_version(input, FightVersion::V7);
+    let current = calculate_with_trace(input, FightVersion::V7, DamagePrecision::default());
     assert!(matches!(
         current.defense,
         DefenseTrace::Applied {
@@ -528,7 +548,7 @@ fn captured_defense_matrix_preserves_hp_replacement_formula() {
             is_crit: false,
         };
 
-        assert_eq!(calculate(input), expected);
+        assert_eq!(legacy_damage(input), expected);
     }
 }
 
@@ -541,7 +561,7 @@ fn captured_direct_hits_keep_fractional_precision() {
     ];
     for (attack, defense, rate, career, regular, crit, is_crit, expected) in cases {
         assert_eq!(
-            calculate(DamageFormulaInput {
+            legacy_damage(DamageFormulaInput {
                 kind: DamageKind::Mental,
                 attack,
                 defense,

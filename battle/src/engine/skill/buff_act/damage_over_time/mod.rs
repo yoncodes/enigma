@@ -1,9 +1,7 @@
 use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
-    damage::{
-        DamageFormulaInput, attribute_scaled_damage, calculate_with_trace, handler as damage,
-    },
+    damage::{DamageFormulaInput, attribute_scaled_damage, calculate_genesis, handler as damage},
     entity::attr::AttrId,
     event::kind::EventKind,
     manager::{
@@ -255,7 +253,7 @@ fn damage_rule_op_with_duration(
     }
     formula.crit_multiplier = crit_multiplier;
     formula.is_crit = is_crit;
-    let trace = calculate_with_trace(formula);
+    let trace = calculate_genesis(formula);
     amount = trace.amount;
     if matches!(kind, DamageOverTimeKind::Burn) {
         amount = super::burn_real_hurt_fix::adjusted_amount(managers, subscriber.owner_uid, amount);

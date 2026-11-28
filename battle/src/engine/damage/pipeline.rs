@@ -77,10 +77,6 @@ impl DamageFormulaInput {
     }
 }
 
-pub fn calculate(input: DamageFormulaInput) -> i32 {
-    calculate_with_trace(input).amount
-}
-
 impl DamageMultipliers {
     fn factors(self) -> [(i128, i128); 6] {
         let integral = |value: i32| (i128::from(value.max(0)), 1000);
@@ -126,58 +122,22 @@ pub(crate) fn multiply_reduced_fraction(
     )
 }
 
-pub fn calculate_with_trace(input: DamageFormulaInput) -> DamageTrace {
-    calculate_with_trace_for_version(input, FightVersion::V6)
-}
-
-pub fn calculate_with_trace_for_version(
-    input: DamageFormulaInput,
-    fight_version: FightVersion,
-) -> DamageTrace {
-    calculate_with_trace_for_version_and_remainder(input, fight_version, 0)
-}
-
-pub(crate) fn calculate_with_trace_for_version_and_remainder(
-    input: DamageFormulaInput,
-    fight_version: FightVersion,
-    critical_multiplier_remainder: i32,
-) -> DamageTrace {
-    calculate_with_trace_for_policy_and_remainder(
-        input,
-        fight_version,
-        DamageRemainders {
-            critical: critical_multiplier_remainder,
-            might: 0,
-        },
-        false,
-    )
-}
-
 #[derive(Default)]
-pub(crate) struct DamageRemainders {
-    pub critical: i32,
-    pub might: i32,
+pub(crate) struct DamagePrecision {
+    pub critical_remainder: i32,
+    pub might_remainder: i32,
+    pub truncates_signed_defense_rate_delta: bool,
 }
 
-pub(crate) fn calculate_with_trace_for_formula_and_remainders(
-    input: DamageFormulaInput,
-    fight_version: FightVersion,
-    remainders: DamageRemainders,
-    formula: super::DamageFormula,
-) -> DamageTrace {
-    calculate_with_trace_for_policy_and_remainder(
-        input,
-        fight_version,
-        remainders,
-        formula.rules().truncates_signed_defense_rate_delta,
-    )
+pub(crate) fn calculate_genesis(input: DamageFormulaInput) -> DamageTrace {
+    assert_eq!(input.kind, DamageKind::Genesis);
+    calculate_with_trace(input, FightVersion::V6, DamagePrecision::default())
 }
 
-fn calculate_with_trace_for_policy_and_remainder(
+pub(crate) fn calculate_with_trace(
     input: DamageFormulaInput,
     fight_version: FightVersion,
-    remainders: DamageRemainders,
-    truncates_signed_defense_rate_delta: bool,
+    precision: DamagePrecision,
 ) -> DamageTrace {
     let preserve_effective_defense = fight_version == FightVersion::V7;
     let (defense, post_defense_fraction) = match input.kind {
@@ -186,7 +146,7 @@ fn calculate_with_trace_for_policy_and_remainder(
             let penetration = input.penetration.clamp(0, 1000);
             let base_defense = i64::from(input.defense.max(0));
             let modified_defense = if fight_version == FightVersion::V7
-                && truncates_signed_defense_rate_delta
+                && precision.truncates_signed_defense_rate_delta
             {
                 let defense_delta = base_defense * i64::from(defense_multiplier - 1_000) / 1_000;
                 base_defense + defense_delta
@@ -251,7 +211,7 @@ fn calculate_with_trace_for_policy_and_remainder(
         regular: input.regular,
         attack_local: input.attack_local,
         might: input.might,
-        might_remainder: remainders.might,
+        might_remainder: precision.might_remainder,
         action: input.action,
         genesis: input.genesis,
         final_rate: input.final_rate,
@@ -289,7 +249,7 @@ fn calculate_with_trace_for_policy_and_remainder(
     };
     let critical_multiplier_remainder =
         if input.is_crit && input.crit_multiplier >= MIN_CRITICAL_DAMAGE_MULTIPLIER {
-            remainders.critical
+            precision.critical_remainder
         } else {
             0
         };

@@ -2,7 +2,7 @@ use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
     damage::{
-        DamageFormulaInput, calculate_with_trace_for_version,
+        DamageFormulaInput, calculate_genesis,
         handler::{crit_chance, crit_damage_multiplier},
         modifiers::periodic_genesis_multiplier,
     },
@@ -84,7 +84,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
         formula.crit_multiplier =
             crit_damage_multiplier(source_uid, target_uid, context.pool, managers);
     }
-    let amount = calculate_with_trace_for_version(formula, managers.fight_version()).amount;
+    let amount = calculate_genesis(formula).amount;
     if amount <= 0 {
         return Some(Vec::new());
     }

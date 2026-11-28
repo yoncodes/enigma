@@ -1151,16 +1151,17 @@ fn direct_damage_trace(
             "damage rate terms skill={skill_id} terms={rate_terms:?} attack_attributes={attack_attributes:?}"
         );
     }
-    let damage_trace =
-        crate::engine::damage::pipeline::calculate_with_trace_for_formula_and_remainders(
-            inputs,
-            runtime.fight_version,
-            crate::engine::damage::pipeline::DamageRemainders {
-                critical: critical_multiplier_remainder,
-                might: might_remainder,
-            },
-            formula,
-        );
+    let damage_trace = crate::engine::damage::calculate_with_trace(
+        inputs,
+        runtime.fight_version,
+        crate::engine::damage::DamagePrecision {
+            critical_remainder: critical_multiplier_remainder,
+            might_remainder,
+            truncates_signed_defense_rate_delta: formula
+                .rules()
+                .truncates_signed_defense_rate_delta,
+        },
+    );
     crate::engine::damage::trace::HitTrace {
         skill_id,
         source_uid: source.uid,

@@ -47,9 +47,6 @@ use affinity::technique_bonus;
 #[cfg(test)]
 use resolve::{composed_damage_rates, minimum_damage_for_direct_formula};
 
-#[cfg(test)]
-use crate::engine::damage::calculate as calculate_damage;
-
 pub(crate) struct Handler;
 
 pub fn supports_origin_damage(behavior: &ParsedBehavior) -> bool {

@@ -12,10 +12,8 @@ pub use formula::{
     DamageFormula, DamageFormulaRules, DeadlyPoisonFormulaInput, attribute_scaled_damage,
     butterfly_damage, deadly_poison_damage, scale_permille, scale_permille_stacks,
 };
-pub use pipeline::{
-    DamageFormulaInput, DamageKind, MinimumDamage, calculate, calculate_with_trace,
-    calculate_with_trace_for_version,
-};
+pub use pipeline::{DamageFormulaInput, DamageKind, MinimumDamage};
+pub(crate) use pipeline::{DamagePrecision, calculate_genesis, calculate_with_trace};
 pub use plan::{AttackPlan, DamageRateComposition, DamageRateTerm};
 pub use settlement::DamageSettlement;
 pub(crate) use trace::enabled as trace_enabled;
