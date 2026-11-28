@@ -234,26 +234,11 @@ fn card_anchor_matches(
     order: super::card::AnchorOrder,
     managers: &BattleManagers,
 ) -> bool {
-    let Some(hand_index) = managers
-        .card
-        .played()
-        .iter()
-        .find(|played| played.caster_uid == source_uid && played.card_index == active_card_index)
-        .and_then(|played| played.hand_index)
-    else {
-        return false;
+    let expected = match order {
+        super::card::AnchorOrder::Earlier => std::cmp::Ordering::Less,
+        super::card::AnchorOrder::Later => std::cmp::Ordering::Greater,
     };
-    let Some(anchor_index) = managers.card.committed_hand().iter().position(|card| {
-        card.uid == Some(source_uid)
-            && card.card_type == Some(sonettobuf::card_info::CardType::Skill3 as i32)
-    }) else {
-        return false;
-    };
-
-    match order {
-        super::card::AnchorOrder::Earlier => hand_index < anchor_index,
-        super::card::AnchorOrder::Later => hand_index > anchor_index,
-    }
+    managers.card.anchor_order(source_uid, active_card_index) == Some(expected)
 }
 
 fn conduit_counter_count(

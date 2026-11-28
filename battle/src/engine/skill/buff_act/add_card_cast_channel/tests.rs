@@ -14,6 +14,7 @@ fn played(uid: i64, skill_id: i32) -> PlayedCard {
         caster_uid: uid,
         card_index: 1,
         hand_index: None,
+        hand_anchor: None,
         skill_id,
         uses_action_point: false,
         rank_change_pending: false,

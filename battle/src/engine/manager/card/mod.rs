@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 mod action_phase;
 pub mod ai;
+mod anchor;
 pub mod change;
 mod command;
 mod conduit_energy;
@@ -67,6 +68,7 @@ pub struct CardManager {
     played: Vec<PlayedCard>,
     ai_casters: Vec<i64>,
     committed_hand: Vec<CardInfo>,
+    restored_anchors: Vec<CardInstanceId>,
     refilled: Vec<CardInfo>,
     action_phase: action_phase::ActionPhaseCards,
     opening_deal: opening::OpeningDeal,
@@ -164,6 +166,7 @@ impl CardManager {
             played: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
+            restored_anchors: Vec::new(),
             refilled: Vec::new(),
             action_phase: action_phase::ActionPhaseCards::default(),
             opening_deal: opening::OpeningDeal::default(),
@@ -192,6 +195,7 @@ impl CardManager {
             played: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
+            restored_anchors: Vec::new(),
             refilled: Vec::new(),
             action_phase: action_phase::ActionPhaseCards::default(),
             opening_deal: opening::OpeningDeal::default(),
@@ -305,6 +309,7 @@ impl CardManager {
         self.played.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
+        self.restored_anchors.clear();
         self.refilled.clear();
         self.clear_action_phase();
         self.clear_opening_deal();
@@ -328,6 +333,7 @@ impl CardManager {
         self.played.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
+        self.restored_anchors.clear();
         self.refilled.clear();
         self.clear_action_phase();
         self.clear_opening_deal();
@@ -448,7 +454,7 @@ impl CardManager {
             .position(|played| played.card_index == card_index)?;
         let card = self.played.remove(index).card;
         if restore {
-            self.deck.add_to_hand(card.clone());
+            self.restore_played_card(card.clone());
         }
         Some(card)
     }

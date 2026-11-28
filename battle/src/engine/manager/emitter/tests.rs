@@ -98,6 +98,7 @@ fn queues_only_when_played_cards_produce_inspiration() {
         caster_uid: 0,
         card_index: 1,
         hand_index: None,
+        hand_anchor: None,
         skill_id: 1,
         uses_action_point: false,
         rank_change_pending: false,

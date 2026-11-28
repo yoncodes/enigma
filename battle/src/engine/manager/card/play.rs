@@ -104,17 +104,21 @@ impl CardManager {
                 .map(|(index, _)| index),
             PlaySource::Team(_) => None,
         };
-        let source = match source {
-            PlaySource::Hand(index) => self.deck.take_for_play(index)?,
-            PlaySource::Team(index) => self.team_cards.remove(index),
-        };
         let resolved_skill_id = choice.as_ref().and_then(|choice| choice.played.skill_id);
         let caster_uid = choice
             .as_ref()
             .and_then(|choice| choice.played.uid)
             .filter(|uid| *uid != 0)
-            .or(source.uid)
+            .or(self.play_source_card(source).uid)
             .unwrap_or_default();
+        let hand_anchor = match source {
+            PlaySource::Hand(index) => self.hand_anchor(index, caster_uid),
+            PlaySource::Team(_) => None,
+        };
+        let source = match source {
+            PlaySource::Hand(index) => self.deck.take_for_play(index)?,
+            PlaySource::Team(index) => self.team_cards.remove(index),
+        };
         let skill_id = if has_choice {
             resolved_skill_id
         } else {
@@ -131,6 +135,7 @@ impl CardManager {
             caster_uid,
             card_index: action_index,
             hand_index,
+            hand_anchor,
             skill_id,
             uses_action_point: false,
             rank_change_pending: false,

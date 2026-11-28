@@ -21,13 +21,15 @@ fn card_anchor_conditions_read_the_committed_hand_order() {
         card_type: Some(card_type),
         ..Default::default()
     };
-    let matches = |hand, card_index, opcode, arg| {
+    let matches = |hand, card_indices: &[usize], active_card_index, opcode, arg| {
         let mut managers = BattleManagers::seeded(&fight);
         managers.card.reset(hand, Vec::new(), 3);
-        managers
-            .card
-            .play_card(card_index, None, None, None, None)
-            .unwrap();
+        for &card_index in card_indices {
+            managers
+                .card
+                .play_card(card_index, None, None, None, None)
+                .unwrap();
+        }
         conditions_match(
             &[exact_condition(opcode, "UnnamedCardAnchor", &[arg])],
             10,
@@ -35,17 +37,24 @@ fn card_anchor_conditions_read_the_committed_hand_order() {
             Some(&managers),
             &pool,
             TargetContext {
-                active_card_index: 1,
+                active_card_index,
                 ..Default::default()
             },
         )
     };
     let anchor = sonettobuf::card_info::CardType::Skill3 as i32;
 
-    assert!(matches(vec![card(2, anchor), card(1, 0)], 1, 790203, "1"));
-    assert!(!matches(vec![card(2, anchor), card(1, 0)], 1, 790210, "2"));
-    assert!(matches(vec![card(1, 0), card(2, anchor)], 0, 790210, "2"));
-    assert!(!matches(vec![card(1, 0), card(2, anchor)], 0, 790203, "1"));
+    let anchor_first = || vec![card(2, anchor), card(1, 0)];
+    let anchor_last = || vec![card(1, 0), card(2, anchor)];
+
+    assert!(matches(anchor_first(), &[1], 1, 790203, "1"));
+    assert!(!matches(anchor_first(), &[1], 1, 790210, "2"));
+    assert!(matches(anchor_last(), &[0], 1, 790210, "2"));
+    assert!(!matches(anchor_last(), &[0], 1, 790203, "1"));
+    assert!(matches(anchor_first(), &[1, 0], 1, 790203, "1"));
+    assert!(matches(anchor_last(), &[0, 0], 1, 790210, "2"));
+    assert!(!matches(anchor_first(), &[0, 0], 2, 790203, "1"));
+    assert!(!matches(anchor_last(), &[1, 0], 2, 790210, "2"));
 }
 
 #[test]

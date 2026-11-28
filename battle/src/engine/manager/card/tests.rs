@@ -444,6 +444,7 @@ fn moves_cards_before_playing() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
 
     cards.move_card(0, 2);
+    let expected_anchor = cards.hand_anchor(0, 11);
     let plan = cards.play_card(0, Some(-1), None, None, None);
 
     assert_eq!(
@@ -452,6 +453,7 @@ fn moves_cards_before_playing() {
             target_uid: Some(-1),
             card_index: 1,
             hand_index: Some(0),
+            hand_anchor: expected_anchor,
             skill_id: 200,
             uses_action_point: false,
             rank_change_pending: false,
