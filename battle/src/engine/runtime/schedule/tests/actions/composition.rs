@@ -74,7 +74,7 @@ fn setup(
     );
     observer.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "40#0&526203#0");
-    observer.compiled_route = ConditionRoute::compile(&observer.conditions);
+    observer.compiled_route = ConditionRoute::compile(&observer.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 999900001,
         slots: vec![observer],

@@ -40,7 +40,8 @@ fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() 
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    later_grant.compiled_route = ConditionRoute::compile(&later_grant.conditions);
+    later_grant.compiled_route =
+        ConditionRoute::compile(&later_grant.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![later_grant],
@@ -138,7 +139,7 @@ fn opening_round_start_conditions_only_run_for_the_player_side() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -205,7 +206,7 @@ fn opening_round_start_late_uses_owner_eligibility_but_recurring_setup_stays_unf
             },
             raw_args: vec!["500".to_owned()],
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         let mut catalog = SkillEffectCatalog::default();
         catalog.insert(ParsedSkillEffect {
             skill_id: 40,
@@ -498,7 +499,7 @@ fn version_seven_opening_reacts_before_late_duration_and_keeps_new_outputs_unsna
             ),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();

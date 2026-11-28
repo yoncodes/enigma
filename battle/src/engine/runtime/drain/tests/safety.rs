@@ -206,7 +206,7 @@ fn dead_slot(behavior: ParsedBehavior) -> SkillEffectSlot {
         kind: crate::engine::skill::condition::registry::parse(812, "Dead", &[]).unwrap(),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     slot
 }
 
@@ -889,7 +889,7 @@ fn terminal_commit_keeps_winner_reactions_and_completes_the_current_action() {
             kind: crate::engine::skill::condition::registry::parse(opcode, type_name, &[]).unwrap(),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();

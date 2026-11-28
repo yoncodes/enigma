@@ -33,7 +33,7 @@ fn opening_cards_exist_before_card_setup_rules_run() {
         kind: ParsedConditionKind::None(NoneMode::CardSetup),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -218,7 +218,7 @@ fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog =
         SkillEffectCatalog::from_roots(config::configs::get(), [1163852001], std::iter::empty());
     catalog.insert(ParsedSkillEffect {
@@ -313,7 +313,7 @@ fn start_schedule_runs_the_leading_round_start_lane() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -407,7 +407,7 @@ fn opening_includes_defender_buff_maintenance_only() {
                 SkillEffectSlot::new(ParsedBehavior::new(1, "AddBuff", vec![buff_id]), target);
             slot.condition_target = source();
             slot.conditions = conditions;
-            slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
             slot
         };
         let absent = BuffConditionMode::Absent;
@@ -615,7 +615,7 @@ fn opening_round_advances_a_timed_buff_granted_during_setup() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -678,7 +678,7 @@ fn opening_round_does_not_advance_a_buff_granted_by_round_start() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -760,7 +760,8 @@ fn version_seven_opening_orders_immunity_duration_and_buff_gate() {
         ),
         raw_args: Vec::new(),
     }];
-    enter_fight.compiled_route = ConditionRoute::compile(&enter_fight.conditions);
+    enter_fight.compiled_route =
+        ConditionRoute::compile(&enter_fight.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31430171], []);
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -903,7 +904,7 @@ fn version_seven_opening_interleaves_round_start_and_buff_gate_skills_by_owner()
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let round_start = || ParsedCondition {
@@ -1002,7 +1003,7 @@ fn version_seven_opening_groups_sync_and_late_setup() {
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();

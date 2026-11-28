@@ -47,7 +47,7 @@ impl SkillEffectSlot {
         Self {
             behavior,
             conditions: Vec::new(),
-            compiled_route: ConditionRoute::compile(&[]),
+            compiled_route: ConditionRoute::compile(&[], Default::default()),
             condition_target: TargetRequest::self_only(),
             target,
             target_from_condition: false,

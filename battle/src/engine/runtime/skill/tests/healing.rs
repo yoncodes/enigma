@@ -72,8 +72,10 @@ fn healing_amount(
             kind: ParsedConditionKind::ActiveSkillEffectTag(vec![4]),
             raw_args: vec!["4".to_owned()],
         }];
-        subscriber.compiled_route =
-            crate::engine::skill::rule::route::ConditionRoute::compile(&subscriber.conditions);
+        subscriber.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &subscriber.conditions,
+            Default::default(),
+        );
         catalog.insert(ParsedSkillEffect {
             skill_id: 200,
             slots: vec![subscriber],

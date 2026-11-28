@@ -928,7 +928,7 @@ pub(super) fn direct_use_passive(
             .expect("registered condition"),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     slot.condition_target = TargetRequest {
         code: condition_target,
         raw: Vec::new(),

@@ -28,7 +28,7 @@ fn compiled_setup_schedule_owns_stage_order() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut battle_start = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![2], Vec::new()),
         TargetRequest::self_only(),
@@ -39,7 +39,8 @@ fn compiled_setup_schedule_owns_stage_order() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::BattleStart),
         raw_args: Vec::new(),
     }];
-    battle_start.compiled_route = ConditionRoute::compile(&battle_start.conditions);
+    battle_start.compiled_route =
+        ConditionRoute::compile(&battle_start.conditions, Default::default());
 
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
@@ -125,7 +126,7 @@ fn progress_init_new_commits_during_enter_fight() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 119381117,
@@ -226,7 +227,7 @@ fn exact_setup_routes_share_their_skill_activation_frame() {
                 .expect("test condition is registered"),
             raw_args: args.to_vec(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -310,7 +311,7 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
         kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let transformed =
         crate::engine::fight::defender::Defender::test_monster(30111005, -1, 1, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
@@ -524,7 +525,7 @@ fn combatant_entry_runs_its_enter_fight_passives() {
     );
     opening.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "5021");
-    opening.compiled_route = ConditionRoute::compile(&opening.conditions);
+    opening.compiled_route = ConditionRoute::compile(&opening.conditions, Default::default());
     passive.slots.push(opening);
     catalog.insert(passive);
 

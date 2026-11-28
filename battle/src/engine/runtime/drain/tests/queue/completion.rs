@@ -37,7 +37,7 @@ fn selected_cast_completes_its_slots_after_the_hit() {
         };
         slot.conditions =
             crate::engine::skill::condition::parse_conditions(config::configs::get(), condition);
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();

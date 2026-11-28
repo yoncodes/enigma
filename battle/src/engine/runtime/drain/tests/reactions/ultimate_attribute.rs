@@ -134,7 +134,7 @@ fn primary_ultimate_uses_preparatory_credit_and_excludes_its_own_payment_credit(
         TargetRequest::self_only(),
     );
     observer.conditions = crate::engine::skill::condition::parse::parse_conditions(db, "52008");
-    observer.compiled_route = ConditionRoute::compile(&observer.conditions);
+    observer.compiled_route = ConditionRoute::compile(&observer.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: unrelated_passive,
         slots: vec![observer],

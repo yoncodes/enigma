@@ -380,7 +380,7 @@ fn entity_settlement_buff_presence_fires_once_only_for_the_matching_owner() {
         config::configs::get(),
         "19303#31460001",
     );
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -473,7 +473,7 @@ fn entity_settlement_keeps_event_owned_buff_changes_outside_the_nested_skill() {
         config::configs::get(),
         "19303#31460001",
     );
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -720,7 +720,7 @@ fn no_action_round_setup(opcode: i32) -> (TargetPool, BattleManagers, SkillEffec
         kind: ParsedConditionKind::NoActionRound,
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,

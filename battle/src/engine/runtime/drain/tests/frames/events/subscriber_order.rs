@@ -144,7 +144,7 @@ fn committed_event_runs_its_subscriber_before_the_queue_continues() {
         kind: ParsedConditionKind::CurrentEntityPowerDecrease,
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -245,7 +245,7 @@ fn lifecycle_event_enters_the_same_subscriber_drain() {
         kind: ParsedConditionKind::None(NoneMode::SkillAction),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,

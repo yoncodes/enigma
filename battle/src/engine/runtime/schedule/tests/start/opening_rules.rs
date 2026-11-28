@@ -1076,7 +1076,7 @@ fn side_owned_round_start_skill_only_runs_for_the_scheduled_side() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     for skill_id in [40, 41] {
         catalog.insert(ParsedSkillEffect {

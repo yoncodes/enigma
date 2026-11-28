@@ -70,7 +70,7 @@ fn other_owner_composition_precedes_paid_source_opening() {
     );
     observer.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "201");
-    observer.compiled_route = ConditionRoute::compile(&observer.conditions);
+    observer.compiled_route = ConditionRoute::compile(&observer.conditions, Default::default());
     skill.slots.push(observer);
     catalog.insert(skill);
     let result = run_player_commands(

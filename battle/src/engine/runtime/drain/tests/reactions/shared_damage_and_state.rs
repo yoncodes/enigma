@@ -697,7 +697,8 @@ fn after_hit_passive_uses_the_active_skills_successful_buff_additions() {
             kind: ParsedConditionKind::None(NoneMode::SkillActionAfterHit),
             raw_args: Vec::new(),
         }];
-        passive_slot.compiled_route = ConditionRoute::compile(&passive_slot.conditions);
+        passive_slot.compiled_route =
+            ConditionRoute::compile(&passive_slot.conditions, Default::default());
         let mut catalog = SkillEffectCatalog::default();
         catalog.insert(ParsedSkillEffect {
             skill_id: 100,

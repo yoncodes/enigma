@@ -320,8 +320,10 @@ fn source_modifier_with_target_999_uses_the_current_hit_target() {
         raw_args: vec!["4150001".into()],
     }];
     slot.target_from_condition = true;
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     effects.insert(ParsedSkillEffect {
         skill_id: 432315,
         slots: vec![slot],
@@ -521,8 +523,10 @@ fn source_modifier_with_target_999_counts_only_the_current_hit_target() {
     }];
     slot.condition_target = slot.target.clone();
     slot.target_from_condition = true;
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     effects.insert(ParsedSkillEffect {
         skill_id: 432315,
         slots: vec![slot],
@@ -684,8 +688,10 @@ fn bullet_triggered_buff_is_not_applied_before_its_event() {
         kind: ParsedConditionKind::BuffFeatureTriggered { act_id: 827 },
         raw_args: Vec::new(),
     }];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     effects.insert(ParsedSkillEffect {
         skill_id: 433711,
         slots: vec![slot],

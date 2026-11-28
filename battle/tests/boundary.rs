@@ -239,7 +239,7 @@ fn an_effect_inserted_before_config_resolves_its_routes_after_load() {
         TargetRequest::self_only(),
     );
     slot.conditions = parse_conditions(&tables, "302");
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 1,

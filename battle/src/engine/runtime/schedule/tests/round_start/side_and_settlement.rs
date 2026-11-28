@@ -35,7 +35,7 @@ fn round_start_executes_each_team_at_its_own_turn_boundary() {
             kind: ParsedConditionKind::None(NoneMode::RoundStart),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         catalog.insert(ParsedSkillEffect {
             skill_id,
             slots: vec![slot],
@@ -195,7 +195,8 @@ fn version_seven_defers_defender_round_start_until_after_ai() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    round_start.compiled_route = ConditionRoute::compile(&round_start.conditions);
+    round_start.compiled_route =
+        ConditionRoute::compile(&round_start.conditions, Default::default());
     let mut conditional = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
         TargetRequest::self_only(),
@@ -209,7 +210,8 @@ fn version_seven_defers_defender_round_start_until_after_ai() {
         },
         raw_args: vec!["2".to_owned(), "0".to_owned(), "109320002".to_owned()],
     }];
-    conditional.compiled_route = ConditionRoute::compile(&conditional.conditions);
+    conditional.compiled_route =
+        ConditionRoute::compile(&conditional.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 50,
@@ -393,7 +395,7 @@ fn defender_action_phase_runs_progress_reactions_before_ai() {
         },
         raw_args: vec!["8".to_owned(), "3".to_owned(), "100".to_owned()],
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     for skill_id in [40, 50] {
         catalog.insert(ParsedSkillEffect {
@@ -643,7 +645,7 @@ fn round_start_zero_reads_timed_stacks_before_duration_advances() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -708,7 +710,7 @@ fn defender_round_start_groups_event_subscribers_with_round_start_setup() {
         },
         raw_args: vec!["99".to_owned()],
     }];
-    event_slot.compiled_route = ConditionRoute::compile(&event_slot.conditions);
+    event_slot.compiled_route = ConditionRoute::compile(&event_slot.conditions, Default::default());
     let mut setup_slot = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
         TargetRequest::self_only(),
@@ -719,7 +721,7 @@ fn defender_round_start_groups_event_subscribers_with_round_start_setup() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    setup_slot.compiled_route = ConditionRoute::compile(&setup_slot.conditions);
+    setup_slot.compiled_route = ConditionRoute::compile(&setup_slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 50,
@@ -820,7 +822,7 @@ fn round_start_runs_buff_sync_rules_again_for_the_new_round() {
         },
         raw_args: vec!["99".to_owned()],
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -877,7 +879,7 @@ fn version_seven_next_round_start_runs_attacker_passives_before_defender_passive
             kind: ParsedConditionKind::None(NoneMode::RoundStart),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         catalog.insert(ParsedSkillEffect {
             skill_id,
             slots: vec![slot],

@@ -26,7 +26,7 @@ fn team_buff_layers_pay_accepted_enemy_grants_at_settlement() {
         config::configs::get(),
         "761004#4150001#3",
     );
-    passive.compiled_route = ConditionRoute::compile(&passive.conditions);
+    passive.compiled_route = ConditionRoute::compile(&passive.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: PASSIVE,
@@ -39,7 +39,7 @@ fn team_buff_layers_pay_accepted_enemy_grants_at_settlement() {
     granter.condition_target = TargetRequest::self_only();
     granter.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "579018#1#0");
-    granter.compiled_route = ConditionRoute::compile(&granter.conditions);
+    granter.compiled_route = ConditionRoute::compile(&granter.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: GRANTER,
         slots: vec![granter],

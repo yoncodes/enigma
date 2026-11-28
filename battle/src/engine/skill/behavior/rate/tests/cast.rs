@@ -323,8 +323,10 @@ fn bullet_crit_conversion_counts_configured_buff_group_types() {
             raw_args: Vec::new(),
         },
     ];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     assert!(slot.compiled_subscriptions().unwrap().is_empty());
     assert!(slot.subscriptions().is_empty());
     let no_group = crate::engine::skill::effect::catalog::global()

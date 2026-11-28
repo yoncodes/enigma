@@ -50,7 +50,7 @@ pub mod scan {
         skill::{
             condition::{ConditionTiming, ParsedCondition, ParsedConditionKind, parse_conditions},
             effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot},
-            rule::route::{ConditionDriver, ConditionRoute, RouteError},
+            rule::route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
             target::{TargetRequest, is_supported_target},
         },
     };

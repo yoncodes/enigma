@@ -11,7 +11,7 @@ fn phase_lookahead_propagates_a_conflicting_route() {
         ParsedBehavior::from_spec(BehaviorSpec::new(1, "AddBuff"), vec![1, 1], Vec::new()),
         TargetRequest::self_only(),
     );
-    slot.compiled_route = ConditionRoute::compile(&conditions);
+    slot.compiled_route = ConditionRoute::compile(&conditions, Default::default());
 
     assert!(matches!(
         slot_runs_in_phase(&slot, SkillPhase::Immediate, 123),

@@ -86,8 +86,10 @@ fn visible_status_threshold_still_collects_attack_skill_rate() {
     );
     slot.condition_target = slot.target.clone();
     slot.conditions = vec![condition];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     let mut effects = SkillEffectCatalog::default();
     effects.insert(ParsedSkillEffect {
         skill_id: 100,

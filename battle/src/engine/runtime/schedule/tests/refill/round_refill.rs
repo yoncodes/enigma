@@ -1043,7 +1043,7 @@ fn round_start_refill_waits_for_a_deficit_before_adding_a_newly_ready_ultimate()
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],

@@ -15,8 +15,10 @@ fn attack_crit_route_catalog(condition_opcode: i32) -> SkillEffectCatalog {
             .unwrap(),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
 
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
@@ -397,8 +399,10 @@ fn event_trigger_satisfies_only_its_driver_and_keeps_other_conditions() {
                 raw_args: Vec::new(),
             },
         ];
-        slot.compiled_route =
-            crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &slot.conditions,
+            Default::default(),
+        );
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -489,8 +493,10 @@ fn event_conditions_use_the_deterministic_random_stream() {
             raw_args: vec!["500".to_owned()],
         },
     ];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -563,8 +569,10 @@ fn event_subscriber_does_not_publish_a_second_skill_action() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,

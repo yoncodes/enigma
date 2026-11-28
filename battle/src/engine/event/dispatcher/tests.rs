@@ -661,8 +661,10 @@ fn committed_buff_addition_selects_its_registered_subscriber() {
         },
         raw_args: vec!["101".to_owned(), "1".to_owned()],
     }];
-    slot.compiled_route =
-        crate::engine::skill::rule::route::ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,

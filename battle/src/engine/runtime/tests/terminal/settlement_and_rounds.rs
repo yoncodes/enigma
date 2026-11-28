@@ -28,7 +28,7 @@ pub(super) fn install_setup_enemy_kill(
         kind: ParsedConditionKind::None(timing),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     runtime.catalog.insert(ParsedSkillEffect {
         skill_id,
         slots: vec![slot],
@@ -60,7 +60,7 @@ pub(super) fn install_be_attacked_enemy_kill(
         kind: crate::engine::skill::condition::registry::parse(209, "None", &[]).unwrap(),
         raw_args: Vec::new(),
     }];
-    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions);
+    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions, Default::default());
 
     runtime.catalog.insert(ParsedSkillEffect {
         skill_id: reaction_skill_id,
@@ -280,7 +280,7 @@ fn attacker_settlement_defeat_retires_the_last_conduit() {
     );
     slot.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "304");
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     runtime.catalog.insert(ParsedSkillEffect {
         skill_id,
         slots: vec![slot],

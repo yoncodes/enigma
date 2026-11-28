@@ -56,7 +56,7 @@ fn burn_returns_count_admitted_layers_before_the_cap() {
         );
         passive.conditions =
             crate::engine::skill::condition::parse_conditions(config::configs::get(), "210");
-        passive.compiled_route = ConditionRoute::compile(&passive.conditions);
+        passive.compiled_route = ConditionRoute::compile(&passive.conditions, Default::default());
         let mut catalog = SkillEffectCatalog::default();
         catalog.insert(ParsedSkillEffect {
             skill_id: 100,
@@ -159,7 +159,7 @@ fn after_hit_overflow_counts_the_main_targets_committed_burn_refresh() {
                 config::configs::get(),
                 condition,
             );
-            slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
             slot
         };
         let grant = |buff_id, amount, target, condition| {

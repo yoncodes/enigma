@@ -523,6 +523,7 @@ fn mirror_rule_buff_gates_keep_their_exact_phases() {
             config::configs::get(),
             "45100#2#1&57100#11790011",
         ),
+        Default::default(),
     )
     .unwrap();
     assert_eq!(
@@ -538,6 +539,7 @@ fn mirror_rule_buff_gates_keep_their_exact_phases() {
             config::configs::get(),
             "57100#108300000",
         ),
+        Default::default(),
     )
     .unwrap();
     assert_eq!(

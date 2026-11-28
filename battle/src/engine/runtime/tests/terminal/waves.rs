@@ -71,7 +71,7 @@ fn wave_entry_round_start_condition_is_not_repeated_on_the_next_request() {
             kind,
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         runtime.catalog.insert(ParsedSkillEffect {
             skill_id,
             slots: vec![slot],

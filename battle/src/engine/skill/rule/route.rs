@@ -101,6 +101,12 @@ pub enum RouteError {
     },
 }
 
+#[derive(Default)]
+pub struct RouteOptions {
+    contextual_route: Option<ConditionRouteOverride>,
+    predicate_only: bool,
+}
+
 impl ConditionRoute {
     pub(crate) fn setup_drivers(
         &self,
@@ -122,10 +128,6 @@ impl ConditionRoute {
             };
             (timing == (stage, priority)).then_some(setup.key)
         })
-    }
-
-    pub fn compile(conditions: &[ParsedCondition]) -> Result<Self, RouteError> {
-        Self::compile_with_driver(conditions, None, false)
     }
 
     pub fn compile_for_behavior(
@@ -174,14 +176,23 @@ impl ConditionRoute {
         let predicate_only = contextual_route.is_none()
             && definition.is_some_and(|definition| definition.attack_modifier_only)
             && registry::attack_modifier_side(conditions).is_some();
-        Self::compile_with_driver(conditions, contextual_route, predicate_only)
+        Self::compile(
+            conditions,
+            RouteOptions {
+                contextual_route,
+                predicate_only,
+            },
+        )
     }
 
-    fn compile_with_driver(
+    pub fn compile(
         conditions: &[ParsedCondition],
-        contextual_route: Option<ConditionRouteOverride>,
-        predicate_only: bool,
+        options: RouteOptions,
     ) -> Result<Self, RouteError> {
+        let RouteOptions {
+            contextual_route,
+            predicate_only,
+        } = options;
         let branches = if let [
             ParsedCondition {
                 kind: ParsedConditionKind::Any(groups),

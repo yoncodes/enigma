@@ -239,7 +239,7 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
         kind: ParsedConditionKind::None(NoneMode::SkillActionStart),
         raw_args: Vec::new(),
     }];
-    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions);
+    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 200,
         slots: vec![reaction],

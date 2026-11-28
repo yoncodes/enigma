@@ -51,7 +51,8 @@ fn design_revision_threshold_belongs_to_the_committed_grant() {
         config::configs::get(),
         &format!("581#{iteration}#8"),
     );
-    observer_slot.compiled_route = ConditionRoute::compile(&observer_slot.conditions);
+    observer_slot.compiled_route =
+        ConditionRoute::compile(&observer_slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: observer,
         slots: vec![observer_slot],

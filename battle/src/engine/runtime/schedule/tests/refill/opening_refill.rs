@@ -121,7 +121,7 @@ fn opening_refill_defers_an_ultimate_made_ready_during_setup() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],
@@ -229,7 +229,7 @@ fn opening_refill_includes_an_ultimate_made_ready_during_enter_fight() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],
@@ -303,7 +303,7 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut later_slot = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![-5], Vec::new()),
         TargetRequest::self_only(),
@@ -316,7 +316,7 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
         ),
         raw_args: Vec::new(),
     }];
-    later_slot.compiled_route = ConditionRoute::compile(&later_slot.conditions);
+    later_slot.compiled_route = ConditionRoute::compile(&later_slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot, later_slot],
@@ -397,7 +397,7 @@ fn legacy_opening_team_cards_use_battle_start_ultimate_readiness() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],

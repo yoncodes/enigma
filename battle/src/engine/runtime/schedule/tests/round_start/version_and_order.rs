@@ -49,7 +49,7 @@ fn version_seven_round_start_reads_readiness_before_its_duration_tick() {
         kind: ParsedConditionKind::BuffExpired(vec![31210125]),
         raw_args: vec!["31210125".into()],
     }];
-    expiry.compiled_route = ConditionRoute::compile(&expiry.conditions);
+    expiry.compiled_route = ConditionRoute::compile(&expiry.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![expiry],
@@ -136,7 +136,7 @@ fn version_seven_round_start_event_schedule_runs_each_owners_buff_gate() {
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let round_start = || ParsedCondition {
@@ -239,7 +239,7 @@ fn version_seven_sync_interleaves_buff_sync_and_late_setup_by_owner() {
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -372,7 +372,7 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
             kind: ParsedConditionKind::None(NoneMode::RoundStart),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let harmonization = BehaviorSpec::new(60292, "AddDeviceExPoint");
@@ -394,7 +394,8 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
         },
         raw_args: vec!["2112021".to_owned()],
     });
-    priority_one.compiled_route = ConditionRoute::compile(&priority_one.conditions);
+    priority_one.compiled_route =
+        ConditionRoute::compile(&priority_one.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 60,
         slots: vec![priority_one],
@@ -409,7 +410,7 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
         },
         raw_args: vec!["31270413".to_owned()],
     };
-    sync.compiled_route = ConditionRoute::compile(&sync.conditions);
+    sync.compiled_route = ConditionRoute::compile(&sync.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 70,
         slots: vec![sync],
@@ -708,7 +709,7 @@ fn round_start_event_setup_preserves_stage_then_owner_order_for_each_layout() {
                 TargetRequest::self_only(),
             );
             slot.conditions = vec![condition];
-            slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
             slot
         };
         let round_start = || ParsedCondition {
@@ -806,7 +807,7 @@ fn round_start_excludes_before_ap_resolution_from_its_phase_buckets() {
             kind: ParsedConditionKind::None(mode),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     catalog.insert(ParsedSkillEffect {
@@ -947,7 +948,7 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
