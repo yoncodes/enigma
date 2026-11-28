@@ -192,6 +192,7 @@ fn persistent_attribute_delta_with(
             .sum::<i32>()
         + buff_act::raspberry::attribute_delta(buffs, uid, attr_id)
         + buff_act::moxie_might_field::team_might(buffs, hp, &active_features, uid, attr_id)
+        + buff_act::attr_as_halo::team_delta(buffs, hp, &active_features, uid, attr_id)
 }
 
 pub(crate) fn snapshotted_attribute_delta(

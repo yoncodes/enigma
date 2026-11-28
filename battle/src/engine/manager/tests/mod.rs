@@ -19,6 +19,7 @@ use crate::engine::{
 
 use super::{BattleManagers, base_hero_sp_attribute};
 
+mod attr_as_halo;
 mod each_change_attr;
 mod emitter;
 mod indicator;

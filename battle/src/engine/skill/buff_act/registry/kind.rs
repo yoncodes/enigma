@@ -27,6 +27,7 @@ pub enum BuffActKind {
     Attr,
     AttrOnlyCalDamageBasicAttacked,
     AttrAndLayerAttr,
+    AttrAsHalo,
     AttrByDamageType,
     AttackSkillRateUp,
     UseBigSkillLike3Rank,

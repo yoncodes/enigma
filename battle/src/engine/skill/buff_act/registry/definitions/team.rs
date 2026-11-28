@@ -4,6 +4,11 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (1083, "AttrAsHalo") => AttrAsHalo,
+        effect_time_subscription: false,
+        supports: buff_act::attr_as_halo::supports, state_consumer: true, effect_route: (0, 0),
+        description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1083, "AttrAsHalo"), &[]));
     (834, "EachChangeAttr") => EachChangeAttr,
         transactions: [EventKind::BuffAdded, EventKind::BuffChanged, EventKind::BuffRemoved],
         publication: BeforePublish, frame: CausingFrame,

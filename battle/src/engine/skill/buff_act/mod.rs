@@ -21,6 +21,7 @@ pub mod assassination;
 pub mod attack_skill_rate_up;
 pub mod attr;
 pub mod attr_and_layer_attr;
+pub(crate) mod attr_as_halo;
 pub mod attr_by_damage_type;
 pub mod attr_by_heat_scale;
 pub mod attr_by_hero_id;

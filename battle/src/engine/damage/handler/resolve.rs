@@ -818,6 +818,16 @@ fn direct_damage_trace(
                     .sum::<i32>(),
             ),
             (
+                "attr_as_halo",
+                crate::engine::skill::buff_act::attr_as_halo::team_delta(
+                    entity_buffs,
+                    hp,
+                    active_features,
+                    entity.uid,
+                    attr_id,
+                ),
+            ),
+            (
                 "moxie_might_field",
                 crate::engine::skill::buff_act::moxie_might_field::team_might(
                     entity_buffs,
