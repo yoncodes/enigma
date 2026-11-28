@@ -472,6 +472,7 @@ pub enum CardCommand {
         origin: CommandOrigin,
         owner_uid: i64,
         kind: SovereignEnhancement,
+        after_card_index: i32,
         team_type: i32,
     },
     AddUniversal(CardAddUniversal),

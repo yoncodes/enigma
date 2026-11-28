@@ -140,7 +140,6 @@ buff_act_definitions! {
         source: Owner, actor: Team,
         fallible_scoped_runtime: buff_act::charge_sovereign_card::rule_ops,
         raw_supports: |_, raw| raw == "1135#1,3#2,4#5,6#7,8",
-        completion_gap: "positive charging of a future queued Sovereign card is unproven; held-card charging is implemented",
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1135, "UnnamedChargingSpCard"), &[EffectType::None as i32]));
     (1136, "PerBrokenAddBuff") => GuardBreakReward,
         events: [EventKind::ToughnessBroken], source: Owner,

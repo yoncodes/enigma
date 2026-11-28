@@ -43,9 +43,10 @@ pub(super) fn charge(
     origin: CommandOrigin,
     owner_uid: i64,
     kind: SovereignEnhancement,
+    after_card_index: i32,
     team_type: i32,
 ) -> Result<CardChanges, CardCommandError> {
-    let operation = Some(manager.charge_sovereign(owner_uid, kind, team_type)?);
+    let operation = Some(manager.charge_sovereign(owner_uid, kind, after_card_index, team_type)?);
     Ok(CardChanges {
         operation,
         ..CardChanges::new(Some(origin), CardChangeKind::SovereignCharged)

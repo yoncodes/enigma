@@ -1,10 +1,12 @@
 use sonettobuf::CardInfo;
 
+use super::SovereignChargeTarget;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum CardChange {
     SovereignCharged {
         card: CardInfo,
-        index: usize,
+        target: SovereignChargeTarget,
         team_type: i32,
     },
     SovereignUnlocked {

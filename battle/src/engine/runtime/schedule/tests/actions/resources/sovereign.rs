@@ -80,6 +80,7 @@ fn played_enhancements_apply_before_damage_at_the_selected_main_target() {
                         origin: CARD_PLAY_ORIGIN,
                         owner_uid: 10,
                         kind,
+                        after_card_index: 0,
                         team_type: 1,
                     })
                     .unwrap();

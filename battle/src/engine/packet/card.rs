@@ -1,6 +1,9 @@
 use sonettobuf::{ActEffect, CardInfo, effect_type_enum::EffectType};
 
-use crate::engine::{fight::versions::RedealWireLayout, manager::card::CardChange};
+use crate::engine::{
+    fight::versions::RedealWireLayout,
+    manager::card::{CardChange, SovereignChargeTarget},
+};
 
 pub(super) mod sovereign;
 
@@ -46,10 +49,15 @@ impl CardPacket {
             }
             CardChange::SovereignCharged {
                 card,
-                index,
+                target,
                 team_type,
-            }
-            | CardChange::HedoneUnlocked {
+            } => match target {
+                SovereignChargeTarget::Hand(index) => Self::update_data(index, card, team_type),
+                SovereignChargeTarget::Queued(card_index) => {
+                    Self::update_data_at(card_index, 1, card, team_type)
+                }
+            },
+            CardChange::HedoneUnlocked {
                 card,
                 index,
                 team_type,
@@ -113,11 +121,16 @@ impl CardPacket {
     }
 
     pub(crate) fn update_data(index: usize, card: CardInfo, team_type: i32) -> ActEffect {
+        let position = i32::try_from(index + 1).expect("committed card position");
+        Self::update_data_at(position, 0, card, team_type)
+    }
+
+    fn update_data_at(position: i32, area: i32, card: CardInfo, team_type: i32) -> ActEffect {
         ActEffect {
             target_id: Some(0),
             effect_type: Some(EffectType::Updatecarddata as i32),
-            effect_num: Some(i32::try_from(index + 1).expect("committed card position")),
-            effect_num1: Some(0),
+            effect_num: Some(position),
+            effect_num1: Some(area),
             config_effect: Some(0),
             buff_act_id: Some(0),
             reserve_id: Some(0),
