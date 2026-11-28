@@ -357,10 +357,10 @@ fn opening_keeps_the_exact_battle_start_ultimate_after_later_resource_loss() {
 }
 
 #[test]
-fn opening_team_cards_use_battle_start_ultimate_readiness() {
+fn legacy_opening_team_cards_use_battle_start_ultimate_readiness() {
     init_config();
     let fight = Fight {
-        version: Some(7),
+        version: Some(6),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -435,6 +435,71 @@ fn opening_team_cards_use_battle_start_ultimate_readiness() {
             .collect::<Vec<_>>(),
         vec![31390131]
     );
+}
+
+#[test]
+fn opening_deal_includes_the_skill_exempt_ultimate() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3137),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                ex_skill: Some(31370134),
+                passive_skill: vec![31370172],
+                skill_group1: vec![31370114],
+                skill_group2: vec![31370128],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let hand = [31370114, 31370128]
+        .into_iter()
+        .map(|skill_id| CardInfo {
+            uid: Some(10),
+            skill_id: Some(skill_id),
+            ..Default::default()
+        })
+        .collect();
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand,
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        2,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(10), 5);
+    assert_eq!(
+        managers
+            .card
+            .hand()
+            .iter()
+            .map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        [Some(31370134), Some(31370114), Some(31370128)]
+    );
+    assert_eq!(managers.card.opening_deal().unwrap(), managers.card.hand());
+    assert!(managers.card.team_cards().is_empty());
 }
 
 #[test]

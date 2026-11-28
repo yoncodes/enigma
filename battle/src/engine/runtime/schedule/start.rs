@@ -963,12 +963,12 @@ pub fn run_start(
                 .expect("opening schedule includes BattleStart");
             let (opening_team_cards, opening_dealt_ultimates): (Vec<_>, Vec<_>) =
                 opening_ultimate_cards.into_iter().partition(|card| {
-                    card_mechanic.ultimate_ignores_limit(
-                        managers,
-                        card.uid.unwrap_or_default(),
-                        card.skill_id.unwrap_or_default(),
-                    ) && !(version7_opening
-                        && card_mechanic.entity_ultimate_ignores_limit(managers, pool, card))
+                    !version7_opening
+                        && card_mechanic.ultimate_ignores_limit(
+                            managers,
+                            card.uid.unwrap_or_default(),
+                            card.skill_id.unwrap_or_default(),
+                        )
                 });
             let raw_hand_size = hand_size;
             let hand_size = card_mechanic.normal_hand_limit(raw_hand_size, managers, pool);
