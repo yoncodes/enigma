@@ -183,6 +183,8 @@ pub(super) fn project_shield(changes: &ShieldChanges) -> Vec<ActEffect> {
             shield.buff_uid,
             shield.buff_act_id,
             vec![shield.after],
+            String::new(),
+            0,
         )]
     } else {
         shield

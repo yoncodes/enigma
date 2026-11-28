@@ -288,6 +288,8 @@ fn project_change(
                         changes.buff_uid,
                         changes.buff_act_id,
                         vec![changes.current, changes.cap],
+                        String::new(),
+                        0,
                     ),
                     EffectPacket::max_hp_change(
                         max_hp.target_uid,
@@ -302,6 +304,8 @@ fn project_change(
                     sync.buff_uid,
                     sync.buff_act_id,
                     vec![sync.current, sync.cap],
+                    String::new(),
+                    0,
                 ),
                 EffectPacket::max_hp_change(sync.target_uid, sync.max_hp, sync.buff_act_id),
             ],
@@ -342,7 +346,7 @@ fn project_change(
             vec![EffectPacket::buff_act_trigger(*trigger)]
         }
         BattleChange::BuffActInfoMarker(marker) => {
-            vec![EffectPacket::buff_act_info_with_team_and_str(
+            vec![EffectPacket::buff_act_info(
                 marker.target_uid,
                 marker.buff_uid,
                 marker.act_id,

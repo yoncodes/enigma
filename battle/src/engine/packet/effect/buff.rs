@@ -210,7 +210,7 @@ impl EffectPacket {
     }
 
     fn buff_act_info_marker(marker: &BuffActInfoMarkerResult) -> ActEffect {
-        Self::buff_act_info_with_team_and_str(
+        Self::buff_act_info(
             marker.target_uid,
             marker.buff_uid,
             marker.act_id,
