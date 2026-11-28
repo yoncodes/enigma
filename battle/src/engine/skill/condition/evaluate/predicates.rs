@@ -523,7 +523,14 @@ pub(super) fn condition_kind_matches(
                 && condition_targets.contains(&context.active_skill_source_uid)
         }
         ParsedConditionKind::ActiveSkillRank { compare, ranks } => {
-            actions::active_skill_rank(compare, ranks, context)
+            actions::active_skill_rank(compare, ranks, context.active_skill_rank)
+        }
+        ParsedConditionKind::JudgedSkillRank { compare, ranks } => {
+            actions::active_skill_rank(
+                compare,
+                ranks,
+                context.judged_skill_rank.unwrap_or(context.active_skill_rank),
+            )
         }
         ParsedConditionKind::ActiveSkillType(skill_type) => {
             context.active_skill_type != 0 && context.active_skill_type == *skill_type

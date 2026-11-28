@@ -476,17 +476,14 @@ fn scan_buff(
             report.capability(key.clone());
             let definition = buff_act_registry::find(act.id, &act.r#type);
             if definition.is_some_and(|definition| definition.description_required)
-                && (buff.desc.trim().is_empty()
-                    || db
-                        .language_en
-                        .get(&buff.desc)
-                        .is_none_or(|description| description.trim().is_empty()))
+                && !buff_act_registry::has_authored_description(db, &buff.desc)
             {
                 report.gap(key.clone(), "missing description evidence");
                 report.error(format!(
                     "MissingBuffDescription path={} > buff {} act={} type={}",
                     pending.path, pending.id, act.id, act.r#type
                 ));
+                continue;
             }
             if definition.is_some()
                 && let Some(message) = malformed_buff_act_error(

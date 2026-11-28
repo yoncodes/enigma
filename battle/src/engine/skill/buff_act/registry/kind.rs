@@ -60,6 +60,7 @@ pub enum BuffActKind {
     BuffReplace,
     BuffRoundAdd,
     BuffRoundAddByBuffTypeId,
+    SkillLevelJudgeAdd,
     BloodPoolCountAddExPoint,
     BloodPoolTag,
     BloodValueUseSkill,

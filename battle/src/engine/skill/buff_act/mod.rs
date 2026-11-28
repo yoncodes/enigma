@@ -131,6 +131,7 @@ pub mod nuo_di_ka_cast_channel;
 pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
+pub(crate) mod rank_judgment;
 pub mod raspberry;
 pub mod real_damage_kill;
 pub mod rebound;

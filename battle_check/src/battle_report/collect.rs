@@ -571,9 +571,19 @@ fn buff_act(
     let opcode = feature.act_id?;
     let row = db.buff_act.get(opcode)?;
     let definition = feature.definition;
-    let destination = buff_act_registry::destination_for_feature(Some(db), &feature);
+    let missing_description = definition.is_some_and(|definition| definition.description_required)
+        && db
+            .skill_buff
+            .get(buff_id)
+            .is_none_or(|buff| !buff_act_registry::has_authored_description(db, &buff.desc));
+    let destination = if missing_description {
+        None
+    } else {
+        buff_act_registry::destination_for_feature(Some(db), &feature)
+    };
     let semantic = match definition {
         None => "route missing",
+        Some(_) if missing_description => "missing description evidence",
         Some(_) if feature.is_malformed() => "malformed arguments",
         Some(_) if !feature.arguments_supported => "unsupported arguments",
         Some(definition) if destination.is_some() => {
@@ -582,7 +592,11 @@ fn buff_act(
         Some(_) if destination.is_none() => "no semantic owner",
         Some(_) => "supported",
     };
-    let wire = feature.wire();
+    let wire = if missing_description {
+        None
+    } else {
+        feature.wire()
+    };
     let capture_sources = wire.map_or_else(Vec::new, |_| {
         wire_evidence.carrier_sources(opcode, &row.r#type, buff_id)
     });

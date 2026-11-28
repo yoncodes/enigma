@@ -818,11 +818,13 @@ fn ally_incantation_rank_uses_the_exact_ally_action_lane() {
     );
     assert_eq!(
         parse(620212, "CurrSkillLevel", &["1".to_owned()]),
-        Some(ParsedConditionKind::ActiveSkillRank {
+        Some(ParsedConditionKind::JudgedSkillRank {
             compare: crate::engine::skill::condition::ConditionCompare::Equal,
             ranks: vec![1],
         })
     );
+    assert!(parse(620212, "CurrSkillLevel", &["2".into(), "3".into()]).is_none());
+    assert!(parse(620212, "CurrSkillLevel", &["4".into()]).is_none());
 }
 
 #[test]

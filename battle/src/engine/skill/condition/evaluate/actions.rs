@@ -165,10 +165,10 @@ pub(super) fn teammate_use_ex_skill(
 pub(super) fn active_skill_rank(
     compare: &ConditionCompare,
     ranks: &[i32],
-    context: TargetContext,
+    skill_rank: i32,
 ) -> bool {
-    context.active_skill_rank != 0
+    skill_rank != 0
         && ranks
             .iter()
-            .any(|rank| compare_value(context.active_skill_rank, *compare, *rank))
+            .any(|rank| compare_value(skill_rank, *compare, *rank))
 }

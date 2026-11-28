@@ -67,6 +67,11 @@ pub(super) fn prepare<'a>(
                 == Some(crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction),
         );
     invocation.mode = action_mode(invocation.mode, invocation.extra_skill_kind);
+    if invocation.mode.publishes_completion() {
+        execution.judged_rank.get_or_insert_with(|| {
+            crate::engine::skill::buff_act::rank_judgment::rank(managers, invocation.plan)
+        });
+    }
     if (invocation.condition_key.is_some() || invocation.condition_slot.is_some())
         && matches!(trigger, SkillOpTrigger::Active)
     {

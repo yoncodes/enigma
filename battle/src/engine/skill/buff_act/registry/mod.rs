@@ -19,6 +19,14 @@ use feature::{empty_references, references_for_feature};
 pub use kind::BuffActKind;
 pub use model::*;
 
+pub fn has_authored_description(db: &config::GameDB, description_key: &str) -> bool {
+    !description_key.trim().is_empty()
+        && db
+            .language_en
+            .get(description_key)
+            .is_some_and(|description| !matches!(description.trim(), "" | "0"))
+}
+
 #[cfg(test)]
 use feature::{BuffActParseError, parse_integer_projection};
 

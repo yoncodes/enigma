@@ -25,6 +25,12 @@ buff_act_definitions! {
         runtime: buff_act::card_level_add::rule_ops,
         supports: buff_act::card_level_add::supports,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(701, "CardLevelAdd"), &[EffectType::Cardleveladd as i32]));
+    (789, "SkillLevelJudgeAdd") => SkillLevelJudgeAdd,
+        effect_time_subscription: false, supports: buff_act::rank_judgment::supports,
+        state_consumer: true, effect_route: (0, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(789, "SkillLevelJudgeAdd"), &[EffectType::Skillleveljudgeadd as i32])
+            .with_untagged_grant_marker());
     (832, "SpExPointMaxAdd") => SpExPointMaxAdd,
         transactions: [EventKind::BuffAdded, EventKind::BuffChanged, EventKind::BuffRemoved],
         frame: CausingFrame,

@@ -363,6 +363,10 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         ranks: Vec<i32>,
     },
+    JudgedSkillRank {
+        compare: ConditionCompare,
+        ranks: Vec<i32>,
+    },
     ActiveSkillType(i32),
     ActiveSkillEffectTag(Vec<i32>),
     DamageTargetCountKind(i32),
@@ -706,6 +710,12 @@ fn negate_kind(kind: ParsedConditionKind) -> ParsedConditionKind {
         },
         ParsedConditionKind::ActiveSkillRank { compare, ranks } => {
             ParsedConditionKind::ActiveSkillRank {
+                compare: negate_compare(compare),
+                ranks,
+            }
+        }
+        ParsedConditionKind::JudgedSkillRank { compare, ranks } => {
+            ParsedConditionKind::JudgedSkillRank {
                 compare: negate_compare(compare),
                 ranks,
             }

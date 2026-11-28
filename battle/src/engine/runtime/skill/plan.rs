@@ -24,6 +24,7 @@ use std::sync::Arc;
 pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) modifiers: SkillModifiers,
     pub(super) context: TargetContext,
+    pub(super) judged_rank: Option<i32>,
     pub(super) primary_target_uid: Option<i64>,
     pub(super) configured_targets: Option<Vec<i64>>,
     pub(super) additional_damage_targets: Option<Vec<i64>>,
@@ -119,6 +120,7 @@ impl SkillExecution {
         Self {
             modifiers: SkillModifiers::default(),
             context,
+            judged_rank: None,
             primary_target_uid: None,
             configured_targets: None,
             additional_damage_targets: None,
@@ -160,6 +162,7 @@ impl SkillExecution {
         Self {
             modifiers,
             context,
+            judged_rank: None,
             primary_target_uid: None,
             configured_targets: None,
             additional_damage_targets: None,

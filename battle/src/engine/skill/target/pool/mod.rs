@@ -91,6 +91,7 @@ pub struct TargetContext {
     pub action_order: i32,
     pub active_skill_is_attack: bool,
     pub active_skill_rank: i32,
+    pub(crate) judged_skill_rank: Option<i32>,
     pub active_skill_type: i32,
     pub active_skill_effect_tag: i32,
     pub active_skill_assassinate: bool,

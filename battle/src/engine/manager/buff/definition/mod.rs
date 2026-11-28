@@ -167,12 +167,7 @@ impl BuffDefinition {
         let include_entries = parse_include_entries(include_types);
         let include_types_valid = include_entries.is_ok();
         let mut resolved_features = super::feature::resolve_features_from(Some(game), features);
-        let has_description = !row.desc.trim().is_empty()
-            && game
-                .language_en
-                .get(&row.desc)
-                .is_some_and(|description| !description.trim().is_empty());
-        if !has_description {
+        if !crate::engine::skill::buff_act::registry::has_authored_description(game, &row.desc) {
             for feature in &mut resolved_features {
                 if feature.values.first().is_some_and(|act_id| {
                     crate::engine::skill::buff_act::registry::find(*act_id, &feature.act_type)
@@ -359,14 +354,18 @@ impl BuffDefinition {
         effect_type: i32,
         act_common_params: Option<&str>,
     ) -> i32 {
-        if effect_type == sonettobuf::effect_type_enum::EffectType::Exskillpointchange as i32 {
+        use sonettobuf::effect_type_enum::EffectType;
+
+        let kind = match EffectType::try_from(effect_type) {
+            Ok(EffectType::Exskillpointchange) => Some(BuffActKind::ExSkillPointChange),
+            Ok(EffectType::Skillleveljudgeadd) => Some(BuffActKind::SkillLevelJudgeAdd),
+            _ => None,
+        };
+        if let Some(kind) = kind {
             return self
                 .features
                 .iter()
-                .filter(|feature| {
-                    feature.kind == Some(BuffActKind::ExSkillPointChange)
-                        && feature.arguments_supported
-                })
+                .filter(|feature| feature.kind == Some(kind) && feature.arguments_supported)
                 .filter_map(|feature| feature.values.get(1))
                 .sum();
         }
