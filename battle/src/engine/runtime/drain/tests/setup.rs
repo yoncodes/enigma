@@ -312,8 +312,7 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
     }];
     slot.compiled_route = ConditionRoute::compile(&slot.conditions);
     let transformed =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(30111005, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(30111005, -1, 1, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         transformed.passive_skill,
@@ -386,8 +385,7 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
 fn transform_retires_held_casts_from_replaced_passives() {
     crate::test_support::init_config();
     let mut target =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(119382110, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(119382110, -1, 1, 2).unwrap();
     target.current_hp = Some(1);
     let fight = Fight {
         battle_id: Some(119382110),
@@ -487,8 +485,7 @@ fn entry_halo_summon_fixture() -> (TargetPool, BattleManagers, SkillEffectCatalo
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
     let summoned =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(116330100, -2, 3, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(116330100, -2, 3, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         summoned.passive_skill,
@@ -592,7 +589,7 @@ fn special_entry_runs_its_enter_fight_passives() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let summoned =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(151416, -2, 5, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(151416, -2, 5, 2).unwrap();
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         summoned.passive_skill,

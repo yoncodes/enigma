@@ -542,7 +542,7 @@ fn defeated_combatant_count_keeps_prior_waves_and_excludes_special_entities() {
 #[test]
 fn transform_replaces_identity_without_changing_uid_or_position() {
     crate::test_support::init_config();
-    let mut original = Defender::build_monster_with_uid(251417, -7, 1, 2).unwrap();
+    let mut original = Defender::test_monster(251417, -7, 1, 2).unwrap();
     original.passive_skill.push(71004);
     original.buffs.push(BuffInfo {
         buff_id: Some(229103),
@@ -599,7 +599,7 @@ fn transform_replaces_identity_without_changing_uid_or_position() {
 #[test]
 fn transform_carries_encounter_attribute_scaling_into_the_new_form() {
     crate::test_support::init_config();
-    let mut original = Defender::build_monster_with_uid(30111001, -1, 1, 2).unwrap();
+    let mut original = Defender::test_monster(30111001, -1, 1, 2).unwrap();
     original.passive_skill.splice(0..0, [530000151, 71004]);
     let captured = HeroAttribute {
         hp: Some(67_680),
@@ -661,7 +661,7 @@ fn transform_carries_encounter_attribute_scaling_into_the_new_form() {
 #[test]
 fn transform_without_hp_restoration_preserves_current_hp_and_phase_marker() {
     crate::test_support::init_config();
-    let mut original = Defender::build_monster_with_uid(900110103, -2, 1, 2).unwrap();
+    let mut original = Defender::test_monster(900110103, -2, 1, 2).unwrap();
     original.current_hp = Some(658_185);
     let fight = Fight {
         defender: Some(FightTeam {

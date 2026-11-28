@@ -47,8 +47,7 @@ fn captured_enemy_actions_in_an_allied_extra_round_fail_loudly() {
 
 fn managers_with_scheduled_enemy_card() -> BattleManagers {
     init_config();
-    let entity =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(251417, -7, 1, 2).unwrap();
+    let entity = crate::engine::fight::defender::Defender::test_monster(251417, -7, 1, 2).unwrap();
     let fight = Fight {
         defender: Some(FightTeam {
             entitys: vec![entity],

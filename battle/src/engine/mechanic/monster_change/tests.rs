@@ -9,8 +9,7 @@ const ORIGIN: CommandOrigin = CommandOrigin {
 
 fn managers_with_ai_action() -> BattleManagers {
     crate::test_support::init_config();
-    let entity =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(251417, -7, 1, 2).unwrap();
+    let entity = crate::engine::fight::defender::Defender::test_monster(251417, -7, 1, 2).unwrap();
     let fight = Fight {
         defender: Some(FightTeam {
             entitys: vec![entity],

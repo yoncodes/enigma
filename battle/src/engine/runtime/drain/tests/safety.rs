@@ -624,8 +624,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
         ..Default::default()
     };
     let mut defender =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(30111001, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(30111001, -1, 1, 2).unwrap();
     defender.current_hp = Some(1);
     defender.attr = Some(HeroAttribute {
         hp: Some(1),

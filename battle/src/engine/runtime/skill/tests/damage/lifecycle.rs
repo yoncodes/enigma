@@ -357,9 +357,9 @@ fn mei_lei_er_extra_round_attack_forces_afflatus_advantage() {
 fn dodged_attack_does_not_apply_effects_to_the_target_hit() {
     crate::test_support::init_config();
     let attacker =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100109, 10, 1, 1).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
     let mut defender =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100108, -1, 1, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100108, -1, 1, 2).unwrap();
     defender.buffs.push(BuffInfo {
         uid: Some(1002),
         buff_id: Some(22181),
@@ -410,11 +410,10 @@ fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
     crate::test_support::init_config();
     let skill_id = 72540313;
     let mut attacker =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100109, 10, 1, 1).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
     attacker.ex_skill = Some(skill_id);
     let enemy = |uid, position| {
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100108, uid, position, 2)
-            .unwrap()
+        crate::engine::fight::defender::Defender::test_monster(100108, uid, position, 2).unwrap()
     };
     let mut dodging = enemy(-2, 2);
     dodging.buffs.push(BuffInfo {
@@ -484,9 +483,9 @@ fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
 fn counted_dodge_is_removed_after_the_triggering_attack() {
     crate::test_support::init_config();
     let attacker =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100109, 10, 1, 1).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
     let mut defender =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(100108, -1, 1, 2).unwrap();
+        crate::engine::fight::defender::Defender::test_monster(100108, -1, 1, 2).unwrap();
     defender.buffs.push(BuffInfo {
         uid: Some(1002),
         buff_id: Some(90201),

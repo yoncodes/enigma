@@ -157,7 +157,7 @@ impl Defender {
     }
 
     #[cfg(test)]
-    pub(crate) fn build_monster_with_uid(
+    pub(crate) fn test_monster(
         monster_id: i32,
         uid: i64,
         position: i32,

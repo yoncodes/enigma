@@ -4,7 +4,7 @@ use super::*;
 fn unseeded_boss_uses_instance_job_scaling() {
     crate::test_support::init_config();
 
-    let boss = Defender::build_monster_with_uid(30111001, -1, 1, 2).unwrap();
+    let boss = Defender::test_monster(30111001, -1, 1, 2).unwrap();
     assert_eq!(
         boss,
         Defender::build_monster(
@@ -50,7 +50,7 @@ fn monster_instance_afflatus_applies_to_opening_and_replacement_waves() {
         );
     }
 
-    let inherited = Defender::build_monster_with_uid(101, -1, 1, 2).unwrap();
+    let inherited = Defender::test_monster(101, -1, 1, 2).unwrap();
     assert_eq!(inherited.career, Some(2));
 }
 
@@ -58,7 +58,7 @@ fn monster_instance_afflatus_applies_to_opening_and_replacement_waves() {
 fn monster_toughness_skill_contributes_its_configured_passive() {
     crate::test_support::init_config();
 
-    let entity = Defender::build_monster_with_uid(1_163_857_113, -1, 1, 2).unwrap();
+    let entity = Defender::test_monster(1_163_857_113, -1, 1, 2).unwrap();
 
     assert!(entity.passive_skill.contains(&116_362_200));
 }
@@ -67,12 +67,12 @@ fn monster_toughness_skill_contributes_its_configured_passive() {
 fn monster_break_state_exists_only_with_configured_toughness() {
     crate::test_support::init_config();
 
-    let without_toughness = Defender::build_monster_with_uid(4_030_703, -1, 1, 2).unwrap();
+    let without_toughness = Defender::test_monster(4_030_703, -1, 1, 2).unwrap();
     assert_eq!(without_toughness.toughness_value, None);
     assert_eq!(without_toughness.toughness_point, None);
     assert_eq!(without_toughness.is_broken, None);
 
-    let with_toughness = Defender::build_monster_with_uid(1_163_857_113, -2, 1, 2).unwrap();
+    let with_toughness = Defender::test_monster(1_163_857_113, -2, 1, 2).unwrap();
     assert!(with_toughness.toughness_value.is_some());
     assert!(with_toughness.toughness_point.is_some());
     assert_eq!(with_toughness.is_broken, Some(false));
@@ -82,7 +82,7 @@ fn monster_break_state_exists_only_with_configured_toughness() {
 fn monster_unique_skill_level_is_not_serialized_as_a_hero_ex_rank() {
     crate::test_support::init_config();
 
-    let monster = Defender::build_monster_with_uid(4_030_703, -3, 1, 2).unwrap();
+    let monster = Defender::test_monster(4_030_703, -3, 1, 2).unwrap();
 
     assert_eq!(monster.ex_skill, Some(40_231_331));
     assert_eq!(monster.ex_skill_level, Some(0));
@@ -92,11 +92,11 @@ fn monster_unique_skill_level_is_not_serialized_as_a_hero_ex_rank() {
 fn monster_moxie_maximum_uses_its_skill_template() {
     crate::test_support::init_config();
 
-    let mut monster = Defender::build_monster_with_uid(109_360_002, -1, 1, 2).unwrap();
+    let mut monster = Defender::test_monster(109_360_002, -1, 1, 2).unwrap();
 
     assert_eq!(monster.ex_point_max, Some(2));
 
-    let without_moxie = Defender::build_monster_with_uid(8_101, -2, 1, 2).unwrap();
+    let without_moxie = Defender::test_monster(8_101, -2, 1, 2).unwrap();
     assert_eq!(without_moxie.ex_point_max, Some(0));
 
     monster.ex_point = Some(2);
@@ -125,7 +125,7 @@ fn monster_starts_with_configured_moxie() {
 fn monster_preserves_all_configured_power_resources() {
     crate::test_support::init_config();
 
-    let monster = Defender::build_monster_with_uid(109_380_001, -1, 1, 2).unwrap();
+    let monster = Defender::test_monster(109_380_001, -1, 1, 2).unwrap();
     let powers = monster
         .power_infos
         .iter()
