@@ -194,5 +194,6 @@ pub fn transaction_rule_ops(
         event,
         BuffActKind::EachChangeAttr,
         max_hp_rule_op,
+        false,
     )
 }

@@ -125,7 +125,7 @@ pub fn transaction_rule_ops(
         }
         _ => true,
     };
-    super::attribute_transaction_rule_ops_with_refresh_marker_ownership(
+    super::attribute_transaction_rule_ops(
         managers,
         event,
         BuffActKind::Attr,

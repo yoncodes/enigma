@@ -402,17 +402,6 @@ fn attribute_transaction_rule_ops(
     event: &BattleEvent,
     kind: registry::BuffActKind,
     rule_op: fn(&BattleManagers, &ActiveBuffFeature, i32) -> Option<RuleOp>,
-) -> Vec<(ActiveBuffFeature, RuleOp)> {
-    attribute_transaction_rule_ops_with_refresh_marker_ownership(
-        managers, event, kind, rule_op, false,
-    )
-}
-
-fn attribute_transaction_rule_ops_with_refresh_marker_ownership(
-    managers: &BattleManagers,
-    event: &BattleEvent,
-    kind: registry::BuffActKind,
-    rule_op: fn(&BattleManagers, &ActiveBuffFeature, i32) -> Option<RuleOp>,
     owns_refresh_markers: bool,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
     changed_features(managers, event, kind)
