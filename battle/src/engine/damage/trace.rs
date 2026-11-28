@@ -1,8 +1,6 @@
 use super::DamageKind;
 
-pub(crate) fn enabled() -> bool {
-    crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage)
-}
+use crate::engine::diagnostics::{self, TraceArea};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum DefenseTrace {
@@ -126,7 +124,7 @@ pub(super) struct HitTrace<'a> {
 impl HitTrace<'_> {
     pub fn emit(&self) {
         super::export::record("calculation", self);
-        if enabled() {
+        if diagnostics::enabled(TraceArea::Damage) {
             match serde_json::to_string(self) {
                 Ok(json) => eprintln!("damage-json {json}"),
                 Err(error) => eprintln!("damage-json error: {error}"),

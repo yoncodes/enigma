@@ -1,3 +1,4 @@
+use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::{
     entity::attr::AttrId,
     manager::{BattleManagers, buff::BuffManager, hp::HpManager},
@@ -84,7 +85,7 @@ pub(crate) fn genesis_multiplier(
         .buff
         .buff_act_scalar(target_uid, BuffActKind::RealHurtFix);
     let multiplier = (1000 + base + buffs + dealt + taken).max(0);
-    if super::trace::enabled() {
+    if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "{trace_label} modifiers source={source_uid} target={target_uid} base={base} buffs={buffs} dealt={dealt} taken={taken} multiplier={multiplier}"
         );

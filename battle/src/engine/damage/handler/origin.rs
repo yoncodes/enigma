@@ -1,3 +1,4 @@
+use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::{
     damage::{DamageFormulaInput, attribute_scaled_damage, calculate_genesis, modifiers},
     entity::attr::AttrId,
@@ -93,7 +94,7 @@ pub(super) fn amount(
     formula.crit_multiplier = crit_multiplier;
     formula.is_crit = is_crit;
     let trace = calculate_genesis(formula);
-    if crate::engine::damage::trace::enabled() {
+    if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "genesis behavior={} source={source_uid} target={target_uid} basis_uid={basis_uid} attr={attr_id:?} trace={trace:?}",
             behavior.spec.key.opcode,
@@ -162,7 +163,7 @@ pub(super) fn team_attribute_amount(
         *rate,
         genesis_multiplier(managers, source_uid, target_uid, runtime),
     ));
-    if crate::engine::damage::trace::enabled() {
+    if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "genesis behavior={} source={source_uid} target={target_uid} team_attr={attr_id:?} basis={basis} trace={trace:?}",
             behavior.spec.key.opcode,

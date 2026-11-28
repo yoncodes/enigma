@@ -33,8 +33,7 @@ struct TraceFlags {
 /// Returns whether diagnostics are enabled for one source-owned subsystem.
 ///
 /// `ENIGMA_BATTLE_TRACE` accepts a comma-separated list such as
-/// `damage,skill,target` or `all`. The older subsystem variables remain
-/// accepted so existing tracing commands keep working.
+/// `damage,skill,target` or `all`.
 pub fn enabled(area: TraceArea) -> bool {
     static FLAGS: OnceLock<TraceFlags> = OnceLock::new();
     let flags = FLAGS.get_or_init(TraceFlags::from_environment);
@@ -55,15 +54,7 @@ pub fn enabled(area: TraceArea) -> bool {
 
 impl TraceFlags {
     fn from_environment() -> Self {
-        let mut flags = Self::parse(
-            std::env::var("ENIGMA_BATTLE_TRACE")
-                .unwrap_or_default()
-                .as_str(),
-        );
-        flags.damage |= std::env::var_os("ENIGMA_DAMAGE_TRACE").is_some();
-        flags.drain |= std::env::var_os("ENIGMA_DRAIN_TRACE").is_some();
-        flags.gauge |= std::env::var_os("ENIGMA_GAUGE_TRACE").is_some();
-        flags
+        Self::parse(&std::env::var("ENIGMA_BATTLE_TRACE").unwrap_or_default())
     }
 
     fn parse(value: &str) -> Self {

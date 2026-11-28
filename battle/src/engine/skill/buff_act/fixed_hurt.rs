@@ -1,3 +1,4 @@
+use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::manager::{
     buff::{ActiveBuffFeature, BuffManager},
     hp::{HpCommand, HpManager},
@@ -26,7 +27,7 @@ pub fn resolve_command(buffs: &BuffManager, hp: &HpManager, mut command: HpComma
         && *damage > 0
         && let Some(amount) = amount(buffs, hp, target_uid)
     {
-        if crate::engine::damage::trace_enabled() {
+        if diagnostics::enabled(TraceArea::Damage) {
             eprintln!(
                 "fixed hurt target={} input={} output={amount}",
                 target_uid, *damage

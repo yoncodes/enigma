@@ -1,3 +1,4 @@
+use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::fight::versions::FightVersion;
 use sonettobuf::effect_type_enum::EffectType;
 
@@ -269,7 +270,7 @@ fn resolve_row_damage_result(
             crate::engine::skill::buff_act::direct_attack_replacement_rule(feature, hp)
                 .map(|replacement| (feature.buff_id, replacement))
         });
-    if crate::engine::damage::trace::enabled()
+    if diagnostics::enabled(TraceArea::Damage)
         && let Some((buff_id, replacement)) = attack_replacement
     {
         eprintln!(
@@ -842,7 +843,7 @@ fn direct_damage_trace(
         if matches!(
             attr_id,
             AttrId::DmgBonus | AttrId::CriticalDmg | AttrId::CriticalDef
-        ) && crate::engine::damage::trace::enabled()
+        ) && diagnostics::enabled(TraceArea::Damage)
         {
             eprintln!(
                 "damage attributes source={} attr={attr_id:?} components={:?}",
@@ -1136,7 +1137,7 @@ fn direct_damage_trace(
         crit_multiplier,
         is_crit,
     };
-    if crate::engine::damage::trace::enabled()
+    if diagnostics::enabled(TraceArea::Damage)
         && (!rate_terms.is_empty() || !attack_attributes.is_empty())
     {
         eprintln!(
@@ -1163,7 +1164,7 @@ fn direct_damage_trace(
         trace: &damage_trace,
     }
     .emit();
-    if crate::engine::damage::trace::enabled() {
+    if diagnostics::enabled(TraceArea::Damage) {
         let local_damage_bonus = source_active_features
             .iter()
             .filter(|feature| feature.owner_uid == source.uid)

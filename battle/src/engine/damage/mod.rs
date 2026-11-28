@@ -18,7 +18,6 @@ pub(crate) use pipeline::{DamagePrecision, calculate_genesis, calculate_with_tra
 pub use plan::{AttackPlan, DamageRateComposition, DamageRateTerm};
 #[cfg(test)]
 pub use settlement::DamageSettlement;
-pub(crate) use trace::enabled as trace_enabled;
 pub use trace::{
     CombinedMultiplierTrace, CriticalTrace, DamageMultipliers, DamageTrace, DefenseTrace,
     PoisonMultiplierTrace, SkillRateTrace,
