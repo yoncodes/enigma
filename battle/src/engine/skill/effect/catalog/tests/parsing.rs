@@ -1,9 +1,33 @@
 use super::*;
+use crate::engine::skill::behavior::registry::BehaviorConfigError;
 
 #[test]
 fn parses_hash_cells_as_opcode_and_args() {
     assert_eq!(parse_i32_list("60002#1#2"), vec![60002, 1, 2]);
     assert_eq!(parse_i32_list(""), Vec::<i32>::new());
+}
+
+#[test]
+fn hit_recipient_layer_count_requires_the_predicate_route() {
+    init_config();
+    for (condition, supported) in [
+        ("518203#1#30#4150001", true),
+        ("518210#1#30#4150001", false),
+    ] {
+        let result = parse_slot(
+            config::configs::get(),
+            RawSlot {
+                behavior: "10004#203#200",
+                target: "999",
+                condition,
+                condition_target: "0",
+                logic_target: "202",
+                limit: 0,
+                round_limit: 0,
+            },
+        );
+        assert_eq!(result.is_ok(), supported, "{condition}: {result:?}");
+    }
 }
 
 #[test]
@@ -29,6 +53,171 @@ fn burn_return_keeps_exact_argument_arity() {
     for raw in ["60059#4150001#", "60059#4150001##1", "60059#4150001#2"] {
         assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
     }
+}
+
+#[test]
+fn reserve_clear_requires_the_defeated_owner_as_both_targets() {
+    init_config();
+    let db = config::configs::get();
+    for id in [9260002, 116362010] {
+        let catalog = SkillEffectCatalog::from_roots(db, [id], []);
+        assert!(
+            catalog
+                .get(id)
+                .unwrap()
+                .slots
+                .iter()
+                .any(|slot| slot.behavior.spec.key.opcode == 60178)
+        );
+    }
+
+    for (condition, target, condition_target) in [
+        ("8#", "103", "103"),
+        ("", "103", "103"),
+        ("8", "202", "103"),
+        ("8", "103", "102"),
+        ("8", "999", "103"),
+    ] {
+        let result = parse_slot(
+            db,
+            RawSlot {
+                behavior: "60178",
+                target,
+                condition,
+                condition_target,
+                logic_target: "103",
+                limit: 0,
+                round_limit: 0,
+            },
+        );
+        assert_eq!(
+            result,
+            Err(SlotParseError::BehaviorConfig(
+                BehaviorConfigError::Unsupported
+            ))
+        );
+    }
+}
+
+#[test]
+fn scalar_progress_requires_complete_condition_arguments() {
+    init_config();
+    let db = config::configs::get();
+    for valid in ["8", "502212#0", "502212#0&501212&500212#2"] {
+        let parse = |condition| {
+            parse_slot(
+                db,
+                RawSlot {
+                    behavior: "60107#0#4",
+                    target: "103",
+                    condition,
+                    condition_target: "103",
+                    logic_target: "103",
+                    limit: 0,
+                    round_limit: 0,
+                },
+            )
+        };
+        assert!(parse(valid).is_ok(), "{valid}");
+    }
+    let mut unconditional = db.skill_effect.get(9260008).unwrap().clone();
+    unconditional.condition1.clear();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &unconditional);
+    assert_eq!(
+        catalog.issues(unconditional.id)[0].reason,
+        RuleIssueReason::UnsupportedBehavior
+    );
+
+    for (id, condition) in [
+        (9260008, "8#"),
+        (117333503, "502212#0#"),
+        (117333503, "502212#0&"),
+        (117333503, "502212#0|"),
+    ] {
+        let mut row = db.skill_effect.get(id).unwrap().clone();
+        row.condition1 = condition.to_owned();
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert_configured_effect(db, &row);
+        let [issue] = catalog.issues(id) else {
+            panic!("expected one issue for {condition}");
+        };
+        assert_eq!(issue.reason, RuleIssueReason::MalformedCondition);
+        assert_eq!(issue.raw, condition);
+        assert!(issue.reason.is_blocking());
+    }
+
+    let mut altered = db.skill_effect.get(8300201).unwrap().clone();
+    altered.condition2.push('!');
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &altered);
+    let issue = catalog
+        .issues(altered.id)
+        .iter()
+        .find(|issue| issue.slot == 2)
+        .unwrap();
+    assert_eq!(
+        issue.reason,
+        RuleIssueReason::StandaloneConditionRequired {
+            condition: DefinitionKey::new(742209, "PerBloodPoolAddOrDec"),
+            required: DefinitionKey::new(60107, "ProgressChange"),
+        }
+    );
+    assert_eq!(issue.opcode, Some(60107));
+    assert_eq!(issue.type_name.as_deref(), Some("ProgressChange"));
+    assert_eq!(issue.raw, altered.condition2);
+    assert!(issue.reason.is_blocking());
+
+    altered.condition3.insert_str(0, "208&210&");
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &altered);
+    let issue = catalog
+        .issues(altered.id)
+        .iter()
+        .find(|issue| issue.slot == 3)
+        .unwrap();
+    assert_eq!(
+        issue.reason,
+        RuleIssueReason::StandaloneConditionRequired {
+            condition: DefinitionKey::new(742210, "PerBloodPoolAddOrDec"),
+            required: DefinitionKey::new(60107, "ProgressChange"),
+        }
+    );
+    assert_eq!(issue.raw, altered.condition3);
+    assert!(issue.reason.is_blocking());
+
+    use crate::engine::{
+        event::kind::EventKind,
+        manager::BattleManagers,
+        skill::{subscriber, target::TargetPool},
+    };
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    let mut malformed = db.skill_effect.get(9260008).unwrap().clone();
+    malformed.condition1.push('#');
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                passive_skill: vec![malformed.id],
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &malformed);
+    assert!(matches!(
+        subscriber::for_compiled_events(&pool, &managers, &catalog, [EventKind::SkillAction]),
+        Err(subscriber::SubscriberError::MalformedCondition {
+            skill_id: 9260008,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -409,6 +598,10 @@ fn slot_parser_applies_registry_contract_to_numeric_behaviors() {
     assert!(parse("60175").is_ok());
     assert_eq!(parse("60175#bad"), Err(SlotParseError::Behavior));
     assert_eq!(parse("60175#1,2"), Err(SlotParseError::Behavior));
+    assert!(parse("60231#100#40#1").is_ok());
+    assert!(parse("60231#101#30#1").is_ok());
+    assert_eq!(parse("60231#102#40#1"), Err(SlotParseError::Behavior));
+    assert_eq!(parse("60231#100#40#1#bad"), Err(SlotParseError::Behavior));
     assert!(parse("60037#308606").is_ok());
     assert_eq!(parse("60037#0"), Err(SlotParseError::Behavior));
     assert_eq!(parse("60037#308606#bad"), Err(SlotParseError::Behavior));
@@ -544,4 +737,36 @@ fn active_skill_filters_share_the_exact_skill_action_driver() {
         subscription.event == crate::engine::event::kind::EventKind::SkillAction
             && subscription.definition.opcode == 16210
     }));
+}
+
+#[test]
+fn replacing_an_effect_updates_its_aliased_subscription_lanes() {
+    init_config();
+    let skill_id = 30864156;
+    let alias = i32::MAX;
+    let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], []);
+    let mut effect = catalog.get(skill_id).unwrap().clone();
+    catalog.insert_alias(alias, effect.skill_id);
+    let lanes = catalog.compiled_subscription_lanes(alias).unwrap();
+    assert!(!lanes.is_empty());
+    assert_eq!(
+        lanes,
+        catalog.compiled_subscription_lanes(skill_id).unwrap()
+    );
+
+    effect.slots.clear();
+    catalog.insert(effect);
+
+    assert!(
+        catalog
+            .compiled_subscription_lanes(alias)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        catalog
+            .compiled_subscription_lanes(skill_id)
+            .unwrap()
+            .is_empty()
+    );
 }

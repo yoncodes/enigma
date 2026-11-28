@@ -1,4 +1,9 @@
 use super::*;
+use crate::engine::skill::{
+    effect::{ParsedBehavior, SkillEffectSlot},
+    rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    target::TargetRequest,
+};
 
 #[test]
 fn rejects_unknown_cloth_skill_type_at_runtime_boundary() {
@@ -58,21 +63,32 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         }),
         ..Default::default()
     };
-    let mut runtime = runtime(fight);
-    runtime.catalog =
-        SkillEffectCatalog::from_roots(config::configs::get(), [30010201, 30010202], []);
-    runtime
-        .managers
-        .execute_card(crate::engine::manager::card::CardCommand::Setup(
-            crate::engine::manager::card::CardSetup {
-                hand: vec![card(101)],
-                draw_pile: vec![card(101), card(201)],
-                deck_num: 16,
-            },
-        ))
-        .unwrap();
-
-    runtime.fight.version = Some(7);
+    let make_runtime = |version: FightVersion, power, hand, draw_pile| {
+        let mut fight = fight.clone();
+        fight.version = Some(version.as_i32());
+        fight.attacker.as_mut().unwrap().power = Some(power);
+        let mut runtime = runtime(fight);
+        runtime.round_state.power = power;
+        runtime.catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [30010201, 30010202], []);
+        runtime
+            .managers
+            .execute_card(crate::engine::manager::card::CardCommand::Setup(
+                CardSetup {
+                    hand,
+                    draw_pile,
+                    deck_num: 16,
+                },
+            ))
+            .unwrap();
+        runtime
+    };
+    let mut runtime = make_runtime(
+        FightVersion::V7,
+        99,
+        vec![card(101)],
+        vec![card(101), card(201)],
+    );
     let defender_snapshot = runtime.managers.hero_sp_attributes(&runtime.fight);
     assert_eq!(defender_snapshot.len(), 1);
     runtime.round_state.hero_sp_attributes = defender_snapshot.clone();
@@ -115,7 +131,12 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     );
     assert_eq!(universal.fight_step[1].act_effect[1].effect_num, Some(16));
 
-    runtime.fight.version = Some(6);
+    let mut runtime = make_runtime(
+        FightVersion::V6,
+        59,
+        runtime.card_hand().to_vec(),
+        runtime.managers.card.draw_pile().to_vec(),
+    );
     runtime.round_state.hero_sp_attributes = runtime.managers.hero_sp_attributes(&runtime.fight);
     runtime.determinism.enqueue_card_draws(vec![card(201)]);
     let redeal = runtime
@@ -143,8 +164,48 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         runtime.card_hand()
     );
 
-    runtime.fight.version = Some(7);
+    let mut runtime = make_runtime(
+        FightVersion::V7,
+        34,
+        runtime.card_hand().to_vec(),
+        runtime.managers.card.draw_pile().to_vec(),
+    );
     runtime.round_state.hero_sp_attributes = defender_snapshot.clone();
+    let ultimate = card(30280131);
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::SetTeamCards(
+            crate::engine::manager::card::CardSetTeamCards {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestTeamCards"),
+                },
+                cards: vec![ultimate.clone()],
+            },
+        ))
+        .unwrap();
+    let mut observed = runtime.card_hand().to_vec();
+    observed[0] = card(101);
+    observed.push(card(301));
+    assert_eq!(
+        runtime.seed_observed_redeal(&observed).unwrap_err(),
+        "captured redeal is not reachable: capture changes preserved team card 1"
+    );
+    observed.pop();
+    let mut changed = ultimate.clone();
+    changed.energy = Some(2);
+    observed.push(changed);
+    assert_eq!(
+        runtime.seed_observed_redeal(&observed).unwrap_err(),
+        "captured redeal is not reachable: capture changes preserved team card 1"
+    );
+    observed.last_mut().unwrap().energy = Some(0);
+    assert_eq!(
+        runtime.seed_observed_redeal(&observed[..2]).unwrap_err(),
+        "captured redeal is not reachable: capture has 2 visible cards, replay has 2 ordinary and 1 team cards"
+    );
+    runtime.seed_observed_redeal(&observed).unwrap();
+    let mut later_defeat = runtime.clone();
     let redeal = runtime
         .use_cloth_skill(UseClothSkillRequest {
             skill_id: Some(30010202),
@@ -172,7 +233,7 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
             .card_info_list
             .iter()
             .map(|card| (card.uid, card.skill_id, card.temp_card.unwrap_or_default()))
-            .eq(runtime.card_hand().iter().map(|card| (
+            .eq(runtime.managers.card.visible_cards().map(|card| (
                 card.uid,
                 card.skill_id,
                 card.temp_card.unwrap_or_default()
@@ -195,13 +256,61 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
             .card_info_list
             .iter()
             .map(|card| (card.uid, card.skill_id, card.temp_card.unwrap_or_default()))
-            .eq(runtime.card_hand().iter().map(|card| (
+            .eq(runtime.managers.card.visible_cards().map(|card| (
                 card.uid,
                 card.skill_id,
                 card.temp_card.unwrap_or_default()
             )))
     );
+    assert_eq!(runtime.managers.card.team_cards(), &[ultimate]);
     assert!(runtime.take_redeal_card_push().is_none());
+
+    let mut effect = later_defeat.catalog.get(30010202).unwrap().clone();
+    let mut defeat = SkillEffectSlot::new(
+        ParsedBehavior::new(60015, "Kill", Vec::new()),
+        TargetRequest::self_only(),
+    );
+    defeat.conditions = effect.slots[0].conditions.clone();
+    defeat.compiled_route = effect.slots[0].compiled_route.clone();
+    effect.slots.push(defeat);
+    later_defeat.catalog.insert(effect);
+    let redeal = later_defeat
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(30010202),
+            from_id: Some(10),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ClothSkill as i32),
+        })
+        .unwrap()
+        .round
+        .unwrap();
+    assert_eq!(later_defeat.managers.hp.current(10), 0);
+    assert!(later_defeat.managers.card.team_cards().is_empty());
+    use sonettobuf::effect_type_enum::EffectType;
+    let hand = |kind: EffectType| {
+        &redeal
+            .fight_step
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .find(|effect| effect.effect_type == Some(kind as i32))
+            .unwrap()
+            .card_info_list
+    };
+    assert!(
+        hand(EffectType::Afterredealcard)
+            .iter()
+            .any(|card| card.skill_id == Some(30280131))
+    );
+    assert!(
+        hand(EffectType::Cardspush)
+            .iter()
+            .map(|card| (card.uid, card.skill_id))
+            .eq(later_defeat
+                .managers
+                .card
+                .visible_cards()
+                .map(|card| (card.uid, card.skill_id)))
+    );
 }
 
 #[test]
@@ -477,6 +586,11 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
                 uid: Some(10),
                 model_id: Some(3146),
                 current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(10),
+                    hp: Some(100),
+                    ..Default::default()
+                }),
                 buffs: vec![sonettobuf::BuffInfo {
                     uid: Some(1008),
                     buff_id: Some(31460143),
@@ -490,6 +604,25 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
                 }],
                 ..Default::default()
             }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-100),
+                team_type: Some(1),
+                current_hp: Some(100),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(crate::engine::manager::eureka::PowerType::AssistBoss.id()),
+                    num: Some(5),
+                    max: Some(5),
+                }],
+                ..Default::default()
+            }),
+            assist_boss_info: Some(sonettobuf::AssistBossInfo {
+                skills: vec![sonettobuf::AssistBossSkillInfo {
+                    skill_id: Some(104335001),
+                    need_power: Some(5),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -517,7 +650,7 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
             crate::engine::manager::card::CardSetup {
                 hand: vec![CardInfo {
                     uid: Some(10),
-                    skill_id: Some(31460131),
+                    skill_id: Some(31460121),
                     ..Default::default()
                 }],
                 draw_pile: Vec::new(),
@@ -613,18 +746,80 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
             })
             .is_none()
     );
+    let mut finisher = runtime.clone();
+    finisher
+        .managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::SetCurrent(
+            crate::engine::manager::hp::CurrentHpSet {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                    key: crate::engine::skill::rule::DefinitionKey::new(0, "TestFinisher"),
+                },
+                source_uid: 10,
+                target_uid: -1,
+                value: 1,
+                config_effect: 0,
+                effect_type: 1,
+            },
+        ))
+        .unwrap();
+    let finished = finisher
+        .advance_round(BeginRoundRequest::default())
+        .unwrap();
+    assert_eq!(finished.is_finish, Some(true));
+    assert_eq!(finisher.meets_advanced_condition(5, 1), Some(true));
+
     let active_round = runtime.current_round();
     assert_eq!(round.ai_use_cards, vec![enemy_card.clone()]);
     runtime.seed_next_ai_cards(vec![enemy_card]);
-    assert_eq!(
-        runtime
-            .advance_round(sonettobuf::BeginRoundRequest::default())
-            .unwrap()
-            .cur_round,
-        Some(active_round)
-    );
+    let before = runtime.managers.hp.current(-1);
+    use crate::engine::manager::card::CardOpType;
+    let extra = runtime
+        .advance_round(BeginRoundRequest {
+            opers: vec![
+                BeginRoundOper {
+                    oper_type: Some(CardOpType::AssistBoss.id()),
+                    param1: Some(104335001),
+                    to_id: Some(-100),
+                    ..Default::default()
+                },
+                BeginRoundOper {
+                    oper_type: Some(CardOpType::PlayCard.id()),
+                    param1: Some(1),
+                    to_id: Some(10),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(extra.cur_round, Some(active_round));
+    let feast = extra
+        .fight_step
+        .iter()
+        .filter(|step| step.act_id == Some(31460183))
+        .collect::<Vec<_>>();
+    let [cast] = feast.as_slice() else {
+        panic!("the paid extra round casts its configured skill once");
+    };
+    assert_eq!(cast.from_id, Some(10));
+    assert_eq!(cast.to_id, Some(-1));
+    assert_eq!(cast.card_index, Some(3));
+    let action_order = extra
+        .fight_step
+        .iter()
+        .filter_map(|step| step.act_id)
+        .filter(|skill| [104335001, 31460121, 31460183].contains(skill))
+        .collect::<Vec<_>>();
+    assert_eq!(action_order, [104335001, 31460121, 31460183]);
+    assert!(runtime.managers.hp.current(-1) < before);
     assert_eq!(runtime.managers.hp.current(10), 100);
     let next = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    assert!(
+        next.fight_step
+            .iter()
+            .all(|step| step.act_id != Some(31460183))
+    );
     assert!(
         next.fight_step
             .iter()
@@ -759,7 +954,7 @@ fn configured_upgrade_and_contract_prompts_resolve_in_opening_order() {
         ..Default::default()
     };
     let mut runtime = runtime(fight);
-    let opening = runtime.start_round().unwrap();
+    let opening = runtime.start_round(None).unwrap();
     let upgrade = sonettobuf::effect_type_enum::EffectType::Notifyupgradehero as i32;
     let contract = sonettobuf::effect_type_enum::EffectType::Notifiyherocontract as i32;
     fn collect_prompts(

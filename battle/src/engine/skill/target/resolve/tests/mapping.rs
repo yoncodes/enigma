@@ -212,6 +212,8 @@ fn lowest_hp_percentage_enemy_uses_current_hp_ratio() {
             10,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![-3]
     );
@@ -273,7 +275,7 @@ fn highest_hp_enemy_waits_for_reserve_entry() {
     };
 
     assert_eq!(select(&managers), vec![-2]);
-    managers.hp.lose(-2, 40, 0);
+    managers.hp.lose(-2, 40, 0, None);
     assert!(select(&managers).is_empty());
     assert_eq!(managers.entity.promote_reserves(&managers.hp).len(), 1);
     assert_eq!(select(&managers), vec![-3]);
@@ -346,6 +348,8 @@ fn target_207_selects_the_enemy_with_the_highest_attack() {
             -3,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![11]
     );
@@ -378,6 +382,8 @@ fn target_234_selects_the_sources_allied_assist_boss() {
             10,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![-1]
     );
@@ -426,6 +432,8 @@ fn status_targets_partition_allies_from_configured_buff_status() {
             10,
             &pool,
             determinism,
+            None,
+            Default::default(),
         )
     };
 
@@ -434,7 +442,7 @@ fn status_targets_partition_allies_from_configured_buff_status() {
 }
 
 #[test]
-fn target_132_selects_allies_with_the_configured_battle_tag() {
+fn target_132_selects_direct_and_mapped_battle_tags() {
     init_config();
     let entity = |uid, model_id| FightEntityInfo {
         uid: Some(uid),
@@ -454,6 +462,8 @@ fn target_132_selects_allies_with_the_configured_battle_tag() {
                     ..entity(12, 3081)
                 },
                 entity(13, 3081),
+                entity(14, 3146),
+                entity(15, 3145),
             ],
             ..Default::default()
         }),
@@ -461,19 +471,24 @@ fn target_132_selects_allies_with_the_configured_battle_tag() {
     };
     let pool = TargetPool::from_fight(&fight);
 
-    assert_eq!(
+    let resolve = |tag| {
         TargetResolver::resolve(
             &TargetRequest {
                 code: 132,
-                raw: vec![114],
+                raw: vec![tag],
             },
             1,
             10,
             &pool,
             &mut RoundDeterminism::default(),
-        ),
-        vec![10, 11, 12]
-    );
+            None,
+            Default::default(),
+        )
+    };
+    assert_eq!(resolve(114), vec![10, 11, 12, 14]);
+    assert_eq!(resolve(131), vec![14, 15]);
+    assert_eq!(resolve(102), vec![12, 14]);
+    assert_eq!(resolve(117), vec![10, 13, 15]);
 }
 
 #[test]
@@ -522,4 +537,30 @@ fn ally_pickers_skip_waiting_reserves() {
 
     assert_eq!(select(107), vec![10]);
     assert_eq!(select(111), vec![20]);
+}
+
+#[test]
+fn lowest_moxie_ignores_a_defeated_source_kept_for_attribution() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity_stats(10, 1, 100, 100, 0),
+                entity_stats(20, 2, 100, 100, 2),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let select = |managers: &BattleManagers| {
+        let current = pool.runtime_view_including(managers, Some(10));
+        resolve_code(111, 10, &current, &mut RoundDeterminism::default())
+    };
+    assert_eq!(select(&managers), vec![10]);
+    managers.hp.lose(10, 100, 0, None);
+    assert_eq!(select(&managers), vec![20]);
+    managers.hp.lose(20, 100, 0, None);
+    assert!(select(&managers).is_empty());
 }

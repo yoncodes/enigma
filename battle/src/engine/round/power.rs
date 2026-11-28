@@ -31,6 +31,7 @@ impl ClothPower {
         }
     }
 
+    #[cfg(test)]
     pub fn for_fight(game_data: &config::GameDB, fight: &Fight) -> Option<Self> {
         let cloth_id = fight.attacker.as_ref()?.cloth_id.unwrap_or(1);
         let config = game_data
@@ -48,6 +49,7 @@ impl ClothPower {
         ))
     }
 
+    #[cfg(test)]
     pub fn initial(game_data: &config::GameDB, fight: &Fight) -> i32 {
         Self::initial_value(Self::for_fight(game_data, fight), fight)
     }

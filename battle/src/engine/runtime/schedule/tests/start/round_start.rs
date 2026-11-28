@@ -1,6 +1,112 @@
 use super::*;
 
 #[test]
+fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3092),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![30920103],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3121),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![40],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut later_grant = SkillEffectSlot::new(
+        ParsedBehavior::new(1, "AddBuff", vec![30920107]),
+        TargetRequest::self_only(),
+    );
+    later_grant.conditions = vec![ParsedCondition {
+        opcode: 102,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::RoundStart),
+        raw_args: Vec::new(),
+    }];
+    later_grant.compiled_route =
+        ConditionRoute::compile(&later_grant.conditions, Default::default());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 40,
+        slots: vec![later_grant],
+    });
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let marker = |managers: &BattleManagers| {
+        managers
+            .buff
+            .active_for(10)
+            .find(|buff| buff.buff_id == Some(30920104))
+            .map(|buff| (buff.uid.unwrap(), buff.duration.unwrap()))
+            .unwrap()
+    };
+    let later_duration = |managers: &BattleManagers| {
+        managers
+            .buff
+            .active_for(11)
+            .find(|buff| buff.buff_id == Some(30920107))
+            .and_then(|buff| buff.duration)
+    };
+
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+    let (opening_uid, duration) = marker(&managers);
+    assert_eq!(duration, 1);
+    assert_eq!(later_duration(&managers), Some(2));
+
+    settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+    let (renewed_uid, duration) = marker(&managers);
+    assert_ne!(opening_uid, renewed_uid);
+    assert_eq!(duration, 1);
+    assert_eq!(later_duration(&managers), Some(2));
+}
+
+#[test]
 fn opening_round_start_conditions_only_run_for_the_player_side() {
     init_config();
     let entity = |uid, team_type| FightEntityInfo {
@@ -33,7 +139,7 @@ fn opening_round_start_conditions_only_run_for_the_player_side() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -42,11 +148,13 @@ fn opening_round_start_conditions_only_run_for_the_player_side() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -98,7 +206,7 @@ fn opening_round_start_late_uses_owner_eligibility_but_recurring_setup_stays_unf
             },
             raw_args: vec!["500".to_owned()],
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         let mut catalog = SkillEffectCatalog::default();
         catalog.insert(ParsedSkillEffect {
             skill_id: 40,
@@ -112,14 +220,16 @@ fn opening_round_start_late_uses_owner_eligibility_but_recurring_setup_stays_unf
     let mut opening_managers = BattleManagers::seeded(&opening_fight);
     run_start(
         opening_managers.catalog(),
-        &mut opening_managers,
-        &opening_pool,
-        &catalog(),
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut opening_managers,
+            &opening_pool,
+            &catalog(),
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -183,14 +293,16 @@ fn configured_round_after_runs_for_defenders_and_advances_mane_duration() {
 
     let (result, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -235,7 +347,7 @@ fn configured_round_after_runs_for_defenders_and_advances_mane_duration() {
         found
     }
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut actions = Vec::new();
     let action_positions = steps
         .iter()
@@ -259,14 +371,16 @@ fn configured_round_after_runs_for_defenders_and_advances_mane_duration() {
     );
 
     run_before_ai_round_start(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 2,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+        ),
         2,
         &[],
         None,
@@ -317,14 +431,16 @@ fn opening_keeps_new_one_round_buffs_until_their_configured_duration_stage() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -383,7 +499,7 @@ fn version_seven_opening_reacts_before_late_duration_and_keeps_new_outputs_unsna
             ),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -403,14 +519,16 @@ fn version_seven_opening_reacts_before_late_duration_and_keeps_new_outputs_unsna
 
     let (opening, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -490,11 +608,13 @@ fn configured_conduit_is_initialized_before_battle_start_rules() {
     let mut managers = BattleManagers::seeded(&fight);
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -504,7 +624,7 @@ fn configured_conduit_is_initialized_before_battle_start_rules() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let effect = &steps[0].act_effect[0];
     assert_eq!(
         effect.effect_type,

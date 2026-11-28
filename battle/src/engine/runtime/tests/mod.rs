@@ -14,10 +14,12 @@ mod qte;
 mod rounds;
 mod terminal;
 
-fn runtime(fight: Fight) -> BattleRuntime {
+fn runtime(mut fight: Fight) -> BattleRuntime {
+    fight.version.get_or_insert(FightVersion::V6.as_i32());
     BattleRuntime::new(
         crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
         fight,
+        Default::default(),
     )
     .unwrap()
 }

@@ -2,15 +2,8 @@ use sonettobuf::{CardInfo, Fight, FightEntityInfo};
 
 use crate::engine::skill::target::TargetEntity;
 
-pub fn player_candidate_pool(game_data: &config::GameDB, fight: &Fight) -> Vec<CardInfo> {
-    player_candidate_pool_with(game_data, fight, can_use_ex_skill)
-}
-
-pub(super) fn can_use_ex_skill(entity: &FightEntityInfo) -> bool {
-    entity.ex_point.unwrap_or_default() >= 5 + entity.expoint_max_add.unwrap_or_default()
-}
-
-pub fn player_candidate_pool_with(
+#[cfg(test)]
+fn player_candidate_pool(
     game_data: &config::GameDB,
     fight: &Fight,
     mut can_use_ex_skill: impl FnMut(&FightEntityInfo) -> bool,
@@ -63,6 +56,7 @@ pub(crate) fn target_basic_candidate_pool(entities: &[TargetEntity]) -> Vec<Card
         .collect()
 }
 
+#[cfg(test)]
 pub(crate) fn device_draw_bag(game_data: &config::GameDB, fight: &Fight) -> Vec<CardInfo> {
     device_draw_bag_from(fight, |entity| {
         crate::catalog::configured_device_card_weights(game_data, entity)

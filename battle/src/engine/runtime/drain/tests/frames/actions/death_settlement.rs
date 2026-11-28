@@ -105,12 +105,14 @@ fn scheduled_defender_cleanup_policy_keeps_player_cleanup_in_the_death_frame() {
         subscriber: None,
         caster_frame: None,
     }]);
-    let result = drain_queue_with_frames_and_cleanup_owner(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         Vec::new(),
         DefenderCardCleanupOwner::ScheduledRoundPhase,
@@ -123,7 +125,7 @@ fn scheduled_defender_cleanup_policy_keeps_player_cleanup_in_the_death_frame() {
     assert!(managers.card.team_cards().is_empty());
     assert_eq!(managers.card.ai_queue()[0].uid, Some(-1));
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = &steps[0].act_effect;
     let death = effects
         .iter()
@@ -213,7 +215,7 @@ fn defeated_conduit_owner_waits_for_round_end_roster_refresh() {
                     .is_some_and(|step| has_init_device(&step.act_effect))
         })
     }
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert!(!steps.iter().any(|step| has_init_device(&step.act_effect)));
 }
 
@@ -306,7 +308,7 @@ fn non_action_death_settles_after_its_reaction_and_card_cleanup() {
     }
 
     let mut order = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut order);
     }
     assert_eq!(order, ["reaction", "cleanup", "death"]);
@@ -439,14 +441,17 @@ fn subscriber_group_finishes_before_death_settlement() {
     };
     reactions.assign_subscriber_death_groups(None);
     let mut queue = reactions.into_ordered().into();
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -475,7 +480,7 @@ fn subscriber_group_finishes_before_death_settlement() {
     }
 
     let mut order = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut order);
     }
     assert_eq!(order, ["first", "cleanup", "second", "death"]);
@@ -581,14 +586,17 @@ fn subscriber_group_does_not_settle_a_revived_target() {
         ..Default::default()
     };
     reactions.assign_subscriber_death_groups(None);
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut reactions.into_ordered().into(),
         Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

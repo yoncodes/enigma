@@ -20,15 +20,6 @@ pub fn generate_ai_deck<R: Rng + ?Sized>(
     fight: &Fight,
     ex_point: &ExPointManager,
     eureka: &EurekaManager,
-    rng: &mut R,
-) -> Vec<CardInfo> {
-    generate_ai_deck_with_extra_actions(fight, ex_point, eureka, 0, rng)
-}
-
-pub fn generate_ai_deck_with_extra_actions<R: Rng + ?Sized>(
-    fight: &Fight,
-    ex_point: &ExPointManager,
-    eureka: &EurekaManager,
     extra_actions: i32,
     rng: &mut R,
 ) -> Vec<CardInfo> {

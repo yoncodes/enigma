@@ -3,6 +3,60 @@ use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
 #[test]
+fn opening_deal_uses_the_layout_for_round_start_temporary_grants() {
+    use crate::engine::{
+        fight::versions::FightVersion,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    let initial = CardInfo {
+        uid: Some(10),
+        skill_id: Some(100),
+        ..Default::default()
+    };
+    let grant = CardAddTemporary {
+        origin: CommandOrigin {
+            domain: RuleDomain::BuffAct,
+            key: DefinitionKey::new(10001, "AdrenalineAddCard"),
+        },
+        target_uid: 10,
+        skill_id: 101,
+        hero_id: Some(1),
+        reserve_id: 0,
+        team_type: 1,
+        kind: TemporaryCardKind::RoundStartSkill3,
+    };
+    for (layout, separately_granted) in [(FightVersion::V6, false), (FightVersion::V7, true)] {
+        let mut manager = CardManager::new(vec![initial.clone()]);
+        manager.begin_opening_deal(layout);
+        let generated = manager
+            .execute_command(CardCommand::AddTemporary(grant))
+            .unwrap();
+        let configured = manager
+            .execute_command(CardCommand::AddTemporary(CardAddTemporary {
+                skill_id: 102,
+                kind: TemporaryCardKind::ConfiguredSkill3,
+                ..grant
+            }))
+            .unwrap();
+
+        assert_eq!(generated.kind, CardChangeKind::ConfiguredSkill3Added);
+        let generated = generated.added.unwrap();
+        let configured = configured.added.unwrap();
+        let hand = [initial.clone(), generated, configured.clone()];
+        assert_eq!(manager.hand(), &hand);
+        if separately_granted {
+            assert_eq!(
+                manager.opening_deal().unwrap(),
+                &[initial.clone(), configured]
+            );
+        } else {
+            assert_eq!(manager.opening_deal().unwrap(), &hand);
+        }
+    }
+}
+
+#[test]
 fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let fight = |ex_point, ex_skill| Fight {
         attacker: Some(FightTeam {
@@ -41,12 +95,12 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let (ready_ex_point, ready_eureka) = resources(&ready);
     let mut ready_rng = StdRng::seed_from_u64(1);
     assert_eq!(
-        ai::generate_ai_deck(&ready, &ready_ex_point, &ready_eureka, &mut ready_rng,)[0].skill_id,
+        ai::generate_ai_deck(&ready, &ready_ex_point, &ready_eureka, 0, &mut ready_rng)[0].skill_id,
         Some(900)
     );
     let mut extra_action_rng = StdRng::seed_from_u64(1);
     assert_eq!(
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &ready,
             &ready_ex_point,
             &ready_eureka,
@@ -58,7 +112,7 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     );
     let mut reduced_action_rng = StdRng::seed_from_u64(1);
     assert!(
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &ready,
             &ready_ex_point,
             &ready_eureka,
@@ -75,7 +129,7 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let (no_skill_ex_point, no_skill_eureka) = resources(&no_skill);
     let mut no_skill_rng = StdRng::seed_from_u64(1);
     assert!(
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &no_skill,
             &no_skill_ex_point,
             &no_skill_eureka,
@@ -104,14 +158,7 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
         3
     );
     assert_eq!(
-        ai::generate_ai_deck_with_extra_actions(
-            &mixed,
-            &mixed_ex_point,
-            &mixed_eureka,
-            1,
-            &mut mixed_rng,
-        )
-        .len(),
+        ai::generate_ai_deck(&mixed, &mixed_ex_point, &mixed_eureka, 1, &mut mixed_rng,).len(),
         3
     );
 
@@ -123,7 +170,8 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
             &fallback,
             &fallback_ex_point,
             &fallback_eureka,
-            &mut fallback_rng,
+            0,
+            &mut fallback_rng
         )[0]
         .skill_id,
         Some(100)
@@ -133,8 +181,14 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
     let (spent_ex_point, spent_eureka) = resources(&fight(0, Some(900)));
     let mut spent_rng = StdRng::seed_from_u64(1);
     assert_eq!(
-        ai::generate_ai_deck(&stale_fight, &spent_ex_point, &spent_eureka, &mut spent_rng,)[0]
-            .skill_id,
+        ai::generate_ai_deck(
+            &stale_fight,
+            &spent_ex_point,
+            &spent_eureka,
+            0,
+            &mut spent_rng
+        )[0]
+        .skill_id,
         Some(100)
     );
 }
@@ -173,7 +227,7 @@ fn every_alive_enemy_contributes_an_action_before_ap_reductions() {
     let mut eureka = crate::engine::manager::eureka::EurekaManager::default();
     eureka.seed(&fight);
     let deck = |extra| {
-        ai::generate_ai_deck_with_extra_actions(
+        ai::generate_ai_deck(
             &fight,
             &ex_point,
             &eureka,
@@ -237,7 +291,7 @@ fn enemy_ai_selects_boss_ultimate_from_full_named_power() {
         eureka.seed(&fight);
         let mut rng = StdRng::seed_from_u64(1);
         assert_eq!(
-            ai::generate_ai_deck(&fight, &ex_point, &eureka, &mut rng)[0].skill_id,
+            ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng)[0].skill_id,
             Some(expected)
         );
     }
@@ -390,7 +444,7 @@ fn moves_cards_before_playing() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
 
     cards.move_card(0, 2);
-    let plan = cards.play_card(0, Some(-1), None, None);
+    let plan = cards.play_card(0, Some(-1), None, None, None);
 
     assert_eq!(
         plan,
@@ -427,8 +481,8 @@ fn moves_cards_before_playing() {
 fn fight_step_card_index_is_play_order_not_hand_slot() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
 
-    let first = cards.play_card(0, None, None, None).unwrap();
-    let second = cards.play_card(1, None, None, None).unwrap();
+    let first = cards.play_card(0, None, None, None, None).unwrap();
+    let second = cards.play_card(1, None, None, None, None).unwrap();
 
     assert_eq!((first.card_index, second.card_index), (1, 2));
     assert_eq!((first.hand_index, second.hand_index), (Some(0), Some(2)));
@@ -439,7 +493,7 @@ fn queued_rank_up_uses_the_cards_owner_skill_group() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
     cards.rank_up.insert((10, 100), 101);
     cards.rank_up.insert((10, 101), 102);
-    let played = cards.play_card(0, None, None, None).unwrap();
+    let played = cards.play_card(0, None, None, None, None).unwrap();
 
     assert_eq!(cards.rank_up_played(played.card_index, 2, true), Some(102));
     assert_eq!(cards.played()[0].skill_id, 102);
@@ -456,9 +510,9 @@ fn queued_rank_up_changes_only_the_requested_following_cards() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
     cards.rank_up.insert((11, 200), 201);
     cards.rank_up.insert((12, 300), 301);
-    cards.play_card(0, None, None, None).unwrap();
-    cards.play_card(0, None, None, None).unwrap();
-    cards.play_card(0, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
 
     cards.rank_up_played_after(1, 1, 1);
 
@@ -476,7 +530,7 @@ fn queued_rank_up_changes_only_the_requested_following_cards() {
 fn selecting_an_alternate_skill_does_not_create_a_rank_change() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
 
-    let played = cards.play_card(0, None, Some(900), None).unwrap();
+    let played = cards.play_card(0, None, Some(900), None, None).unwrap();
 
     assert_eq!(played.skill_id, 900);
     assert_eq!(played.card.skill_id, Some(100));
@@ -487,7 +541,7 @@ fn selecting_an_alternate_skill_does_not_create_a_rank_change() {
 fn chosen_skill_overrides_choice_card_skill() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
 
-    let plan = cards.play_card(0, None, Some(999), None);
+    let plan = cards.play_card(0, None, Some(999), None, None);
 
     assert_eq!(plan.unwrap().skill_id, 999);
 }
@@ -555,6 +609,7 @@ fn captured_choice_prefers_the_client_slot_between_duplicate_sources() {
             source,
             played: card(12, 999),
         }),
+        None,
     );
 
     assert_eq!(plan.unwrap().skill_id, 999);
@@ -575,6 +630,7 @@ fn captured_choice_does_not_replace_manager_owned_card_identity() {
                 source: captured.clone(),
                 played: captured.clone(),
             }),
+            None,
         )
         .unwrap();
 
@@ -598,6 +654,7 @@ fn rewritten_choice_keeps_consumed_card_and_resolved_caster_distinct() {
                 source: card(20, 200),
                 played: card(20, 200),
             }),
+            None,
         )
         .unwrap();
 
@@ -626,6 +683,7 @@ fn wire_temp_card_uid_does_not_erase_its_manager_owned_caster() {
                 source: wire.clone(),
                 played: wire,
             }),
+            None,
         )
         .unwrap();
 
@@ -642,16 +700,16 @@ fn recorded_skill_survives_action_queue_card_removal() {
     let mut cards = CardManager::new(vec![card(10, 900), card(11, 200)]);
 
     let ultimate = cards
-        .play_card_with_record(0, None, None, None, Some(recorded))
+        .play_card(0, None, None, None, Some(recorded))
         .unwrap();
-    cards.play_card(0, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
 
     assert_eq!(ultimate.recorded_skill, Some(recorded));
     assert!(cards.hand().is_empty());
 
     let mut cards = CardManager::new(vec![card(10, 900)]);
     let spoofed = cards
-        .play_card_with_record(
+        .play_card(
             0,
             None,
             None,
@@ -679,6 +737,7 @@ fn team_card_is_playable_without_counting_as_a_hand_card() {
             source: team_card.clone(),
             played: team_card,
         }),
+        None,
     );
 
     assert_eq!(played.unwrap().skill_id, 900);
@@ -776,7 +835,7 @@ fn reset_preserves_the_attached_catalog() {
     let mut manager = CardManager::default();
     manager.set_catalog(catalog);
 
-    manager.reset_with_draw_pile(vec![card(10, 100)], vec![card(11, 200)], 2);
+    manager.reset(vec![card(10, 100)], vec![card(11, 200)], 2);
 
     assert_eq!(manager.deck.attached_catalog(), Some(catalog));
 }
@@ -809,10 +868,89 @@ fn observed_redeal_result_resolves_legal_base_rank_draws() {
     manager.rank_up.insert((10, 31340111), 31340112);
 
     let draws = manager
-        .observed_redeal_draws(&[card(20, 31270122), card(10, 31340111)])
+        .observed_redeal_draws(&[card(20, 31270122), card(10, 31340111)], &[])
         .unwrap();
 
     assert_eq!(draws, vec![card(20, 31270121), card(10, 31340111)]);
+}
+
+#[test]
+fn observed_redeal_validates_a_legal_draw_before_basic_coverage() {
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let first = card(10, 31340111);
+    let missing = card(10, 31340121);
+    let mut manager = CardManager::with_draw_pile(vec![first.clone(); 2], vec![first.clone()]);
+    manager.set_catalog(catalog);
+    let basics = [first.clone(), missing.clone()];
+
+    let observed = [first.clone(), missing.clone()];
+    assert!(manager.observed_redeal_draws(&observed, &[]).is_err());
+    let draws = manager.observed_redeal_draws(&observed, &basics).unwrap();
+    assert_eq!(draws, vec![first.clone(); 2]);
+    let oversize_hand = vec![first.clone(); 40];
+    let mut oversize = CardManager::with_draw_pile(oversize_hand.clone(), basics.to_vec());
+    oversize.set_catalog(catalog);
+    assert!(
+        oversize
+            .observed_redeal_draws(&oversize_hand, &basics)
+            .is_err()
+    );
+    assert!(
+        manager
+            .observed_redeal_draws(&[missing.clone(), missing], &basics)
+            .is_err()
+    );
+}
+
+#[test]
+fn observed_redeal_uses_the_live_rank_projection_for_upgraded_draws() {
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let base = card(10, 31340111);
+    let rank_two = card(10, 31340112);
+    let rank_three = card(10, 31340113);
+    let other = card(10, 31340121);
+    let mut manager = CardManager::with_draw_pile(
+        vec![rank_three.clone(), base.clone()],
+        vec![rank_two.clone(), base.clone()],
+    );
+    manager.set_catalog(catalog);
+    manager.rank_up.insert((10, 31340111), 31340112);
+    manager.rank_up.insert((10, 31340112), 31340113);
+
+    let basics = [base.clone(), other.clone()];
+    let mut draws = manager
+        .observed_redeal_draws(&[rank_three, other], &basics)
+        .unwrap();
+    start::preserve_basic_coverage(&basics, &mut draws);
+    assert_eq!(draws.as_slice(), basics.as_slice());
+    let rank_three = card(10, 31340113);
+    let other = card(10, 31340121);
+    let mut coverage = CardManager::with_draw_pile(
+        vec![rank_three.clone(), base.clone(), base.clone()],
+        vec![base.clone(), rank_two.clone()],
+    );
+    coverage.set_catalog(catalog);
+    coverage.rank_up.clone_from(&manager.rank_up);
+    let basics = [base.clone(), other.clone()];
+    let draws = coverage
+        .observed_redeal_draws(&[rank_three, other, base.clone()], &basics)
+        .unwrap();
+    assert_eq!(
+        draws,
+        vec![rank_two.clone(), rank_two.clone(), base.clone()]
+    );
+
+    for before in [base, card(10, 31340113)] {
+        let mut ranked = CardManager::with_draw_pile(vec![before], vec![rank_two.clone()]);
+        ranked.set_catalog(catalog);
+        ranked.rank_up.insert((10, 31340112), 31340113);
+        let mut live = ranked.clone();
+        live.redeal_keep_ranks(vec![rank_two.clone()]);
+        let draws = ranked.observed_redeal_draws(live.hand(), &[]).unwrap();
+        assert_eq!(draws, vec![rank_two.clone()]);
+    }
 }
 
 #[test]

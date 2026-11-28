@@ -57,8 +57,18 @@ fn post_action_refill_preserves_replacements_and_fills_normal_capacity() {
     managers.card.record_action_point_use(1, true);
     let refill_slots = RefillSlots::capture(&managers, &pool);
     assert_eq!(refill_slots.replacements(&managers), 1);
-    assert_eq!(refill_slots.target(&managers, &pool, 5), 7);
-    let target = refill_slots.target(&managers, &pool, 8);
+    let card_mechanic = crate::engine::mechanic::card::CardMechanic;
+    let reduced_base = card_mechanic.refill_limit(5, &managers, &pool);
+    assert_eq!(
+        refill_slots
+            .plan(&fight, &managers, &pool, &reduced_base)
+            .hand_size,
+        7
+    );
+    let normal = card_mechanic.refill_limit(8, &managers, &pool);
+    let target = refill_slots
+        .plan(&fight, &managers, &pool, &normal)
+        .hand_size;
     assert_eq!(target, 8);
 
     run_post_action_refill(
@@ -182,11 +192,13 @@ fn post_action_refill_keeps_the_recorded_ultimate_waiver() {
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31280131], []);
 
     run_player_action_queue(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [CardPlay {
             origin: CARD_PLAY_ORIGIN,
             hand_index: 0,
@@ -268,7 +280,7 @@ fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
             .collect::<Vec<_>>(),
         vec![101, 102]
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(
         steps
@@ -361,7 +373,7 @@ fn round_refill_commits_draw_compose_moxie_and_deck_count_in_order() {
         vec![100, 100]
     );
     assert_eq!(managers.ex_point.get(10), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -529,7 +541,7 @@ fn overflow_bank_replenishes_only_after_actions_in_buff_owned_wire_order() {
             .as_deref(),
         Some("806#0")
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = steps
         .iter()
         .flat_map(|step| step.act_effect.iter())
@@ -696,7 +708,7 @@ fn round_refill_recycles_an_exhausted_draw_pile_and_finishes_the_hand() {
     );
     let deck = sonettobuf::effect_type_enum::EffectType::Carddecknum as i32;
     assert_eq!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .iter()
             .flat_map(|step| &step.act_effect)
@@ -825,7 +837,7 @@ fn round_refill_does_not_grant_composition_moxie_to_a_special_resource() {
     assert_eq!(managers.ex_point.get(10), 0);
     let compose = sonettobuf::effect_type_enum::EffectType::Cardscompose as i32;
     assert!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .iter()
             .flat_map(|step| &step.act_effect)
@@ -852,7 +864,7 @@ fn round_refill_owns_the_final_deck_count_without_a_draw() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].act_effect[0].effect_type,
@@ -1031,7 +1043,7 @@ fn round_start_refill_waits_for_a_deficit_before_adding_a_newly_ready_ultimate()
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
         slots: vec![slot],

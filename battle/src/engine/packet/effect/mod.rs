@@ -1,3 +1,6 @@
+#[cfg(test)]
+use crate::engine::buff::marker;
+
 use sonettobuf::{
     ActEffect, BuffActInfo, BuffInfo, CardInfo, EmitterInfo, FightEntityInfo, FightHurtInfo,
     FightStep, MagicCircleInfo, PowerInfo, SummonedInfo, effect_type_enum::EffectType,
@@ -5,8 +8,7 @@ use sonettobuf::{
 };
 
 use crate::engine::{
-    buff::marker,
-    fight::versions::{AbsorbHurtMapLayout, HurtInfoWireLayout},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion},
     manager::{
         buff::{
             BuffActInfoMarkerResult, BuffApplyResult, BuffMarkerResult, BuffRejectResult,
@@ -26,6 +28,11 @@ const SHIELD_VALUE_CHANGE_RESERVE_ID: i64 = 1;
 mod buff;
 
 pub struct EffectPacket;
+
+pub(crate) enum CardRemoval {
+    Standard,
+    Hedone,
+}
 
 impl EffectPacket {
     pub fn crystal_selected(
@@ -91,15 +98,11 @@ impl EffectPacket {
         ]
     }
 
-    pub fn card_remove(indices: &[usize]) -> ActEffect {
-        Self::card_remove_with_type(indices, 0)
-    }
-
-    pub fn hedone_card_remove(indices: &[usize]) -> ActEffect {
-        Self::card_remove_with_type(indices, 2)
-    }
-
-    fn card_remove_with_type(indices: &[usize], remove_type: i32) -> ActEffect {
+    pub(crate) fn card_remove(indices: &[usize], removal: CardRemoval) -> ActEffect {
+        let remove_type = match removal {
+            CardRemoval::Standard => 0,
+            CardRemoval::Hedone => 2,
+        };
         ActEffect {
             target_id: Some(0),
             effect_type: Some(EffectType::Cardremove as i32),
@@ -156,6 +159,7 @@ mod state;
 mod step;
 mod turn;
 
+#[cfg(test)]
 fn refresh_increases_effect_value(change: &BuffUpdateResult) -> bool {
     change.before.buff_id != change.after.buff_id
         || change.after.layer.unwrap_or_default() > change.before.layer.unwrap_or_default()

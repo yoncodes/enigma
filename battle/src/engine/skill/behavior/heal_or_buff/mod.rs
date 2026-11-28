@@ -76,6 +76,7 @@ impl BehaviorHandler for Handler {
                 context.target_uid,
                 context.pool,
                 context.managers,
+                &[],
             ),
         );
         let mut amount = modified_heal(

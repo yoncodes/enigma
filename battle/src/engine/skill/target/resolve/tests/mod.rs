@@ -19,6 +19,8 @@ fn resolve_code(
         source_uid,
         pool,
         determinism,
+        None,
+        Default::default(),
     )
 }
 
@@ -29,7 +31,7 @@ fn resolve_code_with_context(
     determinism: &mut RoundDeterminism,
     context: TargetContext,
 ) -> Vec<i64> {
-    TargetResolver::resolve_with_context(
+    TargetResolver::resolve(
         &TargetRequest {
             code,
             raw: Vec::new(),
@@ -38,6 +40,7 @@ fn resolve_code_with_context(
         source_uid,
         pool,
         determinism,
+        None,
         context,
     )
 }

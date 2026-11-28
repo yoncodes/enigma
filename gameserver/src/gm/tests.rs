@@ -161,7 +161,7 @@ async fn hero_upgrade_catalog_reports_only_owned_current_progression() {
 }
 
 #[tokio::test]
-async fn hero_editor_equips_unlocked_destiny_stones_independently_of_resonance() {
+async fn hero_editor_unlocks_and_equips_destiny_stones() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
     let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
@@ -181,26 +181,17 @@ async fn hero_editor_equips_unlocked_destiny_stones_independently_of_resonance()
         config::configs::get(),
     )));
 
-    assert!(
+    assert!(run_command(state, 46, "hero destiny 3052 1").await.is_err());
+    for _ in 0..2 {
         run_command(state, 46, "hero destiny 3052 305201")
             .await
-            .is_err()
-    );
-    let mut tx = pool.begin().await.unwrap();
-    assert!(
-        heroes
-            .unlock_destiny_stone_in_transaction(&mut tx, 3052, 305201)
-            .await
-            .unwrap()
-    );
-    tx.commit().await.unwrap();
-
-    run_command(state, 46, "hero destiny 3052 305201")
-        .await
-        .unwrap();
+            .unwrap();
+    }
     let catalog = build_hero_upgrade_catalog(state, 46).await.unwrap();
     let hero = &catalog.heroes[0];
     assert_eq!(hero.destiny_stone, 305201);
+    assert_eq!(hero.destiny_rank, 1);
+    assert_eq!(hero.destiny_level, 1);
     assert!(hero.destiny_stones.is_empty());
     assert!(hero.destiny_stone_options[0].unlocked);
     assert!(hero.max_editable_resonance > hero.resonance);

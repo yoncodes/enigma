@@ -44,11 +44,20 @@ pub struct BuffChangeEvent {
     pub buff_id: i32,
     pub before_amount: i32,
     pub after_amount: i32,
+    pub added_type_total: Option<i32>,
     pub act_id: i32,
     pub act_value: i32,
     pub replaced_fixed_max_hp: Option<i32>,
     pub replaced_buff_id: Option<i32>,
     pub expiry: BuffExpiry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TeamBuffLayersSettled {
+    pub team: i32,
+    pub type_id: i32,
+    pub before: i32,
+    pub after: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -118,8 +127,38 @@ pub struct EntityDiedEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HealResolvedEvent {
+    pub source_uid: i64,
+    pub target_uid: i64,
+    pub amount: i32,
+    pub cast: Option<HealCast>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HealCast {
+    Direct(i32),
+    Reaction(i32),
+}
+
+impl HealCast {
+    pub fn skill_id(self) -> i32 {
+        match self {
+            Self::Direct(skill_id) | Self::Reaction(skill_id) => skill_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UltimateMoxiePaidEvent {
+    pub source_uid: i64,
+    pub team: i32,
+    pub amount: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExPointChangeEvent {
     pub origin: CommandOrigin,
+    pub spent: bool,
     pub source_uid: i64,
     pub target_uid: i64,
     pub kind: ExPointKind,
@@ -258,6 +297,9 @@ pub enum BattleEvent {
         cards: Vec<CardInfo>,
         action_count: usize,
     },
+    EmptyActionAreaResolving {
+        emitter_uid: i64,
+    },
     PlayerActionsResolved {
         team: i32,
         emitter_uid: i64,
@@ -273,6 +315,7 @@ pub enum BattleEvent {
     AllyAction(crate::engine::skill::action::ActionEvent),
     BuffAdded(BuffChangeEvent),
     BuffChanged(BuffChangeEvent),
+    TeamBuffLayersSettled(TeamBuffLayersSettled),
     BuffStateChanged(BuffStateChangeEvent),
     BuffRemoved(BuffChangeEvent),
     BuffRejected(BuffRejectedEvent),
@@ -285,6 +328,8 @@ pub enum BattleEvent {
         skill_id: i32,
         target_uid: i64,
         amount: i32,
+        requested_loss: Option<i32>,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType,
         buff_uid: Option<i64>,
     },
     // A ShareHurt split: `source_uid` attacked `target_uid`, which shared damage with `participant_uids`.
@@ -304,10 +349,12 @@ pub enum BattleEvent {
         target_uid: i64,
         amount: i32,
     },
+    HealResolved(HealResolvedEvent),
     ToughnessBroken {
         source_uid: i64,
         target_uid: i64,
         skill_id: i32,
+        target_defeated: bool,
     },
     Hit(HitEvent),
     EntityDied(EntityDiedEvent),
@@ -316,6 +363,7 @@ pub enum BattleEvent {
         winning_team: i32,
     },
     ExPointChanged(ExPointChangeEvent),
+    UltimateMoxiePaid(UltimateMoxiePaidEvent),
     ExPointOverflow(ExPointChangeEvent),
     EurekaChanged(EurekaChangeEvent),
     ConduitActivated(ConduitActivatedEvent),
@@ -323,6 +371,10 @@ pub enum BattleEvent {
     CardChanged(CardChangeEvent),
     SovereignCardCreated(SovereignCardCreatedEvent),
     FieldChanged(FieldChangeEvent),
+    FieldTransferred {
+        team: i32,
+        amount: i32,
+    },
     SummonChanged(SummonChangeEvent),
     ShellChanged(ShellChangeEvent),
     BloodtitheChanged {
@@ -335,6 +387,23 @@ pub enum BattleEvent {
 }
 
 impl BattleEvent {
+    pub(crate) fn moxie_spender(&self) -> Option<i64> {
+        self.moxie_payment().map(|payment| payment.target_uid)
+    }
+
+    pub(crate) fn moxie_payment(&self) -> Option<&ExPointChangeEvent> {
+        match self {
+            Self::ExPointChanged(change)
+                if change.kind == ExPointKind::Common
+                    && change.spent
+                    && change.applied_delta < 0 =>
+            {
+                Some(change)
+            }
+            _ => None,
+        }
+    }
+
     pub fn skill_action_event(&self) -> Option<&crate::engine::skill::action::SkillActionEvent> {
         match self {
             Self::SkillEffectStarted(started) => Some(started.action.as_ref()),
@@ -348,6 +417,7 @@ impl BattleEvent {
         match self {
             Self::ActionQueueSubmitted { emitter_uid, .. }
             | Self::ActionQueueCommitted { emitter_uid, .. }
+            | Self::EmptyActionAreaResolving { emitter_uid }
             | Self::PlayerActionsResolved { emitter_uid, .. }
             | Self::ImpromptuResolved { emitter_uid, .. } => Some(*emitter_uid),
             Self::SkillEffectStarted(started) => Some(started.source_uid),
@@ -364,9 +434,11 @@ impl BattleEvent {
             | Self::DamageShared { source_uid, .. }
             | Self::HpHealed { source_uid, .. }
             | Self::ToughnessBroken { source_uid, .. } => Some(*source_uid),
+            Self::HealResolved(heal) => Some(heal.source_uid),
             Self::Hit(hit) => Some(hit.source_uid),
             Self::EntityDied(death) => Some(death.source_uid),
             Self::ExPointChanged(change) | Self::ExPointOverflow(change) => Some(change.source_uid),
+            Self::UltimateMoxiePaid(payment) => Some(payment.source_uid),
             Self::EurekaChanged(change) => Some(change.source_uid),
             Self::ConduitActivated(change) => Some(change.source_uid),
             Self::GaugeChanged(change) => Some(change.source_uid),
@@ -380,6 +452,8 @@ impl BattleEvent {
             | Self::BattleTerminalCommitted { .. }
             | Self::CardChanged(_)
             | Self::FieldChanged(_)
+            | Self::FieldTransferred { .. }
+            | Self::TeamBuffLayersSettled(_)
             | Self::BuffsSettled(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
@@ -405,9 +479,11 @@ impl BattleEvent {
             Self::BuffRejected(change) => Some(change.target_uid),
             Self::BuffStateChanged(change) => Some(change.target_uid),
             Self::BuffFeatureTriggered(trigger) => Some(trigger.target_uid),
+            Self::HealResolved(heal) => Some(heal.target_uid),
             Self::Hit(hit) => Some(hit.target_uid),
             Self::EntityDied(death) => Some(death.target_uid),
             Self::ExPointChanged(change) | Self::ExPointOverflow(change) => Some(change.target_uid),
+            Self::UltimateMoxiePaid(payment) => Some(payment.source_uid),
             Self::EurekaChanged(change) => Some(change.target_uid),
             Self::ConduitActivated(change) => Some(change.source_uid),
             Self::SummonChanged(change) => Some(change.owner_uid),
@@ -418,11 +494,14 @@ impl BattleEvent {
             | Self::RoundStart
             | Self::ActionQueueSubmitted { .. }
             | Self::ActionQueueCommitted { .. }
+            | Self::EmptyActionAreaResolving { .. }
             | Self::PlayerActionsResolved { .. }
             | Self::ImpromptuResolved { .. }
             | Self::GaugeChanged(_)
             | Self::CardChanged(_)
             | Self::FieldChanged(_)
+            | Self::FieldTransferred { .. }
+            | Self::TeamBuffLayersSettled(_)
             | Self::BuffsSettled(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
@@ -438,6 +517,7 @@ impl BattleEvent {
             Self::RoundStart => EventKind::RoundStart,
             Self::ActionQueueSubmitted { .. } => EventKind::ActionQueueSubmitted,
             Self::ActionQueueCommitted { .. } => EventKind::ActionQueueCommitted,
+            Self::EmptyActionAreaResolving { .. } => EventKind::EmptyActionAreaResolving,
             Self::PlayerActionsResolved { .. } => EventKind::PlayerActionsResolved,
             Self::ImpromptuResolved { .. } => EventKind::ImpromptuResolved,
             Self::SkillEffectStarted(_) => EventKind::SkillEffectStarted,
@@ -446,6 +526,7 @@ impl BattleEvent {
             Self::AllyAction(_) => EventKind::AllyAction,
             Self::BuffAdded(_) => EventKind::BuffAdded,
             Self::BuffChanged(_) => EventKind::BuffChanged,
+            Self::TeamBuffLayersSettled(_) => EventKind::TeamBuffLayersSettled,
             Self::BuffStateChanged(_) => EventKind::BuffStateChanged,
             Self::BuffRemoved(_) => EventKind::BuffRemoved,
             Self::BuffRejected(_) => EventKind::BuffRejected,
@@ -455,11 +536,13 @@ impl BattleEvent {
             Self::HpLost { .. } => EventKind::HpLost,
             Self::DamageShared { .. } => EventKind::DamageShared,
             Self::HpHealed { .. } => EventKind::HpHealed,
+            Self::HealResolved(_) => EventKind::HealResolved,
             Self::Hit(_) => EventKind::TargetAttacked,
             Self::ToughnessBroken { .. } => EventKind::ToughnessBroken,
             Self::EntityDied(_) => EventKind::EntityDied,
             Self::BattleTerminalCommitted { .. } => EventKind::BattleTerminalCommitted,
             Self::ExPointChanged(_) => EventKind::ExPointChanged,
+            Self::UltimateMoxiePaid(_) => EventKind::UltimateMoxiePaid,
             Self::ExPointOverflow(_) => EventKind::ExPointOverflow,
             Self::EurekaChanged(_) => EventKind::EurekaChanged,
             Self::ConduitActivated(_) => EventKind::ConduitActivated,
@@ -467,6 +550,7 @@ impl BattleEvent {
             Self::CardChanged(_) => EventKind::CardChanged,
             Self::SovereignCardCreated(_) => EventKind::SovereignCardCreated,
             Self::FieldChanged(_) => EventKind::FieldChanged,
+            Self::FieldTransferred { .. } => EventKind::FieldTransferred,
             Self::SummonChanged(_) => EventKind::SummonChanged,
             Self::ShellChanged(change) => match change.kind {
                 crate::engine::mechanic::shell::ShellChangeKind::Deployed => {
@@ -528,6 +612,7 @@ mod tests {
             buff_id: 30,
             before_amount: 1,
             after_amount: 2,
+            added_type_total: None,
             act_id: 0,
             act_value: 0,
             replaced_fixed_max_hp: None,

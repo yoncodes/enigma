@@ -3,7 +3,7 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::{
         BattleManagers,
-        buff::{ActiveBuffFeature, BuffActInfoMarkerResult},
+        buff::ActiveBuffFeature,
         hp::{HpCommand, MaxHpAdjust},
     },
     skill::{

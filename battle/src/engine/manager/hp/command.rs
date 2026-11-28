@@ -55,9 +55,11 @@ impl HpManager {
             shared_hurt: None,
             shield_absorbed: None,
             shield_broken: None,
+            post_damage_expiry: None,
             shield_granted: None,
             max_hp: None,
             hp: None,
+            requested_loss: None,
             toughness: None,
             kill: None,
             death: None,
@@ -90,8 +92,7 @@ impl HpManager {
                     if loss < remaining {
                         hurt.display_amount.get_or_insert(remaining);
                     }
-                    changes.hp =
-                        self.lose_with_hurt(target_uid, loss, value.config_effect, Some(hurt));
+                    changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
                     if let Some(change) = &mut changes.hp {
                         change.assassinate = value.assassinate;
                     }
@@ -105,16 +106,13 @@ impl HpManager {
             }
             HpCommand::Lose(value) => {
                 if before > 0 {
-                    changes.hp = self.lose_with_hurt(
-                        target_uid,
-                        value.amount,
-                        value.config_effect,
-                        value.hurt,
-                    );
+                    changes.requested_loss = Some(value.amount);
+                    changes.hp =
+                        self.lose(target_uid, value.amount, value.config_effect, value.hurt);
                 }
             }
             HpCommand::Kill(value) => {
-                changes.hp = self.lose(target_uid, before, value.config_effect);
+                changes.hp = self.lose(target_uid, before, value.config_effect, None);
                 changes.kill = Some(value.config_effect);
             }
             HpCommand::Heal(value) => {

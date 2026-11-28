@@ -13,20 +13,27 @@ pub mod entity {
 }
 
 pub mod replay {
+    pub use crate::catalog::rouge2::side_buff_skills as rouge2_side_buff_skills;
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
-        manager::card::{CardOpType, CardSetup},
+        manager::card::{CardOpType, CardSetup, RefilledCardSource},
         runtime::{
-            BattleRuntime as ReplayBattle, ClothSkillType,
+            BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
                 ConditionRandomChoice, CrystalReuseChoice, HandRankChoice,
-                MoxieReductionResistanceChoice, RandomBuffChoice, RoundDeterminism,
-                SkillTargetChoice,
+                MoxieReductionResistanceChoice, RandomBuffChoice, RefillConversionChoice,
+                RoundDeterminism, SkillTargetChoice,
             },
         },
     };
 
     pub use crate::engine::skill::rule::ConfiguredRuleKey;
+
+    pub fn uses_current_round_setup(wire: Option<i32>) -> bool {
+        use crate::engine::fight::versions::FightVersion;
+
+        FightVersion::declared(wire) == Some(FightVersion::V7)
+    }
 
     pub fn seed_observed_redeal(
         runtime: &mut ReplayBattle,
@@ -43,7 +50,7 @@ pub mod scan {
         skill::{
             condition::{ConditionTiming, ParsedCondition, ParsedConditionKind, parse_conditions},
             effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot},
-            rule::route::{ConditionDriver, ConditionRoute, RouteError},
+            rule::route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
             target::{TargetRequest, is_supported_target},
         },
     };
@@ -62,7 +69,7 @@ pub mod scan {
             behavior::registry::CardPlayRole, condition::none::NoneMode, rule::SetupStage,
         };
 
-        pub use crate::engine::skill::behavior::buff::random_buff_pool;
+        pub use crate::engine::skill::behavior::buff::{random_arsenal_pool, random_buff_pool};
         pub use crate::engine::skill::behavior::{
             has_destination, is_slot_supported, is_supported,
         };
@@ -110,7 +117,8 @@ pub mod scan {
 
         pub mod registry {
             pub use crate::engine::skill::buff_act::registry::{
-                BuffActDestination, ParsedBuffAct, destination, destination_for_feature, find,
+                BuffActDestination, BuffActKind, ParsedBuffAct, destination,
+                destination_for_feature, find, has_authored_description, owns_buff_duration,
                 owns_duration, resolve_feature, runtime_event,
             };
         }
@@ -138,7 +146,9 @@ pub fn unstarted_battle(
     fight: sonettobuf::Fight,
 ) -> Result<crate::Battle, String> {
     Ok(crate::Battle::from_runtime(replay::ReplayBattle::new(
-        catalog, fight,
+        catalog,
+        fight,
+        Default::default(),
     )?))
 }
 
@@ -155,7 +165,12 @@ pub fn start_reply(runtime: &replay::ReplayBattle) -> sonettobuf::StartDungeonRe
 }
 
 pub fn opening_hand_size(fight: &sonettobuf::Fight) -> usize {
-    crate::engine::manager::card::hand_size(fight)
+    use crate::engine::fight::versions::FightVersion;
+
+    crate::engine::manager::card::hand_size(
+        fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
 }
 
 pub fn configured_opening_cards(game_data: &config::GameDB, episode_id: i32) -> Option<String> {
@@ -188,8 +203,11 @@ pub fn ultimate_ignores_limit(
     owner_uid: i64,
     skill_id: i32,
 ) -> Result<bool, String> {
-    let managers = crate::engine::manager::BattleManagers::seeded_with_catalog(catalog, fight)
-        .map_err(|error| error.to_string())?;
+    let version =
+        crate::engine::fight::versions::FightVersion::declared(fight.version).unwrap_or_default();
+    let managers =
+        crate::engine::manager::BattleManagers::seeded_with_catalog(catalog, fight, version)
+            .map_err(|error| format!("{error:#}"))?;
     Ok(crate::engine::mechanic::card::CardMechanic
         .ultimate_ignores_limit(&managers, owner_uid, skill_id))
 }

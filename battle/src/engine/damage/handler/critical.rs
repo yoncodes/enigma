@@ -36,15 +36,6 @@ pub fn chance(
     target_uid: i64,
     pool: &TargetPool,
     managers: &BattleManagers,
-) -> i32 {
-    chance_with_attack_attributes(source_uid, target_uid, pool, managers, &[])
-}
-
-pub fn chance_with_attack_attributes(
-    source_uid: i64,
-    target_uid: i64,
-    pool: &TargetPool,
-    managers: &BattleManagers,
     attack_attributes: &[(AttrId, i32)],
 ) -> i32 {
     raw_chance(source_uid, target_uid, pool, managers, &managers.buff)
@@ -189,6 +180,9 @@ fn raw_chance(
     };
     managers.attribute.get(source_uid, AttrId::CriticalRate)
         + critical_technique_bonus(managers.catalog(), source, target.level, 11)
+        + managers
+            .field
+            .attribute_delta(managers.catalog(), source_uid, AttrId::CriticalRate, pool)
         + modifiers::dynamic_attribute_delta(
             &managers.buff,
             &managers.hp,

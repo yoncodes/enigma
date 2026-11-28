@@ -7,8 +7,7 @@ mod boost;
 mod charge;
 mod unlock;
 
-pub(crate) use charge::ChargeTarget;
-pub use charge::SovereignEnhancement;
+pub use charge::{SovereignChargeTarget, SovereignEnhancement};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

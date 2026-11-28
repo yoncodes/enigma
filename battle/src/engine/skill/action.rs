@@ -1,5 +1,3 @@
-use sonettobuf::CardInfo;
-
 mod payment;
 pub use payment::ActionPayment;
 
@@ -78,6 +76,7 @@ pub enum SkillStart {
     Immediate,
     /// Runs after the current action and its reactions as a child of that action.
     AfterCurrentAction,
+    AfterLossBatch,
 }
 
 impl SkillStart {
@@ -129,6 +128,14 @@ pub struct BuffAddition {
     pub buff_id: i32,
     pub stored: i32,
     pub admitted: i32,
+    pub main_burn_overflow: i32,
+}
+
+pub(crate) fn main_burn_overflow(additions: &[BuffAddition]) -> i32 {
+    additions
+        .iter()
+        .map(|addition| addition.main_burn_overflow)
+        .fold(0, i32::saturating_add)
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -136,12 +143,14 @@ pub struct ActionEvent {
     pub source_uid: i64,
     pub skill_id: i32,
     pub target_uid: i64,
+    pub attack_target_uid: Option<i64>,
     pub target_uids: Vec<i64>,
     pub skill_slot: i32,
     // The played card's hand index; 0 for a cast made by a skill.
     pub card_index: i32,
     pub is_attack: bool,
     pub rank: i32,
+    pub(crate) judged_rank: Option<i32>,
     pub skill_type: i32,
     pub effect_tag: i32,
     pub additional_moxie: i32,
@@ -160,6 +169,34 @@ pub struct ActionEvent {
     pub card_enchants: Vec<i32>,
 }
 
+impl ActionEvent {
+    pub(crate) fn apply_context(&self, context: &mut crate::engine::skill::target::TargetContext) {
+        context.event_source_uid = self.source_uid;
+        context.runtime_target_uid = self.target_uid;
+        context.active_skill_id = self.skill_id;
+        context.active_skill_source_uid = self.source_uid;
+        context.active_skill_slot = self.skill_slot;
+        context.active_skill_is_attack = self.is_attack;
+        context.active_skill_rank = self.rank;
+        context.judged_skill_rank = self.judged_rank;
+        context.active_skill_type = self.skill_type;
+        context.damage_target_count_kind = self.skill_type;
+        context.active_skill_effect_tag = self.effect_tag;
+        context.additional_moxie = self.additional_moxie;
+        context.active_skill_mode = self.mode;
+        context.extra_skill_kind = self.extra_skill_kind;
+        context.action_damage_amount = self.damage_amount;
+        context.action_dealt_damage = self.damage_amount > 0;
+        context.action_kill_count = self.kill_count;
+        context.action_crit_count = self.crit_count;
+        context.active_skill_assassinate = self.assassinate;
+        context.teammate_injury_count = self.teammate_injury_count;
+        context.teammate_injury_count_not_reset = self.teammate_injury_count_not_reset;
+        context.team_injury_count_round = self.team_injury_count_round;
+        context.direct_skill_body = true;
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum SkillTarget {
     Inherited,
@@ -174,6 +211,7 @@ pub enum SkillTrigger {
     #[default]
     None,
     Inherited,
+    AssassinationReward,
     Explicit(i32),
 }
 
@@ -197,12 +235,14 @@ pub struct SkillInvocation {
     pub(crate) reaction_action_path: Option<Vec<usize>>,
     pub phase: Option<SkillPhase>,
     pub target: SkillTarget,
+    pub(crate) requires_live_pair: bool,
     pub frame_target: Option<i64>,
     pub extra_skill_kind: Option<crate::engine::skill::condition::extra::ExtraSkillKind>,
     /// Whether target-owned "when the attacker performs an extra action" rules observe this cast.
     /// Defaults to the configured extra-skill kind when the producer does not override it.
     pub target_observed_extra_action: Option<bool>,
     pub rate_modifier: Option<SkillRateModifier>,
+    pub(crate) channel_rate_buff: Option<i32>,
     pub trigger: SkillTrigger,
     pub mode: SkillExecutionMode,
     pub start: SkillStart,
@@ -238,10 +278,12 @@ impl From<SkillRequest> for SkillInvocation {
             reaction_action_path: None,
             phase: None,
             target: SkillTarget::Configured,
+            requires_live_pair: false,
             frame_target: None,
             extra_skill_kind: None,
             target_observed_extra_action: None,
             rate_modifier: None,
+            channel_rate_buff: None,
             trigger: SkillTrigger::None,
             mode: SkillExecutionMode::Nested,
             start: SkillStart::Immediate,
@@ -352,16 +394,6 @@ impl SkillRateModifier {
             composition: DamageRateComposition::Additive,
         }
     }
-
-    pub const fn retribution_lane(opcode: i32, delta: i32) -> Self {
-        Self {
-            target_uid: 0,
-            opcode,
-            amount: SkillRateAmount::Fixed(delta),
-            career_scaled: true,
-            composition: DamageRateComposition::RetributionLane,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,6 +420,8 @@ pub struct SkillModifiers {
     pub force_critical: bool,
     pub ignore_riposte: bool,
     pub excess_crit_conversion_rate: i32,
+    pub standard_crit_conversion_rate: i32,
+    pub bullet_crit_conversion_rate: i32,
     pub career_ratio_bonus: i32,
     pub attack_career: Option<i32>,
     pub additional_attack_career: Option<i32>,
@@ -404,6 +438,17 @@ impl SkillModifiers {
             attributes.push((AttrId::Penetration, self.caster_penetration));
         }
         attributes
+    }
+
+    pub(crate) fn critical_conversion_rate(&self) -> i32 {
+        let selected = match (
+            self.standard_crit_conversion_rate,
+            self.bullet_crit_conversion_rate,
+        ) {
+            (0, rate) | (rate, 0) => rate,
+            (standard, bullet) => standard.max(bullet),
+        };
+        self.excess_crit_conversion_rate.saturating_add(selected)
     }
 
     pub(crate) fn merge(&mut self, mut other: Self) {
@@ -423,6 +468,8 @@ impl SkillModifiers {
         self.force_critical |= other.force_critical;
         self.ignore_riposte |= other.ignore_riposte;
         self.excess_crit_conversion_rate += other.excess_crit_conversion_rate;
+        self.standard_crit_conversion_rate += other.standard_crit_conversion_rate;
+        self.bullet_crit_conversion_rate += other.bullet_crit_conversion_rate;
         self.career_ratio_bonus += other.career_ratio_bonus;
         self.attack_career = self.attack_career.or(other.attack_career);
         self.additional_attack_career = self
@@ -449,25 +496,3 @@ impl SkillModifiers {
 
 #[cfg(test)]
 mod rate_amount_tests;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlannedSkill {
-    pub plan: SkillRequest,
-    pub target_uid: Option<i64>,
-    pub card_index: i32,
-    pub card: CardInfo,
-}
-
-impl From<crate::engine::manager::card::PlayedCard> for PlannedSkill {
-    fn from(played: crate::engine::manager::card::PlayedCard) -> Self {
-        Self {
-            plan: SkillRequest {
-                source_uid: played.caster_uid,
-                skill_id: played.skill_id,
-            },
-            target_uid: played.target_uid,
-            card_index: played.card_index,
-            card: played.card,
-        }
-    }
-}

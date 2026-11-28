@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-pub(crate) fn current(catalog: crate::catalog::BattleCatalog) -> Result<i32> {
+pub(crate) fn current(catalog: crate::catalog::BattleCatalog) -> Result<FightVersion> {
     match catalog.fight_version() {
         crate::catalog::ConfiguredFightVersion::Missing => {
             Err(anyhow::anyhow!("FightVersion config 1707 is missing"))
@@ -8,18 +8,61 @@ pub(crate) fn current(catalog: crate::catalog::BattleCatalog) -> Result<i32> {
         crate::catalog::ConfiguredFightVersion::Invalid => Err(anyhow::anyhow!(
             "FightVersion config 1707 is not an integer"
         )),
-        crate::catalog::ConfiguredFightVersion::Value(version) => Ok(version),
+        crate::catalog::ConfiguredFightVersion::Value(version) => FightVersion::try_from(version),
     }
 }
 
-pub(crate) fn writes_reduce_hp(version: i32) -> bool {
-    version == 7
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FightVersion {
+    #[default]
+    V6,
+    V7,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HurtInfoWireLayout {
-    Version6,
-    Version7,
+impl TryFrom<i32> for FightVersion {
+    type Error = anyhow::Error;
+
+    fn try_from(value: i32) -> Result<Self> {
+        match value {
+            6 => Ok(Self::V6),
+            7 => Ok(Self::V7),
+            value => Err(anyhow::anyhow!("FightVersion({value})")),
+        }
+    }
+}
+
+impl FightVersion {
+    pub(crate) fn declared(value: Option<i32>) -> Option<Self> {
+        value.and_then(|value| Self::try_from(value).ok())
+    }
+
+    pub(crate) const fn as_i32(self) -> i32 {
+        match self {
+            Self::V6 => 6,
+            Self::V7 => 7,
+        }
+    }
+
+    pub(crate) const fn writes_reduce_hp(self) -> bool {
+        match self {
+            Self::V6 => false,
+            Self::V7 => true,
+        }
+    }
+
+    pub(crate) const fn uses_absolute_round_numbers(self) -> bool {
+        match self {
+            Self::V6 => false,
+            Self::V7 => true,
+        }
+    }
+
+    pub(crate) const fn default_absorb_layout(self) -> AbsorbHurtMapLayout {
+        match self {
+            Self::V6 => AbsorbHurtMapLayout::TwoMaps,
+            Self::V7 => AbsorbHurtMapLayout::ThreeMaps,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -29,62 +72,10 @@ pub(crate) enum AbsorbHurtMapLayout {
     ThreeMaps,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RoundStartSetupLayout {
-    Version6,
-    Version7,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RedealWireLayout {
-    Version6,
-    Version7,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ChangeRoundWireLayout {
-    Incremental,
-    CurrentRound,
-}
-
-pub(crate) const fn absorb_hurt_map_layout(version: i32) -> AbsorbHurtMapLayout {
-    if version == 6 {
-        AbsorbHurtMapLayout::TwoMaps
-    } else {
-        AbsorbHurtMapLayout::ThreeMaps
-    }
-}
-
-pub(crate) const fn hurt_info_wire_layout(version: i32) -> Option<HurtInfoWireLayout> {
-    match version {
-        6 => Some(HurtInfoWireLayout::Version6),
-        7 => Some(HurtInfoWireLayout::Version7),
-        _ => None,
-    }
-}
-
-pub(crate) const fn round_start_setup_layout(version: i32) -> Option<RoundStartSetupLayout> {
-    match version {
-        6 => Some(RoundStartSetupLayout::Version6),
-        7 => Some(RoundStartSetupLayout::Version7),
-        _ => None,
-    }
-}
-
-pub(crate) const fn redeal_wire_layout(version: i32) -> Option<RedealWireLayout> {
-    match version {
-        6 => Some(RedealWireLayout::Version6),
-        7 => Some(RedealWireLayout::Version7),
-        _ => None,
-    }
-}
-
-pub(crate) const fn change_round_wire_layout(version: i32) -> Option<ChangeRoundWireLayout> {
-    match version {
-        6 => Some(ChangeRoundWireLayout::Incremental),
-        7 => Some(ChangeRoundWireLayout::CurrentRound),
-        _ => None,
-    }
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WireProfile {
+    pub(crate) version: FightVersion,
+    pub(crate) absorb: AbsorbHurtMapLayout,
 }
 
 #[cfg(test)]

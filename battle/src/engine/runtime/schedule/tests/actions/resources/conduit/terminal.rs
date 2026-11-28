@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn conduit_admission_observes_committed_terminal_outcomes() {
     init_config();
-    for (wave, terminal) in [(4, true), (1, false)] {
+    for (battle_id, terminal) in [(1504, true), (2514, false)] {
         let entity = |uid, model_id, hp| FightEntityInfo {
             uid: Some(uid),
             model_id: Some(model_id),
@@ -15,23 +15,49 @@ fn conduit_admission_observes_committed_terminal_outcomes() {
             }),
             ..Default::default()
         };
+        let mut everecho = entity(14, 3145, 100_000);
+        everecho.current_hp = Some(10_000);
+        everecho.buffs = vec![BuffInfo {
+            uid: Some(114),
+            buff_id: Some(31450121),
+            from_uid: Some(14),
+            layer: Some(1),
+            ..Default::default()
+        }];
+        let mut opponents = vec![entity(-1, if terminal { 150404 } else { 1001 }, 1)];
+        if terminal {
+            opponents.push(entity(-2, 150401, 1_000_000));
+        }
         let fight = Fight {
-            battle_id: Some(2514),
+            battle_id: Some(battle_id),
             version: Some(7),
-            cur_wave: Some(wave),
+            cur_wave: Some(1),
             cur_round: Some(1),
             attacker: Some(FightTeam {
-                entitys: vec![entity(10, 3149, 100_000), entity(12, 3149, 100_000)],
+                entitys: vec![
+                    entity(10, 3149, 100_000),
+                    entity(12, 3149, 100_000),
+                    everecho,
+                ],
                 ..Default::default()
             }),
             defender: Some(FightTeam {
-                entitys: vec![entity(-1, 1001, 1)],
+                entitys: opponents,
                 ..Default::default()
             }),
             ..Default::default()
         };
         let pool = TargetPool::from_fight(&fight);
         let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .conduit
+            .execute(
+                crate::engine::manager::conduit::ConduitCommand::SelectGroup {
+                    source_uid: 14,
+                    group: 2,
+                },
+            )
+            .unwrap();
         managers
             .conduit
             .execute(
@@ -53,20 +79,22 @@ fn conduit_admission_observes_committed_terminal_outcomes() {
         let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
         let result = run_conduit_phase(
             managers.catalog(),
-            &fight,
+            crate::engine::runtime::schedule::ConduitPhase {
+                fight: &fight,
+                operations: &[10, 12, 14].map(|uid| sonettobuf::FightDeviceOper {
+                    uid: Some(uid),
+                    index: Some(1),
+                }),
+            },
             &mut managers,
             &pool,
             &mut catalog,
             &mut RoundDeterminism::default(),
             TargetContext {
-                battle_id: 2514,
+                battle_id,
                 current_round: 1,
                 ..Default::default()
             },
-            &[10, 12].map(|uid| sonettobuf::FightDeviceOper {
-                uid: Some(uid),
-                index: Some(1),
-            }),
         )
         .unwrap();
 
@@ -104,11 +132,32 @@ fn conduit_admission_observes_committed_terminal_outcomes() {
                 })
             };
             assert!(occurred(10, 31490121));
-            assert_eq!(occurred(12, 31490111), !terminal);
+            assert!(occurred(12, 31490111));
+            assert!(occurred(14, 31450121));
+            assert!(!occurred(12, 31490121));
         }
         assert_eq!(managers.conduit.uses(10), 2);
-        assert_eq!(managers.conduit.uses(12), i32::from(!terminal));
-        assert_eq!(managers.ex_point.get(12), if terminal { 0 } else { 8 });
-        assert_eq!(managers.conduit.power(1, 1), if terminal { 7 } else { 11 });
+        assert!(managers.hp.current(14) > 10_000);
+        assert!(!managers.buff.has_buff_id(14, 31450121));
+        if terminal {
+            assert!(managers.hp.current(-2) > 0);
+            let settled = run_conduit_phase(
+                managers.catalog(),
+                crate::engine::runtime::schedule::ConduitPhase {
+                    fight: &fight,
+                    operations: &[sonettobuf::FightDeviceOper {
+                        uid: Some(14),
+                        index: Some(1),
+                    }],
+                },
+                &mut managers,
+                &pool,
+                &mut catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            )
+            .unwrap();
+            assert!(settled.outcomes.is_empty());
+        }
     }
 }

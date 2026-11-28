@@ -37,7 +37,7 @@ fn selected_cast_completes_its_slots_after_the_hit() {
         };
         slot.conditions =
             crate::engine::skill::condition::parse_conditions(config::configs::get(), condition);
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -61,12 +61,15 @@ fn selected_cast_completes_its_slots_after_the_hit() {
     .into();
     invocation.mode = SkillExecutionMode::Active;
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation.clone(),
     )
     .unwrap();
@@ -101,12 +104,15 @@ fn selected_cast_completes_its_slots_after_the_hit() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -120,7 +126,7 @@ fn selected_cast_completes_its_slots_after_the_hit() {
             .count(),
         1
     );
-    let rendered = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let rendered = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let cast = rendered
         .iter()
         .find(|step| step.act_id == Some(100))

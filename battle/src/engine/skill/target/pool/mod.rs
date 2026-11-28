@@ -1,8 +1,15 @@
 use std::collections::{HashMap, HashSet};
 
-use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
-use crate::engine::{manager::BattleManagers, skill::action::SkillExecutionMode};
+use crate::engine::{
+    manager::{BattleManagers, entity::RosterLane},
+    skill::action::SkillExecutionMode,
+};
+
+mod buff;
+
+use buff::TargetBuff;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(i32)]
@@ -63,17 +70,6 @@ pub struct TargetEntity {
     buffs: Vec<TargetBuff>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct TargetBuff {
-    id: i32,
-    type_id: i32,
-    status: Option<crate::engine::manager::buff::BuffStatus>,
-    source_uid: i64,
-    features: Vec<String>,
-    act_kinds: Vec<crate::engine::skill::buff_act::registry::BuffActKind>,
-    monster_labels: Vec<i32>,
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TargetContext {
     pub battle_id: i32,
@@ -95,6 +91,7 @@ pub struct TargetContext {
     pub action_order: i32,
     pub active_skill_is_attack: bool,
     pub active_skill_rank: i32,
+    pub(crate) judged_skill_rank: Option<i32>,
     pub active_skill_type: i32,
     pub active_skill_effect_tag: i32,
     pub active_skill_assassinate: bool,
@@ -114,6 +111,7 @@ pub struct TargetContext {
     pub lost_power_id: i32,
     pub lost_power_amount: i32,
     pub hit_source_uid: i64,
+    pub hit_skill_is_attack: Option<bool>,
     pub hit_target_uid: i64,
     pub hit_resolved_damage: i32,
     pub hit_career_restraint: Option<bool>,
@@ -133,6 +131,8 @@ pub struct TargetContext {
     pub added_buff_id: i32,
     pub added_buff_type_id: i32,
     pub added_buff_amount: i32,
+    pub added_buff_type_total: Option<i32>,
+    pub team_buff_layers: Option<crate::engine::event::payload::TeamBuffLayersSettled>,
     pub added_buff_target_uid: i64,
     pub added_buff_status_id: i32,
     pub removed_buff_id: i32,
@@ -141,6 +141,7 @@ pub struct TargetContext {
     pub rejected_buff_id: i32,
     pub rejected_buff_type_id: i32,
     pub buff_overflow_amount: i32,
+    pub main_burn_overflow: i32,
     pub direct_skill_body: bool,
     pub action_dealt_damage: bool,
     pub action_damage_amount: i32,
@@ -149,6 +150,7 @@ pub struct TargetContext {
     pub action_kill_count: i32,
     pub action_guard_break_count: i32,
     pub toughness_broken_uid: i64,
+    pub toughness_break_defeated: bool,
     pub blood_pool_max: i32,
     pub blood_pool_value: i32,
     pub blood_sacrifice_points: i32,
@@ -276,14 +278,11 @@ impl TargetPool {
         self.attacker_main
             .iter()
             .chain(&self.defender_main)
-            .any(|entity| {
-                managers.entity.roster_lane(entity.uid)
-                    != Some(crate::engine::manager::entity::RosterLane::Main)
-            })
-            || self.reserve_uids.iter().any(|uid| {
-                managers.entity.roster_lane(*uid)
-                    != Some(crate::engine::manager::entity::RosterLane::Reserve)
-            })
+            .any(|entity| managers.entity.roster_lane(entity.uid) != Some(RosterLane::Main))
+            || self
+                .reserve_uids
+                .iter()
+                .any(|uid| managers.entity.roster_lane(*uid) != Some(RosterLane::Reserve))
     }
 
     pub(crate) fn runtime_view_including(
@@ -291,42 +290,44 @@ impl TargetPool {
         managers: &BattleManagers,
         included_uid: Option<i64>,
     ) -> Self {
-        let mut pool = self.clone();
-        let catalog = pool.catalog();
-        for entities in [
-            &mut pool.attacker_main,
-            &mut pool.attacker_all,
-            &mut pool.defender_main,
-            &mut pool.defender_all,
-        ] {
-            entities.retain_mut(|entity| {
-                if let Some(identity) =
-                    managers
-                        .entity
-                        .snapshot(entity.uid)
-                        .as_ref()
-                        .and_then(|entity| {
-                            TargetEntity::from_fight_entity_with_catalog(catalog, entity)
-                        })
-                {
-                    *entity = identity;
-                }
-                entity.current_hp = managers.hp.current(entity.uid);
-                entity.max_hp = managers.hp.max(entity.uid);
-                entity.ex_point = managers.ex_point.get(entity.uid);
-                entity.buffs = managers
-                    .buff
-                    .active_for(entity.uid)
-                    .map(|buff| TargetBuff::from_buff_info(catalog, buff))
-                    .collect();
-                entity.current_hp > 0 || included_uid == Some(entity.uid)
-            });
-        }
+        let catalog = self.catalog();
+        let refresh = |base: &TargetEntity| {
+            if managers.entity.roster_lane(base.uid) == Some(RosterLane::Inactive) {
+                return None;
+            }
+            let mut entity = managers
+                .entity
+                .identity(base.uid)
+                .and_then(|identity| TargetEntity::from_identity(catalog, identity))
+                .unwrap_or_else(|| base.clone());
+            entity.current_hp = managers.hp.current(entity.uid);
+            entity.max_hp = managers.hp.max(entity.uid);
+            entity.ex_point = managers.ex_point.get(entity.uid);
+            entity.buffs = managers
+                .buff
+                .active_for(entity.uid)
+                .map(|buff| TargetBuff::from_buff_info(catalog, buff))
+                .collect();
+            (entity.current_hp > 0 || included_uid == Some(entity.uid)).then_some(entity)
+        };
+        let mut pool = Self {
+            catalog_data: self.catalog_data,
+            attacker_main: Vec::new(),
+            attacker_all: self.attacker_all.iter().filter_map(refresh).collect(),
+            defender_main: Vec::new(),
+            defender_all: self.defender_all.iter().filter_map(refresh).collect(),
+            boss_model_ids: self.boss_model_ids.clone(),
+            assist_bosses: self.assist_bosses.clone(),
+            assist_boss_skills: self.assist_boss_skills.clone(),
+            reserve_uids: HashSet::new(),
+            virtual_entities: self.virtual_entities.clone(),
+            teams: self.teams.clone(),
+        };
+
         for entity in &mut pool.virtual_entities {
             if let Some(identity) = managers
                 .entity
-                .snapshot(entity.uid)
-                .as_ref()
+                .identity(entity.uid)
                 .and_then(|entity| TargetEntity::from_fight_entity_with_catalog(catalog, entity))
             {
                 *entity = identity;
@@ -350,9 +351,10 @@ impl TargetPool {
             .filter_map(|uid| {
                 let lane = managers.entity.roster_lane(uid)?;
                 let team = managers.entity.team_type(uid)?;
-                let mut entity = managers.entity.snapshot(uid).as_ref().and_then(|entity| {
-                    TargetEntity::from_fight_entity_with_catalog(catalog, entity)
-                })?;
+                let mut entity = managers
+                    .entity
+                    .identity(uid)
+                    .and_then(|entity| TargetEntity::from_identity(catalog, entity))?;
                 entity.current_hp = managers.hp.current(uid);
                 if entity.current_hp <= 0 && included_uid != Some(uid) {
                     return None;
@@ -370,20 +372,10 @@ impl TargetPool {
         for (team, lane, entity) in added {
             pool.set_team(entity.uid, team);
             match (team, lane) {
-                (1, crate::engine::manager::entity::RosterLane::Main) => {
-                    pool.attacker_main.push(entity.clone());
+                (1, RosterLane::Main | RosterLane::Reserve | RosterLane::Special) => {
                     pool.attacker_all.push(entity);
                 }
-                (2, crate::engine::manager::entity::RosterLane::Main) => {
-                    pool.defender_main.push(entity.clone());
-                    pool.defender_all.push(entity);
-                }
-                (1, crate::engine::manager::entity::RosterLane::Reserve)
-                | (1, crate::engine::manager::entity::RosterLane::Special) => {
-                    pool.attacker_all.push(entity);
-                }
-                (2, crate::engine::manager::entity::RosterLane::Reserve)
-                | (2, crate::engine::manager::entity::RosterLane::Special) => {
+                (2, RosterLane::Main | RosterLane::Reserve | RosterLane::Special) => {
                     pool.defender_all.push(entity);
                 }
                 _ => {}
@@ -392,28 +384,19 @@ impl TargetPool {
         pool.attacker_main = pool
             .attacker_all
             .iter()
-            .filter(|entity| {
-                managers.entity.roster_lane(entity.uid)
-                    == Some(crate::engine::manager::entity::RosterLane::Main)
-            })
+            .filter(|entity| managers.entity.roster_lane(entity.uid) == Some(RosterLane::Main))
             .cloned()
             .collect();
         pool.defender_main = pool
             .defender_all
             .iter()
-            .filter(|entity| {
-                managers.entity.roster_lane(entity.uid)
-                    == Some(crate::engine::manager::entity::RosterLane::Main)
-            })
+            .filter(|entity| managers.entity.roster_lane(entity.uid) == Some(RosterLane::Main))
             .cloned()
             .collect();
         pool.reserve_uids = managers
             .entity
             .ordered_uids()
-            .filter(|uid| {
-                managers.entity.roster_lane(*uid)
-                    == Some(crate::engine::manager::entity::RosterLane::Reserve)
-            })
+            .filter(|uid| managers.entity.roster_lane(*uid) == Some(RosterLane::Reserve))
             .collect();
         let roster_order = managers
             .entity
@@ -502,10 +485,14 @@ impl TargetPool {
     pub fn first_boss_enemy(&self, source_uid: i64) -> Vec<i64> {
         self.field_enemies(source_uid)
             .iter()
-            .find(|entity| self.boss_model_ids.contains(&entity.model_id))
+            .find(|entity| self.is_boss_model(entity.model_id))
             .map(|entity| entity.uid)
             .into_iter()
             .collect()
+    }
+
+    pub(super) fn is_boss_model(&self, model_id: i32) -> bool {
+        self.boss_model_ids.contains(&model_id)
     }
 
     pub fn assist_boss(&self, source_uid: i64) -> Vec<i64> {
@@ -513,6 +500,18 @@ impl TargetPool {
             .and_then(|team| self.assist_bosses.get(&team))
             .copied()
             .into_iter()
+            .collect()
+    }
+
+    pub(crate) fn defender_action_owner_uids(
+        &self,
+        hp: &crate::engine::manager::hp::HpManager,
+    ) -> Vec<i64> {
+        self.defender_main
+            .iter()
+            .filter(|entity| hp.current(entity.uid) > 0)
+            .map(|entity| entity.uid)
+            .chain(self.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID))
             .collect()
     }
 
@@ -640,6 +639,19 @@ impl TargetEntity {
         catalog: crate::catalog::BattleCatalog,
         entity: &FightEntityInfo,
     ) -> Option<Self> {
+        let mut target = Self::from_identity(catalog, entity)?;
+        target.buffs = entity
+            .buffs
+            .iter()
+            .map(|buff| TargetBuff::from_buff_info(catalog, buff))
+            .collect();
+        Some(target)
+    }
+
+    fn from_identity(
+        catalog: crate::catalog::BattleCatalog,
+        entity: &FightEntityInfo,
+    ) -> Option<Self> {
         let current_hp = entity.current_hp.unwrap_or(1);
         if current_hp <= 0 {
             return None;
@@ -713,11 +725,7 @@ impl TargetEntity {
                 entity.destiny_stone.unwrap_or_default(),
                 entity.destiny_rank.unwrap_or_default(),
             ),
-            buffs: entity
-                .buffs
-                .iter()
-                .map(|buff| TargetBuff::from_buff_info(catalog, buff))
-                .collect(),
+            buffs: Vec::new(),
         })
     }
 
@@ -726,29 +734,15 @@ impl TargetEntity {
     }
 
     pub(super) fn can_receive_enemy_aim(&self, catalog: crate::catalog::BattleCatalog) -> bool {
-        self.current_hp > 0
-            && !self
-                .buffs
-                .iter()
-                .flat_map(|buff| &buff.features)
-                .any(|feature| {
-                    feature
-                        .split('#')
-                        .next()
-                        .and_then(|opcode| opcode.parse().ok())
-                        .and_then(|opcode| catalog.buff_act_name(opcode))
-                        .is_some_and(|name| matches!(name, "CantSelect" | "CantSelectEx"))
-                })
+        self.current_hp > 0 && !self.buffs.iter().any(|buff| buff.blocks_enemy_aim(catalog))
     }
 
     pub(super) fn has_buff_type(&self, type_id: i32) -> bool {
-        self.buffs
-            .iter()
-            .any(|buff| buff.id == type_id || buff.type_id == type_id)
+        self.buffs.iter().any(|buff| buff.type_id == type_id)
     }
 
     pub(super) fn has_buff_status(&self, status: crate::engine::manager::buff::BuffStatus) -> bool {
-        self.buffs.iter().any(|buff| buff.status == Some(status))
+        self.buffs.iter().any(|buff| buff.status() == Some(status))
     }
 
     pub(super) fn has_buff_act_kind(
@@ -781,50 +775,6 @@ impl TargetEntity {
         self.careers
             .iter()
             .any(|career| other.careers.contains(career))
-    }
-}
-
-impl TargetBuff {
-    fn from_buff_info(catalog: crate::catalog::BattleCatalog, buff: &BuffInfo) -> Self {
-        let id = buff.buff_id.unwrap_or_default();
-        let features = catalog.buff_feature_tokens(id);
-        Self {
-            id,
-            type_id: buff.r#type.unwrap_or_else(|| catalog.buff_type_id(id)),
-            status: catalog.buff_status(id),
-            source_uid: buff.from_uid.unwrap_or_default(),
-            features: features.clone(),
-            act_kinds: features
-                .iter()
-                .filter_map(|feature| {
-                    let opcode = feature.split('#').next()?.parse().ok()?;
-                    Some(catalog.buff_act_definition(opcode)?.kind)
-                })
-                .collect(),
-            monster_labels: features
-                .iter()
-                .filter_map(|feature| {
-                    let mut values = feature
-                        .split('#')
-                        .filter_map(|value| value.parse::<i32>().ok());
-                    let opcode = values.next()?;
-                    (catalog.buff_act_definition(opcode)?.kind
-                        == crate::engine::skill::buff_act::registry::BuffActKind::MonsterLabel)
-                        .then(|| values.next())?
-                })
-                .collect(),
-        }
-    }
-
-    fn has_buff_act_kind(
-        &self,
-        kind: crate::engine::skill::buff_act::registry::BuffActKind,
-    ) -> bool {
-        self.act_kinds.contains(&kind)
-    }
-
-    fn has_monster_label(&self, label: i32) -> bool {
-        self.monster_labels.contains(&label)
     }
 }
 

@@ -94,7 +94,7 @@ fn assert_buff_gated_generic_temp_card(managers: &BattleManagers, result: &Drain
             }
         }
     }
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut effects = Vec::new();
     for step in &steps {
         collect_card_effects(step, &mut effects);

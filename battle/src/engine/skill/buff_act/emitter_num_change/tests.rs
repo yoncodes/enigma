@@ -7,16 +7,19 @@ fn exact_emitter_count_route_requires_one_positive_count() {
     use super::super::registry::{BuffActDestination, destination};
 
     assert_eq!(
-        destination(878, "EmitterNumChange", &[1]),
+        destination(None, 878, "EmitterNumChange", &[1], None),
         Some(BuffActDestination::StateConsumer)
     );
-    assert_eq!(destination(878, "EmitterNumChange", &[0]), None);
+    assert_eq!(destination(None, 878, "EmitterNumChange", &[0], None), None);
     assert_eq!(
-        destination(891, "AddSplitEmitterNum", &[1]),
+        destination(None, 891, "AddSplitEmitterNum", &[1], None),
         Some(BuffActDestination::StateConsumer)
     );
-    assert_eq!(destination(891, "AddSplitEmitterNum", &[0]), None);
-    assert_eq!(destination(878, "AttrByShield", &[1]), None);
+    assert_eq!(
+        destination(None, 891, "AddSplitEmitterNum", &[0], None),
+        None
+    );
+    assert_eq!(destination(None, 878, "AttrByShield", &[1], None), None);
 }
 
 #[test]
@@ -24,18 +27,21 @@ fn exact_split_route_requires_positive_cadence_and_count() {
     use super::super::registry::{BuffActDestination, destination};
 
     assert_eq!(
-        destination(892, "AttackNumSplitEmitterNum", &[1, 1, 2]),
+        destination(None, 892, "AttackNumSplitEmitterNum", &[1, 1, 2], None),
         Some(BuffActDestination::StateConsumer)
     );
     assert_eq!(
-        destination(892, "AttackNumSplitEmitterNum", &[1, 0, 2]),
+        destination(None, 892, "AttackNumSplitEmitterNum", &[1, 0, 2], None),
         None
     );
     assert_eq!(
-        destination(892, "AttackNumSplitEmitterNum", &[1, 1, 0]),
+        destination(None, 892, "AttackNumSplitEmitterNum", &[1, 1, 0], None),
         None
     );
-    assert_eq!(destination(892, "AddSplitEmitterNum", &[1, 1, 2]), None);
+    assert_eq!(
+        destination(None, 892, "AddSplitEmitterNum", &[1, 1, 2], None),
+        None
+    );
 }
 
 #[test]
@@ -51,7 +57,13 @@ fn exact_emitter_damage_modifiers_keep_distinct_support() {
     assert!(!limit.validate_arguments(None, &[4, 2500], None));
     assert!(!limit.validate_arguments(None, &[0, 2500, 4], None));
     assert_eq!(
-        destination(1080, "EmitterAttackNumLimitFixDamage", &[4, 2500, 4]),
+        destination(
+            None,
+            1080,
+            "EmitterAttackNumLimitFixDamage",
+            &[4, 2500, 4],
+            None
+        ),
         Some(BuffActDestination::StateConsumer)
     );
     let limit_wire = wire::find(1080, "EmitterAttackNumLimitFixDamage").unwrap();
@@ -68,7 +80,13 @@ fn exact_emitter_damage_modifiers_keep_distinct_support() {
     assert!(!reduction.validate_arguments(None, &[], None));
     assert!(!reduction.validate_arguments(None, &[0], None));
     assert_eq!(
-        destination(1081, "EmitterFixSubTargetsDamageReduceRate", &[700]),
+        destination(
+            None,
+            1081,
+            "EmitterFixSubTargetsDamageReduceRate",
+            &[700],
+            None
+        ),
         Some(BuffActDestination::StateConsumer)
     );
     let reduction_wire = wire::find(1081, "EmitterFixSubTargetsDamageReduceRate").unwrap();
@@ -79,7 +97,13 @@ fn exact_emitter_damage_modifiers_keep_distinct_support() {
     assert!(reduction_wire.markers(WirePhase::Static).is_empty());
     assert!(reduction_wire.markers(WirePhase::Refresh).is_empty());
     assert_eq!(
-        destination(1081, "EmitterFixSubTargetsDamageReduceRate", &[0]),
+        destination(
+            None,
+            1081,
+            "EmitterFixSubTargetsDamageReduceRate",
+            &[0],
+            None
+        ),
         None
     );
 }

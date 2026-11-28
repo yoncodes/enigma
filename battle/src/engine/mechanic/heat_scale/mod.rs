@@ -209,6 +209,7 @@ pub struct HeatScaleUseSkillInfo {
     pub current: i32,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeatScaleBurnChange {
     pub target_uid: i64,
@@ -298,6 +299,7 @@ pub fn ready_cast_selection(
     })
 }
 
+#[cfg(test)]
 pub struct HeatScaleCastRequest<'a> {
     pub owner_uid: i64,
     pub buff_uid: i64,
@@ -308,6 +310,7 @@ pub struct HeatScaleCastRequest<'a> {
     pub has_threshold_buff: bool,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct HeatScaleState {
     max: i32,
@@ -317,11 +320,13 @@ struct HeatScaleState {
     source_buff_id: i32,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Default)]
 pub struct HeatScale {
     states: HashMap<i32, HeatScaleState>,
 }
 
+#[cfg(test)]
 impl HeatScale {
     pub fn create_from_features(
         &mut self,
@@ -342,20 +347,6 @@ impl HeatScale {
         self.states
             .get(&team)
             .map(|state| state.current)
-            .unwrap_or_default()
-    }
-
-    pub fn raw_value(&self, team: i32) -> i32 {
-        self.states
-            .get(&team)
-            .map(|state| state.raw_current)
-            .unwrap_or_default()
-    }
-
-    pub fn source_buff_id(&self, team: i32) -> i32 {
-        self.states
-            .get(&team)
-            .map(|state| state.source_buff_id)
             .unwrap_or_default()
     }
 
@@ -396,14 +387,6 @@ impl HeatScale {
             current,
             use_skill: self.use_skill_info(features, source_team),
         })
-    }
-
-    pub fn decr_counter_infos(
-        &self,
-        features: &[ActiveBuffFeature],
-        team: i32,
-    ) -> Vec<HeatScaleCounterInfo> {
-        decr_counter_infos(self.raw_value(team), features, team)
     }
 
     pub fn take_ready_cast(
@@ -639,6 +622,7 @@ fn linked_skill_ids(raw: &str) -> Vec<i32> {
         .collect()
 }
 
+#[cfg(test)]
 fn raw_value(raw_amount: i32, amount: i32) -> i32 {
     if raw_amount != 0 {
         raw_amount

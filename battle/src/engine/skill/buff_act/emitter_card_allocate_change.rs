@@ -10,19 +10,6 @@ pub fn supports(args: &[i32]) -> bool {
             && ranks.iter().all(|rank| (1..=3).contains(rank)))
 }
 
-pub fn weight_bonus(
-    feature: &ActiveBuffFeature,
-    catalog: &SkillEffectCatalog,
-    skill_id: i32,
-) -> i32 {
-    configured_weight_bonus(
-        feature,
-        catalog,
-        crate::catalog::BattleCatalog::try_global(),
-        skill_id,
-    )
-}
-
 pub(crate) fn configured_weight_bonus(
     feature: &ActiveBuffFeature,
     catalog: &SkillEffectCatalog,

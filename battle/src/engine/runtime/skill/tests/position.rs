@@ -5,7 +5,7 @@ use crate::engine::{
     event::bus::EventBus,
     packet::timeline::project_change_for_test,
     runtime::determinism::SkillTargetChoice,
-    runtime::{change::BattleChange, executor::execute_rule_op_with},
+    runtime::{change::BattleChange, executor::execute_rule_op},
 };
 
 #[test]
@@ -92,7 +92,7 @@ fn scylla_ultimate_moves_its_configured_random_target_after_hit() {
 
     assert_eq!(command.target_uid, 13);
     assert_eq!(command.distance, 2);
-    let outcome = execute_rule_op_with(
+    let outcome = execute_rule_op(
         &mut managers,
         &mut EventBus::default(),
         &mut determinism,

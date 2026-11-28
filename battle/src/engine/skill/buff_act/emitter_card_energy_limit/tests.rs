@@ -26,7 +26,13 @@ fn exact_static_owner_increases_only_the_emitter_card_limit() {
     assert!(!supports(&[-1]));
     assert!(!supports(&[3, 1]));
     assert_eq!(
-        super::super::registry::destination(1_078, "ChangeEmitterCardEnergyLimit", &[3]),
+        super::super::registry::destination(
+            None,
+            1_078,
+            "ChangeEmitterCardEnergyLimit",
+            &[3],
+            None
+        ),
         Some(super::super::registry::BuffActDestination::StateConsumer)
     );
     let wire = super::super::registry::find(1_078, "ChangeEmitterCardEnergyLimit")

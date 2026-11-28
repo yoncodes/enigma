@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn reactive_skill_frame_targets_the_other_team_of_a_hit() {
@@ -93,6 +94,7 @@ fn side_state_reactions_anchor_their_frame_to_the_applier() {
         buff_id: 109320001,
         before_amount: 1,
         after_amount: 0,
+        added_type_total: None,
         act_id: 0,
         act_value: 0,
         replaced_fixed_max_hp: None,
@@ -187,19 +189,27 @@ fn attack_consumption_waits_for_hit_reactions() {
     let root = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
 
     let reactions = dispatch_event_batch(
-        &pool,
-        &managers,
-        &catalog,
-        &mut RoundDeterminism::default(),
+        ReactionAccess {
+            pool: &pool,
+            managers: &managers,
+            catalog: &catalog,
+            determinism: &mut RoundDeterminism::default(),
+        },
         &[hit],
-        &root,
-        &root,
-        Some(&root),
-        Some((10, 1, Some(-1))),
-        true,
-        true,
-        crate::engine::event::subscription::PublicationPhase::AfterPublish,
-        None,
+        EventFrame {
+            parent_path: &root,
+            reuse_path: &root,
+            action_path: Some(&root),
+            current_skill: Some((10, 1, Some(-1))),
+            entry_halo_scope: None,
+        },
+        ReactionSelection {
+            include_attack_consumption: true,
+            execute_unscoped_after_action: true,
+            publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
+            owner_uids: None,
+            lane: None,
+        },
     )
     .unwrap();
 
@@ -214,7 +224,7 @@ fn attack_consumption_waits_for_hit_reactions() {
     );
     assert!(matches!(
         reactions.before_after_hit_observers[0].op,
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(_)))
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(_)))
     ));
     assert!(matches!(
         reactions
@@ -223,4 +233,124 @@ fn attack_consumption_waits_for_hit_reactions() {
             .map(|queued| &queued.op),
         Some(RuleOp::SubscriberGroupComplete)
     ));
+}
+
+#[test]
+fn target_bullet_proc_spends_a_charge_after_granting_the_debuff() {
+    crate::test_support::init_config();
+    let source = FightEntityInfo {
+        uid: Some(10),
+        team_type: Some(1),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            attack: Some(100),
+            hp: Some(10_000),
+            ..Default::default()
+        }),
+        skill_group1: vec![30920131],
+        buffs: [(30, 30920156, 2), (31, 31020117, 0)]
+            .into_iter()
+            .map(|(uid, buff_id, count)| BuffInfo {
+                uid: Some(uid),
+                buff_id: Some(buff_id),
+                count: (count > 0).then_some(count),
+                from_uid: Some(10),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![source],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: [-1, -2]
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    for spends_charge in [true, false] {
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            SkillInvocation {
+                mode: SkillExecutionMode::Active,
+                target: SkillTarget::Explicit(-1),
+                ..SkillRequest {
+                    source_uid: 10,
+                    skill_id: 30920131,
+                }
+                .into()
+            },
+        )
+        .unwrap();
+
+        let steps =
+            crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+                .unwrap();
+        let attack = steps
+            .iter()
+            .find_map(|step| crate::test_support::find_step(step, 30920131))
+            .unwrap();
+        let frames = &attack.act_effect;
+        let grant = frames
+            .iter()
+            .position(|effect| {
+                effect.fight_step.as_ref().is_some_and(|step| {
+                    step.act_effect
+                        .iter()
+                        .any(|effect| effect.buff_act_id == Some(503))
+                })
+            })
+            .unwrap();
+        let spend = frames.iter().position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_effect.iter().any(|effect| {
+                    effect
+                        .buff
+                        .as_ref()
+                        .is_some_and(|buff| buff.uid == Some(30) && buff.count == Some(1))
+                })
+            })
+        });
+        if spends_charge {
+            assert!(spend.is_some_and(|spend| spend > grant));
+        } else {
+            assert_eq!(spend, None);
+        }
+        assert_eq!(
+            managers.buff.snapshot(10, 30).and_then(|buff| buff.count),
+            Some(1)
+        );
+        assert!(managers.buff.has_active_buff_id_or_type(-1, 30920158));
+        assert!(!managers.buff.has_active_buff_id_or_type(-2, 30920158));
+        assert!(result.events.iter().any(|event| matches!(event,
+            BattleEvent::Hit(hit) if hit.skill_id == 30920131 && hit.target_uid == -2
+        )));
+    }
 }

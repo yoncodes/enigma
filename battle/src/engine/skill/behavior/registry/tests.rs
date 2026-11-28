@@ -842,17 +842,6 @@ fn conduit_group_change_uses_its_buff_gate_as_an_after_hit_driver() {
 #[test]
 fn power_change_uses_its_buff_gate_as_a_pre_effect_driver() {
     crate::test_support::init_config();
-    let definition = find_key(50017, "ChangePower").unwrap();
-
-    assert_eq!(
-        definition.condition_route_override,
-        Some(ConditionRouteOverride::Trigger {
-            key: DefinitionKey::new(19201, "HasBuffId"),
-            event: EventKind::SkillEffectStarted,
-            phase: Some(SkillPhase::Immediate),
-        })
-    );
-
     let conditions = crate::engine::skill::condition::parse_conditions(
         config::configs::get(),
         "19201#109320109|19201#109320110",

@@ -1,12 +1,15 @@
+#[cfg(test)]
+use crate::engine::skill::target::TargetContext;
+
 use crate::engine::{
     entity::attr::AttrId,
     manager::{
         BattleManagers,
-        buff::{BuffCommand, BuffGrantChild},
+        buff::{BuffCommand, BuffGrantChild, array::ArrayBuffOwner},
         emitter,
         field::{FieldCommand, FieldDefinition, FieldOperation, FieldThreshold},
     },
-    mechanic::magic_circle_level::MagicCircleLevelCommand,
+    mechanic::{array_lifetime, magic_circle_level::MagicCircleLevelCommand},
     runtime::determinism::RoundDeterminism,
     skill::{
         behavior::{
@@ -15,12 +18,12 @@ use crate::engine::{
             registry::{BehaviorHandler, OutputOwner},
         },
         condition::conditions_match,
-        effect::{ParsedBehavior, SkillEffectCatalog},
+        effect::ParsedBehavior,
         rule::{
             RuleReferences,
             output::{BattleCommand, RuleOp},
         },
-        target::{TargetContext, TargetPool, TargetResolver},
+        target::{TargetPool, TargetResolver},
     },
 };
 
@@ -50,9 +53,40 @@ pub fn deploy_rule_ops(
             thresholds: field_thresholds(circle_id, team, managers),
         },
     }));
-    if managers.field.get(team).is_some() {
-        return Some(vec![field]);
-    }
+    let mut ops = match managers.field.get(team) {
+        Some(current)
+            if current.definition.field_id == circle_id
+                && array_lifetime::is_timed(current, managers.catalog()) =>
+        {
+            array_lifetime::withdraw(managers, current, origin)
+        }
+        Some(_) => return Some(vec![field]),
+        None => Vec::new(),
+    };
+    let array_owner = managers
+        .catalog()
+        .uses_array_duration(circle_id)
+        .then_some(ArrayBuffOwner {
+            team,
+            field_id: circle_id,
+            caster_uid: source_uid,
+        });
+    let grant = |target_uid, buff_id| {
+        let grant = BuffGrantChild {
+            origin,
+            source_uid,
+            target_uid,
+            buff_id,
+            amount: None,
+            params: None,
+            act_info: None,
+        };
+        let command = match array_owner {
+            Some(owner) => BuffCommand::GrantArray { grant, owner },
+            None => BuffCommand::GrantChild(grant),
+        };
+        RuleOp::Command(BattleCommand::Buff(command))
+    };
     let grants = pool
         .allies(source_uid)
         .iter()
@@ -68,35 +102,14 @@ pub fn deploy_rule_ops(
                 .iter()
                 .map(move |buff_id| (entity.uid, *buff_id))
         }));
-    let mut ops = grants
-        .map(|(target_uid, buff_id)| {
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
-                BuffGrantChild {
-                    origin,
-                    source_uid,
-                    target_uid,
-                    buff_id,
-                    amount: None,
-                    params: None,
-                    act_info: None,
-                },
-            )))
-        })
-        .collect::<Vec<_>>();
+    ops.extend(grants.map(|(target_uid, buff_id)| grant(target_uid, buff_id)));
     ops.push(field);
-    ops.extend(definition.linked_buffs.into_iter().map(|buff_id| {
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
-            BuffGrantChild {
-                origin,
-                source_uid,
-                target_uid: emitter::UID,
-                buff_id,
-                amount: None,
-                params: None,
-                act_info: None,
-            },
-        )))
-    }));
+    ops.extend(
+        definition
+            .linked_buffs
+            .into_iter()
+            .map(|buff_id| grant(emitter::UID, buff_id)),
+    );
     Some(ops)
 }
 
@@ -115,11 +128,11 @@ fn remove_rule_ops(
     if field.definition.field_id != circle_id {
         return Some(Vec::new());
     }
-    Some(vec![RuleOp::Command(BattleCommand::Field(FieldCommand {
-        origin: super::command_origin(behavior)?,
-        team,
-        operation: FieldOperation::Remove,
-    }))])
+    Some(array_lifetime::withdraw(
+        managers,
+        field,
+        super::command_origin(behavior)?,
+    ))
 }
 
 fn update_wangqi_rule_ops(
@@ -181,16 +194,20 @@ pub(crate) fn field_thresholds(
 
 pub(super) struct Handler;
 
-fn supports_magic_circle_attr(behavior: &ParsedBehavior) -> bool {
-    let mut triples = behavior.args.chunks_exact(3);
-    !behavior.args.is_empty()
-        && triples.remainder().is_empty()
-        && triples.all(|triple| {
-            let [scope, raw_attr_id, _] = triple else {
-                return false;
-            };
-            matches!(*scope, 1 | 2) && AttrId::from_raw(*raw_attr_id).is_some()
+fn magic_circle_attributes(behavior: &ParsedBehavior) -> Option<Vec<(i32, AttrId, i32)>> {
+    if behavior.raw_arity != behavior.args.len() {
+        return None;
+    }
+    let (triples, remainder) = behavior.args.as_chunks::<3>();
+    if triples.is_empty() || !remainder.is_empty() {
+        return None;
+    }
+    triples
+        .iter()
+        .map(|&[scope, attr, delta]| {
+            matches!(scope, 1 | 2).then_some((scope, AttrId::from_raw(attr)?, delta))
         })
+        .collect()
 }
 
 impl BehaviorHandler for Handler {
@@ -208,7 +225,7 @@ impl BehaviorHandler for Handler {
                     && configured(*circle_id)
             }
             (BehaviorKind::RemoveMagicCircleById, [circle_id]) => configured(*circle_id),
-            (BehaviorKind::MagicCircleAttr, _) => supports_magic_circle_attr(behavior),
+            (BehaviorKind::MagicCircleAttr, _) => magic_circle_attributes(behavior).is_some(),
             (BehaviorKind::UpdateWangQiMagicCircle, [1]) => true,
             _ => false,
         }
@@ -226,7 +243,7 @@ impl BehaviorHandler for Handler {
             BehaviorKind::RemoveMagicCircleById => {
                 remove_rule_ops(behavior, context.source_team, context.managers)
             }
-            BehaviorKind::MagicCircleAttr => supports_magic_circle_attr(behavior).then(Vec::new),
+            BehaviorKind::MagicCircleAttr => magic_circle_attributes(behavior).map(|_| Vec::new()),
             BehaviorKind::UpdateWangQiMagicCircle => update_wangqi_rule_ops(
                 behavior,
                 context.source_uid,
@@ -238,7 +255,10 @@ impl BehaviorHandler for Handler {
     }
 
     fn output_owner(behavior: &ParsedBehavior, op: &RuleOp, _: usize) -> Option<OutputOwner> {
-        let RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(grant))) = op else {
+        let RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantChild(grant) | BuffCommand::GrantArray { grant, .. },
+        )) = op
+        else {
             return None;
         };
         let linked = behavior
@@ -288,17 +308,22 @@ pub fn active_self_skills(
         .unwrap_or_default()
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn emit_attack_attributes(
-    attack_attributes: &mut Vec<(AttrId, i32)>,
+pub fn emit_attributes(
+    attributes: &mut Vec<(AttrId, i32)>,
     source_uid: i64,
     active_skill_id: i32,
-    effects: &SkillEffectCatalog,
-    managers: &BattleManagers,
-    pool: &TargetPool,
+    runtime: crate::engine::skill::behavior::rate::RateRuntime<'_>,
+
     determinism: &mut RoundDeterminism,
-    context: TargetContext,
+
+    only: Option<AttrId>,
 ) {
+    let crate::engine::skill::behavior::rate::RateRuntime {
+        effects,
+        managers,
+        pool,
+        context,
+    } = runtime;
     let Some(field) = pool
         .team_type(source_uid)
         .and_then(|team| managers.field.get(team))
@@ -326,12 +351,23 @@ pub fn emit_attack_attributes(
         let Some(effect) = effects.get(passive_skill) else {
             continue;
         };
-        for slot in effect
-            .slots
-            .iter()
-            .filter(|slot| slot.behavior.spec.kind == BehaviorKind::MagicCircleAttr)
-        {
-            let condition_targets = TargetResolver::resolve_with_managers_and_context(
+        for slot in &effect.slots {
+            if slot.compiled_route.is_err()
+                || super::registry::find(&slot.behavior)
+                    .is_none_or(|definition| definition.kind != BehaviorKind::MagicCircleAttr)
+            {
+                continue;
+            }
+            let Some(mut terms) = magic_circle_attributes(&slot.behavior) else {
+                continue;
+            };
+            terms.retain(|&(scope, attr, _)| {
+                (scope == 2 || source_uid == owner.uid) && only.is_none_or(|read| read == attr)
+            });
+            if terms.is_empty() {
+                continue;
+            }
+            let condition_targets = TargetResolver::resolve(
                 &slot.condition_target,
                 active_skill_id,
                 owner.uid,
@@ -350,21 +386,7 @@ pub fn emit_attack_attributes(
             ) {
                 continue;
             }
-            for args in slot.behavior.args.chunks_exact(3) {
-                let [scope, raw_attr_id, delta] = args else {
-                    continue;
-                };
-                if *scope == 1 && source_uid != owner.uid {
-                    continue;
-                }
-                if !matches!(*scope, 1 | 2) {
-                    continue;
-                }
-                let Some(attr_id) = AttrId::from_raw(*raw_attr_id) else {
-                    continue;
-                };
-                attack_attributes.push((attr_id, *delta));
-            }
+            attributes.extend(terms.into_iter().map(|(_, attr, delta)| (attr, delta)));
         }
     }
 }

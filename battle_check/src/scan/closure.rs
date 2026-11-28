@@ -172,6 +172,19 @@ fn scan_skill(
                     "MissingConditionRoute path={slot_path} opcode={opcode} type={type_name}"
                 ));
             }
+            Err(RouteError::StandaloneConditionRequired {
+                condition,
+                actual,
+                required,
+            }) => {
+                report.gap(
+                    CapabilityKey::new("condition", condition.opcode, condition.type_name),
+                    "requires a standalone condition and its registered behavior",
+                );
+                report.error(format!(
+                    "StandaloneConditionRequired path={slot_path} condition={condition:?} actual={actual:?} required={required:?}"
+                ));
+            }
             Ok(route)
                 if db.rule.get(pending.id).is_some()
                     && !slot.conditions.is_empty()
@@ -285,10 +298,7 @@ pub(super) fn enqueue_summoned_skills(
 }
 
 fn enqueue_choice_skills(db: &config::GameDB, pending: &Pending, skills: &mut VecDeque<Pending>) {
-    let Some(choice) = db.fight_card_choice.get(pending.id) else {
-        return;
-    };
-    for choice_skill_id in split_ids(&choice.choice_sk_ills) {
+    for choice_skill_id in battle::catalog::configured_card_choices(db, pending.id) {
         enqueue(
             skills,
             choice_skill_id,
@@ -352,17 +362,6 @@ fn scan_buff(
         "Buff id={} type={} path={}",
         pending.id, buff.type_id, pending.path
     ));
-    let handler_owns_duration = buff.features.split('|').any(|raw| {
-        let Some(feature) = buff_act_registry::resolve_feature(Some(db), raw) else {
-            return false;
-        };
-        let Some(act_id) = feature.act_id else {
-            return false;
-        };
-        db.buff_act
-            .get(act_id)
-            .is_some_and(|act| buff_act_registry::owns_duration(act.id, &act.r#type))
-    });
     match BuffPolicy::try_for_buff_id(pending.id) {
         Ok(policy) => {
             report.explain(format!(
@@ -411,8 +410,12 @@ fn scan_buff(
                 ));
             }
             if policy.lifetime.duration > 0
-                && !handler_owns_duration
                 && !battle::tooling::scan::buff_act::effect_time::supports_duration_policy(
+                    policy.lifetime.take_stage,
+                )
+                && !buff_act_registry::owns_buff_duration(
+                    db,
+                    &buff.features,
                     policy.lifetime.take_stage,
                 )
             {
@@ -473,17 +476,14 @@ fn scan_buff(
             report.capability(key.clone());
             let definition = buff_act_registry::find(act.id, &act.r#type);
             if definition.is_some_and(|definition| definition.description_required)
-                && (buff.desc.trim().is_empty()
-                    || db
-                        .language_en
-                        .get(&buff.desc)
-                        .is_none_or(|description| description.trim().is_empty()))
+                && !buff_act_registry::has_authored_description(db, &buff.desc)
             {
                 report.gap(key.clone(), "missing description evidence");
                 report.error(format!(
                     "MissingBuffDescription path={} > buff {} act={} type={}",
                     pending.path, pending.id, act.id, act.r#type
                 ));
+                continue;
             }
             if definition.is_some()
                 && let Some(message) = malformed_buff_act_error(
@@ -508,8 +508,7 @@ fn scan_buff(
                 });
             let destination = buff_act::registry::destination_for_feature(Some(db), &feature);
             let has_destination = destination.is_some();
-            let wire = buff_act::wire::find(act.id, &act.r#type);
-            if let Some(wire) = wire {
+            if let Some(wire) = feature.wire() {
                 for phase in [
                     buff_act::wire::WirePhase::Add,
                     buff_act::wire::WirePhase::Static,
@@ -597,7 +596,7 @@ fn scan_buff(
                     pending.path, pending.id, act.id, act.r#type, act.effect_time
                 ));
             }
-            if definition.is_some() && wire.is_none() {
+            if definition.is_some_and(|definition| definition.wire.is_none()) {
                 report.gap(key.clone(), "missing wire rule");
                 report.warning(format!(
                     "MissingWireRule path={} > buff {} act={} type={} route={route:?} effectTime={}",
@@ -723,15 +722,21 @@ fn compiled_route_label(route: &ConditionRoute) -> Option<String> {
     let branches = route
         .branches
         .iter()
-        .filter_map(|branch| branch.driver)
-        .map(|driver| match driver {
-            ConditionDriver::Trigger(trigger) => match trigger.phase {
-                Some(phase) => format!("event:{:?}/{phase:?}", trigger.event),
-                None => format!("event:{:?}", trigger.event),
-            },
-            ConditionDriver::Setup(setup) => {
-                format!("setup:{:?}/{}", setup.stage, setup.priority)
+        .filter_map(|branch| {
+            if let Some(ConditionDriver::Setup(setup)) = branch.driver {
+                return Some(format!("setup:{:?}/{}", setup.stage, setup.priority));
             }
+            let subscriptions = branch.subscriptions();
+            (!subscriptions.is_empty()).then(|| {
+                subscriptions
+                    .into_iter()
+                    .map(|trigger| match trigger.phase {
+                        Some(phase) => format!("event:{:?}/{phase:?}", trigger.event),
+                        None => format!("event:{:?}", trigger.event),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("+")
+            })
         })
         .collect::<Vec<_>>();
 

@@ -67,16 +67,19 @@ fn scaled_shield_stacks_before_its_configured_duration_refresh() {
     invocation.mode = SkillExecutionMode::Active;
     invocation.card_index = 1;
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let action = steps
         .iter()
         .find(|step| step.act_id == Some(31270121))

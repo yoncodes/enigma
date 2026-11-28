@@ -47,6 +47,7 @@ fn layer_attribute_delta(attributes: &[i32], layer: i32, attr_id: AttrId) -> i32
         .sum()
 }
 
+#[cfg(test)]
 pub fn owner_attribute_delta(buffs: &BuffManager, owner_uid: i64, attr_id: AttrId) -> i32 {
     let Some(catalog) = buffs
         .try_catalog()

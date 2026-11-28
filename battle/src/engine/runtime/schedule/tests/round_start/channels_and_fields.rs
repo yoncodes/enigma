@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn stage_102_duration_expires_before_condition_102_actions() {
@@ -383,6 +384,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
 
     let hp_outcome = |domain, key, delta| {
         RuleOutcome::Hp(Box::new(crate::engine::manager::HpExecution {
+            resolved_heal: None,
             changes: HpChanges {
                 origin: CommandOrigin { domain, key },
                 source_uid: 10,
@@ -393,6 +395,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                 team_shared_shield_absorbed: None,
                 team_shared_shield_removed: None,
                 shield_broken: None,
+                post_damage_expiry: None,
                 shared_hurt: None,
                 shield_absorbed: None,
                 shield_granted: None,
@@ -421,6 +424,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                     effect_type: 0,
                     display_amount: None,
                 }),
+                requested_loss: None,
                 toughness: None,
                 kill: None,
                 death: None,
@@ -504,14 +508,16 @@ fn defender_round_start_expires_the_previous_status_before_alternating_setup() {
     let mut managers = BattleManagers::seeded(&fight);
 
     run_before_ai_round_start(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 2,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+        ),
         2,
         &[],
         None,
@@ -665,8 +671,11 @@ fn scheduled_round_start(version: i32, model_id: Option<i32>, is_record: bool) -
 }
 
 fn change_round_effect_num(round: &DrainResult, version: i32) -> i32 {
-    let steps =
-        crate::engine::packet::timeline::project_for_version(&round.frames, version).unwrap();
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &round.frames,
+        FightVersion::try_from(version).unwrap(),
+    )
+    .unwrap();
     steps
         .iter()
         .flat_map(|step| &step.act_effect)

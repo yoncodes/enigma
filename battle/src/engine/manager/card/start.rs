@@ -1,10 +1,9 @@
+use crate::engine::fight::versions::FightVersion;
 use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::manager::card::{
-    ai::{
-        generate_ai_deck_with_extra_actions, generated_ai_action_count, resolve_configured_targets,
-    },
+    ai::{generate_ai_deck, generated_ai_action_count, resolve_configured_targets},
     draw::draw_guaranteed_by_uid,
     pool::{
         active_enemy_entities, active_player_uids, card_for, normal_player_candidate_pool_with,
@@ -25,30 +24,26 @@ pub fn deck_size(fight: &Fight) -> i32 {
         .saturating_mul(CARDS_PER_HERO)
 }
 
-pub fn hand_size(fight: &Fight) -> usize {
-    hand_size_from_count(
-        active_player_uids(fight).len(),
-        fight.version.unwrap_or_default(),
-    )
+pub fn hand_size(fight: &Fight, fight_version: FightVersion) -> usize {
+    hand_size_from_count(active_player_uids(fight).len(), fight_version)
 }
 
-pub fn hand_size_from_count(characters: usize, fight_version: i32) -> usize {
+pub fn hand_size_from_count(characters: usize, fight_version: FightVersion) -> usize {
     match characters {
         0 => 0,
-        characters
-            if crate::engine::fight::versions::round_start_setup_layout(fight_version)
-                == Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7) =>
-        {
+        characters if fight_version == FightVersion::V7 => {
             (characters * 2 + 1).clamp(4, MAX_NORMAL_HAND_SIZE)
         }
         characters => (characters * 2 + 1).min(MAX_NORMAL_HAND_SIZE),
     }
 }
 
-pub(crate) fn preserve_generated_basic_coverage(fight: &Fight, cards: &mut [CardInfo]) {
-    if crate::engine::fight::versions::round_start_setup_layout(fight.version.unwrap_or_default())
-        != Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7)
-    {
+pub(crate) fn preserve_generated_basic_coverage(
+    fight: &Fight,
+    fight_version: FightVersion,
+    cards: &mut [CardInfo],
+) {
+    if fight_version != FightVersion::V7 {
         return;
     }
     let basics = normal_player_candidate_pool_with(fight, |_| false);
@@ -81,27 +76,34 @@ fn same_card(left: &CardInfo, right: &CardInfo) -> bool {
     left.uid == right.uid && left.skill_id == right.skill_id
 }
 
+#[cfg(test)]
 pub fn configured_opening_deal(
     game_data: &config::GameDB,
     fight: &Fight,
 ) -> Result<Option<Vec<CardInfo>>, String> {
-    opening_deal_from(fight, |episode_id| {
-        crate::catalog::configured_teaching_cards(game_data, episode_id)
-    })
+    opening_deal_from(
+        fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+        |episode_id| crate::catalog::configured_teaching_cards(game_data, episode_id),
+    )
 }
 
 pub(crate) fn opening_deal(
     catalog: crate::catalog::BattleCatalog,
     fight: &Fight,
+    fight_version: FightVersion,
 ) -> Result<Option<Vec<CardInfo>>, String> {
-    opening_deal_from(fight, |episode_id| catalog.teaching_cards(episode_id))
+    opening_deal_from(fight, fight_version, |episode_id| {
+        catalog.teaching_cards(episode_id)
+    })
 }
 
 fn opening_deal_from(
     fight: &Fight,
+    fight_version: FightVersion,
     configured: impl FnOnce(i32) -> Option<crate::catalog::ConfiguredTeachingCards>,
 ) -> Result<Option<Vec<CardInfo>>, String> {
-    let Some(config) = teaching_card_config(fight, configured) else {
+    let Some(config) = teaching_card_config(fight, fight_version, configured) else {
         return Ok(None);
     };
     let cards = resolve_configured_cards(fight, &config.opening_cards)?;
@@ -111,27 +113,34 @@ fn opening_deal_from(
     Ok(Some(cards))
 }
 
+#[cfg(test)]
 pub fn configured_refill_draws(
     game_data: &config::GameDB,
     fight: &Fight,
 ) -> Result<Vec<CardInfo>, String> {
-    refill_draws_from(fight, |episode_id| {
-        crate::catalog::configured_teaching_cards(game_data, episode_id)
-    })
+    refill_draws_from(
+        fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+        |episode_id| crate::catalog::configured_teaching_cards(game_data, episode_id),
+    )
 }
 
 pub(crate) fn refill_draws(
     catalog: crate::catalog::BattleCatalog,
     fight: &Fight,
+    fight_version: FightVersion,
 ) -> Result<Vec<CardInfo>, String> {
-    refill_draws_from(fight, |episode_id| catalog.teaching_cards(episode_id))
+    refill_draws_from(fight, fight_version, |episode_id| {
+        catalog.teaching_cards(episode_id)
+    })
 }
 
 fn refill_draws_from(
     fight: &Fight,
+    fight_version: FightVersion,
     configured: impl FnOnce(i32) -> Option<crate::catalog::ConfiguredTeachingCards>,
 ) -> Result<Vec<CardInfo>, String> {
-    let Some(config) = teaching_card_config(fight, configured) else {
+    let Some(config) = teaching_card_config(fight, fight_version, configured) else {
         return Ok(Vec::new());
     };
     resolve_configured_cards(fight, &config.refill_cards)
@@ -139,11 +148,10 @@ fn refill_draws_from(
 
 fn teaching_card_config(
     fight: &Fight,
+    fight_version: FightVersion,
     configured: impl FnOnce(i32) -> Option<crate::catalog::ConfiguredTeachingCards>,
 ) -> Option<crate::catalog::ConfiguredTeachingCards> {
-    if crate::engine::fight::versions::round_start_setup_layout(fight.version.unwrap_or_default())
-        != Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7)
-    {
+    if fight_version != FightVersion::V7 {
         return None;
     }
     configured(fight.episode_id.unwrap_or_default())
@@ -194,6 +202,7 @@ fn resolve_configured_cards(fight: &Fight, entries: &str) -> Result<Vec<CardInfo
         .collect()
 }
 
+#[cfg(test)]
 pub fn draw_bag(game_data: &config::GameDB, fight: &Fight) -> Vec<CardInfo> {
     draw_bag_from(fight, |fight| {
         crate::engine::manager::card::pool::device_draw_bag(game_data, fight)
@@ -233,6 +242,7 @@ fn draw_bag_from(
     cards
 }
 
+#[cfg(test)]
 pub fn start_decks_from_fight(
     game_data: &config::GameDB,
     fight: &Fight,
@@ -244,11 +254,14 @@ pub fn start_decks_from_fight(
 ) -> (Vec<CardInfo>, Vec<CardInfo>) {
     let decks = start_decks_from(
         fight,
-        ex_point,
-        eureka,
-        extra_ai_actions,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+        AiDeckSetup {
+            ex_point,
+            eureka,
+            extra_actions: extra_ai_actions,
+            prepared: &[],
+        },
         seed_value,
-        &[],
         captured.map(|(ai, player)| CapturedDeckSeed::Opening {
             ai,
             player,
@@ -300,11 +313,14 @@ pub(crate) fn configured_start_decks(
     let prepared = super::prepared::cards(&pool, managers.card.prepared_ai_skills())?;
     let mut decks = start_decks_from(
         fight,
-        &managers.ex_point,
-        &managers.eureka,
-        extra_ai_actions,
+        managers.fight_version(),
+        AiDeckSetup {
+            ex_point: &managers.ex_point,
+            eureka: &managers.eureka,
+            extra_actions: extra_ai_actions,
+            prepared: &prepared,
+        },
         seed_value,
-        &prepared,
         captured,
         |allow_ex_skill| {
             crate::engine::manager::card::pool::player_candidate_pool_from(
@@ -320,17 +336,27 @@ pub(crate) fn configured_start_decks(
     Ok(decks)
 }
 
-#[allow(clippy::too_many_arguments)]
+struct AiDeckSetup<'a> {
+    ex_point: &'a crate::engine::manager::ex_point::ExPointManager,
+    eureka: &'a crate::engine::manager::eureka::EurekaManager,
+    extra_actions: i32,
+    prepared: &'a [CardInfo],
+}
+
 fn start_decks_from(
     fight: &Fight,
-    ex_point: &crate::engine::manager::ex_point::ExPointManager,
-    eureka: &crate::engine::manager::eureka::EurekaManager,
-    extra_ai_actions: i32,
+    fight_version: FightVersion,
+    ai_setup: AiDeckSetup<'_>,
     seed_value: i32,
-    prepared: &[CardInfo],
     captured: Option<CapturedDeckSeed>,
     mut player_candidates: impl FnMut(bool) -> Vec<CardInfo>,
 ) -> ConfiguredStartDecks {
+    let AiDeckSetup {
+        ex_point,
+        eureka,
+        extra_actions: extra_ai_actions,
+        prepared,
+    } = ai_setup;
     let required_uids = active_player_uids(fight);
     let valid_target_uids = fight
         .attacker
@@ -339,7 +365,7 @@ fn start_decks_from(
         .flat_map(|team| team.entitys.iter().chain(&team.sp_entitys))
         .filter_map(|entity| entity.uid)
         .collect::<std::collections::HashSet<_>>();
-    let hand_size = hand_size(fight);
+    let hand_size = hand_size(fight, fight_version);
     let mut rng = StdRng::seed_from_u64(seed(fight, seed_value));
     if let Some(captured) = captured {
         let (captured_ai, captured_player, reserved_ultimate_slots) = match captured {
@@ -436,13 +462,7 @@ fn start_decks_from(
             && player_size_valid
             && let Some(player) = player
         {
-            let mut ai = generate_ai_deck_with_extra_actions(
-                fight,
-                ex_point,
-                eureka,
-                extra_ai_actions,
-                &mut rng,
-            );
+            let mut ai = generate_ai_deck(fight, ex_point, eureka, extra_ai_actions, &mut rng);
             ai.extend_from_slice(prepared);
             return ConfiguredStartDecks {
                 ai,
@@ -455,8 +475,7 @@ fn start_decks_from(
 
     let candidates = player_candidates(false);
     let player = draw_guaranteed_by_uid(&candidates, &required_uids, hand_size, &mut rng);
-    let mut ai =
-        generate_ai_deck_with_extra_actions(fight, ex_point, eureka, extra_ai_actions, &mut rng);
+    let mut ai = generate_ai_deck(fight, ex_point, eureka, extra_ai_actions, &mut rng);
     ai.extend_from_slice(prepared);
     ConfiguredStartDecks {
         ai,

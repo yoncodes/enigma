@@ -1,7 +1,7 @@
 use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
-    damage::{DamageFormulaInput, calculate, modifiers},
+    damage::{DamageFormulaInput, calculate_genesis, modifiers},
     entity::attr::AttrId,
     event::payload::BattleEvent,
     manager::{
@@ -44,11 +44,17 @@ pub fn rule_ops(
         return Some(Vec::new());
     }
 
-    let amount = calculate(DamageFormulaInput::genesis(
+    let amount = calculate_genesis(DamageFormulaInput::genesis(
         managers.origin_attribute(subscriber.source_uid, AttrId::from_raw(*raw_attr)?),
         *rate,
-        modifiers::genesis_multiplier(managers, subscriber.source_uid, subscriber.owner_uid),
-    ));
+        modifiers::genesis_multiplier(
+            managers,
+            subscriber.source_uid,
+            subscriber.owner_uid,
+            modifiers::GenesisSource::Direct,
+        ),
+    ))
+    .amount;
     if amount <= 0 {
         return Some(Vec::new());
     }

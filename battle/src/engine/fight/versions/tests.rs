@@ -1,57 +1,48 @@
-use super::{
-    AbsorbHurtMapLayout, ChangeRoundWireLayout, HurtInfoWireLayout, RedealWireLayout,
-    RoundStartSetupLayout, absorb_hurt_map_layout, change_round_wire_layout, hurt_info_wire_layout,
-    redeal_wire_layout, round_start_setup_layout, writes_reduce_hp,
-};
+use super::{AbsorbHurtMapLayout, FightVersion};
 
 #[test]
 fn reduce_hp_wire_field_is_confirmed_only_for_version_seven() {
-    assert!(!writes_reduce_hp(6));
-    assert!(writes_reduce_hp(7));
+    assert!(!FightVersion::V6.writes_reduce_hp());
+    assert!(FightVersion::V7.writes_reduce_hp());
 }
 
 #[test]
-fn hurt_info_wire_layout_is_selected_by_fight_version() {
-    assert_eq!(hurt_info_wire_layout(6), Some(HurtInfoWireLayout::Version6));
-    assert_eq!(hurt_info_wire_layout(7), Some(HurtInfoWireLayout::Version7));
-    assert_eq!(hurt_info_wire_layout(8), None);
+fn legacy_version_round_trips_at_the_wire_boundary() {
+    let version = FightVersion::try_from(6).unwrap();
+    assert_eq!(version, FightVersion::V6);
+    assert_eq!(version.as_i32(), 6);
 }
 
 #[test]
-fn round_start_setup_layout_is_selected_by_fight_version() {
-    assert_eq!(
-        round_start_setup_layout(6),
-        Some(RoundStartSetupLayout::Version6)
-    );
-    assert_eq!(
-        round_start_setup_layout(7),
-        Some(RoundStartSetupLayout::Version7)
-    );
-    assert_eq!(round_start_setup_layout(8), None);
+fn current_version_round_trips_at_the_wire_boundary() {
+    let version = FightVersion::try_from(7).unwrap();
+    assert_eq!(version, FightVersion::V7);
+    assert_eq!(version.as_i32(), 7);
 }
 
 #[test]
-fn redeal_wire_layout_is_selected_by_fight_version() {
-    assert_eq!(redeal_wire_layout(6), Some(RedealWireLayout::Version6));
-    assert_eq!(redeal_wire_layout(7), Some(RedealWireLayout::Version7));
-    assert_eq!(redeal_wire_layout(8), None);
+fn absent_wire_version_does_not_select_a_profile() {
+    assert_eq!(FightVersion::declared(None), None);
+    assert_eq!(FightVersion::declared(Some(0)), None);
 }
 
 #[test]
-fn change_round_wire_layout_is_selected_by_fight_version() {
+fn unsupported_wire_version_is_reported_with_its_value() {
+    assert_eq!(FightVersion::declared(Some(8)), None);
     assert_eq!(
-        change_round_wire_layout(6),
-        Some(ChangeRoundWireLayout::Incremental)
+        FightVersion::try_from(8).unwrap_err().to_string(),
+        "FightVersion(8)"
     );
-    assert_eq!(
-        change_round_wire_layout(7),
-        Some(ChangeRoundWireLayout::CurrentRound)
-    );
-    assert_eq!(change_round_wire_layout(8), None);
 }
 
 #[test]
 fn absorb_hurt_map_layout_follows_the_fight_version() {
-    assert_eq!(absorb_hurt_map_layout(6), AbsorbHurtMapLayout::TwoMaps);
-    assert_eq!(absorb_hurt_map_layout(7), AbsorbHurtMapLayout::ThreeMaps);
+    assert_eq!(
+        FightVersion::V6.default_absorb_layout(),
+        AbsorbHurtMapLayout::TwoMaps
+    );
+    assert_eq!(
+        FightVersion::V7.default_absorb_layout(),
+        AbsorbHurtMapLayout::ThreeMaps
+    );
 }

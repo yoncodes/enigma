@@ -35,6 +35,7 @@ impl WaveStartAction {
     }
 }
 
+#[cfg(test)]
 pub fn wave_start_actions(
     db: &config::configs::GameDB,
     battle_id: i32,

@@ -6,8 +6,8 @@ fn configured_behaviors_keep_their_effect_and_slot_identity() {
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let mut shell_rules = 0;
 
-    for (&effect_id, effect) in &catalog.effects {
-        for (index, slot) in effect.slots.iter().enumerate() {
+    for (&effect_id, entry) in &catalog.effects {
+        for (index, slot) in entry.parsed.slots.iter().enumerate() {
             if slot.behavior.spec.kind
                 != crate::engine::skill::behavior::classify::BehaviorKind::ShellUseSkill
             {
@@ -361,4 +361,21 @@ fn scoped_catalog_follows_configured_hero_upgrade_outcomes() {
     assert!(catalog.issues(30861171).is_empty());
     assert!(catalog.compiled_subscription_lanes(30861171).is_ok());
     assert!(catalog.reachable_buffs.contains(&30860173));
+}
+
+#[test]
+fn extended_card_root_loads_its_configured_choices() {
+    init_config();
+    let db = config::configs::get();
+    let mut catalog = SkillEffectCatalog::from_roots(db, [312001215, 31200164, 31200231], []);
+
+    assert!(catalog.get(31200165).is_none());
+    assert!(catalog.get(31200232).is_none());
+
+    catalog.extend_roots(db, [312001225], []);
+
+    assert!(catalog.get(312001225).is_some());
+    assert!(catalog.get(31200165).is_some());
+    assert!(catalog.get(31200232).is_some());
+    assert!(catalog.get(31430141).is_none());
 }

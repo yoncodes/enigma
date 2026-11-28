@@ -69,7 +69,7 @@ fn special_win_target_ends_the_battle_when_defeated() {
         BattleOutcome::Unfinished
     );
 
-    managers.hp.lose(-4, 100, 0);
+    managers.hp.lose(-4, 100, 0, None);
 
     assert_eq!(
         battle_outcome(&fight, &pool, &managers),
@@ -138,7 +138,7 @@ fn depleted_wave(cur_wave: i32) -> (Fight, TargetPool, BattleManagers) {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-1, 1, 0);
+    managers.hp.lose(-1, 1, 0, None);
     (fight, pool, managers)
 }
 
@@ -194,7 +194,7 @@ fn summoned_replacement_keeps_the_battle_unfinished() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(-1, 1, 0);
+    managers.hp.lose(-1, 1, 0, None);
     let summoned = managers
         .execute_entity(crate::engine::manager::entity::EntityCommand {
             origin: crate::engine::skill::rule::CommandOrigin {
@@ -220,7 +220,9 @@ fn summoned_replacement_keeps_the_battle_unfinished() {
         BattleOutcome::Unfinished
     );
 
-    managers.hp.lose(summoned, managers.hp.current(summoned), 0);
+    managers
+        .hp
+        .lose(summoned, managers.hp.current(summoned), 0, None);
     assert!(defenders_defeated(&pool, &managers));
     assert!(battle_ended(&fight, &pool, &managers));
 }

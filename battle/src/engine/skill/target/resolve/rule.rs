@@ -1,0 +1,250 @@
+use super::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TargetRule {
+    Logic,
+    Fixed(i64),
+    EventSource,
+    Source,
+    AllActiveEntities,
+    AlliedSide,
+    Allies,
+    AlliesPreservingSelection,
+    AssistBoss,
+    BossAllies,
+    MainAllies,
+    OtherAllies,
+    BoundAlly,
+    RandomAllyByRng,
+    RandomOtherAllyByRng,
+    LowestHpPercentageAlly,
+    HighestAttackAlly,
+    LowestExPointAlly,
+    HighestExPointAlly,
+    AllyPosition(i32),
+    AdjacentAllies,
+    AdjacentAlly(i32),
+    RelativeAllies { before: bool, include_source: bool },
+    AlliesWithBattleTag,
+    AlliesWithMonsterLabel(i32),
+    AlliesWithCareer(i32),
+    Runtime,
+    SynchronizationTarget,
+    SingleOrRandomEnemy,
+    RandomEnemyByRng,
+    EnemiesIncludingSpecial,
+    PriorityBossEnemy,
+    LowestHpPercentageEnemy,
+    HighestAttackEnemy,
+    HighestHpEnemy,
+    SecondaryEnemies,
+    EnemyMostShell,
+    EnemyMostQueuedAttacks,
+    EnemyPosition(i32),
+    BurnPriorityEnemy,
+    RandomEnemy,
+    EnemyWithSourceModelLabel,
+    PriorityEnemyWithBuffType,
+    Enemies,
+    EnemyWithBuffAct,
+    EnemiesWithMonsterLabel(i32),
+    AlliesWithBuff,
+    AlliesWithStatus,
+    AlliesWithoutStatus,
+    SelectedTarget,
+    PriorityEnemyWithMonsterLabel(i32),
+}
+
+pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
+    matches!(target_rule(target_code), Some(TargetRule::RandomEnemyByRng))
+}
+
+pub(crate) fn is_fixed_ally(code: i32) -> bool {
+    matches!(
+        target_rule(code),
+        Some(TargetRule::Source | TargetRule::AllyPosition(_))
+    )
+}
+
+pub(crate) fn uses_rng(target_code: i32) -> bool {
+    matches!(
+        target_rule(target_code),
+        Some(
+            TargetRule::SingleOrRandomEnemy
+                | TargetRule::RandomEnemyByRng
+                | TargetRule::RandomAllyByRng
+                | TargetRule::RandomOtherAllyByRng
+                | TargetRule::RandomEnemy
+                | TargetRule::BurnPriorityEnemy
+        )
+    )
+}
+
+pub fn is_mapped_target_code(code: i32) -> bool {
+    target_rule(code).is_some()
+}
+
+pub fn is_supported_target(request: &TargetRequest) -> bool {
+    target_rule(request.code).is_some_and(|rule| match rule {
+        TargetRule::AlliesWithBuff | TargetRule::PriorityEnemyWithBuffType => {
+            matches!(request.raw.as_slice(), [buff] if *buff > 0)
+        }
+        TargetRule::HighestExPointAlly => request.raw.is_empty(),
+        _ => true,
+    })
+}
+
+pub(crate) fn compile_logic_target(mut request: TargetRequest) -> Option<TargetRequest> {
+    match target_rule(request.code)? {
+        TargetRule::HighestExPointAlly => {
+            return highest_moxie::supports(&request.raw).then_some(request);
+        }
+        TargetRule::PriorityEnemyWithBuffType => {}
+        _ => request.raw.clear(),
+    }
+    is_supported_target(&request).then_some(request)
+}
+
+pub fn targets_enemy(code: i32) -> Option<bool> {
+    match target_rule(code)? {
+        TargetRule::Source
+        | TargetRule::AlliedSide
+        | TargetRule::Allies
+        | TargetRule::AlliesPreservingSelection
+        | TargetRule::AssistBoss
+        | TargetRule::BossAllies
+        | TargetRule::MainAllies
+        | TargetRule::OtherAllies
+        | TargetRule::BoundAlly
+        | TargetRule::RandomAllyByRng
+        | TargetRule::RandomOtherAllyByRng
+        | TargetRule::LowestHpPercentageAlly
+        | TargetRule::HighestAttackAlly
+        | TargetRule::LowestExPointAlly
+        | TargetRule::HighestExPointAlly
+        | TargetRule::AllyPosition(_)
+        | TargetRule::AdjacentAllies
+        | TargetRule::AdjacentAlly(_)
+        | TargetRule::RelativeAllies { .. }
+        | TargetRule::AlliesWithBattleTag
+        | TargetRule::AlliesWithMonsterLabel(_)
+        | TargetRule::AlliesWithCareer(_)
+        | TargetRule::AlliesWithBuff
+        | TargetRule::AlliesWithStatus
+        | TargetRule::AlliesWithoutStatus => Some(false),
+        TargetRule::SingleOrRandomEnemy
+        | TargetRule::RandomEnemyByRng
+        | TargetRule::EnemiesIncludingSpecial
+        | TargetRule::PriorityBossEnemy
+        | TargetRule::LowestHpPercentageEnemy
+        | TargetRule::HighestAttackEnemy
+        | TargetRule::HighestHpEnemy
+        | TargetRule::SecondaryEnemies
+        | TargetRule::EnemyMostShell
+        | TargetRule::EnemyMostQueuedAttacks
+        | TargetRule::EnemyPosition(_)
+        | TargetRule::BurnPriorityEnemy
+        | TargetRule::RandomEnemy
+        | TargetRule::EnemyWithSourceModelLabel
+        | TargetRule::PriorityEnemyWithBuffType
+        | TargetRule::Enemies
+        | TargetRule::EnemyWithBuffAct
+        | TargetRule::PriorityEnemyWithMonsterLabel(_)
+        | TargetRule::EnemiesWithMonsterLabel(_) => Some(true),
+        TargetRule::Logic
+        | TargetRule::Fixed(_)
+        | TargetRule::EventSource
+        | TargetRule::AllActiveEntities
+        | TargetRule::Runtime
+        | TargetRule::SelectedTarget
+        | TargetRule::SynchronizationTarget => None,
+    }
+}
+
+pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
+    Some(match code {
+        0 => TargetRule::Logic,
+        6 => TargetRule::Fixed(emitter::UID),
+        8 => TargetRule::Fixed(crate::engine::fight::rules::ATTACKER_SIDE_UID),
+        super::super::request::SOURCE_TARGET_CODE => TargetRule::Source,
+        super::super::request::ALLIED_SIDE_TARGET_CODE => TargetRule::AlliedSide,
+        5 | 104 | 105 => TargetRule::Allies,
+        130 => TargetRule::AlliesPreservingSelection,
+        1005 => TargetRule::BossAllies,
+        super::super::request::MAIN_ALLIES_TARGET_CODE => TargetRule::MainAllies,
+        102 => TargetRule::OtherAllies,
+        309 => TargetRule::BoundAlly,
+        310 => TargetRule::AlliesWithBuff,
+        106 => TargetRule::RandomAllyByRng,
+        131 => TargetRule::RandomOtherAllyByRng,
+        107 | 109 => TargetRule::LowestHpPercentageAlly,
+        108 => TargetRule::HighestAttackAlly,
+        111 => TargetRule::LowestExPointAlly,
+        112 => TargetRule::HighestExPointAlly,
+        113..=116 => TargetRule::AllyPosition(code - 112),
+        117 => TargetRule::AdjacentAllies,
+        118 => TargetRule::AdjacentAlly(1),
+        119 | 128 => TargetRule::AdjacentAlly(-1),
+        129 => TargetRule::AdjacentAlly(1),
+        120 => TargetRule::RelativeAllies {
+            before: true,
+            include_source: true,
+        },
+        121 => TargetRule::RelativeAllies {
+            before: true,
+            include_source: false,
+        },
+        122 => TargetRule::RelativeAllies {
+            before: false,
+            include_source: true,
+        },
+        123 => TargetRule::RelativeAllies {
+            before: false,
+            include_source: false,
+        },
+        124 => TargetRule::AllyPosition(1),
+        125 => TargetRule::AllyPosition(2),
+        127 => TargetRule::AllyPosition(4),
+        132 => TargetRule::AlliesWithBattleTag,
+        1001 => TargetRule::AlliesWithMonsterLabel(1),
+        1002 => TargetRule::AlliesWithMonsterLabel(2),
+        1003 => TargetRule::AlliesWithMonsterLabel(3),
+        1004 => TargetRule::AlliesWithMonsterLabel(4),
+        1007 => TargetRule::AlliesWithMonsterLabel(7),
+        1008 => TargetRule::AlliesWithMonsterLabel(8),
+        1009 => TargetRule::AlliesWithMonsterLabel(9),
+        1010 => TargetRule::AlliesWithMonsterLabel(10),
+        3101..=3106 => TargetRule::AlliesWithCareer(code - 3100),
+        1 => TargetRule::SelectedTarget,
+        203 => TargetRule::EventSource,
+        204 | 205 | 233 | 303 => TargetRule::Runtime,
+        7 => TargetRule::SynchronizationTarget,
+        201 => TargetRule::SingleOrRandomEnemy,
+        206 => TargetRule::RandomEnemyByRng,
+        super::super::request::ALL_ENEMIES_TARGET_CODE => TargetRule::EnemiesIncludingSpecial,
+        221 => TargetRule::PriorityBossEnemy,
+        210 => TargetRule::LowestHpPercentageEnemy,
+        207 => TargetRule::HighestAttackEnemy,
+        208 => TargetRule::HighestHpEnemy,
+        216 | 252 => TargetRule::SecondaryEnemies,
+        235 => TargetRule::EnemyMostShell,
+        244 => TargetRule::EnemyMostQueuedAttacks,
+        222..=225 => TargetRule::EnemyPosition(code - 221),
+        231 => TargetRule::BurnPriorityEnemy,
+        232 => TargetRule::EnemyPosition(7),
+        226..=229 => TargetRule::EnemyPosition(code - 225),
+        230 => TargetRule::PriorityEnemyWithMonsterLabel(3097),
+        234 => TargetRule::AssistBoss,
+        236 => TargetRule::RandomEnemy,
+        245 => TargetRule::EnemyWithSourceModelLabel,
+        247 => TargetRule::PriorityEnemyWithBuffType,
+        249 => TargetRule::AlliesWithStatus,
+        250 => TargetRule::AlliesWithoutStatus,
+        301 => TargetRule::AllActiveEntities,
+        302 => TargetRule::Enemies,
+        307 => TargetRule::EnemyWithBuffAct,
+        2001 => TargetRule::EnemiesWithMonsterLabel(1),
+        4101 => TargetRule::EnemiesWithMonsterLabel(101),
+        _ => return None,
+    })
+}

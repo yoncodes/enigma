@@ -2,7 +2,9 @@ use crate::engine::{
     manager::BattleManagers,
     runtime::record::FrameOwner,
     skill::{
-        action::{SkillActionEvent, SkillInvocation, SkillLifecycle, SkillPhase},
+        action::{
+            SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle, SkillPhase,
+        },
         behavior::registry::OutputOwner,
         condition::registry::ConsequencePolicy,
         effect::SkillEffectCatalog,
@@ -102,6 +104,24 @@ pub(super) fn effects_prepared(
     }
 }
 
+fn conduit_ultimate_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
+    (invocation.mode == SkillExecutionMode::Device
+        && managers
+            .conduit
+            .is_unique_skill(invocation.plan.source_uid, invocation.plan.skill_id))
+    .then_some(3)
+}
+
+fn action_slot(invocation: &SkillInvocation, managers: &BattleManagers, pool: &TargetPool) -> i32 {
+    conduit_ultimate_slot(invocation, managers).unwrap_or_else(|| {
+        pool.skill_slot(
+            managers,
+            invocation.plan.source_uid,
+            invocation.plan.skill_id,
+        )
+    })
+}
+
 fn action_event(
     invocation: &SkillInvocation,
     managers: &BattleManagers,
@@ -121,11 +141,7 @@ fn action_event(
         target_uids: execution.affected_targets.clone(),
         attacked_target_uids: execution.attacked_targets.clone(),
         phase,
-        skill_slot: pool.skill_slot(
-            managers,
-            invocation.plan.source_uid,
-            invocation.plan.skill_id,
-        ),
+        skill_slot: action_slot(invocation, managers, pool),
         is_attack: catalog.is_attack(invocation.plan.skill_id),
         rank: managers.catalog().skill_rank(invocation.plan.skill_id),
         skill_type: execution.context.damage_target_count_kind,

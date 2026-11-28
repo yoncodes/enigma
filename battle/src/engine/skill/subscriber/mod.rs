@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     entity::passive::PassiveSourceKind,
     event::{kind::EventKind, subscription::SubscriptionKey},
@@ -5,7 +6,7 @@ use crate::engine::{
     skill::{
         buff_act,
         condition::registry as condition_registry,
-        effect::{SkillEffectCatalog, SkillEffectSlot},
+        effect::{SkillEffectCatalog, SkillEffectSlot, catalog::RuleIssue},
         rule::{DefinitionKey, SetupStage, route::RouteError},
         target::{TargetEntity, TargetPool},
     },
@@ -62,10 +63,35 @@ pub struct EventSubscribers {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SubscriberError {
-    MissingSkill { owner_uid: i64, skill_id: i32 },
-    UncompiledRoute { skill_id: i32, route: RouteError },
+    MissingSkill {
+        owner_uid: i64,
+        skill_id: i32,
+    },
+    MalformedCondition {
+        skill_id: i32,
+        issue: Box<RuleIssue>,
+    },
+    UncompiledRoute {
+        skill_id: i32,
+        route: RouteError,
+    },
 }
 
+fn check_conditions(catalog: &SkillEffectCatalog, skill_id: i32) -> Result<(), SubscriberError> {
+    if let Some(issue) = catalog
+        .issues(skill_id)
+        .iter()
+        .find(|issue| issue.reason.is_condition_error())
+    {
+        return Err(SubscriberError::MalformedCondition {
+            skill_id,
+            issue: Box::new(issue.clone()),
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 pub fn for_entity(
     entity: &TargetEntity,
     catalog: &SkillEffectCatalog,
@@ -77,7 +103,11 @@ pub fn for_entity(
 pub fn active_skills(pool: &TargetPool, managers: &BattleManagers) -> Vec<(i64, i32)> {
     let mut skills = Vec::new();
     for entity in subscriber_entities(pool) {
-        skills.extend(entity_skill_owners(entity, pool, managers));
+        skills.extend(
+            entity_skill_owners(entity, pool, managers)
+                .into_iter()
+                .map(|skill| (skill.owner_uid, skill.skill_id)),
+        );
     }
     skills.extend(
         additional_skill_owners(pool, managers)
@@ -89,6 +119,7 @@ pub fn active_skills(pool: &TargetPool, managers: &BattleManagers) -> Vec<(i64, 
     skills
 }
 
+#[cfg(test)]
 pub fn for_skills(
     owner_uid: i64,
     skill_ids: &[i32],
@@ -115,20 +146,15 @@ pub fn for_skills(
 pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<BuffActSubscriber> {
     let mut subscribers = managers
         .buff
-        .active_features(&managers.hp)
+        .active_features_where(&managers.hp, |act_id, act_type, effect_time| {
+            act_id.is_some_and(|act_id| {
+                buff_act::registry::subscribes_to_event(act_id, act_type, effect_time, event)
+            })
+        })
         .into_iter()
         .filter_map(|feature| {
             let (&act_id, args) = feature.values.split_first()?;
             let definition = buff_act::registry::find(act_id, &feature.act_type)?;
-            if !buff_act::registry::subscribes_to_event(
-                act_id,
-                &feature.act_type,
-                feature.effect_time,
-                event,
-            ) {
-                return None;
-            }
-
             let phase = buff_act::registry::runtime_phase(
                 act_id,
                 &feature.act_type,
@@ -153,6 +179,7 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                     managers.catalog(),
                     feature.buff_id,
                     args,
+                    event,
                 )),
                 act_type: feature.act_type,
                 effect_time: feature.effect_time,
@@ -257,6 +284,7 @@ pub fn buff_acts_for_setup_stage(
         .collect()
 }
 
+#[cfg(test)]
 pub fn for_damage_calculation(managers: &BattleManagers) -> Vec<BuffActSubscriber> {
     managers
         .buff
@@ -310,6 +338,7 @@ pub fn for_event(
     EventSubscribers { skills, buff_acts }
 }
 
+#[cfg(test)]
 pub fn for_compiled_event(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -351,8 +380,10 @@ pub fn for_compiled_events(
         buff_acts: Vec::new(),
     };
     for event in events {
-        let subscribers = for_compiled_event(pool, managers, catalog, event)?;
-        for buff_act in subscribers.buff_acts {
+        let buff_acts = for_active_buffs(managers, event)
+            .into_iter()
+            .chain(for_configured_buff_acts(pool, managers, catalog, event));
+        for buff_act in buff_acts {
             if !merged.buff_acts.contains(&buff_act) {
                 merged.buff_acts.push(buff_act);
             }
@@ -444,7 +475,12 @@ fn collect_event_skills(
 ) -> Result<Vec<SkillSubscriber>, SubscriberError> {
     let mut skills = Vec::new();
     for entity in subscriber_entities(pool) {
-        for (owner_uid, skill_id) in entity_skill_owners(entity, pool, managers) {
+        for OwnedSkill {
+            owner_uid,
+            skill_id,
+            ..
+        } in entity_skill_owners(entity, pool, managers)
+        {
             if selected_owner.is_some_and(|selected| selected != owner_uid) {
                 continue;
             }
@@ -492,6 +528,7 @@ fn push_skill_subscribers(
                 skill_id,
             });
         }
+        check_conditions(catalog, skill_id)?;
         let keys = subscriptions(skill_id)
             .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?;
         let mut entry_slot = None;
@@ -510,7 +547,12 @@ fn push_skill_subscribers(
             if let Some(definition) =
                 condition_registry::find_key(key.timing_policy.opcode, key.timing_policy.type_name)
             {
-                key = key.with_timing(definition.reaction_timing.resolve(passive_source));
+                let slot = slot_index.and_then(|index| catalog.get(skill_id)?.slots.get(index));
+                key = key.with_timing(
+                    definition
+                        .reaction_timing
+                        .resolve_slot(passive_source, slot),
+                );
             }
             let subscriber = SkillSubscriber {
                 owner_uid,
@@ -582,9 +624,23 @@ pub fn for_setup_stage(
     stage: SetupStage,
     priority: i32,
 ) -> Vec<SetupSubscriber> {
-    collect_setup_stage(pool, managers, catalog, stage, priority, |slot| {
-        Ok(slot.setup_keys(stage, priority))
-    })
+    collect_setup_stage(
+        pool,
+        managers,
+        catalog,
+        stage,
+        priority,
+        |slot, route_stage, team| {
+            Ok(slot
+                .compiled_setup_keys_for_owner(
+                    route_stage,
+                    priority,
+                    managers.fight_version(),
+                    team,
+                )
+                .unwrap_or_default())
+        },
+    )
     .expect("legacy setup opcode lookup is infallible")
 }
 
@@ -595,9 +651,21 @@ pub fn for_compiled_setup_stage(
     stage: SetupStage,
     priority: i32,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
-    collect_setup_stage(pool, managers, catalog, stage, priority, |slot| {
-        slot.compiled_setup_keys(stage, priority)
-    })
+    collect_setup_stage(
+        pool,
+        managers,
+        catalog,
+        stage,
+        priority,
+        |slot, route_stage, team| {
+            slot.compiled_setup_keys_for_owner(
+                route_stage,
+                priority,
+                managers.fight_version(),
+                team,
+            )
+        },
+    )
 }
 
 fn collect_setup_stage(
@@ -606,33 +674,62 @@ fn collect_setup_stage(
     catalog: &SkillEffectCatalog,
     stage: SetupStage,
     priority: i32,
-    mut keys: impl FnMut(&SkillEffectSlot) -> Result<Vec<DefinitionKey>, RouteError>,
+    mut keys: impl FnMut(
+        &SkillEffectSlot,
+        SetupStage,
+        Option<i32>,
+    ) -> Result<Vec<DefinitionKey>, RouteError>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
+    let route_stage = match stage {
+        SetupStage::DefenderArraySync => SetupStage::BuffSync,
+        _ => stage,
+    };
+    let split_array_sync = route_stage == SetupStage::BuffSync
+        && managers.field.get(2).is_some()
+        && managers.fight_version() == FightVersion::V7;
+    if !split_array_sync && stage == SetupStage::DefenderArraySync {
+        return Ok(Vec::new());
+    }
     let mut skills = Vec::new();
     for entity in subscriber_entities(pool) {
-        skills.extend(entity_skill_owners(entity, pool, managers));
+        let sources = if split_array_sync {
+            entity_skill_sources(entity, pool, managers)
+        } else {
+            entity_skill_owners(entity, pool, managers)
+        };
+        skills.extend(sources);
     }
     skills.extend(
         additional_skill_owners(pool, managers)
             .into_iter()
-            .map(|(owner_uid, skill_id, _)| (owner_uid, skill_id)),
+            .map(|(owner_uid, skill_id, _)| OwnedSkill::passive(owner_uid, skill_id)),
     );
+    let array_skills = split_array_sync
+        .then(|| defender_array_skills(&skills, &pool.defender_action_owner_uids(&managers.hp)));
 
     let mut subscribers = Vec::new();
-    for (owner_uid, skill_id) in skills {
+    for skill in skills {
+        let (owner_uid, skill_id) = skill.identity();
+        if let Some(array_skills) = &array_skills
+            && array_skills.contains(&(owner_uid, skill_id))
+                != (stage == SetupStage::DefenderArraySync)
+        {
+            continue;
+        }
         let effect = catalog.get(skill_id).ok_or(SubscriberError::MissingSkill {
             owner_uid,
             skill_id,
         })?;
+        check_conditions(catalog, skill_id)?;
         for (slot_index, slot) in effect.slots.iter().enumerate() {
-            for key in
-                keys(slot).map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
+            for key in keys(slot, route_stage, pool.team_type(owner_uid))
+                .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
             {
                 let subscriber = SetupSubscriber {
                     owner_uid,
                     skill_id,
                     slot_index,
-                    stage,
+                    stage: route_stage,
                     priority,
                     key,
                 };
@@ -651,35 +748,94 @@ fn subscriber_entities(pool: &TargetPool) -> impl Iterator<Item = &TargetEntity>
         .filter(|entity| !pool.is_reserve(entity.uid))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SkillSource {
+    Passive,
+    Array,
+}
+
+struct OwnedSkill {
+    owner_uid: i64,
+    skill_id: i32,
+    source: SkillSource,
+}
+
+impl OwnedSkill {
+    fn passive(owner_uid: i64, skill_id: i32) -> Self {
+        Self {
+            owner_uid,
+            skill_id,
+            source: SkillSource::Passive,
+        }
+    }
+
+    fn identity(&self) -> (i64, i32) {
+        (self.owner_uid, self.skill_id)
+    }
+}
+
+fn defender_array_skills(
+    skills: &[OwnedSkill],
+    action_owners: &[i64],
+) -> std::collections::HashSet<(i64, i32)> {
+    let mut selected = skills
+        .iter()
+        .filter(|skill| {
+            skill.source == SkillSource::Array && action_owners.contains(&skill.owner_uid)
+        })
+        .map(OwnedSkill::identity)
+        .collect::<std::collections::HashSet<_>>();
+    for skill in skills
+        .iter()
+        .filter(|skill| skill.source == SkillSource::Passive)
+    {
+        selected.remove(&skill.identity());
+    }
+    selected
+}
+
 fn entity_skill_owners(
     entity: &TargetEntity,
     pool: &TargetPool,
     managers: &BattleManagers,
-) -> Vec<(i64, i32)> {
+) -> Vec<OwnedSkill> {
+    let mut skills = entity_skill_sources(entity, pool, managers);
+    let mut seen = std::collections::HashSet::new();
+    skills.retain(|skill| seen.insert(skill.identity()));
+    skills
+}
+
+fn entity_skill_sources(
+    entity: &TargetEntity,
+    pool: &TargetPool,
+    managers: &BattleManagers,
+) -> Vec<OwnedSkill> {
     let mut skills = managers
         .entity
         .passive_skills(entity.uid)
         .filter(|_| !managers.passives_disabled(entity.uid))
         .into_iter()
         .flatten()
-        .map(|&skill_id| (entity.uid, skill_id))
+        .map(|&skill_id| OwnedSkill::passive(entity.uid, skill_id))
         .collect::<Vec<_>>();
     skills.extend(
         crate::engine::skill::behavior::magic_circle::active_self_skills(
             entity.uid, managers, pool,
         )
         .into_iter()
-        .map(|skill_id| (entity.uid, skill_id)),
+        .map(|skill_id| OwnedSkill {
+            owner_uid: entity.uid,
+            skill_id,
+            source: SkillSource::Array,
+        }),
     );
     skills.extend(
         managers
             .buff
             .passive_skill_links_for(entity.uid)
             .into_iter()
-            .map(|link| (link.owner_uid, link.skill_id)),
+            .map(|link| OwnedSkill::passive(link.owner_uid, link.skill_id)),
     );
-    let mut seen = std::collections::HashSet::new();
-    skills.retain(|skill| seen.insert(*skill));
     skills
 }
 

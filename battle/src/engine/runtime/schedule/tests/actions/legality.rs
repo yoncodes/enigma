@@ -104,11 +104,13 @@ fn forbid_discards_support_cards_but_preserves_locked_cards() {
     let before = locked.card.clone();
     assert!(matches!(
         run_player_commands(
-            &mut locked,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut locked,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [RoundCommand::PlayCard {
                 card_index: 0,
                 target_uid: None,
@@ -127,11 +129,13 @@ fn forbid_discards_support_cards_but_preserves_locked_cards() {
     assert_eq!(locked.card, before);
 
     let result = run_player_commands(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [RoundCommand::PlayCard {
             card_index: 0,
             target_uid: None,
@@ -151,7 +155,7 @@ fn forbid_discards_support_cards_but_preserves_locked_cards() {
             .all(|card| card.skill_id == Some(200))
     );
     assert_eq!(managers.ex_point.get(10), 0);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].act_effect[0].effect_type,
@@ -159,11 +163,13 @@ fn forbid_discards_support_cards_but_preserves_locked_cards() {
     );
 
     run_player_commands(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [RoundCommand::PlayCard {
             card_index: 0,
             target_uid: None,
@@ -224,7 +230,7 @@ fn disarm_blocks_basic_attack_incantations_through_card_legality() {
 fn seal_blocks_only_ultimate_incantations() {
     init_config();
     assert_eq!(
-        buff_act::registry::destination(407, "Seal", &[]),
+        buff_act::registry::destination(None, 407, "Seal", &[], None),
         Some(buff_act::registry::BuffActDestination::StateConsumer)
     );
 

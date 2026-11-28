@@ -31,7 +31,7 @@ fn exact_static_owner_replaces_only_the_emitter_skill() {
     assert!(!supports(&[0]));
     assert!(!supports(&[31411001, 1]));
     assert_eq!(
-        super::super::registry::destination(1079, "ChangeEmitterSkill", &[31411001]),
+        super::super::registry::destination(None, 1079, "ChangeEmitterSkill", &[31411001], None),
         Some(super::super::registry::BuffActDestination::StateConsumer)
     );
     let wire = super::super::registry::find(1079, "ChangeEmitterSkill")

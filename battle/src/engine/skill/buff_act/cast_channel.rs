@@ -49,13 +49,6 @@ pub fn scoped_rule_ops(
     })
 }
 
-pub fn referenced_skill(args: &[i32]) -> Option<i32> {
-    let [skill_id, _, _, _] = args else {
-        return None;
-    };
-    (*skill_id > 0).then_some(*skill_id)
-}
-
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [skill_id, _, target_code, _] if *skill_id > 0 && *target_code > 0)
 }

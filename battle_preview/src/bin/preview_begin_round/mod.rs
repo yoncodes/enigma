@@ -3,21 +3,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use anyhow::Context;
 use battle::tooling::{
     damage_tracing_enabled,
     replay::{ClothSkillType, ReplayBattle, seed_observed_redeal},
     scan::effect_catalog,
 };
 use battle_preview::{
-    array_len_diff_lines, begin_round_inputs, build_metadata_source, canonical_comparison,
-    comparable_json, expand_compressed_fight_steps, first_diff_path, normalize_live_json,
-    opening_determinism, preview_attributes_with_request, preview_output_text,
-    render_json_with_capture_conventions, seed_action_determinism, seed_round_determinism,
-    tower_plan_id_from_request, value_at_diff_path,
+    StartRequestSource, array_len_diff_lines, begin_round_inputs, build_metadata_source,
+    canonical_comparison, comparable_json, expand_compressed_fight_steps, first_diff_path,
+    normalize_live_json, opening_determinism, preview_attributes, preview_output_text,
+    render_json_with_capture_conventions, rouge2_side_skills, seed_action_determinism,
+    seed_round_determinism, tower_plan_id_from_request, value_at_diff_path,
 };
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundReply, BeginRoundRequest, Fight, FightRound,
-    FightStep, UseClothSkillReply, UseClothSkillRequest,
+    FightStep, UseClothSkillReply, UseClothSkillRequest, effect_type_enum::EffectType,
 };
 
 mod capture;
@@ -365,6 +366,7 @@ fn read_start_reply(path: &Path) -> anyhow::Result<serde_json::Value> {
     if let Some(start) = value.get("startDungeonReply").cloned() {
         value = start;
     }
+    expand_compressed_fight_steps(&mut value)?;
     normalize_live_json(&mut value);
     Ok(value)
 }
@@ -450,34 +452,42 @@ fn replay_rounds(
             .cloned()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "capture has no round"))?,
     )?;
-    let (ex_attributes, sp_attributes) =
-        preview_attributes_with_request(&fight, &battle.metadata, battle.start_request.as_deref())?;
+    let (ex_attributes, sp_attributes) = preview_attributes(
+        &fight,
+        &battle.metadata,
+        StartRequestSource::Captured(battle.start_request.as_deref()),
+    )?;
     let tower_rule_skills = battle
         .start_request
         .as_deref()
         .and_then(tower_plan_id_from_request)
         .map(|plan_id| battle::tooling::system_plan_rule_skills(db, &fight, plan_id))
         .unwrap_or_default();
+    let rouge2_rule_skills = rouge2_side_skills(db, &fight, &battle.start)?;
     let opening_determinism =
         opening_determinism(db, &fight, &captured_start_round).map_err(anyhow::Error::msg)?;
-    let mut runtime = ReplayBattle::new_with_attributes(
+    let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
-        ex_attributes,
-        sp_attributes,
+        battle::tooling::replay::RuntimeOptions {
+            ex_attributes,
+            sp_attributes,
+            ..Default::default()
+        },
     )
-    .map_err(anyhow::Error::msg)?;
+    .map_err(anyhow::Error::msg)
+    .context("initialize replay from captured setup")?;
     runtime
         .inherit_absorb_hurt_map_layout(&captured_start_round)
         .map_err(anyhow::Error::msg)?;
-    runtime.extend_battle_rule_skills(tower_rule_skills);
+    runtime.extend_battle_rule_skills(tower_rule_skills.into_iter().chain(rouge2_rule_skills));
     let start_round = DamageExport::phase(
         &mut export,
         "opening",
         0,
         &battle.start,
         |round| Some(round),
-        || runtime.start_round_with_determinism(opening_determinism),
+        || runtime.start_round(Some(opening_determinism)),
     )?
     .map_err(io::Error::other)?;
     if damage_tracing_enabled() {
@@ -526,6 +536,7 @@ fn replay_rounds(
                 &previous_captured_round,
                 &captured,
                 captured_extra_round(&round.cloth)?,
+                runtime.uses_absolute_round_numbers(),
             )?;
             for (offset, cloth) in round.cloth.iter().enumerate() {
                 replay_cloth_input(
@@ -793,11 +804,15 @@ fn validate_captured_round_continuity(
     previous: &FightRound,
     next: &FightRound,
     extra_round: bool,
+    absolute_round_numbers: bool,
 ) -> io::Result<()> {
     match (previous.cur_round, next.cur_round) {
         (Some(previous), Some(next_round))
             if i64::from(next_round) != i64::from(previous) + i64::from(!extra_round)
-                && !(next_round == previous && next.is_finish == Some(true)) =>
+                && !(next_round == previous && next.is_finish == Some(true))
+                && (extra_round
+                    || !absolute_round_numbers
+                    || !records_round_advance(next, previous, next_round)) =>
         {
             Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -808,6 +823,16 @@ fn validate_captured_round_continuity(
         }
         _ => Ok(()),
     }
+}
+
+fn records_round_advance(round: &FightRound, previous: i32, next: i32) -> bool {
+    let transitions = round
+        .fight_step
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter(|effect| effect.effect_type == Some(EffectType::Changeround as i32))
+        .map(|effect| effect.effect_num.map(i64::from));
+    next > previous && transitions.eq((i64::from(previous) + 1..=i64::from(next)).map(Some))
 }
 
 fn round_index(path: &Path) -> anyhow::Result<i32> {

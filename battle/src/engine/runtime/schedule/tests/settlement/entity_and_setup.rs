@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 #[test]
 fn round_end_settlement_drains_dot_layers_then_durations() {
@@ -48,7 +49,7 @@ fn round_end_settlement_drains_dot_layers_then_durations() {
     assert_eq!(managers.buff.snapshot(10, 20).unwrap().layer, Some(2));
     assert_eq!(managers.buff.snapshot(10, 30).unwrap().duration, Some(1));
     assert_eq!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .len(),
         1
@@ -295,9 +296,9 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
             },
         ]
     );
-    let expired_effects = crate::engine::packet::timeline::project_for_version(
+    let expired_effects = crate::engine::packet::timeline::project_wire_fixture(
         std::slice::from_ref(duration_frames[0]),
-        7,
+        FightVersion::V7,
     )
     .unwrap()
     .into_iter()
@@ -311,20 +312,23 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
             sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
         ]
     );
-    let effects = crate::engine::packet::timeline::project_for_version(&result.output.frames, 7)
-        .unwrap()
-        .into_iter()
-        .flat_map(|step| step.act_effect)
-        .filter_map(|effect| effect.effect_type)
-        .filter(|effect| {
-            [
-                sonettobuf::effect_type_enum::EffectType::Buffdel as i32,
-                sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
-                sonettobuf::effect_type_enum::EffectType::Buffupdate as i32,
-            ]
-            .contains(effect)
-        })
-        .collect::<Vec<_>>();
+    let effects = crate::engine::packet::timeline::project_wire_fixture(
+        &result.output.frames,
+        FightVersion::V7,
+    )
+    .unwrap()
+    .into_iter()
+    .flat_map(|step| step.act_effect)
+    .filter_map(|effect| effect.effect_type)
+    .filter(|effect| {
+        [
+            sonettobuf::effect_type_enum::EffectType::Buffdel as i32,
+            sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
+            sonettobuf::effect_type_enum::EffectType::Buffupdate as i32,
+        ]
+        .contains(effect)
+    })
+    .collect::<Vec<_>>();
     assert_eq!(
         effects,
         vec![
@@ -376,7 +380,7 @@ fn entity_settlement_buff_presence_fires_once_only_for_the_matching_owner() {
         config::configs::get(),
         "19303#31460001",
     );
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -469,7 +473,7 @@ fn entity_settlement_keeps_event_owned_buff_changes_outside_the_nested_skill() {
         config::configs::get(),
         "19303#31460001",
     );
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -513,7 +517,7 @@ fn entity_settlement_keeps_event_owned_buff_changes_outside_the_nested_skill() {
         }
         None
     }
-    let steps = crate::engine::packet::timeline::project(&result.output.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.output.frames).unwrap();
     let (parent, skill) = steps
         .iter()
         .find_map(|step| find_parent(step, 100))
@@ -571,11 +575,13 @@ fn setup_reserves_summoned_lanes_before_the_next_buff() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        crate::engine::skill::effect::catalog::global(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -641,7 +647,7 @@ fn heat_tag_setup_selects_lingering_glow_over_bloodtithe() {
         RuleOutcome::Gauge(change)
             if change.key == crate::engine::mechanic::lingering_glow::key(1)
     )));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps
             .iter()
@@ -714,7 +720,7 @@ fn no_action_round_setup(opcode: i32) -> (TargetPool, BattleManagers, SkillEffec
         kind: ParsedConditionKind::NoActionRound,
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -788,11 +794,13 @@ fn after_settlement_no_action_round_counts_enemy_casts() {
 
     run_ai_actions(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [AiSkillChoice {
             source_uid: -1,
             skill_id: 999,

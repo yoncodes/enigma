@@ -314,8 +314,7 @@ impl BuffChanges {
             return Vec::new();
         }
         let mut events = if self.lifecycle_transitions.is_empty() {
-            self.change
-                .events_with_pre_add_refreshes(self.pre_add_refreshes)
+            self.change.events(self.pre_add_refreshes)
         } else {
             self.lifecycle_transitions
                 .iter()
@@ -324,12 +323,12 @@ impl BuffChanges {
                         removed: vec![removed.clone()],
                         ..Default::default()
                     }
-                    .events(),
+                    .events(0),
                     BuffLifecycleTransition::Refreshed(refreshed) => BuffReplaceResult {
                         refreshed: vec![refreshed.clone()],
                         ..Default::default()
                     }
-                    .events(),
+                    .events(0),
                 })
                 .collect()
         };
@@ -358,7 +357,7 @@ impl BuffChanges {
                         ..Default::default()
                     },
                 ] {
-                    events.extend(change.events());
+                    events.extend(change.events(0));
                 }
             }
             for added in &fanout.added {
@@ -367,7 +366,7 @@ impl BuffChanges {
                         added: Some(added.clone()),
                         ..Default::default()
                     }
-                    .events(),
+                    .events(0),
                 );
             }
             for refreshed in &fanout.refreshed {
@@ -376,7 +375,7 @@ impl BuffChanges {
                         refreshed: vec![refreshed.update.clone()],
                         ..Default::default()
                     }
-                    .events(),
+                    .events(0),
                 );
             }
         }

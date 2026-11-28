@@ -51,8 +51,11 @@ fn device_ultimate_compound_uses_the_activation_driver_in_either_order() {
     for raw in ["25208&792208", "792208&25208"] {
         let conditions =
             crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
-        let route =
-            crate::engine::skill::rule::route::ConditionRoute::compile(&conditions).unwrap();
+        let route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &conditions,
+            Default::default(),
+        )
+        .unwrap();
 
         let descriptors = &route.branches[0].conditions;
         assert_eq!(descriptors.len(), 2);

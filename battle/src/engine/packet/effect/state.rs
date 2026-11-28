@@ -66,19 +66,29 @@ impl EffectPacket {
     pub fn fight_progress_changed(
         change: crate::engine::manager::fight_progress::FightProgressValueChange,
     ) -> ActEffect {
-        let clamp_boundary = if change.delta > 0 {
+        let boundary = if change.delta > 0 {
             change.after.max
         } else {
             0
         };
+        Self::progress_delta(change.after.id, boundary, change.delta)
+    }
+
+    pub fn legacy_progress_changed(
+        change: crate::engine::manager::fight_progress::LegacyProgressDelta,
+    ) -> ActEffect {
+        Self::progress_delta(0, change.max, change.delta)
+    }
+
+    fn progress_delta(id: i32, boundary: i32, delta: i32) -> ActEffect {
         ActEffect {
-            target_id: Some(i64::from(change.after.id)),
+            target_id: Some(i64::from(id)),
             effect_type: Some(EffectType::Progresschange as i32),
-            effect_num: Some(change.delta),
+            effect_num: Some(delta),
             config_effect: Some(0),
-            buff_act_id: Some(change.after.id),
+            buff_act_id: Some(id),
             reserve_id: Some(0),
-            reserve_str: Some(clamp_boundary.to_string()),
+            reserve_str: Some(boundary.to_string()),
             team_type: Some(0),
             effect_num1: Some(0),
             ..Default::default()
@@ -158,16 +168,6 @@ impl EffectPacket {
         }
     }
 
-    pub fn ex_point_overflow_bank(target_uid: i64, delta: i32) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(EffectType::Expointoverflowbank as i32),
-            effect_num: Some(delta),
-            config_effect: Some(0),
-            ..Default::default()
-        }
-    }
-
     pub fn eureka(change: EurekaApplyResult) -> ActEffect {
         let effect_type = if change.effect_type == 0 {
             EffectType::Powerinfochange as i32
@@ -210,20 +210,6 @@ impl EffectPacket {
         ActEffect {
             target_id: Some(target_uid),
             effect_type: Some(EffectType::Directuseexskill as i32),
-            effect_num: Some(0),
-            config_effect: Some(0),
-            buff_act_id: Some(0),
-            reserve_id: Some(0),
-            team_type: Some(0),
-            effect_num1: Some(0),
-            ..Default::default()
-        }
-    }
-
-    pub fn attr_marker(target_uid: i64) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(EffectType::Attr as i32),
             effect_num: Some(0),
             config_effect: Some(0),
             buff_act_id: Some(0),
@@ -291,6 +277,21 @@ impl EffectPacket {
         }
     }
 
+    pub fn clear_monster_sub(team_type: i32, uids: &[i64]) -> ActEffect {
+        ActEffect {
+            target_id: Some(0),
+            effect_type: Some(EffectType::Clearmonstersub as i32),
+            reserve_str: Some(
+                uids.iter()
+                    .map(i64::to_string)
+                    .collect::<Vec<_>>()
+                    .join("#"),
+            ),
+            team_type: Some(team_type),
+            ..Default::default()
+        }
+    }
+
     pub fn new_change_wave(fight: sonettobuf::Fight) -> ActEffect {
         ActEffect {
             effect_type: Some(EffectType::Newchangewave as i32),
@@ -331,15 +332,6 @@ impl EffectPacket {
             effect_type: Some(EffectType::Kill as i32),
             effect_num: Some(0),
             config_effect: Some(config_effect),
-            ..Default::default()
-        }
-    }
-
-    pub fn bloodlust(target_uid: i64, amount: i32) -> ActEffect {
-        ActEffect {
-            target_id: Some(target_uid),
-            effect_type: Some(EffectType::Bloodlust as i32),
-            effect_num: Some(amount),
             ..Default::default()
         }
     }

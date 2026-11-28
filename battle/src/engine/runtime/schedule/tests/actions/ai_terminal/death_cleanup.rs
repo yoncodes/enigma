@@ -73,7 +73,7 @@ fn version_seven_card_cleanup_follows_deferred_round_start_settlement() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     managers
         .catalog()
@@ -106,7 +106,7 @@ fn version_seven_card_cleanup_follows_deferred_round_start_settlement() {
     assert_eq!(managers.hp.current(-1), 0);
     assert_eq!(managers.hp.current(summon_uid), 0);
 
-    let steps = crate::engine::packet::timeline::project(&round.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
     assert!(steps.iter().any(|step| skill_contains_effect(
         step,
         100,
@@ -201,7 +201,7 @@ fn defender_round_start_death_cleans_its_cards_in_the_death_action() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 101,
@@ -209,11 +209,13 @@ fn defender_round_start_death_cleans_its_cards_in_the_death_action() {
     });
 
     let round = run_before_ai_round_start(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         2,
         &[],
         None,
@@ -222,7 +224,7 @@ fn defender_round_start_death_cleans_its_cards_in_the_death_action() {
 
     assert_eq!(managers.hp.current(-1), 0);
     assert!(managers.card.ai_queue().is_empty());
-    let steps = crate::engine::packet::timeline::project(&round.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
     assert!(steps.iter().any(|step| skill_contains_effect(
         step,
         101,
@@ -291,11 +293,13 @@ fn action_queue_stops_when_the_configured_win_target_dies() {
 
     run_ai_actions(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [
             AiSkillChoice {
                 source_uid: 10,
@@ -353,11 +357,13 @@ fn lethal_skill_cost_settles_before_damage_and_stops_later_behaviors() {
 
     let result = run_ai_actions(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [AiSkillChoice {
             source_uid: -1,
             skill_id: 119381126,
@@ -367,7 +373,7 @@ fn lethal_skill_cost_settles_before_damage_and_stops_later_behaviors() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find_map(|step| find_skill(step, 119381126))

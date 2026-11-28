@@ -41,10 +41,10 @@ impl BehaviorHandler for Handler {
 
     fn emit_runtime_ops(
         context: BehaviorOpContext<'_>,
-        behavior: &ParsedBehavior,
+        slot: &crate::engine::skill::effect::SkillEffectSlot,
         catalog: &SkillEffectCatalog,
     ) -> Option<Vec<RuleOp>> {
-        emit_ops(context, behavior, catalog)
+        emit_ops(context, &slot.behavior, catalog)
     }
 
     fn references(behavior: &ParsedBehavior) -> RuleReferences {
@@ -265,7 +265,7 @@ fn damage_rule_ops(
         context.managers,
         &attack_attributes,
     );
-    let conversion_rate = modifiers.excess_crit_conversion_rate
+    let conversion_rate = modifiers.critical_conversion_rate()
         + crate::engine::skill::buff_act::crit_rate_alter2::owner_conversion_rate(
             context.source_uid,
             &context.managers.buff,
@@ -295,7 +295,7 @@ fn damage_rule_ops(
         if forces_critical {
             1000
         } else {
-            crate::engine::damage::handler::crit_chance_with_attack_attributes(
+            crate::engine::damage::handler::crit_chance(
                 context.source_uid,
                 context.target_uid,
                 context.pool,
@@ -319,6 +319,7 @@ fn damage_rule_ops(
                 context.source_uid,
                 &context.managers.buff,
                 &context.managers.hp,
+                None,
             ),
         )
         .collect::<Vec<_>>();
@@ -360,7 +361,8 @@ fn damage_rule_ops(
             team_inspiration: 0,
         },
         origin,
-    )?;
+    )
+    .map(|resolved| resolved.command)?;
     let crate::engine::manager::hp::HpCommand::Damage(damage) = &mut command else {
         return None;
     };

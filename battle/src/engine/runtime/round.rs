@@ -1,10 +1,15 @@
+use crate::engine::fight::versions::{FightVersion, WireProfile};
+use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::{BeginRoundRequest, Fight, FightRound, FightStep};
 
 use crate::engine::{
     manager::card::CardCommand,
     round::{
         command::{RoundCommand, commands_from_opers},
-        outcome::{battle_ended, finish_if_battle_ended, round_limit_reached, should_advance_wave},
+        outcome::{
+            BattleOutcome, battle_ended, battle_outcome, finish_if_battle_ended,
+            round_limit_reached, round_limit_reached_at, should_advance_wave,
+        },
         power::ClothPower,
         state::{RoundCardSnapshotPolicy, RoundState, next_action_points, next_round_shell},
     },
@@ -12,11 +17,7 @@ use crate::engine::{
 };
 
 use super::{
-    BattleRuntime,
-    determinism::{self, RoundDeterminism},
-    drain, executor, project_result,
-    record::{FrameItem, FrameOwner, FrameTrigger, RoundCue, SemanticFrame},
-    schedule,
+    BattleRuntime, determinism::RoundDeterminism, drain, executor, project_result, schedule,
 };
 
 struct WaveTransition {
@@ -25,23 +26,32 @@ struct WaveTransition {
     steps: Vec<FightStep>,
 }
 
-#[allow(clippy::too_many_arguments)]
+struct WaveState<'a> {
+    fight: &'a mut Fight,
+    managers: &'a mut crate::engine::manager::BattleManagers,
+    catalog: &'a mut crate::engine::skill::effect::SkillEffectCatalog,
+}
+
 fn advance_wave_transition(
-    fight: &mut Fight,
-    managers: &mut crate::engine::manager::BattleManagers,
-    catalog: &mut crate::engine::skill::effect::SkillEffectCatalog,
+    wave: WaveState<'_>,
+
     battle_catalog: crate::catalog::BattleCatalog,
     pool: &crate::engine::skill::target::TargetPool,
     power: i32,
-    fight_version: i32,
-    absorb_hurt_map_layout: crate::engine::fight::versions::AbsorbHurtMapLayout,
+    round: i32,
+    wire: WireProfile,
 ) -> Result<Option<WaveTransition>, String> {
+    let WaveState {
+        fight,
+        catalog,
+        managers,
+    } = wave;
     if !should_advance_wave(fight, pool, managers) {
         return Ok(None);
     }
     sync_attacker_team_state(fight, managers.card.deck_num(), power);
     let Some(change) = managers
-        .advance_wave(fight)
+        .advance_wave(fight, round)
         .map_err(|error| error.to_string())?
     else {
         return Ok(None);
@@ -55,8 +65,7 @@ fn advance_wave_transition(
         crate::engine::skill::target::TargetPool::from_fight_with_catalog(battle_catalog, fight);
     let steps = project_result(
         schedule::run_wave_entry(change).map_err(|error| format!("{error:?}"))?,
-        fight_version,
-        absorb_hurt_map_layout,
+        wire,
     )?;
     Ok(Some(WaveTransition {
         pool,
@@ -79,22 +88,20 @@ impl BattleRuntime {
             &self.fight,
         );
         let result = schedule::run_player_action_queue(
-            &mut self.managers,
-            &pool,
-            &self.catalog,
-            determinism,
-            crate::engine::skill::target::TargetContext::default(),
+            BattleAccess::new(
+                &mut self.managers,
+                &pool,
+                &self.catalog,
+                determinism,
+                crate::engine::skill::target::TargetContext::default(),
+            ),
             plays,
             team,
             emitter_uid,
         )
         .map_err(|error| format!("{error:?}"))?;
-        crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-            &result.frames,
-            self.fight.version.unwrap_or_default(),
-            self.absorb_hurt_map_layout,
-        )
-        .map_err(|error| format!("{error:?}"))
+        crate::engine::packet::timeline::project(&result.frames, self.wire)
+            .map_err(|error| format!("{error:?}"))
     }
 
     pub(super) fn build_begin_round_from_schedule(
@@ -126,15 +133,16 @@ impl BattleRuntime {
             .filter_map(|card| card.skill_id)
             .filter(|skill_id| *skill_id > 0)
             .chain(self.determinism.card_play_skill_ids())
+            .chain(match action_round {
+                crate::engine::round::state::ActionRound::AlliedExtra(skill) => {
+                    Some(skill.skill_id)
+                }
+                crate::engine::round::state::ActionRound::Standard => None,
+            })
             .collect::<Vec<_>>();
         battle_catalog.extend_skill_roots(
             &mut self.catalog,
-            request
-                .opers
-                .iter()
-                .filter_map(|oper| oper.param3)
-                .filter(|skill_id| *skill_id > 0)
-                .chain(current_card_skills),
+            current_card_skills,
             std::iter::empty(),
         );
         let captured_ai_choices = self.determinism.take_ai_skills();
@@ -156,7 +164,7 @@ impl BattleRuntime {
                 .expect("battle runtime was not constructed with a catalog"),
             &self.fight,
         );
-        let context = crate::engine::skill::target::TargetContext {
+        let mut context = crate::engine::skill::target::TargetContext {
             battle_id: self.fight.battle_id.unwrap_or_default(),
             current_round: self.round_state.cur_round,
             ..Default::default()
@@ -166,21 +174,20 @@ impl BattleRuntime {
             ..context
         };
         let commands = commands_from_opers(&request.opers);
-        let fight_version = self.fight.version.unwrap_or_default();
-        let absorb_hurt_map_layout = self.absorb_hurt_map_layout;
-        let setup_layout = crate::engine::fight::versions::round_start_setup_layout(fight_version);
-        let version_seven =
-            setup_layout == Some(crate::engine::fight::versions::RoundStartSetupLayout::Version7);
-        let uses_action_phase_power_clear = version_seven;
+        let fight_version = self.wire.version;
+        let wire = self.wire;
+
         let device_operations = &request.devices_opers;
 
         let player = schedule::run_player_phase(
             &self.fight,
-            &mut self.managers,
-            &pool,
-            catalog,
-            &mut self.determinism,
-            context,
+            BattleAccess::new(
+                &mut self.managers,
+                &pool,
+                catalog,
+                &mut self.determinism,
+                context,
+            ),
             commands.iter().cloned(),
             device_operations,
             1,
@@ -189,10 +196,10 @@ impl BattleRuntime {
         .map_err(|error| format!("{error:?}"))?;
         let card_energy_finalized = player.card_energy_finalized;
         let refill_slots = player.refill_slots;
+        let next_action_index = player.next_action_index;
         let player = player.drain;
+        schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &player);
         let ended_by_player = battle_ended(&self.fight, &pool, &self.managers);
-        self.objectives
-            .record_player_round(&commands, catalog, &player, ended_by_player);
         apply_cloth_power(&self.fight, &self.managers, &mut self.round_state, &player);
         let conduit_context = selected_enemy_target(&commands, &pool)
             .map(
@@ -207,16 +214,39 @@ impl BattleRuntime {
         } else {
             schedule::run_conduit_phase(
                 battle_catalog,
-                &self.fight,
+                crate::engine::runtime::schedule::ConduitPhase {
+                    fight: &self.fight,
+                    operations: device_operations,
+                },
                 &mut self.managers,
                 &pool,
                 catalog,
                 &mut self.determinism,
                 conduit_context,
-                device_operations,
             )
             .map_err(|error| format!("{error:?}"))?
         };
+        let extra_round_skill = schedule::run_extra_round_skill(
+            &self.fight,
+            BattleAccess::new(
+                &mut self.managers,
+                &pool,
+                catalog,
+                &mut self.determinism,
+                conduit_context,
+            ),
+            action_round,
+            next_action_index,
+        )
+        .map_err(|error| format!("{error:?}"))?;
+        let ended_by_extra_action = !extra_round_skill.outcomes.is_empty()
+            && battle_ended(&self.fight, &pool, &self.managers);
+        self.objectives.record_player_round(
+            &commands,
+            catalog,
+            [&player, &extra_round_skill],
+            ended_by_player || ended_by_extra_action,
+        );
         let action_phase_end = schedule::run_action_phase_end(
             &mut self.managers,
             &pool,
@@ -235,8 +265,8 @@ impl BattleRuntime {
             card_energy_finalized,
         )
         .map_err(|error| format!("{error:?}"))?;
-        let hand_size = crate::engine::mechanic::card::CardMechanic.normal_hand_limit(
-            crate::engine::manager::card::start::hand_size(&self.fight),
+        let refill_limit = crate::engine::mechanic::card::CardMechanic.refill_limit(
+            crate::engine::manager::card::start::hand_size(&self.fight, fight_version),
             &self.managers,
             &pool,
         );
@@ -254,30 +284,15 @@ impl BattleRuntime {
             .transpose()
             .map_err(|error| format!("{error:?}"))?;
         ai_turn.observe(&player);
-        let mut fight_steps = project_result(player, fight_version, absorb_hurt_map_layout)?;
+        let mut fight_steps = project_result(player, wire)?;
         ai_turn.observe(&conduit);
-        fight_steps.extend(project_result(
-            conduit,
-            fight_version,
-            absorb_hurt_map_layout,
-        )?);
-        fight_steps.extend(project_result(
-            action_phase_end,
-            fight_version,
-            absorb_hurt_map_layout,
-        )?);
+        fight_steps.extend(project_result(conduit, wire)?);
+        fight_steps.extend(project_result(extra_round_skill, wire)?);
+        fight_steps.extend(project_result(action_phase_end, wire)?);
         ai_turn.observe(&card_energy_clear);
-        fight_steps.extend(project_result(
-            card_energy_clear,
-            fight_version,
-            absorb_hurt_map_layout,
-        )?);
+        fight_steps.extend(project_result(card_energy_clear, wire)?);
         if let Some(expiration) = expiration {
-            fight_steps.extend(project_result(
-                expiration,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(expiration, wire)?);
         }
         let attacker_settlement = if ended_during_attacker_actions {
             schedule::run_finished_attacker_settlement(
@@ -298,11 +313,7 @@ impl BattleRuntime {
         }
         .map_err(|error| format!("{error:?}"))?;
         ai_turn.observe(&attacker_settlement);
-        fight_steps.extend(project_result(
-            attacker_settlement,
-            fight_version,
-            absorb_hurt_map_layout,
-        )?);
+        fight_steps.extend(project_result(attacker_settlement, wire)?);
         let ended_after_attacker_settlement = battle_ended(&self.fight, &pool, &self.managers);
         if ended_after_attacker_settlement {
             let transition = schedule::run_terminal_attacker_transition(
@@ -313,19 +324,14 @@ impl BattleRuntime {
                 settlement_context,
             )
             .map_err(|error| format!("{error:?}"))?;
-            fight_steps.extend(project_result(
-                transition,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(transition, wire)?);
         }
         let wave_defeated_after_attacker_settlement =
             crate::engine::round::outcome::defenders_defeated(&pool, &self.managers);
         let runs_phase_two = !ended_after_attacker_settlement;
-        let post_action_hand_size = refill_slots.target(&self.managers, &pool, hand_size);
-        let needs_refill = crate::engine::mechanic::card::CardMechanic
-            .refill_hand_len(&self.managers, &pool)
-            < post_action_hand_size;
+        let post_action_refill =
+            refill_slots.plan(&self.fight, &self.managers, &pool, &refill_limit);
+        let needs_refill = post_action_refill.needs_deal;
         let phase_two_refill_deferred = needs_refill && !runs_phase_two;
         if runs_phase_two {
             let refill_settlement = schedule::run_post_action_refill_settlement(
@@ -337,18 +343,10 @@ impl BattleRuntime {
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&refill_settlement);
-            fight_steps.extend(project_result(
-                refill_settlement,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(refill_settlement, wire)?);
         }
         if needs_refill && runs_phase_two {
-            fight_steps.extend(project_result(
-                schedule::run_round_deal(2),
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(schedule::run_round_deal(2), wire)?);
         }
         let promotions = if ended_during_attacker_actions {
             Default::default()
@@ -373,11 +371,7 @@ impl BattleRuntime {
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&promotion);
-            fight_steps.extend(project_result(
-                promotion,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(promotion, wire)?);
         }
         if !ended_after_attacker_settlement {
             let defeated_defenders = pool
@@ -396,11 +390,7 @@ impl BattleRuntime {
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&card_cleanup);
-            fight_steps.extend(project_result(
-                card_cleanup,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(card_cleanup, wire)?);
         }
         if runs_phase_two {
             let persistence = schedule::run_device_card_persistence(
@@ -411,11 +401,7 @@ impl BattleRuntime {
                 context,
             )
             .map_err(|error| format!("{error:?}"))?;
-            fight_steps.extend(project_result(
-                persistence,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(persistence, wire)?);
         }
         if needs_refill && runs_phase_two {
             let refill = schedule::run_post_action_refill(
@@ -424,56 +410,53 @@ impl BattleRuntime {
                 catalog,
                 &mut self.determinism,
                 context,
-                post_action_hand_size,
+                post_action_refill.hand_size,
                 1,
             )
             .map_err(|error| format!("{error:?}"))?;
             apply_cloth_power(&self.fight, &self.managers, &mut self.round_state, &refill);
             ai_turn.observe(&refill);
-            fight_steps.extend(project_result(
-                refill,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(refill, wire)?);
         }
         if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
             let defender_context = crate::engine::skill::target::TargetContext {
-                defender_start_round: version_seven
+                defender_start_round: (fight_version == FightVersion::V7)
                     .then(|| self.round_state.start_defender_round()),
                 ..context
             };
             let before_ai = schedule::run_before_ai_round_start(
-                &mut self.managers,
-                &pool,
-                catalog,
-                &mut self.determinism,
-                defender_context,
-                1,
-                &wave_entry_condition_uids,
-                (uses_action_phase_power_clear && !wave_defeated_after_attacker_settlement)
-                    .then_some(2),
-            )
-            .map_err(|error| format!("{error:?}"))?;
-            ai_turn.observe(&before_ai);
-            fight_steps.extend(project_result(
-                before_ai,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
-            if let Some(choices) = ai_turn.into_choices() {
-                let ai = schedule::run_ai_actions(
-                    &self.fight,
+                BattleAccess::new(
                     &mut self.managers,
                     &pool,
                     catalog,
                     &mut self.determinism,
-                    context,
+                    defender_context,
+                ),
+                1,
+                &wave_entry_condition_uids,
+                (fight_version == FightVersion::V7 && !wave_defeated_after_attacker_settlement)
+                    .then_some(2),
+            )
+            .map_err(|error| format!("{error:?}"))?;
+            ai_turn.observe(&before_ai);
+            fight_steps.extend(project_result(before_ai, wire)?);
+            if let Some(choices) = ai_turn.into_choices() {
+                let ai = schedule::run_ai_actions(
+                    &self.fight,
+                    BattleAccess::new(
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        context,
+                    ),
                     choices,
                     promotions.promotions(),
                 )
                 .map_err(|error| format!("{error:?}"))?;
-                fight_steps.extend(project_result(ai, fight_version, absorb_hurt_map_layout)?);
+                schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &ai);
+                fight_steps.extend(project_result(ai, wire)?);
             }
             let after_ai_round_end = schedule::run_after_ai_round_end(
                 &mut self.managers,
@@ -483,22 +466,20 @@ impl BattleRuntime {
                 settlement_context,
             )
             .map_err(|error| format!("{error:?}"))?;
-            fight_steps.extend(project_result(
-                after_ai_round_end,
-                fight_version,
-                absorb_hurt_map_layout,
-            )?);
+            fight_steps.extend(project_result(after_ai_round_end, wire)?);
         }
         let mut wave_entering_uids = Vec::new();
         if let Some(transition) = advance_wave_transition(
-            &mut self.fight,
-            &mut self.managers,
-            catalog,
+            WaveState {
+                fight: &mut self.fight,
+                catalog,
+                managers: &mut self.managers,
+            },
             battle_catalog,
             &pool,
             self.round_state.power,
-            fight_version,
-            absorb_hurt_map_layout,
+            self.round_state.cur_round,
+            wire,
         )? {
             pool = transition.pool;
             wave_entering_uids = transition.entering_uids;
@@ -548,7 +529,7 @@ impl BattleRuntime {
             next_round_dealt_cards,
             next_round_prepared,
         ) = if self.round_state.is_finish {
-            if uses_action_phase_power_clear {
+            if fight_version == FightVersion::V7 {
                 let (_, next_round) = schedule::run_finished_round_transition(&self.managers);
                 (
                     Default::default(),
@@ -563,58 +544,129 @@ impl BattleRuntime {
                 (round_start, next_round, Vec::new(), Vec::new(), false)
             }
         } else {
-            // Snapshot next-round AP before lifecycle cleanup removes one-round
-            // modifiers that have already contributed to this value.
-            self.round_state.act_point = next_action_points(
-                &self.fight,
-                &pool,
-                &self.managers,
-                catalog,
-                &mut self.determinism,
-                context,
-            );
-            if let Some(power) = self
-                .catalog_data
-                .expect("battle runtime was not constructed with a catalog")
-                .cloth_power(&self.fight)
-            {
-                self.round_state.power =
-                    power.recover_round(self.round_state.power, self.round_state.cur_round);
-            }
-            let (round_start, next_round, hand_snapshot, dealt_cards) =
-                schedule::run_round_start_after_ai_split(
+            let mut prep_refill_limit = refill_limit;
+            let prepared = loop {
+                self.round_state.act_point = next_action_points(
+                    &self.fight,
+                    &pool,
+                    &self.managers,
+                    catalog,
+                    &mut self.determinism,
+                    context,
+                );
+                if let Some(power) = battle_catalog.cloth_power(&self.fight) {
+                    self.round_state.power =
+                        power.recover_round(self.round_state.power, self.round_state.cur_round);
+                }
+                let round_start_refill = prep_refill_limit.round_start(&self.fight, &self.managers);
+                let started = schedule::settle_round_start(
                     &mut self.managers,
                     &pool,
                     catalog,
                     &mut self.determinism,
                     context,
                     &wave_entering_uids,
-                    hand_size,
                 )
                 .map_err(|error| format!("{error:?}"))?;
-            if !wave_entering_uids.is_empty() {
-                self.wave_entry_condition_uids = wave_entering_uids;
+                let expiry_events = if fight_version == FightVersion::V7 {
+                    started.steps.events.as_slice()
+                } else {
+                    &[]
+                };
+                let next_hand_size = round_start_refill.after_expiry(expiry_events);
+                schedule::sync_cycle_roster(
+                    &mut self.fight,
+                    &mut self.managers,
+                    &mut pool,
+                    &started.steps,
+                );
+                if !wave_entering_uids.is_empty() {
+                    self.wave_entry_condition_uids = wave_entering_uids;
+                }
+                if fight_version != FightVersion::V7
+                    || !self.managers.wave.has_next_wave()
+                    || !should_advance_wave(&self.fight, &pool, &self.managers)
+                {
+                    break Some((started, next_hand_size));
+                }
+
+                // A wave defeated during setup consumes that round. Prepare the replacement
+                // wave after advancing the clock, leaving the hand to deal once on the active wave.
+                let next = self.round_state.cur_round.saturating_add(1);
+                if round_limit_reached_at(next, &self.managers) {
+                    self.round_state.cur_round = next;
+                    self.fight.cur_round = Some(next);
+                    self.round_state.act_point = 0;
+                    self.round_state.is_finish = true;
+                    fight_steps.extend(project_result(started.steps, wire)?);
+                    break None;
+                }
+                let Some(transition) = advance_wave_transition(
+                    WaveState {
+                        fight: &mut self.fight,
+                        catalog,
+                        managers: &mut self.managers,
+                    },
+                    battle_catalog,
+                    &pool,
+                    self.round_state.power,
+                    next,
+                    wire,
+                )?
+                else {
+                    break Some((started, next_hand_size));
+                };
+                self.round_state.cur_round = next;
+                context.current_round = next;
+                pool = transition.pool;
+                wave_entering_uids = transition.entering_uids;
+                prep_refill_limit = crate::engine::mechanic::card::CardMechanic.refill_limit(
+                    crate::engine::manager::card::start::hand_size(&self.fight, fight_version),
+                    &self.managers,
+                    &pool,
+                );
+                fight_steps.extend(project_result(started.steps, wire)?);
+                fight_steps.extend(transition.steps);
+            };
+            if let Some((started, next_hand_size)) = prepared {
+                let (round_start, next_round, hand_snapshot, dealt_cards) =
+                    schedule::deal_round_start(
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        context,
+                        started,
+                        next_hand_size,
+                    )
+                    .map_err(|error| format!("{error:?}"))?;
+                (round_start, next_round, hand_snapshot, dealt_cards, true)
+            } else {
+                let (_, next_round) = schedule::run_finished_round_transition(&self.managers);
+                (
+                    Default::default(),
+                    next_round,
+                    Vec::new(),
+                    Vec::new(),
+                    false,
+                )
             }
-            (round_start, next_round, hand_snapshot, dealt_cards, true)
         };
-        finish_if_battle_ended(&mut self.round_state, &self.fight, &pool, &self.managers);
-        let terminal_during_next_round_preparation =
-            next_round_prepared && self.round_state.is_finish;
-        fight_steps.extend(project_result(
-            round_start,
-            fight_version,
-            absorb_hurt_map_layout,
-        )?);
-        if let Some(transition) = advance_wave_transition(
-            &mut self.fight,
-            &mut self.managers,
-            catalog,
-            battle_catalog,
-            &pool,
-            self.round_state.power,
-            fight_version,
-            absorb_hurt_map_layout,
-        )? {
+        fight_steps.extend(project_result(round_start, wire)?);
+        if !self.round_state.is_finish
+            && let Some(transition) = advance_wave_transition(
+                WaveState {
+                    fight: &mut self.fight,
+                    catalog,
+                    managers: &mut self.managers,
+                },
+                battle_catalog,
+                &pool,
+                self.round_state.power,
+                self.round_state.cur_round,
+                wire,
+            )?
+        {
             let entering_uids = transition.entering_uids;
             pool = transition.pool;
             fight_steps.extend(transition.steps);
@@ -628,11 +680,13 @@ impl BattleRuntime {
                     &entering_uids,
                 )
                 .map_err(|error| format!("{error:?}"))?,
-                fight_version,
-                absorb_hurt_map_layout,
+                wire,
             )?);
             self.wave_entry_condition_uids = entering_uids;
         }
+        finish_if_battle_ended(&mut self.round_state, &self.fight, &pool, &self.managers);
+        let terminal_during_next_round_preparation =
+            next_round_prepared && self.round_state.is_finish;
         if !self.round_state.is_finish {
             let extra_ai_actions = crate::engine::round::modifier::ai_action_bonus(
                 &pool,
@@ -670,16 +724,26 @@ impl BattleRuntime {
                     cards,
                 )
                 .map_err(|error| format!("{error:?}"))?,
-                fight_version,
-                absorb_hurt_map_layout,
+                wire,
             )?);
         }
-        let next_round_begin_step =
-            project_result(next_round, fight_version, absorb_hurt_map_layout)?;
+        let mut terminal = drain::DrainResult::default();
+        if self.round_state.is_finish
+            && battle_outcome(&self.fight, &pool, &self.managers) == BattleOutcome::Victory
+        {
+            let round = if terminal_during_next_round_preparation {
+                self.round_state.cur_round
+            } else {
+                active_round
+            };
+            drain::settle_fight_tasks(&mut terminal, &mut self.managers, round);
+        }
+        fight_steps.extend(project_result(terminal, wire)?);
+        let next_round_begin_step = project_result(next_round, wire)?;
 
         self.managers.sync_entities(&mut self.fight);
         self.managers.sync_roster(&self.fight);
-        if uses_action_phase_power_clear
+        if fight_version == FightVersion::V7
             && self.round_state.is_finish
             && !terminal_during_next_round_preparation
             && !round_limit_reached(&self.fight, &self.managers)

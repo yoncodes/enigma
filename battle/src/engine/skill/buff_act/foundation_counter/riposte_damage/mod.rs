@@ -107,7 +107,7 @@ impl RiposteDamage {
             main.source_uid,
             source_uid,
             target_uid,
-            damage::crit_chance_with_attack_attributes(
+            damage::crit_chance(
                 source_uid,
                 target_uid,
                 runtime.pool,

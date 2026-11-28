@@ -50,7 +50,7 @@ fn mass_enemy_target_prioritizes_the_causing_skill_target() {
     assert!(!managers.catalog().skill_is_attack(109380004));
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 202,
                 raw: Vec::new(),
@@ -89,7 +89,7 @@ fn non_attack_mass_enemy_card_starts_with_the_selected_enemy() {
     let managers = BattleManagers::seeded(&fight);
     assert!(!managers.catalog().skill_is_attack(30200121));
     let resolve = |context| {
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 202,
                 raw: Vec::new(),
@@ -305,7 +305,7 @@ fn burn_priority_uses_current_stacks_and_observed_ties() {
         };
         let mut expected = determinism.clone();
         assert_eq!(
-            TargetResolver::resolve_with_managers_and_context(
+            TargetResolver::resolve(
                 &request,
                 31020141,
                 10,
@@ -392,7 +392,7 @@ fn highest_ex_point_uses_current_main_ally_moxie() {
     let mut managers = BattleManagers::seeded(&fight);
     managers.ex_point.set(11, 11, 3, 0);
 
-    let targets = TargetResolver::resolve_with_managers_and_context(
+    let targets = TargetResolver::resolve(
         &TargetRequest {
             code: 112,
             raw: Vec::new(),
@@ -416,7 +416,7 @@ fn highest_ex_point_uses_current_main_ally_moxie() {
     let request = catalog.logic_request(311401511);
     assert!(!is_supported_target(request));
     assert!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             request,
             311401511,
             0,
@@ -501,7 +501,7 @@ fn highest_moxie_action_prefers_selected_ally_only_when_tied() {
     // Effect slots have no selection of their own; the action's target must not
     // steer them.
     let effect = |selected| {
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &bare,
             1001,
             11,
@@ -535,7 +535,7 @@ fn bound_ally_target_requires_the_sources_completed_contract() {
         raw: Vec::new(),
     };
     let resolve = |source_uid, managers: &BattleManagers| {
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &request,
             433611,
             source_uid,

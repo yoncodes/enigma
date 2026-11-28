@@ -105,10 +105,11 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     BurnOverflow,
+    MainBurnOverflow,
     PerBuffTypeLayer {
         type_ids: Vec<i32>,
-        min: i32,
-        max: i32,
+        layers_per_repeat: i32,
+        max_repeats: i32,
     },
     BuffStatusCount {
         status_ids: Vec<i32>,
@@ -145,9 +146,20 @@ pub enum ParsedConditionKind {
         type_ids: Vec<i32>,
         threshold: i32,
     },
+    AccCommittedBuffTypeAddedCount {
+        type_id: i32,
+        threshold: i32,
+    },
+    AccTeamEnemyBuffLayers {
+        type_id: i32,
+        threshold: i32,
+    },
     HpPermille {
         compare: ConditionCompare,
         threshold: i32,
+    },
+    HpRatioAbove {
+        threshold_permille: i32,
     },
     PerHp {
         interval_permille: i32,
@@ -160,6 +172,7 @@ pub enum ParsedConditionKind {
         interval_permille: i32,
         max_count: i32,
     },
+    BloodtitheProgress,
     BloodPoolMax {
         min: i32,
         max: i32,
@@ -217,6 +230,7 @@ pub enum ParsedConditionKind {
         compare_code: i32,
         threshold_permille: i32,
     },
+    LegacyProgressFull,
     FightProgressValue {
         progress_id: i32,
         compare_code: i32,
@@ -349,6 +363,10 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         ranks: Vec<i32>,
     },
+    JudgedSkillRank {
+        compare: ConditionCompare,
+        ranks: Vec<i32>,
+    },
     ActiveSkillType(i32),
     ActiveSkillEffectTag(Vec<i32>),
     DamageTargetCountKind(i32),
@@ -434,6 +452,7 @@ pub enum TargetIdentityMode {
     TargetIsSelf,
     TargetIsAllyNotSelf,
     TargetModelId,
+    ConditionTargetModelId,
     ActiveSkillSourceModelId,
     TargetPosition,
 }
@@ -691,6 +710,12 @@ fn negate_kind(kind: ParsedConditionKind) -> ParsedConditionKind {
         },
         ParsedConditionKind::ActiveSkillRank { compare, ranks } => {
             ParsedConditionKind::ActiveSkillRank {
+                compare: negate_compare(compare),
+                ranks,
+            }
+        }
+        ParsedConditionKind::JudgedSkillRank { compare, ranks } => {
+            ParsedConditionKind::JudgedSkillRank {
                 compare: negate_compare(compare),
                 ranks,
             }

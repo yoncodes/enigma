@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     rc::Rc,
 };
 
@@ -16,7 +16,11 @@ use super::{
     assign_subscriber_death_groups,
 };
 
-type DeferredCast = (Option<FrameOwner>, QueuedOp);
+struct DeferredCast {
+    caster: Option<FrameOwner>,
+    queued: Option<QueuedOp>,
+    cleanup: Option<Vec<QueuedOp>>,
+}
 pub(super) type ActionReactionKey = (i64, i32, Option<usize>, DefinitionKey);
 
 #[derive(Default)]
@@ -32,6 +36,7 @@ pub(super) struct DrainState {
     after_hit: HashMap<FramePath, Vec<QueuedOp>>,
     attacked_skills: HashMap<FramePath, Vec<QueuedOp>>,
     hp_thresholds: HashMap<FramePath, Vec<QueuedOp>>,
+    target_hit_reactions: HashMap<FramePath, Vec<QueuedOp>>,
     hit_passive_skills: HashMap<FramePath, Vec<QueuedOp>>,
     hit_skills: HashMap<FramePath, Vec<QueuedOp>>,
     before_after_hit_observers: HashMap<FramePath, Vec<QueuedOp>>,
@@ -40,6 +45,7 @@ pub(super) struct DrainState {
     after_action: HashMap<FramePath, Vec<QueuedOp>>,
     // Casts held until their action completes, with the step that cast them.
     after_action_casts: HashMap<FramePath, Vec<DeferredCast>>,
+    pub(super) round_start_loss_casts: Option<VecDeque<QueuedOp>>,
     // Actions that will publish ActionCompleted and have not yet done so.
     open_actions: HashSet<FramePath>,
     completed_actions: HashSet<FramePath>,
@@ -57,6 +63,7 @@ pub(super) struct DrainState {
     context: TargetContext,
     depth: usize,
     death_settlement_depth: usize,
+    death_settlement_roots: Vec<PendingDeath>,
     defender_card_cleanup_owner: DefenderCardCleanupOwner,
 }
 
@@ -100,16 +107,26 @@ impl DrainState {
         self.budget.consume(self.depth)
     }
 
-    pub(super) fn enter_death_settlement(&mut self) {
+    pub(super) fn enter_death_settlement(&mut self, deaths: &[PendingDeath]) {
+        if self.death_settlement_depth == 0 {
+            self.death_settlement_roots.extend_from_slice(deaths);
+        }
         self.death_settlement_depth += 1;
     }
 
     pub(super) fn leave_death_settlement(&mut self) {
         self.death_settlement_depth -= 1;
+        if self.death_settlement_depth == 0 {
+            self.death_settlement_roots.clear();
+        }
     }
 
     pub(super) fn death_settlement_in_progress(&self) -> bool {
         self.death_settlement_depth > 0
+    }
+
+    pub(super) fn is_primary_death(&self, death: PendingDeath) -> bool {
+        !self.death_settlement_in_progress() || self.death_settlement_roots.contains(&death)
     }
 
     pub(super) fn defer_after_hit(&mut self, action_path: Option<&[usize]>, queued: Vec<QueuedOp>) {
@@ -153,6 +170,23 @@ impl DrainState {
         queued: Vec<QueuedOp>,
     ) {
         defer(&mut self.hit_skills, action_path, queued);
+    }
+
+    pub(super) fn defer_target_hit_reactions(
+        &mut self,
+        action_path: Option<&[usize]>,
+        queued: Vec<QueuedOp>,
+    ) {
+        defer(&mut self.target_hit_reactions, action_path, queued);
+    }
+
+    pub(super) fn take_target_hit_reactions(
+        &mut self,
+        action_path: Option<&[usize]>,
+    ) -> Vec<QueuedOp> {
+        action_path
+            .and_then(|path| self.target_hit_reactions.remove(path))
+            .unwrap_or_default()
     }
 
     pub(super) fn defer_hit_passive_skills(
@@ -236,6 +270,48 @@ impl DrainState {
         defer(&mut self.after_action, action_path, queued);
     }
 
+    pub(super) fn bind_followup_cleanup(
+        &mut self,
+        action_path: &[usize],
+        command: QueuedOp,
+    ) -> Option<QueuedOp> {
+        let Some(cleanup) = self
+            .after_action_casts
+            .get_mut(action_path)
+            .and_then(|casts| {
+                casts
+                    .iter_mut()
+                    .rev()
+                    .find_map(|cast| cast.cleanup.as_mut())
+            })
+        else {
+            return Some(command);
+        };
+        cleanup.push(command);
+        None
+    }
+
+    pub(super) fn take_followup_cleanup(&mut self, action_path: &[usize]) -> Vec<QueuedOp> {
+        self.after_action_casts
+            .get_mut(action_path)
+            .into_iter()
+            .flatten()
+            .filter_map(|cast| cast.cleanup.as_mut())
+            .flat_map(std::mem::take)
+            .collect()
+    }
+
+    pub(super) fn push_after_hit_cast(&mut self, action_path: FramePath, queued: QueuedOp) {
+        self.after_action_casts
+            .entry(action_path)
+            .or_default()
+            .push(DeferredCast {
+                caster: None,
+                queued: Some(queued),
+                cleanup: Some(Vec::new()),
+            });
+    }
+
     pub(super) fn push_after_action_cast(
         &mut self,
         action_path: FramePath,
@@ -245,7 +321,11 @@ impl DrainState {
         self.after_action_casts
             .entry(action_path)
             .or_default()
-            .push((caster, queued));
+            .push(DeferredCast {
+                caster,
+                queued: Some(queued),
+                cleanup: None,
+            });
     }
 
     pub(super) fn take_after_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
@@ -262,7 +342,20 @@ impl DrainState {
         self.action_shared_damage.remove(action_path);
         self.after_action_casts
             .remove(action_path)
-            .unwrap_or_default()
+            .into_iter()
+            .flatten()
+            .flat_map(|cast| {
+                cast.queued
+                    .map(|queued| (cast.caster, queued))
+                    .into_iter()
+                    .chain(
+                        cast.cleanup
+                            .into_iter()
+                            .flatten()
+                            .map(|queued| (None, queued)),
+                    )
+            })
+            .collect()
     }
 
     pub(super) fn action_skill_reaction_frame(
@@ -285,13 +378,21 @@ impl DrainState {
     ) {
         let active_skills = active_skills.into_iter().collect::<HashSet<_>>();
         for casts in self.after_action_casts.values_mut() {
-            casts.retain(|(_, queued)| {
-                !queued.subscriber.as_ref().is_some_and(|subscriber| {
-                    subscriber.owner_uid == owner_uid
-                        && subscriber
-                            .skill_id
-                            .is_some_and(|skill_id| !active_skills.contains(&skill_id))
-                })
+            casts.retain_mut(|cast| {
+                let stale = cast
+                    .queued
+                    .as_ref()
+                    .and_then(|queued| queued.subscriber.as_ref())
+                    .is_some_and(|subscriber| {
+                        subscriber.owner_uid == owner_uid
+                            && subscriber
+                                .skill_id
+                                .is_some_and(|skill_id| !active_skills.contains(&skill_id))
+                    });
+                if stale {
+                    cast.queued = None;
+                }
+                cast.queued.is_some() || cast.cleanup.is_some()
             });
         }
     }
@@ -308,6 +409,7 @@ impl DrainState {
         let mut abandoned = self.after_hit.remove(action_path).unwrap_or_default();
         abandoned.extend(self.attacked_skills.remove(action_path).unwrap_or_default());
         abandoned.extend(self.hp_thresholds.remove(action_path).unwrap_or_default());
+        abandoned.extend(self.take_target_hit_reactions(Some(action_path)));
         abandoned.extend(
             self.hit_passive_skills
                 .remove(action_path)
@@ -331,7 +433,7 @@ impl DrainState {
                 .remove(action_path)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|(_, queued)| queued),
+                .filter_map(|cast| cast.queued),
         );
         abandoned
     }

@@ -1,6 +1,8 @@
+#[cfg(test)]
+use crate::engine::manager::emitter;
+
 use crate::engine::manager::{
     buff::{ActiveBuffFeature, BuffManager},
-    emitter,
     hp::HpManager,
 };
 
@@ -29,14 +31,6 @@ pub fn supports_limit(args: &[i32]) -> bool {
 
 pub fn supports_reduction(args: &[i32]) -> bool {
     matches!(args, [rate] if *rate > 0)
-}
-
-pub fn attack_count(buffs: &BuffManager, hp: &HpManager) -> i32 {
-    attack_count_for(buffs, hp, emitter::UID)
-}
-
-pub fn attack_count_for(buffs: &BuffManager, hp: &HpManager, emitter_uid: i64) -> i32 {
-    resolve(buffs, hp, emitter_uid).count
 }
 
 pub fn resolve(buffs: &BuffManager, hp: &HpManager, emitter_uid: i64) -> Resolution {
@@ -76,6 +70,7 @@ fn attack_limit(feature: &ActiveBuffFeature, raw_count: i32) -> Option<(i32, i32
     Some((*limit, rate.saturating_mul(excess)))
 }
 
+#[cfg(test)]
 pub fn split_count(buffs: &BuffManager, hp: &HpManager, attack_index: i32) -> i32 {
     split_count_for(buffs, hp, emitter::UID, attack_index)
 }
@@ -104,6 +99,7 @@ pub fn split_count_for(
             .sum::<i32>()
 }
 
+#[cfg(test)]
 pub fn split_final_damage_delta(buffs: &BuffManager, hp: &HpManager, split_count: i32) -> i32 {
     split_final_damage_delta_for(buffs, hp, emitter::UID, split_count)
 }

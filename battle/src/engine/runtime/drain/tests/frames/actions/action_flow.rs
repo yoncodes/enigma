@@ -249,7 +249,7 @@ fn owner_event_runs_only_the_selected_side() {
         kind: ParsedConditionKind::None(NoneMode::SkillAction),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -584,7 +584,7 @@ fn non_attack_device_resolves_harmonization_before_restraint_expires() {
         kind: ParsedConditionKind::None(NoneMode::SkillActionAfterHit),
         raw_args: Vec::new(),
     }];
-    after_hit.compiled_route = ConditionRoute::compile(&after_hit.conditions);
+    after_hit.compiled_route = ConditionRoute::compile(&after_hit.conditions, Default::default());
     catalog.insert(ParsedSkillEffect {
         skill_id: 31490111,
         slots: vec![after_hit],

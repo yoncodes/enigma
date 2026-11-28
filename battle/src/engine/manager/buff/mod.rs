@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub use rules::UidAllocationPolicy;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam};
@@ -6,14 +9,18 @@ use crate::engine::buff::halo;
 use crate::engine::entity::attr::AttrId;
 use crate::engine::manager::hp::HpManager;
 
+mod ally_action_grant;
 mod apply;
+pub(crate) mod array;
 mod command;
 mod definition;
 mod family_priority;
 mod feature;
 mod grant_plan;
 mod layer_halo_allies;
+mod layer_settlement;
 mod lifecycle;
+pub(crate) mod moxie_field;
 mod query;
 mod result;
 mod resync;
@@ -31,33 +38,28 @@ pub use command::{
     BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand, BuffCommandError,
     BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance, BuffEntryHaloFanout, BuffGrant,
     BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation, BuffLifecycleTransition,
-    BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRefreshWire,
-    BuffRemove, BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffRoundStartDurationSync,
-    BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount, BuffStateSnapshotWire,
-    DepletedBuff, RelatedBuffGrant, SourceRelativeBuffGrant,
+    BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRemove,
+    BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
+    BuffSetState, BuffSpecialCount, DepletedBuff, RelatedBuffGrant, SharedAttributeGrant,
+    SourceRelativeBuffGrant,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
 pub use feature::BuffPassiveSkillLink;
 pub use feature::{ActiveBuffFeature, BuffHpMaxAddRate, BuffPowerMaxAdd};
 use feature::{active_feature, hp_max_add_rate, passive_skill_links, power_max_add};
-pub(crate) use lifecycle::{
-    BuffDurationTarget, BuffTakeAction, BuffTakeActionTrigger, rouge2_event_type, rouge2_mode,
-};
-pub use query::SpecialCountOutput;
+pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type, rouge2_mode};
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,
     BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRemoveResult,
     BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
     BuffWireEffectResult, LayerHaloAllyResult,
 };
-pub use rules::{
-    BuffExclusions, BuffLifetime, BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant,
-    ExistingBuffMatch, SharedGroupCapacity, UidAllocationPolicy,
-};
+pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, ExistingBuffMatch};
 pub use status::BuffStatus;
 use uid::{ATTACKER_BUFF_UID_START, BuffUidAllocator, DEFENDER_BUFF_UID_START};
 
+#[cfg(test)]
 pub(crate) fn wire_markers(
     buff_id: i32,
     phase: crate::engine::skill::buff_act::wire::WirePhase,
@@ -76,8 +78,10 @@ pub struct BuffManager {
     entities: Vec<TrackedEntity>,
     team_types: HashMap<i64, i32>,
     added_by_owner: HashMap<(i64, i32), i32>,
+    added_by_owner_type: HashMap<(i64, i32), i32>,
     added_by_team: HashMap<(i32, i32), i32>,
     added_history: HashMap<i64, Vec<i32>>,
+    layer_settlement: layer_settlement::Ledger,
     act_states: HashMap<(i64, i32), state::DotState>,
     act_values: HashMap<(i64, i32), i32>,
     grant_values: HashMap<(i64, i32), i32>,
@@ -100,8 +104,10 @@ impl Default for BuffManager {
             entities: Vec::new(),
             team_types: HashMap::new(),
             added_by_owner: HashMap::new(),
+            added_by_owner_type: HashMap::new(),
             added_by_team: HashMap::new(),
             added_history: HashMap::new(),
+            layer_settlement: layer_settlement::Ledger::default(),
             act_states: HashMap::new(),
             act_values: HashMap::new(),
             grant_values: HashMap::new(),
@@ -230,7 +236,9 @@ struct ActiveBuff {
     definition: Option<BuffDefinition>,
     fanout_emitter_uid: Option<i64>,
     fanout_carrier_uid: Option<i64>,
+    array_owner: Option<array::ArrayBuffOwner>,
     effective: bool,
+    moxie_field: Option<moxie_field::MoxieField>,
     buff: BuffInfo,
 }
 
@@ -405,9 +413,9 @@ impl BuffManager {
         uid
     }
 
-    fn record_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) {
+    fn record_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
         if amount <= 0 {
-            return;
+            return None;
         }
         *self.added_by_owner.entry((owner_uid, buff_id)).or_default() += amount;
         if let Some(team_type) = self.team_type(owner_uid) {
@@ -417,6 +425,13 @@ impl BuffManager {
             .entry(owner_uid)
             .or_default()
             .push(buff_id);
+        let type_id = self.catalog().buff_type_id(buff_id);
+        let total = self
+            .added_by_owner_type
+            .entry((owner_uid, type_id))
+            .or_default();
+        *total = total.saturating_add(amount);
+        Some(*total)
     }
 
     pub fn added_history_for_owner(&self, owner_uid: i64) -> &[i32] {
@@ -439,11 +454,9 @@ impl BuffManager {
     }
 
     pub fn added_type_count_for_owner(&self, owner_uid: i64, type_ids: &[i32]) -> i32 {
-        self.added_by_owner
+        self.added_by_owner_type
             .iter()
-            .filter(|((uid, buff_id), _)| {
-                *uid == owner_uid && type_ids.contains(&self.catalog().buff_type_id(*buff_id))
-            })
+            .filter(|((uid, type_id), _)| *uid == owner_uid && type_ids.contains(type_id))
             .map(|(_, amount)| *amount)
             .sum()
     }
@@ -478,10 +491,15 @@ fn typed_count_repeat(
     }
 }
 
+pub(crate) fn configured_timed_stacks(game: &config::GameDB, buff_id: i32) -> Option<bool> {
+    BuffDefinition::configured(game, buff_id).map(|definition| definition.trims_timed_stack_cap())
+}
+
 pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id).is_some_and(|definition| definition.stacks_as_copies())
 }
 
+#[cfg(test)]
 pub(crate) fn emits_existing_layer_on_refresh(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id)
         .is_some_and(|definition| definition.emits_existing_layer_on_refresh())

@@ -132,6 +132,11 @@ pub fn power_ratio(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
     })
 }
 
+pub fn legacy_progress_full(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    args.is_empty()
+        .then_some(ParsedConditionKind::LegacyProgressFull)
+}
+
 pub fn fight_progress_value(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let [progress_id, compare_code, threshold] = parse_fixed(args)?;
     if !matches!(compare_code, 1..=3) {
@@ -546,7 +551,8 @@ fn event_condition_count(
             random_roll.map_or(1, |roll| i32::from(roll < *threshold))
         }
         ParsedConditionKind::AccBuffAddedCount { .. }
-        | ParsedConditionKind::AccBuffTypeAddedCount { .. } => 0,
+        | ParsedConditionKind::AccBuffTypeAddedCount { .. }
+        | ParsedConditionKind::AccCommittedBuffTypeAddedCount { .. } => 0,
         _ => i32::from(conditions_match(
             std::slice::from_ref(condition),
             source_uid,

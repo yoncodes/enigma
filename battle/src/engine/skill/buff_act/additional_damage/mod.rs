@@ -35,14 +35,6 @@ pub fn uses_costed_lane(extra_skill_kind: i32) -> bool {
 }
 
 impl AdditionalDamageSpec {
-    pub fn with_rate(mut self, rate: i32) -> Self {
-        self.rate = rate;
-        self.secondary_rate = rate;
-        self.extra_rate = rate;
-        self.extra_secondary_rate = rate;
-        self
-    }
-
     pub fn rate(self, main_target: bool, extra_action: bool) -> i32 {
         match (main_target, extra_action) {
             (true, true) => self.extra_rate,

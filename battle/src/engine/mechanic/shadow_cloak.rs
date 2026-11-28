@@ -1,16 +1,17 @@
+#[cfg(test)]
+use crate::engine::skill::buff_act::{is_kind, registry::BuffActKind};
+
 use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
         ex_point::{ExPointChange, ExPointCommand},
     },
-    skill::{
-        buff_act::{is_kind, raspberry::RaspberryBuffAct, registry::BuffActKind},
-        rule::output::RuleOp,
-    },
+    skill::{buff_act::raspberry::RaspberryBuffAct, rule::output::RuleOp},
 };
 use std::collections::HashMap;
 
+#[cfg(test)]
 #[derive(Debug, Clone, Default)]
 pub struct ShadowCloak {
     enabled: bool,
@@ -42,6 +43,7 @@ pub enum CapacityPlanError {
     },
 }
 
+#[cfg(test)]
 impl ShadowCloak {
     pub fn enabled(&self) -> bool {
         self.enabled

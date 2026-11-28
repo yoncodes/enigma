@@ -14,10 +14,20 @@ use crate::engine::{
     },
 };
 
+type SubscriptionLanes =
+    Result<Vec<(usize, SubscriptionKey)>, crate::engine::skill::rule::route::RouteError>;
+
+#[derive(Debug, Clone)]
+struct CatalogEffect {
+    parsed: ParsedSkillEffect,
+    subscriptions: Option<SubscriptionLanes>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SkillEffectCatalog {
-    effects: HashMap<i32, ParsedSkillEffect>,
+    effects: HashMap<i32, CatalogEffect>,
     preparation_observers: HashSet<i32>,
+    team_buff_layer_observers: HashMap<i32, Vec<i32>>,
     aliases: HashMap<i32, i32>,
     effect_tags: HashMap<i32, i32>,
     logic_targets: HashMap<i32, TargetRequest>,
@@ -59,15 +69,28 @@ pub(crate) enum SkillEffectTag {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleIssueReason {
     MalformedBehavior,
+    MalformedCondition,
     MalformedTarget,
     MissingBehavior,
+    MissingBuff,
     MissingSummoned,
+    StandaloneConditionRequired {
+        condition: DefinitionKey,
+        required: DefinitionKey,
+    },
     UnsupportedBehavior,
 }
 
 impl RuleIssueReason {
     pub const fn is_blocking(self) -> bool {
         !matches!(self, Self::UnsupportedBehavior)
+    }
+
+    pub(crate) const fn is_condition_error(self) -> bool {
+        matches!(
+            self,
+            Self::MalformedCondition | Self::StandaloneConditionRequired { .. }
+        )
     }
 }
 
@@ -85,11 +108,54 @@ impl SkillEffectCatalog {
         } else {
             self.preparation_observers.remove(&effect.skill_id);
         }
-        self.effects.insert(effect.skill_id, effect);
+        let subscriptions =
+            config::configs::try_get().map(|_| Self::compile_subscription_lanes(&effect));
+        let team_buff_layers = effect
+            .slots
+            .iter()
+            .filter_map(|slot| {
+                let [condition] = slot.conditions.as_slice() else {
+                    return None;
+                };
+                let ParsedConditionKind::AccTeamEnemyBuffLayers { type_id, .. } = condition.kind
+                else {
+                    return None;
+                };
+                slot.compiled_subscriptions()
+                    .is_ok_and(|keys| {
+                        keys.iter()
+                            .any(|key| key.event == EventKind::TeamBuffLayersSettled)
+                    })
+                    .then_some(type_id)
+            })
+            .collect::<Vec<_>>();
+        if team_buff_layers.is_empty() {
+            self.team_buff_layer_observers.remove(&effect.skill_id);
+        } else {
+            self.team_buff_layer_observers
+                .insert(effect.skill_id, team_buff_layers);
+        }
+        self.effects.insert(
+            effect.skill_id,
+            CatalogEffect {
+                parsed: effect,
+                subscriptions,
+            },
+        );
     }
 
     pub(crate) fn has_preparation_observers(&self) -> bool {
         !self.preparation_observers.is_empty()
+    }
+
+    pub(crate) fn observes_team_buff_layers(&self) -> bool {
+        !self.team_buff_layer_observers.is_empty()
+    }
+
+    pub(crate) fn tracks_team_buff_layers(&self, type_id: i32) -> bool {
+        self.team_buff_layer_observers
+            .values()
+            .any(|types| types.contains(&type_id))
     }
 
     #[cfg(test)]
@@ -128,6 +194,10 @@ impl SkillEffectCatalog {
     }
 
     pub fn get(&self, skill_id: i32) -> Option<&ParsedSkillEffect> {
+        self.entry(skill_id).map(|entry| &entry.parsed)
+    }
+
+    fn entry(&self, skill_id: i32) -> Option<&CatalogEffect> {
         self.aliases
             .get(&skill_id)
             .and_then(|effect_id| self.effects.get(effect_id))
@@ -169,6 +239,7 @@ impl SkillEffectCatalog {
         let mut skills = self
             .effects
             .values()
+            .map(|entry| &entry.parsed)
             .filter_map(|effect| {
                 effect.slots.iter().find_map(|slot| {
                     let definition =
@@ -475,13 +546,17 @@ impl SkillEffectCatalog {
         Ok(subscriptions)
     }
 
-    pub fn compiled_subscription_lanes(
-        &self,
-        skill_id: i32,
-    ) -> Result<Vec<(usize, SubscriptionKey)>, crate::engine::skill::rule::route::RouteError> {
-        let Some(effect) = self.get(skill_id) else {
+    pub fn compiled_subscription_lanes(&self, skill_id: i32) -> SubscriptionLanes {
+        let Some(entry) = self.entry(skill_id) else {
             return Ok(Vec::new());
         };
+        entry
+            .subscriptions
+            .clone()
+            .unwrap_or_else(|| Self::compile_subscription_lanes(&entry.parsed))
+    }
+
+    fn compile_subscription_lanes(effect: &ParsedSkillEffect) -> SubscriptionLanes {
         let mut lanes = Vec::new();
         for (slot_index, slot) in effect.slots.iter().enumerate() {
             if !crate::engine::skill::behavior::is_slot_supported(slot) {
@@ -549,8 +624,8 @@ mod build;
 mod parse;
 
 pub use parse::{
-    configured_big_skill_point, configured_effect_id, configured_effect_tag, configured_extra_kind,
-    configured_is_attack, configured_is_big_skill, configured_skill_type, global,
+    configured_big_skill_point, configured_extra_kind, configured_is_attack,
+    configured_is_big_skill, global,
 };
 #[cfg(test)]
 use parse::{parse_i32_list, parse_target};

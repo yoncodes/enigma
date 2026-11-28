@@ -117,7 +117,7 @@ fn zero_cost_conduit_activation_projects_zero_markers() {
         ],
     };
 
-    let steps = project(&[frame]).unwrap();
+    let steps = project_test(&[frame]).unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].card_index, Some(2));
     assert_eq!(steps[0].support_hero_id, Some(1));
@@ -329,8 +329,11 @@ fn client_conduit_group_selection_projects_two_top_level_confirmations() {
         )))],
     }];
 
-    let steps = project_for_version(&frames, 7).unwrap();
-    assert_eq!(steps, project_for_version(&frames, 6).unwrap());
+    let steps = project_wire_fixture(&frames, FightVersion::V7).unwrap();
+    assert_eq!(
+        steps,
+        project_wire_fixture(&frames, FightVersion::V6).unwrap()
+    );
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[0], steps[1]);
     assert!(steps.iter().all(|step| step.act_effect.len() == 1));

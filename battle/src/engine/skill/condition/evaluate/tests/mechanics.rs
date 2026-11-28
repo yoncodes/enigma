@@ -412,12 +412,13 @@ fn completed_extra_action_uses_its_configured_actor_group() {
                 extra_skill_kind,
                 ..Default::default()
             };
-            let targets = TargetResolver::resolve_with_context(
+            let targets = TargetResolver::resolve(
                 &TargetRequest { code, raw: vec![] },
                 1,
                 10,
                 &pool,
                 &mut Default::default(),
+                None,
                 context,
             );
             condition_matches(&condition, 10, &targets, None, &pool, context)
@@ -603,7 +604,7 @@ fn alive_team_count_reads_manager_hp_not_the_fight_snapshot() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(11, 100, -1);
+    managers.hp.lose(11, 100, -1, None);
     let condition = ParsedCondition {
         opcode: 616012,
         type_name: "TeammateAliveNumNoSp".into(),
@@ -644,7 +645,7 @@ fn other_teammate_count_excludes_the_alive_source() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(11, 100, -1);
+    managers.hp.lose(11, 100, -1, None);
 
     assert!(conditions_match(
         &[exact_condition(73301, "TeammateAliveNum", &["0"])],
@@ -732,5 +733,48 @@ fn battle_tag_check_uses_the_condition_target() {
         None,
         &pool,
         TargetContext::default(),
+    ));
+}
+
+#[test]
+fn all_rounder_counts_for_the_configured_tag_conditions() {
+    init_config();
+    let entity = |uid, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 3141), entity(11, 3146)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert!(condition_matches(
+        &exact_condition(762005, "BattleTagNum", &["113", "2", "3"]),
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext::default(),
+    ));
+    let conduit = exact_condition(1021101, "BattleTagCheck", &["131"]);
+    assert!(condition_matches(
+        &conduit,
+        10,
+        &[11],
+        None,
+        &pool,
+        TargetContext::default()
+    ));
+    assert!(!condition_matches(
+        &conduit,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext::default()
     ));
 }

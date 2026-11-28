@@ -141,7 +141,7 @@ fn auto_round_source_buff_aim_respects_the_enemy_selection_gate() {
 }
 
 #[test]
-fn auto_round_plays_a_ready_team_ultimate_at_its_visible_index() {
+fn auto_round_plays_a_ready_opening_ultimate_at_its_visible_index() {
     let mut lorentz = team_hero(10, 3139, 1_000, [31390111, 31390121]);
     lorentz.ex_point = Some(5);
     lorentz.ex_skill = Some(31390131);
@@ -151,43 +151,57 @@ fn auto_round_plays_a_ready_team_ultimate_at_its_visible_index() {
         from_uid: Some(10),
         ..Default::default()
     });
-    let fight = Fight {
-        version: Some(7),
-        attacker: Some(FightTeam {
-            entitys: vec![lorentz],
-            ..Default::default()
-        }),
-        defender: Some(FightTeam {
-            entitys: vec![enemy(-1, 1_000)],
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let mut runtime = runtime(fight);
-    runtime.start_round().unwrap();
-    let cards = &runtime.managers.card;
-    assert_eq!(cards.team_cards()[0].skill_id, Some(31390131));
-    let visible_index = cards.hand().len() as i32 + 1;
 
-    let reply = runtime
-        .auto_round_planner()
-        .plan(&AutoRoundRequest::default())
-        .unwrap();
-    assert_eq!(reply.opers[0].param1, Some(visible_index));
-
-    let round = runtime
-        .advance_round(BeginRoundRequest {
-            opers: reply.opers,
-            auto_oper: Some(true),
+    for version in [6, 7] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![lorentz.clone()],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![enemy(-1, 1_000)],
+                ..Default::default()
+            }),
             ..Default::default()
-        })
-        .unwrap();
-    assert!(
-        round
-            .fight_step
-            .iter()
-            .any(|step| step.act_id == Some(31390131))
-    );
+        };
+        let mut runtime = runtime(fight);
+        runtime.start_round(None).unwrap();
+        let cards = &runtime.managers.card;
+        let visible_index = if version == 6 {
+            assert_eq!(cards.team_cards()[0].skill_id, Some(31390131));
+            cards.hand().len() as i32 + 1
+        } else {
+            assert!(cards.team_cards().is_empty());
+            assert_eq!(cards.hand()[0].skill_id, Some(31390131));
+            1
+        };
+
+        let reply = runtime
+            .auto_round_planner()
+            .plan(&AutoRoundRequest::default())
+            .unwrap();
+        assert_eq!(
+            reply.opers[0].param1,
+            Some(visible_index),
+            "version {version}"
+        );
+
+        let round = runtime
+            .advance_round(BeginRoundRequest {
+                opers: reply.opers,
+                auto_oper: Some(true),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(
+            round
+                .fight_step
+                .iter()
+                .any(|step| step.act_id == Some(31390131)),
+            "version {version}"
+        );
+    }
 }
 
 #[test]

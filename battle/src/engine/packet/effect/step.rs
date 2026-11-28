@@ -16,17 +16,6 @@ impl EffectPacket {
         }
     }
 
-    pub fn effect_fight_step_from(from_uid: i64, effects: Vec<ActEffect>) -> ActEffect {
-        Self::nested_step(
-            fight_step::ActType::Effect as i32,
-            from_uid,
-            0,
-            0,
-            0,
-            effects,
-        )
-    }
-
     pub fn effect_fight_step_action(
         from_uid: i64,
         to_uid: i64,
@@ -44,15 +33,6 @@ impl EffectPacket {
     }
 
     pub fn skill_fight_step(
-        act_id: i32,
-        from_uid: i64,
-        to_uid: i64,
-        effects: Vec<ActEffect>,
-    ) -> ActEffect {
-        Self::skill_fight_step_with_card_index(act_id, from_uid, to_uid, 0, effects)
-    }
-
-    pub fn skill_fight_step_with_card_index(
         act_id: i32,
         from_uid: i64,
         to_uid: i64,

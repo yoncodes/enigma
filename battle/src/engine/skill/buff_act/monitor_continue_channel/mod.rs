@@ -8,6 +8,7 @@ use crate::engine::{
     skill::{
         action::{SkillInvocation, SkillTarget},
         buff_act::BuffActRuleOp,
+        condition::extra::ExtraSkillKind,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
         target::TargetPool,
@@ -25,12 +26,15 @@ pub fn rule_ops(
     }
     let action_target = match event {
         BattleEvent::AllyAction(action)
-            if pool.source_is_attacker(action.source_uid)
-                != pool.source_is_attacker(subscriber.owner_uid) =>
+            if action.extra_skill_kind != ExtraSkillKind::Riposte.id()
+                && pool.source_is_attacker(action.source_uid)
+                    != pool.source_is_attacker(subscriber.owner_uid) =>
         {
             Some(action.source_uid)
         }
-        BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndFinalSettlement) => None,
+        BattleEvent::BuffsSettled(_) if !pool.field_enemies(subscriber.owner_uid).is_empty() => {
+            None
+        }
         _ => return Some(Vec::new()),
     };
     let casts = if action_target.is_some() {
@@ -53,7 +57,7 @@ pub fn rule_ops(
         invocation.extra_skill_kind =
             Some(crate::engine::skill::condition::extra::ExtraSkillKind::FollowUp);
         invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
-        invocation.rate_modifier = rate_modifier(subscriber, &managers.buff);
+        invocation.channel_rate_buff = subscriber.args.get(3).copied();
         ops.push(RuleOp::Skill(invocation));
         ops.extend(after_skill(subscriber));
     }
@@ -75,7 +79,10 @@ fn scope_rule_ops(ops: Vec<RuleOp>) -> Vec<BuffActRuleOp> {
             if matches!(op, RuleOp::Skill(_)) {
                 BuffActRuleOp::subscriber_from_owner(op)
             } else {
-                BuffActRuleOp::causing(op)
+                BuffActRuleOp {
+                    group_with_siblings: false,
+                    ..BuffActRuleOp::causing(op)
+                }
             }
         })
         .collect()
@@ -101,40 +108,6 @@ pub fn can_run(subscriber: &BuffActSubscriber, buffs: &BuffManager) -> bool {
         .args
         .first()
         .is_some_and(|lock_buff_id| buffs.has_buff_id_or_type(subscriber.owner_uid, *lock_buff_id))
-}
-
-pub fn rate_bonus(subscriber: &BuffActSubscriber, buffs: &BuffManager) -> i32 {
-    rate_modifier(subscriber, buffs)
-        .and_then(|modifier| modifier.fixed_value())
-        .unwrap_or_default()
-}
-
-fn rate_modifier(
-    subscriber: &BuffActSubscriber,
-    buffs: &BuffManager,
-) -> Option<crate::engine::skill::action::SkillRateModifier> {
-    if !super::subscriber_is_kind(
-        subscriber,
-        super::registry::BuffActKind::MonitorContinueChannel,
-    ) {
-        return None;
-    }
-    let buff_id = subscriber.args.get(3).copied()?;
-    if buffs.has_buff_id(subscriber.owner_uid, buff_id) {
-        return None;
-    }
-    buffs
-        .definition_features(buff_id)
-        .into_iter()
-        .find_map(|feature| {
-            let delta = super::skill_rate_bonus(&feature);
-            (delta != 0).then(|| {
-                crate::engine::skill::action::SkillRateModifier::retribution_lane(
-                    feature.values[0],
-                    delta,
-                )
-            })
-        })
 }
 
 pub fn after_skill(subscriber: &BuffActSubscriber) -> Vec<RuleOp> {

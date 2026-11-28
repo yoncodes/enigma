@@ -4,11 +4,13 @@ use crate::engine::skill::{
     action::SkillPhase,
     behavior::{AttackModifierContext, BehaviorOpContext, classify::BehaviorKind},
     condition::ParsedCondition,
-    effect::{ParsedBehavior, SkillEffectCatalog},
-    rule::{DefinitionKey, RuleReferences, SetupStage, output::RuleOp},
+    effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
+    rule::{DefinitionKey, RuleReferences, SetupStage, output::RuleOp, route::ConditionTrigger},
 };
 
 pub type BehaviorPhase = SkillPhase;
+pub(crate) const ADD_BUFF_KEY: DefinitionKey = DefinitionKey::new(1, "AddBuff");
+pub(crate) const ATTR_FIX_KEY: DefinitionKey = DefinitionKey::new(10004, "AttrFix");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FireCountMode {
@@ -88,6 +90,7 @@ pub enum ConditionRouteOverride {
         event: EventKind,
         phase: Option<SkillPhase>,
     },
+    Triggers(&'static [ConditionTrigger]),
     Setup {
         key: DefinitionKey,
         stage: SetupStage,
@@ -96,6 +99,13 @@ pub enum ConditionRouteOverride {
 }
 
 pub type QueuePreparationCollector = fn(i32, &ParsedBehavior) -> Option<Vec<RuleOp>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BehaviorConfigError {
+    MalformedCondition,
+    MissingBuff,
+    Unsupported,
+}
 
 pub struct BehaviorFireCountContext<'a> {
     pub managers: &'a crate::engine::manager::BattleManagers,
@@ -130,15 +140,34 @@ pub struct BehaviorDefinition {
     pub card_play_role: CardPlayRole,
     pub condition_route_override: Option<ConditionRouteOverride>,
     pub required_event: Option<EventKind>,
+    pub setup_only: bool,
+    pub completed_action_actor_only: bool,
     pub supports: Option<fn(&ParsedBehavior) -> bool>,
+    pub unsupported_args: fn(&ParsedBehavior) -> bool,
+    pub validate_config: fn(&config::GameDB, &ParsedBehavior) -> Result<(), BehaviorConfigError>,
+    pub validate_slot: fn(&SkillEffectSlot, &str) -> Result<(), BehaviorConfigError>,
     pub supports_slot: fn(&crate::engine::skill::effect::SkillEffectSlot) -> bool,
 }
 
 pub trait BehaviorHandler {
     const VALIDATES_ARGUMENTS: bool = false;
+    const COMPLETED_ACTION_ACTOR_ONLY: bool = false;
+    const SETUP_ONLY: bool = false;
 
     fn supports(_: &ParsedBehavior) -> bool {
         false
+    }
+
+    fn unsupported_args(_: &ParsedBehavior) -> bool {
+        false
+    }
+
+    fn validate_config(_: &config::GameDB, _: &ParsedBehavior) -> Result<(), BehaviorConfigError> {
+        Ok(())
+    }
+
+    fn validate_slot(_: &SkillEffectSlot, _: &str) -> Result<(), BehaviorConfigError> {
+        Ok(())
     }
 
     fn supports_slot(_: &crate::engine::skill::effect::SkillEffectSlot) -> bool {
@@ -155,10 +184,10 @@ pub trait BehaviorHandler {
 
     fn emit_runtime_ops(
         context: BehaviorOpContext<'_>,
-        behavior: &ParsedBehavior,
+        slot: &SkillEffectSlot,
         _: &SkillEffectCatalog,
     ) -> Option<Vec<RuleOp>> {
-        Self::emit_ops(context, behavior)
+        Self::emit_ops(context, &slot.behavior)
     }
 
     fn collect_attack_modifier(
@@ -240,11 +269,16 @@ pub const fn definition<H: BehaviorHandler>(
         card_play_role: CardPlayRole::Action,
         condition_route_override: None,
         required_event: None,
+        setup_only: H::SETUP_ONLY,
+        completed_action_actor_only: H::COMPLETED_ACTION_ACTOR_ONLY,
         supports: if H::VALIDATES_ARGUMENTS {
             Some(H::supports)
         } else {
             None
         },
+        unsupported_args: H::unsupported_args,
+        validate_config: H::validate_config,
+        validate_slot: H::validate_slot,
         supports_slot: H::supports_slot,
     }
 }
@@ -555,7 +589,7 @@ macro_rules! behavior_definitions {
             &[$(behavior_definitions!(@maybe_support $mode, $handler, $opcode, $type_name, $kind, $phase $(, @route($route))? $(, $supports)?)),+];
         const RUNTIME_EMITTERS: &[for<'a> fn(
             BehaviorOpContext<'a>,
-            &ParsedBehavior,
+            &SkillEffectSlot,
             &SkillEffectCatalog,
         ) -> Option<Vec<RuleOp>>] = &[$(<$handler as BehaviorHandler>::emit_runtime_ops),+];
     };
@@ -648,13 +682,13 @@ macro_rules! behavior_definitions {
 pub(crate) fn emit_runtime_ops(
     definition: &BehaviorDefinition,
     context: BehaviorOpContext<'_>,
-    behavior: &ParsedBehavior,
+    slot: &SkillEffectSlot,
     catalog: &SkillEffectCatalog,
 ) -> Option<Vec<RuleOp>> {
     let index = DEFINITIONS
         .iter()
         .position(|candidate| std::ptr::eq(candidate, definition))?;
-    RUNTIME_EMITTERS[index](context, behavior, catalog)
+    RUNTIME_EMITTERS[index](context, slot, catalog)
 }
 
 behavior_definitions! {
@@ -670,7 +704,10 @@ behavior_definitions! {
     [30002] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [30011] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [20011] "AverageLife" => super::resource::Handler, AverageLife, Immediate, destination, super::resource::supports_average_life;
-    [50017] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) }), super::resource::supports_power_change;
+    [50017] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
+        ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) },
+        ConditionTrigger { key: DefinitionKey::new(30210, "AttackCrit"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) },
+    ])), super::resource::supports_power_change;
     [50037] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination;
     [60144] "RecoverPower" => super::resource::Handler, RecoverPower, Immediate, destination, super::resource::supports_recover_power;
     [60125] "RecoverPowerAndDelCardsUseSkill" => super::resource::Handler, RecoverPowerAndDelCardsUseSkill, Immediate, destination, super::resource::supports_recover_power_and_cast_cards;
@@ -684,7 +721,7 @@ behavior_definitions! {
     [60298] "AddMeiLeiErCharge" => super::resource::Handler, AddBuffOwnedCharge, Immediate, destination, super::resource::supports_buff_owned_charge;
     [60305] "ConsumeBuffMeiLeiEr" => super::resource::Handler, ConsumeBuffIntoChargeAndRewards, Immediate, destination, super::resource::supports_consume_buff_into_charge_and_rewards;
     [60291] "AddDevicePower" => super::resource::Handler, AddConduitPower, Immediate, destination, super::resource::supports_conduit_power;
-    [60292] "AddDeviceExPoint" => super::resource::Handler, AddConduitExPoint, Immediate, trigger_owned_destination, super::resource::supports_ex_point_gain;
+    [60292] "AddDeviceExPoint" => super::resource::harmonization::Handler, AddConduitExPoint, Immediate, trigger_owned_destination, super::resource::supports_ex_point_gain;
     [60293] "SetDeviceSkillIndex" => super::resource::Handler, SetConduitSkillGroup, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(19210, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) }), super::resource::supports_conduit_skill_group;
     [60294] "StopDeviceSkill" => super::resource::Handler, StopConduitSkill, Immediate, destination, arguments::none;
     [60308] "ConsumeBuffResetDevice" => super::resource::Handler, ConsumeBuffResetDevice, Immediate, ally_action_owner_destination, super::resource::supports_consume_buff_reset_device;
@@ -720,7 +757,7 @@ behavior_definitions! {
     [60053] "DirectUseSkill2" => super::use_skill::Handler, DirectUseSkill2, Immediate, destination, super::use_skill::supports_direct_use_skill_two;
     [60014] "DirectUseSkillPrev" => super::use_skill::Handler, DirectUseSkillPrev, Immediate, destination, arguments::none;
     [50039] "DirectUseSkillCard" => super::use_skill::Handler, DirectUseSkillCard, Immediate, plain, super::use_skill::supports_direct_skill_card;
-    [50012] "DirectUseSkillNoAct" => super::use_skill::Handler, DirectUseSkillNoAct, Immediate, once_destination, super::use_skill::supports_direct_no_action_skill;
+    [50012] "DirectUseSkillNoAct" => super::use_skill::no_action::Handler, DirectUseSkillNoAct, Immediate, once_destination, super::use_skill::supports_direct_no_action_skill;
     [50038] "DirectUseSkillNoAct2" => super::use_skill::Handler, DirectUseSkillNoAct2, Immediate, destination, super::use_skill::supports_nested_skill;
     [60223] "DirectUseSkillNotExtra" => super::use_skill::Handler, DirectUseSkillNotExtra, Immediate, parent_destination, super::use_skill::supports_nested_skill;
     [60225] "RandomUseSkill" => super::use_skill::Handler, RandomUseSkill, Immediate, destination, super::use_skill::supports_random_skill;
@@ -743,6 +780,7 @@ behavior_definitions! {
     [20021] "AddBuffRanId" => super::buff::Handler, AddBuffRanId, AfterDamage, destination, super::buff::supports_random_pool;
     [20022] "AddBuffRanTypeId" => super::buff::Handler, AddBuffRanTypeId, AfterDamage, destination, super::buff::supports_random_pool;
     [100006] "AddBuffByHeroId" => super::buff::Handler, AddBuffByHeroId, AfterDamage, destination, super::buff::supports_add_buff_by_hero_id;
+    [60028] "ConsumePowerSkillRateUp" => super::power_skill_rate::Handler, ConsumePowerSkillRateUp, Immediate, destination, super::power_skill_rate::supports;
     [60029] "RemoveBuffToAddBuff" => super::buff::Handler, RemoveBuffToAddBuff, AfterDamage, destination, arguments::exactly_two;
     [60145] "AddBuffDuration" => super::buff::Handler, AddBuffDuration, Immediate, destination, arguments::exactly_two;
     [60094] "ReduceCastChannelCount" => super::buff::Handler, ReduceCastChannelCount, AfterDamage, destination, super::buff::supports_channel_count_reduction;
@@ -773,6 +811,7 @@ behavior_definitions! {
     [60068] "AddBuffByBuffLayer" => super::buff::Handler, AddBuffByBuffLayer, Immediate, destination, arguments::exactly_three;
     [60124] "AddBuffByBuffLayerRange" => super::buff::Handler, AddBuffByBuffLayerRange, Immediate, destination, super::buff::supports_layer_range;
     [60261] "PerBuffTypeIdAddRateBuffId" => super::buff::Handler, PerBuffTypeIdAddRateBuffId, Immediate, destination, super::buff::supports_team_layer;
+    [60203] "AddBuffWhenTeamLostPower" => super::team_moxie::Handler, AddBuffWhenTeamLostPower, Immediate, owner_destination;
     [60205] "AddBuffAndAddSpecialCount" => super::special_count::Handler, AddBuffAndAddSpecialCount, Immediate, transfer, super::special_count::supports_add_buff_and_count;
     [60204] "AddBuffSpecialCount" => super::special_count::Handler, AddBuffSpecialCount, Immediate, transfer, super::special_count::supports_add_count;
     [60202] "AddSkillRateBySpecialCount" => super::special_count::Handler, AddSkillRateBySpecialCount, Immediate, modifier, super::special_count::supports_rate;
@@ -800,6 +839,7 @@ behavior_definitions! {
     [60061] "MoveFront" => super::position::Handler, MoveFront, AfterDamage, destination;
     [60015] "Kill" => super::kill::Handler, Kill, Immediate, destination, super::kill::supports;
     [60018] "Kill" => super::kill::Handler, LethalHpLoss, Immediate, destination, super::kill::supports;
+    [60178] "ClearMonsterSub" => super::clear_reserves::Handler, ClearMonsterSub, Immediate, destination;
     [60019] "KillTargets" => super::kill::Handler, KillTargets, AfterDamage, destination, super::kill::supports_targets;
     [40006] "MonsterChange" => super::monster_change::Handler, MonsterChange, Immediate, destination, super::monster_change::supports;
     [40020] "ImmediatelyMonster" => super::general::ImmediatelyMonsterHandler, ImmediatelyMonster, Immediate, once_destination, arguments::none;
@@ -816,6 +856,8 @@ behavior_definitions! {
     [60249] "AddMaxRound" => super::general::AddMaxRoundHandler, AddMaxRound, Immediate, destination;
     [60016] "AddIndicator" => super::general::AddIndicatorHandler, AddIndicator, Immediate, destination;
     [60017] "DelIndicator" => super::general::DelIndicatorHandler, DelIndicator, Immediate, destination;
+    [60106] "ProgressInit" => super::legacy_progress::InitializeHandler, ProgressInit, Immediate, destination;
+    [60107] "ProgressChange" => super::legacy_progress::ChangeHandler, ProgressChange, Immediate, destination;
     [100015] "ProgressInitNew" => super::fight_progress::InitializeHandler, ProgressInitNew, Immediate, destination;
     [100016] "ProgressChangeNew" => super::fight_progress::ChangeHandler, ProgressChangeNew, Immediate, destination;
     [60268] "ChangeScene" => super::scene::Handler, ChangeScene, Immediate, destination;
@@ -853,6 +895,7 @@ behavior_definitions! {
     [40001] "CritRateAlter" => super::rate::Handler, CritRateAlter, Immediate, modifier, super::rate::supports_crit_rate_alter;
     [100023] "CritRateAlter2" => super::rate::Handler, CritRateAlter2, Immediate, modifier, super::rate::supports_crit_rate_alter;
     [60228] "CritRateAlter2" => super::rate::Handler, CritRateAlter2, Immediate, modifier, super::rate::supports_crit_rate_alter;
+    [60229] "EnhanceSkill" => super::enhance_skill::Handler, EnhanceSkill, Immediate, destination, super::enhance_skill::supports;
     [60069] "MustCrit" => super::skill_modifier::Handler, MustCrit, Immediate, modifier, arguments::none;
     [60054] "IgnoreBeatBack" => super::skill_modifier::Handler, IgnoreBeatBack, Immediate, modifier, arguments::none;
     [60271] "SetExtraType" => super::general::SetExtraTypeHandler, SetExtraType, Immediate, destination, super::general::supports_extra_type;
@@ -870,11 +913,11 @@ behavior_definitions! {
     [60179] "HealOrAddBuffByHp" => super::heal_or_buff::Handler, HealOrAddBuffByHp, AfterDamage, destination, super::heal_or_buff::supports;
     [60309] "FakeHpToHeal" => super::fake_hp::Handler, FakeHpToHeal, AfterDamage, once_destination;
     [20010] "Bloodlust" => crate::engine::damage::handler::Handler, Bloodlust, AfterDamage, destination, crate::engine::damage::handler::supports_bloodlust;
-    [30005] "LostLife" => crate::engine::damage::handler::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::supports_lost_life;
-    [30006] "LostLife" => crate::engine::damage::handler::Handler, LostLife, Immediate, immediate_death_destination, crate::engine::damage::handler::supports_lost_life;
-    [30018] "LostLife" => crate::engine::damage::handler::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::supports_lost_life;
-    [60288] "LostLife" => crate::engine::damage::handler::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::supports_lost_life;
-    [60310] "LostLife" => crate::engine::damage::handler::Handler, ToughnessOverflowDamage, Immediate, destination, crate::engine::damage::handler::supports_lost_life;
+    [30005] "LostLife" => crate::engine::damage::handler::loss::GuardHandler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
+    [30006] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, immediate_death_destination, crate::engine::damage::handler::loss::supports;
+    [30018] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
+    [60288] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
+    [60310] "LostLife" => crate::engine::damage::handler::loss::OverflowHandler, ToughnessOverflowDamage, Immediate, destination, crate::engine::damage::handler::loss::supports;
     [60331] "ClearHedoneCounter" => super::hedone::ClearHandler, ClearHedoneCounter, Immediate, destination;
     [60332] "HedoneHurt" => super::hedone::Handler, HedoneHurt, AfterDamage, destination;
     [60333] "HedoneAddCard" => super::hedone_card::Handler, HedoneAddCard, Immediate, destination;

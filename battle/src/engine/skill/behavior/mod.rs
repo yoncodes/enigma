@@ -8,12 +8,14 @@ pub mod card_copy;
 pub mod card_limit;
 pub mod career;
 pub mod classify;
+mod clear_reserves;
 pub(crate) mod client_effect;
 pub mod contract;
 pub mod crystal_card;
 pub mod damage_target;
 pub mod detonate;
 pub mod electric;
+pub mod enhance_skill;
 pub mod fake_hp;
 pub mod fight_progress;
 pub mod focus_all_entity_buff;
@@ -26,6 +28,7 @@ pub mod hedone_card;
 pub mod hedone_device_power;
 pub mod injury_bank;
 pub mod kill;
+mod legacy_progress;
 pub mod magic_circle;
 pub mod monster_change;
 pub mod nuo_di_ka;
@@ -33,6 +36,7 @@ pub mod periodic;
 pub mod poison;
 pub mod position;
 pub mod power_queue_rank;
+mod power_skill_rate;
 pub mod precast;
 pub mod prepare_skill;
 pub(crate) mod queue_rank_by_tag;
@@ -49,9 +53,13 @@ pub mod special_count;
 pub mod strengthen;
 pub mod summon;
 pub mod synchronization;
+mod team_moxie;
 pub mod toughness;
 pub mod ultimate_kind;
 pub mod use_skill;
+
+#[cfg(test)]
+use crate::engine::skill::rule::output::RuleOp;
 
 use crate::engine::{
     event::payload::BattleEvent,
@@ -60,7 +68,6 @@ use crate::engine::{
     skill::{
         action::SkillModifiers,
         effect::{ParsedBehavior, SkillEffectSlot},
-        rule::output::RuleOp,
         target::{TargetContext, TargetPool},
     },
 };
@@ -85,6 +92,7 @@ pub struct AttackModifierContext<'a> {
     pub conditions: &'a [crate::engine::skill::condition::ParsedCondition],
 }
 
+#[cfg(test)]
 pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
     let definition = registry::find(behavior)?;
     if definition
@@ -120,6 +128,7 @@ pub fn has_destination(behavior: &ParsedBehavior) -> bool {
     registry::find(behavior).is_some_and(|definition| definition.destination)
 }
 
+#[cfg(test)]
 pub fn runs_after_row_damage(behavior: &ParsedBehavior) -> bool {
     registry::find(behavior)
         .is_some_and(|definition| definition.phase == registry::BehaviorPhase::AfterDamage)
@@ -139,6 +148,5 @@ pub fn command_origin(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 #[cfg(test)]
 mod op_tests;

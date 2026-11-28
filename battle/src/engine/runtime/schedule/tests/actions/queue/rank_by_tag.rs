@@ -117,7 +117,7 @@ fn queue_commit_ranks_only_the_owners_matching_basic_incantations() {
             })
             .collect();
         assert_eq!(actual, expected);
-        let steps = crate::engine::packet::timeline::project(&committed.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&committed.frames).unwrap();
         let mut following_steps = steps.iter().skip(1);
         if !expected.is_empty() {
             let rewrite = &following_steps.next().unwrap().act_effect[0];

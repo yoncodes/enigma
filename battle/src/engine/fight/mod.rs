@@ -9,16 +9,14 @@ pub(crate) mod versions;
 mod tests;
 
 #[cfg(test)]
-pub(crate) fn configured_battle(
-    fight: &sonettobuf::Fight,
-) -> Option<&'static config::battle::Battle> {
-    configured_battle_with_game_data(
+fn test_battle(fight: &sonettobuf::Fight) -> Option<&'static config::battle::Battle> {
+    configured_battle(
         crate::catalog::BattleCatalog::try_global()?.game_data(),
         fight,
     )
 }
 
-pub(crate) fn configured_battle_with_game_data<'a>(
+pub(crate) fn configured_battle<'a>(
     db: &'a config::GameDB,
     fight: &sonettobuf::Fight,
 ) -> Option<&'a config::battle::Battle> {

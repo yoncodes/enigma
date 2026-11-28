@@ -56,16 +56,19 @@ fn configured_device_group_change_follows_its_after_hit_effects() {
         invocation.target = SkillTarget::Explicit(10);
 
         let result = run_action(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [],
+            None,
             invocation,
         )
         .unwrap();
-        let step = crate::engine::packet::timeline::project(&result.frames)
+        let step = crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .into_iter()
             .find(|step| step.act_id == Some(skill_id))
@@ -123,16 +126,19 @@ fn configured_device_group_change_follows_its_after_hit_effects() {
             invocation.mode = SkillExecutionMode::Device;
             invocation.target = SkillTarget::Explicit(-1);
             let result = run_action(
-                &mut managers,
-                &pool,
-                &catalog,
-                &mut RoundDeterminism::default(),
-                TargetContext::default(),
+                BattleAccess::new(
+                    &mut managers,
+                    &pool,
+                    &catalog,
+                    &mut RoundDeterminism::default(),
+                    TargetContext::default(),
+                ),
                 [],
+                None,
                 invocation,
             )
             .unwrap();
-            let effects = crate::engine::packet::timeline::project(&result.frames)
+            let effects = crate::engine::packet::timeline::project_test(&result.frames)
                 .unwrap()
                 .into_iter()
                 .find(|step| step.act_id == Some(enabled_skill_id))

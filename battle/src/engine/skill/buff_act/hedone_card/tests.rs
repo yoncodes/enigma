@@ -1,7 +1,9 @@
+use crate::engine::fight::versions::FightVersion;
+use crate::engine::runtime::drain::BattleAccess;
 use crate::test_support::effects;
 use sonettobuf::{
-    ActEffect, BuffActInfo, BuffInfo, CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightStep,
-    FightTeam, effect_type_enum::EffectType,
+    BuffActInfo, BuffInfo, CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightTeam,
+    effect_type_enum::EffectType,
 };
 
 use crate::engine::{
@@ -14,7 +16,6 @@ use crate::engine::{
     runtime::{determinism::RoundDeterminism, drain},
     skill::{
         effect::SkillEffectCatalog,
-        subscriber,
         target::{TargetContext, TargetPool},
     },
 };
@@ -105,11 +106,13 @@ fn round_end_absorbs_normal_energy_through_the_registry() {
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [31560185]);
 
     let result = drain::run_group_event(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         BattleEvent::Kind(EventKind::RoundEnd),
         crate::engine::event::dispatcher::ReactionLane::BuffActs,
         Some(&[-4]),
@@ -148,7 +151,7 @@ fn round_end_absorbs_normal_energy_through_the_registry() {
         })
     );
 
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     assert!(projected_effects.iter().any(|effect| {
@@ -235,11 +238,13 @@ fn round_end_stops_at_storage_capacity_without_scaling_stored_energy() {
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [31560187]);
 
     let result = drain::run_group_event(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         BattleEvent::Kind(EventKind::RoundEnd),
         crate::engine::event::dispatcher::ReactionLane::BuffActs,
         Some(&[-4]),
@@ -260,7 +265,7 @@ fn round_end_stops_at_storage_capacity_without_scaling_stored_energy() {
         1
     );
 
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     assert_eq!(

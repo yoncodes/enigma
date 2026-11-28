@@ -3,7 +3,8 @@ use crate::engine::{
     skill::rule::CommandOrigin,
 };
 
-use super::{DamageFormulaInput, calculate};
+use super::{DamageFormulaInput, DamagePrecision, calculate_with_trace};
+use crate::engine::fight::versions::FightVersion;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DamageSettlement {
@@ -18,7 +19,8 @@ pub struct DamageSettlement {
 
 impl DamageSettlement {
     pub fn command(self) -> Option<HpCommand> {
-        let amount = calculate(self.formula);
+        let amount =
+            calculate_with_trace(self.formula, FightVersion::V6, DamagePrecision::default()).amount;
         (amount > 0).then_some(HpCommand::Damage(HpDamage {
             origin: self.origin,
             source_uid: self.source_uid,

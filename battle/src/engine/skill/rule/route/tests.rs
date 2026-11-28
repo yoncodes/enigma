@@ -3,6 +3,79 @@ use crate::engine::skill::condition::parse_conditions;
 use crate::test_support::init_config;
 
 #[test]
+fn version_seven_attacker_setup_keeps_compound_condition_timing() {
+    init_config();
+    let db = config::configs::get();
+    for (raw, expected) in [
+        ("103&508104#0", [103].as_slice()),
+        ("1103#500|508104#0", [1103, 508104].as_slice()),
+    ] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        for owner in [
+            Some((FightVersion::V7, 1)),
+            Some((FightVersion::V7, 2)),
+            Some((FightVersion::V6, 1)),
+            None,
+        ] {
+            assert_eq!(
+                route
+                    .setup_drivers(SetupStage::RoundStart, 1, owner)
+                    .map(|key| key.opcode)
+                    .collect::<Vec<_>>(),
+                expected,
+                "{raw} {owner:?}",
+            );
+            assert!(
+                route
+                    .setup_drivers(SetupStage::RoundStartLate, 0, owner)
+                    .next()
+                    .is_none(),
+                "{raw} {owner:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn bloodtithe_gain_routes_require_scalar_progress() {
+    init_config();
+    let db = config::configs::get();
+    let row = db.skill_effect.get(8300201).unwrap();
+    let grant = BehaviorSpec::new(1, "AddBuff");
+    let progress = BehaviorSpec::new(60107, "ProgressChange");
+    for (raw, opcode) in [
+        (&row.condition2, 742209),
+        (&row.condition3, 742210),
+        (&row.condition4, 742106),
+    ] {
+        let conditions = parse_conditions(db, raw);
+        let driver = DefinitionKey::new(opcode, "PerBloodPoolAddOrDec");
+        let route = ConditionRoute::compile_for_behavior(&conditions, &progress).unwrap();
+        assert_eq!(route.branches[0].driver_key(), Some(driver));
+        let rejected = |raw: &str, behavior: &BehaviorSpec| {
+            let conditions = parse_conditions(db, raw);
+            assert_eq!(
+                ConditionRoute::compile_for_behavior(&conditions, behavior),
+                Err(RouteError::StandaloneConditionRequired {
+                    condition: driver,
+                    actual: behavior.key.clone(),
+                    required: DefinitionKey::new(60107, "ProgressChange"),
+                }),
+                "{raw}"
+            );
+        };
+        rejected(raw, &grant);
+        rejected(&format!("210&{raw}"), &progress);
+        rejected(&format!("208&210&{raw}"), &progress);
+        rejected(&format!("{raw}&210"), &progress);
+        rejected(&format!("19004#30631|{raw}"), &progress);
+        rejected(&format!("{raw}!"), &progress);
+        rejected(&format!("{raw}！"), &progress);
+    }
+}
+
+#[test]
 fn predicate_order_does_not_change_the_after_hit_route() {
     init_config();
     let expected = Some(ConditionDriver::Trigger(ConditionTrigger {
@@ -13,7 +86,7 @@ fn predicate_order_does_not_change_the_after_hit_route() {
 
     for raw in ["210&19004#30631", "19004#30631&210"] {
         let conditions = parse_conditions(config::configs::get(), raw);
-        let route = ConditionRoute::compile(&conditions).unwrap();
+        let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
         assert_eq!(route.branches[0].driver, expected);
         assert_eq!(route.branches[0].subscriptions().len(), 1);
@@ -26,10 +99,34 @@ fn predicate_order_does_not_change_the_after_hit_route() {
 }
 
 #[test]
+fn life_more_subscribes_after_damage_unless_an_explicit_trigger_owns_the_slot() {
+    init_config();
+    let db = config::configs::get();
+    for (skill, opcode, name, phase) in [
+        (3120004, 2210, "LifeMore", SkillPhase::AfterDamage),
+        (1221001, 25210, "UseExSkill", SkillPhase::AfterHit),
+        (9291013, 25210, "UseExSkill", SkillPhase::AfterHit),
+    ] {
+        let row = db.skill_effect.get(skill).unwrap();
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, &row.condition1), Default::default())
+                .unwrap();
+        assert_eq!(
+            route.branches[0].subscriptions(),
+            vec![ConditionTrigger {
+                key: DefinitionKey::new(opcode, name),
+                event: EventKind::SkillAction,
+                phase: Some(phase),
+            }]
+        );
+    }
+}
+
+#[test]
 fn team_roster_predicate_leaves_assassination_as_the_compound_driver() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "1000212#3122,3123&1001212");
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -46,7 +143,7 @@ fn team_roster_predicate_leaves_assassination_as_the_compound_driver() {
 fn leading_reactive_predicate_drives_all_of_its_declared_events() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "583004#90071#20");
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].subscriptions(),
@@ -75,7 +172,7 @@ fn leading_reactive_predicate_drives_all_of_its_declared_events() {
 fn standalone_action_threshold_owns_the_ally_action_route() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "535212#31060004#3");
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -93,7 +190,7 @@ fn incompatible_drivers_fail_instead_of_using_the_first_condition() {
     let conditions = parse_conditions(config::configs::get(), "208&210");
 
     assert!(matches!(
-        ConditionRoute::compile(&conditions),
+        ConditionRoute::compile(&conditions, Default::default()),
         Err(RouteError::ConflictingConditionDrivers { .. })
     ));
 }
@@ -103,7 +200,7 @@ fn pre_effect_publication_owns_same_phase_action_conditions() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "502203#0&34203#1#2&500203#1");
 
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -120,7 +217,7 @@ fn exact_condition_214_keeps_parent_specific_timing() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "214");
 
-    let shell = ConditionRoute::compile(&conditions).unwrap();
+    let shell = ConditionRoute::compile(&conditions, Default::default()).unwrap();
     let synchronization = ConditionRoute::compile_for_behavior(
         &conditions,
         &crate::engine::skill::behavior::classify::BehaviorSpec::new(
@@ -181,7 +278,7 @@ fn pre_effect_power_compare_owns_compatible_immediate_conditions() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "66203#1#0&180203#1#1#2");
 
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -225,7 +322,7 @@ fn career_predicate_preserves_the_exact_skill_action_driver() {
 
     for raw in ["16210#1&629210#3", "629210#3&16210#1"] {
         let conditions = parse_conditions(config::configs::get(), raw);
-        let route = ConditionRoute::compile(&conditions).unwrap();
+        let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
         assert_eq!(route.branches[0].driver, expected);
         assert_eq!(route.branches[0].conditions.len(), 2);
@@ -237,7 +334,7 @@ fn buff_sync_drives_its_companion_enemy_buff_count_predicate() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "19104#30810102&565104#4150001#6");
 
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -254,7 +351,7 @@ fn buff_sync_drives_its_companion_enemy_buff_count_predicate() {
 fn setup_condition_compiles_to_its_stage() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "595002#3091");
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -270,7 +367,7 @@ fn setup_condition_compiles_to_its_stage() {
 fn entity_count_event_comes_from_its_exact_definition() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "24102");
-    let route = ConditionRoute::compile(&conditions).unwrap();
+    let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -285,15 +382,21 @@ fn entity_count_event_comes_from_its_exact_definition() {
 #[test]
 fn common_lifecycle_and_buff_gate_routes_compile_exactly() {
     init_config();
-    let setup = ConditionRoute::compile(&parse_conditions(config::configs::get(), "5")).unwrap();
-    let round_start = ConditionRoute::compile(&parse_conditions(
-        config::configs::get(),
-        "57104#530000111&57104#530000112",
-    ))
+    let setup = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "5"),
+        Default::default(),
+    )
     .unwrap();
-    let action =
-        ConditionRoute::compile(&parse_conditions(config::configs::get(), "208&19208#30631"))
-            .unwrap();
+    let round_start = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "57104#530000111&57104#530000112"),
+        Default::default(),
+    )
+    .unwrap();
+    let action = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "208&19208#30631"),
+        Default::default(),
+    )
+    .unwrap();
 
     assert_eq!(
         setup.branches[0].driver,
@@ -345,10 +448,10 @@ fn bloodtithe_spend_owns_the_contextual_no_buff_setup_route() {
 #[test]
 fn active_skill_tag_stays_a_predicate_on_the_ally_action_driver() {
     init_config();
-    let route = ConditionRoute::compile(&parse_conditions(
-        config::configs::get(),
-        "502212#1&34212#3",
-    ))
+    let route = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "502212#1&34212#3"),
+        Default::default(),
+    )
     .unwrap();
 
     assert_eq!(
@@ -365,10 +468,13 @@ fn active_skill_tag_stays_a_predicate_on_the_ally_action_driver() {
 #[test]
 fn can_use_skill_stays_a_predicate_on_its_exact_skill_action_driver() {
     init_config();
-    let route = ConditionRoute::compile(&parse_conditions(
-        config::configs::get(),
-        "507201#308801711&615201#308801711&578#20",
-    ))
+    let route = ConditionRoute::compile(
+        &parse_conditions(
+            config::configs::get(),
+            "507201#308801711&615201#308801711&578#20",
+        ),
+        Default::default(),
+    )
     .unwrap();
 
     assert_eq!(
@@ -389,9 +495,11 @@ fn can_use_skill_stays_a_predicate_on_its_exact_skill_action_driver() {
 #[test]
 fn hp_threshold_stays_a_predicate_on_the_attacked_driver() {
     init_config();
-    let route =
-        ConditionRoute::compile(&parse_conditions(config::configs::get(), "1209#300&22209"))
-            .unwrap();
+    let route = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "1209#300&22209"),
+        Default::default(),
+    )
+    .unwrap();
 
     assert_eq!(
         route.branches[0].driver,
@@ -444,8 +552,11 @@ fn mirror_rule_compounds_keep_one_exact_driver() {
     ];
 
     for (raw, expected) in cases {
-        let route =
-            ConditionRoute::compile(&parse_conditions(config::configs::get(), raw)).unwrap();
+        let route = ConditionRoute::compile(
+            &parse_conditions(config::configs::get(), raw),
+            Default::default(),
+        )
+        .unwrap();
         assert_eq!(route.branches[0].driver, Some(expected));
         assert_eq!(route.branches[0].conditions.len(), 2);
     }
@@ -455,17 +566,20 @@ fn mirror_rule_compounds_keep_one_exact_driver() {
 fn captured_conditions_keep_their_exact_drivers() {
     init_config();
 
-    let unconditional =
-        ConditionRoute::compile(&parse_conditions(config::configs::get(), "0")).unwrap();
-    let bloodtithe = ConditionRoute::compile(&parse_conditions(
-        config::configs::get(),
-        "1203#800&740203#50#999",
-    ))
+    let unconditional = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "0"),
+        Default::default(),
+    )
     .unwrap();
-    let critical_field = ConditionRoute::compile(&parse_conditions(
-        config::configs::get(),
-        "30210&542210#30003",
-    ))
+    let bloodtithe = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "1203#800&740203#50#999"),
+        Default::default(),
+    )
+    .unwrap();
+    let critical_field = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "30210&542210#30003"),
+        Default::default(),
+    )
     .unwrap();
 
     assert_eq!(unconditional.branches[0].driver, None);
@@ -502,7 +616,7 @@ fn parsed_but_unregistered_conditions_still_fail() {
     };
 
     assert!(matches!(
-        ConditionRoute::compile(&[condition]),
+        ConditionRoute::compile(&[condition], Default::default()),
         Err(RouteError::UnregisteredExactKey {
             opcode: 999_999,
             ..
@@ -518,8 +632,11 @@ fn exact_active_skill_aliases_keep_their_phases() {
         ("662208#30630121,30630122", 662208, SkillPhase::AfterDamage),
         ("34210#9", 34210, SkillPhase::HitPassives),
     ] {
-        let route =
-            ConditionRoute::compile(&parse_conditions(config::configs::get(), raw)).unwrap();
+        let route = ConditionRoute::compile(
+            &parse_conditions(config::configs::get(), raw),
+            Default::default(),
+        )
+        .unwrap();
         assert_eq!(
             route.branches[0].driver,
             Some(ConditionDriver::Trigger(ConditionTrigger {
@@ -541,10 +658,10 @@ fn exact_active_skill_aliases_keep_their_phases() {
 #[test]
 fn repeated_cast_keeps_both_exact_after_hit_gates() {
     init_config();
-    let route = ConditionRoute::compile(&parse_conditions(
-        config::configs::get(),
-        "552402#250&620402#2,3",
-    ))
+    let route = ConditionRoute::compile(
+        &parse_conditions(config::configs::get(), "552402#250&620402#2,3"),
+        Default::default(),
+    )
     .unwrap();
 
     assert_eq!(

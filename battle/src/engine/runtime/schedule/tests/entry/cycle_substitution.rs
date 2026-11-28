@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 
 const PASSIVE: i32 = 116_320_000;
 
@@ -68,6 +69,291 @@ fn collect_cycle_grants(frame: &SemanticFrame, owner: i64, grants: &mut Vec<()>)
 }
 
 #[test]
+fn a_cycle_reserve_enters_after_the_action_without_promoting_ordinary_deaths() {
+    use crate::engine::{
+        fight::rules::ATTACKER_SIDE_UID,
+        manager::{
+            buff::{BuffCommand, BuffGrant},
+            entity::{EntityCommand, EntityOperation},
+        },
+        skill::action::{SkillInvocation, SkillRequest, SkillTarget},
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let limbo_entity = |uid, position, cycle: bool| {
+        let mut entity = entity(uid, position, cycle);
+        entity.model_id = Some(120384122);
+        entity.passive_skill = vec![9260001];
+        for buff in &mut entity.buffs {
+            buff.buff_id = Some(9260001);
+        }
+        entity
+    };
+    let run = |terminal| {
+        let mut ordinary = limbo_entity(-1, 1, false);
+        ordinary.model_id = Some(120384121);
+        let fight = Fight {
+            battle_id: Some(120384100).filter(|_| terminal),
+            version: Some(7),
+            progress: Some(0),
+            progress_max: Some(100),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    position: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![ordinary, limbo_entity(-2, 2, true)],
+                sub_entitys: vec![limbo_entity(-5, -1, false), limbo_entity(-6, -2, false)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: ATTACKER_SIDE_UID,
+                target_uid: ATTACKER_SIDE_UID,
+                buff_id: 9260101,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+        let mut catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 900,
+            slots: vec![SkillEffectSlot::new(
+                ParsedBehavior::new(60015, "Kill", Vec::new()),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            )],
+        });
+        let mut skill: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 900,
+        }
+        .into();
+        skill.target = SkillTarget::Explicit(-2);
+
+        let result = run_active_action(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: fight.battle_id.unwrap_or_default(),
+                ..Default::default()
+            },
+            ActiveActionRequest {
+                skill,
+                grants_ex_point: false,
+                grant_after_action: false,
+                composition_rewards: Vec::new(),
+                prelude: Vec::new(),
+            },
+        )
+        .unwrap();
+
+        (fight, managers, result)
+    };
+
+    let (mut fight, mut managers, mut result) = run(false);
+    let effects = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(managers.hp.current(-2), 0);
+    assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Main));
+    assert_eq!(managers.entity.roster_lane(-2), Some(RosterLane::Inactive));
+    assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
+    assert_eq!(managers.entity_snapshot(-5).unwrap().position, Some(2));
+    assert_eq!(managers.entity.roster_lane(-6), Some(RosterLane::Reserve));
+    assert!(managers.buff.has_active_buff_id(-5, 9260103));
+    assert!(!managers.buff.has_buff_id(-6, 9260103));
+    let split = effects.last().unwrap();
+    assert_eq!(
+        split.act_effect[0].effect_type,
+        Some(EffectType::Splitstart as i32)
+    );
+    assert_eq!(
+        split.act_effect.last().unwrap().effect_type,
+        Some(EffectType::Splitend as i32)
+    );
+
+    managers.hp.lose(-1, 100, 10, None);
+    let summoned = managers
+        .execute_entity(EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -5,
+            target_uid: -5,
+            operation: EntityOperation::SummonCombatant {
+                model_id: 30111003,
+                position: 1,
+            },
+        })
+        .unwrap()
+        .entity
+        .uid
+        .unwrap();
+    assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Replaced));
+
+    let mut pool = TargetPool::from_fight(&fight);
+    result.frames.clear();
+    sync_cycle_roster(&mut fight, &mut managers, &mut pool, &result);
+    assert!(pool.defender_main.iter().any(|entity| entity.uid == -5));
+    assert!(!pool.defender_main.iter().any(|entity| entity.uid == -2));
+    let halo = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: summoned,
+            target_uid: summoned,
+            buff_id: 109320111,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let recipients = halo
+        .fanout
+        .iter()
+        .flat_map(|fanout| fanout.added.iter().map(|added| added.target_uid))
+        .collect::<Vec<_>>();
+    assert_eq!(recipients, [-5]);
+
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    run_ai_actions(
+        &fight,
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [AiSkillChoice {
+            source_uid: -2,
+            skill_id: 100,
+            target_uid: 10,
+        }],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(managers.ex_point.get(-5), 0);
+    assert_eq!(managers.ex_point.get(-2), 0);
+
+    let (_, managers, result) = run(true);
+    let effects = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(managers.hp.current(-1), 0);
+    assert_eq!(managers.hp.current(-2), 0);
+    assert_eq!(managers.entity.roster_lane(-2), Some(RosterLane::Main));
+    assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Reserve));
+    assert!(
+        !effects
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .any(|effect| effect.effect_type == Some(EffectType::Splitstart as i32))
+    );
+}
+
+#[test]
+fn reaction_cycle_only_promotes_defeats_from_its_group() {
+    use crate::engine::manager::hp::{HpCommand, HpKill};
+
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-2, 1, true),
+                entity(-3, 2, true),
+                entity(-4, 3, true),
+                entity(-7, 4, false),
+            ],
+            sub_entitys: vec![entity(-5, -1, false), entity(-6, -2, false)],
+            ..Default::default()
+        }),
+        version: Some(7),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.hp.lose(-2, 100, 10, None);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext::default();
+    let mut group = drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        [-3, -4].map(|target_uid| {
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Kill(HpKill {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60015, "Kill"),
+                },
+                source_uid: 10,
+                target_uid,
+                config_effect: 60015,
+            })))
+        }),
+    )
+    .unwrap();
+
+    promotion::settle_reaction_cycles(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        &mut group,
+    )
+    .unwrap();
+
+    let resources = managers.ex_point_info(&fight);
+    assert!(
+        resources
+            .iter()
+            .all(|entry| !matches!(entry.uid, Some(-3 | -4)))
+    );
+    assert_eq!(managers.entity.roster_lane(-2), Some(RosterLane::Main));
+    assert_eq!(managers.entity.roster_lane(-3), Some(RosterLane::Inactive));
+    assert_eq!(managers.entity.roster_lane(-4), Some(RosterLane::Inactive));
+    assert_eq!(managers.entity_snapshot(-5).unwrap().position, Some(2));
+    assert_eq!(managers.entity_snapshot(-6).unwrap().position, Some(3));
+    assert!(matches!(
+        group.frames.last(),
+        Some(frame) if frame.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle)
+    ));
+}
+
+#[test]
 fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     init_config();
     let mut fight = Fight {
@@ -85,7 +371,12 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     };
     let battle_catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
     let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
-    let mut managers = BattleManagers::seeded_with_catalog(battle_catalog, &fight).unwrap();
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+    .unwrap();
     managers.battle_rule.enable_immediate_reserve_promotion(
         crate::engine::manager::battle_rule::ImmediateReservePromotionCommand { team_type: 2 },
     );
@@ -94,7 +385,7 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
 
     for batch_index in 0..4 {
         for uid in managers.entity.alive_combatants(2, &managers.hp) {
-            managers.hp.lose(uid, 100, 0);
+            managers.hp.lose(uid, 100, 0, None);
         }
         let promotions = managers.promote_immediate_reserves();
         assert_eq!(promotions.len(), 3);
@@ -167,7 +458,7 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
         for promotion in promotions.promotions() {
             assert_eq!(
                 managers.entity.roster_lane(promotion.defeated_uid),
-                Some(RosterLane::Replaced)
+                Some(RosterLane::Inactive)
             );
         }
         frames.append(&mut result.frames);
@@ -192,7 +483,7 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     }
 
     let mut effects = Vec::new();
-    for step in crate::engine::packet::timeline::project(&frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&frames).unwrap() {
         collect_roster_effects(&step, &mut effects);
     }
     let one_batch = [

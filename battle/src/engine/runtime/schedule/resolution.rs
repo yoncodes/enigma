@@ -205,12 +205,9 @@ pub fn run_impromptu(
                 .map(crate::engine::skill::action::SkillLifecycle::EmitterAttackStarted)
                 .map(RuleOp::SkillLifecycle);
             let attack = drain::run_action(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                cast_context,
+                drain::BattleAccess::new(managers, pool, catalog, determinism, cast_context),
                 prelude,
+                None,
                 invocation,
             )?;
             critical_action_count += i32::from(attack.outcomes.iter().any(|outcome| {

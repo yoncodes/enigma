@@ -281,7 +281,7 @@ fn queued_skill_card_uses_committed_rank_threshold_and_next_queue_index() {
             .collect(),
     );
     for _ in 0..4 {
-        managers.card.play_card(0, None, None, None).unwrap();
+        managers.card.play_card(0, None, None, None, None).unwrap();
     }
     let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
     let event = crate::engine::event::payload::BattleEvent::ActionQueueCommitted {

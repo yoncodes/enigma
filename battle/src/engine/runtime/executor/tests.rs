@@ -38,7 +38,7 @@ fn crystal_card_does_not_consume_buff_uids() {
         key: DefinitionKey::new(60245, "CrystalAddCard"),
     };
 
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::Card(CardCommand::AddCrystal(
@@ -55,7 +55,7 @@ fn crystal_card_does_not_consume_buff_uids() {
         ))),
     )
     .unwrap();
-    let RuleOutcome::Buff(changes) = execute_rule_op(
+    let RuleOutcome::Buff(changes) = execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
@@ -105,7 +105,7 @@ fn exact_rule_command_reaches_the_buff_transaction() {
     let mut events = EventBus::default();
 
     let RuleOutcome::Buff(changes) =
-        execute_rule_op(&mut managers, &mut events, output).expect("committed buff change")
+        execute_test_rule_op(&mut managers, &mut events, output).expect("committed buff change")
     else {
         panic!("expected buff outcome");
     };
@@ -139,7 +139,7 @@ fn shield_event_observes_the_committed_team_shared_value() {
     };
     let mut managers = BattleManagers::seeded(&fight);
     let mut events = EventBus::default();
-    let outcome = execute_rule_op(
+    let outcome = execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::Shield(ShieldCommand {
@@ -219,12 +219,12 @@ fn buff_events_are_available_between_fifo_commands() {
         })))
     };
 
-    execute_rule_op(&mut managers, &mut events, grant()).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, grant()).unwrap();
     assert!(matches!(
         events.pop(),
         Some(crate::engine::event::payload::BattleEvent::BuffAdded(_))
     ));
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
@@ -238,7 +238,7 @@ fn buff_events_are_available_between_fifo_commands() {
         events.pop(),
         Some(crate::engine::event::payload::BattleEvent::BuffRemoved(_))
     ));
-    execute_rule_op(&mut managers, &mut events, grant()).unwrap();
+    execute_test_rule_op(&mut managers, &mut events, grant()).unwrap();
     assert!(matches!(
         events.pop(),
         Some(crate::engine::event::payload::BattleEvent::BuffAdded(_))
@@ -288,7 +288,7 @@ fn committed_damage_publishes_hp_loss_hit_then_death() {
     })));
 
     assert!(matches!(
-        execute_rule_op(&mut managers, &mut events, output),
+        execute_test_rule_op(&mut managers, &mut events, output),
         Ok(RuleOutcome::Hp(_))
     ));
     assert!(matches!(
@@ -330,7 +330,7 @@ fn hp_batch_preserves_command_death_order() {
         domain: RuleDomain::Behavior,
         key: DefinitionKey::new(60019, "KillTargets"),
     };
-    let mut outcome = execute_rule_op(
+    let mut outcome = execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::HpBatch(
@@ -431,7 +431,8 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
             display_amount: None,
         },
     })));
-    let RuleOutcome::Hp(execution) = execute_rule_op(&mut managers, &mut events, damage).unwrap()
+    let RuleOutcome::Hp(execution) =
+        execute_test_rule_op(&mut managers, &mut events, damage).unwrap()
     else {
         panic!("expected HP outcome");
     };
@@ -463,7 +464,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
     )));
     let mut hurt_events = EventBus::default();
     let RuleOutcome::Hp(execution) =
-        execute_rule_op(&mut managers, &mut hurt_events, hurt_loss).unwrap()
+        execute_test_rule_op(&mut managers, &mut hurt_events, hurt_loss).unwrap()
     else {
         panic!("expected HP outcome");
     };
@@ -481,7 +482,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
     ));
     assert!(hurt_events.is_empty());
 
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
@@ -523,7 +524,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
     })));
     let mut zero_events = EventBus::default();
     let RuleOutcome::Hp(execution) =
-        execute_rule_op(&mut managers, &mut zero_events, zero_damage).unwrap()
+        execute_test_rule_op(&mut managers, &mut zero_events, zero_damage).unwrap()
     else {
         panic!("expected HP outcome");
     };
@@ -560,7 +561,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
         })
     };
     assert!(matches!(
-        execute_rule_op(
+        execute_test_rule_op(
             &mut managers,
             &mut zero_events,
             RuleOp::Command(BattleCommand::Hp(zero_hurt_loss())),
@@ -568,7 +569,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
         Ok(RuleOutcome::Hp(_))
     ));
     assert!(matches!(
-        execute_rule_op(
+        execute_test_rule_op(
             &mut managers,
             &mut zero_events,
             RuleOp::Command(BattleCommand::HpBatch(vec![
@@ -606,7 +607,7 @@ fn committed_resources_publish_change_and_overflow_facts() {
         key: DefinitionKey::new(20002, "AddExPoint"),
     };
 
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::ExPoint(ExPointCommand::Change(
@@ -633,7 +634,7 @@ fn committed_resources_publish_change_and_overflow_facts() {
             if event.overflow == 2
     ));
 
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
@@ -695,7 +696,7 @@ fn partial_resistance_resists_on_a_crit_style_roll() {
                 crate::engine::runtime::determinism::RoundDeterminism::with_seed(seed);
             // Daze Resistance 600 for this monster: resisted when the crit roll lands under 600.
             let expected = determinism.clone().roll_crit(4011, 10, -1, 600);
-            execute_rule_op_with(
+            execute_rule_op(
                 &mut managers,
                 &mut EventBus::default(),
                 &mut determinism,
@@ -748,7 +749,7 @@ fn moxie_reduction_resistance_keeps_the_resource_unchanged() {
             let mut determinism =
                 crate::engine::runtime::determinism::RoundDeterminism::with_seed(seed);
             let expected = determinism.clone().roll_crit(30001, 10, -1, 600);
-            let outcome = execute_rule_op_with(
+            let outcome = execute_rule_op(
                 &mut managers,
                 &mut EventBus::default(),
                 &mut determinism,
@@ -807,7 +808,7 @@ fn moving_a_mark_removes_it_from_the_sources_previous_holder() {
     let mut managers = BattleManagers::seeded(&fight);
     let mut events = EventBus::default();
 
-    execute_rule_op(
+    execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::BuffMoveToHolder(BuffGrant {

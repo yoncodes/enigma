@@ -123,11 +123,11 @@
             </div>
             <div class="destiny wide">
               <label>Target Resonance<select id="heroEditResonance"></select></label>
-              <button id="applyHeroResonance" type="button" onclick="setHeroResonance()">Set Resonance</button>
+              <button id="applyHeroResonance" type="button" onclick="setHeroResonance()">Set Resonance &amp; Default Layout</button>
             </div>
             <div id="heroEditDestiny" class="destiny wide" hidden>
               <label>Equipped Destiny Stone<select id="heroEditDestinyStone"></select></label>
-              <button id="applyHeroDestiny" type="button" onclick="setHeroDestiny()">Set Destiny Stone</button>
+              <button id="applyHeroDestiny" type="button" onclick="setHeroDestiny()">Unlock &amp; Equip</button>
             </div>
           </div>
         </div>
@@ -171,6 +171,7 @@
     let statusTimer = 0;
     let materialRequest = 0;
     let materialTimer = 0;
+    let materialCommand = '';
     const catalog = { types: [], items: [] };
     const dungeonCatalog = { chapters: [], episodes: [] };
     const heroCatalog = { heroes: [], playerUid: '' };
@@ -224,7 +225,7 @@
     async function loadMaterials() {
       const request = ++materialRequest;
       const grant = document.getElementById('grant');
-      grant.disabled = true;
+      invalidateMaterialSelection();
       try {
         const type = document.getElementById('kind').value;
         if (!type) return;
@@ -407,10 +408,9 @@
       const stoneSelect = document.getElementById('heroEditDestinyStone');
       stoneSelect.innerHTML = [
         '<option value="0">None equipped</option>',
-        ...stones.map(stone => {
-          const locked = !stone.unlocked && stone.id !== equipped;
-          return `<option value="${stone.id}"${locked ? ' disabled' : ''}>${stone.id} - ${escapeHtml(stone.name)}${locked ? ' (locked)' : ''}</option>`;
-        })
+        ...stones.map(stone =>
+          `<option value="${stone.id}">${stone.id} - ${escapeHtml(stone.name)}${stone.unlocked ? '' : ' (locked)'}</option>`
+        )
       ].join('');
       restoreOption(stoneSelect, String(equipped));
       const firstDestinyRank = Math.max(hero.destinyRank, 1);
@@ -484,9 +484,13 @@
       const hero = selectedUpgradeHero();
       if (!hero) return;
       const resonance = Number(document.getElementById('heroEditResonance').value);
-      document.getElementById('applyHeroResonance').disabled = resonance <= hero.resonance;
+      document.getElementById('applyHeroResonance').disabled = !resonance || resonance < hero.resonance;
       const stone = Number(document.getElementById('heroEditDestinyStone').value);
-      document.getElementById('applyHeroDestiny').disabled = stone === (hero.destinyStone || 0);
+      const selected = hero.destinyStoneOptions?.find(option => option.id === stone);
+      const button = document.getElementById('applyHeroDestiny');
+      const needsUnlock = selected && (!selected.unlocked || hero.destinyRank === 0);
+      button.disabled = stone === (hero.destinyStone || 0) && !needsUnlock;
+      button.textContent = stone === 0 ? 'Unequip' : needsUnlock ? 'Unlock & Equip' : 'Equip';
     }
     function updateHeroDestinyMaterials() {
       document.getElementById('heroUpgradeDestinyRank').disabled =
@@ -599,23 +603,36 @@
     }
     async function grantSelected() {
       try {
-        const item = selectedMaterial();
-        if (!item) {
+        const command = selectedMaterialCommand();
+        if (!command) {
           out.textContent = 'Pick an item from the dropdown first.';
           return;
         }
-        const amount = Math.max(1, Number(document.getElementById('amount').value || 1));
-        document.getElementById('command').value = `material ${item.type} ${item.id} ${amount}`;
+        materialCommand = command;
+        document.getElementById('command').value = command;
         await run();
       } catch (err) {
         out.textContent = `Grant failed before request: ${err.message}`;
       }
     }
-    function updateCommandPreview() {
+    function invalidateMaterialSelection() {
+      document.getElementById('grant').disabled = true;
+      const command = document.getElementById('command');
+      if (command.value === materialCommand) command.value = '';
+      materialCommand = '';
+    }
+    function selectedMaterialCommand() {
+      if (document.getElementById('grant').disabled) return '';
       const item = selectedMaterial();
-      if (!item) return;
+      if (!item) return '';
       const amount = Math.max(1, Number(document.getElementById('amount').value || 1));
-      document.getElementById('command').value = `material ${item.type} ${item.id} ${amount}`;
+      return `material ${item.type} ${item.id} ${amount}`;
+    }
+    function updateCommandPreview() {
+      const command = document.getElementById('command');
+      if (command.value && command.value !== materialCommand) return;
+      materialCommand = selectedMaterialCommand();
+      command.value = materialCommand;
     }
     function escapeHtml(value) {
       return String(value)
@@ -644,7 +661,7 @@
     document.getElementById('materialSearch').addEventListener('input', event => {
       localStorage.setItem('enigmaMuipMaterialSearch', event.target.value);
       ++materialRequest;
-      document.getElementById('grant').disabled = true;
+      invalidateMaterialSelection();
       clearTimeout(materialTimer);
       materialTimer = setTimeout(loadMaterials, 150);
     });
@@ -654,6 +671,7 @@
       updateCommandPreview();
     });
     document.getElementById('amount').addEventListener('input', updateCommandPreview);
+    document.getElementById('command').addEventListener('input', () => { materialCommand = ''; });
     document.getElementById('dungeonKind').addEventListener('change', updateDungeonMode);
     document.getElementById('dungeonChapter').addEventListener('change', loadDungeonEpisodes);
     document.getElementById('heroUpgradeSearch').addEventListener('input', event => {

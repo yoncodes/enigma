@@ -324,7 +324,7 @@ fn defeated_only_halo_emitter_removes_seeded_linked_and_same_id_children() {
     let mut hp = HpManager::default();
     manager.seed(&fight);
     hp.seed(&fight);
-    hp.lose(30, 100, 0).unwrap();
+    hp.lose(30, 100, 0, None).unwrap();
 
     let commands = manager.defeated_entity_halo_cleanup(30, &hp);
     assert_eq!(
@@ -391,7 +391,7 @@ fn defeated_halo_emitter_removes_opposing_team_children() {
         )
         .unwrap();
     assert!(manager.has_buff_id(-1, 109320214));
-    hp.lose(10, 100, 0).unwrap();
+    hp.lose(10, 100, 0, None).unwrap();
 
     let commands = manager.defeated_entity_halo_cleanup(10, &hp);
     assert_eq!(commands.len(), 1);
@@ -500,7 +500,7 @@ fn entity_projection_splits_inactive_halo_copies_and_round_trips() {
 #[test]
 fn defeated_entity_cleanup_preserves_halos_from_surviving_emitters() {
     let (mut manager, mut hp) = song_halo_from_one_emitter();
-    hp.lose(11, 100, 0).unwrap();
+    hp.lose(11, 100, 0, None).unwrap();
 
     let commands = manager.defeated_entity_halo_cleanup(11, &hp);
     let targets = commands
@@ -533,7 +533,7 @@ fn defeated_entity_cleanup_preserves_halos_from_surviving_emitters() {
         );
     }
 
-    hp.lose(30, 100, 0).unwrap();
+    hp.lose(30, 100, 0, None).unwrap();
     let commands = manager.defeated_entity_halo_cleanup(30, &hp);
     assert_eq!(
         commands

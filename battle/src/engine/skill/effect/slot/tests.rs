@@ -100,7 +100,7 @@ fn compiled_subscription_keeps_the_exact_phase() {
         kind: ParsedConditionKind::None(NoneMode::SkillAction),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
 
     assert_eq!(
         slot.compiled_subscriptions().unwrap(),
@@ -156,7 +156,7 @@ fn compound_hp_threshold_keeps_its_policy_on_the_attacked_driver() {
     );
     slot.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "1209#300&22209");
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
 
     let subscription = slot.compiled_subscriptions().unwrap().remove(0);
     assert_eq!(
@@ -185,7 +185,7 @@ fn attacked_compound_route_keeps_driver_timing_and_multiplicity() {
         config::configs::get(),
         "19209#109380007&501209",
     );
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
 
     let subscription = slot.compiled_subscriptions().unwrap().remove(0);
     assert_eq!(
@@ -214,7 +214,7 @@ fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
         kind: ParsedConditionKind::None(NoneMode::EnterBattle),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
 
     assert_eq!(
         slot.compiled_subscriptions().unwrap(),
@@ -239,7 +239,8 @@ fn predicate_companion_setup_only_drives_slots_without_an_explicit_driver() {
     );
     predicate_only.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "19002#437211");
-    predicate_only.compiled_route = ConditionRoute::compile(&predicate_only.conditions);
+    predicate_only.compiled_route =
+        ConditionRoute::compile(&predicate_only.conditions, Default::default());
 
     let mut driven = SkillEffectSlot::new(
         ParsedBehavior::new(1, "AddBuff", Vec::new()),
@@ -247,7 +248,7 @@ fn predicate_companion_setup_only_drives_slots_without_an_explicit_driver() {
     );
     driven.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "5&19002#437211");
-    driven.compiled_route = ConditionRoute::compile(&driven.conditions);
+    driven.compiled_route = ConditionRoute::compile(&driven.conditions, Default::default());
 
     assert_eq!(
         predicate_only

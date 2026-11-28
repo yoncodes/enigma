@@ -1,3 +1,5 @@
+use crate::engine::fight::versions::WireProfile;
+use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::{CardInfo, CardInfoPush, Fight, FightRound, FightStep};
 
 use crate::engine::{
@@ -20,7 +22,7 @@ fn run_start_schedule(
     cards: CardSetup,
     determinism: &mut RoundDeterminism,
     hand_size: usize,
-    absorb_hurt_map_layout: crate::engine::fight::versions::AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
     let battle_catalog = managers.catalog();
     let pool =
@@ -30,31 +32,21 @@ fn run_start_schedule(
         current_round: 1,
         ..Default::default()
     };
-    managers.gauge.begin_opening_setup();
-    let result = schedule::run_start(
+    let (result, visible_cards) = schedule::run_start(
         battle_catalog,
-        managers,
-        &pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, &pool, catalog, determinism, context),
         cards,
         hand_size,
-    );
-    managers.gauge.finish_opening_setup();
-    let (result, visible_cards) = result.map_err(|error| format!("{error:?}"))?;
-    let steps = crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-        &result.frames,
-        fight.version.unwrap_or_default(),
-        absorb_hurt_map_layout,
     )
     .map_err(|error| format!("{error:?}"))?;
+    let steps = crate::engine::packet::timeline::project(&result.frames, wire)
+        .map_err(|error| format!("{error:?}"))?;
     Ok((steps, visible_cards))
 }
 
 impl BattleRuntime {
     pub(super) fn extend_current_card_skill_roots(&mut self) {
-        let card_skills = self
+        let skill_ids = self
             .managers
             .card
             .hand()
@@ -65,32 +57,22 @@ impl BattleRuntime {
             .filter_map(|card| card.skill_id)
             .filter(|skill_id| *skill_id > 0)
             .collect::<Vec<_>>();
-        let skill_ids = card_skills
-            .iter()
-            .copied()
-            .chain(
-                card_skills
-                    .iter()
-                    .flat_map(|skill_id| self.managers.catalog().card_choice_skills(*skill_id)),
-            )
-            .collect::<Vec<_>>();
+
         self.catalog_data
             .expect("battle runtime was not constructed with a catalog")
             .extend_skill_roots(&mut self.catalog, skill_ids, std::iter::empty());
     }
 
-    pub fn start_round(&mut self) -> Result<FightRound, String> {
+    pub fn start_round(
+        &mut self,
+        determinism: Option<RoundDeterminism>,
+    ) -> Result<FightRound, String> {
+        if let Some(determinism) = determinism {
+            self.determinism = determinism;
+        }
         let round = self.build_start_round_from_schedule()?;
         self.round = Some(round.clone());
         Ok(round)
-    }
-
-    pub fn start_round_with_determinism(
-        &mut self,
-        determinism: RoundDeterminism,
-    ) -> Result<FightRound, String> {
-        self.determinism = determinism;
-        self.start_round()
     }
 
     pub(crate) fn start_state(&self) -> (&Fight, Option<&FightRound>) {
@@ -98,35 +80,24 @@ impl BattleRuntime {
     }
 
     pub fn build_start_steps(&mut self, cards: CardSetup) -> Result<Vec<FightStep>, String> {
-        self.build_start_schedule(cards, None)
-            .map(|(steps, _)| steps)
+        self.build_start_schedule(cards).map(|(steps, _)| steps)
     }
 
     fn build_start_schedule(
         &mut self,
         cards: CardSetup,
-        determinism: Option<&mut RoundDeterminism>,
     ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
-        let hand_size = crate::engine::manager::card::start::hand_size(&self.fight);
-        let determinism = determinism.unwrap_or(&mut self.determinism);
+        let hand_size =
+            crate::engine::manager::card::start::hand_size(&self.fight, self.wire.version);
         run_start_schedule(
             &self.fight,
             &mut self.managers,
             &self.catalog,
             cards,
-            determinism,
+            &mut self.determinism,
             hand_size,
-            self.absorb_hurt_map_layout,
+            self.wire,
         )
-    }
-
-    pub fn build_start_steps_with_determinism(
-        &mut self,
-        cards: CardSetup,
-        determinism: &mut RoundDeterminism,
-    ) -> Result<Vec<FightStep>, String> {
-        self.build_start_schedule(cards, Some(determinism))
-            .map(|(steps, _)| steps)
     }
 
     pub(super) fn build_start_round_from_schedule(&mut self) -> Result<FightRound, String> {
@@ -191,8 +162,11 @@ impl BattleRuntime {
             .filter(|card| !card.temp_card.unwrap_or_default())
             .count();
         let (opening_deal, preserve_refill_floor) = if let Some(configured) =
-            crate::engine::manager::card::start::opening_deal(self.managers.catalog(), &self.fight)?
-        {
+            crate::engine::manager::card::start::opening_deal(
+                self.managers.catalog(),
+                &self.fight,
+                self.wire.version,
+            )? {
             (configured, true)
         } else {
             let mut drawn = self.determinism.draw_cards(
@@ -202,6 +176,7 @@ impl BattleRuntime {
             if !used_capture {
                 crate::engine::manager::card::start::preserve_generated_basic_coverage(
                     &self.fight,
+                    self.wire.version,
                     &mut drawn,
                 );
             }
@@ -215,6 +190,7 @@ impl BattleRuntime {
             .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
                 self.managers.catalog(),
                 &self.fight,
+                self.wire.version,
             )?);
         let draw_pile = crate::engine::manager::card::start::configured_draw_bag(
             self.managers.catalog(),
@@ -230,14 +206,11 @@ impl BattleRuntime {
                 cards: ai_deck,
             }))
             .map_err(|error| format!("{error:?}"))?;
-        let (steps, mut visible_cards) = self.build_start_schedule(
-            CardSetup {
-                hand: opening_deal,
-                draw_pile,
-                deck_num,
-            },
-            None,
-        )?;
+        let (steps, mut visible_cards) = self.build_start_schedule(CardSetup {
+            hand: opening_deal,
+            draw_pile,
+            deck_num,
+        })?;
         if preserve_refill_floor {
             self.managers
                 .execute_card(CardCommand::PreserveRefillFloor)

@@ -64,7 +64,50 @@ async fn hero_editor_sets_configured_rank_and_level() {
 }
 
 #[tokio::test]
-async fn hero_editor_sets_configured_resonance_without_materials() {
+async fn failed_template_switch_preserves_the_active_cube_layout() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (46, 'template-switch', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let heroes = UserHeroModel::new(46, pool.clone());
+    heroes.create_hero(3003).await.unwrap();
+    heroes
+        .replace_talent_cubes(3003, 1, vec![(100, 0, 0, 0)])
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_template_switch
+         BEFORE UPDATE OF use_talent_template_id ON heroes
+         BEGIN
+             SELECT RAISE(ABORT, 'template switch rejected');
+         END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(heroes.switch_talent_template(3003, 2).await.is_err());
+    let after = heroes.get_hero(3003).await.unwrap();
+    assert_eq!(after.record.use_talent_template_id, 1);
+    let active_layout: Vec<(i32, i32, i32, i32)> = sqlx::query_as(
+        "SELECT cube_id, direction, pos_x, pos_y FROM hero_talent_cubes WHERE hero_uid = ?",
+    )
+    .bind(after.record.uid)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(active_layout, [(100, 0, 0, 0)]);
+}
+
+#[tokio::test]
+async fn hero_editor_sets_configured_resonance_and_the_active_layout() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
     let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
@@ -82,21 +125,63 @@ async fn hero_editor_sets_configured_resonance_without_materials() {
         .set_level(&pool, 3003, 75)
         .await
         .unwrap();
-    let rank = heroes.get_hero(3003).await.unwrap().record.rank;
-    let target = config::configs::get()
+    let before = heroes.get_hero(3003).await.unwrap();
+    heroes.switch_talent_template(3003, 2).await.unwrap();
+    let tables = config::configs::get();
+    let talent = tables
         .character_talent
         .iter()
-        .filter(|talent| talent.hero_id == 3003 && talent.requirement <= rank)
-        .map(|talent| talent.talent_id)
-        .max()
+        .filter(|talent| talent.hero_id == 3003 && talent.requirement <= before.record.rank)
+        .max_by_key(|talent| talent.talent_id)
         .unwrap();
+    let target = talent.talent_id;
+    let scheme = tables.default_talent_scheme(talent).unwrap();
+    let authored = scheme.placements().unwrap();
+    let mut expected = authored.clone();
+    assert!(!expected.is_empty());
+    expected.sort_unstable();
 
-    let update = HeroManager::new(45)
-        .set_resonance(&pool, 3003, target)
-        .await
-        .unwrap();
+    for _ in 0..2 {
+        heroes.replace_talent_cubes(3003, 2, vec![]).await.unwrap();
+        let update = HeroManager::new(45)
+            .set_resonance(&pool, 3003, target)
+            .await
+            .unwrap();
+        assert_eq!(update.talent, Some(target));
+        assert_eq!(update.use_talent_template_id, Some(2));
+        let layout = |cubes: Vec<_>| {
+            cubes
+                .into_iter()
+                .map(|cube: sonettobuf::TalentCubeInfo| {
+                    (
+                        cube.cube_id.unwrap(),
+                        cube.direction.unwrap(),
+                        cube.pos_x.unwrap(),
+                        cube.pos_y.unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let sorted = |cubes| {
+            let mut placed = layout(cubes);
+            placed.sort_unstable();
+            placed
+        };
+        assert_eq!(sorted(update.talent_cube_infos), expected);
+        let saved = heroes.get_template_info(3003, 2).await.unwrap();
+        assert_eq!(sorted(saved.talent_cube_infos), expected);
 
-    assert_eq!(update.talent, Some(target));
+        heroes.replace_talent_cubes(3003, 2, vec![]).await.unwrap();
+        let loaded = heroes
+            .load_talent_scheme(3003, scheme.talent_id, scheme.talent_mould, 2)
+            .await
+            .unwrap();
+        assert_eq!(layout(loaded.talent_cube_infos), authored);
+        let snapshot = super::super::snapshot(&pool, heroes.get_hero(3003).await.unwrap())
+            .await
+            .unwrap();
+        assert_eq!(sorted(snapshot.talent_cube_infos), expected);
+    }
 }
 
 #[tokio::test]

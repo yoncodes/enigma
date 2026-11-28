@@ -26,7 +26,15 @@ impl BuffManager {
                         .is_some_and(|added| !added.pre_markers.is_empty());
                 if changes.change.rejected.is_none() && (refresh || changes.change.added.is_some())
                 {
-                    changes.burn_application = burn;
+                    changes.burn_application = burn.map(|application| {
+                        if origin.domain == crate::engine::skill::rule::RuleDomain::Behavior
+                            && origin.key == crate::engine::skill::behavior::registry::ADD_BUFF_KEY
+                        {
+                            application.with_partial_overflow(&changes.change)
+                        } else {
+                            application
+                        }
+                    });
                 }
                 changes
             }
@@ -367,6 +375,11 @@ impl BuffManager {
                 },
             ),
         };
+        if let Some(owner) = plan.array_owner
+            && let Some(added) = changes.change.added.as_ref()
+        {
+            self.attach_array_owner(added, owner);
+        }
         self.reconcile_transition_progress();
         changes.with_pre_add_refreshes(pre_add_refreshes)
     }
@@ -482,14 +495,16 @@ impl BuffManager {
             plan.route,
             &plan.definition,
             plan.args,
-            plan.repeat,
-            plan.action,
+            super::super::apply::GrantActionPlan {
+                action: plan.action,
+                repeat: plan.repeat,
+                uid: plan.uid,
+                refresh_uids: &plan.refresh_uids,
+                layer_refresh: plan.layer_refresh,
+                layer_refresh_uid,
+                fanout: &fanout,
+            },
             planned_removed,
-            plan.uid,
-            &plan.refresh_uids,
-            plan.layer_refresh,
-            layer_refresh_uid,
-            &fanout,
         );
         if let Some(progress) = plan.transition_progress {
             self.transition_progress

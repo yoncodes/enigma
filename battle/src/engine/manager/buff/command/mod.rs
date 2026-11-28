@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use sonettobuf::BuffActInfo;
 
 use crate::engine::{
+    entity::attr::AttrId,
     event::payload::BattleEvent,
     manager::hp::HpManager,
     skill::{
@@ -38,6 +39,7 @@ pub struct BuffGrant {
 pub enum BuffGrantRelation {
     Child,
     Normal,
+    AllyAction,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +66,13 @@ pub struct SourceRelativeBuffGrant {
     pub relation: Option<BuffGrantRelation>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedAttributeGrant {
+    pub grant: BuffGrant,
+    pub attr_snapshots: Vec<(i64, AttrId, i32)>,
+    pub relation: Option<BuffGrantRelation>,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) struct GrantRequest {
     pub source_uid: i64,
@@ -72,7 +81,14 @@ pub(super) struct GrantRequest {
     pub input: GrantInput,
     pub occurrences: u32,
     pub child_uid_reservations: u32,
-    pub force_normal_uid: bool,
+    pub uid_mode: GrantUidMode,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum GrantUidMode {
+    Configured,
+    Normal,
+    AllyAction,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -95,8 +111,26 @@ impl From<&BuffGrant> for GrantRequest {
             input: grant.amount.map_or(GrantInput::Default, GrantInput::Layer),
             occurrences: grant.occurrences,
             child_uid_reservations: grant.child_uid_reservations,
-            force_normal_uid: false,
+            uid_mode: GrantUidMode::Configured,
         }
+    }
+}
+
+impl GrantRequest {
+    fn related(grant: &BuffGrant, relation: Option<BuffGrantRelation>) -> Self {
+        let mut request = Self::from(grant);
+        match relation {
+            Some(BuffGrantRelation::Child) => {
+                request.input = GrantInput::ChildInstance {
+                    layer: grant.amount.unwrap_or_default(),
+                    layer_specified: grant.amount.is_some(),
+                };
+            }
+            Some(BuffGrantRelation::Normal) => request.uid_mode = GrantUidMode::Normal,
+            Some(BuffGrantRelation::AllyAction) => request.uid_mode = GrantUidMode::AllyAction,
+            None => {}
+        }
+        request
     }
 }
 
@@ -371,12 +405,18 @@ pub enum BuffCommand {
     Accumulate(BuffGrant),
     GrantStateful(BuffGrantChild),
     GrantSourceRelative(SourceRelativeBuffGrant),
+    GrantSharedAttribute(SharedAttributeGrant),
     GrantUsingChildUid(BuffGrant),
     GrantUsingNormalUid(BuffGrant),
     GrantChild(BuffGrantChild),
+    GrantArray {
+        grant: BuffGrantChild,
+        owner: super::array::ArrayBuffOwner,
+    },
     GrantInternalChild(BuffGrantChild),
     RenewTimedChild(BuffGrantChild),
     Consume(BuffConsume),
+    ConsumeAttackCharge(BuffConsume),
     ConsumeCount(BuffConsume),
     ConsumeEffectCount(BuffConsume),
     ConsumeCoalesced(BuffConsume),
@@ -386,6 +426,7 @@ pub enum BuffCommand {
     ForceExpire(BuffRemove),
     BreakShield(BuffRemove),
     RemoveAfterTrigger(BuffRemove),
+    ExpireArrayBuff(BuffRemove),
     LoseStack(BuffRemove),
     EndChannel(BuffRemove),
     CompleteSelection(BuffRemove),
@@ -415,6 +456,7 @@ pub enum BuffCommand {
 pub(crate) struct BuffPlan {
     pub origin: CommandOrigin,
     action: BuffPlanAction,
+    array_owner: Option<super::array::ArrayBuffOwner>,
 }
 
 impl BuffPlan {
@@ -589,20 +631,6 @@ impl BuffPlan {
             .extend(values.iter().cloned());
         plan.initial_act_info_markers = Some(values);
         plan.snapshot_markers = true;
-    }
-
-    pub(crate) fn initialize_added_act_info_without_markers(&mut self, values: Vec<BuffActInfo>) {
-        if values.is_empty() {
-            return;
-        }
-        let plan = match &mut self.action {
-            BuffPlanAction::Grant(plan) => plan.as_mut(),
-            _ => return,
-        };
-        plan.initial_act_info
-            .get_or_insert_with(Vec::new)
-            .extend(values);
-        plan.initial_act_info_markers = Some(Vec::new());
     }
 
     pub(crate) fn initialize_added_and_fanout_snapshot_act_info(
@@ -898,10 +926,7 @@ mod plan;
 mod result;
 pub(crate) use burn::BurnApplication;
 
-pub use result::{
-    BuffChanges, BuffLifecycleTransition, BuffPublishPart, BuffRefreshWire, BuffReplacementParts,
-    BuffStateSnapshotWire,
-};
+pub use result::{BuffChanges, BuffLifecycleTransition, BuffPublishPart, BuffReplacementParts};
 
 #[cfg(test)]
 mod tests;

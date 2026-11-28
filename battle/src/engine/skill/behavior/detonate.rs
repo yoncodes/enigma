@@ -54,7 +54,7 @@ impl BehaviorHandler for Handler {
                 BuffActKind::Cure | BuffActKind::AdvancedCure => {
                     buff_act::cure::heal_command(context.managers, &subscriber, 20009)
                 }
-                BuffActKind::Poison => buff_act::damage_over_time::detonation_rule_op(
+                BuffActKind::Poison => buff_act::damage_over_time::damage_rule_op(
                     context.managers,
                     context.pool,
                     context.determinism,

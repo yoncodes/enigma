@@ -112,7 +112,7 @@ fn battle_start_condition_has_distinct_reserve_and_wave_routes() {
             TargetRequest::self_only(),
         );
         slot.conditions = parse_conditions(config::configs::get(), raw);
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         let keys = slot.compiled_subscriptions().unwrap();
         assert!(keys.iter().any(|key| key.event == EventKind::EntityEntered));
         assert_eq!(

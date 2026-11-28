@@ -24,6 +24,76 @@ fn queue_from_played(
 }
 
 #[test]
+fn next_player_action_index_follows_generated_casts() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3097),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![30970161],
+                skill_group1: vec![30970111, 30970112, 30970113],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(30970113),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 1,
+        }))
+        .unwrap();
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let player = run_player_phase(
+        &fight,
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [RoundCommand::PlayCard {
+            card_index: 0,
+            target_uid: Some(-1),
+            chosen_skill_id: None,
+            recorded_skill: None,
+        }],
+        &[],
+        1,
+        99_998,
+    )
+    .unwrap();
+    let [generated] = managers.card.queued_use_cards() else {
+        panic!("expected one generated cast");
+    };
+    assert_eq!(generated.card.skill_id, Some(30970171));
+    assert_eq!(generated.card_index, 2);
+    assert_eq!(player.next_action_index, 3);
+}
+
+#[test]
 fn action_queue_commit_selects_everecho_group_for_its_enabling_buff() {
     init_config();
     for (initial_group, buff, expected_group) in [
@@ -135,7 +205,7 @@ fn action_queue_commit_selects_everecho_group_for_its_enabling_buff() {
             }
         }
         let mut projected = Vec::new();
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         for step in &steps {
             collect_group_changes(step, &mut projected);
         }
@@ -204,7 +274,7 @@ fn action_queue_commit_records_cards_in_an_independent_buff_act_frame() {
         &Default::default(),
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[0].act_effect.len(), 3);
@@ -343,11 +413,13 @@ fn active_precast_card_publishes_moxie_after_its_card_indexed_skill() {
         )],
     });
     let result = run_player_action_queue(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [CardPlay {
             origin: crate::engine::manager::card::CARD_PLAY_ORIGIN,
             hand_index: 0,
@@ -360,7 +432,7 @@ fn active_precast_card_publishes_moxie_after_its_card_indexed_skill() {
         0,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert_eq!(steps.len(), 3);
     assert_eq!(steps[0].act_effect.len(), 3);
@@ -428,11 +500,13 @@ fn dead_queued_target_retargets_the_next_living_enemy() {
         slots: Vec::new(),
     });
     let result = run_player_action_queue(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [CardPlay {
             origin: CARD_PLAY_ORIGIN,
             hand_index: 0,
@@ -445,7 +519,7 @@ fn dead_queued_target_retargets_the_next_living_enemy() {
         0,
     )
     .unwrap();
-    let effects = crate::engine::packet::timeline::project(&result.frames)
+    let effects = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .flat_map(|step| step.act_effect)
@@ -546,11 +620,13 @@ fn cards_without_a_living_current_enemy_resolve_support_effects_or_only_grant_mo
         }
         let result = run_player_phase(
             &fight,
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [RoundCommand::PlayCard {
                 card_index: 0,
                 target_uid: Some(-1),
@@ -577,7 +653,7 @@ fn cards_without_a_living_current_enemy_resolve_support_effects_or_only_grant_mo
 
     let (attack, attack_managers) = run(false);
     assert_eq!(attack_managers.ex_point.get(10), 1);
-    let steps = crate::engine::packet::timeline::project(&attack.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&attack.frames).unwrap();
     let invalid = steps
         .iter()
         .find(|step| {
@@ -667,11 +743,13 @@ fn terminal_player_action_stops_the_remaining_action_queue() {
 
     let result = run_player_phase(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [
             RoundCommand::PlayCard {
                 card_index: 0,
@@ -767,11 +845,13 @@ fn side_owned_support_card_reports_defeated_opponents_during_wave_transition() {
 
     let result = run_player_phase(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [RoundCommand::PlayCard {
             card_index: 0,
             target_uid: Some(-1),
@@ -784,7 +864,7 @@ fn side_owned_support_card_reports_defeated_opponents_during_wave_transition() {
     )
     .unwrap()
     .drain;
-    let invalid = crate::engine::packet::timeline::project(&result.frames)
+    let invalid = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| {
@@ -862,11 +942,13 @@ fn repeated_play_index_tracks_the_composed_mutating_hand() {
 
     let result = run_player_phase(
         &fight,
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [
             RoundCommand::PlayCard {
                 card_index: 2,
@@ -986,11 +1068,13 @@ fn queued_move_settles_moxie_in_input_order() {
         };
         let result = run_player_phase(
             &fight,
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             commands,
             &[],
             1,
@@ -998,7 +1082,7 @@ fn queued_move_settles_moxie_in_input_order() {
         )
         .unwrap()
         .drain;
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         let skill = steps
             .iter()
             .position(|step| step.act_id == Some(100))
@@ -1018,6 +1102,140 @@ fn queued_move_settles_moxie_in_input_order() {
         assert_eq!(managers.ex_point.get(20), 2);
         assert_eq!(managers.card.hand()[1].skill_id, Some(201));
     }
+}
+
+#[test]
+fn cast_channel_releases_and_expires_on_a_move_only_turn() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3113),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![31130111],
+                    buffs: vec![BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(31130131),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(40),
+                        buff_id: Some(832400103),
+                        from_uid: Some(20),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let first = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31130111),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![
+                first.clone(),
+                CardInfo {
+                    uid: Some(20),
+                    skill_id: Some(31130121),
+                    ..Default::default()
+                },
+            ],
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        }))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::RecordCastChannel(
+            crate::engine::manager::card::CardRecordCastChannel {
+                origin: CARD_PLAY_ORIGIN,
+                buff_uid: 30,
+                cards: vec![first],
+            },
+        ))
+        .unwrap();
+    let phase = run_player_phase(
+        &fight,
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [RoundCommand::MoveCard {
+            from_index: 0,
+            to_index: 1,
+        }],
+        &[],
+        1,
+        99_998,
+    )
+    .unwrap();
+
+    let [queued] = managers.card.queued_use_cards() else {
+        panic!("expected one memorized card to be released");
+    };
+    assert_eq!(queued.card.skill_id, Some(31130111));
+    let outcomes = &phase.drain.outcomes;
+    let queued_at = outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Card(changes) if changes.queued_use_card.is_some()
+            )
+        })
+        .unwrap();
+    let removed_at = outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(changes)
+                    if changes.change.removed.iter().any(|removed| removed.buff.uid == Some(30))
+            )
+        })
+        .unwrap();
+    assert!(queued_at < removed_at);
+    assert!(outcomes.iter().any(|outcome| matches!(
+        outcome,
+        RuleOutcome::SkillLifecycle(crate::engine::skill::action::SkillLifecycle::ActionCompleted(action))
+            if action.skill_id == 31130111
+    )));
+    assert!(!managers.buff.has_buff_id(10, 31130131));
+    assert!(managers.card.cast_channel(30).is_none());
+    assert!(managers.buff.has_buff_id(20, 832400103));
 }
 
 #[test]
@@ -1091,11 +1309,13 @@ fn terminal_player_action_settles_the_trailing_move() {
         }
         let result = run_player_phase(
             &fight,
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             [
                 RoundCommand::PlayCard {
                     card_index: 0,
@@ -1186,11 +1406,13 @@ fn queued_move_does_not_grant_moxie_to_a_special_resource() {
     });
 
     run_player_commands(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [RoundCommand::MoveCard {
             from_index: 0,
             to_index: 1,

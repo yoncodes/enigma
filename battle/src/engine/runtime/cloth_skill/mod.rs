@@ -1,7 +1,7 @@
 use sonettobuf::{FightStep, RedealCardInfoPush, UseClothSkillReply, UseClothSkillRequest};
 
 use crate::engine::{
-    fight::versions::{RedealWireLayout, redeal_wire_layout},
+    fight::versions::{FightVersion, WireProfile},
     manager::card::CardChangeKind,
     round::state::continuation_round_shell,
 };
@@ -9,6 +9,7 @@ use crate::engine::{
 use super::{BattleRuntime, change, drain, executor, project_result, record};
 
 mod crystal;
+mod upgrade;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -61,8 +62,8 @@ impl BattleRuntime {
     ) -> Option<UseClothSkillReply> {
         self.pending_redeal = None;
         let skill_type = ClothSkillType::try_from(request.r#type?).ok()?;
-        let fight_version = self.fight.version.unwrap_or_default();
-        let absorb_hurt_map_layout = self.absorb_hurt_map_layout;
+        let fight_version = self.wire.version;
+        let wire = self.wire;
         let steps = match skill_type {
             ClothSkillType::ClothSkill => {
                 let source_uid = request.from_id.unwrap_or_default();
@@ -131,54 +132,40 @@ impl BattleRuntime {
                     (changes.kind == CardChangeKind::RedealtKeepRanks).then_some(changes)
                 });
                 self.cloth_redealt |= redeal.is_some();
-                match redeal_wire_layout(fight_version)? {
-                    RedealWireLayout::Version6 => {
+                match fight_version {
+                    FightVersion::V6 => {
                         self.pending_redeal = redeal.map(|changes| RedealCardInfoPush {
                             card_group: changes.after.clone(),
                             deal_card_group: Vec::new(),
                         });
                     }
-                    RedealWireLayout::Version7 => {
+                    FightVersion::V7 => {
                         if redeal.is_some()
                             || result.outcomes.iter().any(|outcome| {
                                 matches!(outcome, executor::RuleOutcome::Card(changes)
                                     if changes.kind == CardChangeKind::UniversalAdded)
                             })
                         {
+                            let snapshot = if redeal.is_some() {
+                                self.managers.card.visible_state_snapshot(1)
+                            } else {
+                                self.managers.card.state_snapshot(1)
+                            };
                             result.frames.push(record::SemanticFrame {
                                 owner: record::FrameOwner::Command,
                                 trigger: record::FrameTrigger::Active,
                                 items: vec![record::FrameItem::Change(Box::new(
-                                    change::BattleChange::CardStateSnapshot(
-                                        self.managers.card.state_snapshot(1),
-                                    ),
+                                    change::BattleChange::CardStateSnapshot(snapshot),
                                 ))],
                             });
                         }
                     }
                 }
-                project_result(result, fight_version, absorb_hurt_map_layout)
+                project_result(result, wire)
                     .inspect_err(|error| tracing::warn!(%error, "cloth skill projection failed"))
                     .ok()?
             }
-            ClothSkillType::HeroUpgrade => {
-                let owner_uid = request.from_id?;
-                let upgrade_id = request.skill_id?;
-                let option_id = i32::try_from(request.to_id?).ok()?;
-                let applied = self.managers.select_upgrade(
-                    &mut self.fight,
-                    owner_uid,
-                    upgrade_id,
-                    option_id,
-                )?;
-                project_changes(
-                    [change::BattleChange::UpgradeApplied(Box::new(applied))],
-                    fight_version,
-                    absorb_hurt_map_layout,
-                )
-                .inspect_err(|error| tracing::warn!(%error, "hero upgrade projection failed"))
-                .ok()?
-            }
+            ClothSkillType::HeroUpgrade => upgrade::apply(self, &request)?,
             ClothSkillType::Contract => {
                 if request.skill_id.unwrap_or_default() != 0 {
                     return None;
@@ -251,8 +238,7 @@ impl BattleRuntime {
                         change::BattleChange::Buff(Box::new(bound_buff)),
                         change::BattleChange::Contract(bound_selected),
                     ],
-                    fight_version,
-                    absorb_hurt_map_layout,
+                    wire,
                 )
                 .inspect_err(|error| tracing::warn!(%error, "contract selection projection failed"))
                 .ok()?
@@ -385,13 +371,11 @@ impl BattleRuntime {
                         ],
                     },
                 ];
-                crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-                    &frames,
-                    fight_version,
-                    absorb_hurt_map_layout,
-                )
-                .inspect_err(|error| tracing::warn!(?error, "conduit selection projection failed"))
-                .ok()?
+                crate::engine::packet::timeline::project(&frames, wire)
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "conduit selection projection failed")
+                    })
+                    .ok()?
             }
             ClothSkillType::ExtraRound => {
                 if request.skill_id.unwrap_or_default() != 0
@@ -402,7 +386,7 @@ impl BattleRuntime {
                 let owner_uid = request.from_id?;
                 let granted =
                     crate::engine::mechanic::extra_round::grant(&mut self.managers, owner_uid)?;
-                self.round_state.grant_extra_round();
+                self.round_state.grant_extra_round(granted.skill);
                 let team_type = granted.marker.team_type;
                 let frames = [
                     record::SemanticFrame {
@@ -435,13 +419,9 @@ impl BattleRuntime {
                         ],
                     },
                 ];
-                crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-                    &frames,
-                    fight_version,
-                    absorb_hurt_map_layout,
-                )
-                .inspect_err(|error| tracing::warn!(?error, "extra round projection failed"))
-                .ok()?
+                crate::engine::packet::timeline::project(&frames, wire)
+                    .inspect_err(|error| tracing::warn!(?error, "extra round projection failed"))
+                    .ok()?
             }
             ClothSkillType::EzioBigSkill => {
                 let owner_uid = request.from_id?;
@@ -502,7 +482,7 @@ impl BattleRuntime {
                 )
                 .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
                 .ok()?;
-                project_result(result, fight_version, absorb_hurt_map_layout)
+                project_result(result, wire)
                     .inspect_err(|error| tracing::warn!(%error, "cloth skill projection failed"))
                     .ok()?
             }
@@ -518,7 +498,8 @@ impl BattleRuntime {
             round.ex_point_info = self.managers.ex_point_info(&self.fight);
         }
         let hero_sp_attributes = self.managers.hero_sp_attributes(&self.fight);
-        let tuning_snapshot = skill_type == ClothSkillType::ClothSkill && fight_version == 7;
+        let tuning_snapshot =
+            skill_type == ClothSkillType::ClothSkill && fight_version == FightVersion::V7;
         if tuning_snapshot || hero_sp_attributes != self.round_state.hero_sp_attributes {
             self.round_state.hero_sp_attributes = hero_sp_attributes.clone();
             round.hero_sp_attributes = hero_sp_attributes;
@@ -537,8 +518,7 @@ impl BattleRuntime {
 
 fn project_changes(
     changes: impl IntoIterator<Item = change::BattleChange>,
-    fight_version: i32,
-    absorb_hurt_map_layout: crate::engine::fight::versions::AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<FightStep>, String> {
     let frame = record::SemanticFrame {
         owner: record::FrameOwner::Command,
@@ -548,12 +528,7 @@ fn project_changes(
             .map(|change| record::FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-        &[frame],
-        fight_version,
-        absorb_hurt_map_layout,
-    )
-    .map_err(|error| format!("{error:?}"))
+    crate::engine::packet::timeline::project(&[frame], wire).map_err(|error| format!("{error:?}"))
 }
 
 #[cfg(test)]

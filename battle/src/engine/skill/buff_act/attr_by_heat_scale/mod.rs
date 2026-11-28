@@ -39,6 +39,7 @@ pub fn attribute_delta(feature: &ActiveBuffFeature, attr_id: AttrId, buffs: &Buf
         .unwrap_or_default()
 }
 
+#[cfg(test)]
 pub fn snapshot(buff_id: i32, raw_value: i32) -> Option<Vec<BuffActInfo>> {
     snapshot_features(BuffManager::configured_features(buff_id), raw_value)
 }

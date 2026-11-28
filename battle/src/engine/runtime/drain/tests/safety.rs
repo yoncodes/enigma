@@ -69,6 +69,45 @@ fn canceling_an_action_releases_its_held_after_action_casts() {
 }
 
 #[test]
+fn retired_followup_releases_its_cleanup_before_the_next_cast() {
+    let action_path = vec![0];
+    let mut state = DrainState::new(TargetContext::default());
+    state.open_action(action_path.clone());
+    let cast = |skill_id| {
+        queued(RuleOp::Skill(
+            SkillRequest {
+                source_uid: 10,
+                skill_id,
+            }
+            .into(),
+        ))
+    };
+    let mut retired = cast(100);
+    retired.subscriber = Some(SubscriberContext::for_skill(10, 100));
+    state.push_after_hit_cast(action_path.clone(), retired);
+    let cleanup = RuleOp::Command(BattleCommand::Buff(BuffCommand::ForceExpire(BuffRemove {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60010, "DisperseForce2"),
+        },
+        target_uid: 10,
+        selector: BuffRemoveSelector::IdOrType(30810109),
+    })));
+    assert!(
+        state
+            .bind_followup_cleanup(&action_path, queued(cleanup.clone()))
+            .is_none()
+    );
+    state.push_after_hit_cast(action_path.clone(), cast(200));
+    state.retire_replaced_subscriber_casts(10, [200]);
+
+    let released = state.take_after_action_casts(&action_path);
+    assert_eq!(released.len(), 2);
+    assert_eq!(released[0].1.op, cleanup);
+    assert!(matches!(&released[1].1.op, RuleOp::Skill(skill) if skill.plan.skill_id == 200));
+}
+
+#[test]
 fn repeated_capped_state_commands_commit_cumulative_absolute_markers() {
     crate::test_support::init_config();
     let fight = Fight {
@@ -113,14 +152,17 @@ fn repeated_capped_state_commands_commit_cumulative_absolute_markers() {
     )));
     let mut queue = VecDeque::from([queued(command.clone()), queued(command)]);
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 
@@ -164,7 +206,7 @@ fn dead_slot(behavior: ParsedBehavior) -> SkillEffectSlot {
         kind: crate::engine::skill::condition::registry::parse(812, "Dead", &[]).unwrap(),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     slot
 }
 
@@ -316,15 +358,18 @@ fn death_settlement_restores_depth_after_nested_error() {
     let mut state = DrainState::new(TargetContext::default());
 
     let error = drain_death_settlement_queue(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
+        crate::engine::runtime::drain::DrainAccess {
+            managers: &mut managers,
+            pool: &pool,
+            catalog: &SkillEffectCatalog::default(),
+            determinism: &mut RoundDeterminism::default(),
+            result: &mut result,
+            state: &mut state,
+        },
         VecDeque::from([queued(RuleOp::ModifyActiveSkillTargets {
             additional_count: 1,
         })]),
-        &mut result,
-        &mut state,
+        &[],
     )
     .unwrap_err();
 
@@ -489,14 +534,17 @@ fn terminal_skips_unstarted_losing_subscribers_by_presentation_frame_owner() {
             },
         ]);
 
-        let result = drain_queue_with_frames(
-            &mut managers,
-            &pool,
-            &SkillEffectCatalog::default(),
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+        let result = drain_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &SkillEffectCatalog::default(),
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             &mut queue,
             frames,
+            DefenderCardCleanupOwner::DeathAction,
         )
         .unwrap();
 
@@ -576,8 +624,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
         ..Default::default()
     };
     let mut defender =
-        crate::engine::fight::defender::Defender::build_monster_with_uid(30111001, -1, 1, 2)
-            .unwrap();
+        crate::engine::fight::defender::Defender::test_monster(30111001, -1, 1, 2).unwrap();
     defender.current_hp = Some(1);
     defender.attr = Some(HeroAttribute {
         hp: Some(1),
@@ -842,7 +889,7 @@ fn terminal_commit_keeps_winner_reactions_and_completes_the_current_action() {
             kind: crate::engine::skill::condition::registry::parse(opcode, type_name, &[]).unwrap(),
             raw_args: Vec::new(),
         }];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();

@@ -33,7 +33,7 @@ fn opening_cards_exist_before_card_setup_rules_run() {
         kind: ParsedConditionKind::None(NoneMode::CardSetup),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -42,11 +42,13 @@ fn opening_cards_exist_before_card_setup_rules_run() {
 
     let (result, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: vec![CardInfo {
                 uid: Some(10),
@@ -83,7 +85,7 @@ fn opening_cards_exist_before_card_setup_rules_run() {
     );
     assert_eq!(managers.card.hand()[0].energy, Some(2));
     assert_eq!(managers.card.deck_num(), 30);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps.first().unwrap().act_effect[0].effect_type,
         Some(sonettobuf::effect_type_enum::EffectType::Enterfightdeal as i32)
@@ -137,11 +139,13 @@ fn opening_raw_deal_uses_surplus_cards_to_refill_composed_slots() {
 
     let (_, dealt) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: raw_deal.clone(),
             draw_pile: Vec::new(),
@@ -214,7 +218,7 @@ fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog =
         SkillEffectCatalog::from_roots(config::configs::get(), [1163852001], std::iter::empty());
     catalog.insert(ParsedSkillEffect {
@@ -238,11 +242,13 @@ fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
 
     let (start, dealt) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut determinism,
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: opening[..8].to_vec(),
             draw_pile: opening[8..].to_vec(),
@@ -265,7 +271,7 @@ fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
     assert_eq!(dealt, opening);
     assert_eq!(managers.card.normal_hand_len(), 11);
     assert_eq!(managers.card.deck_num(), 46);
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     assert_eq!(
         steps
             .iter()
@@ -307,7 +313,7 @@ fn start_schedule_runs_the_leading_round_start_lane() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -316,11 +322,13 @@ fn start_schedule_runs_the_leading_round_start_lane() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -334,7 +342,7 @@ fn start_schedule_runs_the_leading_round_start_lane() {
 }
 
 #[test]
-fn opening_includes_defender_self_buff_maintenance_only() {
+fn opening_includes_defender_buff_maintenance_only() {
     init_config();
     let defender = |uid, skill_id, buffs| FightEntityInfo {
         uid: Some(uid),
@@ -374,6 +382,8 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                             ..Default::default()
                         }],
                     ),
+                    defender(-6, 116320000, Vec::new()),
+                    defender(-7, 116320000, Vec::new()),
                 ],
                 ..Default::default()
             }),
@@ -397,12 +407,15 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                 SkillEffectSlot::new(ParsedBehavior::new(1, "AddBuff", vec![buff_id]), target);
             slot.condition_target = source();
             slot.conditions = conditions;
-            slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
             slot
         };
         let absent = BuffConditionMode::Absent;
-        let mut catalog =
-            SkillEffectCatalog::from_roots(config::configs::get(), [116371016], std::iter::empty());
+        let mut catalog = SkillEffectCatalog::from_roots(
+            config::configs::get(),
+            [116371016, 116320000],
+            std::iter::empty(),
+        );
         for (skill_id, slot) in [
             (
                 40,
@@ -446,11 +459,13 @@ fn opening_includes_defender_self_buff_maintenance_only() {
 
         let (opening, _) = run_start(
             managers.catalog(),
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             CardSetup {
                 hand: Vec::new(),
                 draw_pile: Vec::new(),
@@ -469,7 +484,7 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                     .map(|child| skill_count(child, skill_id))
                     .sum::<usize>()
         }
-        let steps = crate::engine::packet::timeline::project(&opening.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&opening.frames).unwrap();
         assert_eq!(
             steps
                 .iter()
@@ -486,7 +501,7 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                 0
             );
         }
-        assert_eq!(
+        let grant_count = |target_uid, buff_id| {
             opening
                 .outcomes
                 .iter()
@@ -495,15 +510,25 @@ fn opening_includes_defender_self_buff_maintenance_only() {
                     _ => None,
                 })
                 .flatten()
-                .filter(|added| { added.target_uid == -1 && added.buff.buff_id == Some(116371017) })
-                .count(),
-            1
-        );
+                .filter(|added| {
+                    added.target_uid == target_uid && added.buff.buff_id == Some(buff_id)
+                })
+                .count()
+        };
+        assert_eq!(grant_count(-1, 116371017), 1);
         assert!(
             managers
                 .buff
                 .active_for(-1)
                 .any(|buff| buff.buff_id == Some(116371017))
+        );
+        let side_uid = crate::engine::fight::rules::DEFENDER_SIDE_UID;
+        assert_eq!(grant_count(side_uid, 116320000), 1);
+        assert!(
+            managers
+                .buff
+                .active_for(side_uid)
+                .any(|buff| buff.buff_id == Some(116320000))
         );
     }
 }
@@ -539,11 +564,13 @@ fn opening_round_does_not_consume_a_timed_layered_buff() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -588,7 +615,7 @@ fn opening_round_advances_a_timed_buff_granted_during_setup() {
         ),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -597,11 +624,13 @@ fn opening_round_advances_a_timed_buff_granted_during_setup() {
 
     run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -649,7 +678,7 @@ fn opening_round_does_not_advance_a_buff_granted_by_round_start() {
         kind: ParsedConditionKind::None(NoneMode::RoundStart),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -658,11 +687,13 @@ fn opening_round_does_not_advance_a_buff_granted_by_round_start() {
 
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -678,7 +709,7 @@ fn opening_round_does_not_advance_a_buff_granted_by_round_start() {
         .find(|buff| buff.buff_id == Some(30950113))
         .unwrap();
     assert_eq!(buff.duration, Some(3));
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     assert!(!steps.iter().any(|step| {
         step.act_effect.iter().any(|effect| {
             effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
@@ -729,7 +760,8 @@ fn version_seven_opening_orders_immunity_duration_and_buff_gate() {
         ),
         raw_args: Vec::new(),
     }];
-    enter_fight.compiled_route = ConditionRoute::compile(&enter_fight.conditions);
+    enter_fight.compiled_route =
+        ConditionRoute::compile(&enter_fight.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31430171], []);
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
@@ -738,14 +770,16 @@ fn version_seven_opening_orders_immunity_duration_and_buff_gate() {
 
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -870,7 +904,7 @@ fn version_seven_opening_interleaves_round_start_and_buff_gate_skills_by_owner()
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let round_start = || ParsedCondition {
@@ -903,14 +937,16 @@ fn version_seven_opening_interleaves_round_start_and_buff_gate_skills_by_owner()
 
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext {
-            current_round: 1,
-            ..Default::default()
-        },
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -967,7 +1003,7 @@ fn version_seven_opening_groups_sync_and_late_setup() {
             TargetRequest::self_only(),
         );
         slot.conditions = vec![condition];
-        slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
         slot
     };
     let mut catalog = SkillEffectCatalog::default();
@@ -995,11 +1031,13 @@ fn version_seven_opening_groups_sync_and_late_setup() {
 
     let (start, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),
@@ -1009,7 +1047,7 @@ fn version_seven_opening_groups_sync_and_late_setup() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let sync = steps
         .iter()
         .position(|step| contains_skill(step, 40))
@@ -1073,11 +1111,13 @@ fn lingering_glow_opening_grants_team_attributes_under_its_opening_owner() {
 
     let (opening, _) = run_start(
         managers.catalog(),
-        &mut managers,
-        &pool,
-        crate::engine::skill::effect::catalog::global(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         CardSetup {
             hand: Vec::new(),
             draw_pile: Vec::new(),

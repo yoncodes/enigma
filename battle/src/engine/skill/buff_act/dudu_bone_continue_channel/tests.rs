@@ -3,7 +3,7 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 use super::*;
 use crate::engine::{
     event::bus::EventBus,
-    runtime::executor::execute_rule_op,
+    runtime::executor::execute_test_rule_op,
     skill::{buff_act, subscriber},
 };
 
@@ -43,7 +43,7 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
     let first = rule_ops(&managers, &pool, &subscriber, &event).unwrap();
     assert_eq!(first.len(), 2);
     for op in first {
-        execute_rule_op(&mut managers, &mut bus, op).unwrap();
+        execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
     }
     assert_eq!(managers.ex_point.get(10), 5);
     assert_eq!(
@@ -59,7 +59,7 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
     let second = rule_ops(&managers, &pool, &subscriber, &event).unwrap();
     assert_eq!(second.len(), 3);
     for op in second {
-        execute_rule_op(&mut managers, &mut bus, op).unwrap();
+        execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
     }
     assert_eq!(managers.ex_point.get(10), 1);
     assert_eq!(

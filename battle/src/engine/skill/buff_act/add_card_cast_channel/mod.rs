@@ -4,7 +4,7 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::{
         BattleManagers,
-        buff::ActiveBuffFeature,
+        buff::{ActiveBuffFeature, BuffCommand, BuffDurationAdvance},
         card::{CardCommand, CardQueueUse, CardRecordCastChannel, CastChannelState, PlayedCard},
     },
     skill::{
@@ -14,9 +14,15 @@ use crate::engine::{
     },
 };
 
+use super::effect_time::ACTION_RESOLUTION_DURATION;
+
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [release_skill, count, mode]
         if *release_skill > 0 && *count > 0 && *mode == 1)
+}
+
+pub(super) fn owns_duration(take_stage: i32) -> bool {
+    take_stage == ACTION_RESOLUTION_DURATION
 }
 
 pub fn referenced_skill(args: &[i32]) -> Option<i32> {
@@ -73,13 +79,10 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<RuleOp>> {
-    let BattleEvent::ActionQueueCommitted {
-        cards: _,
-        action_count,
-        ..
-    } = event
-    else {
-        return None;
+    let action_count = match event {
+        BattleEvent::ActionQueueCommitted { action_count, .. } => *action_count,
+        BattleEvent::EmptyActionAreaResolving { .. } => 0,
+        _ => return None,
     };
     let [release_skill, _, 1] = subscriber.args.as_slice() else {
         return None;
@@ -97,7 +100,7 @@ pub fn rule_ops(
         .into(),
     )];
     for (offset, card) in remembered.iter().cloned().enumerate() {
-        let card_index = *action_count as i32 + offset as i32 + 1;
+        let card_index = action_count as i32 + offset as i32 + 1;
         let mut action: SkillInvocation = SkillRequest {
             source_uid: card.uid?,
             skill_id: card.skill_id?,
@@ -123,6 +126,20 @@ pub fn rule_ops(
             buff_uid: subscriber.buff_uid,
         },
     )));
+    if let Some(take_stage) = managers
+        .buff
+        .duration_stage(subscriber.owner_uid, subscriber.buff_uid)
+        .filter(|&take_stage| owns_duration(take_stage))
+        && let Some(advance) = BuffDurationAdvance::new(
+            take_stage,
+            vec![subscriber.owner_uid],
+            Some(vec![subscriber.buff_uid]),
+        )
+    {
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::AdvanceDuration(advance),
+        )));
+    }
     Some(ops)
 }
 

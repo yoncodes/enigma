@@ -378,7 +378,10 @@ impl CardDeck {
             .hand_ids
             .iter()
             .enumerate()
-            .filter_map(|(index, id)| card_ids.contains(id).then_some(index))
+            .filter_map(|(index, id)| {
+                (card_ids.contains(id) && self.hand[index].temp_card.unwrap_or_default())
+                    .then_some(index)
+            })
             .collect::<Vec<_>>();
         let persistent = indices
             .iter()

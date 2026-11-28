@@ -74,14 +74,17 @@ fn drain_grant_to(
         subscriber: None,
         caster_frame: None,
     }]);
-    drain_queue_with_frames(
-        managers,
-        pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    drain_queue(
+        BattleAccess::new(
+            managers,
+            pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut queue,
         frames,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap()
 }
@@ -103,7 +106,7 @@ fn wire(result: &DrainResult) -> Vec<(i32, i32, i32)> {
     }
     let mut out = Vec::new();
     collect(
-        &crate::engine::packet::timeline::project(&result.frames).unwrap(),
+        &crate::engine::packet::timeline::project_test(&result.frames).unwrap(),
         &mut out,
     );
     out
@@ -343,7 +346,7 @@ fn layered_halo_snapshot_replacement_replaces_each_copy_in_its_own_step() {
     let per_copy = |result: &DrainResult| {
         let mut effects = Vec::new();
         collect(
-            &crate::engine::packet::timeline::project(&result.frames).unwrap(),
+            &crate::engine::packet::timeline::project_test(&result.frames).unwrap(),
             &mut effects,
         );
         let owners = effects

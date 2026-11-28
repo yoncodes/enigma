@@ -1,3 +1,4 @@
+use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 use super::*;
@@ -90,11 +91,13 @@ fn run_round_start(teeth: i32) -> (BattleManagers, DrainResult) {
         .unwrap();
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [30530207]);
     let result = drain::run_group_event(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         BattleEvent::RoundStart,
         ReactionLane::BuffActs,
         Some(&[10]),
@@ -123,7 +126,7 @@ fn grammar_uses_the_configured_cap_to_parse_bonus_buffs() {
 
     assert!(supports(&parsed));
     assert_eq!(
-        super::super::registry::destination(1086, "ToothFairyFantasy", &parsed),
+        super::super::registry::destination(None, 1086, "ToothFairyFantasy", &parsed, None),
         Some(super::super::registry::BuffActDestination::Runtime)
     );
     let wire = super::super::registry::find(1086, "ToothFairyFantasy")

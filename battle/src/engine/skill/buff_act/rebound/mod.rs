@@ -1,7 +1,7 @@
 use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
-    damage::{DamageFormulaInput, calculate, modifiers},
+    damage::{DamageFormulaInput, calculate_genesis, modifiers},
     entity::attr::AttrId,
     event::{payload::BattleEvent, subscription::ReactionTiming},
     manager::{
@@ -75,11 +75,17 @@ pub fn rule_ops(
     {
         return Some(Vec::new());
     }
-    let amount = calculate(DamageFormulaInput::genesis(
+    let amount = calculate_genesis(DamageFormulaInput::genesis(
         managers.origin_attribute(subscriber.owner_uid, AttrId::from_raw(*raw_attr)?),
         *permille,
-        modifiers::genesis_multiplier(managers, subscriber.owner_uid, hit.source_uid),
-    ));
+        modifiers::genesis_multiplier(
+            managers,
+            subscriber.owner_uid,
+            hit.source_uid,
+            modifiers::GenesisSource::Direct,
+        ),
+    ))
+    .amount;
     if amount <= 0 {
         return Some(Vec::new());
     }
@@ -142,11 +148,17 @@ pub fn damage_based_rule_ops(
     {
         return Some(Vec::new());
     }
-    let amount = calculate(DamageFormulaInput::genesis(
+    let amount = calculate_genesis(DamageFormulaInput::genesis(
         hit.amount,
         *permille,
-        modifiers::genesis_multiplier(managers, subscriber.owner_uid, hit.source_uid),
+        modifiers::genesis_multiplier(
+            managers,
+            subscriber.owner_uid,
+            hit.source_uid,
+            modifiers::GenesisSource::Direct,
+        ),
     ))
+    .amount
     .max(1);
     let mut ops = vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
         HpLoss {

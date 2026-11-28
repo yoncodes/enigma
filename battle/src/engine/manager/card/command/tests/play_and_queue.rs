@@ -40,6 +40,74 @@ fn selected_precast_uses_the_normal_add_hand_change_without_entering_hand_capaci
 }
 
 #[test]
+fn missing_precast_checks_the_current_owners_whole_skill_group() {
+    let rank_two = CardInfo {
+        uid: Some(20),
+        skill_id: Some(101),
+        ..Default::default()
+    };
+    let mut manager = CardManager::new(vec![rank_two.clone()]);
+    let add = |owner_uid| {
+        CardCommand::AddMissingPrecast(CardAddMissingPrecast {
+            origin: ORIGIN,
+            owner_uid,
+            hero_id: 1,
+            skill_group: [100, 101, 102],
+        })
+    };
+    let blocked = manager.execute_command(add(20)).unwrap();
+    assert!(blocked.added.is_none());
+    assert!(blocked.events().is_empty());
+    let added = manager.execute_command(add(10)).unwrap().added.unwrap();
+    assert_eq!(added.uid, Some(10));
+    assert_eq!(added.skill_id, Some(100));
+    assert_eq!(added.temp_card, Some(true));
+    let duplicate = manager.execute_command(add(10)).unwrap();
+    assert!(duplicate.operation.is_none());
+    assert!(duplicate.events().is_empty());
+    assert_eq!(manager.hand(), &[rank_two, added]);
+}
+
+#[test]
+fn selected_precast_composed_during_its_action_round_stays_in_hand() {
+    let ordinary = CardInfo {
+        uid: Some(10),
+        skill_id: Some(100),
+        ..Default::default()
+    };
+    let mut manager = CardManager::new(vec![ordinary]);
+    manager.rank_up.insert((10, 100), 101);
+    manager
+        .execute_command(CardCommand::AddSelectedPrecast(CardAddPrecast {
+            origin: ORIGIN,
+            card: crate::engine::manager::card::selected_precast_card(10, 3149, 100),
+        }))
+        .unwrap();
+    manager.begin_round();
+    manager
+        .execute_command(CardCommand::Move {
+            origin: ORIGIN,
+            from_index: 1,
+            to_index: 0,
+        })
+        .unwrap();
+    manager
+        .execute_command(CardCommand::ComposeAdjacent { origin: ORIGIN })
+        .unwrap();
+
+    let expired = manager
+        .execute_command(CardCommand::ExpireTemporary { origin: ORIGIN })
+        .unwrap();
+    assert!(expired.expired_indices.is_empty());
+    assert!(manager.draw_pile().is_empty());
+    let [composed] = manager.hand() else {
+        panic!("expected one composed card");
+    };
+    assert_eq!(composed.skill_id, Some(101));
+    assert_eq!(composed.temp_card, Some(false));
+}
+
+#[test]
 fn invalidated_play_discards_normal_cards_and_restores_ultimates() {
     let card = CardInfo {
         uid: Some(10),

@@ -5,7 +5,7 @@ use crate::engine::{
         buff::{ActiveBuffFeature, BuffCommand, BuffConsume, BuffSelector, DepletedBuff},
     },
     skill::{
-        buff_act::{is_kind, registry::BuffActKind},
+        buff_act::registry::BuffActKind,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
         target::EntityDamageType,

@@ -1,14 +1,18 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::payload::BattleEvent,
     manager::{
         BattleManagers,
-        card::{CARD_PLAY_ORIGIN, CardCommand, CardInsertSovereign, CardPlay, CardSetup},
+        card::{
+            CARD_PLAY_ORIGIN, CardCommand, CardCommandError, CardInsertSovereign, CardPlay,
+            CardSetup, SovereignEnhancement,
+        },
     },
     packet::timeline,
     runtime::{determinism::RoundDeterminism, drain},
     skill::{
         action::{SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillPhase, SkillRequest},
-        buff_act::{BuffActRuleError, registry},
+        buff_act::registry,
         effect::SkillEffectCatalog,
         rule::output::RuleOp,
         target::{TargetContext, TargetPool},
@@ -16,7 +20,7 @@ use crate::engine::{
 };
 use crate::test_support::{contains_skill, find_step};
 use sonettobuf::{
-    BuffInfo, CardInfo, Fight, FightEntityInfo, FightStep, FightTeam, HeroAttribute,
+    BuffInfo, CardInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute,
     effect_type_enum::EffectType,
 };
 
@@ -103,7 +107,7 @@ fn ap_mass_cast_charges_once() {
             .into_iter()
             .all(|uid| managers.hp.current(uid) < 10000)
     );
-    let projected = timeline::project_for_version(&result.frames, 7).unwrap();
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let charge = projected
         .iter()
         .find_map(|step| find_step(step, 31470008))
@@ -214,7 +218,7 @@ fn charging_respects_the_card_area_and_cap() {
         Some(r#"{"lock":true,"strengthen":{"1":0,"2":0,"3":4,"4":1}}"#)
     );
     assert!(
-        !timeline::project_for_version(&last.unwrap().frames, 7)
+        !timeline::project_wire_fixture(&last.unwrap().frames, FightVersion::V7)
             .unwrap()
             .iter()
             .any(|step| contains_skill(step, 31470008))
@@ -251,17 +255,49 @@ fn charging_respects_the_card_area_and_cap() {
             }))
             .unwrap();
     }
-    let before = managers.card.clone();
-    let Err(drain::DrainError::BuffActRule(BuffActRuleError::ChargeSovereignCard(error))) = publish(
+    let queued = publish(
         &mut managers,
         action(&catalog, 10, 31470111, 1, SkillExecutionMode::Active),
-    ) else {
-        panic!("queued charging must remain explicit");
-    };
+    )
+    .unwrap();
+    let played = &managers.card.played()[2];
+    let updated = &played.card;
     assert_eq!(
-        error.failure,
-        super::ChargeFailure::QueuedCard { card_index: 3 }
+        updated.card_dataes[0].value.as_deref(),
+        Some(r#"{"lock":false,"strengthen":{"1":1,"2":0,"3":4,"4":1}}"#)
     );
-    assert_eq!(error.args, Some([1, 3, 2, 4, 5, 6, 7, 8]));
+    let steps = timeline::project_wire_fixture(&queued.frames, FightVersion::V7).unwrap();
+    let charge = steps
+        .iter()
+        .find_map(|step| find_step(step, 31470008))
+        .unwrap();
+    let [effect] = charge.act_effect.as_slice() else {
+        panic!("expected one queued card update");
+    };
+    assert_eq!(effect.effect_type, Some(EffectType::Updatecarddata as i32));
+    assert_eq!((effect.effect_num, effect.effect_num1), (Some(3), Some(1)));
+    assert_eq!(
+        effect.card_info.as_ref().unwrap().card_dataes,
+        updated.card_dataes
+    );
+
+    let before = managers.card.clone();
+    let passed = publish(
+        &mut managers,
+        action(&catalog, 10, 31470111, 3, SkillExecutionMode::Active),
+    )
+    .unwrap();
+    assert!(passed.frames.is_empty());
+
+    for after_card_index in [3, 4] {
+        let rejected = managers.execute_card(CardCommand::ChargeSovereign {
+            origin: CARD_PLAY_ORIGIN,
+            owner_uid: 10,
+            kind: SovereignEnhancement::Single,
+            after_card_index,
+            team_type: 1,
+        });
+        assert_eq!(rejected, Err(CardCommandError::InvalidCommand));
+    }
     assert_eq!(managers.card, before);
 }

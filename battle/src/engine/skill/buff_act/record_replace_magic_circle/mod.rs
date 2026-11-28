@@ -1,5 +1,7 @@
+#[cfg(test)]
+use crate::engine::event::kind::EventKind;
+
 use crate::engine::{
-    event::kind::EventKind,
     manager::{
         BattleManagers,
         buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},

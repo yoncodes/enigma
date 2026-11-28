@@ -1,8 +1,6 @@
 use super::DamageKind;
 
-pub(crate) fn enabled() -> bool {
-    crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage)
-}
+use crate::engine::diagnostics::{self, TraceArea};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum DefenseTrace {
@@ -26,6 +24,7 @@ pub enum DefenseTrace {
 }
 
 impl DefenseTrace {
+    #[cfg(test)]
     pub fn output(self) -> i32 {
         match self {
             Self::Applied { output, .. } => output,
@@ -53,22 +52,15 @@ pub struct DamageMultipliers {
     pub regular: i32,
     pub attack_local: i32,
     pub might: i32,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub might_remainder: i32,
     pub action: i32,
     pub genesis: i32,
     pub final_rate: i32,
 }
 
-impl DamageMultipliers {
-    pub(super) fn values(self) -> [i32; 6] {
-        [
-            self.regular,
-            self.attack_local,
-            self.might,
-            self.action,
-            self.genesis,
-            self.final_rate,
-        ]
-    }
+fn is_zero(value: &i32) -> bool {
+    *value == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -99,6 +91,7 @@ pub struct PoisonMultiplierTrace {
     pub output: i32,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DamageStageTrace {
     Defense(DefenseTrace),
@@ -131,7 +124,7 @@ pub(super) struct HitTrace<'a> {
 impl HitTrace<'_> {
     pub fn emit(&self) {
         super::export::record("calculation", self);
-        if enabled() {
+        if diagnostics::enabled(TraceArea::Damage) {
             match serde_json::to_string(self) {
                 Ok(json) => eprintln!("damage-json {json}"),
                 Err(error) => eprintln!("damage-json error: {error}"),
@@ -141,6 +134,7 @@ impl HitTrace<'_> {
 }
 
 impl DamageTrace {
+    #[cfg(test)]
     pub fn stages(self) -> [Option<DamageStageTrace>; 5] {
         [
             Some(DamageStageTrace::Defense(self.defense)),

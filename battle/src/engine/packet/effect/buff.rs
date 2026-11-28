@@ -10,6 +10,7 @@ impl EffectPacket {
         effects
     }
 
+    #[cfg(test)]
     pub fn buff_changes(
         change: &crate::engine::manager::buff::BuffReplaceResult,
     ) -> Vec<ActEffect> {
@@ -38,6 +39,7 @@ impl EffectPacket {
                     target_uid: refreshed.target_uid,
                     before: refreshed.before.clone(),
                     after: refreshed.before.clone(),
+                    added_type_total: None,
                 }));
             }
             effects.push(Self::buff_update(refreshed));
@@ -183,6 +185,7 @@ impl EffectPacket {
                     target_uid: refreshed.target_uid,
                     before: echoed.clone(),
                     after: echoed,
+                    added_type_total: None,
                 }));
             }
             effects.push(Self::buff_update(refreshed));
@@ -208,7 +211,7 @@ impl EffectPacket {
     }
 
     fn buff_act_info_marker(marker: &BuffActInfoMarkerResult) -> ActEffect {
-        Self::buff_act_info_with_team_and_str(
+        Self::buff_act_info(
             marker.target_uid,
             marker.buff_uid,
             marker.act_id,

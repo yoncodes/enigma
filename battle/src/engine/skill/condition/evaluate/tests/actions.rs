@@ -23,10 +23,10 @@ fn card_anchor_conditions_read_the_committed_hand_order() {
     };
     let matches = |hand, card_index, opcode, arg| {
         let mut managers = BattleManagers::seeded(&fight);
-        managers.card.reset(hand, 3);
+        managers.card.reset(hand, Vec::new(), 3);
         managers
             .card
-            .play_card(card_index, None, None, None)
+            .play_card(card_index, None, None, None, None)
             .unwrap();
         conditions_match(
             &[exact_condition(opcode, "UnnamedCardAnchor", &[arg])],
@@ -176,10 +176,11 @@ fn round_incantation_rank_count_reads_only_allied_played_cards() {
                 ..Default::default()
             },
         ],
+        Vec::new(),
         3,
     );
     while !managers.card.hand().is_empty() {
-        managers.card.play_card(0, None, None, None).unwrap();
+        managers.card.play_card(0, None, None, None, None).unwrap();
     }
     let condition = exact_condition(622304, "RoundUseSkillLevel", &["2", "2"]);
     let matches = |managers: &BattleManagers| {
@@ -199,7 +200,7 @@ fn round_incantation_rank_count_reads_only_allied_played_cards() {
         skill_id: Some(30950122),
         ..Default::default()
     });
-    managers.card.play_card(0, None, None, None).unwrap();
+    managers.card.play_card(0, None, None, None, None).unwrap();
     assert!(matches(&managers));
 }
 
@@ -360,6 +361,50 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
         0,
         crate::engine::skill::action::SkillExecutionMode::Active,
     ));
+}
+
+#[test]
+fn hurt_skill_reads_the_resolved_hit_before_its_triggering_skill() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(501203, "UseHurtSkill", &[]);
+    let emitter = crate::engine::manager::emitter::UID;
+    assert!(pool.entity(emitter).is_some());
+    for (hit_source_uid, hit_skill_is_attack, expected) in [
+        (10, Some(true), true),
+        (10, Some(false), false),
+        (10, None, false),
+        (emitter, Some(true), false),
+    ] {
+        assert_eq!(
+            condition_matches(
+                &condition,
+                10,
+                &[10],
+                None,
+                &pool,
+                TargetContext {
+                    active_skill_is_attack: false,
+                    active_skill_source_uid: 10,
+                    hit_source_uid,
+                    hit_skill_is_attack,
+                    ..Default::default()
+                },
+            ),
+            expected
+        );
+    }
 }
 
 #[test]
@@ -818,4 +863,28 @@ fn ally_ultimate_and_summon_selectors_use_runtime_owners() {
         10,
         0
     ));
+}
+
+#[test]
+fn divination_attack_type_rejects_nonattacking_mass_actions() {
+    init_config();
+    let condition = exact_condition(500212, "SkillType", &["2"]);
+    for (kind, is_attack, expected) in [(1, true, false), (2, false, false), (2, true, true)] {
+        assert_eq!(
+            condition_matches(
+                &condition,
+                10,
+                &[11],
+                None,
+                &TargetPool::default(),
+                TargetContext {
+                    active_skill_type: kind,
+                    damage_target_count_kind: kind,
+                    active_skill_is_attack: is_attack,
+                    ..Default::default()
+                },
+            ),
+            expected
+        );
+    }
 }

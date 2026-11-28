@@ -263,7 +263,7 @@ fn buff_act_hand_rank_change_projects_marker_then_card_change_with_zero_config()
         ],
     };
 
-    let steps = project(&[frame]).unwrap();
+    let steps = project_test(&[frame]).unwrap();
     assert_eq!(steps.len(), 1);
     let effects = &steps[0].act_effect;
     assert_eq!(effects.len(), 2);

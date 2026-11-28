@@ -1,9 +1,7 @@
 use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
-    damage::{
-        DamageFormulaInput, attribute_scaled_damage, calculate_with_trace, handler as damage,
-    },
+    damage::{DamageFormulaInput, attribute_scaled_damage, calculate_genesis, handler as damage},
     entity::attr::AttrId,
     event::kind::EventKind,
     manager::{
@@ -90,22 +88,13 @@ pub fn matches(subscriber: &BuffActSubscriber) -> bool {
     DamageOverTimeKind::from_subscriber(subscriber).is_some()
 }
 
-pub fn damage_rule_op(
-    managers: &BattleManagers,
-    pool: &TargetPool,
-    determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-) -> Option<RuleOp> {
-    damage_rule_op_with_duration(managers, pool, determinism, subscriber, false)
-}
-
 pub fn damage_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Vec<RuleOp> {
-    let Some(damage) = damage_rule_op(managers, pool, determinism, subscriber) else {
+    let Some(damage) = damage_rule_op(managers, pool, determinism, subscriber, false) else {
         return Vec::new();
     };
     let mut ops = Vec::new();
@@ -140,17 +129,7 @@ pub fn layered_damage_rule_ops(
         .collect()
 }
 
-pub(crate) fn detonation_rule_op(
-    managers: &BattleManagers,
-    pool: &TargetPool,
-    determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-    consume: bool,
-) -> Option<RuleOp> {
-    damage_rule_op_with_duration(managers, pool, determinism, subscriber, consume)
-}
-
-fn damage_rule_op_with_duration(
+pub(crate) fn damage_rule_op(
     managers: &BattleManagers,
     pool: &TargetPool,
     determinism: &mut RoundDeterminism,
@@ -230,7 +209,7 @@ fn damage_rule_op_with_duration(
             subscriber.buff_id,
             source_uid,
             subscriber.owner_uid,
-            damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers),
+            damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers, &[]),
         );
     let crit_multiplier = if is_crit {
         damage::crit_damage_multiplier(source_uid, subscriber.owner_uid, pool, managers)
@@ -240,10 +219,11 @@ fn damage_rule_op_with_duration(
     let mut formula = DamageFormulaInput::genesis(
         amount,
         1_000,
-        crate::engine::damage::modifiers::periodic_genesis_multiplier(
+        crate::engine::damage::modifiers::genesis_multiplier(
             managers,
             source_uid,
             subscriber.owner_uid,
+            crate::engine::damage::modifiers::GenesisSource::Periodic,
         ),
     );
     if matches!(kind, DamageOverTimeKind::Poison) {
@@ -255,7 +235,7 @@ fn damage_rule_op_with_duration(
     }
     formula.crit_multiplier = crit_multiplier;
     formula.is_crit = is_crit;
-    let trace = calculate_with_trace(formula);
+    let trace = calculate_genesis(formula);
     amount = trace.amount;
     if matches!(kind, DamageOverTimeKind::Burn) {
         amount = super::burn_real_hurt_fix::adjusted_amount(managers, subscriber.owner_uid, amount);

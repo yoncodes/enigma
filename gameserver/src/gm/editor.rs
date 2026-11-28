@@ -213,8 +213,8 @@ pub(super) async fn hero(
         [destiny, hero_id, stone_id] if destiny.eq_ignore_ascii_case("destiny") => {
             let hero_id = parse_positive(hero_id, "hero id")?;
             let stone_id = stone_id.parse::<i32>()?;
-            let (_, update) = HeroManager::new(player_id)
-                .destiny_stone(state.db, hero_id, stone_id)
+            let update = HeroManager::new(player_id)
+                .set_destiny_stone(state.db, hero_id, stone_id)
                 .await?;
             let mut data = GrantData::empty(player_id);
             data.changed_hero_ids.push(hero_id);

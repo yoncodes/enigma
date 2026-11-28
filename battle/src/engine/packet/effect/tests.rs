@@ -1,4 +1,4 @@
-use crate::engine::fight::versions::{AbsorbHurtMapLayout, HurtInfoWireLayout};
+use crate::engine::fight::versions::{AbsorbHurtMapLayout, FightVersion};
 use crate::engine::manager::{
     ex_point::{ExPointApplyResult, ExPointKind, ExPointMaxApplyResult, ExPointMaxWire},
     hp::DamageEffectKind,
@@ -89,7 +89,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             effect_type: 0,
             display_amount: None,
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
     let heal = EffectPacket::hp_with_hurt_info_layout(
@@ -105,7 +105,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             effect_type: 0,
             display_amount: None,
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
     let overheal = EffectPacket::hp_with_hurt_info_layout(
@@ -121,7 +121,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             effect_type: 0,
             display_amount: Some(2),
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -161,7 +161,7 @@ fn crit_is_encoded_by_effect_type() {
             effect_type: 0,
             display_amount: None,
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -205,7 +205,7 @@ fn career_restraint_projection_follows_damage_origin() {
                 effect_type: 0,
                 display_amount: None,
             },
-            HurtInfoWireLayout::Version6,
+            FightVersion::V6,
             AbsorbHurtMapLayout::default(),
         )
         .hurt_info
@@ -272,12 +272,13 @@ fn version7_damage_projects_committed_toughness_delta() {
         Some(ToughnessChange {
             target_uid: -1,
             before,
+            reduction: 30,
             value_delta: -70,
             point_delta: 1,
             after,
             broke: false,
         }),
-        HurtInfoWireLayout::Version7,
+        FightVersion::V7,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -333,7 +334,7 @@ fn fully_absorbed_buff_damage_keeps_its_exact_buff_act_opcode() {
             },
         },
         None,
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -369,7 +370,7 @@ fn assassinate_is_carried_by_the_damage_change() {
             effect_type: 0,
             display_amount: Some(500),
         },
-        HurtInfoWireLayout::Version6,
+        FightVersion::V6,
         AbsorbHurtMapLayout::default(),
     );
 
@@ -400,6 +401,7 @@ fn direct_power_change_uses_delta_without_a_power_snapshot() {
 #[test]
 fn ordinary_ex_point_spend_is_a_change_not_a_buff_act_delete() {
     let change = ExPointApplyResult {
+        spent: false,
         source_uid: 1,
         target_uid: 1,
         kind: ExPointKind::Common,
@@ -441,6 +443,7 @@ fn buff_update_and_delete_preserve_manager_snapshot_without_scalar_buff_id() {
         target_uid: 10,
         before,
         after: after.clone(),
+        added_type_total: None,
     })];
     let delete = [EffectPacket::buff_delete(&BuffRemoveResult {
         target_uid: 10,
@@ -515,6 +518,7 @@ fn duration_only_refresh_does_not_emit_an_attribute_marker() {
             target_uid: 10,
             before,
             after,
+            added_type_total: None,
         }],
         rejected: None,
         fanout: Vec::new(),
@@ -704,6 +708,7 @@ fn stack_consumption_does_not_emit_an_attribute_marker() {
             target_uid: 10,
             before,
             after,
+            added_type_total: None,
         }],
         rejected: None,
         fanout: Vec::new(),
@@ -740,6 +745,7 @@ fn stack_refresh_emits_configured_refresh_markers() {
             target_uid: 10,
             before,
             after,
+            added_type_total: None,
         }],
         rejected: None,
         fanout: Vec::new(),

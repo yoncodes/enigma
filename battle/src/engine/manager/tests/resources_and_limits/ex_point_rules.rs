@@ -71,7 +71,7 @@ fn ex_point_cant_add_blocks_gains_but_allows_spending() {
             effect_type: 0,
         })
     };
-    let blocked = managers.execute_ex_point(change(2)).unwrap();
+    let blocked = managers.execute_ex_point(change(2), false).unwrap();
     assert!(matches!(
         blocked,
         ExPointChanges::Value { change, .. }
@@ -80,7 +80,7 @@ fn ex_point_cant_add_blocks_gains_but_allows_spending() {
                 && change.before == 3
                 && change.after == 3
     ));
-    let spent = managers.execute_ex_point(change(-2)).unwrap();
+    let spent = managers.execute_ex_point(change(-2), false).unwrap();
     assert!(matches!(
         spent,
         ExPointChanges::Value { change, .. }
@@ -132,14 +132,17 @@ fn transfer_add_ex_point_redirects_only_gains_to_the_buff_source() {
     };
 
     let gained = managers
-        .execute_ex_point(ExPointCommand::Change(ExPointChange {
-            origin,
-            source_uid: 20,
-            target_uid: 20,
-            delta: 2,
-            config_effect: 0,
-            effect_type: 0,
-        }))
+        .execute_ex_point(
+            ExPointCommand::Change(ExPointChange {
+                origin,
+                source_uid: 20,
+                target_uid: 20,
+                delta: 2,
+                config_effect: 0,
+                effect_type: 0,
+            }),
+            false,
+        )
         .unwrap();
     assert!(matches!(
         gained,
@@ -152,14 +155,17 @@ fn transfer_add_ex_point_redirects_only_gains_to_the_buff_source() {
     assert_eq!(managers.ex_point.get(20), 1);
 
     managers
-        .execute_ex_point(ExPointCommand::Spend(ExPointChange {
-            origin,
-            source_uid: 20,
-            target_uid: 20,
-            delta: -1,
-            config_effect: 0,
-            effect_type: 0,
-        }))
+        .execute_ex_point(
+            ExPointCommand::Spend(ExPointChange {
+                origin,
+                source_uid: 20,
+                target_uid: 20,
+                delta: -1,
+                config_effect: 0,
+                effect_type: 0,
+            }),
+            false,
+        )
         .unwrap();
     assert_eq!(managers.ex_point.get(10), 2);
     assert_eq!(managers.ex_point.get(20), 0);
@@ -294,7 +300,7 @@ fn moxie_reduction_immunity_blocks_reduction_but_allows_spending() {
             effect_type: 0,
         })
     };
-    let blocked = managers.execute_ex_point(reduction(-2)).unwrap();
+    let blocked = managers.execute_ex_point(reduction(-2), false).unwrap();
     assert!(matches!(
         blocked,
         ExPointChanges::Value { change, .. }
@@ -304,14 +310,17 @@ fn moxie_reduction_immunity_blocks_reduction_but_allows_spending() {
                 && change.after == 3
     ));
     let spent = managers
-        .execute_ex_point(ExPointCommand::Spend(ExPointChange {
-            origin: crate::engine::manager::card::CARD_PLAY_ORIGIN,
-            source_uid: 10,
-            target_uid: 10,
-            delta: -2,
-            config_effect: 0,
-            effect_type: 0,
-        }))
+        .execute_ex_point(
+            ExPointCommand::Spend(ExPointChange {
+                origin: crate::engine::manager::card::CARD_PLAY_ORIGIN,
+                source_uid: 10,
+                target_uid: 10,
+                delta: -2,
+                config_effect: 0,
+                effect_type: 0,
+            }),
+            false,
+        )
         .unwrap();
     assert!(matches!(
         spent,
@@ -378,7 +387,7 @@ fn moxie_transfer_respects_reduction_immunity() {
         config_effect: 30011,
         effect_type: 0,
     });
-    let changes = managers.execute_ex_point(transfer).unwrap();
+    let changes = managers.execute_ex_point(transfer, false).unwrap();
 
     assert!(matches!(
         changes,
@@ -398,7 +407,7 @@ fn moxie_transfer_respects_reduction_immunity() {
             selector: BuffRemoveSelector::Uid(immunity_uid),
         }))
         .unwrap();
-    let changes = managers.execute_ex_point(transfer).unwrap();
+    let changes = managers.execute_ex_point(transfer, false).unwrap();
     assert!(matches!(
         changes,
         ExPointChanges::Transfer { loss, gain, .. }
@@ -408,7 +417,7 @@ fn moxie_transfer_respects_reduction_immunity() {
     assert_eq!(managers.ex_point.get(10), 1);
 
     managers.ex_point.add(10, 10, 4, 0);
-    let capped = managers.execute_ex_point(transfer).unwrap();
+    let capped = managers.execute_ex_point(transfer, false).unwrap();
     assert!(matches!(
         capped,
         ExPointChanges::Transfer { loss, gain, .. }

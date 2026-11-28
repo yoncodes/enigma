@@ -97,7 +97,7 @@ pub(crate) fn card_release(
     {
         return Err(invalid);
     }
-    let targets = TargetResolver::resolve_with_managers_and_context(
+    let targets = TargetResolver::resolve(
         &slot.target,
         skill_id,
         source_uid,

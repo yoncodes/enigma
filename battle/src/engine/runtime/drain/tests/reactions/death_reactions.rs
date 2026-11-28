@@ -25,7 +25,7 @@ fn allied_death_condition_fires_for_the_surviving_owner() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    managers.hp.lose(-2, 100, 10);
+    managers.hp.lose(-2, 100, 10, None);
 
     run_event(
         &mut managers,
@@ -67,7 +67,7 @@ fn exact_dead_condition_fires_for_the_defeated_owner() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    managers.hp.lose(10, 100, -1);
+    managers.hp.lose(10, 100, -1, None);
 
     run_event(
         &mut managers,
@@ -142,7 +142,7 @@ fn self_death_condition_only_fires_for_the_defeated_owner() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
-    managers.hp.lose(-1, 100, 10);
+    managers.hp.lose(-1, 100, 10, None);
 
     run_event(
         &mut managers,
@@ -189,7 +189,7 @@ fn enemy_death_condition_fires_for_the_observing_side() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
-    managers.hp.lose(-1, 100, 10);
+    managers.hp.lose(-1, 100, 10, None);
 
     let result = run_event(
         &mut managers,
@@ -267,7 +267,7 @@ fn ally_death_reaction_targets_only_the_defeated_ally() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    managers.hp.lose(-3, 1_000, 10);
+    managers.hp.lose(-3, 1_000, 10, None);
 
     run_event(
         &mut managers,
@@ -338,7 +338,7 @@ fn disabled_passives_do_not_react_to_their_owner_death() {
         let pool = TargetPool::from_fight(&fight);
         let mut managers = BattleManagers::seeded(&fight);
         let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-        managers.hp.lose(-3, 1_000, 10);
+        managers.hp.lose(-3, 1_000, 10, None);
 
         run_event(
             &mut managers,

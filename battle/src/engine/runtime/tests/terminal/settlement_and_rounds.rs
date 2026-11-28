@@ -5,6 +5,16 @@ pub(super) fn install_round_start_enemy_kill(
     owner_uid: i64,
     skill_id: i32,
 ) {
+    install_setup_enemy_kill(runtime, owner_uid, skill_id, 103, NoneMode::RoundStart);
+}
+
+pub(super) fn install_setup_enemy_kill(
+    runtime: &mut BattleRuntime,
+    owner_uid: i64,
+    skill_id: i32,
+    opcode: i32,
+    timing: NoneMode,
+) {
     let mut slot = SkillEffectSlot::new(
         ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
         TargetRequest {
@@ -13,12 +23,12 @@ pub(super) fn install_round_start_enemy_kill(
         },
     );
     slot.conditions = vec![ParsedCondition {
-        opcode: 103,
+        opcode,
         type_name: "None".to_owned(),
-        kind: ParsedConditionKind::None(NoneMode::RoundStart),
+        kind: ParsedConditionKind::None(timing),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     runtime.catalog.insert(ParsedSkillEffect {
         skill_id,
         slots: vec![slot],
@@ -50,7 +60,7 @@ pub(super) fn install_be_attacked_enemy_kill(
         kind: crate::engine::skill::condition::registry::parse(209, "None", &[]).unwrap(),
         raw_args: Vec::new(),
     }];
-    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions);
+    reaction.compiled_route = ConditionRoute::compile(&reaction.conditions, Default::default());
 
     runtime.catalog.insert(ParsedSkillEffect {
         skill_id: reaction_skill_id,
@@ -150,7 +160,7 @@ fn terminal_attacker_settlement_does_not_enter_defender_card_cleanup() {
             },
         ))
         .unwrap();
-    runtime.managers.hp.lose(-1, 100, 10);
+    runtime.managers.hp.lose(-1, 100, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -215,7 +225,7 @@ fn version_seven_terminal_round_does_not_advance_to_an_unplayed_round() {
             },
         ))
         .unwrap();
-    runtime.managers.hp.lose(-1, 100, 10);
+    runtime.managers.hp.lose(-1, 100, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -270,7 +280,7 @@ fn attacker_settlement_defeat_retires_the_last_conduit() {
     );
     slot.conditions =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "304");
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     runtime.catalog.insert(ParsedSkillEffect {
         skill_id,
         slots: vec![slot],
@@ -318,6 +328,15 @@ fn attacker_settlement_defeat_retires_the_last_conduit() {
 
 #[test]
 fn terminal_round_keeps_the_unplayed_enemy_ai_queue() {
+    check_terminal_enemy_ai_queue(false);
+}
+
+#[test]
+fn terminal_round_end_reaction_keeps_the_unplayed_enemy_ai_queue() {
+    check_terminal_enemy_ai_queue(true);
+}
+
+fn check_terminal_enemy_ai_queue(kill_at_round_end: bool) {
     crate::test_support::init_config();
     let entity = |uid, team_type| FightEntityInfo {
         uid: Some(uid),
@@ -344,16 +363,20 @@ fn terminal_round_keeps_the_unplayed_enemy_ai_queue() {
         ..Default::default()
     });
     let skill_id = 9_900_080;
-    runtime.catalog.insert(ParsedSkillEffect {
-        skill_id,
-        slots: vec![SkillEffectSlot::new(
-            ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
-            TargetRequest {
-                code: 202,
-                raw: Vec::new(),
-            },
-        )],
-    });
+    if kill_at_round_end {
+        install_setup_enemy_kill(&mut runtime, 10, skill_id, 302, NoneMode::RoundEnd);
+    } else {
+        runtime.catalog.insert(ParsedSkillEffect {
+            skill_id,
+            slots: vec![SkillEffectSlot::new(
+                ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            )],
+        });
+    }
     runtime
         .managers
         .execute_card(crate::engine::manager::card::CardCommand::Setup(
@@ -388,17 +411,22 @@ fn terminal_round_keeps_the_unplayed_enemy_ai_queue() {
         .unwrap();
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest {
-            opers: vec![BeginRoundOper {
-                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
-                param1: Some(1),
-                to_id: Some(-1),
-                ..Default::default()
-            }],
+            opers: if kill_at_round_end {
+                Vec::new()
+            } else {
+                vec![BeginRoundOper {
+                    oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
+                    param1: Some(1),
+                    to_id: Some(-1),
+                    ..Default::default()
+                }]
+            },
             ..Default::default()
         })
         .unwrap();
 
     assert_eq!(round.is_finish, Some(true));
+    assert_eq!(runtime.managers.hp.current(-1), 0);
     assert_eq!(
         runtime.managers.card.ai_queue(),
         std::slice::from_ref(&ai_card)
@@ -542,8 +570,8 @@ fn terminal_during_wave_preparation_promotes_deferred_card_snapshots() {
         ))
         .unwrap();
     runtime.determinism.enqueue_card_draws(dealt.clone());
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
@@ -654,8 +682,8 @@ fn configured_wave_advances_before_the_next_round_cue() {
     runtime.catalog = SkillEffectCatalog::default();
     runtime.managers.card.set_deck_num(44);
     runtime.round_state.power = 31;
-    runtime.managers.hp.lose(-1, i32::MAX, 10);
-    runtime.managers.hp.lose(-2, i32::MAX, 10);
+    runtime.managers.hp.lose(-1, i32::MAX, 10, None);
+    runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())

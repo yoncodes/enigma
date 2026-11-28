@@ -7,7 +7,7 @@ use crate::engine::{
         buff::BuffGrant,
         gauge::{GaugeKey, GaugeOwner},
     },
-    runtime::executor::{RuleOutcome, execute_rule_op},
+    runtime::executor::{RuleOutcome, execute_test_rule_op},
     skill::rule::{
         CommandOrigin, DefinitionKey, RuleDomain,
         output::{BattleCommand, RuleOp},
@@ -66,7 +66,7 @@ fn committed_spend_preserves_outputs_and_cannot_overdraw() {
     };
 
     let mut events = EventBus::default();
-    let outcome = execute_rule_op(
+    let outcome = execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::BloodtitheSpend(command.clone())),
@@ -83,7 +83,7 @@ fn committed_spend_preserves_outputs_and_cannot_overdraw() {
     ));
     assert!(events.is_empty());
 
-    let repeated = execute_rule_op(
+    let repeated = execute_test_rule_op(
         &mut managers,
         &mut events,
         RuleOp::Command(BattleCommand::BloodtitheSpend(command)),

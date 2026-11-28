@@ -102,6 +102,20 @@ impl EffectPacket {
         }
     }
 
+    pub(crate) fn reserve_split(team_type: i32, effect_type: EffectType) -> ActEffect {
+        ActEffect {
+            target_id: Some(0),
+            effect_type: Some(effect_type as i32),
+            effect_num: Some(0),
+            config_effect: Some(0),
+            buff_act_id: Some(0),
+            reserve_id: Some(0),
+            team_type: Some(team_type),
+            effect_num1: Some(0),
+            ..Default::default()
+        }
+    }
+
     pub fn change_round(round: i32) -> ActEffect {
         ActEffect {
             target_id: Some(0),
@@ -121,17 +135,5 @@ impl EffectPacket {
             effect_num1: Some(0),
             ..Default::default()
         }
-    }
-
-    pub fn fight_step(effects: Vec<ActEffect>) -> ActEffect {
-        Self::nested_step(fight_step::ActType::Effect as i32, 0, 0, 0, 0, effects)
-    }
-
-    pub fn fake_fight_step(effects: Vec<ActEffect>) -> ActEffect {
-        let mut effect = Self::fight_step(effects);
-        if let Some(step) = effect.fight_step.as_mut() {
-            step.fake_timeline = Some(true);
-        }
-        effect
     }
 }

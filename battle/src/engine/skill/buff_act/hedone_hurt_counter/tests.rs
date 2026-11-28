@@ -116,14 +116,17 @@ fn initializes_the_counter_at_enter_battle_static() {
         key: DefinitionKey::new(1158, "HedoneHurtCounter"),
     };
     let plan = managers
-        .plan_buff(BuffCommand::SetInternalState(BuffSetState {
-            origin,
-            target_uid: -4,
-            buff_uid: 1070,
-            ex_info: None,
-            params: None,
-            act_info: Some(Vec::new()),
-        }))
+        .plan_buff(
+            BuffCommand::SetInternalState(BuffSetState {
+                origin,
+                target_uid: -4,
+                buff_uid: 1070,
+                ex_info: None,
+                params: None,
+                act_info: Some(Vec::new()),
+            }),
+            None,
+        )
         .unwrap();
     managers.commit_buff(plan);
     let feature = managers

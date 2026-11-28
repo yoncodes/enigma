@@ -1,10 +1,7 @@
-use crate::engine::{
-    event::kind::EventKind,
-    skill::condition::{
-        ParsedCondition,
-        parse::{ParsedConditionKind, first_i32, parse_fixed, parse_i32},
-        query,
-    },
+use crate::engine::skill::condition::{
+    ParsedCondition,
+    parse::{ParsedConditionKind, first_i32, parse_fixed, parse_i32},
+    query,
 };
 
 pub fn enter_fight(_: i32, _: &str, _: &[String]) -> Option<ParsedConditionKind> {
@@ -82,13 +79,4 @@ pub enum LifecycleMode {
     BeforeApResolve,
     AfterRoundStart,
     None,
-}
-
-pub fn event_for_lifecycle(mode: LifecycleMode) -> Option<EventKind> {
-    match mode {
-        LifecycleMode::BattleStart | LifecycleMode::EnterFight => Some(EventKind::EnterFight),
-        LifecycleMode::RoundStart => Some(EventKind::RoundStart),
-        LifecycleMode::AfterRoundStart => Some(EventKind::AfterRoundStart),
-        _ => None,
-    }
 }

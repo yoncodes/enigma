@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::manager::buff::BuffGrant;
 
 #[test]
@@ -70,8 +71,11 @@ fn prism_settles_after_its_owners_duration() {
 
     assert_eq!(managers.buff.snapshot(10, 20).unwrap().duration, Some(1));
     assert_eq!(managers.ex_point.get(10), 2);
-    let steps =
-        crate::engine::packet::timeline::project_for_version(&settlement.output.frames, 7).unwrap();
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &settlement.output.frames,
+        FightVersion::V7,
+    )
+    .unwrap();
     let [group] = steps.as_slice() else {
         panic!("expected one post-settlement group, got {steps:?}");
     };
@@ -318,6 +322,7 @@ fn blood_debt_replaces_its_expired_defense_debuff_after_settlement() {
             &managers.hp,
             -1,
             crate::engine::entity::attr::AttrId::MentalDef,
+            crate::engine::manager::DynamicAttributes::All
         ),
         -300
     );
@@ -426,6 +431,7 @@ fn obscurity_break_enters_the_witness_round_on_the_next_round() {
             buff_id: 4150001,
             before_amount: 8,
             after_amount: 5,
+            added_type_total: None,
             act_id: 0,
             act_value: 0,
             replaced_fixed_max_hp: None,
@@ -508,7 +514,9 @@ fn obscurity_break_enters_the_witness_round_on_the_next_round() {
         ]
     );
 
-    let steps = crate::engine::packet::timeline::project_for_version(&result.frames, 7).unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(
         steps
@@ -600,8 +608,11 @@ fn attacker_settlement_groups_duration_expiry_before_owner_reactions() {
             .count(),
         1
     );
-    let steps =
-        crate::engine::packet::timeline::project_for_version(&result.output.frames, 7).unwrap();
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &result.output.frames,
+        FightVersion::V7,
+    )
+    .unwrap();
 
     assert_eq!(steps.len(), 1);
     assert_eq!(
@@ -687,7 +698,7 @@ fn defender_round_end_keeps_buff_acts_and_owner_passives_in_one_frame() {
         TargetContext::default(),
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let round_end_index = steps
         .iter()
         .position(|step| {

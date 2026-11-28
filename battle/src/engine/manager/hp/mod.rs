@@ -9,6 +9,8 @@ use crate::engine::{
 
 use super::entities;
 
+pub(crate) mod healing;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HpState {
     pub current: i32,
@@ -299,9 +301,11 @@ pub struct HpChanges {
     pub shared_hurt: Option<Box<SharedHurt>>,
     pub shield_absorbed: Option<ShieldChange>,
     pub(crate) shield_broken: Option<Box<super::shield::ShieldBreak>>,
+    pub(crate) post_damage_expiry: Option<Box<super::buff::BuffChanges>>,
     pub shield_granted: Option<ShieldGain>,
     pub max_hp: Option<MaxHpChange>,
     pub hp: Option<HpChange>,
+    pub(crate) requested_loss: Option<i32>,
     pub toughness: Option<super::toughness::ToughnessChange>,
     pub kill: Option<i32>,
     pub death: Option<PendingDeath>,
@@ -412,6 +416,10 @@ impl HpChanges {
                 skill_id: change.hurt.map(|hurt| hurt.skill_id).unwrap_or_default(),
                 target_uid: self.target_uid,
                 amount: change.delta.saturating_abs(),
+                requested_loss: self.requested_loss,
+                damage_from: change
+                    .hurt
+                    .map_or(HurtDamageFromType::None, |hurt| hurt.damage_from),
                 buff_uid: change
                     .hurt
                     .map(|hurt| hurt.buff_uid)
@@ -466,6 +474,7 @@ impl HpChanges {
                     .damage
                     .map(|damage| damage.hurt.skill_id)
                     .unwrap_or_default(),
+                target_defeated: self.caused_death(),
             });
         }
         if let Some(removed) = &self.team_shared_shield_removed {
@@ -473,6 +482,9 @@ impl HpChanges {
         }
         if let Some(removed) = &self.shield_broken {
             events.extend(removed.carrier.events());
+        }
+        if let Some(expired) = &self.post_damage_expiry {
+            events.extend(expired.events());
         }
         if let Some(death) = self.death {
             let death = death.transition();
@@ -490,6 +502,8 @@ pub enum HpCommandError {
     InvalidCommand,
     InvalidFoundationCounterState,
     InvalidFoundationState,
+    InvalidRippleBalance,
+    UnsupportedRippleInteraction(i64),
     UnsupportedFoundationInteraction,
     MissingTarget(i64),
     InvalidTeamSharedState,

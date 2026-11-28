@@ -134,7 +134,10 @@ mod tests {
     fn runtime() -> battle::Battle {
         battle::tooling::unstarted_battle(
             battle::catalog::BattleCatalog::new(configs::get()),
-            sonettobuf::Fight::default(),
+            sonettobuf::Fight {
+                version: Some(6),
+                ..Default::default()
+            },
         )
         .unwrap()
     }

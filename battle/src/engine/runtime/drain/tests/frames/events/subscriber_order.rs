@@ -31,12 +31,14 @@ fn independent_reaction_does_not_inherit_the_causing_frame() {
             )],
             ..Default::default()
         },
-        &BattleEvent::Kind(EventKind::RoundEndAfterOwnerSettlement),
-        Some(&[4, 2]),
-        Some(&[4, 2]),
-        None,
-        None,
-        None,
+        ReactionFrame {
+            event: &BattleEvent::Kind(EventKind::RoundEndAfterOwnerSettlement),
+            parent_path: Some(&[4, 2]),
+            reuse_path: Some(&[4, 2]),
+            action_path: None,
+            reentry_skill: None,
+            current_skill_target: None,
+        },
         None,
     )
     .unwrap();
@@ -83,12 +85,14 @@ fn queued_reaction_rejects_an_unregistered_exact_condition() {
             )],
             ..Default::default()
         },
-        &BattleEvent::Kind(EventKind::SkillAction),
-        Some(&[0]),
-        None,
-        None,
-        None,
-        None,
+        ReactionFrame {
+            event: &BattleEvent::Kind(EventKind::SkillAction),
+            parent_path: Some(&[0]),
+            reuse_path: None,
+            action_path: None,
+            reentry_skill: None,
+            current_skill_target: None,
+        },
         None,
     );
 
@@ -140,7 +144,7 @@ fn committed_event_runs_its_subscriber_before_the_queue_continues() {
         kind: ParsedConditionKind::CurrentEntityPowerDecrease,
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -241,7 +245,7 @@ fn lifecycle_event_enters_the_same_subscriber_drain() {
         kind: ParsedConditionKind::None(NoneMode::SkillAction),
         raw_args: Vec::new(),
     }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions);
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
@@ -373,14 +377,17 @@ fn unscoped_deferred_lane_does_not_strand_death_settlement() {
             .any(|queued| matches!(queued.op, RuleOp::SubscriberGroupComplete))
     );
 
-    let result = drain_queue_with_frames(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &mut reactions.into_ordered().into(),
         Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

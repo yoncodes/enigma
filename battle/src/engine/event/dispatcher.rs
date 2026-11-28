@@ -24,6 +24,7 @@ pub struct DispatchBatch {
 }
 
 impl DispatchBatch {
+    #[cfg(test)]
     pub(crate) fn passes(&self) -> impl Iterator<Item = &Self> {
         std::iter::once(self).chain(&self.following)
     }
@@ -47,7 +48,7 @@ pub enum ReactionLane {
 }
 
 pub(crate) struct DispatchSelection<'a> {
-    pub owner_uids: Option<&'a [i64]>,
+    pub subscribers: &'a subscriber::EventSubscribers,
     pub publication: Option<crate::engine::event::subscription::PublicationPhase>,
     pub completing_skill: Option<(i64, i32)>,
     pub lane: Option<ReactionLane>,
@@ -76,11 +77,6 @@ pub(crate) struct DispatchMultiplicity<'a> {
     pub once_per_action: &'a mut std::collections::HashSet<ReactionMultiplicityKey>,
     pub event_batch_id: u64,
     pub action_path: Option<&'a [usize]>,
-}
-
-pub(crate) struct DispatchOwnerPhase<'a> {
-    pub owner_uids: &'a [i64],
-    pub publication: crate::engine::event::subscription::PublicationPhase,
 }
 
 pub(crate) struct DispatchSkillSelection {
@@ -255,6 +251,7 @@ fn current_card_enchants(event: &BattleEvent) -> Option<Vec<i32>> {
     }
 }
 
+#[cfg(test)]
 pub fn dispatch_event(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -269,6 +266,49 @@ pub fn dispatch_event(
     )
 }
 
+pub(crate) fn discover_selected_event(
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    event: &BattleEvent,
+    owner_uids: Option<&[i64]>,
+) -> Result<subscriber::EventSubscribers, SubscriberError> {
+    if let BattleEvent::SkillEffectsPrepared(action) = event {
+        let mut subscribers = if owner_uids.is_none_or(|owners| owners.contains(&action.source_uid))
+        {
+            subscriber::for_compiled_owner_skill_event(
+                pool,
+                managers,
+                catalog,
+                EventKind::SkillEffectsPrepared,
+                action.source_uid,
+            )?
+        } else {
+            subscriber::EventSubscribers::default()
+        };
+        if managers.buff.observes(EventKind::SkillEffectsPrepared) {
+            subscribers.buff_acts =
+                subscriber::for_active_buffs(managers, EventKind::SkillEffectsPrepared);
+            if let Some(owners) = owner_uids {
+                subscribers
+                    .buff_acts
+                    .retain(|subscriber| owners.contains(&subscriber.owner_uid));
+            }
+        }
+        Ok(subscribers)
+    } else if let Some(owner_uids) = owner_uids {
+        subscriber::for_compiled_owner_events(
+            pool,
+            managers,
+            catalog,
+            event.subscription_kinds(),
+            owner_uids,
+        )
+    } else {
+        subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds())
+    }
+}
+
 pub(crate) fn dispatch_selected_event(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -278,33 +318,12 @@ pub(crate) fn dispatch_selected_event(
     selection: DispatchSelection<'_>,
     multiplicity: Option<&mut DispatchMultiplicity<'_>>,
 ) -> Result<DispatchBatch, SubscriberError> {
-    let mut subscribers = if let BattleEvent::SkillEffectsPrepared(action) = event {
-        if selection
-            .owner_uids
-            .is_some_and(|owners| !owners.contains(&action.source_uid))
-        {
-            return Ok(DispatchBatch::default());
-        }
-        subscriber::for_compiled_owner_skill_event(
-            pool,
-            managers,
-            catalog,
-            EventKind::SkillEffectsPrepared,
-            action.source_uid,
-        )?
-    } else if let Some(owner_uids) = selection.owner_uids {
-        subscriber::for_compiled_owner_events(
-            pool,
-            managers,
-            catalog,
-            event.subscription_kinds(),
-            owner_uids,
-        )?
-    } else {
-        subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds())?
-    };
+    let mut subscribers = selection.subscribers.clone();
     if let Some(publication) = selection.publication {
-        retain_publication(&mut subscribers, publication);
+        let released_target_hit = matches!(selection.lane, Some(ReactionLane::Skills))
+            && selection.hit_passives_pending
+            && matches!(event, BattleEvent::Hit(_));
+        retain_publication(&mut subscribers, publication, released_target_hit);
     }
     if let Some((owner_uid, skill_id)) = selection.completing_skill
         && subscribers
@@ -345,47 +364,6 @@ pub(crate) fn dispatch_selected_event(
     })
 }
 
-pub fn dispatch_event_phase(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    publication: crate::engine::event::subscription::PublicationPhase,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds()).map(
-        |mut subscribers| {
-            retain_publication(&mut subscribers, publication);
-            dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
-        },
-    )
-}
-
-pub(crate) fn dispatch_event_phase_with_multiplicity(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    publication: crate::engine::event::subscription::PublicationPhase,
-    multiplicity: &mut DispatchMultiplicity<'_>,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds()).map(
-        |mut subscribers| {
-            retain_publication(&mut subscribers, publication);
-            dispatch_subscribers_with_multiplicity(
-                subscribers,
-                pool,
-                managers,
-                catalog,
-                determinism,
-                event,
-                multiplicity,
-            )
-        },
-    )
-}
-
 pub(crate) fn dispatch_selected_skill_event(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -415,7 +393,7 @@ pub(crate) fn dispatch_selected_skill_event(
                 && action.mode.completes_action()
         });
     } else {
-        retain_publication(&mut subscribers, selection.publication);
+        retain_publication(&mut subscribers, selection.publication, false);
     }
     retain_reaction_timing(&mut subscribers, selection.timing, event, false, false);
     Ok(dispatch_subscribers(
@@ -614,7 +592,9 @@ fn retain_observing_subscribers(
             if subscriber.key.event == EventKind::SkillCast {
                 subscriber.owner_uid == action.source_uid
             } else {
-                skill_subscriber_observes_completed_action(pool, subscriber, action)
+                skill_subscriber_observes_completed_action(
+                    pool, managers, catalog, subscriber, action,
+                )
             }
         });
         let team = if attacker { 1 } else { 2 };
@@ -673,7 +653,7 @@ fn retain_observing_subscribers(
                         .and_then(|effect| effect.slots.get(slot_index))
                         .expect("compiled death subscriber references an existing effect slot");
                     let mut observer_determinism = determinism.clone();
-                    TargetResolver::resolve_with_managers_and_context(
+                    TargetResolver::resolve(
                         &slot.condition_target,
                         subscriber.skill_id,
                         subscriber.owner_uid,
@@ -735,9 +715,32 @@ fn skill_subscriber_observes_action(
 
 fn skill_subscriber_observes_completed_action(
     pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
     subscriber: &SkillSubscriber,
     action: &crate::engine::skill::action::ActionEvent,
 ) -> bool {
+    if subscriber.key.event == EventKind::AllyAction
+        && let Some(slot) = subscriber
+            .slot_index
+            .and_then(|index| catalog.get(subscriber.skill_id)?.slots.get(index))
+        && crate::engine::skill::behavior::registry::find(&slot.behavior)
+            .is_some_and(|definition| definition.completed_action_actor_only)
+    {
+        if subscriber.owner_uid != action.source_uid {
+            return false;
+        }
+        let mut context = TargetContext::default();
+        action.apply_context(&mut context);
+        return crate::engine::skill::condition::conditions_match(
+            &slot.conditions,
+            subscriber.owner_uid,
+            &[subscriber.owner_uid],
+            Some(managers),
+            pool,
+            context,
+        );
+    }
     let same_team =
         pool.source_is_attacker(subscriber.owner_uid) == pool.source_is_attacker(action.source_uid);
     match crate::engine::skill::condition::registry::find_key(
@@ -772,72 +775,26 @@ pub fn dispatch_owner_event(
     })
 }
 
-pub fn dispatch_owner_event_phase(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    owner_uids: &[i64],
-    publication: crate::engine::event::subscription::PublicationPhase,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_owner_events(
-        pool,
-        managers,
-        catalog,
-        event.subscription_kinds(),
-        owner_uids,
-    )
-    .map(|mut subscribers| {
-        retain_publication(&mut subscribers, publication);
-        dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
-    })
-}
-
-pub(crate) fn dispatch_owner_event_phase_with_multiplicity(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    event: &BattleEvent,
-    scope: DispatchOwnerPhase<'_>,
-    multiplicity: &mut DispatchMultiplicity<'_>,
-) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_owner_events(
-        pool,
-        managers,
-        catalog,
-        event.subscription_kinds(),
-        scope.owner_uids,
-    )
-    .map(|mut subscribers| {
-        retain_publication(&mut subscribers, scope.publication);
-        dispatch_subscribers_with_multiplicity(
-            subscribers,
-            pool,
-            managers,
-            catalog,
-            determinism,
-            event,
-            multiplicity,
-        )
-    })
-}
-
 fn retain_publication(
     subscribers: &mut subscriber::EventSubscribers,
     publication: crate::engine::event::subscription::PublicationPhase,
+    released_target_hit: bool,
 ) {
     use crate::engine::event::subscription::{PublicationPhase, ReactionTiming};
 
-    subscribers.skills.retain(|subscriber| match publication {
-        PublicationPhase::BeforePublish => {
-            subscriber.key.timing == ReactionTiming::Immediate
-                && subscriber.key.publication == PublicationPhase::BeforePublish
+    subscribers.skills.retain(|subscriber| {
+        if subscriber.key.timing == ReactionTiming::ReleasedTargetHit {
+            return released_target_hit == (publication == PublicationPhase::BeforePublish);
         }
-        PublicationPhase::AfterPublish => {
-            subscriber.key.timing != ReactionTiming::Immediate
-                || subscriber.key.publication == PublicationPhase::AfterPublish
+        match publication {
+            PublicationPhase::BeforePublish => {
+                subscriber.key.timing == ReactionTiming::Immediate
+                    && subscriber.key.publication == PublicationPhase::BeforePublish
+            }
+            PublicationPhase::AfterPublish => {
+                subscriber.key.timing != ReactionTiming::Immediate
+                    || subscriber.key.publication == PublicationPhase::AfterPublish
+            }
         }
     });
     subscribers
@@ -882,8 +839,15 @@ fn retain_reaction_timing(
     let shared_hit =
         delay_shared_hit && matches!(event, BattleEvent::Hit(hit) if hit.share_count > 0);
     let selected = |declared| match declared {
-        ReactionTiming::AfterSharedHit if shared_hit => timing == ReactionTiming::AfterSharedHit,
-        ReactionTiming::AfterSharedHit => timing == ReactionTiming::Immediate,
+        ReactionTiming::ReleasedTargetHit if hit_passives_pending => {
+            timing == ReactionTiming::Immediate
+        }
+        ReactionTiming::AfterSharedHit | ReactionTiming::ReleasedTargetHit if shared_hit => {
+            timing == ReactionTiming::AfterSharedHit
+        }
+        ReactionTiming::AfterSharedHit | ReactionTiming::ReleasedTargetHit => {
+            timing == ReactionTiming::Immediate
+        }
         ReactionTiming::AfterHitPassives if hit_passives_pending => {
             timing == ReactionTiming::BeforeAfterHitObservers
         }

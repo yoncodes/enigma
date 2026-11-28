@@ -52,12 +52,15 @@ fn a_same_skill_buff_reentry_uses_the_new_events_target() {
     invocation.target = SkillTarget::Explicit(-1);
     invocation.mode = SkillExecutionMode::Active;
     let result = run_action(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         [],
+        None,
         invocation,
     )
     .unwrap();
@@ -79,7 +82,7 @@ fn a_same_skill_buff_reentry_uses_the_new_events_target() {
             .find_map(master_assassin_grant)
     }
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let grant = steps
         .iter()
         .find_map(master_assassin_grant)
