@@ -364,7 +364,7 @@ pub fn emit_attributes(
             if terms.is_empty() {
                 continue;
             }
-            let condition_targets = TargetResolver::resolve_with_managers_and_context(
+            let condition_targets = TargetResolver::resolve(
                 &slot.condition_target,
                 active_skill_id,
                 owner.uid,

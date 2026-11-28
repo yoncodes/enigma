@@ -212,6 +212,8 @@ fn lowest_hp_percentage_enemy_uses_current_hp_ratio() {
             10,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![-3]
     );
@@ -346,6 +348,8 @@ fn target_207_selects_the_enemy_with_the_highest_attack() {
             -3,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![11]
     );
@@ -378,6 +382,8 @@ fn target_234_selects_the_sources_allied_assist_boss() {
             10,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![-1]
     );
@@ -426,6 +432,8 @@ fn status_targets_partition_allies_from_configured_buff_status() {
             10,
             &pool,
             determinism,
+            None,
+            Default::default(),
         )
     };
 
@@ -473,6 +481,8 @@ fn target_132_selects_direct_and_mapped_battle_tags() {
             10,
             &pool,
             &mut RoundDeterminism::default(),
+            None,
+            Default::default(),
         )
     };
     assert_eq!(resolve(114), vec![10, 11, 12, 14]);

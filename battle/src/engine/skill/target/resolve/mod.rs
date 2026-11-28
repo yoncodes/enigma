@@ -180,42 +180,6 @@ impl TargetResolver {
         source_uid: i64,
         pool: &TargetPool,
         determinism: &mut RoundDeterminism,
-    ) -> Vec<i64> {
-        Self::resolve_with_context(
-            request,
-            skill_id,
-            source_uid,
-            pool,
-            determinism,
-            TargetContext::default(),
-        )
-    }
-
-    pub fn resolve_with_context(
-        request: &TargetRequest,
-        skill_id: i32,
-        source_uid: i64,
-        pool: &TargetPool,
-        determinism: &mut RoundDeterminism,
-        context: TargetContext,
-    ) -> Vec<i64> {
-        Self::resolve_with_managers_and_context(
-            request,
-            skill_id,
-            source_uid,
-            pool,
-            determinism,
-            None,
-            context,
-        )
-    }
-
-    pub fn resolve_with_managers_and_context(
-        request: &TargetRequest,
-        skill_id: i32,
-        source_uid: i64,
-        pool: &TargetPool,
-        determinism: &mut RoundDeterminism,
         managers: Option<&BattleManagers>,
         context: TargetContext,
     ) -> Vec<i64> {
@@ -870,7 +834,7 @@ fn logic_target(
     if context.logic_target != 0 {
         let mut nested = context;
         nested.logic_target = 0;
-        return TargetResolver::resolve_with_managers_and_context(
+        return TargetResolver::resolve(
             &TargetRequest {
                 code: context.logic_target,
                 raw: Vec::new(),

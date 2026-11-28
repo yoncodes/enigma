@@ -183,7 +183,7 @@ pub(super) fn consume_buff_layer_and_team_grant_ops(
     if *source_buff_id <= 0 || *max_amount <= 0 || *output_buff_id <= 0 {
         return None;
     }
-    let owner_uid = TargetResolver::resolve_with_context(
+    let owner_uid = TargetResolver::resolve(
         &TargetRequest {
             code: *source_target,
             raw: Vec::new(),
@@ -192,6 +192,7 @@ pub(super) fn consume_buff_layer_and_team_grant_ops(
         context.source_uid,
         context.pool,
         context.determinism,
+        None,
         *context.target,
     )
     .into_iter()

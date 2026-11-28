@@ -9,6 +9,8 @@ fn self_target_does_not_need_fixture_choice() {
         42,
         &TargetPool::default(),
         &mut determinism,
+        None,
+        Default::default(),
     );
 
     assert_eq!(targets, vec![42]);
@@ -33,6 +35,8 @@ fn captured_choice_does_not_override_builtin_target_code() {
         42,
         &TargetPool::default(),
         &mut determinism,
+        None,
+        Default::default(),
     );
 
     assert_eq!(targets, vec![42]);
@@ -56,7 +60,7 @@ fn logic_target_uses_the_parent_determinism_stream() {
     let mut expected = RoundDeterminism::with_seed(7);
     let _ = expected.lua_random_index(2);
 
-    let targets = TargetResolver::resolve_with_context(
+    let targets = TargetResolver::resolve(
         &TargetRequest {
             code: 0,
             raw: Vec::new(),
@@ -65,6 +69,7 @@ fn logic_target_uses_the_parent_determinism_stream() {
         10,
         &TargetPool::from_fight(&fight),
         &mut determinism,
+        None,
         TargetContext {
             logic_target: 206,
             ..Default::default()

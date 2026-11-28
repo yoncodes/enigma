@@ -49,7 +49,7 @@ impl BehaviorHandler for Handler {
             let [0, target_code] = behavior.args.as_slice() else {
                 return None;
             };
-            let targets = TargetResolver::resolve_with_managers_and_context(
+            let targets = TargetResolver::resolve(
                 &TargetRequest {
                     code: *target_code,
                     raw: Vec::new(),

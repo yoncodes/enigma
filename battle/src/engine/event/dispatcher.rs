@@ -697,7 +697,7 @@ fn retain_observing_subscribers(
                         .and_then(|effect| effect.slots.get(slot_index))
                         .expect("compiled death subscriber references an existing effect slot");
                     let mut observer_determinism = determinism.clone();
-                    TargetResolver::resolve_with_managers_and_context(
+                    TargetResolver::resolve(
                         &slot.condition_target,
                         subscriber.skill_id,
                         subscriber.owner_uid,

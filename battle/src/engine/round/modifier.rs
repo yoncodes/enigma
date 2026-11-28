@@ -67,7 +67,7 @@ fn action_bonus_for_team(
             let definition = crate::engine::skill::behavior::registry::find(&slot.behavior)?;
             let collect = definition.collect_round_modifier?;
             let route = slot.compiled_route.as_ref().ok()?;
-            let condition_targets = TargetResolver::resolve_with_managers_and_context(
+            let condition_targets = TargetResolver::resolve(
                 &slot.condition_target,
                 skill_id,
                 owner_uid,
@@ -108,7 +108,7 @@ fn action_bonus_for_team(
             if repeats <= 0 {
                 return None;
             }
-            let targets = TargetResolver::resolve_with_managers_and_context(
+            let targets = TargetResolver::resolve(
                 &slot.target,
                 skill_id,
                 owner_uid,

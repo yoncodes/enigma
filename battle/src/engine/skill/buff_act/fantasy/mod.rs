@@ -167,7 +167,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> 
 
     let origin = super::command_origin(subscriber)?;
     let resolve = |code, determinism: &mut _| {
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code,
                 raw: Vec::new(),

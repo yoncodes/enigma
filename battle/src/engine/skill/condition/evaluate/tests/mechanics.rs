@@ -412,12 +412,13 @@ fn completed_extra_action_uses_its_configured_actor_group() {
                 extra_skill_kind,
                 ..Default::default()
             };
-            let targets = TargetResolver::resolve_with_context(
+            let targets = TargetResolver::resolve(
                 &TargetRequest { code, raw: vec![] },
                 1,
                 10,
                 &pool,
                 &mut Default::default(),
+                None,
                 context,
             );
             condition_matches(&condition, 10, &targets, None, &pool, context)

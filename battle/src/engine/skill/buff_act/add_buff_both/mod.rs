@@ -45,19 +45,18 @@ pub fn rule_ops(
     } else {
         subscriber.source_uid
     };
-    let ally_targets =
-        crate::engine::skill::target::TargetResolver::resolve_with_managers_and_context(
-            &crate::engine::skill::target::TargetRequest {
-                code: *ally_target_code,
-                raw: Vec::new(),
-            },
-            action.skill_id,
-            subscriber.owner_uid,
-            pool,
-            determinism,
-            Some(managers),
-            Default::default(),
-        );
+    let ally_targets = crate::engine::skill::target::TargetResolver::resolve(
+        &crate::engine::skill::target::TargetRequest {
+            code: *ally_target_code,
+            raw: Vec::new(),
+        },
+        action.skill_id,
+        subscriber.owner_uid,
+        pool,
+        determinism,
+        Some(managers),
+        Default::default(),
+    );
     let grants = action
         .attacked_target_uids
         .iter()

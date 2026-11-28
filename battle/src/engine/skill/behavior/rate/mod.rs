@@ -697,7 +697,7 @@ fn collect_attack_modifier_slot(
     };
     for conditions in condition_sets {
         let rate_count_before = modifiers.rates.len();
-        let targets = TargetResolver::resolve_with_managers_and_context(
+        let targets = TargetResolver::resolve(
             &slot.target,
             active_skill_id,
             owner_uid,
@@ -734,7 +734,7 @@ fn collect_attack_modifier_slot(
             } else if uses_current_hit_target || slot.target_from_condition && targets_subject {
                 vec![modifier_subject.unwrap_or_default()]
             } else {
-                TargetResolver::resolve_with_managers_and_context(
+                TargetResolver::resolve(
                     &slot.condition_target,
                     active_skill_id,
                     owner_uid,

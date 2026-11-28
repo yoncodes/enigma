@@ -38,6 +38,8 @@ fn resolves_buff_type_feature_and_monster_label_targets() {
             10,
             &pool,
             &mut determinism,
+            None,
+            Default::default()
         ),
         vec![-10]
     );
@@ -94,6 +96,8 @@ fn compiled_buff_type_priority_picks_mark_then_boss_then_lowest_hp() {
             10,
             &TargetPool::from_fight(fight),
             &mut RoundDeterminism::default(),
+            None,
+            Default::default(),
         )
     };
     assert_eq!(select(&fight), [-12]);
@@ -262,7 +266,7 @@ fn shell_target_235_selects_the_enemy_with_most_configured_shell() {
     let managers = BattleManagers::seeded(&fight);
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 235,
                 raw: Vec::new(),
@@ -312,7 +316,7 @@ fn shell_target_235_still_selects_an_enemy_when_none_have_shell() {
     let managers = BattleManagers::seeded(&fight);
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 235,
                 raw: Vec::new(),
@@ -362,7 +366,7 @@ fn target_244_selects_the_enemy_with_most_queued_attack_incantations() {
         .unwrap();
 
     assert_eq!(
-        TargetResolver::resolve_with_managers_and_context(
+        TargetResolver::resolve(
             &TargetRequest {
                 code: 244,
                 raw: Vec::new(),
@@ -409,7 +413,9 @@ fn marked_ally_target_matches_the_exact_buff_id_on_its_own_side() {
             30920221,
             10,
             &pool,
-            &mut RoundDeterminism::default()
+            &mut RoundDeterminism::default(),
+            None,
+            Default::default()
         ),
         vec![11]
     );

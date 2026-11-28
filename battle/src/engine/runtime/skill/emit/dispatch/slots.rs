@@ -211,7 +211,7 @@ pub(super) fn emit(
         {
             Vec::new()
         } else {
-            TargetResolver::resolve_with_managers_and_context(
+            TargetResolver::resolve(
                 &slot.condition_target,
                 invocation.plan.skill_id,
                 invocation.plan.source_uid,
@@ -397,7 +397,7 @@ pub(super) fn emit(
                     &slot.behavior,
                 )
                 .unwrap_or_else(|| {
-                    TargetResolver::resolve_with_managers_and_context(
+                    TargetResolver::resolve(
                         &slot.target,
                         invocation.plan.skill_id,
                         invocation.plan.source_uid,
