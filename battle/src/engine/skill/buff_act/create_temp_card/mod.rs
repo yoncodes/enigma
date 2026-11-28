@@ -39,9 +39,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> 
             CardCommand::ComposeAdjacent { origin },
         ]
         .into_iter()
-        .map(|command| {
-            BuffActRuleOp::subscriber_from_owner(RuleOp::Command(BattleCommand::Card(command)))
-        })
+        .map(|command| BuffActRuleOp::instance(RuleOp::Command(BattleCommand::Card(command))))
         .collect(),
     )
 }

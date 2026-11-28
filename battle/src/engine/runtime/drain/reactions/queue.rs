@@ -236,6 +236,22 @@ fn queued_reaction_pass(
             })
         })
         .collect::<Result<Vec<_>, DrainError>>()?;
+    let mut instance_groups = std::collections::HashMap::new();
+    for (subscriber, ops) in &dispatched.buff_acts {
+        if let Ok(Some(ops)) = ops
+            && ops.iter().any(|op| {
+                op.frame_owner == crate::engine::skill::buff_act::BuffActFrameOwner::Instance
+            })
+        {
+            let key = subscriber.key.definition;
+            let (first, group) = instance_groups
+                .entry((subscriber.owner_uid, subscriber.buff_uid))
+                .or_insert((key, None));
+            if *first != key {
+                group.get_or_insert_with(|| Rc::new(RefCell::new(None)));
+            }
+        }
+    }
     for (subscriber, ops) in dispatched.buff_acts {
         let ops = ops?.ok_or(DrainError::MissingBuffActOp(
             subscriber.key.definition.opcode,
@@ -263,8 +279,8 @@ fn queued_reaction_pass(
             };
             let action_frame =
                 scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::ActionFrame;
-            let independent_event = scoped.scope
-                == crate::engine::skill::buff_act::BuffActFrameScope::IndependentEvent;
+            let independent_event =
+                scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::IndependentEvent;
             let source_uid = match scoped.source {
                 crate::engine::skill::buff_act::BuffActFrameSource::Counterparty => {
                     reaction_counterparty(pool, event, subscriber.owner_uid)
@@ -278,6 +294,16 @@ fn queued_reaction_pass(
                     subscriber.source_uid
                 }
             };
+            let instance_group = if scoped.frame_owner
+                == crate::engine::skill::buff_act::BuffActFrameOwner::Instance
+            {
+                instance_groups
+                    .get(&(subscriber.owner_uid, subscriber.buff_uid))
+                    .and_then(|(_, group)| group.clone())
+            } else {
+                None
+            };
+            let instance_owned = instance_group.is_some();
             QueuedOp {
                 op: scoped.op,
                 trigger: SkillOpTrigger::Event(event.clone()),
@@ -293,40 +319,46 @@ fn queued_reaction_pass(
                         .map(|path| path.to_vec())
                     })
                     .flatten(),
-                frame_group: scoped.group_with_siblings.then(|| frame_group.clone()),
+                frame_group: instance_group
+                    .or_else(|| scoped.group_with_siblings.then(|| frame_group.clone())),
                 independent_parent_group: (independent_event && scoped.group_with_siblings)
                     .then(|| independent_parent_group.clone()),
-                frame_owner: Some(
-                    if scoped.frame_owner
-                        == crate::engine::skill::buff_act::BuffActFrameOwner::Command
-                    {
-                        FrameOwner::Command
-                    } else if scoped.frame_owner
-                        == crate::engine::skill::buff_act::BuffActFrameOwner::Event
-                        || scoped.frame_owner
+                frame_owner: Some(if instance_owned {
+                    FrameOwner::BuffInstance {
+                        owner_uid: subscriber.owner_uid,
+                        source_uid,
+                        buff_uid: subscriber.buff_uid,
+                        buff_id: subscriber.buff_id,
+                    }
+                } else if scoped.frame_owner
+                    == crate::engine::skill::buff_act::BuffActFrameOwner::Command
+                {
+                    FrameOwner::Command
+                } else if scoped.frame_owner
+                    == crate::engine::skill::buff_act::BuffActFrameOwner::Event
+                    || scoped.frame_owner
+                        == crate::engine::skill::buff_act::BuffActFrameOwner::UntargetedEvent
+                    || independent_event && !scoped.group_with_siblings
+                {
+                    FrameOwner::EventEffect {
+                        source_uid,
+                        target_uid: if scoped.frame_owner
                             == crate::engine::skill::buff_act::BuffActFrameOwner::UntargetedEvent
-                        || independent_event && !scoped.group_with_siblings
-                    {
-                        FrameOwner::EventEffect {
-                            source_uid,
-                            target_uid: if scoped.frame_owner
-                                == crate::engine::skill::buff_act::BuffActFrameOwner::UntargetedEvent
-                            {
-                                0
-                            } else {
-                                source_uid
-                            },
-                        }
-                    } else {
-                        FrameOwner::BuffAct {
-                            owner_uid: subscriber.owner_uid,
-                            source_uid,
-                            buff_uid: subscriber.buff_uid,
-                            buff_id: subscriber.buff_id,
-                            key,
-                        }
-                    },
-                ),
+                        {
+                            0
+                        } else {
+                            source_uid
+                        },
+                    }
+                } else {
+                    FrameOwner::BuffAct {
+                        owner_uid: subscriber.owner_uid,
+                        source_uid,
+                        buff_uid: subscriber.buff_uid,
+                        buff_id: subscriber.buff_id,
+                        key,
+                    }
+                }),
                 subscriber: Some(SubscriberContext::new(subscriber.owner_uid)),
                 caster_frame: None,
             }

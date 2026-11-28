@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::manager::card::selected_precast_card;
 
 pub(super) fn add_temporary(
     manager: &mut CardManager,
@@ -107,6 +108,31 @@ pub(super) fn add_selected_precast(
         added: Some(card),
         ..CardChanges::new(Some(add.origin), CardChangeKind::GeneratedAdded)
     })
+}
+
+pub(super) fn add_missing_precast(
+    manager: &mut CardManager,
+    add: CardAddMissingPrecast,
+) -> Result<CardChanges, CardCommandError> {
+    let [rank_one, ..] = add.skill_group;
+    if manager.hand().iter().any(|card| {
+        card.uid == Some(add.owner_uid)
+            && card
+                .skill_id
+                .is_some_and(|skill| add.skill_group.contains(&skill))
+    }) {
+        return Ok(CardChanges::new(
+            Some(add.origin),
+            CardChangeKind::GeneratedAdded,
+        ));
+    }
+    add_selected_precast(
+        manager,
+        CardAddPrecast {
+            origin: add.origin,
+            card: selected_precast_card(add.owner_uid, add.hero_id, rank_one),
+        },
+    )
 }
 
 pub(super) fn change_to_temporary(

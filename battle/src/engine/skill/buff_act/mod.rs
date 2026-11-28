@@ -8,6 +8,7 @@ pub mod add_buff_both;
 pub mod add_buff_by_charging_times;
 pub mod add_buff_by_other_ex_skill;
 pub mod add_buff_to_enter;
+pub mod add_card_by_no_card;
 pub mod add_card_cast_channel;
 pub mod add_sp_temp_card;
 pub mod add_to_buff_entity;
@@ -674,6 +675,7 @@ pub enum BuffActFrameSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffActFrameOwner {
     Subscriber,
+    Instance,
     Event,
     UntargetedEvent,
     Command,
@@ -751,6 +753,13 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
+        }
+    }
+
+    pub fn instance(op: RuleOp) -> Self {
+        Self {
+            frame_owner: BuffActFrameOwner::Instance,
+            ..Self::subscriber_from_owner(op)
         }
     }
 

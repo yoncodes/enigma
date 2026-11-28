@@ -114,7 +114,8 @@ pub(super) fn references_for_feature(
                 buff_act::consume_buff_layer_cast_channel::referenced_skills(&feature.args),
             );
         }
-        Some(BuffActKind::AddPassiveSkills)
+        Some(BuffActKind::AddCardByNoCard)
+        | Some(BuffActKind::AddPassiveSkills)
         | Some(BuffActKind::AddSpTempCard)
         | Some(BuffActKind::CastChannel)
         | Some(BuffActKind::ChangeEmitterSkill)

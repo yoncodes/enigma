@@ -129,6 +129,14 @@ pub struct CardAddPrecast {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAddMissingPrecast {
+    pub origin: CommandOrigin,
+    pub owner_uid: i64,
+    pub hero_id: i32,
+    pub skill_group: [i32; 3],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardEnergyChange {
     pub origin: CommandOrigin,
     pub delta: i32,
@@ -484,6 +492,7 @@ pub enum CardCommand {
     AddCrystal(CardAddCrystal),
     AddPrecast(CardAddPrecast),
     AddSelectedPrecast(CardAddPrecast),
+    AddMissingPrecast(CardAddMissingPrecast),
     ChangeToTemporary(CardChangeToTemporary),
     EnchantHand(CardEnchantHand),
     MarkTemporary(CardMarkTemporary),

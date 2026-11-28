@@ -41,6 +41,12 @@ pub enum FrameOwner {
         buff_id: i32,
         key: crate::engine::skill::rule::DefinitionKey,
     },
+    BuffInstance {
+        owner_uid: i64,
+        source_uid: i64,
+        buff_uid: i64,
+        buff_id: i32,
+    },
     BuffRule {
         emitter_uid: i64,
         carrier_buff_uid: i64,
@@ -249,7 +255,9 @@ pub(crate) fn event_scope_path(frames: &[SemanticFrame], path: &[usize]) -> Fram
         setup_entity
     } else if matches!(
         frame.owner,
-        FrameOwner::BuffAct { .. } | FrameOwner::ElectricFieldDuration
+        FrameOwner::BuffAct { .. }
+            | FrameOwner::BuffInstance { .. }
+            | FrameOwner::ElectricFieldDuration
     ) && path.len() > 1
     {
         let mut parent = path.to_vec();

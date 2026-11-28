@@ -204,6 +204,12 @@ fn project_frame(
             source_uid,
             buff_id,
             ..
+        }
+        | FrameOwner::BuffInstance {
+            owner_uid,
+            source_uid,
+            buff_id,
+            ..
         } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*source_uid, *owner_uid, *buff_id, effects),
         ))),

@@ -8,6 +8,7 @@ pub enum BuffActKind {
     AddBuffBoth,
     AddBuffByOtherExSkill,
     AddBuffToEnter,
+    AddCardByNoCard,
     AddCardCastChannel,
     AddCardRecordByRound,
     AdrenalineAddCard,

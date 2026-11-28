@@ -66,6 +66,7 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddCrystal(add) => temporary::add_crystal(manager, add)?,
         CardCommand::AddPrecast(add) => temporary::add_precast(manager, add)?,
         CardCommand::AddSelectedPrecast(add) => temporary::add_selected_precast(manager, add)?,
+        CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,
         CardCommand::EnchantHand(change) => hand::enchant_hand(manager, change)?,
         CardCommand::MarkTemporary(change) => temporary::mark_temporary(manager, change)?,
