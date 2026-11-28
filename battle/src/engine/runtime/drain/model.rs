@@ -517,7 +517,7 @@ pub(super) fn assign_subscriber_death_groups(queues: &mut [&mut Vec<QueuedOp>]) 
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum DefenderCardCleanupOwner {
+pub(in crate::engine::runtime) enum DefenderCardCleanupOwner {
     #[default]
     DeathAction,
     ScheduledRoundPhase,

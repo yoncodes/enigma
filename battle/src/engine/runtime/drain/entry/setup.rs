@@ -9,8 +9,9 @@ pub(super) struct SetupSelection<'a> {
 }
 use crate::engine::skill::{effect::slot::SkillEffectSlot, subscriber::SetupSubscriber};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SetupFrameContainer {
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::engine::runtime) enum SetupFrameContainer {
+    #[default]
     Standalone,
     RoundPhase,
     OpeningRoundPhase,

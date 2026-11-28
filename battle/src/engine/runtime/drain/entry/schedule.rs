@@ -145,103 +145,6 @@ pub(super) fn run_owned_command_group_as(
     .map(|result| (result, root))
 }
 
-pub fn run_setup_schedule(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-) -> Result<DrainResult, DrainError> {
-    let mut result = DrainResult::default();
-    for &(stage, priority) in schedule {
-        let stage_result = run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            stage,
-            priority,
-        )?;
-        result.outcomes.extend(stage_result.outcomes);
-        result.events.extend(stage_result.events);
-        result.frames.extend(stage_result.frames);
-    }
-    Ok(result)
-}
-
-pub fn run_setup_schedule_for_owners_in_round_phase(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-    owner_uids: &[i64],
-) -> Result<DrainResult, DrainError> {
-    run_setup_schedule_with_container(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        schedule,
-        Some(owner_uids),
-        SetupFrameContainer::RoundPhase,
-        DefenderCardCleanupOwner::ScheduledRoundPhase,
-    )
-}
-
-pub fn run_setup_schedule_for_owners_in_round_phase_with_death_cleanup(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-    owner_uids: &[i64],
-) -> Result<DrainResult, DrainError> {
-    run_setup_schedule_with_container(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        schedule,
-        Some(owner_uids),
-        SetupFrameContainer::RoundPhase,
-        DefenderCardCleanupOwner::DeathAction,
-    )
-}
-
-pub fn run_setup_schedule_for_owners_in_opening_round_phase(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-    owner_uids: &[i64],
-) -> Result<DrainResult, DrainError> {
-    run_setup_schedule_with_container(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        schedule,
-        Some(owner_uids),
-        SetupFrameContainer::OpeningRoundPhase,
-        DefenderCardCleanupOwner::DeathAction,
-    )
-}
-
-pub fn run_skill_setup_schedule_in_opening_round_phase(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-    owner_uids: Option<&[i64]>,
-) -> Result<DrainResult, DrainError> {
-    run_skill_setup_schedule_with_container(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        schedule,
-        owner_uids,
-        SetupFrameContainer::OpeningRoundPhase,
-    )
-}
-
 pub fn run_opening_settlement_skills_in_owner_order(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -255,7 +158,7 @@ pub fn run_opening_settlement_skills_in_owner_order(
 
     let mut result = DrainResult::default();
     for owner_uid in owner_uids {
-        let owner_result = run_skill_setup_schedule_with_container(
+        let owner_result = run_skill_setup_schedule(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             SCHEDULE,
             Some(std::slice::from_ref(owner_uid)),
@@ -316,12 +219,14 @@ pub fn run_setup_schedule_in_owner_order_round_phase(
     let mut result = DrainResult::default();
     for &(stage, priority) in schedule {
         for owner_uid in owner_uids {
-            let owner_result = run_setup_schedule_with_container(
+            let owner_result = run_setup_schedule(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 &[(stage, priority)],
-                Some(std::slice::from_ref(owner_uid)),
-                SetupFrameContainer::RoundPhase,
-                DefenderCardCleanupOwner::ScheduledRoundPhase,
+                SetupScope {
+                    owner_uids: Some(std::slice::from_ref(owner_uid)),
+                    frame_container: SetupFrameContainer::RoundPhase,
+                    cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
+                },
             )?;
             result.outcomes.extend(owner_result.outcomes);
             result.events.extend(owner_result.events);
@@ -464,39 +369,6 @@ fn run_sync_setup_in_owner_order(
     Ok(result)
 }
 
-pub fn run_skill_setup_schedule(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-) -> Result<DrainResult, DrainError> {
-    run_skill_setup_schedule_with_container(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        schedule,
-        None,
-        SetupFrameContainer::Standalone,
-    )
-}
-
-pub(crate) fn run_skill_setup_schedule_for_owners(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-    owner_uids: &[i64],
-) -> Result<DrainResult, DrainError> {
-    run_skill_setup_schedule_with_container(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        schedule,
-        Some(owner_uids),
-        SetupFrameContainer::Standalone,
-    )
-}
-
 pub(crate) fn run_round_start_event_setup(
     battle: BattleAccess<'_>,
     owner_uids: &[i64],
@@ -534,24 +406,28 @@ fn run_owner_events_then_transitions(
 
     let mut result = DrainResult::default();
     for owner_uid in owner_uids {
-        let owner_result = run_setup_schedule_with_container(
+        let owner_result = run_setup_schedule(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             OWNER_SCHEDULE,
-            Some(std::slice::from_ref(owner_uid)),
-            SetupFrameContainer::RoundPhase,
-            DefenderCardCleanupOwner::ScheduledRoundPhase,
+            SetupScope {
+                owner_uids: Some(std::slice::from_ref(owner_uid)),
+                frame_container: SetupFrameContainer::RoundPhase,
+                cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
+            },
         )?;
         result.outcomes.extend(owner_result.outcomes);
         result.events.extend(owner_result.events);
         result.frames.extend(owner_result.frames);
     }
     for owner_uid in owner_uids {
-        let owner_result = run_setup_schedule_with_container(
+        let owner_result = run_setup_schedule(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             TRANSITION_SCHEDULE,
-            Some(std::slice::from_ref(owner_uid)),
-            SetupFrameContainer::RoundPhase,
-            DefenderCardCleanupOwner::ScheduledRoundPhase,
+            SetupScope {
+                owner_uids: Some(std::slice::from_ref(owner_uid)),
+                frame_container: SetupFrameContainer::RoundPhase,
+                cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
+            },
         )?;
         result.outcomes.extend(owner_result.outcomes);
         result.events.extend(owner_result.events);
@@ -580,13 +456,23 @@ pub fn run_buff_act_setup_schedule_for_owners_in_round_phase(
     )
 }
 
-fn run_setup_schedule_with_container(
+#[derive(Default)]
+pub(in crate::engine::runtime) struct SetupScope<'a> {
+    pub owner_uids: Option<&'a [i64]>,
+    pub frame_container: SetupFrameContainer,
+    pub cleanup_owner: DefenderCardCleanupOwner,
+}
+
+pub(in crate::engine::runtime) fn run_setup_schedule(
     battle: BattleAccess<'_>,
     schedule: &[(SetupStage, i32)],
-    owner_uids: Option<&[i64]>,
-    frame_container: SetupFrameContainer,
-    cleanup_owner: DefenderCardCleanupOwner,
+    scope: SetupScope<'_>,
 ) -> Result<DrainResult, DrainError> {
+    let SetupScope {
+        owner_uids,
+        frame_container,
+        cleanup_owner,
+    } = scope;
     let BattleAccess {
         managers,
         pool,
@@ -617,7 +503,7 @@ fn run_setup_schedule_with_container(
     Ok(result)
 }
 
-fn run_skill_setup_schedule_with_container(
+pub(in crate::engine::runtime) fn run_skill_setup_schedule(
     battle: BattleAccess<'_>,
     schedule: &[(SetupStage, i32)],
     owner_uids: Option<&[i64]>,

@@ -9,14 +9,11 @@ pub(super) fn run_round_start_side_clock(
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
     const SETUP: &[(SetupStage, i32)] = &[(SetupStage::RoundStart, -1)];
-    let mut result = drain::run_skill_setup_schedule_for_owners(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    let mut result = drain::run_skill_setup_schedule(
+        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
         SETUP,
-        owner_uids,
+        Some(owner_uids),
+        drain::SetupFrameContainer::Standalone,
     )?;
     let timers = duration_snapshot(managers, &[crate::engine::fight::rules::ATTACKER_SIDE_UID]);
     append(

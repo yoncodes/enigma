@@ -50,13 +50,13 @@ pub(crate) use access::BattleAccess;
 use command_dispatch::drain_command;
 use defeat::settle_defeat;
 pub use entry::*;
-pub(super) use model::attack_has_no_target;
+pub(super) use model::{DefenderCardCleanupOwner, attack_has_no_target};
 use model::{
-    DefenderCardCleanupOwner, DrainBudget, MAX_DRAIN_DEPTH, MAX_DRAIN_OPERATIONS, QueuedOp,
-    ReactionBatch, SubscriberContext, SubscriberDeathGroup, assign_subscriber_death_groups,
-    queued_death_event_group_completion, queued_death_event_group_settlement,
-    queued_death_settlement, queued_defeated_entity_halo_cleanup,
-    queued_defeated_owner_card_cleanup, queued_terminal_settlement, required_buff_act_definition,
+    DrainBudget, MAX_DRAIN_DEPTH, MAX_DRAIN_OPERATIONS, QueuedOp, ReactionBatch, SubscriberContext,
+    SubscriberDeathGroup, assign_subscriber_death_groups, queued_death_event_group_completion,
+    queued_death_event_group_settlement, queued_death_settlement,
+    queued_defeated_entity_halo_cleanup, queued_defeated_owner_card_cleanup,
+    queued_terminal_settlement, required_buff_act_definition,
 };
 pub use model::{DrainError, DrainResult, ReactionLane};
 use reactions::{

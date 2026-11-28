@@ -353,12 +353,10 @@ pub(crate) fn settle_round_start(
         append_round_phase(
             &mut settlement,
             drain::run_skill_setup_schedule(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
                 ROUND_START_THRESHOLD_SETUP,
+                None,
+                drain::SetupFrameContainer::Standalone,
             )?,
         );
     }
@@ -380,12 +378,9 @@ pub(crate) fn settle_round_start(
         append_round_phase(
             &mut settlement,
             drain::run_setup_schedule(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
                 ROUND_START_SETTLEMENT_SETUP,
+                drain::SetupScope::default(),
             )?,
         );
     }
@@ -431,14 +426,14 @@ pub(crate) fn settle_round_start(
                 ROUND_START_VERSION6_SYNC_SETUP,
                 &setup_owner_uids,
             )?,
-            drain::run_setup_schedule_for_owners_in_round_phase(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
+            drain::run_setup_schedule(
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
                 &[(SetupStage::RoundStartLate, 0)],
-                &setup_owner_uids,
+                drain::SetupScope {
+                    owner_uids: Some(&setup_owner_uids),
+                    frame_container: drain::SetupFrameContainer::RoundPhase,
+                    cleanup_owner: drain::DefenderCardCleanupOwner::ScheduledRoundPhase,
+                },
             )?,
         )
     };
@@ -449,12 +444,10 @@ pub(crate) fn settle_round_start(
     append_round_phase(&mut sync_phase, sync_setup);
     let deferred_settlement_setup = if fight_version == FightVersion::V7 {
         drain::run_skill_setup_schedule(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+            drain::BattleAccess::new(managers, pool, catalog, determinism, context),
             ROUND_START_SETTLEMENT_SETUP,
+            None,
+            drain::SetupFrameContainer::Standalone,
         )?
     } else {
         DrainResult::default()
@@ -811,14 +804,14 @@ pub fn run_start(
             } else {
                 append_round_phase(
                     &mut settlement,
-                    drain::run_setup_schedule_for_owners_in_opening_round_phase(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
+                    drain::run_setup_schedule(
+                        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
                         &[(stage, priority)],
-                        &owner_uids,
+                        drain::SetupScope {
+                            owner_uids: Some(&owner_uids),
+                            frame_container: drain::SetupFrameContainer::OpeningRoundPhase,
+                            cleanup_owner: drain::DefenderCardCleanupOwner::DeathAction,
+                        },
                     )?,
                 );
             }
@@ -1546,14 +1539,14 @@ fn run_round_start_before_duration(
     }
     append_round_phase(
         &mut round_start_event,
-        drain::run_setup_schedule_for_owners_in_round_phase_with_death_cleanup(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+        drain::run_setup_schedule(
+            drain::BattleAccess::new(managers, pool, catalog, determinism, context),
             ROUND_START_EVENT_SETUP,
-            &setup_owner_uids,
+            drain::SetupScope {
+                owner_uids: Some(&setup_owner_uids),
+                frame_container: drain::SetupFrameContainer::RoundPhase,
+                cleanup_owner: drain::DefenderCardCleanupOwner::DeathAction,
+            },
         )?,
     );
     append(&mut result, round_start_event);

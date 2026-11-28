@@ -49,12 +49,15 @@ fn compiled_setup_schedule_owns_stage_order() {
     });
 
     let result = run_setup_schedule(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         crate::engine::runtime::schedule::START,
+        SetupScope::default(),
     )
     .unwrap();
 
@@ -181,12 +184,16 @@ fn event_required_behavior_does_not_run_from_its_configured_setup_route() {
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
     let result = run_skill_setup_schedule(
-        &mut managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         &[(SetupStage::RoundStart, 1)],
+        None,
+        SetupFrameContainer::Standalone,
     )
     .unwrap();
 
