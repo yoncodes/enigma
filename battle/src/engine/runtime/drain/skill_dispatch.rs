@@ -1,9 +1,40 @@
 use crate::engine::{
+    entity::attr::AttrId,
     runtime::change::BattleChange,
-    skill::{action::SkillExecutionMode, condition::registry::ConsequencePolicy},
+    skill::{
+        action::{SkillExecutionMode, SkillRequest},
+        condition::registry::ConsequencePolicy,
+    },
 };
 
 use super::*;
+
+pub(super) fn apply_opening_might(
+    frames: &[SemanticFrame],
+    queue: &mut VecDeque<QueuedOp>,
+    frame: &FramePath,
+    action: SkillRequest,
+    modifier: (AttrId, i32),
+) -> Result<(), DrainError> {
+    let action_path =
+        active_skill_scope_path(frames, frame).ok_or(DrainError::MissingActiveSkillContext)?;
+    let execution = queue
+        .iter_mut()
+        .find_map(|queued| {
+            (matches!(queued.trigger, SkillOpTrigger::Active)
+                && queued.frame_path.as_ref() == Some(&action_path)
+                && matches!(
+                    &queued.op,
+                    RuleOp::Skill(invocation)
+                        if invocation.plan == action && invocation.phase == Some(SkillPhase::Immediate)
+                ))
+            .then_some(queued.skill_execution.as_mut())
+            .flatten()
+        })
+        .ok_or(DrainError::MissingActiveSkillContext)?;
+    execution.apply_opening_might(modifier);
+    Ok(())
+}
 
 pub(super) fn drain_skill(
     access: DrainAccess<'_>,

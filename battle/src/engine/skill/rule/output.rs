@@ -1,4 +1,5 @@
 use crate::engine::{
+    entity::attr::AttrId,
     manager::{
         buff::{BuffCommand, BuffConsume},
         card::CardCommand,
@@ -200,6 +201,11 @@ pub enum RuleOp {
         consume: Option<BuffConsume>,
     },
     FreezeActiveSkillRates,
+    ApplyOpeningMight {
+        action: SkillRequest,
+        attribute: AttrId,
+        delta: i32,
+    },
     NuoDiKaHit(crate::engine::mechanic::nuo_di_ka::NuoDiKaHit),
 }
 

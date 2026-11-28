@@ -26,6 +26,8 @@ use crate::engine::{
 
 pub(super) struct Handler;
 
+mod opening_might;
+
 impl BehaviorHandler for Handler {
     fn emit_ops(
         context: BehaviorOpContext<'_>,
@@ -234,6 +236,19 @@ impl BehaviorHandler for Handler {
             behavior,
         )
         .then(Vec::new)
+    }
+
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        _: &SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        if slot.behavior.spec.kind == BehaviorKind::AttrFix
+            && let Some(op) = opening_might::operation(&context, slot)
+        {
+            return Some(vec![op]);
+        }
+        Self::emit_ops(context, &slot.behavior)
     }
 
     fn collect_attack_modifier(

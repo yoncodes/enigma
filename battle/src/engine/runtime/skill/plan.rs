@@ -1,5 +1,6 @@
 use crate::engine::{
     damage::{AttackPlan, DamageRateTerm, handler as damage},
+    entity::attr::AttrId,
     event::payload::BuffFeatureTriggeredEvent,
     manager::{
         BattleManagers,
@@ -225,6 +226,10 @@ impl SkillExecution {
         gauges: &crate::engine::manager::gauge::GaugeManager,
     ) {
         self.modifiers.freeze_rate_amounts(gauges);
+    }
+
+    pub(in crate::engine::runtime) fn apply_opening_might(&mut self, modifier: (AttrId, i32)) {
+        self.modifiers.attack_attributes.push(modifier);
     }
 
     pub(in crate::engine::runtime) fn add_skill_targets(&mut self, count: i32) {

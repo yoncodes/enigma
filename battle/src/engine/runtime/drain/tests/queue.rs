@@ -9,6 +9,7 @@ mod free_ultimate;
 mod hit_and_followups;
 mod marked_ally;
 mod nested_casts;
+mod opening_might;
 mod paid_ultimate;
 mod precognition;
 mod resource_commands;

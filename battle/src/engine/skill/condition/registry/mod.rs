@@ -27,6 +27,7 @@ use crate::engine::{
 mod channel_timing;
 
 pub(crate) const AFTER_ATTACK_KEY: DefinitionKey = DefinitionKey::new(402, "None");
+pub(crate) const SOURCE_OPENING_KEY: DefinitionKey = DefinitionKey::new(201, "None");
 
 pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =
     DefinitionKey::new(701210, "HasMasterHalo");
@@ -852,7 +853,7 @@ condition_definitions! {
     [552106] "Random" => parse::random, setup_route(SetupStage::CardSetup, 0, &[]);
     [107] "None" => none::before_ap_resolve, companion_setup(event_trigger(EventKind::ActionQueueCommitted, None), &[(SetupStage::GeneratedCard, 0)]);
     [203] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [201] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
+    [SOURCE_OPENING_KEY.opcode] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
     [205] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [208] "None" => none::skill_action_after_damage, actions_only(uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage))));
     [210] "None" => none::skill_action_after_hit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));

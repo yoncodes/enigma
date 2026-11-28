@@ -514,6 +514,20 @@ fn drain_queue_with_deferred(
                     .ok_or(DrainError::MissingActiveSkillContext)?;
                 execution.freeze_rate_amounts(&managers.gauge);
             }
+            RuleOp::ApplyOpeningMight {
+                action,
+                attribute,
+                delta,
+            } => {
+                let frame = frame_path.ok_or(DrainError::MissingActiveSkillContext)?;
+                skill_dispatch::apply_opening_might(
+                    &result.frames,
+                    queue,
+                    &frame,
+                    action,
+                    (attribute, delta),
+                )?;
+            }
             RuleOp::ExpandActiveSkillTargets {
                 additional_count,
                 consume,

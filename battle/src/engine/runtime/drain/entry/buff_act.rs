@@ -150,6 +150,7 @@ fn run_owned_buff_act_groups(
                 | RuleOp::ModifyActiveSkillTargets { .. }
                 | RuleOp::ExpandActiveSkillTargets { .. }
                 | RuleOp::FreezeActiveSkillRates
+                | RuleOp::ApplyOpeningMight { .. }
                 | RuleOp::NuoDiKaHit(_) => (Some(buff_act.clone()), None, skill_trigger.clone()),
                 // A skill cast by a buff act is an active cast, also during a setup stage.
                 RuleOp::Skill(_) => (None, Some(buff_act.clone()), SkillOpTrigger::Active),

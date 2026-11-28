@@ -60,6 +60,7 @@ pub fn run_command_group_as(
                 | RuleOp::ModifyActiveSkillTargets { .. }
                 | RuleOp::ExpandActiveSkillTargets { .. }
                 | RuleOp::FreezeActiveSkillRates
+                | RuleOp::ApplyOpeningMight { .. }
                 | RuleOp::NuoDiKaHit(_) => (Some(root.clone()), None),
             };
             QueuedOp {
