@@ -155,7 +155,7 @@ fn forbid_discards_support_cards_but_preserves_locked_cards() {
             .all(|card| card.skill_id == Some(200))
     );
     assert_eq!(managers.ex_point.get(10), 0);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].act_effect[0].effect_type,

@@ -110,7 +110,7 @@ fn played_composition_reward_survives_ultimate_payment_at_cap() {
     assert_eq!(managers.card.hand()[0].skill_id, Some(31470112));
     assert_eq!(managers.ex_point.get(10), 1);
     assert!(managers.buff.has_active_buff_id(10, 205));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let ultimate = steps
         .iter()
         .find(|step| step.act_id == Some(31473141))
@@ -159,7 +159,7 @@ fn invalidated_card_keeps_composition_and_play_rewards_separate() {
     .unwrap();
     assert_eq!(managers.hp.current(-1), 0);
     assert_eq!(managers.ex_point.get(10), 5);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let rewards = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -229,7 +229,7 @@ fn side_owned_temporary_card_executes_without_entity_hp() {
         crate::engine::manager::emitter::UID,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert!(result.outcomes.iter().any(|outcome| matches!(
         outcome,
@@ -312,7 +312,7 @@ fn side_owned_ultimate_card_keeps_its_submitted_target() {
             crate::engine::manager::emitter::UID,
         )
         .unwrap();
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         let parent = steps
             .iter()
             .find(|step| step.act_id == Some(311401511))

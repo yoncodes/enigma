@@ -116,7 +116,7 @@ fn device_only_queue_runs_configured_group_switches() {
                     < owner_index(FrameOwner::ConduitSelectionCommit)
             );
 
-            let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+            let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
             let effects = steps
                 .iter()
                 .flat_map(|step| &step.act_effect)

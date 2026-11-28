@@ -262,7 +262,7 @@ fn projects_a_semantic_skill_frame_without_reading_runtime_state() {
         )))],
     };
 
-    let steps = project(&[frame]).unwrap();
+    let steps = project_test(&[frame]).unwrap();
 
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].from_id, Some(10));
@@ -308,7 +308,7 @@ fn moxie_transfer_projects_loss_before_gain() {
         )))],
     };
 
-    let steps = project(&[frame]).unwrap();
+    let steps = project_test(&[frame]).unwrap();
     let effects = &steps[0].act_effect;
     assert_eq!(effects.len(), 2);
     assert_eq!(
@@ -344,7 +344,7 @@ fn lifecycle_mechanic_projects_as_nested_fake_timeline() {
         }))],
     };
 
-    let steps = project(&[frame]).unwrap();
+    let steps = project_test(&[frame]).unwrap();
     let nested = steps[0].act_effect[0].fight_step.as_ref().unwrap();
 
     assert_eq!(steps[0].support_hero_id, None);

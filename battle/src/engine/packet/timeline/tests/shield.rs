@@ -120,8 +120,10 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
     let effects = project_change(
         &change,
         true,
-        FightVersion::V7,
-        AbsorbHurtMapLayout::default(),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::default(),
+        },
     )
     .unwrap();
 
@@ -144,8 +146,10 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
     let two_map = project_change(
         &change,
         true,
-        FightVersion::V7,
-        AbsorbHurtMapLayout::TwoMaps,
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::TwoMaps,
+        },
     )
     .unwrap();
     assert_eq!(
@@ -217,8 +221,10 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             death: None,
         })),
         true,
-        FightVersion::V7,
-        AbsorbHurtMapLayout::default(),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::default(),
+        },
     )
     .unwrap();
 
@@ -295,15 +301,19 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
     let v6 = project_change(
         &change,
         FightVersion::V6.writes_reduce_hp(),
-        FightVersion::V6,
-        AbsorbHurtMapLayout::default(),
+        WireProfile {
+            version: FightVersion::V6,
+            absorb: AbsorbHurtMapLayout::default(),
+        },
     )
     .unwrap();
     let v7 = project_change(
         &change,
         FightVersion::V7.writes_reduce_hp(),
-        FightVersion::V7,
-        AbsorbHurtMapLayout::default(),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::default(),
+        },
     )
     .unwrap();
     assert_eq!(v6[0].hurt_info.as_ref().unwrap().absorb_hurt_param, None);
@@ -333,8 +343,10 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
     let v7_two_map = project_change(
         &change,
         FightVersion::V7.writes_reduce_hp(),
-        FightVersion::V7,
-        AbsorbHurtMapLayout::TwoMaps,
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::TwoMaps,
+        },
     )
     .unwrap();
     assert_eq!(

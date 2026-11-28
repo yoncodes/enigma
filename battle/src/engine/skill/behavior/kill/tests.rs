@@ -251,7 +251,7 @@ fn lethal_hp_loss_keeps_hurt_attribution_and_bypasses_shield() {
         ))],
     };
     let steps =
-        crate::engine::packet::timeline::project_for_version(&[frame], FightVersion::V7).unwrap();
+        crate::engine::packet::timeline::project_wire_fixture(&[frame], FightVersion::V7).unwrap();
     let effects = &steps[0].act_effect;
     let projected_hurt = effects[0].hurt_info.as_ref().unwrap();
 

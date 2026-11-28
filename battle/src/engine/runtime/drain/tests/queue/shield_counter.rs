@@ -199,7 +199,7 @@ fn shield_counter_releases_five_at_the_nested_attack_completion() {
         ]
     );
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps_in(&steps)
             .iter()
@@ -257,7 +257,7 @@ fn shield_counter_cannot_be_stolen_by_an_attack_started_after_completion() {
             (10, TEMPERING),
         ]
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let all = steps_in(&steps);
     let groups = all
         .iter()
@@ -294,7 +294,7 @@ fn shield_counter_ignores_a_standalone_skill_without_a_completion() {
         completed_actions(&result),
         [(-3, TRENCH_DEFENSE), (10, TEMPERING), (10, TEMPERING)]
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let all = steps_in(&steps);
     let groups = all
         .iter()

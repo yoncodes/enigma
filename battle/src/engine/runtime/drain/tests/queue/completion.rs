@@ -120,7 +120,7 @@ fn selected_cast_completes_its_slots_after_the_hit() {
             .count(),
         1
     );
-    let rendered = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let rendered = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let cast = rendered
         .iter()
         .find(|step| step.act_id == Some(100))

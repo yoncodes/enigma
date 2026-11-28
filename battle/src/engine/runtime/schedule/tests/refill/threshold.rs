@@ -137,7 +137,7 @@ fn bloodtithe_threshold_pays_after_normal_refill() {
     assert_eq!(managers.card.hand()[0].skill_id, Some(100));
 
     let steps =
-        crate::engine::packet::timeline::project_for_version(&next_round.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&next_round.frames, FightVersion::V7)
             .unwrap();
     let [deal, payout, push, ..] = steps.as_slice() else {
         panic!("expected a deal, threshold payout and hand push");

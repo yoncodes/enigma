@@ -7,7 +7,7 @@ use sonettobuf::effect_type_enum::EffectType;
 use sonettobuf::{ActEffect, FightStep, MagicCircleInfo};
 
 use crate::engine::{
-    fight::versions::{AbsorbHurtMapLayout, FightVersion},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
     manager::{
         card::CardChangeKind,
         eureka::EurekaChanges,
@@ -33,61 +33,40 @@ pub enum ProjectionError {
     Upgrade,
 }
 
-#[cfg(test)]
-pub fn project(frames: &[SemanticFrame]) -> Result<Vec<FightStep>, ProjectionError> {
-    project_with_reduce_hp(frames, true)
-}
-
-/// Projects committed semantic frames using the requested wire-version layout.
-/// Version gates may change fields, never state, targets, UIDs, timing, or ordering.
-pub fn project_for_version(
+pub(crate) fn project(
     frames: &[SemanticFrame],
-    fight_version: FightVersion,
+    wire: WireProfile,
 ) -> Result<Vec<FightStep>, ProjectionError> {
-    project_for_version_with_absorb_map_layout(
-        frames,
-        fight_version,
-        AbsorbHurtMapLayout::default(),
-    )
-}
-
-pub(crate) fn project_for_version_with_absorb_map_layout(
-    frames: &[SemanticFrame],
-    fight_version: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
-) -> Result<Vec<FightStep>, ProjectionError> {
-    project_frames(
-        frames,
-        fight_version.writes_reduce_hp(),
-        fight_version,
-        absorb_map_layout,
-    )
+    project_frames(frames, wire.version.writes_reduce_hp(), wire)
 }
 
 #[cfg(test)]
-fn project_with_reduce_hp(
+pub(crate) fn project_test(frames: &[SemanticFrame]) -> Result<Vec<FightStep>, ProjectionError> {
+    project_frames(frames, true, WireProfile::default())
+}
+
+#[cfg(test)]
+pub(crate) fn project_wire_fixture(
     frames: &[SemanticFrame],
-    writes_reduce_hp: bool,
+    version: FightVersion,
 ) -> Result<Vec<FightStep>, ProjectionError> {
-    project_frames(
+    project(
         frames,
-        writes_reduce_hp,
-        FightVersion::V6,
-        AbsorbHurtMapLayout::default(),
+        WireProfile {
+            version,
+            absorb: AbsorbHurtMapLayout::default(),
+        },
     )
 }
 
 fn project_frames(
     frames: &[SemanticFrame],
     writes_reduce_hp: bool,
-    fight_version: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<FightStep>, ProjectionError> {
     let mut steps = Vec::new();
     for frame in frames {
-        if let Some(step) =
-            project_frame(frame, writes_reduce_hp, fight_version, absorb_map_layout)?
-        {
+        if let Some(step) = project_frame(frame, writes_reduce_hp, wire)? {
             if frame.owner == FrameOwner::ConduitSelectionCommit {
                 steps.push(step.clone());
             }
@@ -100,15 +79,9 @@ fn project_frames(
 fn project_frame(
     frame: &SemanticFrame,
     writes_reduce_hp: bool,
-    fight_version: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Option<FightStep>, ProjectionError> {
-    let effects = project_frame_items(
-        &frame.items,
-        writes_reduce_hp,
-        fight_version,
-        absorb_map_layout,
-    )?;
+    let effects = project_frame_items(&frame.items, writes_reduce_hp, wire)?;
     if effects.is_empty()
         && !frame
             .items
@@ -223,36 +196,22 @@ fn project_frame(
 fn project_frame_items(
     items: &[FrameItem],
     writes_reduce_hp: bool,
-    fight_version: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<ActEffect>, ProjectionError> {
     let mut effects = Vec::new();
     for item in items {
         match item {
-            FrameItem::Change(change) => effects.extend(project_change(
-                change.as_ref(),
-                writes_reduce_hp,
-                fight_version,
-                absorb_map_layout,
-            )?),
+            FrameItem::Change(change) => {
+                effects.extend(project_change(change.as_ref(), writes_reduce_hp, wire)?)
+            }
             FrameItem::Child(frame) => {
                 if matches!(frame.owner, FrameOwner::BuffDuration { .. }) {
-                    effects.extend(project_frame_items(
-                        &frame.items,
-                        writes_reduce_hp,
-                        fight_version,
-                        absorb_map_layout,
-                    )?);
+                    effects.extend(project_frame_items(&frame.items, writes_reduce_hp, wire)?);
                 } else {
-                    effects.extend(project_child(
-                        frame,
-                        writes_reduce_hp,
-                        fight_version,
-                        absorb_map_layout,
-                    )?);
+                    effects.extend(project_child(frame, writes_reduce_hp, wire)?);
                 }
             }
-            FrameItem::Cue(cue) => effects.extend(project_cue(cue, fight_version)),
+            FrameItem::Cue(cue) => effects.extend(project_cue(cue, wire.version)),
         }
     }
     Ok(effects)
@@ -261,13 +220,9 @@ fn project_frame_items(
 fn project_child(
     frame: &SemanticFrame,
     writes_reduce_hp: bool,
-    fight_version: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Option<ActEffect>, ProjectionError> {
-    Ok(
-        project_frame(frame, writes_reduce_hp, fight_version, absorb_map_layout)?
-            .map(EffectPacket::from_fight_step),
-    )
+    Ok(project_frame(frame, writes_reduce_hp, wire)?.map(EffectPacket::from_fight_step))
 }
 
 fn normalize_framed_step(effect: ActEffect) -> FightStep {
@@ -288,19 +243,13 @@ fn project_change_with_reduce_hp(
     change: &BattleChange,
     writes_reduce_hp: bool,
 ) -> Result<Vec<ActEffect>, ProjectionError> {
-    project_change(
-        change,
-        writes_reduce_hp,
-        FightVersion::V6,
-        AbsorbHurtMapLayout::default(),
-    )
+    project_change(change, writes_reduce_hp, WireProfile::default())
 }
 
 fn project_change(
     change: &BattleChange,
     writes_reduce_hp: bool,
-    fight_version: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<ActEffect>, ProjectionError> {
     Ok(match change {
         BattleChange::UltimateDelegated { caster_uid } => {
@@ -406,7 +355,7 @@ fn project_change(
         }
         BattleChange::CrystalSelected(choice) => vec![EffectPacket::crystal_selected(*choice)],
         BattleChange::Hp(changes) => {
-            hp::project_hp(changes, writes_reduce_hp, fight_version, absorb_map_layout)
+            hp::project_hp(changes, writes_reduce_hp, wire.version, wire.absorb)
         }
         BattleChange::Death(death) => vec![EffectPacket::dead(death.target_uid)],
         BattleChange::NuoDiKaHit(hit) => vec![EffectPacket::nuo_di_ka_hit(*hit)],
@@ -451,8 +400,8 @@ fn project_change(
         }) => vec![EffectPacket::synchronization_damage(
             *action_target_uid,
             *damage,
-            fight_version,
-            absorb_map_layout,
+            wire.version,
+            wire.absorb,
         )],
         BattleChange::ExPoint(_) => Vec::new(),
         BattleChange::Eureka(EurekaChanges::Changed { change, .. })
@@ -475,10 +424,8 @@ fn project_change(
             .collect(),
         BattleChange::NuoDiKa(change) => vec![EffectPacket::nuo_di_ka_channel(*change)],
         BattleChange::Conduit(change) => conduit::project_conduit(change),
-        BattleChange::Card(changes) => card::project_card(changes, fight_version)?,
-        BattleChange::CardStateSnapshot(snapshot) => {
-            card::project_snapshot(snapshot, fight_version)
-        }
+        BattleChange::Card(changes) => card::project_card(changes, wire.version)?,
+        BattleChange::CardStateSnapshot(snapshot) => card::project_snapshot(snapshot, wire.version),
         BattleChange::ActionQueueCardState(snapshot) => vec![
             CardPacket::hand_after_use_cards(snapshot.hand.clone()),
             CardPacket::card_deck_num(snapshot.deck_num, snapshot.team_type),

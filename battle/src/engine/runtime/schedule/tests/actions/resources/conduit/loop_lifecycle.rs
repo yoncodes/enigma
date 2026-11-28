@@ -112,7 +112,7 @@ fn conduit_attacks_complete_loop_chain_and_grant_moxie() {
         }
     }
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut layers = Vec::new();
     for step in &steps {
         collect_loop_chain_layers(step, &mut layers);
@@ -274,7 +274,7 @@ fn conduit_repeats_a_paid_skill_until_its_energy_is_spent() {
     assert_eq!(managers.conduit.power(1, 1), 0);
     assert_eq!(managers.conduit.consumed(1, 1), 6);
     assert_eq!(managers.conduit.uses(10), 3);
-    let running = crate::engine::packet::timeline::project(&result.frames)
+    let running = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .filter_map(|step| {

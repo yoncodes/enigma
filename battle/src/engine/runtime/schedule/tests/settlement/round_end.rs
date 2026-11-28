@@ -97,7 +97,7 @@ fn side_round_end_schedules_keep_the_proven_lane_order() {
         .unwrap();
     assert!(entity_settlement < transition_cue);
 
-    let steps = crate::engine::packet::timeline::project(&after_ai.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&after_ai.frames).unwrap();
     let transition = steps
         .iter()
         .rev()
@@ -203,7 +203,7 @@ fn conduit_roster_refreshes_at_the_matching_round_end_boundary() {
     assert!(!result.frames.iter().any(|frame| {
         frame.owner == FrameOwner::RoundPhase(RoundPhase::TerminalConduitRosterRefresh)
     }));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = steps
         .iter()
         .map(|step| &step.act_effect[0])
@@ -247,7 +247,7 @@ fn conduit_roster_refreshes_at_the_matching_round_end_boundary() {
         TargetContext::default(),
     )
     .unwrap();
-    let terminal_steps = crate::engine::packet::timeline::project(&terminal.frames).unwrap();
+    let terminal_steps = crate::engine::packet::timeline::project_test(&terminal.frames).unwrap();
     assert!(terminal.frames.iter().any(|frame| {
         frame.owner == FrameOwner::RoundPhase(RoundPhase::TerminalConduitRosterRefresh)
     }));
@@ -404,7 +404,7 @@ fn final_settlement_runs_side_expiry_reactions_before_entity_expiry() {
         FrameOwner::RoundPhase(RoundPhase::RoundEndAfterFinalSettlement)
     );
     assert!(has_output(&result.frames[1]));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert_eq!(steps.len(), 2);
     assert!(contains_effect(
@@ -540,7 +540,7 @@ fn wangqi_return_uses_its_lifecycle_frame_after_final_settlement() {
     .unwrap();
 
     let steps =
-        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
             .unwrap();
     let parent = steps
         .iter()
@@ -652,7 +652,7 @@ fn scalding_incantations_settle_current_hp_in_one_round_end_frame() {
 
     assert_eq!(managers.hp.current(10), 800);
     assert_eq!(managers.hp.current(11), 720);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let scalding = steps
         .iter()
         .find(|step| {
@@ -734,7 +734,7 @@ fn attacker_round_end_includes_the_assist_boss_passive_owner() {
     .unwrap();
 
     assert_eq!(managers.hp.current(10), 55);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert!(steps.iter().any(|step| contains_skill(step, 12_410_022)));
 }
 
@@ -795,7 +795,7 @@ fn defender_after_settlement_runs_its_registered_passive_skill() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert!(
         steps.iter().any(|step| contains_skill(step, 22_302_342)),
         "frames={:#?}",
@@ -838,7 +838,7 @@ fn defender_entity_settlement_nests_its_periodic_passive() {
         SettlementSide::Defender,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.output.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.output.frames).unwrap();
 
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].act_id, Some(0));
@@ -949,7 +949,7 @@ fn special_count_channel_casts_once_then_deletes_its_carrier() {
             collect_steps(nested, act_id, found);
         }
     }
-    let steps = crate::engine::packet::timeline::project(&first.output.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&first.output.frames).unwrap();
     let mut channel = Vec::new();
     for step in &steps {
         collect_steps(step, 31070131, &mut channel);
@@ -975,7 +975,7 @@ fn special_count_channel_casts_once_then_deletes_its_carrier() {
         1,
     )
     .unwrap();
-    let next_round = crate::engine::packet::timeline::project(&next_round.frames).unwrap();
+    let next_round = crate::engine::packet::timeline::project_test(&next_round.frames).unwrap();
     let cards = next_round
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -998,6 +998,6 @@ fn special_count_channel_casts_once_then_deletes_its_carrier() {
         SettlementSide::Attacker,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&second.output.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&second.output.frames).unwrap();
     assert!(!steps.iter().any(|step| find_step(step, 31070151).is_some()));
 }

@@ -126,7 +126,7 @@ fn carrier_state_owns_the_power_change() {
     .unwrap();
 
     assert_eq!(managers.conduit.power(1, 1), 8);
-    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let mut projected_effects = Vec::new();
     effects(&projected, &mut projected_effects);
     let [change] = projected_effects.as_slice() else {

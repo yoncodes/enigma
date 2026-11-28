@@ -95,7 +95,7 @@ fn round_start_gain_uses_the_holder() {
     assert_eq!(managers.ex_point.get(10), 5);
     assert_eq!(managers.ex_point.get(20), 0);
     let steps =
-        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
             .unwrap();
     let gain = steps
         .iter()

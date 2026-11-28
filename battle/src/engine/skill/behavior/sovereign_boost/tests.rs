@@ -159,7 +159,7 @@ fn initial_boost_fires_once_for_owner() {
         panic!("initial boost lifecycle transaction");
     };
     assert_eq!(transaction.owner, FrameOwner::InitialSovereignBoost);
-    let projected = timeline::project_for_version(&first.frames, FightVersion::V7).unwrap();
+    let projected = timeline::project_wire_fixture(&first.frames, FightVersion::V7).unwrap();
     let skill_step = projected[1].act_effect[0]
         .fight_step
         .as_ref()

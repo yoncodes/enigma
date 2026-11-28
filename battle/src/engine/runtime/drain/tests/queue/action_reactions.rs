@@ -211,7 +211,7 @@ fn a_pre_effect_power_reaction_runs_before_the_actions_immediate_damage() {
         invocation,
     )
     .unwrap();
-    let action = crate::engine::packet::timeline::project(&result.frames)
+    let action = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(109380001))
@@ -458,7 +458,7 @@ fn flutterpage_gust_frame_follows_ally_action_target() {
         )
         .unwrap();
 
-        let action = crate::engine::packet::timeline::project(&result.frames)
+        let action = crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .into_iter()
             .find(|step| step.act_id == Some(ACTION_SKILL_ID))
@@ -549,7 +549,7 @@ fn a_riposte_follows_the_attack_inside_its_own_buff_step() {
     .unwrap();
 
     // [Fighting Experience]: "After an ally is attacked, Ezio ripostes with [Counter Kill]".
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -625,7 +625,7 @@ fn an_assassination_synchronization_gain_lands_in_the_attack_step() {
     .unwrap();
 
     // "When a basic incantation triggers [Assassination], Synchronization +5%."
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(312301142))
@@ -713,7 +713,7 @@ fn a_one_target_assassination_satisfies_skill_type_one() {
 fn allied_assassination_reactions_follow_the_attacks_after_hit_reactions() {
     let result = ezio_card_with_passives(vec![312301533, 435115]);
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(312301142))
@@ -777,7 +777,7 @@ fn skill_effect_tag_reactions_follow_source_after_hit_effects() {
         invocation,
     )
     .unwrap();
-    let action = crate::engine::packet::timeline::project(&result.frames)
+    let action = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31340121))
@@ -804,7 +804,7 @@ fn a_skill_cast_by_another_skill_keeps_its_step_without_effects() {
     // without a Force Field the cast skill changes nothing but still shows its step.
     let result = ezio_card_with_passives(vec![435211]);
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(312301142))
@@ -944,7 +944,7 @@ fn hit_damage_reactions_follow_semantic_settlement_phases() {
         }
     }
     let mut found = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut found);
     }
 

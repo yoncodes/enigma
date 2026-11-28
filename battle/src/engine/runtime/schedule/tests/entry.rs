@@ -155,7 +155,7 @@ fn player_and_marked_monster_reserves_promote_after_the_action() {
         }
     }
     let mut order = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut order);
     }
     assert_eq!(order, ["death", "promotion", "promotion", "next action"]);
@@ -211,7 +211,7 @@ fn reserve_promotion_records_roster_change_and_removes_the_old_ai_cards() {
         &promotions,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert!(managers.card.ai_queue().is_empty());
     assert_eq!(steps.len(), 1);
@@ -395,7 +395,7 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
     })
     .unwrap();
     let mut wave_act_ids = Vec::new();
-    for step in crate::engine::packet::timeline::project(&wave.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&wave.frames).unwrap() {
         collect_act_ids(&step, &mut wave_act_ids);
     }
     assert!(wave_act_ids.is_empty());
@@ -412,7 +412,7 @@ fn wave_entry_event_and_setup_each_own_their_stage() {
         &[-3],
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut act_ids = Vec::new();
     for step in &steps {
         collect_act_ids(step, &mut act_ids);
@@ -594,7 +594,7 @@ fn wave_entry_round_start_condition_runs_once_before_the_first_ai_turn() {
             }
         }
         let mut result_ids = Vec::new();
-        for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+        for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
             collect(&step, &mut result_ids);
         }
         result_ids
@@ -763,7 +763,7 @@ fn entity_entry_fans_existing_halo_to_each_entrant() {
         vec![-3, -4, -5]
     );
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 3);
     let children = steps
         .iter()

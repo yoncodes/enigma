@@ -163,7 +163,7 @@ fn device_overflow_is_banked_before_applied_harmonization_is_recorded() {
         managers.buff.snapshot(10, 20).unwrap().act_info[0].param,
         [1]
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find_map(|step| find_step(step, 31490141))
@@ -290,7 +290,7 @@ fn conduit_unique_spends_personal_device_power_before_casting() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let action = steps
         .iter()
         .find(|step| {
@@ -456,7 +456,7 @@ fn consumed_energy_reactions_follow_the_twins_unique_skill() {
         TargetContext::default(),
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = steps
         .iter()
         .flat_map(|step| &step.act_effect)

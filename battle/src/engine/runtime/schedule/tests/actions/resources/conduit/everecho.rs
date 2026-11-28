@@ -87,7 +87,7 @@ fn interval_consumes_mend_and_restarts_only_its_device() {
             .collect::<Vec<_>>();
         assert_eq!(restarts, expected_restarts);
         if skill_id == 31450111 {
-            let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+            let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
             let skill = steps
                 .iter()
                 .find_map(|step| find_step(step, skill_id))

@@ -8,7 +8,7 @@ use sonettobuf::{
 use crate::{
     catalog::BattleCatalog,
     engine::{
-        fight::versions::{AbsorbHurtMapLayout, FightVersion},
+        fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
         manager::{BattleManagers, card::RefilledCardSource},
         round::{outcome::battle_outcome, state::RoundState},
         skill::effect::SkillEffectCatalog,
@@ -44,7 +44,7 @@ pub use self::cloth_skill::ClothSkillType;
 pub struct BattleRuntime {
     catalog_data: Option<BattleCatalog>,
     fight: Fight,
-    fight_version: FightVersion,
+    wire: WireProfile,
     managers: BattleManagers,
     catalog: SkillEffectCatalog,
     round: Option<FightRound>,
@@ -56,7 +56,6 @@ pub struct BattleRuntime {
     cloth_skill_uses: HashMap<i32, usize>,
     cloth_redealt: bool,
     objectives: objective::ObjectiveProgress,
-    absorb_hurt_map_layout: AbsorbHurtMapLayout,
 }
 
 #[derive(Debug, Clone)]
@@ -172,21 +171,21 @@ impl BattleRuntime {
     }
 
     pub fn fight_version(&self) -> i32 {
-        self.fight_version.as_i32()
+        self.wire.version.as_i32()
     }
 
     pub fn uses_absolute_round_numbers(&self) -> bool {
-        self.fight_version.uses_absolute_round_numbers()
+        self.wire.version.uses_absolute_round_numbers()
     }
 
     pub fn uses_current_round_setup(&self) -> bool {
-        self.fight_version == FightVersion::V7
+        self.wire.version == FightVersion::V7
     }
 
     /// Preserves the absorb-map schema already established by an authoritative opening round.
     pub fn inherit_absorb_hurt_map_layout(&mut self, round: &FightRound) -> Result<(), String> {
         if let Some(layout) = observed_absorb_hurt_map_layout(round)? {
-            self.absorb_hurt_map_layout = layout;
+            self.wire.absorb = layout;
         }
         Ok(())
     }
@@ -510,12 +509,14 @@ impl BattleRuntime {
         let determinism =
             RoundDeterminism::with_seed(fight.battle_id.unwrap_or_default().max(0) as u64);
         let skill_catalog = catalog.skill_effects_for_fight(&fight);
-        let absorb_hurt_map_layout = fight_version.default_absorb_layout();
 
         Ok(Self {
             catalog_data: Some(catalog),
             fight,
-            fight_version,
+            wire: WireProfile {
+                version: fight_version,
+                absorb: fight_version.default_absorb_layout(),
+            },
             managers,
             catalog: skill_catalog,
             round: None,
@@ -526,26 +527,16 @@ impl BattleRuntime {
             cloth_skill_uses: HashMap::new(),
             cloth_redealt: false,
             objectives: Default::default(),
-            absorb_hurt_map_layout,
         })
     }
 }
 
 fn project_result(
     result: drain::DrainResult,
-    fight_version: FightVersion,
-    absorb_hurt_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<sonettobuf::FightStep>, String> {
-    let projected = if absorb_hurt_map_layout == AbsorbHurtMapLayout::default() {
-        crate::engine::packet::timeline::project_for_version(&result.frames, fight_version)
-    } else {
-        crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-            &result.frames,
-            fight_version,
-            absorb_hurt_map_layout,
-        )
-    };
-    projected.map_err(|error| format!("{error:?}"))
+    crate::engine::packet::timeline::project(&result.frames, wire)
+        .map_err(|error| format!("{error:?}"))
 }
 
 fn observed_absorb_hurt_map_layout(

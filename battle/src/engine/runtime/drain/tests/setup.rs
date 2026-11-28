@@ -957,7 +957,7 @@ fn repeated_power_skill_interleaves_each_spend_with_its_cast() {
         }
     }
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut sequence = Vec::new();
     for step in &steps {
         collect(&step.act_effect, &mut sequence);
@@ -1045,7 +1045,7 @@ fn channel_round_start_casts_once_per_converted_incantation() {
                 .map(|step| usize::from(step.act_id == Some(31050151)) + casts(&step.act_effect))
                 .sum()
         }
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         (
             managers.card.hand().len(),
             steps

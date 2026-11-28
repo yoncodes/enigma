@@ -671,7 +671,7 @@ fn scheduled_round_start(version: i32, model_id: Option<i32>, is_record: bool) -
 }
 
 fn change_round_effect_num(round: &DrainResult, version: i32) -> i32 {
-    let steps = crate::engine::packet::timeline::project_for_version(
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
         &round.frames,
         FightVersion::try_from(version).unwrap(),
     )

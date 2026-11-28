@@ -113,7 +113,7 @@ fn synchronization_action_publishes_card_state_after_the_skill() {
         Some(FrameOwner::SynchronizationCardState { source_uid: 10 })
     ));
     let steps =
-        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
             .unwrap();
     let published = steps.last().unwrap();
     assert_eq!(
@@ -198,7 +198,7 @@ fn each_change_attr_one_way_hp_replacement_releases_before_buff_deletion() {
     assert_eq!(managers.hp.max(11), 3250);
     let current_hp = sonettobuf::effect_type_enum::EffectType::Currenthpchange as i32;
     let grant_hp_reports: Vec<_> =
-        crate::engine::packet::timeline::project_for_version(&first.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&first.frames, FightVersion::V7)
             .unwrap()
             .into_iter()
             .flat_map(|step| step.act_effect)
@@ -219,7 +219,7 @@ fn each_change_attr_one_way_hp_replacement_releases_before_buff_deletion() {
     assert_eq!(managers.hp.current(11), 1550);
     assert_eq!(managers.hp.max(11), 3250);
     let relevant =
-        crate::engine::packet::timeline::project_for_version(&replaced.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&replaced.frames, FightVersion::V7)
             .unwrap()
             .into_iter()
             .flat_map(|step| step.act_effect)
@@ -338,7 +338,7 @@ fn bendith_buff_drain_projects_add_remove_and_recast_in_capture_order() {
         }
 
         let mut types = Vec::new();
-        for effect in crate::engine::packet::timeline::project(&result.frames)
+        for effect in crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .iter()
             .flat_map(|step| &step.act_effect)

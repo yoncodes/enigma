@@ -71,7 +71,7 @@ fn defeat_clears_reserves_before_the_remaining_field_enemies_are_killed() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut projected = Vec::new();
     effects(&steps, &mut projected);
     let clear_index = projected

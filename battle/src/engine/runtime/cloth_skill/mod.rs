@@ -1,7 +1,8 @@
 use sonettobuf::{FightStep, RedealCardInfoPush, UseClothSkillReply, UseClothSkillRequest};
 
 use crate::engine::{
-    fight::versions::FightVersion, manager::card::CardChangeKind,
+    fight::versions::{FightVersion, WireProfile},
+    manager::card::CardChangeKind,
     round::state::continuation_round_shell,
 };
 
@@ -61,8 +62,8 @@ impl BattleRuntime {
     ) -> Option<UseClothSkillReply> {
         self.pending_redeal = None;
         let skill_type = ClothSkillType::try_from(request.r#type?).ok()?;
-        let fight_version = self.fight_version;
-        let absorb_hurt_map_layout = self.absorb_hurt_map_layout;
+        let fight_version = self.wire.version;
+        let wire = self.wire;
         let steps = match skill_type {
             ClothSkillType::ClothSkill => {
                 let source_uid = request.from_id.unwrap_or_default();
@@ -160,7 +161,7 @@ impl BattleRuntime {
                         }
                     }
                 }
-                project_result(result, fight_version, absorb_hurt_map_layout)
+                project_result(result, wire)
                     .inspect_err(|error| tracing::warn!(%error, "cloth skill projection failed"))
                     .ok()?
             }
@@ -237,8 +238,7 @@ impl BattleRuntime {
                         change::BattleChange::Buff(Box::new(bound_buff)),
                         change::BattleChange::Contract(bound_selected),
                     ],
-                    fight_version,
-                    absorb_hurt_map_layout,
+                    wire,
                 )
                 .inspect_err(|error| tracing::warn!(%error, "contract selection projection failed"))
                 .ok()?
@@ -371,13 +371,11 @@ impl BattleRuntime {
                         ],
                     },
                 ];
-                crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-                    &frames,
-                    fight_version,
-                    absorb_hurt_map_layout,
-                )
-                .inspect_err(|error| tracing::warn!(?error, "conduit selection projection failed"))
-                .ok()?
+                crate::engine::packet::timeline::project(&frames, wire)
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "conduit selection projection failed")
+                    })
+                    .ok()?
             }
             ClothSkillType::ExtraRound => {
                 if request.skill_id.unwrap_or_default() != 0
@@ -421,13 +419,9 @@ impl BattleRuntime {
                         ],
                     },
                 ];
-                crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-                    &frames,
-                    fight_version,
-                    absorb_hurt_map_layout,
-                )
-                .inspect_err(|error| tracing::warn!(?error, "extra round projection failed"))
-                .ok()?
+                crate::engine::packet::timeline::project(&frames, wire)
+                    .inspect_err(|error| tracing::warn!(?error, "extra round projection failed"))
+                    .ok()?
             }
             ClothSkillType::EzioBigSkill => {
                 let owner_uid = request.from_id?;
@@ -488,7 +482,7 @@ impl BattleRuntime {
                 )
                 .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
                 .ok()?;
-                project_result(result, fight_version, absorb_hurt_map_layout)
+                project_result(result, wire)
                     .inspect_err(|error| tracing::warn!(%error, "cloth skill projection failed"))
                     .ok()?
             }
@@ -524,8 +518,7 @@ impl BattleRuntime {
 
 fn project_changes(
     changes: impl IntoIterator<Item = change::BattleChange>,
-    fight_version: FightVersion,
-    absorb_hurt_map_layout: crate::engine::fight::versions::AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<Vec<FightStep>, String> {
     let frame = record::SemanticFrame {
         owner: record::FrameOwner::Command,
@@ -535,12 +528,7 @@ fn project_changes(
             .map(|change| record::FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-        &[frame],
-        fight_version,
-        absorb_hurt_map_layout,
-    )
-    .map_err(|error| format!("{error:?}"))
+    crate::engine::packet::timeline::project(&[frame], wire).map_err(|error| format!("{error:?}"))
 }
 
 #[cfg(test)]

@@ -862,9 +862,9 @@ fn round_start_excludes_before_ap_resolution_from_its_phase_buckets() {
         })
         .expect("layer-halo synchronization is recorded");
     assert!(after_round_start < layer_halo_sync);
-    let fight_steps = crate::engine::packet::timeline::project(&fight_steps.frames).unwrap();
+    let fight_steps = crate::engine::packet::timeline::project_test(&fight_steps.frames).unwrap();
     let next_round_begin_steps =
-        crate::engine::packet::timeline::project(&next_round_begin_steps.frames).unwrap();
+        crate::engine::packet::timeline::project_test(&next_round_begin_steps.frames).unwrap();
     fn collect_ex_point_changes(effects: &[sonettobuf::ActEffect], changes: &mut Vec<i32>) {
         for effect in effects {
             if effect.effect_type
@@ -969,7 +969,7 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
     assert!(!managers.buff.has_buff_id(10, 31390132));
     assert!(!managers.buff.has_buff_id(20, 31390132));
     let steps =
-        crate::engine::packet::timeline::project_for_version(&next_round.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&next_round.frames, FightVersion::V7)
             .unwrap();
     let expiry_groups = steps
         .iter()

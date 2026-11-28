@@ -107,7 +107,7 @@ fn ap_mass_cast_charges_once() {
             .into_iter()
             .all(|uid| managers.hp.current(uid) < 10000)
     );
-    let projected = timeline::project_for_version(&result.frames, FightVersion::V7).unwrap();
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let charge = projected
         .iter()
         .find_map(|step| find_step(step, 31470008))
@@ -218,7 +218,7 @@ fn charging_respects_the_card_area_and_cap() {
         Some(r#"{"lock":true,"strengthen":{"1":0,"2":0,"3":4,"4":1}}"#)
     );
     assert!(
-        !timeline::project_for_version(&last.unwrap().frames, FightVersion::V7)
+        !timeline::project_wire_fixture(&last.unwrap().frames, FightVersion::V7)
             .unwrap()
             .iter()
             .any(|step| contains_skill(step, 31470008))
@@ -266,7 +266,7 @@ fn charging_respects_the_card_area_and_cap() {
         updated.card_dataes[0].value.as_deref(),
         Some(r#"{"lock":false,"strengthen":{"1":1,"2":0,"3":4,"4":1}}"#)
     );
-    let steps = timeline::project_for_version(&queued.frames, FightVersion::V7).unwrap();
+    let steps = timeline::project_wire_fixture(&queued.frames, FightVersion::V7).unwrap();
     let charge = steps
         .iter()
         .find_map(|step| find_step(step, 31470008))

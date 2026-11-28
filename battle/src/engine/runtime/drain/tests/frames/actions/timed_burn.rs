@@ -69,7 +69,7 @@ fn timed_carrier_grants_burn_before_a_mass_attack() {
     .unwrap();
 
     let steps =
-        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
             .unwrap();
     let attack = steps
         .iter()

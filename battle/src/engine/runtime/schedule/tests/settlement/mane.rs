@@ -71,7 +71,7 @@ fn prism_settles_after_its_owners_duration() {
 
     assert_eq!(managers.buff.snapshot(10, 20).unwrap().duration, Some(1));
     assert_eq!(managers.ex_point.get(10), 2);
-    let steps = crate::engine::packet::timeline::project_for_version(
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
         &settlement.output.frames,
         FightVersion::V7,
     )
@@ -514,7 +514,7 @@ fn obscurity_break_enters_the_witness_round_on_the_next_round() {
     );
 
     let steps =
-        crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
             .unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(
@@ -607,7 +607,7 @@ fn attacker_settlement_groups_duration_expiry_before_owner_reactions() {
             .count(),
         1
     );
-    let steps = crate::engine::packet::timeline::project_for_version(
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
         &result.output.frames,
         FightVersion::V7,
     )
@@ -697,7 +697,7 @@ fn defender_round_end_keeps_buff_acts_and_owner_passives_in_one_frame() {
         TargetContext::default(),
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let round_end_index = steps
         .iter()
         .position(|step| {

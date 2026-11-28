@@ -347,7 +347,7 @@ fn active_halo_cleanup_precedes_emitter_death() {
     }
 
     let mut order = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut order);
     }
     assert_eq!(order, ["cleanup", "death"]);

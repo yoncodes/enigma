@@ -308,7 +308,7 @@ fn target_bullet_proc_spends_a_charge_after_granting_the_debuff() {
         .unwrap();
 
         let steps =
-            crate::engine::packet::timeline::project_for_version(&result.frames, FightVersion::V7)
+            crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
                 .unwrap();
         let attack = steps
             .iter()

@@ -128,7 +128,7 @@ fn lethal_thorny_keeps_the_second_activation_without_damage() {
         [RuleOp::Publish(hit())],
     )
     .unwrap();
-    let steps = project_for_version(&result.frames, FightVersion::V7).unwrap();
+    let steps = project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
     let reflection = steps
         .iter()
         .find_map(|step| crate::test_support::find_step(step, 90021))

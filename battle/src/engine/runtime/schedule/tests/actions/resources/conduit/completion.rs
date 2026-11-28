@@ -62,7 +62,7 @@ fn conduit_skill_finishes_after_its_hit_passive_reaction() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find_map(|step| find_step(step, 31441121))
@@ -221,7 +221,7 @@ fn conduit_activation_reactions_settle_before_ally_action_reactions() {
     assert!(activated < action_completed);
     assert!(!managers.buff.has_buff_id(11, 31450142));
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find_map(|step| find_step(step, 302524112))

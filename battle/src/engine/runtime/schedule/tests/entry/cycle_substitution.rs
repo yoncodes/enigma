@@ -172,7 +172,7 @@ fn a_cycle_reserve_enters_after_the_action_without_promoting_ordinary_deaths() {
     };
 
     let (mut fight, mut managers, mut result) = run(false);
-    let effects = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let effects = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(managers.hp.current(-2), 0);
     assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Main));
     assert_eq!(managers.entity.roster_lane(-2), Some(RosterLane::Inactive));
@@ -259,7 +259,7 @@ fn a_cycle_reserve_enters_after_the_action_without_promoting_ordinary_deaths() {
     assert_eq!(managers.ex_point.get(-2), 0);
 
     let (_, managers, result) = run(true);
-    let effects = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let effects = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(managers.hp.current(-1), 0);
     assert_eq!(managers.hp.current(-2), 0);
     assert_eq!(managers.entity.roster_lane(-2), Some(RosterLane::Main));
@@ -483,7 +483,7 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     }
 
     let mut effects = Vec::new();
-    for step in crate::engine::packet::timeline::project(&frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&frames).unwrap() {
         collect_roster_effects(&step, &mut effects);
     }
     let one_batch = [

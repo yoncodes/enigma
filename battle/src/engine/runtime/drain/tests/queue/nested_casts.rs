@@ -65,7 +65,7 @@ fn nested_cast_keeps_its_frame_target_without_reordering_damage() {
         invocation,
     )
     .unwrap();
-    let parent = crate::engine::packet::timeline::project(&result.frames)
+    let parent = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(100))
@@ -158,7 +158,7 @@ fn target_expansion_consumes_its_cost_only_when_it_adds_a_target() {
             invocation,
         )
         .unwrap();
-        let step = crate::engine::packet::timeline::project(&result.frames)
+        let step = crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .into_iter()
             .find(|step| step.act_id == Some(100))
@@ -555,7 +555,7 @@ fn shell_necklace_cast_follows_the_attack_inside_its_own_step() {
     )
     .unwrap();
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -720,7 +720,7 @@ fn shell_necklace_cast_stays_with_its_triggering_action() {
     )
     .unwrap();
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -850,7 +850,7 @@ fn shell_necklace_cast_does_not_rebind_to_the_following_riposte() {
     )
     .unwrap();
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -1000,7 +1000,7 @@ fn assert_passive_cast_follows_the_attack(
         extra_kind,
     );
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -1051,7 +1051,7 @@ fn a_direct_cast_stays_with_its_action_when_an_ally_reaction_starts_an_action() 
         None,
     );
 
-    let attack = crate::engine::packet::timeline::project(&result.frames)
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31090111))
@@ -1168,7 +1168,7 @@ fn direct_use_skill_cast_names_its_destination_while_hitting_its_configured_targ
         invocation,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let child = steps
         .iter()
         .flat_map(|step| {

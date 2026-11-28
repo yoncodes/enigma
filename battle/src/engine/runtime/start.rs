@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::WireProfile;
 use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::{CardInfo, CardInfoPush, Fight, FightRound, FightStep};
 
@@ -21,7 +22,7 @@ fn run_start_schedule(
     cards: CardSetup,
     determinism: &mut RoundDeterminism,
     hand_size: usize,
-    absorb_hurt_map_layout: crate::engine::fight::versions::AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
     let battle_catalog = managers.catalog();
     let pool =
@@ -38,12 +39,8 @@ fn run_start_schedule(
         hand_size,
     )
     .map_err(|error| format!("{error:?}"))?;
-    let steps = crate::engine::packet::timeline::project_for_version_with_absorb_map_layout(
-        &result.frames,
-        managers.fight_version(),
-        absorb_hurt_map_layout,
-    )
-    .map_err(|error| format!("{error:?}"))?;
+    let steps = crate::engine::packet::timeline::project(&result.frames, wire)
+        .map_err(|error| format!("{error:?}"))?;
     Ok((steps, visible_cards))
 }
 
@@ -95,7 +92,7 @@ impl BattleRuntime {
         determinism: Option<&mut RoundDeterminism>,
     ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
         let hand_size =
-            crate::engine::manager::card::start::hand_size(&self.fight, self.fight_version);
+            crate::engine::manager::card::start::hand_size(&self.fight, self.wire.version);
         let determinism = determinism.unwrap_or(&mut self.determinism);
         run_start_schedule(
             &self.fight,
@@ -104,7 +101,7 @@ impl BattleRuntime {
             cards,
             determinism,
             hand_size,
-            self.absorb_hurt_map_layout,
+            self.wire,
         )
     }
 
@@ -182,7 +179,7 @@ impl BattleRuntime {
             crate::engine::manager::card::start::opening_deal(
                 self.managers.catalog(),
                 &self.fight,
-                self.fight_version,
+                self.wire.version,
             )? {
             (configured, true)
         } else {
@@ -193,7 +190,7 @@ impl BattleRuntime {
             if !used_capture {
                 crate::engine::manager::card::start::preserve_generated_basic_coverage(
                     &self.fight,
-                    self.fight_version,
+                    self.wire.version,
                     &mut drawn,
                 );
             }
@@ -207,7 +204,7 @@ impl BattleRuntime {
             .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
                 self.managers.catalog(),
                 &self.fight,
-                self.fight_version,
+                self.wire.version,
             )?);
         let draw_pile = crate::engine::manager::card::start::configured_draw_bag(
             self.managers.catalog(),

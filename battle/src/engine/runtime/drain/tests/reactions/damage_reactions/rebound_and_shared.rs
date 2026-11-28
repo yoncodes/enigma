@@ -125,7 +125,7 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
                     .is_some_and(contains_rebound_marker)
         })
     }
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert!(steps.iter().any(contains_rebound_marker));
 }
 

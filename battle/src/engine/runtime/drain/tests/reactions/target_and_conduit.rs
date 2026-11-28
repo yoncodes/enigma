@@ -81,7 +81,7 @@ fn configured_action_target_owns_the_projected_skill_frame() {
             })
             .expect("the active skill completes its action");
         (
-            crate::engine::packet::timeline::project(&result.frames).unwrap()[0].to_id,
+            crate::engine::packet::timeline::project_test(&result.frames).unwrap()[0].to_id,
             action_target,
         )
     };
@@ -147,7 +147,7 @@ fn main_ally_effects_keep_the_selected_target_on_reaction_frames() {
         invocation,
     )
     .unwrap();
-    let action = crate::engine::packet::timeline::project(&result.frames)
+    let action = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(31270121))
@@ -593,7 +593,7 @@ fn contract_psychube_buffs_the_owner_then_the_selected_bound_ally() {
             }
         }
     }
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut targets = Vec::new();
     for effect in steps.iter().flat_map(|step| &step.act_effect) {
         collect_targets(effect, &mut targets);

@@ -72,5 +72,11 @@ pub(crate) enum AbsorbHurtMapLayout {
     ThreeMaps,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WireProfile {
+    pub(crate) version: FightVersion,
+    pub(crate) absorb: AbsorbHurtMapLayout,
+}
+
 #[cfg(test)]
 mod tests;

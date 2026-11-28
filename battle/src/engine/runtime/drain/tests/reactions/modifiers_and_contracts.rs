@@ -154,7 +154,7 @@ fn rhiannon_ultimate_snapshots_ally_attributes_before_each_buff_grant() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = &steps
         .iter()
         .find(|step| step.act_id == Some(31460131))

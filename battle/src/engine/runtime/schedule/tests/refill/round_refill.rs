@@ -280,7 +280,7 @@ fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
             .collect::<Vec<_>>(),
         vec![101, 102]
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(
         steps
@@ -373,7 +373,7 @@ fn round_refill_commits_draw_compose_moxie_and_deck_count_in_order() {
         vec![100, 100]
     );
     assert_eq!(managers.ex_point.get(10), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -541,7 +541,7 @@ fn overflow_bank_replenishes_only_after_actions_in_buff_owned_wire_order() {
             .as_deref(),
         Some("806#0")
     );
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = steps
         .iter()
         .flat_map(|step| step.act_effect.iter())
@@ -708,7 +708,7 @@ fn round_refill_recycles_an_exhausted_draw_pile_and_finishes_the_hand() {
     );
     let deck = sonettobuf::effect_type_enum::EffectType::Carddecknum as i32;
     assert_eq!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .iter()
             .flat_map(|step| &step.act_effect)
@@ -837,7 +837,7 @@ fn round_refill_does_not_grant_composition_moxie_to_a_special_resource() {
     assert_eq!(managers.ex_point.get(10), 0);
     let compose = sonettobuf::effect_type_enum::EffectType::Cardscompose as i32;
     assert!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .iter()
             .flat_map(|step| &step.act_effect)
@@ -864,7 +864,7 @@ fn round_refill_owns_the_final_deck_count_without_a_draw() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].act_effect[0].effect_type,

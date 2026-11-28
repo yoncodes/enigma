@@ -486,7 +486,7 @@ fn active_skill_publishes_hits_between_after_damage_and_after_hit_rows() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let effects = &steps
         .iter()
         .find(|step| step.act_id == Some(31280111))

@@ -45,7 +45,7 @@ fn ai_self_target_skills_ignore_the_selected_opponent() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find(|step| step.act_id == Some(116330112))
@@ -125,7 +125,7 @@ fn ai_actions_see_provoke_added_after_the_target_pool_was_built() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps.iter().find(|step| step.act_id == Some(999)).unwrap();
     assert_eq!(skill.to_id, Some(10));
 }
@@ -185,7 +185,7 @@ fn missing_allied_monster_is_resummoned_after_active_skill_damage() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find_map(|step| find_skill(step, 103374111))
@@ -308,7 +308,7 @@ fn ai_actions_credit_a_promoted_replacement_when_the_card_is_invalidated() {
 
     assert_eq!(managers.ex_point.get(-1), 0);
     assert_eq!(managers.ex_point.get(-2), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps[0].act_effect[0].effect_type,
         Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
@@ -411,7 +411,7 @@ fn ai_actions_do_not_credit_a_defeated_combatant_replaced_by_a_summon() {
 
     assert_eq!(managers.ex_point.get(-2), 0);
     assert_eq!(managers.ex_point.get(-3), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let rewards = steps
         .iter()
         .flat_map(|step| &step.act_effect)
@@ -486,7 +486,7 @@ fn ai_actions_invalidate_a_queued_ultimate_after_its_resource_is_lost() {
     .unwrap();
 
     assert_eq!(managers.ex_point.get(-1), 0);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].from_id, Some(-1));
     assert!(!steps.iter().any(|step| step.act_id == Some(40231731)));
@@ -566,7 +566,7 @@ fn entity_card_cleanup_groups_dead_owners_in_one_owned_phase() {
         result.frames[0].owner,
         FrameOwner::RoundPhase(RoundPhase::EntityCardCleanup)
     ));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 1);
     let removals = steps[0]
         .act_effect

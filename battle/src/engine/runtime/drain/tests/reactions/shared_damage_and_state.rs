@@ -129,7 +129,7 @@ fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
         }
     }
     let mut skills = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect_skills(&step, &mut skills);
     }
     assert_eq!(skills, vec![312301533, 434111, 109380006, 434111]);
@@ -359,7 +359,7 @@ fn active_ally_reaction_without_parent_keeps_the_action_target() {
 
     assert_eq!(managers.buff.buff_id_amount(30, 31430151), 1);
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let reaction = steps
         .iter()
         .find_map(|step| find_step(step, 31430151))
@@ -452,7 +452,8 @@ fn rejected_seal_triggers_the_configured_moxie_fallback() {
                 && rejected.buff_id == 720202
                 && rejected.type_id == 4007
     )));
-    let immune_steps = crate::engine::packet::timeline::project(&immune_result.frames).unwrap();
+    let immune_steps =
+        crate::engine::packet::timeline::project_test(&immune_result.frames).unwrap();
     assert!(
         immune_steps
             .iter()
@@ -921,7 +922,7 @@ fn target_attacked_passive_and_be_attacked_buff_act_share_one_hit_payload() {
     assert!(!managers.buff.has_buff_id(-1, 530000111));
     assert!(managers.buff.snapshot(-1, 21).is_none());
     assert_eq!(managers.ex_point.get(10), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert!(steps.iter().any(|step| step.act_id == Some(530000151)));
     assert!(steps.iter().any(|step| step.act_id == Some(30620111)));
 }

@@ -150,7 +150,7 @@ fn apple_ultimate_settles_death_before_its_after_damage_heal() {
     )
     .unwrap();
 
-    let step = crate::engine::packet::timeline::project(&result.frames)
+    let step = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| step.act_id == Some(30280131))
@@ -230,7 +230,7 @@ fn decoded_card_commands_share_the_command_only_player_schedule() {
         vec![200, 100]
     );
     assert_eq!(managers.ex_point.get(10), 1);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(
         steps[0].act_effect[0].effect_type,

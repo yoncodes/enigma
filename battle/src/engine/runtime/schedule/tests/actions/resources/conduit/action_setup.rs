@@ -221,7 +221,7 @@ fn terminal_conduit_action_closes_its_running_state() {
     assert_eq!(managers.hp.current(-1), 0);
     assert!(!managers.conduit.is_running(10));
     assert_eq!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .into_iter()
             .filter_map(|step| {
@@ -490,7 +490,7 @@ fn device_power_card_keeps_ally_action_without_granting_loop_chain() {
     )));
     assert_eq!(managers.buff.buff_id_amount(30, 31430151), 1);
 
-    let steps = crate::engine::packet::timeline::project(&active.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&active.frames).unwrap();
     let reaction = steps
         .iter()
         .find_map(|step| find_step(step, 31430151))

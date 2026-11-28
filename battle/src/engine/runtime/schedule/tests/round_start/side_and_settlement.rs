@@ -911,7 +911,7 @@ fn version_seven_next_round_start_runs_attacker_passives_before_defender_passive
     }
     let mut order = Vec::new();
     skill_ids(
-        &crate::engine::packet::timeline::project(&round.frames).unwrap(),
+        &crate::engine::packet::timeline::project_test(&round.frames).unwrap(),
         &mut order,
     );
     assert_eq!(order, [40, 50]);

@@ -65,7 +65,7 @@ fn configured_device_group_change_follows_its_after_hit_effects() {
             invocation,
         )
         .unwrap();
-        let step = crate::engine::packet::timeline::project(&result.frames)
+        let step = crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .into_iter()
             .find(|step| step.act_id == Some(skill_id))
@@ -132,7 +132,7 @@ fn configured_device_group_change_follows_its_after_hit_effects() {
                 invocation,
             )
             .unwrap();
-            let effects = crate::engine::packet::timeline::project(&result.frames)
+            let effects = crate::engine::packet::timeline::project_test(&result.frames)
                 .unwrap()
                 .into_iter()
                 .find(|step| step.act_id == Some(enabled_skill_id))

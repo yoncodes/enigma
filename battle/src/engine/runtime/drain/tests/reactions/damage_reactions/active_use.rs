@@ -218,7 +218,7 @@ fn flinch_reaction_follows_cast_target_and_buffs_only_exposed_caster() {
             [RuleOp::Skill(invocation)],
         )
         .unwrap();
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         let parent = steps
             .iter()
             .find(|step| step.act_id == Some(skill_id))

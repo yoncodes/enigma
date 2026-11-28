@@ -76,7 +76,7 @@ fn scaled_shield_stacks_before_its_configured_duration_refresh() {
         invocation,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let action = steps
         .iter()
         .find(|step| step.act_id == Some(31270121))

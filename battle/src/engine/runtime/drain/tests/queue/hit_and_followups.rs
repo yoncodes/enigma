@@ -736,7 +736,7 @@ fn lethal_injury_consumption_is_its_appliers_buff_act_step() {
         }
     }
     let mut found = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         lethal_injury_steps(&step.act_effect, &mut found);
     }
     assert_eq!(managers.buff.max_id_or_type_layer(-1, 31240121), 0);

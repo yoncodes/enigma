@@ -167,7 +167,7 @@ fn each_death_event_group_settles_before_the_next_group_reacts() {
     }
 
     let mut order = Vec::new();
-    for step in crate::engine::packet::timeline::project(&result.frames).unwrap() {
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
         collect(&step, &mut order);
     }
     assert_eq!(

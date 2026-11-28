@@ -49,7 +49,7 @@ fn round_end_settlement_drains_dot_layers_then_durations() {
     assert_eq!(managers.buff.snapshot(10, 20).unwrap().layer, Some(2));
     assert_eq!(managers.buff.snapshot(10, 30).unwrap().duration, Some(1));
     assert_eq!(
-        crate::engine::packet::timeline::project(&result.frames)
+        crate::engine::packet::timeline::project_test(&result.frames)
             .unwrap()
             .len(),
         1
@@ -296,7 +296,7 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
             },
         ]
     );
-    let expired_effects = crate::engine::packet::timeline::project_for_version(
+    let expired_effects = crate::engine::packet::timeline::project_wire_fixture(
         std::slice::from_ref(duration_frames[0]),
         FightVersion::V7,
     )
@@ -312,7 +312,7 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
             sonettobuf::effect_type_enum::EffectType::Maxhpchange as i32,
         ]
     );
-    let effects = crate::engine::packet::timeline::project_for_version(
+    let effects = crate::engine::packet::timeline::project_wire_fixture(
         &result.output.frames,
         FightVersion::V7,
     )
@@ -517,7 +517,7 @@ fn entity_settlement_keeps_event_owned_buff_changes_outside_the_nested_skill() {
         }
         None
     }
-    let steps = crate::engine::packet::timeline::project(&result.output.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.output.frames).unwrap();
     let (parent, skill) = steps
         .iter()
         .find_map(|step| find_parent(step, 100))
@@ -647,7 +647,7 @@ fn heat_tag_setup_selects_lingering_glow_over_bloodtithe() {
         RuleOutcome::Gauge(change)
             if change.key == crate::engine::mechanic::lingering_glow::key(1)
     )));
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps
             .iter()

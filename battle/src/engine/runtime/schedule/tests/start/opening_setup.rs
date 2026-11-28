@@ -85,7 +85,7 @@ fn opening_cards_exist_before_card_setup_rules_run() {
     );
     assert_eq!(managers.card.hand()[0].energy, Some(2));
     assert_eq!(managers.card.deck_num(), 30);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps.first().unwrap().act_effect[0].effect_type,
         Some(sonettobuf::effect_type_enum::EffectType::Enterfightdeal as i32)
@@ -271,7 +271,7 @@ fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
     assert_eq!(dealt, opening);
     assert_eq!(managers.card.normal_hand_len(), 11);
     assert_eq!(managers.card.deck_num(), 46);
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     assert_eq!(
         steps
             .iter()
@@ -484,7 +484,7 @@ fn opening_includes_defender_buff_maintenance_only() {
                     .map(|child| skill_count(child, skill_id))
                     .sum::<usize>()
         }
-        let steps = crate::engine::packet::timeline::project(&opening.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&opening.frames).unwrap();
         assert_eq!(
             steps
                 .iter()
@@ -709,7 +709,7 @@ fn opening_round_does_not_advance_a_buff_granted_by_round_start() {
         .find(|buff| buff.buff_id == Some(30950113))
         .unwrap();
     assert_eq!(buff.duration, Some(3));
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     assert!(!steps.iter().any(|step| {
         step.act_effect.iter().any(|effect| {
             effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
@@ -1046,7 +1046,7 @@ fn version_seven_opening_groups_sync_and_late_setup() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let sync = steps
         .iter()
         .position(|step| contains_skill(step, 40))

@@ -4,7 +4,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 use super::*;
 use crate::engine::{
     event::payload::HitEvent,
-    packet::timeline::project_for_version,
+    packet::timeline::project_wire_fixture,
     runtime::{
         executor::execute_rule_op,
         record::{FrameItem, FrameOwner, FrameTrigger, SemanticFrame},
@@ -128,7 +128,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
             .map(|change| FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    let steps = project_for_version(&[frame], FightVersion::V7).unwrap();
+    let steps = project_wire_fixture(&[frame], FightVersion::V7).unwrap();
     let effect = steps
         .iter()
         .flat_map(|step| &step.act_effect)

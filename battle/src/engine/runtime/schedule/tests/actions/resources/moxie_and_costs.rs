@@ -325,7 +325,7 @@ fn ultimate_spend_is_recorded_inside_its_skill_frame() {
     .unwrap();
 
     assert_eq!(managers.ex_point.get(10), 0);
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps.iter().find(|step| step.act_id == Some(999)).unwrap();
     assert!(
         skill.act_effect.iter().any(|effect| {
@@ -561,7 +561,7 @@ fn source_opening_effects_precede_the_ultimate_cost() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let skill = steps
         .iter()
         .find(|step| step.act_id == Some(SKILL_ID))

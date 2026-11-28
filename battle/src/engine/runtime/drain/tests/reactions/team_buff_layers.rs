@@ -169,7 +169,7 @@ fn team_buff_layers_pay_accepted_enemy_grants_at_settlement() {
         )],
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let [action] = steps.as_slice() else {
         panic!("expected one action");
     };

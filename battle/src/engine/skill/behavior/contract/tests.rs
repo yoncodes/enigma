@@ -86,7 +86,7 @@ fn offer_projects_the_alive_other_allies_from_the_exact_behavior() {
             .map(|change| FrameItem::Change(Box::new(change)))
             .collect(),
     };
-    let effect = crate::engine::packet::timeline::project_for_version(&[frame], FightVersion::V7)
+    let effect = crate::engine::packet::timeline::project_wire_fixture(&[frame], FightVersion::V7)
         .unwrap()
         .into_iter()
         .flat_map(|step| step.act_effect)

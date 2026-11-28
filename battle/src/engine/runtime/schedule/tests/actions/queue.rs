@@ -205,7 +205,7 @@ fn action_queue_commit_selects_everecho_group_for_its_enabling_buff() {
             }
         }
         let mut projected = Vec::new();
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         for step in &steps {
             collect_group_changes(step, &mut projected);
         }
@@ -274,7 +274,7 @@ fn action_queue_commit_records_cards_in_an_independent_buff_act_frame() {
         &Default::default(),
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[0].act_effect.len(), 3);
@@ -432,7 +432,7 @@ fn active_precast_card_publishes_moxie_after_its_card_indexed_skill() {
         0,
     )
     .unwrap();
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
     assert_eq!(steps.len(), 3);
     assert_eq!(steps[0].act_effect.len(), 3);
@@ -519,7 +519,7 @@ fn dead_queued_target_retargets_the_next_living_enemy() {
         0,
     )
     .unwrap();
-    let effects = crate::engine::packet::timeline::project(&result.frames)
+    let effects = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .flat_map(|step| step.act_effect)
@@ -653,7 +653,7 @@ fn cards_without_a_living_current_enemy_resolve_support_effects_or_only_grant_mo
 
     let (attack, attack_managers) = run(false);
     assert_eq!(attack_managers.ex_point.get(10), 1);
-    let steps = crate::engine::packet::timeline::project(&attack.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&attack.frames).unwrap();
     let invalid = steps
         .iter()
         .find(|step| {
@@ -864,7 +864,7 @@ fn side_owned_support_card_reports_defeated_opponents_during_wave_transition() {
     )
     .unwrap()
     .drain;
-    let invalid = crate::engine::packet::timeline::project(&result.frames)
+    let invalid = crate::engine::packet::timeline::project_test(&result.frames)
         .unwrap()
         .into_iter()
         .find(|step| {
@@ -1082,7 +1082,7 @@ fn queued_move_settles_moxie_in_input_order() {
         )
         .unwrap()
         .drain;
-        let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
         let skill = steps
             .iter()
             .position(|step| step.act_id == Some(100))

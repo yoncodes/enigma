@@ -346,7 +346,7 @@ fn configured_round_after_runs_for_defenders_and_advances_mane_duration() {
         found
     }
 
-    let steps = crate::engine::packet::timeline::project(&result.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     let mut actions = Vec::new();
     let action_positions = steps
         .iter()
@@ -623,7 +623,7 @@ fn configured_conduit_is_initialized_before_battle_start_rules() {
     )
     .unwrap();
 
-    let steps = crate::engine::packet::timeline::project(&start.frames).unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
     let effect = &steps[0].act_effect[0];
     assert_eq!(
         effect.effect_type,
