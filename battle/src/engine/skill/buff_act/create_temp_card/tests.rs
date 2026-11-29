@@ -1,6 +1,7 @@
 use crate::engine::{
     manager::{
         BattleManagers,
+        buff::{BuffCommand, BuffGrant},
         card::{CARD_PLAY_ORIGIN, CardCommand},
     },
     runtime::{
@@ -11,6 +12,7 @@ use crate::engine::{
     },
     skill::{
         effect::SkillEffectCatalog,
+        rule::{CommandOrigin, DefinitionKey, RuleDomain},
         target::{TargetContext, TargetPool},
     },
 };
@@ -111,11 +113,39 @@ fn missing_practicability_settles_after_rehabilitation_in_one_instance_frame() {
     );
 }
 
+fn preparation_grant(buff_id: i32, amount: Option<i32>) -> BuffCommand {
+    BuffCommand::Grant(BuffGrant {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "AddBuff"),
+        },
+        source_uid: 10,
+        target_uid: 10,
+        buff_id,
+        amount,
+        occurrences: 1,
+        child_uid_reservations: 0,
+    })
+}
+
 #[test]
 fn next_round_precast_composes_two_preparation_instances() {
     crate::test_support::init_config();
-    let fight = fight_with_preparation(&[11, 12]);
+    let fight = fight_with_preparation(&[]);
     let mut managers = BattleManagers::seeded(&fight);
+    let mut expected_instances = Vec::new();
+    for _ in 0..2 {
+        let added = managers
+            .execute_buff(preparation_grant(30770122, None))
+            .unwrap()
+            .change
+            .added
+            .unwrap()
+            .buff;
+        assert_eq!(added.layer, Some(1));
+        expected_instances.push(added.uid.unwrap());
+    }
+    assert_ne!(expected_instances[0], expected_instances[1]);
     managers.card.add_to_hand(CardInfo {
         uid: Some(10),
         skill_id: Some(30770125),
@@ -125,7 +155,7 @@ fn next_round_precast_composes_two_preparation_instances() {
     let instance_uids: Vec<_> = instances(&result.frames)
         .map(|(_, buff_uid)| buff_uid)
         .collect();
-    assert_eq!(instance_uids, [11, 12]);
+    assert_eq!(instance_uids, expected_instances);
 
     let [_, precast] = managers.card.hand() else {
         panic!("expected one composed card");
@@ -144,4 +174,29 @@ fn next_round_precast_composes_two_preparation_instances() {
         .unwrap();
     assert!(expired.expired_indices.is_empty());
     assert_eq!(managers.card.hand(), expected);
+}
+
+#[test]
+fn aggregate_preparation_grants_still_refresh_the_existing_layered_instance() {
+    crate::test_support::init_config();
+    let fight = fight_with_preparation(&[]);
+    let mut managers = BattleManagers::seeded(&fight);
+    let initial = managers
+        .execute_buff(preparation_grant(307701221, Some(2)))
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff;
+    let repeated = managers
+        .execute_buff(preparation_grant(307701221, Some(2)))
+        .unwrap()
+        .change;
+    let [refresh] = repeated.refreshed.as_slice() else {
+        panic!("expected the aggregate grant to refresh the existing instance");
+    };
+
+    assert!(repeated.added.is_none());
+    assert_eq!(refresh.after.uid, initial.uid);
+    assert_eq!(refresh.after.layer, Some(4));
 }

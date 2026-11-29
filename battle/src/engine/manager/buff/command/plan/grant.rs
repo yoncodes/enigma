@@ -127,6 +127,9 @@ impl BuffManager {
         let mut policy = BuffPolicy::configured(self.catalog().game_data(), request.buff_id)
             .map_err(BuffCommandError::InvalidPolicy)?;
         policy.lifetime.duration = definition.duration;
+        if matches!(request.input, GrantInput::Default) && request.occurrences == 1 {
+            policy.apply_single_grant_rule();
+        }
         let unconditional = matches!(
             request.input,
             GrantInput::IndependentInstance { .. }

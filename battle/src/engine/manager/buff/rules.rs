@@ -227,6 +227,14 @@ impl BuffPolicy {
         }
     }
 
+    pub(super) fn apply_single_grant_rule(&mut self) {
+        if super::type_rule::separates_single_grants(self.effective_type_id) {
+            self.storage = BuffStorage::SeparateCopies;
+            self.match_existing = ExistingBuffMatch::SameIdAndDuration;
+            self.on_duplicate = DuplicateGrant::AddSeparateCopy;
+        }
+    }
+
     pub(super) fn matches(&self, active: &super::ActiveBuff, route: BuffRoute) -> bool {
         active.owner_uid == route.target_uid
             && match self.match_existing {

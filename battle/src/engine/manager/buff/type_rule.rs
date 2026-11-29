@@ -4,6 +4,7 @@ pub(super) enum BuffTypeRule {
     Refuse(&'static [i32]),
     /// A grant replaces a held buff of the same type, whichever rank it is.
     ReplaceRank,
+    SeparateSingleGrants,
 }
 
 macro_rules! buff_type_rules {
@@ -33,6 +34,7 @@ buff_type_rules! {
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
     31460121 => BuffTypeRule::ReplaceRank;
+    30770121 => BuffTypeRule::SeparateSingleGrants;
 }
 
 pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
@@ -41,6 +43,10 @@ pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
 
 pub(super) fn replaces_rank(type_id: i32) -> bool {
     rule(type_id) == Some(BuffTypeRule::ReplaceRank)
+}
+
+pub(super) fn separates_single_grants(type_id: i32) -> bool {
+    rule(type_id) == Some(BuffTypeRule::SeparateSingleGrants)
 }
 
 #[cfg(test)]
