@@ -617,8 +617,8 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
         additional_moxie: 0,
         extra_skill_kind: 0,
         mode: crate::engine::skill::action::SkillExecutionMode::Active,
-        teammate_injury_count: 1,
-        teammate_injury_count_not_reset: 1,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
         team_injury_count_round: 1,
         card_enchants: Vec::new(),
         buff_additions: Vec::new(),
@@ -633,16 +633,24 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
     )
     .unwrap();
 
-    assert!(dispatched.buff_acts.iter().any(|(subscriber, ops)| {
-        subscriber.key.definition == DefinitionKey::new(800, "TeammateInjuryCount")
-            && matches!(
-                ops,
-                Ok(Some(ops)) if matches!(ops.as_slice(), [buff_act::BuffActRuleOp {
-                    op: RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
-                    ..
-                }])
-            )
-    }));
+    let trackers = dispatched
+        .buff_acts
+        .iter()
+        .filter(|(subscriber, _)| {
+            subscriber.key.definition == DefinitionKey::new(800, "TeammateInjuryCount")
+        })
+        .collect::<Vec<_>>();
+    let [(subscriber, Ok(Some(ops)))] = trackers.as_slice() else {
+        panic!("expected one injury tracker for the allied action");
+    };
+    assert_eq!(subscriber.owner_uid, 10);
+    assert!(matches!(
+        ops.as_slice(),
+        [buff_act::BuffActRuleOp {
+            op: RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)),
+            ..
+        }] if accrual.source_uid == 11
+    ));
 }
 
 #[test]

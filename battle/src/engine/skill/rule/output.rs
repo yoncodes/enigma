@@ -84,6 +84,7 @@ pub enum BattleCommand {
     Indicator(IndicatorCommand),
     IndicatorClear(IndicatorClearCommand),
     Injury(InjuryCommand),
+    ActionInjuryAccrual(crate::engine::skill::buff_act::fix_attr_by_teammate_injury_count::Accrue),
     Revive(ReviveCommand),
     Shield(ShieldCommand),
     ExPoint(ExPointCommand),

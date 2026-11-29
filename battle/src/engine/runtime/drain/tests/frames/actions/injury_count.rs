@@ -101,10 +101,9 @@ fn truth_revealed_claims_injuries_before_start_observers() {
     assert_eq!(counter_steps, [(4, 0), (0, 1), (1, 2)]);
 }
 
-#[test]
-fn teammate_injury_tracker_counts_each_committed_loss() {
-    crate::test_support::init_config();
+fn injury_tracker_fight(passive_skill: Vec<i32>) -> Fight {
     let source = FightEntityInfo {
+        passive_skill,
         uid: Some(10),
         position: Some(1),
         current_hp: Some(10_000),
@@ -120,14 +119,20 @@ fn teammate_injury_tracker_counts_each_committed_loss() {
         }],
         ..Default::default()
     };
-    let fight = Fight {
+    Fight {
         version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![source],
             ..Default::default()
         }),
         ..Default::default()
-    };
+    }
+}
+
+#[test]
+fn teammate_injury_tracker_counts_each_committed_loss() {
+    crate::test_support::init_config();
+    let fight = injury_tracker_fight(Vec::new());
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let mut catalog = SkillEffectCatalog::default();
@@ -172,5 +177,59 @@ fn teammate_injury_tracker_counts_each_committed_loss() {
             crate::engine::skill::buff_act::registry::BuffActKind::TeammateInjuryCount,
         ),
         6,
+    );
+}
+
+#[test]
+fn teammate_injury_tracker_reads_losses_from_after_hit_reactions() {
+    crate::test_support::init_config();
+    let fight = injury_tracker_fight(vec![101]);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: Vec::new(),
+    });
+    let mut cost = SkillEffectSlot::new(
+        ParsedBehavior::new(30006, "LostLife", vec![0, 100, 100]),
+        TargetRequest {
+            code: crate::engine::skill::target::request::SOURCE_TARGET_CODE,
+            raw: Vec::new(),
+        },
+    );
+    cost.conditions =
+        crate::engine::skill::condition::parse_conditions(config::configs::get(), "210");
+    cost.compiled_route = ConditionRoute::compile(&cost.conditions, Default::default());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 101,
+        slots: vec![cost],
+    });
+
+    run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(SkillInvocation {
+            mode: SkillExecutionMode::Active,
+            target: SkillTarget::Explicit(10),
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 100,
+            }
+            .into()
+        })],
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(10), 9_000);
+    assert_eq!(
+        managers.buff.buff_act_value(
+            10,
+            crate::engine::skill::buff_act::registry::BuffActKind::TeammateInjuryCount,
+        ),
+        1,
     );
 }

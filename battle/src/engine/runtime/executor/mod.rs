@@ -117,6 +117,9 @@ pub(crate) fn execute_rule_op(
         RuleOp::TerminalSettlement => {
             unreachable!("terminal settlement is owned by the runtime drain")
         }
+        RuleOp::Command(BattleCommand::ActionInjuryAccrual(_)) => {
+            unreachable!("action injury receipts are owned by the runtime drain")
+        }
         RuleOp::Command(BattleCommand::Buff(command)) => {
             let changes = managers.execute_buff_rolled(command, determinism)?;
             for event in changes.events() {

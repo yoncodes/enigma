@@ -46,7 +46,23 @@ pub(super) fn apply(
 
     // This is the single durable commit point for non-skill RuleOps.
     // The returned outcome describes committed changes and follow-ups.
-    let mut outcome = execute_rule_op(managers, bus, determinism, command)?;
+    let mut outcome = match command {
+        RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)) => {
+            let count = active_skill_scope_path(&result.frames, frame_path)
+                .and_then(|path| state.action_injury_count(&path, accrual.source_uid, pool))
+                .unwrap_or_default();
+            match accrual.settlement(count) {
+                Some(command) => execute_rule_op(
+                    managers,
+                    bus,
+                    determinism,
+                    RuleOp::Command(BattleCommand::Buff(command)),
+                )?,
+                None => RuleOutcome::StateChanged,
+            }
+        }
+        command => execute_rule_op(managers, bus, determinism, command)?,
+    };
     let damage = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),
         RuleOutcome::HpBatch(hits) => hits.as_mut_slice(),
