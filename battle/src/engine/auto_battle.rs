@@ -32,6 +32,7 @@ mod dynamo_opening;
 mod queue_setup;
 mod sovereign;
 mod tuning;
+mod vulnerability_setup;
 
 pub(crate) enum AutoBattleError {
     InvalidChoice,
@@ -973,6 +974,14 @@ fn best_candidate(
                                 pool,
                                 determinism,
                             )
+                        })
+                        .max_by_key(|candidate| rank(candidate))
+                })
+                .or_else(|| {
+                    candidates
+                        .iter()
+                        .filter(|candidate| {
+                            vulnerability_setup::precedes(candidate, best, queue, context)
                         })
                         .max_by_key(|candidate| rank(candidate))
                 })

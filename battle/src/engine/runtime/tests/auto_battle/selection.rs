@@ -212,6 +212,49 @@ fn auto_round_gives_every_hero_a_card_before_repeating_one() {
 }
 
 #[test]
+fn auto_round_prepares_a_target_only_when_vulnerability_is_missing() {
+    for (first_skill, marked, expected) in [
+        (31470111, false, Some(1)),
+        (31470111, true, Some(2)),
+        (31470121, false, Some(2)),
+    ] {
+        let mut runtime = team_runtime(
+            vec![
+                team_hero(10, 3147, 1_000, [31470111, 31470121]),
+                team_hero(11, 3063, 1_000, [30630111, 30630121]),
+            ],
+            vec![
+                hand_card(10, first_skill, false),
+                hand_card(10, 31470121, false),
+                hand_card(11, 30630111, false),
+            ],
+        );
+        runtime.round_state.act_point = 3;
+        if marked {
+            grant_buff(&mut runtime, 10, -1, 31470002);
+            change_buff_duration(&mut runtime, -1, 31470002, -2);
+        }
+        let request = AutoRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(CardOpType::PlayCard.id()),
+                param1: Some(1),
+                to_id: Some(-1),
+                ..Default::default()
+            }],
+            to_id: Some(-1),
+        };
+
+        let reply = runtime.plan_auto_round(&request);
+
+        assert_eq!(reply.opers.len(), 2);
+        assert_eq!(
+            reply.opers[0].param1, expected,
+            "first skill {first_skill}, marked {marked}"
+        );
+    }
+}
+
+#[test]
 fn auto_round_puts_an_urgent_heal_before_other_heroes_first_cards() {
     for (ally_hp, expected) in [(500, (Some(1), Some(10))), (700, (Some(2), Some(-1)))] {
         let mut runtime = team_runtime(
