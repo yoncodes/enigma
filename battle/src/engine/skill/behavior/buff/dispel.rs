@@ -111,24 +111,31 @@ pub(super) fn damage_window_remove_ops(
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
     let origin = super::command_origin(behavior)?;
+    let owner_defeated = matches!(
+        context.event,
+        Some(crate::engine::event::payload::BattleEvent::EntityDied(death))
+            if death.target_uid == context.source_uid
+    );
     Some(
         behavior
             .arg_list(0)?
             .into_iter()
             .filter(|buff_id| *buff_id > 0)
             .map(|buff_id| {
-                if let Some(spec) = crate::engine::skill::buff_act::shell::resolve_process_spec(
-                    context.managers.catalog(),
-                    buff_id,
-                )
-                .filter(|spec| {
-                    spec.deployed_buff_id == buff_id
-                        && context
-                            .managers
-                            .buff
-                            .buff_id_amount(context.target_uid, buff_id)
-                            > 0
-                }) {
+                if !owner_defeated
+                    && let Some(spec) = crate::engine::skill::buff_act::shell::resolve_process_spec(
+                        context.managers.catalog(),
+                        buff_id,
+                    )
+                    .filter(|spec| {
+                        spec.deployed_buff_id == buff_id
+                            && context
+                                .managers
+                                .buff
+                                .buff_id_amount(context.target_uid, buff_id)
+                                > 0
+                    })
+                {
                     return RuleOp::Command(BattleCommand::Shell(
                         crate::engine::mechanic::shell::ShellCommand::Retrieve {
                             origin,

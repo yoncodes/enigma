@@ -274,8 +274,9 @@ fn eagle_death_dispatches_the_exact_cleanup_through_buff_manager() {
 }
 
 #[test]
-fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
+fn shell_death_cleanup_distinguishes_the_owner_from_the_carrier() {
     use crate::engine::{
+        event::payload::{BattleEvent, EntityDiedEvent},
         mechanic::shell::ShellCommand,
         runtime::determinism::RoundDeterminism,
         skill::{action::SkillModifiers, behavior, target::TargetContext},
@@ -306,7 +307,7 @@ fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let behavior = ParsedBehavior::from_spec(
         crate::engine::skill::behavior::classify::BehaviorSpec::new(60010, "DisperseForce2"),
@@ -317,24 +318,31 @@ fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
 
-    let ops = behavior::rule_ops(
-        BehaviorOpContext {
-            source_uid: 10,
-            source_team: 1,
-            target_uid: -1,
-            active_skill_id: 31090121,
-            transfer_count: 1,
-            event: None,
-            managers: &managers,
-            pool: &pool,
-            determinism: &mut determinism,
-            modifiers: &mut modifiers,
-            target: &mut target,
-        },
-        &behavior,
-    )
-    .unwrap();
+    let mut resolve = |defeated_uid| {
+        let event = BattleEvent::EntityDied(EntityDiedEvent {
+            source_uid: -2,
+            target_uid: defeated_uid,
+        });
+        behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 31090141,
+                transfer_count: 1,
+                event: Some(&event),
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap()
+    };
 
+    let ops = resolve(-1);
     assert!(matches!(
         ops.as_slice(),
         [RuleOp::Command(BattleCommand::Shell(
@@ -347,6 +355,21 @@ fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
             }
         ))]
     ));
+    let own_defeat = resolve(10);
+    let [RuleOp::Command(BattleCommand::Buff(command @ BuffCommand::ForceExpire(remove)))] =
+        own_defeat.as_slice()
+    else {
+        panic!("expected removal of the deployed shell at the owner's defeat: {own_defeat:?}");
+    };
+    assert_eq!(remove.target_uid, -1);
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let [removed] = changes.change.removed.as_slice() else {
+        panic!("expected one expired deployed shell");
+    };
+    assert_eq!(removed.config_effect, 60010);
+    assert_eq!(removed.buff.layer, Some(3));
+    assert_eq!(managers.buff.buff_id_amount(-1, 31090112), 0);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090111), 0);
 }
 
 #[test]
