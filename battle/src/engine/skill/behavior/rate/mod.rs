@@ -416,7 +416,7 @@ pub fn emit(
             .map(|managers| status_skill_rate(&managers.buff, source_uid, behavior))
             .unwrap_or_default(),
         (60067, BehaviorKind::SkillRateUpCardLevel) => managers
-            .map(|managers| card_rank_skill_rate(&managers.card, behavior))
+            .map(|managers| card_rank_skill_rate(managers, behavior))
             .unwrap_or_default(),
         (60234, BehaviorKind::AddSkillRateByTargetCount) => behavior.arg(0).unwrap_or_default(),
         (60182, BehaviorKind::SkillRateUpBySelfBuffType) => {
@@ -605,10 +605,7 @@ fn status_skill_rate(
         .saturating_mul(rate)
 }
 
-fn card_rank_skill_rate(
-    cards: &crate::engine::manager::card::CardManager,
-    behavior: &ParsedBehavior,
-) -> i32 {
+fn card_rank_skill_rate(managers: &BattleManagers, behavior: &ParsedBehavior) -> i32 {
     let Some(ranks) = behavior.arg_list(0) else {
         return 0;
     };
@@ -621,8 +618,9 @@ fn card_rank_skill_rate(
     if ranks.len() != rates.len() {
         return 0;
     }
-    let total = cards
-        .ap_area_ranks()
+    let total = managers
+        .card
+        .ap_area_ranks(&managers.buff)
         .filter_map(|rank| {
             ranks
                 .iter()

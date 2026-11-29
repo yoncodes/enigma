@@ -153,7 +153,13 @@ fn cosmic_energy_uses_the_ultimate_rank_marker_at_cast_completion() {
         ..Default::default()
     });
     let played = managers.card.play_card(0, None, None, None, None).unwrap();
-    assert_eq!(managers.card.ap_area_ranks().collect::<Vec<_>>(), [0]);
+    assert_eq!(
+        managers
+            .card
+            .ap_area_ranks(&managers.buff)
+            .collect::<Vec<_>>(),
+        [0]
+    );
 
     for (source_uid, skill_id, expected) in
         [(10, 30870331, 4), (11, 30950135, 8), (12, 30770131, 8)]
@@ -179,7 +185,13 @@ fn cosmic_energy_uses_the_ultimate_rank_marker_at_cast_completion() {
         assert_eq!(managers.buff.buff_type_layer(11, 30950113), expected);
     }
 
-    assert_eq!(managers.card.ap_area_ranks().collect::<Vec<_>>(), [3]);
+    assert_eq!(
+        managers
+            .card
+            .ap_area_ranks(&managers.buff)
+            .collect::<Vec<_>>(),
+        [3]
+    );
     assert_eq!(managers.card.total_resolving_rank(), 0);
 
     managers.hp.lose(10, 100_000, 0, None).unwrap();

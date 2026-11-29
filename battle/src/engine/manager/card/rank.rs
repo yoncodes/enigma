@@ -69,14 +69,25 @@ impl CardManager {
             .chain(self.queued_ranks())
     }
 
-    pub(crate) fn ap_area_ranks(&self) -> impl Iterator<Item = i32> + '_ {
+    pub(crate) fn ap_area_ranks<'a>(
+        &'a self,
+        buffs: &'a crate::engine::manager::buff::BuffManager,
+    ) -> impl Iterator<Item = i32> + 'a {
+        use crate::engine::skill::buff_act::rank_judgment::incantation_rank;
+
         self.played
             .iter()
             .map(|played| match self.card_skill_rank(&played.card) {
                 0 => played.ultimate_rank.unwrap_or_default(),
-                rank => rank,
+                rank => incantation_rank(buffs, played.caster_uid, rank),
             })
-            .chain(self.queued_ranks())
+            .chain(self.queued_use_cards.iter().map(|queued| {
+                incantation_rank(
+                    buffs,
+                    queued.card.uid.unwrap_or_default(),
+                    self.card_skill_rank(&queued.card),
+                )
+            }))
     }
 
     fn queued_ranks(&self) -> impl Iterator<Item = i32> + '_ {

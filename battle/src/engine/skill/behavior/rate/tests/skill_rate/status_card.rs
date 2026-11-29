@@ -235,11 +235,11 @@ fn self_buff_type_rate_scales_by_the_configured_buff_amount() {
 }
 
 #[test]
-fn card_rank_skill_rate_reads_the_selected_action_area_and_caps_the_total() {
+fn card_rank_skill_rate_judges_each_selected_incantation_and_caps_the_total() {
     crate::test_support::init_config();
     let mut cards = crate::engine::manager::card::CardManager::new(vec![
         sonettobuf::CardInfo {
-            uid: Some(10),
+            uid: Some(11),
             skill_id: Some(30950111),
             ..Default::default()
         },
@@ -260,8 +260,8 @@ fn card_rank_skill_rate_reads_the_selected_action_area_and_caps_the_total() {
     cards.queue_use_card(crate::engine::manager::card::QueuedUseCard {
         card_index: 4,
         card: sonettobuf::CardInfo {
-            uid: Some(-1),
-            skill_id: Some(370001002),
+            uid: Some(11),
+            skill_id: Some(31090111),
             ..Default::default()
         },
         team_type: 1,
@@ -280,11 +280,34 @@ fn card_rank_skill_rate_reads_the_selected_action_area_and_caps_the_total() {
         )
     };
 
-    assert_eq!(card_rank_skill_rate(&cards, &behavior(2_500)), 1_300);
-    assert_eq!(card_rank_skill_rate(&cards, &behavior(700)), 700);
-
-    let mut managers = BattleManagers::default();
+    let mut managers = BattleManagers::seeded(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    buffs: vec![BuffInfo {
+                        uid: Some(111),
+                        buff_id: Some(30950122),
+                        from_uid: Some(10),
+                        duration: Some(3),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
     managers.card = cards;
+    assert_eq!(managers.card.total_resolving_rank(), 7);
+    assert_eq!(card_rank_skill_rate(&managers, &behavior(2_500)), 1_400);
+    assert_eq!(card_rank_skill_rate(&managers, &behavior(700)), 700);
+
     let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
     assert!(emit(
         &mut modifiers,
@@ -296,4 +319,5 @@ fn card_rank_skill_rate_reads_the_selected_action_area_and_caps_the_total() {
         &behavior(2_500),
     ));
     assert_eq!(modifiers.rates[0].target_uid, 0);
+    assert_eq!(modifiers.rates[0].fixed_value(), Some(1_400));
 }
