@@ -84,8 +84,8 @@ pub fn sync_base_max_rule_op(
 
 fn team_max_hp(managers: &BattleManagers, team: i32) -> i32 {
     managers
-        .buff
-        .alive_team_uids(team, &managers.hp)
+        .entity
+        .alive_combatants(team, &managers.hp)
         .into_iter()
         .map(|uid| i64::from(managers.hp.max(uid)))
         .sum::<i64>()
