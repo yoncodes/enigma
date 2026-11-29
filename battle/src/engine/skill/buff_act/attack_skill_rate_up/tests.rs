@@ -1,5 +1,7 @@
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 
+use crate::engine::skill::action::SkillRequest;
+
 use super::*;
 
 fn managers(buff_ids: &[i32]) -> BattleManagers {
@@ -33,7 +35,15 @@ fn rates(
     big: bool,
     mode: SkillExecutionMode,
 ) -> Vec<(i64, Option<i32>)> {
-    rate_modifiers(managers, 10, skill_id, big, -1, mode)
+    let invocation = SkillInvocation {
+        mode,
+        ..SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into()
+    };
+    rate_modifiers(managers, &invocation, big, -1)
         .into_iter()
         .map(|rate| (rate.target_uid, rate.fixed_value()))
         .collect()
@@ -64,4 +74,24 @@ fn hidden_ritual_rank_counts_an_ultimate_as_rank_three() {
         vec![(-1, Some(2000))]
     );
     assert!(rates(&managers, 31230132, true, SkillExecutionMode::Active).is_empty());
+}
+
+#[test]
+fn song_of_passion_counts_a_converted_incantation_as_a_card_cast() {
+    let managers = managers(&[30870321]);
+    let mut invocation = SkillInvocation {
+        mode: SkillExecutionMode::Direct,
+        ..SkillRequest {
+            source_uid: 10,
+            skill_id: 30060118,
+        }
+        .into()
+    };
+
+    assert!(rate_modifiers(&managers, &invocation, false, -1).is_empty());
+    invocation.converted_incantation = true;
+
+    let modifiers = rate_modifiers(&managers, &invocation, false, -1);
+    assert_eq!(modifiers.len(), 1);
+    assert_eq!(modifiers[0].fixed_value(), Some(1200));
 }

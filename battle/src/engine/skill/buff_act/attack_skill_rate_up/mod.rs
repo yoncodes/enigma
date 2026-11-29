@@ -1,6 +1,6 @@
 use crate::engine::{
     manager::BattleManagers,
-    skill::action::{SkillExecutionMode, SkillRateModifier},
+    skill::action::{SkillExecutionMode, SkillInvocation, SkillRateModifier},
 };
 
 use super::registry::BuffActKind;
@@ -12,20 +12,20 @@ pub fn supports(args: &[i32]) -> bool {
 
 pub fn rate_modifiers(
     managers: &BattleManagers,
-    source_uid: i64,
-    skill_id: i32,
+    invocation: &SkillInvocation,
     is_big_skill: bool,
     main_target_uid: i64,
-    mode: SkillExecutionMode,
 ) -> Vec<SkillRateModifier> {
-    if main_target_uid == 0
-        || !matches!(
-            mode,
+    let eligible_cast = invocation.converted_incantation
+        || matches!(
+            invocation.mode,
             SkillExecutionMode::Active | SkillExecutionMode::DirectBig
-        )
-    {
+        );
+    if main_target_uid == 0 || !eligible_cast {
         return Vec::new();
     }
+    let source_uid = invocation.plan.source_uid;
+    let skill_id = invocation.plan.skill_id;
     let features = managers.buff.active_features(&managers.hp);
     let owned = |kind| {
         features

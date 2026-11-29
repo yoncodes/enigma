@@ -246,6 +246,7 @@ pub struct SkillInvocation {
     pub(crate) channel_rate_buff: Option<i32>,
     pub trigger: SkillTrigger,
     pub mode: SkillExecutionMode,
+    pub(crate) converted_incantation: bool,
     pub start: SkillStart,
     /// Exact rule whose progress resumes when this cast starts.
     pub release_progress: Option<super::rule::ConfiguredRuleKey>,
@@ -287,6 +288,7 @@ impl From<SkillRequest> for SkillInvocation {
             channel_rate_buff: None,
             trigger: SkillTrigger::None,
             mode: SkillExecutionMode::Nested,
+            converted_incantation: false,
             start: SkillStart::Immediate,
             release_progress: None,
             action_hand_settlement: None,

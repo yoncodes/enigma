@@ -303,11 +303,9 @@ pub(super) fn prepare<'a>(
         execution.modifiers.rates.extend(
             crate::engine::skill::buff_act::attack_skill_rate_up::rate_modifiers(
                 managers,
-                invocation.plan.source_uid,
-                invocation.plan.skill_id,
+                invocation,
                 catalog.is_big_skill(invocation.plan.skill_id),
                 execution.context.runtime_target_uid,
-                invocation.mode,
             ),
         );
         plan::snapshot_action_start_damage_state(managers, catalog, effect_skill_id, execution)?;

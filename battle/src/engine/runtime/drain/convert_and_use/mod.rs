@@ -94,6 +94,7 @@ pub(super) fn run(
         let Some(change) = managers.card.use_converted_card(card, team_type) else {
             continue;
         };
+        invocation.converted_incantation = true;
         record(&mut result.frames, parent, change);
 
         let frame_group = Rc::new(RefCell::new(None));
