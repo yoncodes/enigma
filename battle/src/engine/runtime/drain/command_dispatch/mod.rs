@@ -131,30 +131,27 @@ pub(super) fn drain_command(
     }
     if let RuleOp::SkillLifecycle(lifecycle) = &mut command
         && let Some(action_path) = active_skill_scope_path(&result.frames, &frame_path)
-        && let Some(injuries) = state.injuries(&action_path)
     {
-        let source_uid = match lifecycle {
-            crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event) => event.source_uid,
-            crate::engine::skill::action::SkillLifecycle::ActionCompleted(event) => {
-                event.source_uid
-            }
-            _ => 0,
+        use crate::engine::skill::action::SkillLifecycle;
+
+        let counts = match lifecycle {
+            SkillLifecycle::PhaseCompleted(event) => Some((
+                event.source_uid,
+                &mut event.teammate_injury_count,
+                &mut event.teammate_injury_count_not_reset,
+            )),
+            SkillLifecycle::ActionCompleted(event) => Some((
+                event.source_uid,
+                &mut event.teammate_injury_count,
+                &mut event.teammate_injury_count_not_reset,
+            )),
+            _ => None,
         };
-        let source_is_attacker = pool.source_is_attacker(source_uid);
-        let count = injuries
-            .iter()
-            .filter(|target_uid| pool.source_is_attacker(**target_uid) == source_is_attacker)
-            .count() as i32;
-        match lifecycle {
-            crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event) => {
-                event.teammate_injury_count = count;
-                event.teammate_injury_count_not_reset = count;
-            }
-            crate::engine::skill::action::SkillLifecycle::ActionCompleted(event) => {
-                event.teammate_injury_count = count;
-                event.teammate_injury_count_not_reset = count;
-            }
-            _ => {}
+        if let Some((source_uid, current, retained)) = counts
+            && let Some(count) = state.action_injury_count(&action_path, source_uid, pool)
+        {
+            *current = count;
+            *retained = count;
         }
     }
     let paying_attack = payment_critical::payer(&command, catalog);

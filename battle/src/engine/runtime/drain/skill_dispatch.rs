@@ -304,16 +304,10 @@ pub(super) fn drain_skill(
     {
         execution.add_skill_targets(additional_count);
     }
-    if matches!(trigger, SkillOpTrigger::Active)
-        && let Some(injuries) = state.injuries(&frame_path)
-    {
-        let source_is_attacker = pool.source_is_attacker(invocation.plan.source_uid);
-        execution.record_injuries(
-            injuries
-                .iter()
-                .copied()
-                .filter(|target_uid| pool.source_is_attacker(*target_uid) == source_is_attacker),
-        );
+    if matches!(trigger, SkillOpTrigger::Active) {
+        execution.teammate_injury_count = state
+            .action_injury_count(&frame_path, invocation.plan.source_uid, pool)
+            .unwrap_or_default();
     }
     if invocation.mode == SkillExecutionMode::DirectBig {
         execution.prepare_direct_big(invocation.additional_moxie);

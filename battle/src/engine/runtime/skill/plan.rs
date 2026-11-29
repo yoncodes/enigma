@@ -35,7 +35,7 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) assassination_marks_at_action_start:
         Option<Vec<crate::engine::skill::buff_act::assassination::TargetMark>>,
     pub(super) assassination_rate_marks_at_action_start: Option<Vec<(i64, i32)>>,
-    pub(super) injured_allies: Vec<i64>,
+    pub(in crate::engine::runtime) teammate_injury_count: i32,
     pub(super) affected_targets: Vec<i64>,
     pub(super) attacked_targets: Vec<i64>,
     triggered_buff_features: Vec<BuffFeatureTriggeredEvent>,
@@ -130,7 +130,7 @@ impl SkillExecution {
             opening_target_buffs: None,
             assassination_marks_at_action_start: None,
             assassination_rate_marks_at_action_start: None,
-            injured_allies: Vec::new(),
+            teammate_injury_count: 0,
             affected_targets: Vec::new(),
             attacked_targets: Vec::new(),
             triggered_buff_features: Vec::new(),
@@ -172,7 +172,7 @@ impl SkillExecution {
             opening_target_buffs: None,
             assassination_marks_at_action_start: None,
             assassination_rate_marks_at_action_start: None,
-            injured_allies: Vec::new(),
+            teammate_injury_count: 0,
             affected_targets: Vec::new(),
             attacked_targets: Vec::new(),
             triggered_buff_features: Vec::new(),
@@ -301,17 +301,6 @@ impl SkillExecution {
         self.context.action_crit_count += count.max(0);
     }
 
-    pub(in crate::engine::runtime) fn record_injuries(
-        &mut self,
-        targets: impl IntoIterator<Item = i64>,
-    ) {
-        for target_uid in targets {
-            if !self.injured_allies.contains(&target_uid) {
-                self.injured_allies.push(target_uid);
-            }
-        }
-    }
-
     pub(in crate::engine::runtime) fn record_attacks(
         &mut self,
         targets: impl IntoIterator<Item = i64>,
@@ -393,8 +382,8 @@ impl SkillExecution {
         event.crit_count = self.context.action_crit_count;
         event.guard_break_count = self.context.action_guard_break_count;
         event.attacked_target_uids = self.attacked_targets.clone();
-        event.teammate_injury_count = self.injured_allies.len() as i32;
-        event.teammate_injury_count_not_reset = self.injured_allies.len() as i32;
+        event.teammate_injury_count = self.teammate_injury_count;
+        event.teammate_injury_count_not_reset = self.teammate_injury_count;
         event.team_injury_count_round = self.team_injury_count_round;
         event.buff_additions.clone_from(&self.buff_additions);
     }

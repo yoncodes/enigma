@@ -112,30 +112,17 @@ pub(super) fn apply(
     {
         state.record_injuries(action_path, &injured_targets);
     }
-    if (damage_amount > 0
-        || death_count > 0
-        || guard_break_count > 0
-        || !injured_targets.is_empty())
+    if (damage_amount > 0 || death_count > 0 || guard_break_count > 0)
         && matches!(trigger, SkillOpTrigger::Active)
         && let Some(queued) = queue.iter_mut().find(|queued| {
             matches!(queued.trigger, SkillOpTrigger::Active)
                 && queued.frame_path.as_ref() == Some(frame_path)
                 && matches!(queued.op, RuleOp::Skill(_))
         })
+        && let Some(execution) = queued.skill_execution.as_mut()
     {
-        let source_uid = match &queued.op {
-            RuleOp::Skill(invocation) => invocation.plan.source_uid,
-            _ => 0,
-        };
-        let source_is_attacker = pool.source_is_attacker(source_uid);
-        let allied_injuries = injured_targets
-            .into_iter()
-            .filter(|target_uid| pool.source_is_attacker(*target_uid) == source_is_attacker);
-        if let Some(execution) = queued.skill_execution.as_mut() {
-            execution.record_damage(damage_amount);
-            execution.record_guard_breaks(guard_break_count);
-            execution.record_injuries(allied_injuries);
-        }
+        execution.record_damage(damage_amount);
+        execution.record_guard_breaks(guard_break_count);
     }
 
     Ok(Committed {

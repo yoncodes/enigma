@@ -8,7 +8,10 @@ use crate::engine::{
     event::{dispatcher::OncePerTargetKey, payload::BattleEvent},
     manager::hp::PendingDeath,
     runtime::record::{FrameOwner, FramePath},
-    skill::{rule::DefinitionKey, target::TargetContext},
+    skill::{
+        rule::DefinitionKey,
+        target::{TargetContext, TargetPool},
+    },
 };
 
 use super::{
@@ -528,17 +531,27 @@ impl DrainState {
         self.target_modifiers.remove(action_path)
     }
 
-    pub(super) fn injuries(&self, action_path: &FramePath) -> Option<&[i64]> {
-        self.injuries.get(action_path).map(Vec::as_slice)
+    pub(super) fn action_injury_count(
+        &self,
+        action_path: &FramePath,
+        source_uid: i64,
+        pool: &TargetPool,
+    ) -> Option<i32> {
+        let injuries = self.injuries.get(action_path)?;
+        let source_is_attacker = pool.source_is_attacker(source_uid);
+        Some(
+            injuries
+                .iter()
+                .filter(|uid| pool.source_is_attacker(**uid) == source_is_attacker)
+                .count() as i32,
+        )
     }
 
     pub(super) fn record_injuries(&mut self, action_path: FramePath, target_uids: &[i64]) {
-        let injuries = self.injuries.entry(action_path).or_default();
-        for target_uid in target_uids {
-            if !injuries.contains(target_uid) {
-                injuries.push(*target_uid);
-            }
-        }
+        self.injuries
+            .entry(action_path)
+            .or_default()
+            .extend_from_slice(target_uids);
     }
 
     pub(super) fn record_deaths(

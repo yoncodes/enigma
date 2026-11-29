@@ -100,3 +100,77 @@ fn truth_revealed_claims_injuries_before_start_observers() {
         .collect::<Vec<_>>();
     assert_eq!(counter_steps, [(4, 0), (0, 1), (1, 2)]);
 }
+
+#[test]
+fn teammate_injury_tracker_counts_each_committed_loss() {
+    crate::test_support::init_config();
+    let source = FightEntityInfo {
+        uid: Some(10),
+        position: Some(1),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            ..Default::default()
+        }),
+        buffs: vec![BuffInfo {
+            uid: Some(20),
+            buff_id: Some(433011),
+            from_uid: Some(10),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![source],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: (0..3)
+            .map(|_| {
+                SkillEffectSlot::new(
+                    ParsedBehavior::new(30006, "LostLife", vec![0, 100, 100]),
+                    TargetRequest {
+                        code: crate::engine::skill::target::request::SOURCE_TARGET_CODE,
+                        raw: Vec::new(),
+                    },
+                )
+            })
+            .collect(),
+    });
+
+    let cast = RuleOp::Skill(SkillInvocation {
+        mode: SkillExecutionMode::Active,
+        target: SkillTarget::Explicit(10),
+        ..SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        }
+        .into()
+    });
+    run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [cast.clone(), cast],
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(10), 4_900);
+    assert_eq!(
+        managers.buff.buff_act_value(
+            10,
+            crate::engine::skill::buff_act::registry::BuffActKind::TeammateInjuryCount,
+        ),
+        6,
+    );
+}
