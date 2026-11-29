@@ -356,11 +356,7 @@ pub(super) fn prepare<'a>(
             frame_owner: None,
         });
     }
-    let has_row_damage = catalog.damage_rate(effect_skill_id) > 0
-        && !effect
-            .slots
-            .iter()
-            .any(|slot| slot.behavior.spec.kind == BehaviorKind::IgnoreSkillConfigDamageRate);
+    let has_row_damage = effect.has_row_damage(catalog.damage_rate(effect_skill_id));
     let has_healing = effect.slots.iter().any(|slot| {
         matches!(
             slot.behavior.spec.kind,

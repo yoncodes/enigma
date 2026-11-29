@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::behavior::classify::BehaviorKind;
 
 fn configured_damage_ops(
     logic_target: i32,
@@ -110,7 +111,10 @@ fn configured_damage_target_overrides_an_unmapped_logic_target() {
 }
 
 #[test]
-fn predicate_origin_damage_precedes_the_skills_row_damage() {
+fn origin_damage_order_follows_its_slot_route() {
+    crate::test_support::init_config();
+    let swift_chop = 117100311;
+    let missing_hp_attack = 101711311;
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
@@ -118,6 +122,7 @@ fn predicate_origin_damage_precedes_the_skills_row_damage() {
                 current_hp: Some(1_000),
                 attr: Some(HeroAttribute {
                     attack: Some(1_000),
+                    defense: Some(500),
                     hp: Some(1_000),
                     ..Default::default()
                 }),
@@ -141,7 +146,16 @@ fn predicate_origin_damage_precedes_the_skills_row_damage() {
     };
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
-    let mut catalog = SkillEffectCatalog::default();
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [swift_chop, missing_hp_attack], []);
+    let missing_hp_slot = catalog
+        .get(missing_hp_attack)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::OriginDamage)
+        .unwrap();
+    assert!(missing_hp_slot.active_phases().unwrap().is_empty());
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
         slots: vec![SkillEffectSlot::new(
@@ -155,40 +169,41 @@ fn predicate_origin_damage_precedes_the_skills_row_damage() {
     });
     catalog.insert_damage_rate(100, 1_000);
     catalog.insert_logic_target(100, 1);
-    let mut invocation: SkillInvocation = SkillRequest {
-        source_uid: 10,
-        skill_id: 100,
+    for (skill_id, origin_first) in [(100, true), (swift_chop, false)] {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Active,
+        )
+        .unwrap();
+        let origin = ops
+            .iter()
+            .position(|op| {
+                matches!(
+                    op,
+                    RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
+                        if damage.effect_kind
+                            == crate::engine::manager::hp::DamageEffectKind::Genesis
+                )
+            })
+            .expect("origin damage should emit");
+        let row = ops
+            .iter()
+            .position(|op| matches!(op, RuleOp::Command(BattleCommand::HpBatch(_))))
+            .expect("row damage should emit");
+
+        assert_eq!(origin < row, origin_first, "skill={skill_id} ops={ops:#?}");
     }
-    .into();
-    invocation.target = SkillTarget::Explicit(-1);
-
-    let ops = emit_all_ops(
-        invocation,
-        &managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
-        &SkillOpTrigger::Active,
-    )
-    .unwrap();
-    let origin = ops
-        .iter()
-        .position(|op| {
-            matches!(
-                op,
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
-                    if damage.effect_kind
-                        == crate::engine::manager::hp::DamageEffectKind::Genesis
-            )
-        })
-        .expect("predicate origin damage should emit");
-    let row = ops
-        .iter()
-        .position(|op| matches!(op, RuleOp::Command(BattleCommand::HpBatch(_))))
-        .expect("row damage should emit");
-
-    assert!(origin < row, "origin={origin} row={row} ops={ops:#?}");
 }
 
 #[test]

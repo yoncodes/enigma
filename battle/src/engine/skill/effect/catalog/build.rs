@@ -386,10 +386,14 @@ impl SkillEffectCatalog {
         if let Some(target) = &logic_target {
             super::super::delegated_ultimate::bind_reward(&mut slots, target);
         }
-        self.insert(ParsedSkillEffect {
+        let mut effect = ParsedSkillEffect {
             skill_id: row.id,
             slots,
-        });
+        };
+        if effect.has_row_damage(row.damage_rate) {
+            super::super::slot_order::bind_origin_followups(&mut effect.slots);
+        }
+        self.insert(effect);
         self.insert_effect_tag(row.id, row.effect_tag);
         if let Some(target) = logic_target {
             self.logic_targets.insert(row.id, target);

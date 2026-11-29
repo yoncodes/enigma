@@ -1,12 +1,30 @@
 use crate::engine::{
+    entity::attr::AttrId,
     event::kind::EventKind,
     skill::{
         action::SkillPhase,
         behavior::{classify::BehaviorKind, registry},
+        condition::{ParsedConditionKind, none::NoneMode},
+        target::{TargetRequest, request::SOURCE_TARGET_CODE},
     },
 };
 
 use super::SkillEffectSlot;
+
+pub(super) fn bind_origin_followups(slots: &mut [SkillEffectSlot]) {
+    for slot in slots.iter_mut().filter(|slot| {
+        slot.behavior.spec.kind == BehaviorKind::OriginDamage
+            && matches!(slot.behavior.args.as_slice(), [0, attr, _]
+                if AttrId::from_raw(*attr) == Some(AttrId::RealityDef))
+            && matches!(slot.conditions.as_slice(), [condition]
+                if condition.kind == ParsedConditionKind::None(NoneMode::SkillCast))
+            && slot.condition_target.code == SOURCE_TARGET_CODE
+            && slot.condition_target.raw.is_empty()
+            && slot.target == TargetRequest::default()
+    }) {
+        slot.ordered_phase = Some(SkillPhase::AdditionalDamage);
+    }
+}
 
 pub(super) fn bind_after_damage_grants(slots: &mut [SkillEffectSlot]) {
     let mut follows_after_damage = false;
