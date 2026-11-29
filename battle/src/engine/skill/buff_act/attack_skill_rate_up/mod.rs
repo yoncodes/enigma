@@ -15,6 +15,7 @@ pub fn rate_modifiers(
     invocation: &SkillInvocation,
     is_big_skill: bool,
     main_target_uid: i64,
+    judged_rank: Option<i32>,
 ) -> Vec<SkillRateModifier> {
     let eligible_cast = invocation.converted_incantation
         || matches!(
@@ -32,8 +33,8 @@ pub fn rate_modifiers(
             .iter()
             .filter(move |feature| feature.owner_uid == source_uid && super::is_kind(feature, kind))
     };
-    let rank = match managers.catalog().skill_rank(skill_id) {
-        rank @ 1..=3 => rank,
+    let rank = match judged_rank {
+        Some(rank @ 1..=3) => rank,
         _ if is_big_skill => match super::ultimate_rank::from_features(&features, source_uid) {
             Some(rank) => rank,
             None => return Vec::new(),

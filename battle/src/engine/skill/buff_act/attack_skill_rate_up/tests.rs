@@ -43,7 +43,9 @@ fn rates(
         }
         .into()
     };
-    rate_modifiers(managers, &invocation, big, -1)
+    let judged_rank =
+        crate::engine::skill::buff_act::rank_judgment::rank(managers, invocation.plan);
+    rate_modifiers(managers, &invocation, big, -1, Some(judged_rank))
         .into_iter()
         .map(|rate| (rate.target_uid, rate.fixed_value()))
         .collect()
@@ -88,10 +90,22 @@ fn song_of_passion_counts_a_converted_incantation_as_a_card_cast() {
         .into()
     };
 
-    assert!(rate_modifiers(&managers, &invocation, false, -1).is_empty());
+    assert!(rate_modifiers(&managers, &invocation, false, -1, Some(2)).is_empty());
     invocation.converted_incantation = true;
 
-    let modifiers = rate_modifiers(&managers, &invocation, false, -1);
+    let modifiers = rate_modifiers(&managers, &invocation, false, -1, Some(2));
     assert_eq!(modifiers.len(), 1);
     assert_eq!(modifiers[0].fixed_value(), Some(1200));
+}
+
+#[test]
+fn song_of_passion_uses_the_judged_incantation_rank() {
+    let managers = managers(&[30870321, 30950122]);
+    let skill = 30060118;
+
+    assert_eq!(managers.catalog().skill_rank(skill), 2);
+    assert_eq!(
+        rates(&managers, skill, false, SkillExecutionMode::Active),
+        vec![(-1, Some(2000))]
+    );
 }

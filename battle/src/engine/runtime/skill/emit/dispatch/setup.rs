@@ -306,6 +306,7 @@ pub(super) fn prepare<'a>(
                 invocation,
                 catalog.is_big_skill(invocation.plan.skill_id),
                 execution.context.runtime_target_uid,
+                execution.judged_rank,
             ),
         );
         plan::snapshot_action_start_damage_state(managers, catalog, effect_skill_id, execution)?;
