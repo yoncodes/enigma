@@ -14,7 +14,7 @@ pub(super) fn round_used_minimum_rank(
             .played()
             .iter()
             .filter(|played| allies.iter().any(|ally| ally.uid == played.caster_uid))
-            .filter(|played| managers.catalog().card_skill_rank(&played.card) >= *minimum_rank)
+            .filter(|played| played.judged_rank.is_some_and(|rank| rank >= *minimum_rank))
             .count()
             >= *threshold as usize
     })

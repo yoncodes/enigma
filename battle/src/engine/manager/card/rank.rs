@@ -1,6 +1,19 @@
 use super::*;
 
 impl CardManager {
+    pub(crate) fn record_cast_rank(&mut self, action: &crate::engine::skill::action::ActionEvent) {
+        if let Some(rank) = action.judged_rank
+            && action.card_index > 0
+            && let Some(played) = self.played.iter_mut().find(|played| {
+                played.card_index == action.card_index
+                    && played.caster_uid == action.source_uid
+                    && played.skill_id == action.skill_id
+            })
+        {
+            played.judged_rank.get_or_insert(rank);
+        }
+    }
+
     fn skill_rank(&self, skill_id: i32) -> i32 {
         self.deck
             .catalog()

@@ -137,6 +137,7 @@ impl CardManager {
             hand_index,
             hand_anchor,
             skill_id,
+            judged_rank: None,
             uses_action_point: false,
             rank_change_pending: false,
             rewritten: false,

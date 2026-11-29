@@ -137,7 +137,7 @@ fn hand_skill_presence_reads_the_committed_spelldock() {
 }
 
 #[test]
-fn round_incantation_rank_count_reads_only_allied_played_cards() {
+fn round_incantation_rank_count_reads_completed_allied_judged_ranks() {
     init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -203,13 +203,22 @@ fn round_incantation_rank_count_reads_only_allied_played_cards() {
         )
     };
 
+    let complete = |managers: &mut BattleManagers, index: usize, rank: i32| {
+        let played = &managers.card.played()[index];
+        managers
+            .card
+            .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+                source_uid: played.caster_uid,
+                skill_id: played.skill_id,
+                card_index: played.card_index,
+                judged_rank: Some(rank),
+                ..Default::default()
+            });
+    };
+    complete(&mut managers, 0, 2);
+    complete(&mut managers, 2, 3);
     assert!(!matches(&managers));
-    managers.card.add_to_hand(sonettobuf::CardInfo {
-        uid: Some(11),
-        skill_id: Some(30950122),
-        ..Default::default()
-    });
-    managers.card.play_card(0, None, None, None, None).unwrap();
+    complete(&mut managers, 1, 2);
     assert!(matches(&managers));
 }
 

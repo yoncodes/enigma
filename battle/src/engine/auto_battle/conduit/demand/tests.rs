@@ -175,6 +175,7 @@ fn estimates_require_a_verified_prefix() {
         hand_index: Some(0),
         hand_anchor: None,
         skill_id: LIGHT,
+        judged_rank: None,
         uses_action_point: true,
         rank_change_pending: false,
         rewritten: false,

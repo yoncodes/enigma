@@ -734,6 +734,7 @@ pub(crate) fn execute_rule_op(
                     ));
                 }
                 crate::engine::skill::action::SkillLifecycle::ActionCompleted(action) => {
+                    managers.card.record_cast_rank(action);
                     events.push(crate::engine::event::payload::BattleEvent::AllyAction(
                         action.clone(),
                     ));
