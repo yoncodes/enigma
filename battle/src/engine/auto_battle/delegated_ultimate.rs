@@ -1,7 +1,9 @@
 use sonettobuf::CardInfo;
 
 use crate::engine::{
-    fight::rules::ATTACKER_SIDE_UID, manager::card::CardManager, mechanic::card::CardMechanic,
+    fight::rules::ATTACKER_SIDE_UID,
+    manager::{card::CardManager, ex_point::ExPointKind},
+    mechanic::card::CardMechanic,
     skill::effect::SkillEffectCatalog,
 };
 
@@ -56,7 +58,7 @@ pub(super) fn pick(
         if !has_caster {
             return None;
         }
-        let target_uid = card_selection_target_options(
+        let legal_targets = card_selection_target_options(
             ATTACKER_SIDE_UID,
             skill_id,
             preferred_target,
@@ -64,10 +66,24 @@ pub(super) fn pick(
             pool,
             catalog,
             determinism,
-        )
-        .into_iter()
-        .filter(|uid| pool.source_is_attacker(*uid))
-        .min_by_key(|uid| preferred_target != Some(*uid))?;
+        );
+        let allies = legal_targets
+            .iter()
+            .copied()
+            .filter(|uid| pool.source_is_attacker(*uid));
+        let common_moxie = allies
+            .clone()
+            .all(|uid| managers.ex_point.kind(uid) == ExPointKind::Common.as_wire());
+        let target_uid = allies.min_by_key(|uid| {
+            (
+                preferred_target != Some(*uid),
+                if common_moxie {
+                    managers.ex_point.get(*uid)
+                } else {
+                    0
+                },
+            )
+        })?;
         Some(Pick {
             card_index: index,
             target_uid,

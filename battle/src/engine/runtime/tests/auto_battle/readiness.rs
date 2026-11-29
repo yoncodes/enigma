@@ -146,15 +146,23 @@ fn auto_round_plays_hero_precasts_first_and_leaves_stage_cards_alone() {
 #[test]
 fn auto_round_queues_delegated_precasts_after_ready_ultimates() {
     use crate::engine::manager::card::temp_card;
-    use sonettobuf::{CardData, card_data::CardDataKey, card_info::CardType};
+    use sonettobuf::{
+        CardData, card_data::CardDataKey, card_info::CardType, effect_type_enum::EffectType,
+    };
 
     let mut recoleta = team_hero(10, 3114, 1_000, [31140111, 31140121]);
     recoleta.ex_skill = Some(31140131);
+    recoleta.position = Some(2);
     let mut pickles = team_hero(11, 3063, 1_000, [30630111, 30630121]);
     pickles.ex_skill = Some(30630131);
+    pickles.position = Some(3);
     let mut stranger = team_hero(12, 3147, 1_000, [31470111, 31470121]);
     stranger.ex_skill = Some(31470141);
     stranger.ex_point = Some(3);
+    stranger.position = Some(1);
+    let mut fatutu = team_hero(13, 3109, 1_000, [31090111, 31090121]);
+    fatutu.ex_skill = Some(31090131);
+    fatutu.ex_point = Some(3);
     let mut sovereign = hand_card(12, 31470131, false);
     sovereign.card_type = Some(CardType::Skill3 as i32);
     sovereign.card_dataes = vec![CardData {
@@ -162,7 +170,7 @@ fn auto_round_queues_delegated_precasts_after_ready_ultimates() {
         value: Some(r#"{"lock":false,"strengthen":{"1":0,"2":0,"3":0,"4":0}}"#.to_owned()),
     }];
     let mut runtime = team_runtime_against(
-        vec![recoleta, pickles, stranger],
+        vec![stranger, recoleta, pickles, fatutu],
         vec![enemy(-1, 1_000_000)],
         vec![
             sovereign,
@@ -180,6 +188,8 @@ fn auto_round_queues_delegated_precasts_after_ready_ultimates() {
     let played: Vec<_> = reply.opers.iter().map(|oper| oper.param1).collect();
 
     assert_eq!(played, [Some(5), Some(3), Some(4), Some(1), Some(1)]);
+    assert_eq!(reply.opers[1].to_id, Some(10));
+    assert_eq!(reply.opers[2].to_id, Some(10));
     let mut prefix = reply.opers[..2].to_vec();
     for aim in [10, -1] {
         prefix[1].to_id = Some(aim);
@@ -200,14 +210,28 @@ fn auto_round_queues_delegated_precasts_after_ready_ultimates() {
             ..Default::default()
         })
         .unwrap();
-    assert_eq!(
-        round
-            .fight_step
+    let casts: Vec<_> = round
+        .fight_step
+        .iter()
+        .filter(|step| step.act_id == Some(311401511))
+        .collect();
+    assert_eq!(casts.len(), 2);
+    for cast in casts {
+        assert!(cast.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(EffectType::Directuseexskill as i32)
+                && effect.target_id == Some(12)
+        }));
+        let moxie: Vec<_> = cast
+            .act_effect
             .iter()
-            .filter(|step| step.act_id == Some(311401511))
-            .count(),
-        2
-    );
+            .filter(|effect| {
+                effect.effect_type == Some(EffectType::Expointchange as i32)
+                    && effect.target_id == Some(12)
+            })
+            .filter_map(|effect| effect.effect_num)
+            .collect();
+        assert_eq!(moxie, [-3, 3]);
+    }
     assert!(
         runtime
             .managers
