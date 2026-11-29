@@ -15,6 +15,7 @@ mod delegated_payment;
 mod heal_attribution;
 mod payment_critical;
 mod publication;
+mod shared_defeat;
 mod shell_claim;
 mod team_buff_layers;
 
@@ -416,13 +417,21 @@ pub(super) fn drain_command(
     // Once pre-publication work is complete, record the authoritative
     // outcome and any buff fanout beneath their semantic owners.
     let settles_death_immediately = outcome.settles_death_immediately();
-    let pending_deaths = outcome.take_deaths();
     let settlement_action_scope = action_scope
         .as_ref()
         .filter(|path| matches!(trigger, SkillOpTrigger::Active) || state.action_in_progress(path));
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
+    let event_groups = if active_action_scope.is_some()
+        && matches!(trigger, SkillOpTrigger::Active)
+        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
+    {
+        shared_defeat::group(&outcome, event_groups, &managers.entity)
+    } else {
+        event_groups
+    };
+    let pending_deaths = outcome.take_deaths();
     let original_pending_deaths = pending_deaths.clone();
     publication::record(
         DrainAccess {
