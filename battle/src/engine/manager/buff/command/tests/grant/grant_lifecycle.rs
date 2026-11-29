@@ -399,6 +399,40 @@ fn configured_type_round_bonus_scales_with_source_buff_count() {
 }
 
 #[test]
+fn work_as_one_grant_acknowledges_its_installed_follow_up() {
+    crate::test_support::init_config();
+    let changes = BuffManager::default()
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31370193,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+
+    let added = changes.change.added.unwrap();
+    assert_eq!(added.buff.buff_id, Some(31370193));
+    assert_eq!(added.markers.len(), 1);
+    let marker = &added.markers[0];
+    assert_eq!(marker.target_uid, 10);
+    assert_eq!(
+        marker.effect_type,
+        sonettobuf::effect_type_enum::EffectType::None as i32
+    );
+    assert_eq!(marker.effect_num, 0);
+    assert_eq!(marker.buff_act_id, 0);
+}
+
+#[test]
 fn stateful_grant_markers_use_the_committed_buff_params() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
