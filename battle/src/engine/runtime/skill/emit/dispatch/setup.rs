@@ -173,7 +173,7 @@ pub(super) fn prepare<'a>(
             .ok_or(SkillOpError::MissingSourceEntity(
                 invocation.plan.source_uid,
             ))?;
-    execution.sync_team_injury_count(managers.injury.round_count(source_team));
+    execution.sync_team_injury_count(managers.injury.team_count(source_team));
     let blood_pool = managers
         .gauge
         .get(crate::engine::mechanic::bloodtithe::rule::key(source_team));

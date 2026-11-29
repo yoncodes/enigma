@@ -190,8 +190,10 @@ buff_act_definitions! {
             if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(844, "DeadlyPoison"), &[EffectType::Deadlypoison as i32]));
     (759, "UseSkillToEnemy") => UseSkillToEnemy, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(759, "UseSkillToEnemy"), &[EffectType::None as i32]));
     (760, "ControlTeamInjuryCountRound") => ControlTeamInjuryCountRound,
-        event: EventKind::HpLost, publication: BeforePublish,
+        event: EventKind::HpLost, transactions: [EventKind::BuffAdded],
+        publication: BeforePublish,
         scoped_runtime: |context| buff_act::control_team_injury_count_round::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        transaction: buff_act::control_team_injury_count_round::grant_transaction_rule_ops,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(760, "ControlTeamInjuryCountRound"), &[EffectType::Recordteaminjurycount as i32]));
     (761, "IgnoreDodgeSpecSkill") => IgnoreDodgeSpecSkill, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true,

@@ -101,7 +101,7 @@ fn truth_revealed_claims_injuries_before_start_observers() {
     assert_eq!(counter_steps, [(4, 0), (0, 1), (1, 2)]);
 }
 
-fn injury_tracker_fight(passive_skill: Vec<i32>) -> Fight {
+fn injury_tracker_fight(buff_id: i32, passive_skill: Vec<i32>) -> Fight {
     let source = FightEntityInfo {
         passive_skill,
         uid: Some(10),
@@ -113,7 +113,7 @@ fn injury_tracker_fight(passive_skill: Vec<i32>) -> Fight {
         }),
         buffs: vec![BuffInfo {
             uid: Some(20),
-            buff_id: Some(433011),
+            buff_id: Some(buff_id),
             from_uid: Some(10),
             ..Default::default()
         }],
@@ -132,7 +132,7 @@ fn injury_tracker_fight(passive_skill: Vec<i32>) -> Fight {
 #[test]
 fn teammate_injury_tracker_counts_each_committed_loss() {
     crate::test_support::init_config();
-    let fight = injury_tracker_fight(Vec::new());
+    let fight = injury_tracker_fight(433011, Vec::new());
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let mut catalog = SkillEffectCatalog::default();
@@ -183,7 +183,7 @@ fn teammate_injury_tracker_counts_each_committed_loss() {
 #[test]
 fn teammate_injury_tracker_reads_losses_from_after_hit_reactions() {
     crate::test_support::init_config();
-    let fight = injury_tracker_fight(vec![101]);
+    let fight = injury_tracker_fight(433011, vec![101]);
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let mut catalog = SkillEffectCatalog::default();
@@ -232,4 +232,72 @@ fn teammate_injury_tracker_reads_losses_from_after_hit_reactions() {
         ),
         1,
     );
+}
+
+#[test]
+fn feral_instinct_keeps_injuries_across_rounds_and_restarts_on_a_new_grant() {
+    use crate::engine::manager::hp::{HpCommand, HpLoss};
+
+    crate::test_support::init_config();
+    let buff_id = 308801311;
+    let fight = injury_tracker_fight(buff_id, Vec::new());
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::BuffAct,
+        key: DefinitionKey::new(760, "ControlTeamInjuryCountRound"),
+    };
+    managers
+        .injury
+        .execute(InjuryCommand::RecordAction(InjuryRecord {
+            origin,
+            source_uid: 10,
+            team_type: 1,
+            injured_targets: vec![10],
+            counter_owner_uid: 10,
+        }));
+    managers.begin_action_round();
+
+    let loss = RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30006, "LostLife"),
+        },
+        source_uid: 10,
+        target_uid: 10,
+        amount: 100,
+        config_effect: 30006,
+        hurt: None,
+    })));
+    let grant = RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "AddBuff"),
+        },
+        source_uid: 10,
+        target_uid: 10,
+        buff_id,
+        amount: None,
+        occurrences: 1,
+        child_uid_reservations: 0,
+    })));
+    let result = run(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [loss.clone(), grant, loss],
+    )
+    .unwrap();
+
+    let transitions = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Injury(change) => Some((change.before, change.after)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(transitions, [(1, 2), (2, 0), (0, 1)]);
 }

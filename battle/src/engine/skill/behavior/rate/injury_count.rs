@@ -31,7 +31,7 @@ pub(crate) fn consume(
     mut runtime: RateRuntime<'_>,
     determinism: &mut RoundDeterminism,
 ) -> Option<RuleOp> {
-    let count = runtime.managers.injury.round_count(source_team);
+    let count = runtime.managers.injury.team_count(source_team);
     if count == 0 {
         return None;
     }
