@@ -699,6 +699,10 @@ fn actor_post_hit_filter_runs_after_the_source_skill() {
     let definition = find_key(34210, "UseSkillEffectTag").unwrap();
 
     assert_eq!(
+        parse(34210, "UseSkillEffectTag", &["1".into(), "2".into()]),
+        Some(ParsedConditionKind::ActiveSkillEffectTag(vec![1, 2]))
+    );
+    assert_eq!(
         definition.role,
         ConditionRole::Trigger {
             event: EventKind::SkillAction,
