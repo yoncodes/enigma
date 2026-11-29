@@ -4,6 +4,7 @@ pub enum EventKind {
     EntityEntered,
     ReserveEntry,
     WaveEntry,
+    DefenderReservePromoted,
     EntityTransformed,
     EntityDied,
     BattleTerminalCommitted,

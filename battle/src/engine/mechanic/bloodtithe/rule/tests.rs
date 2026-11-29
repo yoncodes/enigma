@@ -230,7 +230,7 @@ fn bloodtithe_cap_tracks_the_fielded_lineup() {
             GaugeOperation::ChangeMax { delta: 9 },
         ))
         .unwrap();
-    assert!(sync_base_max_rule_op(&managers, &marker).is_none());
+    assert!(sync_base_max_rule_op(&managers, 1, ORIGIN).is_none());
 
     managers
         .execute_hp(HpCommand::Kill(HpKill {
@@ -246,7 +246,7 @@ fn bloodtithe_cap_tracks_the_fielded_lineup() {
     let promotions = managers.entity.promote_reserves(&managers.hp);
     assert_eq!(promotions[0].entering_uid, 12);
     let Some(RuleOp::Command(BattleCommand::Gauge(sync))) =
-        sync_base_max_rule_op(&managers, &marker)
+        sync_base_max_rule_op(&managers, 1, ORIGIN)
     else {
         panic!("expected a Bloodtithe cap update");
     };

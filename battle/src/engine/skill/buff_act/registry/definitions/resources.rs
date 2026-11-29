@@ -21,7 +21,7 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1137, "EntityExSkillNotCalSize"), &[EffectType::None as i32]));
     (953, "BloodPoolTag") => BloodPoolTag,
-        events: [EventKind::HpLost, EventKind::GaugeChanged],
+        events: [EventKind::HpLost, EventKind::GaugeChanged, EventKind::DefenderReservePromoted],
         setup: [BattleStart(0), Unconditional(0), RoundStart(-1)], independent_setup: [BattleStart(0, 1), Unconditional(0, 0), RoundStart(-1, 0)],
         publications: [EventKind::GaugeChanged => BeforePublish],
         frame: CausingFrame,

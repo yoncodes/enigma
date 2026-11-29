@@ -254,6 +254,7 @@ fn settle_entry(
     mut promoted: DrainResult,
 ) -> Result<DrainResult, DrainError> {
     let mut promotion = promotion.clone();
+    let team_type = promotion.team_type;
     let entering_uid = promotion.entering_uid;
     let mut items = promoted
         .frames
@@ -268,6 +269,20 @@ fn settle_entry(
         items.push(FrameItem::Change(Box::new(BattleChange::ReserveQueued(
             Box::new(queued),
         ))));
+    }
+    if team_type == 2 {
+        let event = BattleEvent::Kind(EventKind::DefenderReservePromoted);
+        let settlement = drain::run_group_event(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            event.clone(),
+            drain::ReactionLane::BuffActs,
+            None,
+        )?;
+        for frame in settlement.frames {
+            append_to_event(&mut items, frame, &event);
+        }
+        promoted.outcomes.extend(settlement.outcomes);
+        promoted.events.extend(settlement.events);
     }
     let entered = drain::run_owner_event(
         managers,
