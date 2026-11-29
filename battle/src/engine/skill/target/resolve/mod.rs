@@ -469,7 +469,7 @@ pub(crate) use rule::is_random_enemy_by_rng;
 pub use rule::is_supported_target;
 use rule::target_rule;
 pub use rule::targets_enemy;
-pub(crate) use rule::uses_rng;
+pub(crate) use rule::{uses_ally_aim_roll, uses_rng};
 pub(crate) use taunt::preserves_selected_frame_target;
 use taunt::prioritize_provoked_target;
 pub(crate) use taunt::provoke_target;

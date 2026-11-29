@@ -21,6 +21,7 @@ use sonettobuf::{
     FightStep, UseClothSkillReply, UseClothSkillRequest, effect_type_enum::EffectType,
 };
 
+mod ally_aim;
 mod capture;
 mod damage_comparison;
 mod damage_export;
@@ -104,11 +105,16 @@ fn run() -> anyhow::Result<()> {
         }
         if let Ok(run) = run.as_ref() {
             for outcome in &run.auto_outcomes {
+                if let Some(error) = &outcome.observation_error {
+                    println!("{} auto=ERROR {error:#}", outcome.captured.display());
+                    continue;
+                }
                 if let Err(error) = report_auto_input(
                     &input_root,
                     &output_root,
                     &outcome.captured,
                     &outcome.generated,
+                    outcome.observed_aims,
                 ) {
                     println!("{} auto=ERROR {error:#}", outcome.captured.display());
                 }
@@ -147,6 +153,7 @@ fn report_auto_input(
     output_root: &Path,
     input: &Path,
     generated: &AutoRoundReply,
+    observed_aims: usize,
 ) -> anyhow::Result<()> {
     let original_text = fs::read_to_string(input)?;
     let original: serde_json::Value = serde_json::from_str(&original_text)?;
@@ -184,9 +191,14 @@ fn report_auto_input(
         preview_output_text(&output_value, &original, original_text)?,
     )?;
     println!(
-        "{} auto={}",
+        "{} auto={}{}",
         output.display(),
         if matches { "MATCH" } else { "DIFF" },
+        if observed_aims > 0 {
+            format!(" observed_aim_inputs={observed_aims}")
+        } else {
+            String::new()
+        },
     );
     Ok(())
 }
@@ -414,6 +426,8 @@ struct ClothOutcome {
 struct AutoOutcome {
     captured: PathBuf,
     generated: AutoRoundReply,
+    observed_aims: usize,
+    observation_error: Option<anyhow::Error>,
 }
 
 struct ReplayRun {
@@ -527,9 +541,7 @@ fn replay_rounds(
 
     for round in battle.rounds.iter().filter(|round| round.index <= through) {
         let index = round.index;
-        replay_auto_inputs(&round.autos, 0, &runtime, &mut run.auto_outcomes)?;
-        // Capture problems block this round and every later one, never the earlier results.
-        let prepared = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
+        let evidence = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
             let request = begin_round_request(&round.request)?;
             let captured = captured_round(&round.reply)?;
             validate_captured_round_continuity(
@@ -538,6 +550,25 @@ fn replay_rounds(
                 captured_extra_round(&round.cloth)?,
                 runtime.uses_absolute_round_numbers(),
             )?;
+            Ok((request, captured))
+        })();
+        let observed_round = evidence.as_ref().is_ok_and(|(_, captured)| {
+            previous_captured_round.cur_round.is_some() && captured.cur_round.is_some()
+        });
+        replay_auto_inputs(
+            round,
+            0,
+            &runtime,
+            evidence
+                .as_ref()
+                .ok()
+                .filter(|_| observed_round)
+                .map(|(request, captured)| (request, captured)),
+            &mut run.auto_outcomes,
+        )?;
+        // Capture problems block this round and every later one, never the earlier results.
+        let prepared = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
+            let (request, captured) = evidence?;
             for (offset, cloth) in round.cloth.iter().enumerate() {
                 replay_cloth_input(
                     std::slice::from_ref(cloth),
@@ -548,7 +579,13 @@ fn replay_rounds(
                     &mut export,
                     index,
                 )?;
-                replay_auto_inputs(&round.autos, offset + 1, &runtime, &mut run.auto_outcomes)?;
+                replay_auto_inputs(
+                    round,
+                    offset + 1,
+                    &runtime,
+                    observed_round.then_some((&request, &captured)),
+                    &mut run.auto_outcomes,
+                )?;
             }
             Ok((request, captured))
         })();
@@ -594,20 +631,39 @@ fn replay_rounds(
 }
 
 fn replay_auto_inputs(
-    inputs: &[capture::CapturedAuto],
+    round: &capture::CapturedRound,
     after_cloth: usize,
     runtime: &ReplayBattle,
+    played: Option<(&BeginRoundRequest, &FightRound)>,
     outcomes: &mut Vec<AutoOutcome>,
 ) -> anyhow::Result<()> {
-    for input in inputs
+    for input in round
+        .autos
         .iter()
         .filter(|input| input.after_cloth == after_cloth)
     {
         let request = auto_round_request(&input.request)?;
+        let mut aims = Vec::new();
+        let mut observation_error = None;
+        if request.opers.is_empty()
+            && round.directly_submitted(input)
+            && let Some((submitted, round)) = played
+        {
+            match ally_aim::read_reply(&input.reply) {
+                Ok(captured) => {
+                    aims = ally_aim::observed(&captured, submitted, round);
+                    aims.retain(|aim| {
+                        battle::tooling::replay::rolls_auto_ally_aim(runtime, aim.skill_id)
+                    });
+                }
+                Err(error) => observation_error = Some(error),
+            }
+        }
         outcomes.push(AutoOutcome {
             captured: input.reply.clone(),
-            generated: runtime
-                .try_plan_auto_round(&request)
+            observed_aims: aims.len(),
+            observation_error,
+            generated: battle::tooling::replay::plan_auto_with_ally_aims(runtime, &request, &aims)
                 .map_err(anyhow::Error::msg)?,
         });
     }

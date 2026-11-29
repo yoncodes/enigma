@@ -100,6 +100,26 @@ fn session_timeline_pairs_auto_planning_with_the_following_round() {
 }
 
 #[test]
+fn only_the_auto_directly_submitted_after_cloth_supplies_an_observed_aim() {
+    let files = [
+        "20261011_110256_429_002589_StartDungeonReply.json",
+        "20261011_110305_582_002590_AutoRoundRequest.json",
+        "20261011_110305_631_002591_AutoRoundReply.json",
+        "20261011_110306_631_002592_UseClothSkillRequest.json",
+        "20261011_110306_632_002593_UseClothSkillReply.json",
+        "20261011_110307_612_002594_AutoRoundRequest.json",
+        "20261011_110307_653_002595_AutoRoundReply.json",
+        "20261011_110308_819_002596_BeginRoundRequest.json",
+        "20261011_110308_964_002597_BeginRoundReply.json",
+    ]
+    .map(PathBuf::from);
+    let battles = split_session(&files);
+    let round = &battles[0].rounds[0];
+    assert!(!round.directly_submitted(&round.autos[0]));
+    assert!(round.directly_submitted(&round.autos[1]));
+}
+
+#[test]
 fn session_timeline_keeps_auto_plans_on_each_side_of_cloth_use() {
     let files = [
         "20261011_110000_000_000001_StartDungeonReply.json",

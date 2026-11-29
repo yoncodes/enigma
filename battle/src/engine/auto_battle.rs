@@ -24,6 +24,7 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod ally_aim;
 mod conduit;
 mod defense_setup;
 mod delegated_ultimate;
@@ -85,6 +86,7 @@ pub(crate) struct RoundSnapshot<'a> {
     pub(crate) catalog: &'a SkillEffectCatalog,
     pub(crate) round_state: &'a RoundState,
     pub(crate) determinism: &'a RoundDeterminism,
+    pub(crate) ally_aims: &'a [ally_aim::ObservedAllyAim],
 }
 
 struct CardPlan {
@@ -133,6 +135,7 @@ pub(crate) fn plan(
         catalog,
         round_state,
         determinism,
+        ..
     } = snapshot;
     // Every card resolves before any skill runs, so indices, AP and readiness use round-start state.
     let pool = TargetPool::from_fight_with_catalog(managers.catalog(), fight);
@@ -199,9 +202,11 @@ fn plan_cards(
         catalog,
         round_state,
         determinism,
+        ally_aims,
     } = snapshot;
     let cards = managers.card.clone();
     let mut choice_determinism = determinism.clone();
+    let mut aim_determinism = determinism.clone();
     let mut queue = CardQueue {
         cards,
         normal_ap: round_state.act_point.max(0),
@@ -337,17 +342,26 @@ fn plan_cards(
                 skill_id: candidate.skill_id,
             },
         );
+        let target_uid = ally_aim::pick(
+            &candidate,
+            context,
+            preferred_target,
+            opers.len(),
+            ally_aims,
+            &mut aim_determinism,
+        )
+        .unwrap_or(candidate.target_uid);
         let play = CardPlay {
             origin: CARD_PLAY_ORIGIN,
             hand_index: candidate.card_index,
-            target_uid: Some(candidate.target_uid),
+            target_uid: Some(target_uid),
             chosen_skill_id: candidate.chosen_skill_id,
             choice: None,
             recorded_skill,
         };
         let operation = play_operation(
             candidate.card_index,
-            candidate.target_uid,
+            target_uid,
             candidate.chosen_skill_id,
             recorded_skill,
         );

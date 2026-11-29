@@ -121,6 +121,30 @@ impl CapturedBattle {
     }
 }
 
+impl CapturedRound {
+    pub(super) fn directly_submitted(&self, auto: &CapturedAuto) -> bool {
+        if self.autos.last() != Some(auto) || auto.after_cloth != self.cloth.len() {
+            return false;
+        }
+        let paths = [&auto.request, &auto.reply, &self.request, &self.reply];
+        let sequence = paths.map(|path| {
+            command(path)?;
+            path.file_stem()?
+                .to_str()?
+                .split('_')
+                .nth(3)?
+                .parse::<u32>()
+                .ok()
+        });
+        let [Some(start), Some(planned), Some(submitted), Some(finished)] = sequence else {
+            return false;
+        };
+        start.checked_add(1) == Some(planned)
+            && planned.checked_add(1) == Some(submitted)
+            && submitted.checked_add(1) == Some(finished)
+    }
+}
+
 pub(super) fn is_session_dir(path: &Path) -> bool {
     path.is_dir()
         && fs::read_dir(path).is_ok_and(|entries| {

@@ -14,6 +14,7 @@ pub mod entity {
 
 pub mod replay {
     pub use crate::catalog::rouge2::side_buff_skills as rouge2_side_buff_skills;
+    pub use crate::engine::auto_battle::ally_aim::ObservedAllyAim;
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
         manager::card::{CardOpType, CardSetup, RefilledCardSource},
@@ -28,6 +29,18 @@ pub mod replay {
     };
 
     pub use crate::engine::skill::rule::ConfiguredRuleKey;
+
+    pub fn plan_auto_with_ally_aims(
+        runtime: &ReplayBattle,
+        request: &sonettobuf::AutoRoundRequest,
+        aims: &[ObservedAllyAim],
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
+        runtime.plan_auto_with_ally_aims(request, aims)
+    }
+
+    pub fn rolls_auto_ally_aim(runtime: &ReplayBattle, skill_id: i32) -> bool {
+        runtime.rolls_auto_ally_aim(skill_id)
+    }
 
     pub fn uses_current_round_setup(wire: Option<i32>) -> bool {
         use crate::engine::fight::versions::FightVersion;

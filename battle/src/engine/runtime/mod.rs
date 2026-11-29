@@ -94,6 +94,7 @@ impl AutoRoundPlanner {
                 catalog: &self.catalog,
                 round_state: &self.round_state,
                 determinism: &self.determinism,
+                ally_aims: &[],
             },
             self.devices.clone(),
             self.cloth_redealt,
@@ -134,6 +135,14 @@ impl BattleRuntime {
         &self,
         request: &sonettobuf::AutoRoundRequest,
     ) -> Result<sonettobuf::AutoRoundReply, String> {
+        self.plan_auto_with_ally_aims(request, &[])
+    }
+
+    pub(crate) fn plan_auto_with_ally_aims(
+        &self,
+        request: &sonettobuf::AutoRoundRequest,
+        ally_aims: &[crate::engine::auto_battle::ally_aim::ObservedAllyAim],
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
         let (managers, round_state) = self.auto_round_state();
         crate::engine::auto_battle::plan(
             request,
@@ -143,11 +152,20 @@ impl BattleRuntime {
                 catalog: &self.catalog,
                 round_state: &round_state,
                 determinism: &self.determinism,
+                ally_aims,
             },
             self.conduit_operations(),
             self.cloth_redealt,
         )
         .map_err(|error| format!("auto-battle planning failed: {error:?}"))
+    }
+
+    pub(crate) fn rolls_auto_ally_aim(&self, skill_id: i32) -> bool {
+        crate::engine::auto_battle::ally_aim::uses_roll(
+            self.fight_version(),
+            &self.catalog,
+            skill_id,
+        )
     }
 
     #[cfg(test)]
