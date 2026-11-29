@@ -409,7 +409,7 @@ fn refill_limit_preserves_per_owner_sums() {
 }
 
 #[test]
-fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup() {
+fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
     crate::test_support::init_config();
     let mut fight = Fight {
         version: Some(7),
@@ -429,9 +429,9 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
     let mut managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let limit = CardMechanic.refill_limit(8, &managers, &pool);
-    let set_hp = |managers: &mut BattleManagers, hp| {
+    let set_hp = |managers: &mut BattleManagers, uid, hp| {
         managers.hp.register(&FightEntityInfo {
-            uid: Some(4),
+            uid: Some(uid),
             current_hp: Some(hp),
             ..Default::default()
         });
@@ -439,10 +439,16 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
 
     assert_eq!(limit.current(&fight, &managers), 8);
     let round_start = limit.round_start(&fight, &managers);
-    set_hp(&mut managers, 0);
+    set_hp(&mut managers, 4, 0);
     assert_eq!(limit.current(&fight, &managers), 6);
     assert_eq!(round_start.after_expiry(&[]), 8);
-    set_hp(&mut managers, 100);
+    let round_start = limit.round_start(&fight, &managers);
+    set_hp(&mut managers, 3, 0);
+    assert_eq!(limit.current(&fight, &managers), 5);
+    assert_eq!(limit.round_start(&fight, &managers).after_expiry(&[]), 5);
+    assert_eq!(round_start.after_expiry(&[]), 6);
+    set_hp(&mut managers, 3, 100);
+    set_hp(&mut managers, 4, 100);
     assert_eq!(limit.current(&fight, &managers), 8);
 
     let mut with_reserve = fight.clone();
@@ -453,8 +459,11 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
         ..Default::default()
     }];
     let mut reserve_managers = BattleManagers::seeded(&with_reserve);
-    set_hp(&mut reserve_managers, 0);
+    set_hp(&mut reserve_managers, 4, 0);
     assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
+    set_hp(&mut reserve_managers, 3, 0);
+    assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
+    set_hp(&mut reserve_managers, 3, 100);
     assert_eq!(
         reserve_managers
             .entity
@@ -463,8 +472,23 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
         1
     );
     assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
+    set_hp(&mut reserve_managers, 2, 0);
+    set_hp(&mut reserve_managers, 3, 0);
+    assert!(
+        !reserve_managers
+            .entity
+            .team_has_pending_promotion(1, &reserve_managers.hp)
+    );
+    let refill_after_promotion = CardMechanic.refill_limit(7, &reserve_managers, &pool);
+    assert_eq!(
+        refill_after_promotion
+            .round_start(&with_reserve, &reserve_managers)
+            .after_expiry(&[]),
+        7
+    );
 
-    set_hp(&mut managers, 0);
+    set_hp(&mut managers, 4, 0);
+    set_hp(&mut managers, 3, 0);
     managers
         .card
         .reset(vec![CardInfo::default(); 8], Vec::new(), 0);
@@ -473,7 +497,8 @@ fn refill_capacity_distinguishes_a_defeated_fourth_ally_from_a_three_hero_lineup
 
     fight.version = Some(6);
     let mut legacy = BattleManagers::seeded(&fight);
-    set_hp(&mut legacy, 0);
+    set_hp(&mut legacy, 4, 0);
+    set_hp(&mut legacy, 3, 0);
     assert_eq!(limit.current(&fight, &legacy), 8);
 
     fight.version = Some(7);

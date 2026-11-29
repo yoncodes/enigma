@@ -6,6 +6,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
+        card::start::hand_size_from_count,
         eureka::{EurekaState, PowerType},
         ex_point::ExPointKind,
     },
@@ -104,19 +105,23 @@ impl RefillLimit {
     }
 
     fn roster_base(&self, fight: &Fight, managers: &BattleManagers) -> usize {
-        let mut base = self.base;
-        if managers.fight_version() == FightVersion::V7
-            && fight
+        let version = managers.fight_version();
+        if version != FightVersion::V7
+            || fight
                 .attacker
                 .as_ref()
-                .is_some_and(|team| team.entitys.len() == 4)
+                .is_none_or(|team| team.entitys.len() != 4)
         {
-            let active = managers.entity.alive_combatants(1, &managers.hp).len();
-            if active == 3 && !managers.entity.team_has_pending_promotion(1, &managers.hp) {
-                base = active * 2;
-            }
+            return self.base;
         }
-        base
+        let active = managers.entity.alive_combatants(1, &managers.hp).len();
+        match active {
+            2 if !managers.entity.has_reserve_roster(1) => {
+                self.base.min(hand_size_from_count(active, version))
+            }
+            3 if !managers.entity.team_has_pending_promotion(1, &managers.hp) => active * 2,
+            _ => self.base,
+        }
     }
 }
 
