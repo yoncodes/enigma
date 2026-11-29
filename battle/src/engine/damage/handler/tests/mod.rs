@@ -36,6 +36,7 @@ fn entity(uid: i64, team_type: i32, career: i32, attack: i32, defense: i32) -> F
 }
 
 mod additional;
+mod additional_might;
 mod arithmetic;
 mod critical;
 mod fixed_and_butterfly;

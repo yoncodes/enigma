@@ -44,17 +44,24 @@ impl DamageFormula {
                     truncates_signed_defense_rate_delta: false,
                 }
             }
-            Self::CreditedSourceAdditional | Self::AttributeReplacementAdditional => {
-                DamageFormulaRules {
-                    applies_career: true,
-                    applies_target_base_critical_defense: true,
-                    applies_target_buff_critical_defense: true,
-                    includes_trigger_history: false,
-                    combines_action_with_might: false,
-                    nets_final_damage_in_regular: false,
-                    truncates_signed_defense_rate_delta: false,
-                }
-            }
+            Self::CreditedSourceAdditional => DamageFormulaRules {
+                applies_career: true,
+                applies_target_base_critical_defense: true,
+                applies_target_buff_critical_defense: true,
+                includes_trigger_history: false,
+                combines_action_with_might: false,
+                nets_final_damage_in_regular: false,
+                truncates_signed_defense_rate_delta: false,
+            },
+            Self::AttributeReplacementAdditional => DamageFormulaRules {
+                applies_career: true,
+                applies_target_base_critical_defense: true,
+                applies_target_buff_critical_defense: true,
+                includes_trigger_history: true,
+                combines_action_with_might: false,
+                nets_final_damage_in_regular: false,
+                truncates_signed_defense_rate_delta: false,
+            },
             Self::MaxHpAdditionalDamage => DamageFormulaRules {
                 applies_career: true,
                 applies_target_base_critical_defense: true,

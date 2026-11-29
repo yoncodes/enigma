@@ -16,6 +16,16 @@ fn formula_owns_damage_policy() {
             .rules()
             .applies_career
     );
+    assert!(
+        DamageFormula::AttributeReplacementAdditional
+            .rules()
+            .includes_trigger_history
+    );
+    assert!(
+        !DamageFormula::CreditedSourceAdditional
+            .rules()
+            .includes_trigger_history
+    );
     assert!(DamageFormula::MaxHpAdditionalDamage.rules().applies_career);
     assert!(
         DamageFormula::AdditionalDamage
