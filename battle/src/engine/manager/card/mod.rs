@@ -284,7 +284,11 @@ impl CardManager {
         if !self.cleaned_owners.insert(owner_uid) {
             return None;
         }
-        self.deck.remove_owner_cards(owner_uid);
+        let removed = self.deck.remove_owner_cards(owner_uid);
+        if !self.preserve_deck_count {
+            self.deck_num = self.deck_num.saturating_sub(removed.undrawn).max(0);
+            self.deck_capacity = self.deck_capacity.saturating_sub(removed.total).max(0);
+        }
         self.team_cards.retain(|card| card.uid != Some(owner_uid));
         Some(Vec::new())
     }
