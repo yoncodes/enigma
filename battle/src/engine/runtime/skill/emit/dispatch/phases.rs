@@ -374,6 +374,11 @@ pub(super) fn finish(
             ));
         }
     } else if publishes_lifecycle && active_phase == Some(SkillPhase::AfterHit) {
+        let conversions: Vec<_> = outputs
+            .extract_if(.., |output| {
+                matches!(output.op, RuleOp::ConvertAndUse { .. })
+            })
+            .collect();
         outputs.push(phase_completed_op(
             invocation,
             managers,
@@ -382,6 +387,7 @@ pub(super) fn finish(
             execution,
             SkillPhase::AfterHit,
         ));
+        outputs.extend(conversions);
     } else if publishes_lifecycle && active_phase.is_some() && continuation.is_none() {
         outputs.push(phase_completed_op(
             invocation,

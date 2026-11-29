@@ -1,4 +1,6 @@
-use sonettobuf::{CardExtraInfo, CardInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
+use sonettobuf::{
+    CardExtraInfo, CardInfo, EquipRecord, Fight, FightEntityInfo, FightTeam, HeroAttribute,
+};
 
 use crate::engine::{
     manager::card::{CardCommand, CardSetup},
@@ -12,6 +14,7 @@ use super::*;
 fn ultimate_converts_matching_ranks_and_uses_each_card_until_terminal() {
     crate::test_support::init_config();
     let ultimate = 30770131;
+    let psychube = 432611;
     let entity = |uid, position, hp, attack| FightEntityInfo {
         uid: Some(uid),
         position: Some(position),
@@ -29,8 +32,15 @@ fn ultimate_converts_matching_ranks_and_uses_each_card_until_terminal() {
             entitys: vec![FightEntityInfo {
                 skill_group1: vec![100, 101],
                 skill_group2: vec![200, 201],
+                ex_skill: Some(ultimate),
                 ex_point: Some(5),
                 ex_point_max: Some(5),
+                passive_skill: vec![psychube],
+                equips: vec![EquipRecord {
+                    equip_id: Some(1526),
+                    refine_lv: Some(1),
+                    ..Default::default()
+                }],
                 ..entity(10, 1, 1_000, 200)
             }],
             ..Default::default()
@@ -55,7 +65,8 @@ fn ultimate_converts_matching_ranks_and_uses_each_card_until_terminal() {
             deck_num: 0,
         }))
         .unwrap();
-    let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [ultimate], []);
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [ultimate, psychube], []);
     assert!(behavior::is_slot_supported(
         &catalog.get(ultimate).unwrap().slots[3]
     ));
@@ -98,7 +109,16 @@ fn ultimate_converts_matching_ranks_and_uses_each_card_until_terminal() {
     });
     let mut changes = Vec::new();
     let mut casts = Vec::new();
+    let mut psychube_armed = false;
     for child in children {
+        if matches!(child.owner, FrameOwner::Skill { skill_id, .. } if skill_id == psychube) {
+            psychube_armed |= child.items.iter().any(|item| {
+                matches!(item, FrameItem::Change(change)
+                    if matches!(change.as_ref(), BattleChange::Buff(changes)
+                        if changes.change.added.as_ref()
+                            .is_some_and(|added| added.buff.buff_id == Some(432621))))
+            });
+        }
         if let FrameOwner::Skill {
             skill_id: 101,
             target_uid,
@@ -111,6 +131,7 @@ fn ultimate_converts_matching_ranks_and_uses_each_card_until_terminal() {
             if let FrameItem::Change(change) = item
                 && let BattleChange::ConvertedCards(change) = change.as_ref()
             {
+                assert!(psychube_armed);
                 changes.push(change.clone());
             }
         }
