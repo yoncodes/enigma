@@ -34,7 +34,10 @@ pub fn rate_modifiers(
     };
     let rank = match managers.catalog().skill_rank(skill_id) {
         rank @ 1..=3 => rank,
-        _ if is_big_skill && owned(BuffActKind::UseBigSkillLike3Rank).next().is_some() => 3,
+        _ if is_big_skill => match super::ultimate_rank::from_features(&features, source_uid) {
+            Some(rank) => rank,
+            None => return Vec::new(),
+        },
         _ => return Vec::new(),
     };
     owned(BuffActKind::AttackSkillRateUp)

@@ -97,3 +97,93 @@ fn cosmic_energy_reads_the_completed_actions_judged_rank() {
         assert_eq!(managers.buff.buff_type_layer(10, 30950113), expected);
     }
 }
+
+#[test]
+fn cosmic_energy_uses_the_ultimate_rank_marker_at_cast_completion() {
+    crate::test_support::init_config();
+    let unit = |uid, model, team, position| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model),
+        team_type: Some(team),
+        position: Some(position),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    ex_skill: Some(30870331),
+                    career: Some(3),
+                    ..unit(10, 3087, 1, 1)
+                },
+                FightEntityInfo {
+                    ex_skill: Some(30950135),
+                    passive_skill: vec![30950143],
+                    career: Some(5),
+                    ..unit(11, 3095, 1, 2)
+                },
+                FightEntityInfo {
+                    ex_skill: Some(30770131),
+                    career: Some(1),
+                    ..unit(12, 3077, 1, 3)
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-1, 1000, 2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    for (source_uid, skill_id, expected) in
+        [(10, 30870331, 4), (11, 30950135, 8), (12, 30770131, 8)]
+    {
+        let mut cast = SkillInvocation::from(SkillRequest {
+            source_uid,
+            skill_id,
+        });
+        cast.mode = SkillExecutionMode::Direct;
+        cast.target = SkillTarget::Explicit(-1);
+        run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            [RuleOp::Skill(cast)],
+        )
+        .unwrap();
+        assert_eq!(managers.buff.buff_type_layer(11, 30950113), expected);
+    }
+
+    managers.hp.lose(10, 100_000, 0, None).unwrap();
+    assert_eq!(managers.hp.current(10), 0);
+    run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        BattleEvent::AllyAction(ActionEvent {
+            source_uid: 10,
+            skill_id: 30870331,
+            target_uid: -1,
+            mode: SkillExecutionMode::Direct,
+            ..Default::default()
+        }),
+    )
+    .unwrap();
+    assert_eq!(managers.buff.buff_type_layer(11, 30950113), 12);
+}
