@@ -144,6 +144,80 @@ fn auto_round_plays_hero_precasts_first_and_leaves_stage_cards_alone() {
 }
 
 #[test]
+fn auto_round_queues_delegated_precasts_after_ready_ultimates() {
+    use crate::engine::manager::card::temp_card;
+    use sonettobuf::{CardData, card_data::CardDataKey, card_info::CardType};
+
+    let mut recoleta = team_hero(10, 3114, 1_000, [31140111, 31140121]);
+    recoleta.ex_skill = Some(31140131);
+    let mut pickles = team_hero(11, 3063, 1_000, [30630111, 30630121]);
+    pickles.ex_skill = Some(30630131);
+    let mut stranger = team_hero(12, 3147, 1_000, [31470111, 31470121]);
+    stranger.ex_skill = Some(31470141);
+    stranger.ex_point = Some(5);
+    let mut sovereign = hand_card(12, 31470131, false);
+    sovereign.card_type = Some(CardType::Skill3 as i32);
+    sovereign.card_dataes = vec![CardData {
+        key: Some(CardDataKey::Unnamed as i32),
+        value: Some(r#"{"lock":false,"strengthen":{"1":0,"2":0,"3":0,"4":0}}"#.to_owned()),
+    }];
+    let mut runtime = team_runtime_against(
+        vec![recoleta, pickles, stranger],
+        vec![enemy(-1, 1_000_000)],
+        vec![
+            sovereign,
+            hand_card(10, 31140111, false),
+            temp_card(311401511),
+            temp_card(30820111),
+            hand_card(11, 30630131, false),
+            temp_card(311401511),
+        ],
+    );
+    runtime.managers.ex_point.set(11, 11, 5, 0);
+    runtime.round_state.act_point = 2;
+
+    let reply = runtime.plan_auto_round(&AutoRoundRequest::default());
+    let played: Vec<_> = reply.opers.iter().map(|oper| oper.param1).collect();
+
+    assert_eq!(played, [Some(5), Some(3), Some(4), Some(1), Some(1)]);
+    let mut prefix = reply.opers[..2].to_vec();
+    for aim in [10, -1] {
+        prefix[1].to_id = Some(aim);
+        let continuation = runtime
+            .auto_round_planner()
+            .plan(&AutoRoundRequest {
+                opers: prefix.clone(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(continuation.opers, reply.opers[2..]);
+    }
+    prefix.extend_from_slice(&reply.opers[2..]);
+    let round = runtime
+        .advance_round(BeginRoundRequest {
+            opers: prefix,
+            auto_oper: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(
+        round
+            .fight_step
+            .iter()
+            .filter(|step| step.act_id == Some(311401511))
+            .count(),
+        2
+    );
+    assert!(
+        runtime
+            .managers
+            .card
+            .visible_cards()
+            .all(|card| card.skill_id != Some(311401511))
+    );
+}
+
+#[test]
 fn auto_round_casts_ready_ultimates_left_to_right() {
     let mut thirty_seven = team_hero(10, 3066, 1_000, [30660111, 30660121]);
     thirty_seven.ex_skill = Some(30660131);

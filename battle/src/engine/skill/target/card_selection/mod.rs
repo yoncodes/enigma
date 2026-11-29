@@ -1,4 +1,5 @@
 use crate::engine::{
+    fight::{rules::ATTACKER_SIDE_UID, versions::FightVersion},
     manager::BattleManagers,
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -89,6 +90,18 @@ impl CardSelectionResolver {
             skill_id,
             source_uid,
         } = actor;
+        if source_uid == ATTACKER_SIDE_UID
+            && managers.is_some_and(|managers| managers.fight_version() == FightVersion::V7)
+            && catalog.delegated_ultimate_target(skill_id) == Some(request)
+        {
+            return pool
+                .main_allies(source_uid)
+                .iter()
+                .filter(|ally| ally.current_hp > 0)
+                .map(|ally| ally.uid)
+                .chain(selectable_enemies(pool, source_uid).map(|enemy| enemy.uid))
+                .collect();
+        }
         if request.code == super::request::SOURCE_TARGET_CODE
             && catalog.get(skill_id).is_some_and(|effect| {
                 effect.slots.iter().any(|slot| {

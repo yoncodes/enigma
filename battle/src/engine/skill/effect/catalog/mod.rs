@@ -382,6 +382,24 @@ impl SkillEffectCatalog {
         self.logic_request(skill_id).code
     }
 
+    pub(crate) fn delegated_ultimate_target(&self, skill_id: i32) -> Option<&TargetRequest> {
+        use crate::engine::skill::{
+            condition::none::NoneMode, effect::delegated_ultimate, target::TargetResolver,
+        };
+
+        let request = self.logic_request(skill_id);
+        (TargetResolver::is_highest_moxie(request)
+            && self.get(skill_id)?.slots.iter().any(|slot| {
+                delegated_ultimate::is_cast_slot(slot)
+                    && matches!(
+                        slot.conditions.as_slice(),
+                        [condition] if condition.raw_args.is_empty()
+                            && condition.kind == ParsedConditionKind::None(NoneMode::SkillActionAfterHit)
+                    )
+            }))
+        .then_some(request)
+    }
+
     pub(crate) fn logic_request(&self, skill_id: i32) -> &TargetRequest {
         static DEFAULT: TargetRequest = TargetRequest {
             code: 0,
