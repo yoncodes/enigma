@@ -59,6 +59,10 @@ pub mod scan {
         pub use crate::engine::entity::skill::{parse_skill_group, split_ids};
     }
 
+    pub fn is_random_enemy_by_rng(target_code: i32) -> bool {
+        crate::engine::skill::target::resolve::is_random_enemy_by_rng(target_code)
+    }
+
     pub mod halo {
         pub use crate::engine::buff::halo::carriers;
     }

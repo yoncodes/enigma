@@ -14,6 +14,7 @@ mod opening_buffs;
 mod periodic_origin_crit;
 mod random_arsenal;
 mod random_buff;
+mod random_grant_target;
 mod refill_conversion;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
@@ -423,6 +424,7 @@ fn skill_target_choices(
     for step in &round.fight_step {
         visit(catalog, step, &mut choices);
     }
+    choices.extend(random_grant_target::choices(catalog, round));
     choices
 }
 
