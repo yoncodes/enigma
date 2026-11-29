@@ -5,7 +5,10 @@ use super::{
     registry::{self, BuffActKind},
 };
 
-pub(crate) fn rank(managers: &BattleManagers, source_uid: i64) -> Option<i32> {
+pub(crate) fn for_skill(managers: &BattleManagers, source_uid: i64, skill_id: i32) -> Option<i32> {
+    if !managers.catalog().skill_is_big(skill_id) {
+        return None;
+    }
     let features = managers
         .buff
         .active_features_where(&managers.hp, |opcode, type_name, _| {

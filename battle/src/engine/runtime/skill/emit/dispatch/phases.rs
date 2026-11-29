@@ -454,6 +454,7 @@ pub(super) fn finish(
                         is_attack: catalog.is_attack(effect_skill_id),
                         rank: managers.catalog().skill_rank(invocation.plan.skill_id),
                         judged_rank: execution.judged_rank,
+                        ultimate_rank: None,
                         skill_type: execution.context.damage_target_count_kind,
                         effect_tag: catalog.effect_tag(effect_skill_id),
                         additional_moxie: execution.context.additional_moxie,

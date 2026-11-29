@@ -9,8 +9,10 @@ impl CardManager {
                     && played.caster_uid == action.source_uid
                     && played.skill_id == action.skill_id
             })
+            && played.judged_rank.is_none()
         {
-            played.judged_rank.get_or_insert(rank);
+            played.judged_rank = Some(rank);
+            played.ultimate_rank = action.ultimate_rank;
         }
     }
 
@@ -64,11 +66,23 @@ impl CardManager {
         self.played
             .iter()
             .map(|played| self.card_skill_rank(&played.card))
-            .chain(
-                self.queued_use_cards
-                    .iter()
-                    .map(|queued| self.card_skill_rank(&queued.card)),
-            )
+            .chain(self.queued_ranks())
+    }
+
+    pub(crate) fn ap_area_ranks(&self) -> impl Iterator<Item = i32> + '_ {
+        self.played
+            .iter()
+            .map(|played| match self.card_skill_rank(&played.card) {
+                0 => played.ultimate_rank.unwrap_or_default(),
+                rank => rank,
+            })
+            .chain(self.queued_ranks())
+    }
+
+    fn queued_ranks(&self) -> impl Iterator<Item = i32> + '_ {
+        self.queued_use_cards
+            .iter()
+            .map(|queued| self.card_skill_rank(&queued.card))
     }
 
     pub fn total_resolving_rank(&self) -> i32 {

@@ -147,6 +147,14 @@ fn cosmic_energy_uses_the_ultimate_rank_marker_at_cast_completion() {
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let mut managers = BattleManagers::seeded(&fight);
     let mut determinism = RoundDeterminism::default();
+    managers.card.add_to_hand(CardInfo {
+        uid: Some(10),
+        skill_id: Some(30870331),
+        ..Default::default()
+    });
+    let played = managers.card.play_card(0, None, None, None, None).unwrap();
+    assert_eq!(managers.card.ap_area_ranks().collect::<Vec<_>>(), [0]);
+
     for (source_uid, skill_id, expected) in
         [(10, 30870331, 4), (11, 30950135, 8), (12, 30770131, 8)]
     {
@@ -156,6 +164,9 @@ fn cosmic_energy_uses_the_ultimate_rank_marker_at_cast_completion() {
         });
         cast.mode = SkillExecutionMode::Direct;
         cast.target = SkillTarget::Explicit(-1);
+        if source_uid == played.caster_uid {
+            cast.card_index = played.card_index;
+        }
         run(
             &mut managers,
             &pool,
@@ -168,21 +179,26 @@ fn cosmic_energy_uses_the_ultimate_rank_marker_at_cast_completion() {
         assert_eq!(managers.buff.buff_type_layer(11, 30950113), expected);
     }
 
+    assert_eq!(managers.card.ap_area_ranks().collect::<Vec<_>>(), [3]);
+    assert_eq!(managers.card.total_resolving_rank(), 0);
+
     managers.hp.lose(10, 100_000, 0, None).unwrap();
     assert_eq!(managers.hp.current(10), 0);
-    run_event(
+    run(
         &mut managers,
         &pool,
         &catalog,
         &mut determinism,
         TargetContext::default(),
-        BattleEvent::AllyAction(ActionEvent {
-            source_uid: 10,
-            skill_id: 30870331,
-            target_uid: -1,
-            mode: SkillExecutionMode::Direct,
-            ..Default::default()
-        }),
+        [RuleOp::SkillLifecycle(
+            crate::engine::skill::action::SkillLifecycle::ActionCompleted(ActionEvent {
+                source_uid: 10,
+                skill_id: 30870331,
+                target_uid: -1,
+                mode: SkillExecutionMode::Direct,
+                ..Default::default()
+            }),
+        )],
     )
     .unwrap();
     assert_eq!(managers.buff.buff_type_layer(11, 30950113), 12);

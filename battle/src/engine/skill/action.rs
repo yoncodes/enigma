@@ -151,6 +151,7 @@ pub struct ActionEvent {
     pub is_attack: bool,
     pub rank: i32,
     pub(crate) judged_rank: Option<i32>,
+    pub(crate) ultimate_rank: Option<i32>,
     pub skill_type: i32,
     pub effect_tag: i32,
     pub additional_moxie: i32,
@@ -178,7 +179,7 @@ impl ActionEvent {
         context.active_skill_slot = self.skill_slot;
         context.active_skill_is_attack = self.is_attack;
         context.active_skill_rank = self.rank;
-        context.judged_skill_rank = self.judged_rank;
+        context.judged_skill_rank = self.ultimate_rank.or(self.judged_rank);
         context.active_skill_type = self.skill_type;
         context.damage_target_count_kind = self.skill_type;
         context.active_skill_effect_tag = self.effect_tag;

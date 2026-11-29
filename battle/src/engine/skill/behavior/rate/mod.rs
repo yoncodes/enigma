@@ -621,7 +621,7 @@ fn card_rank_skill_rate(
         return 0;
     }
     let total = cards
-        .resolving_ranks()
+        .ap_area_ranks()
         .filter_map(|rank| {
             ranks
                 .iter()

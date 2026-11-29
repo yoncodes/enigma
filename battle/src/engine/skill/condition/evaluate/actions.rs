@@ -162,27 +162,6 @@ pub(super) fn teammate_use_ex_skill(
     })
 }
 
-pub(super) fn completed_skill_rank(
-    managers: Option<&BattleManagers>,
-    context: TargetContext,
-) -> i32 {
-    let rank = context
-        .judged_skill_rank
-        .unwrap_or(context.active_skill_rank);
-    if rank != 0 {
-        return rank;
-    }
-    managers
-        .filter(|managers| managers.catalog().skill_is_big(context.active_skill_id))
-        .and_then(|managers| {
-            crate::engine::skill::buff_act::ultimate_rank::rank(
-                managers,
-                context.active_skill_source_uid,
-            )
-        })
-        .unwrap_or(rank)
-}
-
 pub(super) fn active_skill_rank(
     compare: &ConditionCompare,
     ranks: &[i32],

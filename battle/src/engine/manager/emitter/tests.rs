@@ -101,6 +101,7 @@ fn queues_only_when_played_cards_produce_inspiration() {
         hand_anchor: None,
         skill_id: 1,
         judged_rank: None,
+        ultimate_rank: None,
         uses_action_point: false,
         rank_change_pending: false,
         rewritten: false,

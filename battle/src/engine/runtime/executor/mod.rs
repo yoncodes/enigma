@@ -721,8 +721,8 @@ pub(crate) fn execute_rule_op(
                 cost: changes,
             })
         }
-        RuleOp::SkillLifecycle(lifecycle) => {
-            match &lifecycle {
+        RuleOp::SkillLifecycle(mut lifecycle) => {
+            match &mut lifecycle {
                 crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action) => {
                     if action.phase == crate::engine::skill::action::SkillPhase::Immediate {
                         managers
@@ -734,6 +734,14 @@ pub(crate) fn execute_rule_op(
                     ));
                 }
                 crate::engine::skill::action::SkillLifecycle::ActionCompleted(action) => {
+                    if action.judged_rank.unwrap_or(action.rank) == 0 {
+                        action.ultimate_rank =
+                            crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                                managers,
+                                action.source_uid,
+                                action.skill_id,
+                            );
+                    }
                     managers.card.record_cast_rank(action);
                     events.push(crate::engine::event::payload::BattleEvent::AllyAction(
                         action.clone(),

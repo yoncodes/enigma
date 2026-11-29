@@ -42,6 +42,7 @@ pub struct PlayedCard {
     pub(crate) hand_anchor: Option<super::anchor::HandAnchor>,
     pub skill_id: i32,
     pub(crate) judged_rank: Option<i32>,
+    pub(crate) ultimate_rank: Option<i32>,
     pub uses_action_point: bool,
     pub rank_change_pending: bool,
     pub rewritten: bool,

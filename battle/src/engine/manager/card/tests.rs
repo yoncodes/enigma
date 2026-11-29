@@ -456,6 +456,7 @@ fn moves_cards_before_playing() {
             hand_anchor: expected_anchor,
             skill_id: 200,
             judged_rank: None,
+            ultimate_rank: None,
             uses_action_point: false,
             rank_change_pending: false,
             rewritten: false,

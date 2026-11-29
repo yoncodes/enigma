@@ -529,7 +529,7 @@ pub(super) fn condition_kind_matches(
             actions::active_skill_rank(
                 compare,
                 ranks,
-                actions::completed_skill_rank(managers, context),
+                context.judged_skill_rank.unwrap_or(context.active_skill_rank),
             )
         }
         ParsedConditionKind::ActiveSkillType(skill_type) => {
