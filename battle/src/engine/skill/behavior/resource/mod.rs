@@ -697,14 +697,14 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                 return None;
             };
             let attr_id = AttrId::from_raw(*attr_id)?;
-            Some(buff_act::raspberry::add_count_rule_ops(
+            buff_act::raspberry::add_count_rule_ops(
                 context.managers,
                 origin,
                 context.source_uid,
                 context.target_uid,
                 attr_id,
                 *rate,
-            ))
+            )
         }
         BehaviorKind::RaspberryBigSkill => {
             let [transfer_rate, buff_id] = behavior.args.as_slice() else {
