@@ -95,6 +95,7 @@ impl AutoRoundPlanner {
                 round_state: &self.round_state,
                 determinism: &self.determinism,
                 ally_aims: &[],
+                card_pick: None,
             },
             self.devices.clone(),
             self.cloth_redealt,
@@ -143,6 +144,15 @@ impl BattleRuntime {
         request: &sonettobuf::AutoRoundRequest,
         ally_aims: &[crate::engine::auto_battle::ally_aim::ObservedAllyAim],
     ) -> Result<sonettobuf::AutoRoundReply, String> {
+        self.plan_auto_with_observations(request, ally_aims, None)
+    }
+
+    pub(crate) fn plan_auto_with_observations(
+        &self,
+        request: &sonettobuf::AutoRoundRequest,
+        ally_aims: &[crate::engine::auto_battle::ally_aim::ObservedAllyAim],
+        card_pick: Option<&crate::engine::auto_battle::observed_card::ObservedCardPick>,
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
         let (managers, round_state) = self.auto_round_state();
         crate::engine::auto_battle::plan(
             request,
@@ -153,6 +163,7 @@ impl BattleRuntime {
                 round_state: &round_state,
                 determinism: &self.determinism,
                 ally_aims,
+                card_pick,
             },
             self.conduit_operations(),
             self.cloth_redealt,

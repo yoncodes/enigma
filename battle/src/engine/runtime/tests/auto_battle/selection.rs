@@ -191,6 +191,70 @@ fn auto_ally_aim_rolls_only_for_legal_allies() {
 }
 
 #[test]
+fn auto_replay_imports_only_an_eligible_card_after_the_observed_prefix() {
+    use crate::engine::auto_battle::observed_card::{ObservedCardPick, ObservedQueuedCard};
+
+    let mut runtime = team_runtime(
+        vec![
+            team_hero(10, 3120, 1_000, [31200111, 312001215]),
+            team_hero(11, 3063, 1_000, [30630111, 30630121]),
+            team_hero(12, 3114, 1_000, [31140111, 311401211]),
+        ],
+        vec![
+            hand_card(10, 312001215, false),
+            hand_card(11, 30630111, false),
+            hand_card(12, 31140111, false),
+        ],
+    );
+    runtime.round_state.act_point = 2;
+    let request = AutoRoundRequest::default();
+    let baseline = (1..=20)
+        .find_map(|seed| {
+            runtime.determinism = RoundDeterminism::with_seed(seed);
+            let reply = runtime.try_plan_auto_round(&request).unwrap();
+            (reply.opers[0].param3 == Some(31200231)).then_some(reply)
+        })
+        .expect("a seed must pick the counter option first");
+    assert_eq!(baseline.opers[0].param1, Some(1));
+    assert_eq!(baseline.opers[1].param1, Some(1));
+    let mut choice = ObservedCardPick {
+        prefix: vec![ObservedQueuedCard {
+            operation: baseline.opers[0].clone(),
+            source_uid: 10,
+            skill_id: 31200231,
+        }],
+        hand_index: 1,
+        source_uid: 12,
+        skill_id: 31140111,
+        target_uid: -1,
+    };
+
+    let reply = runtime
+        .plan_auto_with_observations(&request, &[], Some(&choice))
+        .unwrap();
+    assert_eq!(reply.opers[0], baseline.opers[0]);
+    assert_eq!(
+        (reply.opers[1].param1, reply.opers[1].to_id),
+        (Some(2), Some(-1))
+    );
+    choice.prefix[0].skill_id = 312001215;
+    assert!(
+        runtime
+            .plan_auto_with_observations(&request, &[], Some(&choice))
+            .is_err()
+    );
+    choice.prefix[0].skill_id = 31200231;
+    choice.hand_index = 0;
+    choice.source_uid = 11;
+    assert!(
+        runtime
+            .plan_auto_with_observations(&request, &[], Some(&choice))
+            .is_err()
+    );
+    assert_eq!(runtime.try_plan_auto_round(&request).unwrap(), baseline);
+}
+
+#[test]
 fn auto_round_gives_every_hero_a_card_before_repeating_one() {
     let mut runtime = team_runtime(
         vec![

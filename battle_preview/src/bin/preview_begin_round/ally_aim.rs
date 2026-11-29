@@ -1,10 +1,8 @@
 use std::{fs, path::Path};
 
-use battle::tooling::replay::{CardOpType, ObservedAllyAim};
+use battle::tooling::replay::{ObservedAllyAim, same_play};
 use battle_preview::normalize_live_json;
-use sonettobuf::{
-    AutoRoundReply, BeginRoundOper, BeginRoundRequest, FightRound, fight_step::ActType,
-};
+use sonettobuf::{AutoRoundReply, BeginRoundRequest, FightRound, fight_step::ActType};
 
 pub(super) fn read_reply(path: &Path) -> anyhow::Result<AutoRoundReply> {
     let mut value: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
@@ -48,15 +46,4 @@ pub(super) fn observed(
             })
         })
         .collect()
-}
-
-fn same_play(first: &BeginRoundOper, second: &BeginRoundOper) -> bool {
-    first.oper_type == Some(CardOpType::PlayCard.id())
-        && first.oper_type == second.oper_type
-        && first.param1 == second.param1
-        && first.param2.unwrap_or_default() == second.param2.unwrap_or_default()
-        && first.param3.unwrap_or_default() == second.param3.unwrap_or_default()
-        && first.to_id == second.to_id
-        && first.card_param1.as_deref().unwrap_or_default()
-            == second.card_param1.as_deref().unwrap_or_default()
 }

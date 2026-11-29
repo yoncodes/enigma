@@ -29,6 +29,7 @@ mod conduit;
 mod defense_setup;
 mod delegated_ultimate;
 mod dynamo_opening;
+pub(crate) mod observed_card;
 mod queue_setup;
 mod sovereign;
 mod tuning;
@@ -36,6 +37,7 @@ mod vulnerability_setup;
 
 pub(crate) enum AutoBattleError {
     InvalidChoice,
+    UnappliedCardObservation,
     MissingSkill(i32),
     ConduitEnergy(conduit::CardEnergyError),
 }
@@ -44,6 +46,7 @@ impl fmt::Debug for AutoBattleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidChoice => f.write_str("InvalidChoice"),
+            Self::UnappliedCardObservation => f.write_str("UnappliedCardObservation"),
             Self::MissingSkill(id) => f.debug_tuple("MissingSkill").field(id).finish(),
             Self::ConduitEnergy(error) => f.debug_tuple("ConduitEnergy").field(error).finish(),
         }
@@ -77,6 +80,7 @@ struct Candidate {
 
 enum CardPick {
     Regular(Candidate),
+    Observed(Candidate),
     DelegatedUltimate(delegated_ultimate::Pick),
 }
 
@@ -88,6 +92,7 @@ pub(crate) struct RoundSnapshot<'a> {
     pub(crate) round_state: &'a RoundState,
     pub(crate) determinism: &'a RoundDeterminism,
     pub(crate) ally_aims: &'a [ally_aim::ObservedAllyAim],
+    pub(crate) card_pick: Option<&'a observed_card::ObservedCardPick>,
 }
 
 struct CardPlan {
@@ -114,6 +119,7 @@ struct QueuePolicy<'a> {
     queue_setup: bool,
     dynamo_opening: &'a mut dynamo_opening::Order,
     vision_order: Option<&'a sovereign::vision::Order>,
+    card_pick: Option<&'a observed_card::ObservedCardPick>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -183,10 +189,18 @@ pub(crate) fn plan(
         && let Some(team) = fight.attacker.as_ref()
         && let Some(skill) = tuning::recommend(team, round_state.power, &pool, managers, catalog)
     {
+        if snapshot.card_pick.is_some() {
+            return Err(AutoBattleError::UnappliedCardObservation);
+        }
         return Ok(reply(request, Vec::new(), devices, skill));
     }
-    let card_plan = plan_cards(request, snapshot, &pool, preferred_target, &devices)?
-        .unwrap_or(CardPlan { opers: Vec::new() });
+    let card_plan = match plan_cards(request, snapshot, &pool, preferred_target, &devices)? {
+        Some(plan) => plan,
+        None if snapshot.card_pick.is_some() => {
+            return Err(AutoBattleError::UnappliedCardObservation);
+        }
+        None => CardPlan { opers: Vec::new() },
+    };
     Ok(reply(request, card_plan.opers, devices, 0))
 }
 
@@ -204,6 +218,7 @@ fn plan_cards(
         round_state,
         determinism,
         ally_aims,
+        mut card_pick,
     } = snapshot;
     let cards = managers.card.clone();
     let mut choice_determinism = determinism.clone();
@@ -309,13 +324,20 @@ fn plan_cards(
                 queue_setup,
                 dynamo_opening: &mut dynamo_opening,
                 vision_order: vision_order.as_ref(),
+                card_pick: card_pick.filter(|pick| {
+                    managers.fight_version() == FightVersion::V7
+                        && request.opers.is_empty()
+                        && planned_devices.is_empty()
+                        && pick.follows(&opers, &queue.cards)
+                }),
             },
         )?
         else {
             break;
         };
-        let candidate = match pick {
-            CardPick::Regular(candidate) => candidate,
+        let (candidate, observed) = match pick {
+            CardPick::Regular(candidate) => (candidate, false),
+            CardPick::Observed(candidate) => (candidate, true),
             CardPick::DelegatedUltimate(pick) => {
                 let operation = play_operation(pick.card_index, pick.target_uid, None, None);
                 let play = CardPlay {
@@ -369,6 +391,9 @@ fn plan_cards(
         if !play_card(&mut queue.cards, play) {
             break;
         }
+        if observed {
+            card_pick = None;
+        }
         if let Some(order) = &mut vision_order {
             order.record(&candidate);
         }
@@ -382,6 +407,9 @@ fn plan_cards(
             queue.played_owners.insert(candidate.source_uid);
         }
         opers.push(operation);
+    }
+    if card_pick.is_some() {
+        return Err(AutoBattleError::UnappliedCardObservation);
     }
     conduit::demand::trace(
         managers,
@@ -683,6 +711,7 @@ fn best_candidate(
         queue_setup,
         dynamo_opening,
         vision_order,
+        card_pick,
     } = policy;
     let cards = &queue.cards;
     let candidates = cards
@@ -949,45 +978,47 @@ fn best_candidate(
             && candidate.support == Support::None
             && candidate.strength.is_some_and(|(rate, _)| rate > 0)
     }) {
-        return Ok(Some(CardPick::Regular(
-            candidates
-                .iter()
-                .filter(|candidate| candidate.defense_setup)
-                .max_by_key(|candidate| rank(candidate))
-                .or_else(|| {
-                    let equal_rank_paid = best.strength.is_some_and(|(_, rank)| rank == 1)
-                        && cards.visible_card(best.card_index).is_some_and(|card| {
-                            !card.temp_card.unwrap_or_default()
-                                && card.energy.unwrap_or_default() == 0
-                        });
-                    if !queue_setup || !equal_rank_paid {
-                        return None;
-                    }
-                    candidates
-                        .iter()
-                        .filter(|candidate| {
-                            queue_setup::available(
-                                candidate,
-                                cards,
-                                managers,
-                                catalog,
-                                pool,
-                                determinism,
-                            )
-                        })
-                        .max_by_key(|candidate| rank(candidate))
-                })
-                .or_else(|| {
-                    candidates
-                        .iter()
-                        .filter(|candidate| {
-                            vulnerability_setup::precedes(candidate, best, queue, context)
-                        })
-                        .max_by_key(|candidate| rank(candidate))
-                })
-                .unwrap_or(best)
-                .clone(),
-        )));
+        if let Some(preparation) = candidates
+            .iter()
+            .filter(|candidate| candidate.defense_setup)
+            .max_by_key(|candidate| rank(candidate))
+            .or_else(|| {
+                let equal_rank_paid = best.strength.is_some_and(|(_, rank)| rank == 1)
+                    && cards.visible_card(best.card_index).is_some_and(|card| {
+                        !card.temp_card.unwrap_or_default() && card.energy.unwrap_or_default() == 0
+                    });
+                if !queue_setup || !equal_rank_paid {
+                    return None;
+                }
+                candidates
+                    .iter()
+                    .filter(|candidate| {
+                        queue_setup::available(
+                            candidate,
+                            cards,
+                            managers,
+                            catalog,
+                            pool,
+                            determinism,
+                        )
+                    })
+                    .max_by_key(|candidate| rank(candidate))
+            })
+            .or_else(|| {
+                candidates
+                    .iter()
+                    .filter(|candidate| {
+                        vulnerability_setup::precedes(candidate, best, queue, context)
+                    })
+                    .max_by_key(|candidate| rank(candidate))
+            })
+        {
+            return Ok(Some(CardPick::Regular(preparation.clone())));
+        }
+        if let Some(observed) = card_pick.and_then(|pick| pick.select(best, &candidates, cards)) {
+            return Ok(Some(CardPick::Observed(observed.clone())));
+        }
+        return Ok(Some(CardPick::Regular(best.clone())));
     }
     Ok(best.cloned().map(CardPick::Regular))
 }
