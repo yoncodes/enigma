@@ -15,6 +15,7 @@ mod delegated_payment;
 mod heal_attribution;
 mod payment_critical;
 mod publication;
+mod shell_claim;
 mod team_buff_layers;
 
 pub(super) fn drain_command(
@@ -180,6 +181,7 @@ pub(super) fn drain_command(
         bus,
         command,
     )?;
+    shell_claim::follow_receipt(&outcome, &result.frames, &frame_path, state, queue);
     if let Some(payment) = delegated_payment {
         payment.settle(&outcome, queue, &frame_path, &trigger, subscriber.as_ref())?;
     }

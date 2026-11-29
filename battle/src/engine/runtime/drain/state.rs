@@ -7,9 +7,11 @@ use std::{
 use crate::engine::{
     event::{dispatcher::OncePerTargetKey, payload::BattleEvent},
     manager::hp::PendingDeath,
+    mechanic::shell::ShellClaim,
     runtime::record::{FrameOwner, FramePath},
     skill::{
-        rule::DefinitionKey,
+        action::SkillStart,
+        rule::{DefinitionKey, output::RuleOp},
         target::{TargetContext, TargetPool},
     },
 };
@@ -331,6 +333,28 @@ impl DrainState {
             });
     }
 
+    pub(super) fn take_shell_claim(
+        &mut self,
+        action_path: &[usize],
+        claim: ShellClaim,
+    ) -> Option<(Option<FrameOwner>, QueuedOp)> {
+        for depth in (1..action_path.len()).rev() {
+            let Some(casts) = self.after_action_casts.get_mut(&action_path[..depth]) else {
+                continue;
+            };
+            if let Some(index) = casts.iter().position(|cast| {
+                matches!(
+                    cast.queued.as_ref().map(|queued| &queued.op),
+                    Some(RuleOp::Skill(invocation)) if claim.matches(invocation)
+                )
+            }) {
+                let cast = casts.remove(index);
+                return cast.queued.map(|queued| (cast.caster, queued));
+            }
+        }
+        None
+    }
+
     pub(super) fn take_after_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
         self.after_action.remove(action_path).unwrap_or_default()
     }
@@ -343,10 +367,16 @@ impl DrainState {
         self.completed_actions.insert(action_path.clone());
         self.action_reactions.remove(action_path);
         self.action_shared_damage.remove(action_path);
-        self.after_action_casts
+        let mut casts = self
+            .after_action_casts
             .remove(action_path)
+            .unwrap_or_default();
+        casts.sort_by_key(|cast| matches!(
+            cast.queued.as_ref().map(|queued| &queued.op),
+            Some(RuleOp::Skill(invocation)) if invocation.start == SkillStart::AfterShellReceipts
+        ));
+        casts
             .into_iter()
-            .flatten()
             .flat_map(|cast| {
                 cast.queued
                     .map(|queued| (cast.caster, queued))

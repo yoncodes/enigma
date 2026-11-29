@@ -103,6 +103,14 @@ impl BattleManagers {
         self.configured_rule_progress.release(owner_uid, key);
     }
 
+    pub(crate) fn rule_progress_is_held(
+        &self,
+        owner_uid: i64,
+        key: crate::engine::skill::rule::ConfiguredRuleKey,
+    ) -> bool {
+        self.configured_rule_progress.is_held(owner_uid, key)
+    }
+
     pub fn advance_rule_progress(
         &mut self,
         owner_uid: i64,

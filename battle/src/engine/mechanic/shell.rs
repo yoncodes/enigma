@@ -7,7 +7,10 @@ use crate::engine::{
             DepletedBuff,
         },
     },
-    skill::rule::CommandOrigin,
+    skill::{
+        action::SkillInvocation,
+        rule::{CommandOrigin, ConfiguredRuleKey},
+    },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +54,23 @@ pub enum ShellCommand {
 pub struct ShellChanges {
     pub buffs: Vec<BuffChanges>,
     pub events: Vec<ShellChangeEvent>,
-    pub skills: Vec<crate::engine::skill::action::SkillInvocation>,
+    pub skills: Vec<SkillInvocation>,
+    pub(crate) pending_claim: Option<ShellClaim>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ShellClaim {
+    source_uid: i64,
+    rule: ConfiguredRuleKey,
+}
+
+impl ShellClaim {
+    pub(crate) fn matches(self, invocation: &SkillInvocation) -> bool {
+        invocation.plan.source_uid == self.source_uid
+            && invocation.release_progress == Some(self.rule)
+            && invocation.start == crate::engine::skill::action::SkillStart::AfterShellReceipts
+            && invocation.phase.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +165,7 @@ fn deploy(
             buffs: Vec::new(),
             events: Vec::new(),
             skills: Vec::new(),
+            pending_claim: None,
         });
     }
 
@@ -180,6 +200,7 @@ fn deploy(
             settles_transaction: true,
         }],
         skills: Vec::new(),
+        pending_claim: None,
     })
 }
 
@@ -212,6 +233,7 @@ fn retrieve_all(
         buffs: Vec::with_capacity(deployed.len() * 2),
         events: Vec::with_capacity(deployed.len()),
         skills: Vec::new(),
+        pending_claim: None,
     };
     for (target_uid, amount) in deployed {
         let retrieved = retrieve(
@@ -286,6 +308,7 @@ fn retrieve(
             settles_transaction: true,
         }],
         skills: Vec::new(),
+        pending_claim: None,
     })
 }
 
@@ -314,7 +337,9 @@ fn accumulate_and_use_skill(
     if source_uid == 0 || target_uid == 0 || threshold <= 0 || delta <= 0 || skill_id <= 0 {
         return Err(ShellError::InvalidCommand);
     }
-    // Changes made while the triggered cast waits do not count toward the next one.
+    let pending_claim = managers
+        .rule_progress_is_held(source_uid, rule)
+        .then_some(ShellClaim { source_uid, rule });
     let triggered =
         managers.advance_configured_rule_progress_until_cast(source_uid, rule, threshold, delta);
     let skills = triggered
@@ -330,8 +355,7 @@ fn accumulate_and_use_skill(
                 Some(crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction);
             invocation.target_observed_extra_action = Some(false);
             invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
-            // Unmendable Cracks belongs to the action that completed the configured threshold.
-            invocation.start = crate::engine::skill::action::SkillStart::AfterCurrentAction;
+            invocation.start = crate::engine::skill::action::SkillStart::AfterShellReceipts;
             invocation.release_progress = Some(rule);
             invocation
         })
@@ -341,6 +365,7 @@ fn accumulate_and_use_skill(
         buffs: Vec::new(),
         events: Vec::new(),
         skills,
+        pending_claim,
     })
 }
 
