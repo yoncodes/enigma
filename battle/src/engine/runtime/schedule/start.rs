@@ -27,6 +27,33 @@ impl RoundStartSettlementPlan {
             buff_owner_uids,
         }
     }
+
+    fn take_capacity(
+        &mut self,
+        owner_uid: i64,
+    ) -> Option<crate::engine::mechanic::shadow_cloak::CapacityRuleGroup> {
+        let index = self
+            .capacity_groups
+            .iter()
+            .position(|group| group.owner_uid == owner_uid)?;
+        Some(self.capacity_groups.remove(index))
+    }
+
+    fn require_settled(self) -> Result<(), DrainError> {
+        if self.capacity_groups.is_empty() {
+            return Ok(());
+        }
+        Err(
+            crate::engine::mechanic::shadow_cloak::CapacityPlanError::UnsettledOwners {
+                owner_uids: self
+                    .capacity_groups
+                    .into_iter()
+                    .map(|group| group.owner_uid)
+                    .collect(),
+            }
+            .into(),
+        )
+    }
 }
 
 fn append_opening_settlement(
@@ -201,41 +228,30 @@ pub fn run_start(
             } else {
                 append_round_phase(&mut settlement, opening_buff_gate);
             }
-            let reset_ops = if fight_version == FightVersion::V7 {
-                managers.conduit.action_phase_start_commands(1)
-            } else {
-                managers.conduit.opening_reset_commands()
-            }
-            .into_iter()
-            .map(|command| RuleOp::Command(BattleCommand::Conduit(command)))
-            .collect::<Vec<_>>();
-            if !reset_ops.is_empty() {
-                append_round_phase(
-                    &mut settlement,
-                    drain::run(managers, pool, catalog, determinism, context, reset_ops)?,
-                );
-            }
-            append(&mut result, settlement);
             if fight_version == FightVersion::V7 {
+                append(
+                    &mut result,
+                    opening::start_action_phase(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        settlement,
+                        &setup_owner_uids,
+                        &mut opening_late_ran,
+                    )?,
+                );
                 let (mut losses, settlement_plan) = run_round_start_loss_mechanics(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    drain::ReactionLane::OpeningBuffActsBeforeSettlement,
                     None,
                 )?;
                 if !losses.frames.is_empty() {
-                    let late_setup = drain::run_opening_parent_late_setup(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
-                        &setup_owner_uids,
-                    )?;
-                    append_opening_round_phase(&mut losses, late_setup);
-                    opening_late_ran = true;
+                    if !opening_late_ran {
+                        opening::append_parent_late_setup(
+                            BattleAccess::new(managers, pool, catalog, determinism, context),
+                            &mut losses,
+                            &setup_owner_uids,
+                            &mut opening_late_ran,
+                        )?;
+                    }
                     append(&mut result, losses);
                 }
                 if settlement_plan.capacity_groups.is_empty() {
@@ -298,6 +314,20 @@ pub fn run_start(
                         ),
                     )?,
                 );
+            } else {
+                let reset = managers
+                    .conduit
+                    .opening_reset_commands()
+                    .into_iter()
+                    .map(|command| RuleOp::Command(BattleCommand::Conduit(command)))
+                    .collect::<Vec<_>>();
+                if !reset.is_empty() {
+                    append_round_phase(
+                        &mut settlement,
+                        drain::run(managers, pool, catalog, determinism, context, reset)?,
+                    );
+                }
+                append(&mut result, settlement);
             }
             continue;
         }
@@ -563,11 +593,8 @@ pub fn run_start(
                 continue;
             }
             let (losses, settlement_plan) = run_round_start_loss_mechanics(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                drain::ReactionLane::BuffActsBeforeSettlement,
                 None,
             )?;
             let settlement = opening_settlement
@@ -741,6 +768,8 @@ pub fn run_start(
 
 mod before_duration;
 mod deal;
+mod opening;
+mod opening_health;
 mod settle;
 
 #[cfg(test)]

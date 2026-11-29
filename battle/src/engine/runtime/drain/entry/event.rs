@@ -222,7 +222,9 @@ fn drain_group_event(
             ),
             ReactionLane::BuffActs
             | ReactionLane::BuffActsBeforeSettlement
-            | ReactionLane::BuffActsAfterSettlement => root.clone(),
+            | ReactionLane::BuffActsAfterSettlement
+            | ReactionLane::OpeningHealthSettlement
+            | ReactionLane::OpeningBuffActsBeforeSettlement => root.clone(),
         };
         let next = drain_group_event_lane(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -278,7 +280,7 @@ fn drain_group_event_lane(
     )?;
     reactions.assign_subscriber_death_groups(None);
     let mut queue = reactions.into_ordered().into();
-    if matches!(event, BattleEvent::RoundStart) && lane == ReactionLane::BuffActsBeforeSettlement {
+    if matches!(event, BattleEvent::RoundStart) && lane.batches_round_start_losses() {
         return super::super::round_start_loss::run(
             managers,
             pool,

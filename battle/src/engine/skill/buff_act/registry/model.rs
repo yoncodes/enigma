@@ -172,6 +172,7 @@ pub struct BuffActRuntimeDefinition {
     pub team_scope: RuntimeTeamScope,
     pub actor_scope: RuntimeActorScope,
     pub reaction_timing: ReactionTiming,
+    pub opening_health_effect_time: Option<i32>,
     pub(super) timings: &'static [(EventKind, ReactionTiming)],
     pub(super) timing_override: Option<RuntimeTiming>,
     pub event_multiplicity: RuntimeEventMultiplicity,

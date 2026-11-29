@@ -466,12 +466,8 @@ pub(in super::super) fn run_round_start_owner_settlement(
     managers.buff.begin_transaction();
     let owner_settlement: Result<DrainResult, DrainError> = (|| {
         let mut result = DrainResult::default();
-        for owner_uid in &settlement_plan.buff_owner_uids {
-            if let Some(index) = settlement_plan
-                .capacity_groups
-                .iter()
-                .position(|group| group.owner_uid == *owner_uid)
-            {
+        for owner_uid in std::mem::take(&mut settlement_plan.buff_owner_uids) {
+            if let Some(group) = settlement_plan.take_capacity(owner_uid) {
                 append(
                     &mut result,
                     drain::run_command_group(
@@ -480,7 +476,7 @@ pub(in super::super) fn run_round_start_owner_settlement(
                         catalog,
                         determinism,
                         context,
-                        settlement_plan.capacity_groups.remove(index).operations,
+                        group.operations,
                     )?,
                 );
             }
@@ -490,22 +486,11 @@ pub(in super::super) fn run_round_start_owner_settlement(
                     BattleAccess::new(managers, pool, catalog, determinism, context),
                     BattleEvent::RoundStart,
                     drain::ReactionLane::BuffActsAfterSettlement,
-                    Some(std::slice::from_ref(owner_uid)),
+                    Some(std::slice::from_ref(&owner_uid)),
                 )?,
             );
         }
-        if !settlement_plan.capacity_groups.is_empty() {
-            return Err(
-                crate::engine::mechanic::shadow_cloak::CapacityPlanError::UnsettledOwners {
-                    owner_uids: settlement_plan
-                        .capacity_groups
-                        .iter()
-                        .map(|group| group.owner_uid)
-                        .collect(),
-                }
-                .into(),
-            );
-        }
+        settlement_plan.require_settled()?;
         Ok(result)
     })();
     managers.buff.end_transaction();
