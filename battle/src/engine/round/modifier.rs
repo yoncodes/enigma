@@ -2,6 +2,7 @@ use crate::engine::{
     manager::BattleManagers,
     runtime::determinism::RoundDeterminism,
     skill::{
+        buff_act::add_action_point,
         condition::{conditions_fire_count, satisfied_conditions},
         effect::SkillEffectCatalog,
         subscriber,
@@ -31,18 +32,8 @@ pub fn ai_action_bonus(
     determinism: &mut RoundDeterminism,
     context: TargetContext,
 ) -> i32 {
-    active_buff_action_bonus(managers, 2)
+    add_action_point::team_bonus(managers, 2)
         + action_bonus_for_team(pool, managers, catalog, determinism, context, 2)
-}
-
-pub(crate) fn active_buff_action_bonus(managers: &BattleManagers, team_type: i32) -> i32 {
-    managers
-        .buff
-        .active_features(&managers.hp)
-        .iter()
-        .filter(|feature| feature.team_type == team_type)
-        .map(crate::engine::skill::buff_act::add_action_point::bonus)
-        .sum()
 }
 
 fn action_bonus_for_team(
