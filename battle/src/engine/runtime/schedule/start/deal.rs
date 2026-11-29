@@ -33,19 +33,16 @@ pub(crate) fn deal_round_start(
     )?;
     // Captured hands place the round-start refill ahead of cards generated at round start.
     let refill_start = managers.card.refilled().len();
-    let round_start_refill =
+    let mut round_start_refill =
         run_round_start_refill(managers, pool, catalog, determinism, context, hand_size, 1)?;
-    push_cue(
-        &mut fight_steps.frames,
-        RoundCue::DeckCount {
-            count: managers.card.deck_num(),
-            team_type: 1,
-        },
-    );
+    let deck_count = RoundCue::DeckCount {
+        count: managers.card.deck_num(),
+        team_type: 1,
+    };
+    let setup_layout = managers.fight_version();
     let mut next_round_begin_steps = DrainResult::default();
     push_cue(&mut next_round_begin_steps.frames, RoundCue::DealCard1);
     let mut dealt_cards = managers.card.refilled()[refill_start..].to_vec();
-    let setup_layout = managers.fight_version();
     let buff_threshold_setup = if setup_layout == FightVersion::V7 {
         drain::run_round_start_buff_setup(
             managers,
@@ -76,8 +73,20 @@ pub(crate) fn deal_round_start(
         SetupStage::CardSetup,
         0,
     )?;
-    if crate::engine::round::outcome::battle_ended_for_battle_id(context.battle_id, pool, managers)
-    {
+    let finished = crate::engine::round::outcome::battle_ended_for_battle_id(
+        context.battle_id,
+        pool,
+        managers,
+    );
+    if setup_layout == FightVersion::V7 && !finished {
+        let mut total = DrainResult::default();
+        push_cue(&mut total.frames, deck_count);
+        append_round_phase(&mut round_start_refill, total);
+        append(&mut fight_steps, std::mem::take(&mut round_start_refill));
+    } else {
+        push_cue(&mut fight_steps.frames, deck_count);
+    }
+    if finished {
         append(&mut fight_steps, after_round_start);
         append(&mut fight_steps, buff_threshold_setup);
         append(&mut fight_steps, round_start_cards);
