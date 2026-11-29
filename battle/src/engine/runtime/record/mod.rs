@@ -47,6 +47,10 @@ pub enum FrameOwner {
         buff_uid: i64,
         buff_id: i32,
     },
+    BuffReward {
+        owner_uid: i64,
+        buff_id: i32,
+    },
     BuffRule {
         emitter_uid: i64,
         carrier_buff_uid: i64,
@@ -258,6 +262,7 @@ pub(crate) fn event_scope_path(frames: &[SemanticFrame], path: &[usize]) -> Fram
         frame.owner,
         FrameOwner::BuffAct { .. }
             | FrameOwner::BuffInstance { .. }
+            | FrameOwner::BuffReward { .. }
             | FrameOwner::ElectricFieldDuration
     ) && path.len() > 1
     {

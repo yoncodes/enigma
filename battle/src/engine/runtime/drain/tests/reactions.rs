@@ -10,6 +10,7 @@ mod damage_reactions;
 mod death_reactions;
 mod limits_and_outcomes;
 mod modifiers_and_contracts;
+mod overflow_power_add_buff;
 mod projection_order;
 mod rank_judgment;
 mod shared_damage_and_state;

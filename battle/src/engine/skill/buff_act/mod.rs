@@ -128,6 +128,7 @@ pub mod monitor_continue_channel;
 pub(crate) mod moxie_might_field;
 pub mod must_crit_and_fix_temp_attr;
 pub mod nuo_di_ka_cast_channel;
+mod overflow_power_add_buff;
 pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
@@ -353,6 +354,7 @@ pub enum BuffActFrameSource {
 pub enum BuffActFrameOwner {
     Subscriber,
     Instance,
+    Reward { buff_id: i32 },
     Event,
     UntargetedEvent,
     Command,

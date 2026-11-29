@@ -162,6 +162,9 @@ fn project_frame(
         } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*source_uid, *owner_uid, *buff_id, effects),
         ))),
+        FrameOwner::BuffReward { owner_uid, buff_id } => Ok(Some(normalize_framed_step(
+            EffectPacket::effect_fight_step_action(*owner_uid, *owner_uid, *buff_id, effects),
+        ))),
         FrameOwner::BuffRule { emitter_uid, .. } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*emitter_uid, 0, 0, effects),
         ))),

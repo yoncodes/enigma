@@ -4,6 +4,12 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (749, "OverflowPowerAddBuff") => OverflowPowerAddBuff,
+        effect_time_subscription: false, events: [EventKind::EurekaChanged],
+        scoped_runtime: buff_act::overflow_power_add_buff::rule_ops,
+        supports: buff_act::overflow_power_add_buff::supports, references: references_for_feature, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(749, "OverflowPowerAddBuff"), &[EffectType::Overflowpoweraddbuff as i32])
+            .with_untagged_grant_marker());
     (750, "PowerCantDecr") => PowerCantDecr,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(750, "PowerCantDecr"), &[EffectType::Powercantdecr as i32])
