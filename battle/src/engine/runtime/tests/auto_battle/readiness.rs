@@ -154,7 +154,7 @@ fn auto_round_queues_delegated_precasts_after_ready_ultimates() {
     pickles.ex_skill = Some(30630131);
     let mut stranger = team_hero(12, 3147, 1_000, [31470111, 31470121]);
     stranger.ex_skill = Some(31470141);
-    stranger.ex_point = Some(5);
+    stranger.ex_point = Some(3);
     let mut sovereign = hand_card(12, 31470131, false);
     sovereign.card_type = Some(CardType::Skill3 as i32);
     sovereign.card_dataes = vec![CardData {

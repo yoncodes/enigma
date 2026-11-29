@@ -255,10 +255,36 @@ impl CardMechanic {
         self.ultimate_resource_ready(managers, entity)
     }
 
+    pub(crate) fn ultimate_skill_ready(
+        &self,
+        managers: &BattleManagers,
+        entity: &TargetEntity,
+        skill_id: i32,
+    ) -> bool {
+        entity.ex_skill > 0
+            && self.ultimate_resource_ready_with(managers, entity, |kind| match kind {
+                ExPointKind::Common => {
+                    crate::engine::skill::cost::moxie(managers, entity, skill_id)
+                }
+                _ => self.required_ultimate_cost(managers, entity),
+            })
+    }
+
     pub fn ultimate_resource_ready(
         &self,
         managers: &BattleManagers,
         entity: &TargetEntity,
+    ) -> bool {
+        self.ultimate_resource_ready_with(managers, entity, |_| {
+            self.required_ultimate_cost(managers, entity)
+        })
+    }
+
+    fn ultimate_resource_ready_with(
+        &self,
+        managers: &BattleManagers,
+        entity: &TargetEntity,
+        required_cost: impl FnOnce(ExPointKind) -> i32,
     ) -> bool {
         if let Some(power) = self.boss_ultimate_power(managers, entity.uid) {
             return power.is_full()
@@ -267,7 +293,7 @@ impl CardMechanic {
                     .has_buff_act_kind(entity.uid, BuffActKind::CantGetExskill);
         }
         let kind = ExPointKind::from_wire(managers.ex_point.kind(entity.uid));
-        let required = self.required_ultimate_cost(managers, entity);
+        let required = required_cost(kind);
         let resource_ready = if kind == ExPointKind::Common || required > 0 {
             managers.ex_point.get(entity.uid) >= required
         } else {

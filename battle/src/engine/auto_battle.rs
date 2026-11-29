@@ -707,7 +707,8 @@ fn best_candidate(
             let ultimate = crate::engine::mechanic::card::CardMechanic
                 .is_ultimate_skill(managers, skill_id, source);
             if ultimate
-                && !crate::engine::mechanic::card::CardMechanic.ultimate_ready(managers, source)
+                && !crate::engine::mechanic::card::CardMechanic
+                    .ultimate_skill_ready(managers, source, skill_id)
             {
                 return None;
             }
