@@ -95,6 +95,10 @@ impl CardDeck {
         self.hand_ids.get(index).copied()
     }
 
+    pub(super) fn hand_position(&self, card: CardInstanceId) -> Option<usize> {
+        self.hand_ids.iter().position(|id| *id == card)
+    }
+
     pub fn into_hand(self) -> Vec<CardInfo> {
         self.hand
     }

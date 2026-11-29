@@ -798,7 +798,9 @@ pub(crate) fn execute_rule_op(
             unreachable!("conditional target expansion is owned by the skill drain")
         }
         RuleOp::FreezeActiveSkillRates => unreachable!("rate freezing is owned by the skill drain"),
-        RuleOp::ApplyOpeningMight { .. } => Err(RuleExecutionError::UnexpectedSkill),
+        RuleOp::ApplyOpeningMight { .. } | RuleOp::ConvertAndUse { .. } => {
+            Err(RuleExecutionError::UnexpectedSkill)
+        }
     }
 }
 

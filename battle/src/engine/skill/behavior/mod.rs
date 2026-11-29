@@ -11,6 +11,7 @@ pub mod classify;
 mod clear_reserves;
 pub(crate) mod client_effect;
 pub mod contract;
+mod convert_and_use;
 pub mod crystal_card;
 pub mod damage_target;
 pub mod detonate;

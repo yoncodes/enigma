@@ -6,6 +6,7 @@ mod anchor;
 pub mod change;
 mod command;
 mod conduit_energy;
+pub(crate) mod convert_and_use;
 pub mod deck;
 pub mod draw;
 pub mod enchant;

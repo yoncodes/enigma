@@ -36,6 +36,7 @@ use crate::engine::{
 mod access;
 mod command_dispatch;
 mod command_prepare;
+mod convert_and_use;
 mod defeat;
 mod entry;
 mod field_level;
@@ -442,6 +443,26 @@ fn drain_state_queue(
             }
             RuleOp::TerminalSettlement => {
                 commit_terminal(managers, base_pool, context, state, &mut result.events);
+            }
+            RuleOp::ConvertAndUse { owner_uid } => {
+                let parent = frame_path
+                    .as_deref()
+                    .or(parent_path.as_deref())
+                    .and_then(|path| active_skill_scope_path(&result.frames, path))
+                    .ok_or(DrainError::MissingActiveSkillContext)?;
+                convert_and_use::run(
+                    DrainAccess {
+                        managers,
+                        pool: base_pool,
+                        catalog,
+                        determinism,
+                        result: &mut result,
+                        state,
+                    },
+                    context,
+                    &parent,
+                    owner_uid,
+                )?;
             }
             RuleOp::Skill(invocation) => drain_skill(
                 DrainAccess {

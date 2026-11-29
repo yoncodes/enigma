@@ -43,6 +43,7 @@ pub enum BattleChange {
     Entity(Box<EntityChanges>),
     MoveFront(crate::engine::manager::entity::position::MoveFrontChanges),
     Card(Box<CardChanges>),
+    ConvertedCards(crate::engine::manager::card::convert_and_use::Change),
     CardStateSnapshot(crate::engine::manager::card::CardStateSnapshot),
     ActionQueueCardState(crate::engine::manager::card::ActionQueueCardState),
     PlayerActionQueue(crate::engine::round::command::PlayerActionQueue),

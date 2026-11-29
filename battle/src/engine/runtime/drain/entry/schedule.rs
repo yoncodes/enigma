@@ -41,6 +41,7 @@ pub fn run_command_group_as(
                 RuleOp::Command(_)
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)
+                | RuleOp::ConvertAndUse { .. }
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion
                 | RuleOp::DeathSettlement(_)

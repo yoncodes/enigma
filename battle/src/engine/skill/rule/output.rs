@@ -138,6 +138,9 @@ pub enum RuleOp {
     Command(BattleCommand),
     Publish(crate::engine::event::payload::BattleEvent),
     Skill(SkillInvocation),
+    ConvertAndUse {
+        owner_uid: i64,
+    },
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {
         origin: crate::engine::skill::rule::CommandOrigin,

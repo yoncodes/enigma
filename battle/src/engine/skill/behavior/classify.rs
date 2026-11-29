@@ -53,6 +53,7 @@ pub enum BehaviorKind {
     ChangePower,
     RecoverPower,
     RecoverPowerAndDelCardsUseSkill,
+    ConvertAndUseCard,
     AddPowerByCritCount,
     TotalSkillRankToPower,
     AddEnergyToCard,
