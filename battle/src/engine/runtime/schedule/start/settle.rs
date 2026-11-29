@@ -234,15 +234,19 @@ pub(crate) fn settle_round_start(
         false,
         &defender_round_start_owner_uids,
     )?;
-    if fight_version == FightVersion::V7 && !entering_uids.is_empty() {
-        promotion::settle_reaction_cycles(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            &mut split_losses,
-        )?;
+    let mut granted_timers = conditions.granted_timers;
+    if fight_version == FightVersion::V7 {
+        granted_timers.extend(timer_grants(&split_losses));
+        if !entering_uids.is_empty() {
+            promotion::settle_reaction_cycles(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &mut split_losses,
+            )?;
+        }
     }
     append(&mut fight_steps, conditions.result);
     append(&mut fight_steps, split_losses);
@@ -250,15 +254,16 @@ pub(crate) fn settle_round_start(
         run_round_start_damage_heal_settlement(managers, pool, catalog, determinism, context)?;
     append(&mut fight_steps, damage_heal_settlement);
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-    append_round_phase(
-        &mut settlement,
-        drain::run_buff_act_setup_stage_for_owners(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            SetupStage::RoundStart,
-            2,
-            &owner_uids,
-        )?,
-    );
+    let buff_setup = drain::run_buff_act_setup_stage_for_owners(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        SetupStage::RoundStart,
+        2,
+        &owner_uids,
+    )?;
+    if fight_version == FightVersion::V7 {
+        granted_timers.extend(timer_grants(&buff_setup));
+    }
+    append_round_phase(&mut settlement, buff_setup);
     append_round_phase(
         &mut settlement,
         run_round_start_after_loss_mechanics(
@@ -276,7 +281,7 @@ pub(crate) fn settle_round_start(
             managers,
             &owner_uids,
             &round_start_duration_snapshot,
-            &conditions.granted_timers,
+            &granted_timers,
         );
         append_round_phase(
             &mut settlement,

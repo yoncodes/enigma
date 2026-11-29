@@ -162,6 +162,13 @@ pub(super) fn granted_timers(
         .collect()
 }
 
+pub(super) fn timer_grants(result: &DrainResult) -> impl Iterator<Item = (i64, i64)> + '_ {
+    result.events.iter().filter_map(|event| match event {
+        BattleEvent::BuffAdded(grant) => Some((grant.target_uid, grant.buff_uid)),
+        _ => None,
+    })
+}
+
 pub(super) fn settlement_timers(
     managers: &BattleManagers,
     owner_uids: &[i64],
