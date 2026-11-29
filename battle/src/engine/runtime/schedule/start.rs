@@ -751,7 +751,7 @@ use before_duration::run_round_start_damage_heal_settlement;
 use before_duration::run_round_start_loss_mechanics;
 use before_duration::run_round_start_skill_mechanics;
 pub(crate) use deal::deal_round_start;
-pub use deal::run_finished_round_transition;
+pub use deal::{finished_round_cards, run_finished_round_transition};
 use settle::round_start_setup_owner_uids;
 pub use settle::run_before_ai_round_start;
 #[cfg(test)]

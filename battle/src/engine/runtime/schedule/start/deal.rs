@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::round::outcome::BattleOutcome;
 
 pub(crate) fn deal_round_start(
     managers: &mut BattleManagers,
@@ -172,10 +173,24 @@ pub(crate) fn deal_round_start(
     ))
 }
 
-pub fn run_finished_round_transition(managers: &BattleManagers) -> (DrainResult, DrainResult) {
+pub fn run_finished_round_transition(
+    managers: &BattleManagers,
+    outcome: BattleOutcome,
+    round: i32,
+) -> (DrainResult, DrainResult) {
     let mut fight_steps = DrainResult::default();
-    push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round: 0 });
+    let advance = match (managers.fight_version(), outcome) {
+        (FightVersion::V6, _) => Some(0),
+        (FightVersion::V7, BattleOutcome::OutOfRounds) => Some(round),
+        (FightVersion::V7, _) => None,
+    };
+    if let Some(round) = advance {
+        push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
+    }
+    (fight_steps, finished_round_cards(managers))
+}
 
+pub fn finished_round_cards(managers: &BattleManagers) -> DrainResult {
     let mut next_round_begin_steps = DrainResult::default();
     push_cue(
         &mut next_round_begin_steps.frames,
@@ -185,5 +200,5 @@ pub fn run_finished_round_transition(managers: &BattleManagers) -> (DrainResult,
             team_type: 1,
         },
     );
-    (fight_steps, next_round_begin_steps)
+    next_round_begin_steps
 }

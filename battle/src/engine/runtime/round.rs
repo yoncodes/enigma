@@ -529,20 +529,13 @@ impl BattleRuntime {
             next_round_dealt_cards,
             next_round_prepared,
         ) = if self.round_state.is_finish {
-            if fight_version == FightVersion::V7 {
-                let (_, next_round) = schedule::run_finished_round_transition(&self.managers);
-                (
-                    Default::default(),
-                    next_round,
-                    Vec::new(),
-                    Vec::new(),
-                    false,
-                )
-            } else {
-                let (round_start, next_round) =
-                    schedule::run_finished_round_transition(&self.managers);
-                (round_start, next_round, Vec::new(), Vec::new(), false)
-            }
+            let outcome = battle_outcome(&self.fight, &pool, &self.managers);
+            let (round_start, next_round) = schedule::run_finished_round_transition(
+                &self.managers,
+                outcome,
+                self.round_state.cur_round,
+            );
+            (round_start, next_round, Vec::new(), Vec::new(), false)
         } else {
             let mut prep_refill_limit = refill_limit;
             let prepared = loop {
@@ -642,7 +635,7 @@ impl BattleRuntime {
                     .map_err(|error| format!("{error:?}"))?;
                 (round_start, next_round, hand_snapshot, dealt_cards, true)
             } else {
-                let (_, next_round) = schedule::run_finished_round_transition(&self.managers);
+                let next_round = schedule::finished_round_cards(&self.managers);
                 (
                     Default::default(),
                     next_round,

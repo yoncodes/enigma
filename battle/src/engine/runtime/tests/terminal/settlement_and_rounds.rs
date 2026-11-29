@@ -241,6 +241,56 @@ fn version_seven_terminal_round_does_not_advance_to_an_unplayed_round() {
 }
 
 #[test]
+fn round_limit_closes_the_completed_round_without_preparing_another() {
+    use crate::engine::round::outcome::BattleOutcome;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    for (version, legacy) in [(6, true), (7, false)] {
+        let mut runtime = runtime(Fight {
+            battle_id: Some(118353100),
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![entity(10, 1)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let limit = runtime.managers.battle_rule.max_round().unwrap();
+        runtime.round_state.cur_round = limit;
+        runtime.fight.cur_round = Some(limit);
+        install_round_start_enemy_kill(&mut runtime, 10, 9_900_091);
+
+        let round = runtime
+            .build_begin_round_from_schedule(&BeginRoundRequest::default())
+            .unwrap();
+
+        assert_eq!(runtime.outcome(), BattleOutcome::OutOfRounds);
+        assert_eq!(runtime.managers.hp.current(-1), 100);
+        assert_eq!(round.is_finish, Some(true));
+        assert_eq!(round.cur_round, Some(limit + 1));
+        let advances = round
+            .fight_step
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .filter(|effect| effect.effect_type == Some(EffectType::Changeround as i32))
+            .map(|effect| effect.effect_num.unwrap_or_default())
+            .collect::<Vec<_>>();
+        assert_eq!(advances, [if legacy { 0 } else { limit + 1 }]);
+    }
+}
+
+#[test]
 fn attacker_settlement_defeat_retires_the_last_conduit() {
     crate::test_support::init_config();
     let entity = |uid, model_id, team_type, hp| FightEntityInfo {
