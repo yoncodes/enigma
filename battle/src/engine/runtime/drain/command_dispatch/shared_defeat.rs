@@ -1,6 +1,6 @@
 use crate::engine::{
     event::payload::{BattleEvent, EntityDiedEvent},
-    manager::entity::EntityManager,
+    manager::{entity::EntityManager, hp::PendingDeath},
     runtime::executor::RuleOutcome,
 };
 
@@ -8,11 +8,11 @@ pub(super) fn group(
     outcome: &RuleOutcome,
     events: Vec<Vec<BattleEvent>>,
     entities: &EntityManager,
-) -> Vec<Vec<BattleEvent>> {
+) -> (Vec<Vec<BattleEvent>>, Vec<PendingDeath>) {
     let hits = match outcome {
         RuleOutcome::Hp(hit) => std::slice::from_ref(hit.as_ref()),
         RuleOutcome::HpBatch(hits) => hits.as_slice(),
-        _ => return events,
+        _ => return (events, Vec::new()),
     };
     let cohorts = hits
         .iter()
@@ -22,13 +22,6 @@ pub(super) fn group(
                 .changes
                 .with_shares()
                 .filter_map(|change| change.death)
-                .map(|death| {
-                    let death = death.transition();
-                    EntityDiedEvent {
-                        source_uid: death.source_uid,
-                        target_uid: death.target_uid,
-                    }
-                })
                 .collect::<Vec<_>>();
             if defeats.len() < 2 {
                 return None;
@@ -37,10 +30,11 @@ pub(super) fn group(
         })
         .collect::<Vec<_>>();
     if cohorts.is_empty() {
-        return events;
+        return (events, Vec::new());
     }
 
     let mut grouped = Vec::with_capacity(events.len());
+    let mut allied_defeats = Vec::new();
     for mut events in events {
         let deaths = events
             .iter()
@@ -50,7 +44,10 @@ pub(super) fn group(
             })
             .collect::<Vec<_>>();
         let Some(cohort) = cohorts.iter().find(|cohort| {
-            cohort.len() == deaths.len() && cohort.iter().all(|death| deaths.contains(death))
+            cohort.len() == deaths.len()
+                && cohort
+                    .iter()
+                    .all(|&death| deaths.contains(&death_event(death)))
         }) else {
             grouped.push(events);
             continue;
@@ -59,23 +56,36 @@ pub(super) fn group(
         if !events.is_empty() {
             grouped.push(events);
         }
-        grouped.extend(
-            cohort
-                .iter()
-                .map(|death| vec![BattleEvent::EntityDied(*death)]),
-        );
+        for &death in cohort {
+            let event = death_event(death);
+            grouped.push(vec![BattleEvent::EntityDied(event)]);
+            if entities.team_type(event.target_uid) == Some(1) {
+                allied_defeats.push(death);
+            }
+        }
     }
-    grouped
+    (grouped, allied_defeats)
+}
+
+fn death_event(death: PendingDeath) -> EntityDiedEvent {
+    let death = death.transition();
+    EntityDiedEvent {
+        source_uid: death.source_uid,
+        target_uid: death.target_uid,
+    }
 }
 
 fn in_formation_order(
-    deaths: &[EntityDiedEvent],
+    deaths: &[PendingDeath],
     entities: &EntityManager,
-) -> Option<Vec<EntityDiedEvent>> {
+) -> Option<Vec<PendingDeath>> {
     let mut ordered = Vec::with_capacity(deaths.len());
     let mut previous_position = 0;
     for uid in entities.ordered_uids() {
-        let Some(death) = deaths.iter().find(|death| death.target_uid == uid) else {
+        let Some(death) = deaths
+            .iter()
+            .find(|death| death.transition().target_uid == uid)
+        else {
             continue;
         };
         let position = entities.identity(uid)?.position?;

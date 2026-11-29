@@ -77,6 +77,11 @@ fn each_death_event_group_settles_before_the_next_group_reacts() {
     let mut state = DrainState::new(TargetContext::default());
     let mut frames = Vec::new();
     let root = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+    let death_groups = pending_deaths
+        .iter()
+        .copied()
+        .map(DeathEventGroup::BatchCards)
+        .collect::<Vec<_>>();
     let reactions = dispatch_event_groups(
         ReactionAccess {
             pool: &pool,
@@ -100,7 +105,7 @@ fn each_death_event_group_settles_before_the_next_group_reacts() {
             owner_uids: None,
             lane: None,
         },
-        Some(&pending_deaths),
+        Some(&death_groups),
         None,
     )
     .unwrap();
@@ -111,8 +116,8 @@ fn each_death_event_group_settles_before_the_next_group_reacts() {
             .iter()
             .filter_map(|queued| match &queued.op {
                 RuleOp::Skill(invocation) => Some((invocation.plan.skill_id, 0)),
-                RuleOp::DeathEventGroupComplete(death) => {
-                    Some((0, death.transition().target_uid))
+                RuleOp::DeathEventGroupComplete(group) => {
+                    Some((0, group.death().transition().target_uid))
                 }
                 _ => None,
             })

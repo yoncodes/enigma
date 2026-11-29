@@ -423,15 +423,27 @@ pub(super) fn drain_command(
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
-    let event_groups = if active_action_scope.is_some()
+    let (event_groups, shared_hit_defeats) = if active_action_scope.is_some()
         && matches!(trigger, SkillOpTrigger::Active)
         && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
     {
         shared_defeat::group(&outcome, event_groups, &managers.entity)
     } else {
-        event_groups
+        (event_groups, Vec::new())
     };
     let pending_deaths = outcome.take_deaths();
+    let death_groups = active_action_scope.is_some().then(|| {
+        pending_deaths
+            .iter()
+            .map(|&death| {
+                if shared_hit_defeats.contains(&death) {
+                    DeathEventGroup::SharedHitCards(death)
+                } else {
+                    DeathEventGroup::BatchCards(death)
+                }
+            })
+            .collect::<Vec<_>>()
+    });
     let original_pending_deaths = pending_deaths.clone();
     publication::record(
         DrainAccess {
@@ -493,9 +505,7 @@ pub(super) fn drain_command(
             team_layer_settlements,
             released_hit_events: released_hit_events.as_deref(),
             terminal_owner_uids: terminal_owner_uids.as_deref(),
-            pending_deaths: active_action_scope
-                .is_some()
-                .then_some(pending_deaths.as_slice()),
+            death_groups: death_groups.as_deref(),
             was_skill_action_started,
             was_hp_batch,
         },

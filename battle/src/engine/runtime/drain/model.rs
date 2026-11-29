@@ -274,12 +274,12 @@ pub(super) fn queued_death_event_group_settlement(
 }
 
 pub(super) fn queued_death_event_group_completion(
-    death: crate::engine::manager::hp::PendingDeath,
+    group: DeathEventGroup,
     event: &crate::engine::event::payload::EntityDiedEvent,
     parent_path: &[usize],
 ) -> QueuedOp {
     QueuedOp {
-        op: RuleOp::DeathEventGroupComplete(death),
+        op: RuleOp::DeathEventGroupComplete(group),
         trigger: SkillOpTrigger::Event(BattleEvent::EntityDied(*event)),
         skill_execution: None,
         frame_path: None,

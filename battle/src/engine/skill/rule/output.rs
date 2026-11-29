@@ -18,7 +18,7 @@ use crate::engine::{
         },
         gauge::{GaugeBatchId, GaugeCommand},
         hedone_counter::{HedoneCounterClearCommand, HedoneCounterCommand, HedoneDamageCommand},
-        hp::{HpCommand, LinkedHit},
+        hp::{HpCommand, LinkedHit, PendingDeath},
         indicator::{IndicatorClearCommand, IndicatorCommand},
         injury::InjuryCommand,
         revive::ReviveCommand,
@@ -133,6 +133,20 @@ pub enum BattleCommand {
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendCommand),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeathEventGroup {
+    BatchCards(PendingDeath),
+    SharedHitCards(PendingDeath),
+}
+
+impl DeathEventGroup {
+    pub(crate) fn death(self) -> PendingDeath {
+        match self {
+            Self::BatchCards(death) | Self::SharedHitCards(death) => death,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant)]
 pub enum RuleOp {
@@ -148,7 +162,7 @@ pub enum RuleOp {
     },
     ImmediateReservePromotion,
     DeathSettlement(crate::engine::manager::hp::PendingDeath),
-    DeathEventGroupComplete(crate::engine::manager::hp::PendingDeath),
+    DeathEventGroupComplete(DeathEventGroup),
     SubscriberGroupComplete,
     TerminalSettlement,
     BeginSkillAction {

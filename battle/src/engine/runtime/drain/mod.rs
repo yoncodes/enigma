@@ -26,7 +26,7 @@ use crate::engine::{
         effect::SkillEffectCatalog,
         rule::{
             SetupStage,
-            output::{BattleCommand, RuleOp},
+            output::{BattleCommand, DeathEventGroup, RuleOp},
         },
         subscriber::SubscriberError,
         target::{TargetContext, TargetPool, TargetRequest, TargetResolver, targets_enemy},
@@ -392,21 +392,24 @@ fn drain_state_queue(
                 result.outcomes.append(&mut promoted.outcomes);
                 result.events.append(&mut promoted.events);
             }
-            RuleOp::DeathEventGroupComplete(death) => {
-                state.complete_death_event_group(death);
-                if managers.hp.is_current_death(death) {
-                    let transition = death.transition();
-                    let parent_path = parent_path
-                        .as_deref()
-                        .or(frame_path.as_deref())
-                        .expect("death event group completion keeps its parent frame");
-                    let mut settlements =
-                        queued_defeated_entity_halo_cleanup(managers, transition, parent_path)
-                            .into_iter()
-                            .collect::<Vec<_>>();
-                    settlements.push(queued_death_event_group_settlement(death, parent_path));
-                    prepend(queue, settlements);
-                }
+            RuleOp::DeathEventGroupComplete(group) => {
+                let parent_path = parent_path
+                    .as_deref()
+                    .or(frame_path.as_deref())
+                    .expect("death event group completion keeps its parent frame");
+                defeat::complete_group(
+                    DrainAccess {
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        result: &mut result,
+                        state,
+                    },
+                    group,
+                    parent_path,
+                    queue,
+                )?;
             }
             RuleOp::SubscriberGroupComplete => {
                 let group = subscriber
