@@ -35,6 +35,7 @@ pub enum OutputOwner {
     InitialSovereignBoost,
     Parent,
     CausingEvent,
+    TriggerParent,
     SetupParent,
     SetupOrFinalSettlementParent,
 }
@@ -51,6 +52,8 @@ impl OutputOwner {
         match self {
             Self::CausingEvent if event.is_some() => Self::Parent,
             Self::CausingEvent => Self::Skill,
+            Self::TriggerParent if event.is_some() || setup_triggered => Self::Parent,
+            Self::TriggerParent => Self::Skill,
             Self::SetupParent if setup_triggered => Self::Parent,
             Self::SetupParent => Self::Skill,
             Self::SetupOrFinalSettlementParent

@@ -586,6 +586,7 @@ pub(super) fn drain_command(
                 (Some(output_frame_path(owner, &frame_path)), None)
             }
             crate::engine::skill::behavior::registry::OutputOwner::CausingEvent
+            | crate::engine::skill::behavior::registry::OutputOwner::TriggerParent
             | crate::engine::skill::behavior::registry::OutputOwner::ActionSkillReaction
             | crate::engine::skill::behavior::registry::OutputOwner::NestedLifecycleMechanic
             | crate::engine::skill::behavior::registry::OutputOwner::InitialSovereignBoost

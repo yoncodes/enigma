@@ -818,6 +818,7 @@ fn output_frame_path(
         OutputOwner::Skill => return current.to_vec(),
         OutputOwner::Parent => {}
         OutputOwner::CausingEvent
+        | OutputOwner::TriggerParent
         | OutputOwner::ActionSkillReaction
         | OutputOwner::NestedLifecycleMechanic
         | OutputOwner::InitialSovereignBoost
