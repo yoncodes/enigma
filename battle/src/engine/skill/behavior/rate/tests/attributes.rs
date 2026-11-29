@@ -234,12 +234,22 @@ fn passive_attr_fix_uses_action_start_moxie_after_payment() {
 }
 
 #[test]
-fn owner_wide_passive_skill_rate_repeats_are_global_to_the_attack() {
+fn team_injury_rate_consumes_opening_count_for_the_entire_attack() {
+    use crate::engine::{
+        manager::injury::{InjuryCommand, InjuryRecord},
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+    crate::test_support::init_config();
     let mut effects = SkillEffectCatalog::default();
+    let source = TargetRequest {
+        code: 103,
+        raw: Vec::new(),
+    };
     let mut slot = SkillEffectSlot::new(
         ParsedBehavior::new(10001, "SkillRateUp", vec![300]),
-        TargetRequest::self_only(),
+        source.clone(),
     );
+    slot.condition_target = source;
     slot.conditions = vec![
         ParsedCondition {
             opcode: 507201,
@@ -254,6 +264,10 @@ fn owner_wide_passive_skill_rate_repeats_are_global_to_the_attack() {
             raw_args: vec!["20".into()],
         },
     ];
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
     effects.insert(ParsedSkillEffect {
         skill_id: 100,
         slots: vec![slot],
@@ -270,8 +284,50 @@ fn owner_wide_passive_skill_rate_repeats_are_global_to_the_attack() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
-    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut managers = BattleManagers::seeded(&fight);
+    let record = |injured_targets| {
+        InjuryCommand::RecordAction(InjuryRecord {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(760, "ControlTeamInjuryCountRound"),
+            },
+            source_uid: 10,
+            team_type: 1,
+            injured_targets,
+            counter_owner_uid: 10,
+        })
+    };
+    managers.injury.execute(record(vec![10, 11, 12]));
+    let pool = TargetPool::from_fight(&fight);
+    let context = TargetContext {
+        active_skill_id: 200,
+        ..Default::default()
+    };
+    let action = SkillRequest {
+        source_uid: 10,
+        skill_id: 200,
+    };
+    let mut modifiers = SkillModifiers::default();
+    let mut determinism = RoundDeterminism::default();
+
+    let Some(RuleOp::Command(BattleCommand::Injury(command))) = consume_team_injury_count(
+        &mut modifiers,
+        action,
+        1,
+        RateRuntime {
+            effects: &effects,
+            managers: &managers,
+            pool: &pool,
+            context,
+        },
+        &mut determinism,
+    ) else {
+        panic!("expected the action's injury counter to be consumed");
+    };
+    let consumed = managers.injury.execute(command);
+    assert_eq!((consumed.before, consumed.after), (3, 0));
+    let new_injury = managers.injury.execute(record(vec![10]));
+    assert_eq!((new_injury.before, new_injury.after), (0, 1));
 
     emit_passive_attack_attributes(
         &mut modifiers,
@@ -281,14 +337,13 @@ fn owner_wide_passive_skill_rate_repeats_are_global_to_the_attack() {
         RateRuntime {
             effects: &effects,
             managers: &managers,
-            pool: &TargetPool::from_fight(&fight),
+            pool: &pool,
             context: TargetContext {
-                active_skill_id: 200,
-                team_injury_count_round: 3,
-                ..Default::default()
+                team_injury_count_round: new_injury.after,
+                ..context
             },
         },
-        &mut RoundDeterminism::default(),
+        &mut determinism,
     );
 
     assert_eq!(modifiers.rates.len(), 3);

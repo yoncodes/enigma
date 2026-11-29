@@ -7,8 +7,8 @@ pub(super) fn collect_attack_modifier_slot(
     slot: &SkillEffectSlot,
     runtime: RateRuntime<'_>,
     determinism: &mut RoundDeterminism,
-    side: ModifierSide,
-) -> bool {
+    route: ModifierRoute,
+) -> Option<crate::engine::skill::rule::DefinitionKey> {
     let ModifierOwner {
         uid: owner_uid,
         skill_id: owner_skill_id,
@@ -20,28 +20,22 @@ pub(super) fn collect_attack_modifier_slot(
         context,
         ..
     } = runtime;
-    let incoming_side = side == ModifierSide::IncomingTarget;
+    let incoming_side = route == ModifierRoute::IncomingTarget;
     let incoming = condition_registry::attack_modifier_side(&slot.conditions)
         == Some(condition_registry::AttackModifierSide::IncomingTarget);
     if incoming != incoming_side {
-        return false;
+        return None;
     }
-    let Some(definition) = super::super::registry::find(&slot.behavior) else {
-        return false;
-    };
-    let Some(collect) = definition.collect_attack_modifier else {
-        return false;
-    };
+    let definition = super::super::registry::find(&slot.behavior)?;
+    let collect = definition.collect_attack_modifier?;
     if definition
         .supports_attack_modifier
         .is_some_and(|supports| !supports(managers, owner_skill_id, &slot.behavior))
     {
-        return false;
+        return None;
     }
-    let Ok(route) = slot.compiled_route.as_ref() else {
-        return false;
-    };
-    let attack_modifier_drivers = route
+    let compiled = slot.compiled_route.as_ref().ok()?;
+    let attack_modifier_drivers = compiled
         .branches
         .iter()
         .filter_map(|branch| match branch.driver {
@@ -65,9 +59,12 @@ pub(super) fn collect_attack_modifier_slot(
             _ => None,
         })
         .collect::<Vec<_>>();
-    let has_static_branch = route.branches.iter().any(|branch| branch.driver.is_none());
+    let has_static_branch = compiled
+        .branches
+        .iter()
+        .any(|branch| branch.driver.is_none());
     if !has_static_branch && attack_modifier_drivers.is_empty() {
-        return false;
+        return None;
     }
     let mut condition_sets = has_static_branch
         .then(|| slot.conditions.clone())
@@ -78,9 +75,13 @@ pub(super) fn collect_attack_modifier_slot(
             .into_iter()
             .map(|key| satisfied_conditions(&slot.conditions, key)),
     );
-    let Some(source_team) = pool.team_type(owner_uid) else {
-        return false;
-    };
+    let source_team = pool.team_type(owner_uid)?;
+    let injury_at_opening = super::injury_count::uses_opening(slot);
+    match route {
+        ModifierRoute::InjuryOpening if !injury_at_opening => return None,
+        ModifierRoute::SourceHit if injury_at_opening => return None,
+        _ => {}
+    }
     for conditions in condition_sets {
         let rate_count_before = modifiers.rates.len();
         let targets = TargetResolver::resolve(
@@ -158,15 +159,12 @@ pub(super) fn collect_attack_modifier_slot(
         if collect_count == 0 {
             continue;
         }
-        let modifier_target_uid = if incoming_side
-            || (side == ModifierSide::Source
-                && (targets_subject || uses_current_hit_target)
-                && !targets_owner)
-        {
-            modifier_subject.unwrap_or_default()
-        } else {
-            0
-        };
+        let modifier_target_uid =
+            if incoming_side || ((targets_subject || uses_current_hit_target) && !targets_owner) {
+                modifier_subject.unwrap_or_default()
+            } else {
+                0
+            };
         let mut collected = false;
         for _ in 0..collect_count {
             let mut target_context = context;
@@ -196,18 +194,21 @@ pub(super) fn collect_attack_modifier_slot(
                 && modifiers.rates.len() > rate_count_before
             {
                 eprintln!(
-                    "attack modifier rate side={side:?} owner={owner_uid} skill={owner_skill_id} active_skill={active_skill_id} opcode={} rates={:?}",
+                    "attack modifier rate route={route:?} owner={owner_uid} skill={owner_skill_id} active_skill={active_skill_id} opcode={} rates={:?}",
                     slot.behavior.spec.key.opcode,
                     &modifiers.rates[rate_count_before..],
                 );
             }
-            modifiers.consume_team_injury_count_round = modifiers
-                .consume_team_injury_count_round
-                .or_else(|| team_injury_count_key(&conditions));
-            return true;
+            let injury_key = team_injury_count_key(&conditions);
+            if route == ModifierRoute::InjuryOpening {
+                return injury_key;
+            }
+            modifiers.consume_team_injury_count_round =
+                modifiers.consume_team_injury_count_round.or(injury_key);
+            return None;
         }
     }
-    false
+    None
 }
 
 fn team_injury_count_key(
@@ -276,7 +277,7 @@ pub fn emit_active_target_attack_attributes(
             slot,
             runtime,
             determinism,
-            ModifierSide::Source,
+            ModifierRoute::SourceHit,
         );
     }
 }
@@ -309,7 +310,7 @@ pub(crate) fn active_modifiers(
             slot,
             RateRuntime { context, ..runtime },
             &mut determinism,
-            ModifierSide::Source,
+            ModifierRoute::SourceHit,
         );
     }
     modifiers
@@ -403,7 +404,7 @@ pub(crate) fn incoming_target_attack_modifiers(
                     context,
                 },
                 determinism,
-                ModifierSide::IncomingTarget,
+                ModifierRoute::IncomingTarget,
             );
             if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage)
                 && (modifiers.attack_attributes.len() > attribute_count_before

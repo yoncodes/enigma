@@ -366,9 +366,10 @@ pub struct RateRuntime<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ModifierSide {
-    Source,
+enum ModifierRoute {
+    SourceHit,
     IncomingTarget,
+    InjuryOpening,
 }
 
 #[derive(Clone, Copy)]
@@ -661,6 +662,8 @@ fn crystal_fixed_skill_rates(
 mod tests;
 
 mod attack_modifier;
+mod injury_count;
+pub(crate) use injury_count::consume as consume_team_injury_count;
 mod conduit;
 mod ex_point;
 mod passive_hit;
