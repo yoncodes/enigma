@@ -6,6 +6,7 @@ mod bullet_timing;
 mod burn_application;
 mod conduit_timing;
 mod configured_targets;
+mod critical_action;
 mod damage_reactions;
 mod death_reactions;
 mod limits_and_outcomes;
