@@ -323,6 +323,13 @@ pub const fn uses_active_skill_target_group(mut metadata: ConditionMetadata) -> 
     metadata
 }
 
+pub(super) const fn uses_inherited_skill_targets(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.behavior_target_source = BehaviorTargetSource::InheritedSkillTargets;
+    metadata
+}
+
 pub const fn uses_hit_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.behavior_target_source = BehaviorTargetSource::HitTargets;
     metadata

@@ -47,7 +47,7 @@ pub use metadata::{
 use metadata::{
     after_settlement, bloodtithe_gain, channel_psychube, moxie_spend_targets, phased_predicate,
     qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
-    team_buff_layer_reward, with_attacker_setup_override,
+    team_buff_layer_reward, uses_inherited_skill_targets, with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 
@@ -160,8 +160,18 @@ pub enum BehaviorTargetSource {
     Resolved,
     ActiveSkillTargets,
     ActiveSkillTargetGroup,
+    InheritedSkillTargets,
     HitTargets,
     EventSubject,
+}
+
+impl BehaviorTargetSource {
+    pub fn uses_active_skill_targets(self, inherits_action_targets: bool) -> bool {
+        matches!(
+            self,
+            Self::ActiveSkillTargets | Self::ActiveSkillTargetGroup
+        ) || (inherits_action_targets && self == Self::InheritedSkillTargets)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -429,14 +439,15 @@ pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorT
     .map(|definition| definition.behavior_target_order)
 }
 
-pub fn conditions_use_active_skill_targets(conditions: &[ParsedCondition]) -> bool {
+pub fn conditions_use_active_skill_targets(
+    conditions: &[ParsedCondition],
+    inherits_action_targets: bool,
+) -> bool {
     super::query::find(conditions, &|condition| {
         find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
-            matches!(
-                definition.behavior_target_source,
-                BehaviorTargetSource::ActiveSkillTargets
-                    | BehaviorTargetSource::ActiveSkillTargetGroup
-            )
+            definition
+                .behavior_target_source
+                .uses_active_skill_targets(inherits_action_targets)
         })
     })
     .is_some()

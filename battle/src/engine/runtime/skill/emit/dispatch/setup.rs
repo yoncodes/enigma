@@ -253,6 +253,7 @@ pub(super) fn prepare<'a>(
                 slot,
                 crate::engine::skill::condition::registry::conditions_use_active_skill_targets(
                     &slot.conditions,
+                    false,
                 ),
             )
         });
