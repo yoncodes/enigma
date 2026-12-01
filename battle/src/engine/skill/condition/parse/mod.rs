@@ -133,6 +133,11 @@ pub enum ParsedConditionKind {
         divisor: i32,
         max_count: i32,
     },
+    PerFieldAllyStatusTypeCount {
+        status_ids: Vec<i32>,
+        divisor: i32,
+        max_count: i32,
+    },
     BuffAdded(Vec<i32>),
     BuffTypeAdded(Vec<i32>),
     BuffRemoved(Vec<i32>),

@@ -505,7 +505,7 @@ fn team_status_type_groups_keep_divisor_cap_and_categories() {
             "PerSelfTeamTypeType2BuffTypeIdNum",
             &["3".into(), "5".into(), "1,3,5,7,14".into()]
         ),
-        Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
             status_ids: vec![1, 3, 5, 7, 14],
             divisor: 3,
             max_count: 5,

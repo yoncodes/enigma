@@ -510,6 +510,28 @@ pub fn per_team_status_type_count(
     _: &str,
     raw_args: &[String],
 ) -> Option<ParsedConditionKind> {
+    let (divisor, max_count, status_ids) = status_type_count_args(raw_args)?;
+    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        divisor,
+        max_count,
+        status_ids,
+    })
+}
+
+pub fn per_field_ally_status_type_count(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let (divisor, max_count, status_ids) = status_type_count_args(raw_args)?;
+    Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
+        divisor,
+        max_count,
+        status_ids,
+    })
+}
+
+fn status_type_count_args(raw_args: &[String]) -> Option<(i32, i32, Vec<i32>)> {
     let [divisor, max_count, status_ids] = raw_args else {
         return None;
     };
@@ -519,11 +541,7 @@ pub fn per_team_status_type_count(
     if divisor <= 0 || max_count <= 0 || status_ids.iter().any(|status| *status <= 0) {
         return None;
     }
-    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
-        divisor,
-        max_count,
-        status_ids,
-    })
+    Some((divisor, max_count, status_ids))
 }
 
 pub fn per_distinct_status_type_count(

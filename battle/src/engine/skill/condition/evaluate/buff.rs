@@ -319,6 +319,25 @@ pub(super) fn per_team_buff_status_type_count(
     })
 }
 
+pub(super) fn field_ally_status_type_count(
+    source_uid: i64,
+    status_ids: &[i32],
+    pool: &TargetPool,
+    managers: Option<&BattleManagers>,
+) -> Option<i32> {
+    let managers = managers?;
+    let allies = pool
+        .field_allies(source_uid)
+        .into_iter()
+        .map(|ally| ally.uid)
+        .collect::<Vec<_>>();
+    Some(
+        managers
+            .buff
+            .authored_status_type_count(&allies, status_ids),
+    )
+}
+
 pub(super) fn buff_added(
     buff_ids: &[i32],
     condition_targets: &[i64],

@@ -75,6 +75,12 @@ pub(super) fn condition_repeat_count(
                 / (*divisor).max(1))
             .clamp(0, *max_count)
         }),
+        ParsedConditionKind::PerFieldAllyStatusTypeCount {
+            status_ids,
+            divisor,
+            max_count,
+        } => buff::field_ally_status_type_count(source_uid, status_ids, pool, managers)
+            .map(|count| (count / *divisor).min(*max_count)),
         ParsedConditionKind::PerConduitCounter {
             kind,
             divisor,

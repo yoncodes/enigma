@@ -317,15 +317,25 @@ impl BuffManager {
     }
 
     pub fn team_buff_status_type_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
+        self.distinct_buff_types(uids, |definition| {
+            status_ids
+                .iter()
+                .any(|status_id| definition.matches_type_category(*status_id))
+        })
+    }
+
+    pub(crate) fn authored_status_type_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
+        self.distinct_buff_types(uids, |definition| {
+            status_ids.contains(&definition.status_id)
+        })
+    }
+
+    fn distinct_buff_types(&self, uids: &[i64], matches: impl Fn(&BuffDefinition) -> bool) -> i32 {
         let mut type_ids = Vec::new();
         for active in self.buffs.iter().filter(|active| {
             active.effective
                 && uids.contains(&active.owner_uid)
-                && active.definition.as_ref().is_some_and(|definition| {
-                    status_ids
-                        .iter()
-                        .any(|status_id| definition.matches_type_category(*status_id))
-                })
+                && active.definition.as_ref().is_some_and(&matches)
         }) {
             if !type_ids.contains(&active.type_id) {
                 type_ids.push(active.type_id);
