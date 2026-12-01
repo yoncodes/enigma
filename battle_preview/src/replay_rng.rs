@@ -12,6 +12,7 @@ use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 mod conduit_ex_point_rolls;
 mod opening_buffs;
 mod periodic_origin_crit;
+mod power_card_rank;
 mod random_arsenal;
 mod random_buff;
 mod random_grant_target;
@@ -35,6 +36,7 @@ pub fn opening_determinism(
         .enqueue_condition_random_choices(conduit_ex_point_rolls::choices(&catalog, round, true));
     determinism.enqueue_hand_rank_choices(opening_hand_rank_choices(game_data, fight, round));
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
+    determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));
     determinism.replace_card_energy_allocations(card_energy_allocations(round));
     let draws = round
         .team_a_cards1
@@ -127,6 +129,10 @@ pub fn seed_action_determinism(
             .into_iter()
             .chain(round_card_level_choices(catalog, round)),
     );
+    runtime.seed_paid_card_ranks(power_card_rank::choices(
+        catalog,
+        &round.next_round_begin_step,
+    ));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
     runtime.seed_random_skills(random_skill_choices(catalog, round));
     runtime.seed_shell_moxie_choices(shell_moxie_choices(config::configs::get(), round));

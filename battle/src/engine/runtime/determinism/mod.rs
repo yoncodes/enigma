@@ -4,7 +4,9 @@ use sonettobuf::CardInfo;
 
 use crate::engine::manager::card::{CardPlayChoice, RefilledCardSource};
 
+mod paid_card_rank;
 mod random_buff;
+pub use paid_card_rank::PaidCardRankChoice;
 pub use random_buff::RandomBuffChoice;
 
 type StartDeckSeed = (Vec<CardInfo>, Vec<CardInfo>, Vec<CardInfo>, usize);
@@ -96,6 +98,7 @@ pub struct RoundDeterminism {
     random_buff_choices: VecDeque<i32>,
     random_buff_pools: VecDeque<RandomBuffChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
+    paid_card_ranks: VecDeque<PaidCardRankChoice>,
     hand_card_choices: VecDeque<HandCardChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,

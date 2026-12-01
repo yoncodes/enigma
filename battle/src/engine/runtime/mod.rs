@@ -384,6 +384,13 @@ impl BattleRuntime {
         self.determinism.replace_hand_rank_choices(choices);
     }
 
+    pub fn seed_paid_card_ranks(
+        &mut self,
+        ranks: impl IntoIterator<Item = determinism::PaidCardRankChoice>,
+    ) {
+        self.determinism.replace_paid_card_ranks(ranks);
+    }
+
     pub fn seed_shell_moxie_choices(&mut self, choices: impl IntoIterator<Item = bool>) {
         self.determinism.replace_shell_moxie_choices(choices);
     }

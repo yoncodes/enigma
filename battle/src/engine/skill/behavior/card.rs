@@ -525,6 +525,15 @@ fn power_card_upgrade_ops(
         .current;
     let origin = super::command_origin(behavior)?;
     let mut ops = Vec::new();
+    let rule = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        behavior.effect_id,
+        behavior.slot,
+        origin.key,
+    );
+    let mut observed =
+        context
+            .determinism
+            .take_paid_card_ranks(rule, context.active_skill_id, context.source_uid);
 
     loop {
         let mut candidates = hand
@@ -549,23 +558,21 @@ fn power_card_upgrade_ops(
             break;
         };
         candidates.retain(|(_, rank, _, _)| *rank == lowest_rank);
-        let candidate_indices = candidates
-            .iter()
-            .map(|(hand_index, _, _, _)| *hand_index)
-            .collect::<Vec<_>>();
-        let hand_index = context
-            .determinism
-            .take_hand_rank_choice(
-                behavior.spec.key.opcode,
-                context.source_uid,
-                &candidate_indices,
-            )
-            .or_else(|| {
-                context
-                    .determinism
-                    .lua_random_index(candidates.len())
-                    .map(|chosen| candidates[chosen].0)
-            })?;
+        let rolled = context.determinism.lua_random_index(candidates.len())?;
+        let hand_index = match observed.pop_front() {
+            Some(choice)
+                if candidates.iter().any(|&(index, _, cost, next_skill_id)| {
+                    (index, cost, next_skill_id)
+                        == (choice.hand_index, choice.cost, choice.next_skill_id)
+                }) =>
+            {
+                choice.hand_index
+            }
+            _ => {
+                observed.clear();
+                candidates[rolled].0
+            }
+        };
         let (_, _, cost, next_skill_id) = candidates
             .iter()
             .find(|(candidate_index, _, _, _)| *candidate_index == hand_index)
