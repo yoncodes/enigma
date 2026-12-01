@@ -82,6 +82,10 @@ impl TargetResolver {
         }
     }
 
+    pub(crate) fn is_assist_boss(request: &TargetRequest) -> bool {
+        target_rule(request.code) == Some(TargetRule::AssistBoss) && request.raw.is_empty()
+    }
+
     pub(crate) fn is_highest_moxie(request: &TargetRequest) -> bool {
         target_rule(request.code) == Some(TargetRule::HighestExPointAlly)
             && highest_moxie::supports(&request.raw)

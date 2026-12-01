@@ -14,8 +14,10 @@ use crate::engine::{
         action::{SkillExecutionMode, SkillInvocation, SkillPhase, SkillTarget},
         behavior::{self, BehaviorOpContext, classify::BehaviorKind},
         condition::{
-            conditions_fire_count, conditions_match, registry::ConsequencePolicy,
-            resource::ResourceConditionContext, satisfied_card_enchants, satisfied_conditions,
+            conditions_fire_count, conditions_match,
+            registry::ConsequencePolicy,
+            resource::{ResourceConditionContext, pooled_moxie::PooledMoxie},
+            satisfied_card_enchants, satisfied_conditions,
         },
         effect::{SkillEffectCatalog, SkillEffectSlot},
         rule::{

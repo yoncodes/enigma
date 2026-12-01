@@ -230,6 +230,10 @@ pub(super) fn emit(
         let per_target_conditions = behavior_target_order.is_some();
         let fire_count = if per_target_conditions {
             1
+        } else if PooledMoxie::for_slot(slot, managers.fight_version()).is_some() {
+            i32::from(selected_event.is_some_and(|event| {
+                PooledMoxie::receives(event, invocation.plan.source_uid, pool)
+            }))
         } else {
             let resource_count = selected_event.and_then(resource_event).and_then(|event| {
                 resource_fire_count(

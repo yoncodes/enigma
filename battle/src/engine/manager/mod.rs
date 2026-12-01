@@ -94,7 +94,7 @@ pub struct BattleManagers {
     rule_fires: HashMap<(i64, i32, crate::engine::skill::effect::RuleLimitOwner), i32>,
     round_rule_fires: HashMap<(i64, i32, crate::engine::skill::effect::RuleLimitOwner), i32>,
     buff_act_fires: HashMap<(i64, i64, crate::engine::skill::rule::DefinitionKey), i32>,
-    rule_progress: HashMap<(i64, i64, crate::engine::skill::rule::DefinitionKey, i32), i32>,
+    rule_progress: HashMap<(i64, i64, rule_fire::ProgressRule, i32), i32>,
 }
 
 pub(crate) enum DynamicAttributes {
@@ -529,7 +529,7 @@ mod entity_ops;
 mod ex_point_ops;
 mod hp_ops;
 mod projection;
-mod rule_fire;
+pub(crate) mod rule_fire;
 
 #[cfg(test)]
 use projection::base_hero_sp_attribute;

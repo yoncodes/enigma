@@ -711,6 +711,8 @@ pub(crate) fn emit_runtime_ops(
     RUNTIME_EMITTERS[index](context, slot, catalog)
 }
 
+pub(crate) const CHANGE_POWER_OPCODE: i32 = 50017;
+
 behavior_definitions! {
     [60295] "UnnamedStrengthen" => super::sovereign_enhancement::Handler, SovereignEnhancement, SourceOpening, destination;
     [60296] "UnnamedMoveCard" => super::sovereign_boost::Handler, InitialSovereignBoost, Immediate, destination;
@@ -724,7 +726,7 @@ behavior_definitions! {
     [30002] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [30011] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [20011] "AverageLife" => super::resource::Handler, AverageLife, Immediate, destination, super::resource::supports_average_life;
-    [50017] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
+    [CHANGE_POWER_OPCODE] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
         ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) },
         ConditionTrigger { key: DefinitionKey::new(30210, "AttackCrit"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) },
     ])), super::resource::supports_power_change;

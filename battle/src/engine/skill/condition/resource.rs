@@ -10,6 +10,8 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod pooled_moxie;
+
 pub fn ex_point_at_least(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     ex_point(args, ConditionCompare::GreaterThanOrEqual)
 }
