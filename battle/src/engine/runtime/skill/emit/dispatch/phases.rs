@@ -180,18 +180,18 @@ pub(super) fn finish(
                 frame_owner: None,
             });
         }
-        for feature in damage.avoided {
+        for feature in &damage.avoided {
             let act_id = feature
                 .act_id()
                 .ok_or_else(|| SkillOpError::UnregisteredBuffAct {
                     opcode: 0,
                     type_name: feature.act_type.clone(),
                 })?;
-            let ops = crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(&feature)
+            let ops = crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(feature)
                 .ok_or_else(|| SkillOpError::UnregisteredBuffAct {
-                    opcode: act_id,
-                    type_name: feature.act_type.clone(),
-                })?;
+                opcode: act_id,
+                type_name: feature.act_type.clone(),
+            })?;
             execution.record_triggered_buff_feature(
                 crate::engine::event::payload::BuffFeatureTriggeredEvent {
                     owner_uid: feature.owner_uid,
@@ -226,6 +226,15 @@ pub(super) fn finish(
                 frame_owner: None,
             });
         }
+        outputs.extend(damage.avoided.into_iter().map(|feature| SkillEmissionOp {
+            op: RuleOp::Publish(crate::engine::event::payload::BattleEvent::AttackAvoided {
+                source_uid: invocation.plan.source_uid,
+                target_uid: feature.owner_uid,
+            }),
+            owner: behavior::registry::OutputOwner::Skill,
+            consequence: ConsequencePolicy::Default,
+            frame_owner: None,
+        }));
     }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage) {
         let additional_damage_commands = execution.take_additional_damage();

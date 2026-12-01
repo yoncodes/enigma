@@ -24,6 +24,7 @@ pub enum EventKind {
     HealResolved,
     ToughnessBroken,
     TargetAttacked,
+    AttackAvoided,
     ExPointChanged,
     UltimateMoxiePaid,
     EurekaChanged,

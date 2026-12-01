@@ -379,6 +379,10 @@ pub enum BattleEvent {
         target_defeated: bool,
     },
     Hit(HitEvent),
+    AttackAvoided {
+        source_uid: i64,
+        target_uid: i64,
+    },
     EntityDied(EntityDiedEvent),
     BattleTerminalCommitted {
         outcome: crate::engine::round::outcome::BattleOutcome,
@@ -455,6 +459,7 @@ impl BattleEvent {
             Self::HpLost { source_uid, .. }
             | Self::DamageShared { source_uid, .. }
             | Self::HpHealed { source_uid, .. }
+            | Self::AttackAvoided { source_uid, .. }
             | Self::ToughnessBroken { source_uid, .. } => Some(*source_uid),
             Self::HealResolved(heal) => Some(heal.source_uid),
             Self::Hit(hit) => Some(hit.source_uid),
@@ -490,6 +495,7 @@ impl BattleEvent {
             | Self::HpLost { target_uid, .. }
             | Self::DamageShared { target_uid, .. }
             | Self::HpHealed { target_uid, .. }
+            | Self::AttackAvoided { target_uid, .. }
             | Self::ToughnessBroken { target_uid, .. } => Some(*target_uid),
             Self::SkillEffectStarted(started) => Some(started.target_uid),
             Self::SkillEffectsPrepared(action) => Some(action.target_uid),
@@ -560,6 +566,7 @@ impl BattleEvent {
             Self::HpHealed { .. } => EventKind::HpHealed,
             Self::HealResolved(_) => EventKind::HealResolved,
             Self::Hit(_) => EventKind::TargetAttacked,
+            Self::AttackAvoided { .. } => EventKind::AttackAvoided,
             Self::ToughnessBroken { .. } => EventKind::ToughnessBroken,
             Self::EntityDied(_) => EventKind::EntityDied,
             Self::BattleTerminalCommitted { .. } => EventKind::BattleTerminalCommitted,

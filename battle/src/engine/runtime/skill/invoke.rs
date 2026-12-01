@@ -177,9 +177,9 @@ pub(super) fn apply_event_context(
             context.damage_shared_count = recipient.map_or(0, |recipient| recipient.action_count);
             context.hit_damage_from = Some(*damage_from);
         }
-        BattleEvent::HpLost { target_uid, .. } | BattleEvent::HpHealed { target_uid, .. } => {
-            context.runtime_target_uid = *target_uid
-        }
+        BattleEvent::HpLost { target_uid, .. }
+        | BattleEvent::HpHealed { target_uid, .. }
+        | BattleEvent::AttackAvoided { target_uid, .. } => context.runtime_target_uid = *target_uid,
         BattleEvent::ToughnessBroken {
             target_uid,
             target_defeated,
