@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
+use crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE;
 
 pub(super) fn emit(
     invocation: &SkillInvocation,
@@ -357,6 +358,14 @@ pub(super) fn emit(
             slot,
             condition_uses_active_skill_targets || condition_uses_hit_targets,
         );
+        let uses_committed_hits = active_phase.is_some()
+            && has_row_damage
+            && condition_uses_hit_targets
+            && (uses_action_targets
+                || (definition.binds_primary_hits
+                    && slot.target.code == ALL_ENEMIES_TARGET_CODE
+                    && slot.target.raw.is_empty()
+                    && managers.fight_version() == FightVersion::V7));
         let event_targets = if condition_uses_hit_targets && slot.target.code != SOURCE_TARGET_CODE
         {
             selected_event.and_then(active_skill_hit_targets)
@@ -367,8 +376,7 @@ pub(super) fn emit(
         };
         let targets_are_hits = condition_uses_hit_targets
             && definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
-            && (event_targets.is_some()
-                || active_phase.is_some() && has_row_damage && uses_action_targets);
+            && (event_targets.is_some() || uses_committed_hits);
         let mut targets =
             if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Owner {
                 vec![invocation.plan.source_uid]
@@ -376,11 +384,7 @@ pub(super) fn emit(
                 vec![subject_uid]
             } else if let Some(targets) = event_targets {
                 targets.to_vec()
-            } else if active_phase.is_some()
-                && has_row_damage
-                && condition_uses_hit_targets
-                && uses_action_targets
-            {
+            } else if uses_committed_hits {
                 execution.attacked_targets.clone()
             } else if active_phase.is_some()
                 && uses_action_targets

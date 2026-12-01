@@ -135,6 +135,7 @@ pub struct BehaviorDefinition {
     pub fire_count_mode: FireCountMode,
     pub resolve_fire_count: for<'a> fn(BehaviorFireCountContext<'a>, &ParsedBehavior, i32) -> i32,
     pub target_emission_mode: TargetEmissionMode,
+    pub binds_primary_hits: bool,
     pub output_owner: OutputOwner,
     pub output_owner_for: fn(&ParsedBehavior, &RuleOp, usize) -> Option<OutputOwner>,
     pub reaction_frame_scope: Option<crate::engine::skill::condition::registry::ReactionFrameScope>,
@@ -264,6 +265,7 @@ pub const fn definition<H: BehaviorHandler>(
         fire_count_mode: FireCountMode::Repeat,
         resolve_fire_count: H::resolve_fire_count,
         target_emission_mode: TargetEmissionMode::Each,
+        binds_primary_hits: false,
         output_owner: OutputOwner::Skill,
         output_owner_for: H::output_owner,
         reaction_frame_scope: None,
@@ -504,6 +506,18 @@ pub const fn settled_destination_definition<H: BehaviorHandler>(
     }
 }
 
+const fn primary_hit_destination_definition<H: BehaviorHandler>(
+    opcode: i32,
+    type_name: &'static str,
+    kind: BehaviorKind,
+    phase: BehaviorPhase,
+) -> BehaviorDefinition {
+    BehaviorDefinition {
+        binds_primary_hits: true,
+        ..destination_definition::<H>(opcode, type_name, kind, phase)
+    }
+}
+
 pub const fn modifier_definition<H: BehaviorHandler>(
     opcode: i32,
     type_name: &'static str,
@@ -634,6 +648,9 @@ macro_rules! behavior_definitions {
     };
     (@definition settled_destination, $handler:ty, $opcode:expr, $type_name:literal, $kind:ident, $phase:ident) => {
         $crate::engine::skill::behavior::registry::settled_destination_definition::<$handler>($opcode, $type_name, $crate::engine::skill::behavior::classify::BehaviorKind::$kind, $crate::engine::skill::behavior::registry::BehaviorPhase::$phase)
+    };
+    (@definition primary_hit_destination, $handler:ty, $opcode:expr, $type_name:literal, $kind:ident, $phase:ident) => {
+        $crate::engine::skill::behavior::registry::primary_hit_destination_definition::<$handler>($opcode, $type_name, $crate::engine::skill::behavior::classify::BehaviorKind::$kind, $crate::engine::skill::behavior::registry::BehaviorPhase::$phase)
     };
     (@definition queue_preparation, $handler:ty, $opcode:expr, $type_name:literal, $kind:ident, $phase:ident) => {
         $crate::engine::skill::behavior::registry::queue_preparation_definition::<$handler>($opcode, $type_name, $crate::engine::skill::behavior::classify::BehaviorKind::$kind, $crate::engine::skill::behavior::registry::BehaviorPhase::$phase)
@@ -908,7 +925,7 @@ behavior_definitions! {
     [30014] "OriginDamage" => crate::engine::damage::handler::Handler, OriginDamage, Immediate, settled_destination, crate::engine::damage::handler::supports_origin_damage;
     [30015] "OriginDamageCanCrit" => crate::engine::damage::handler::Handler, OriginDamageCanCrit, Immediate, destination, crate::engine::damage::handler::supports_origin_damage;
     [60146] "OriginDamageByTeamAttr" => crate::engine::damage::handler::Handler, OriginDamageByTeamAttr, AfterDamage, plain, crate::engine::damage::handler::supports_team_attr_damage;
-    [60127] "OriginDamageByAttrAndBuffGroupSize" => crate::engine::damage::handler::Handler, OriginDamageByAttrAndBuffGroupSize, AfterDamage, plain;
+    [60127] "OriginDamageByAttrAndBuffGroupSize" => crate::engine::damage::handler::Handler, OriginDamageByAttrAndBuffGroupSize, AfterDamage, primary_hit_destination;
     [60282] "ButterflyDamage" => crate::engine::damage::handler::Handler, ButterflyDamage, AfterDamage, destination, crate::engine::damage::handler::supports_butterfly_damage;
     [20001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, crate::engine::damage::handler::supports_heal;
     [90001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, crate::engine::damage::handler::supports_heal;

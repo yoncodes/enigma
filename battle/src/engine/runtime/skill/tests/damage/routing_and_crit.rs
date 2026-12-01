@@ -1,5 +1,88 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::skill::behavior::classify::BehaviorKind;
+
+#[test]
+fn poison_genesis_uses_primary_hit_order_in_version_seven() {
+    crate::test_support::init_config();
+    for (version, expected) in [
+        (FightVersion::V7, &[-3, -1][..]),
+        (FightVersion::V6, &[-1, -2, -3][..]),
+    ] {
+        let fight = Fight {
+            version: Some(version.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: [-1, -2, -3]
+                    .into_iter()
+                    .map(|uid| FightEntityInfo {
+                        uid: Some(uid),
+                        team_type: Some(2),
+                        current_hp: Some(10_000),
+                        buffs: vec![BuffInfo {
+                            uid: Some(20 - uid),
+                            buff_id: Some(30980111),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 309801311,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.phase = Some(SkillPhase::AfterDamage);
+        let mut execution = SkillExecution::new(TargetContext::default());
+        execution.record_attacks([-3, -1]);
+        execution.resume_slot = 1;
+        let emission = emit_ops(
+            invocation,
+            &managers,
+            &TargetPool::from_fight(&fight),
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Active,
+        )
+        .unwrap();
+        let targets = emission
+            .ops
+            .iter()
+            .filter_map(|emission| match emission.op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))
+                    if loss
+                        .origin
+                        .key
+                        .matches(60127, "OriginDamageByAttrAndBuffGroupSize") =>
+                {
+                    Some(loss.target_uid)
+                }
+                _ => None,
+            });
+        assert_eq!(targets.collect::<Vec<_>>(), expected);
+    }
+}
 
 fn configured_damage_ops(
     logic_target: i32,
