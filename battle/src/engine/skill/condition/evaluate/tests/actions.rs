@@ -552,6 +552,64 @@ fn use_ex_skill_checks_the_active_skill_payload() {
 }
 
 #[test]
+fn after_ultimate_recognizes_an_active_configured_assist_ultimate() {
+    use crate::engine::skill::action::SkillExecutionMode;
+    use sonettobuf::{AssistBossInfo, AssistBossSkillInfo};
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(3),
+                ex_skill: Some(0),
+                ..Default::default()
+            }),
+            assist_boss_info: Some(AssistBossInfo {
+                skills: [12310012, 12310016]
+                    .into_iter()
+                    .map(|id| AssistBossSkillInfo {
+                        skill_id: Some(id),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(25210, "UseExSkill", &[]);
+    for (uid, id, mode, expected) in [
+        (-2, 12310012, SkillExecutionMode::Active, true),
+        (-2, 12310012, SkillExecutionMode::Nested, false),
+        (-2, 12310016, SkillExecutionMode::Active, false),
+        (10, 12310012, SkillExecutionMode::Active, false),
+    ] {
+        assert_eq!(
+            condition_matches(
+                &condition,
+                -2,
+                &[-2],
+                Some(&managers),
+                &pool,
+                TargetContext {
+                    active_skill_id: id,
+                    active_skill_source_uid: uid,
+                    active_skill_mode: mode,
+                    ..Default::default()
+                },
+            ),
+            expected,
+            "assist skill {id} in {mode:?}"
+        );
+    }
+}
+
+#[test]
 fn negated_use_ex_skill_matches_basic_incantations_only() {
     init_config();
     let managers = BattleManagers::default();

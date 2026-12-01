@@ -131,7 +131,9 @@ pub(super) fn after_ultimate(
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
-    if context.active_skill_mode == crate::engine::skill::action::SkillExecutionMode::Device {
+    use crate::engine::{fight::versions::FightVersion, skill::action::SkillExecutionMode};
+
+    if context.active_skill_mode == SkillExecutionMode::Device {
         managers.is_some_and(|managers| {
             managers
                 .conduit
@@ -139,6 +141,12 @@ pub(super) fn after_ultimate(
         })
     } else {
         card_ultimate(source_uid, pool, managers, context)
+            || context.active_skill_mode == SkillExecutionMode::Active
+                && managers.is_some_and(|managers| {
+                    managers.fight_version() == FightVersion::V7
+                        && managers.catalog().skill_is_big(context.active_skill_id)
+                        && pool.is_assist_boss(action_owner(source_uid, context))
+                })
     }
 }
 

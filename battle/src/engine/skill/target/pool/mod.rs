@@ -503,6 +503,10 @@ impl TargetPool {
             .collect()
     }
 
+    pub(crate) fn is_assist_boss(&self, uid: i64) -> bool {
+        self.assist_bosses.values().any(|&owner| owner == uid)
+    }
+
     pub(crate) fn defender_action_owner_uids(
         &self,
         hp: &crate::engine::manager::hp::HpManager,
