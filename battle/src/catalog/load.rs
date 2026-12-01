@@ -24,6 +24,7 @@ pub(super) fn magic_circle_definition(
             .chain(complex_skill)
             .collect(),
         enemy_skills: parse_positive_ids(&row.enemy_skills),
+        end_skills: parse_positive_ids(&row.end_skills),
     })
 }
 

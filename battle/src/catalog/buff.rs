@@ -49,7 +49,7 @@ impl BattleCatalog {
                 .game_data
                 .magic_circle
                 .get(circle_id)
-                .is_some_and(|row| row.round > 0 && row.end_skills.is_empty())
+                .is_some_and(|row| row.round > 0)
     }
 
     pub(crate) fn next_magic_circle_level(self, circle_id: i32) -> Option<MagicCircleLevel> {

@@ -21,6 +21,7 @@ pub(crate) struct MagicCircleDefinition {
     pub linked_buffs: Vec<i32>,
     pub self_skills: Vec<i32>,
     pub enemy_skills: Vec<i32>,
+    pub end_skills: Vec<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

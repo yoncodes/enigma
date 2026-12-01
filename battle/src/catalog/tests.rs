@@ -201,6 +201,7 @@ fn normalizes_magic_circle_attributes_and_thresholds() {
             linked_buffs: Vec::new(),
             self_skills: Vec::new(),
             enemy_skills: Vec::new(),
+            end_skills: Vec::new(),
         })
     );
     assert_eq!(

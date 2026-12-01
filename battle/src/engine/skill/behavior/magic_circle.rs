@@ -58,7 +58,7 @@ pub fn deploy_rule_ops(
             if current.definition.field_id == circle_id
                 && array_lifetime::is_timed(current, managers.catalog()) =>
         {
-            array_lifetime::withdraw(managers, current, origin)
+            array_lifetime::replace(managers, current, origin)
         }
         Some(_) => return Some(vec![field]),
         None => Vec::new(),
@@ -297,6 +297,7 @@ fn referenced_skills(circle_id: i32) -> Vec<i32> {
                 .self_skills
                 .into_iter()
                 .chain(definition.enemy_skills)
+                .chain(definition.end_skills)
                 .collect()
         })
         .unwrap_or_default()

@@ -596,8 +596,7 @@ pub fn run_round_end_final_settlement(
         );
     }
     for team in [1, 2] {
-        let ops = crate::engine::mechanic::array_lifetime::advance(managers, team);
-        if !ops.is_empty() {
+        if let Some(advance) = crate::engine::mechanic::array_lifetime::advance(managers, team) {
             append_round_phase(
                 &mut result,
                 drain::run_command_group_as(
@@ -607,9 +606,22 @@ pub fn run_round_end_final_settlement(
                     determinism,
                     context,
                     FrameOwner::ArrayDuration,
-                    ops,
+                    advance.commands,
                 )?,
             );
+            if !advance.casts.is_empty() {
+                append_round_phase(
+                    &mut result,
+                    drain::run(
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        context,
+                        advance.casts.into_iter().map(RuleOp::Skill),
+                    )?,
+                );
+            }
         }
     }
     let take_stage = effect_time::ROUND_END_FINAL_SETTLEMENT;
