@@ -346,6 +346,12 @@ impl BehaviorHandler for Handler {
                         skill_id,
                     }
                     .into();
+                if let Some(BattleEvent::AllyAction(action)) = context.event
+                    && action.target_uid != 0
+                {
+                    invocation.target =
+                        crate::engine::skill::action::SkillTarget::Explicit(action.target_uid);
+                }
                 invocation.extra_skill_kind = skill_kind_from_is_extra(
                     crate::engine::skill::effect::catalog::configured_extra_kind(skill_id),
                 );
