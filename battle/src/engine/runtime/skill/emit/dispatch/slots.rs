@@ -412,7 +412,11 @@ pub(super) fn emit(
                     )
                 })
             };
-        if targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage) {
+        let uses_living_hits =
+            targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
+        let settles_each_target =
+            definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
+        if uses_living_hits && !settles_each_target {
             targets.retain(|target_uid| managers.hp.current(*target_uid) > 0);
         }
         if let Some(target_order) = behavior_target_order {
@@ -444,7 +448,15 @@ pub(super) fn emit(
         );
         let outputs_before = outputs.len();
         let target_count = targets.len();
-        for (target_index, target_uid) in targets.iter().copied().enumerate().skip(resume_target) {
+        let target_start = if slot_index == resume_slot {
+            resume_target
+        } else {
+            0
+        };
+        for (target_index, target_uid) in targets.iter().copied().enumerate().skip(target_start) {
+            if uses_living_hits && settles_each_target && managers.hp.current(target_uid) <= 0 {
+                continue;
+            }
             let target_outputs_before = outputs.len();
             if !has_row_damage && target_uid != 0 {
                 execution.primary_target_uid.get_or_insert(target_uid);
@@ -509,8 +521,7 @@ pub(super) fn emit(
                     }
                 }));
             }
-            if definition.target_emission_mode
-                == behavior::registry::TargetEmissionMode::EachSettled
+            if settles_each_target
                 && outputs.len() > target_outputs_before
                 && target_index + 1 < target_count
             {
@@ -524,7 +535,7 @@ pub(super) fn emit(
                 execution.resume_slot = slot_index;
                 execution.resume_target = target_index + 1;
                 let mut continuation = invocation.clone();
-                continuation.phase = active_phase;
+                continuation.phase = active_phase.or(invocation.phase);
                 continuation.additional_moxie = execution.context.additional_moxie;
                 return Ok(ControlFlow::Break(SkillEmission {
                     ops: outputs,
