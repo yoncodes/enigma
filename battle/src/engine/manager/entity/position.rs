@@ -1,4 +1,4 @@
-use crate::engine::skill::rule::CommandOrigin;
+use crate::engine::{manager::hp::HpManager, skill::rule::CommandOrigin};
 
 use super::{EntityManager, RosterLane, SPECIAL_POSITION};
 
@@ -29,7 +29,70 @@ pub enum MoveFrontError {
     MissingTarget,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MoveBackCommand {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MoveBackChanges {
+    pub origin: CommandOrigin,
+    pub target: PositionChange,
+    pub displaced: PositionChange,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveBackError {
+    MissingTarget,
+    InvalidTarget,
+}
+
 impl EntityManager {
+    pub(crate) fn execute_move_back(
+        &mut self,
+        command: MoveBackCommand,
+        hp: &HpManager,
+    ) -> Result<Option<MoveBackChanges>, MoveBackError> {
+        let uid = command.target_uid;
+        let team = self.team_type(uid).ok_or(MoveBackError::MissingTarget)?;
+        if !self.is_main_combatant(uid) || hp.current(uid) <= 0 {
+            return Err(MoveBackError::InvalidTarget);
+        }
+        let before = self.identities[&uid]
+            .position
+            .expect("main combatant has a position");
+        let next = self
+            .alive_combatants(team, hp)
+            .into_iter()
+            .filter_map(|ally| {
+                let position = self.identities[&ally].position?;
+                (position > before).then_some((position, ally))
+            })
+            .min();
+        let Some((after, ally)) = next else {
+            return Ok(None);
+        };
+
+        self.identities
+            .get_mut(&uid)
+            .expect("main combatant exists")
+            .position = Some(after);
+        self.identities
+            .get_mut(&ally)
+            .expect("living ally exists")
+            .position = Some(before);
+        Ok(Some(MoveBackChanges {
+            origin: command.origin,
+            target: PositionChange { uid, before, after },
+            displaced: PositionChange {
+                uid: ally,
+                before: after,
+                after: before,
+            },
+        }))
+    }
+
     pub(crate) fn execute_move_front(
         &mut self,
         command: MoveFrontCommand,

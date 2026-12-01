@@ -44,6 +44,7 @@ pub(crate) enum RuleOutcome {
     ReservesCleared(crate::engine::fight::reserve::ReservesCleared),
     Entity(Box<EntityChanges>),
     MoveFront(MoveFrontChanges),
+    MoveBack(MoveBackChanges),
     MonsterChange(Box<MonsterChangeChanges>),
     Card(Box<CardChanges>),
     BuffPrecast(Box<BuffPrecastChanges>),
@@ -341,6 +342,7 @@ impl RuleOutcome {
             Self::ReservesCleared(change) => vec![BattleChange::ReservesCleared(change.clone())],
             Self::Entity(change) => vec![BattleChange::Entity(change.clone())],
             Self::MoveFront(change) => vec![BattleChange::MoveFront(change.clone())],
+            Self::MoveBack(change) => vec![BattleChange::MoveBack(*change)],
             Self::MonsterChange(changes) => {
                 vec![BattleChange::Entity(Box::new(changes.entity.clone()))]
             }

@@ -546,6 +546,7 @@ fn project_change(
             }
         },
         BattleChange::MoveFront(changes) => vec![EffectPacket::move_front(changes)],
+        BattleChange::MoveBack(changes) => vec![EffectPacket::move_back(changes)],
         BattleChange::ToughnessReset(change) => {
             vec![EffectPacket::toughness_reset(*change)]
         }

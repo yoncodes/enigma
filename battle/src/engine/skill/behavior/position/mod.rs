@@ -1,5 +1,5 @@
 use crate::engine::{
-    manager::entity::position::MoveFrontCommand,
+    manager::entity::position::{MoveBackCommand, MoveFrontCommand},
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
@@ -29,6 +29,31 @@ impl BehaviorHandler for Handler {
                 },
             ))]
         })
+    }
+}
+
+pub(super) struct MoveBackHandler;
+
+impl BehaviorHandler for MoveBackHandler {
+    const VALIDATES_ARGUMENTS: bool = true;
+
+    fn supports(behavior: &ParsedBehavior) -> bool {
+        behavior.spec.kind == BehaviorKind::MoveBack
+            && behavior.raw_arity == 1
+            && behavior.arg(0) == Some(1)
+    }
+
+    fn unsupported_args(behavior: &ParsedBehavior) -> bool {
+        behavior.raw_arity == 1 && matches!(behavior.arg(0), Some(2 | 3))
+    }
+
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        Some(vec![RuleOp::Command(BattleCommand::MoveBack(
+            MoveBackCommand {
+                origin: super::command_origin(behavior)?,
+                target_uid: context.target_uid,
+            },
+        ))])
     }
 }
 

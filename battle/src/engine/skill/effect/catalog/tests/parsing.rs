@@ -613,6 +613,19 @@ fn slot_parser_applies_registry_contract_to_numeric_behaviors() {
     for raw in ["60012#", "60012#1", "60012#bad"] {
         assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
     }
+    assert!(parse("60062#1").is_ok());
+    for raw in ["60062#2", "60062#3"] {
+        assert_eq!(
+            parse(raw),
+            Err(SlotParseError::BehaviorConfig(
+                crate::engine::skill::behavior::registry::BehaviorConfigError::Unsupported,
+            )),
+            "{raw}",
+        );
+    }
+    for raw in ["60062", "60062#1#", "60062#1,2", "60062#2#"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
     assert!(parse("60175").is_ok());
     assert_eq!(parse("60175#bad"), Err(SlotParseError::Behavior));
     assert_eq!(parse("60175#1,2"), Err(SlotParseError::Behavior));

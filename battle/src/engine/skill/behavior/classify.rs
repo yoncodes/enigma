@@ -190,6 +190,7 @@ pub enum BehaviorKind {
     ProgressChangeNew,
     ChangeScene,
     MoveFront,
+    MoveBack,
     CareerRatioFix,
     ChangeCareer,
     ChangeAttackCareer,

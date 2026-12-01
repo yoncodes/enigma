@@ -9,7 +9,7 @@ use crate::engine::{
         conduit::{ConduitChange, ConduitError},
         contract::{ContractChange, ContractError},
         emitter::EmitterChange,
-        entity::position::{MoveFrontChanges, MoveFrontError},
+        entity::position::{MoveBackChanges, MoveBackError, MoveFrontChanges, MoveFrontError},
         entity::{EntityChanges, EntityCommandError},
         eureka::{EurekaChanges, EurekaCommandError},
         ex_point::{ExPointChanges, ExPointCommand, ExPointCommandError},
@@ -412,6 +412,9 @@ pub(crate) fn execute_rule_op(
         RuleOp::Command(BattleCommand::MoveFront(command)) => Ok(RuleOutcome::MoveFront(
             managers.execute_move_front(command)?,
         )),
+        RuleOp::Command(BattleCommand::MoveBack(command)) => Ok(managers
+            .execute_move_back(command)?
+            .map_or(RuleOutcome::StateChanged, RuleOutcome::MoveBack)),
         RuleOp::Command(BattleCommand::MonsterChange(command)) => {
             let changes = crate::engine::mechanic::monster_change::execute(managers, command)?;
             for event in changes.entity.events() {

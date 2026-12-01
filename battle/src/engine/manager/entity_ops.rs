@@ -63,6 +63,13 @@ impl BattleManagers {
         self.entity.execute_move_front(command)
     }
 
+    pub(crate) fn execute_move_back(
+        &mut self,
+        command: entity::position::MoveBackCommand,
+    ) -> Result<Option<entity::position::MoveBackChanges>, entity::position::MoveBackError> {
+        self.entity.execute_move_back(command, &self.hp)
+    }
+
     pub(crate) fn first_open_combat_position(&self, source_uid: i64) -> Option<i32> {
         self.entity.first_open_combat_position(
             source_uid,
