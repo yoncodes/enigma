@@ -433,6 +433,7 @@ fn fixed_loss_heal_and_shield_share_the_command_path() {
             target_uid: 10,
             amount: 30,
             max: 50,
+            new_carrier_uid: None,
         }))
         .unwrap();
 
@@ -566,6 +567,7 @@ fn capped_shield_grant_has_no_state_change() {
             target_uid: 10,
             amount: 40,
             max: 200,
+            new_carrier_uid: None,
         }))
         .unwrap();
 

@@ -3,6 +3,105 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute, HeroExAttribu
 use super::*;
 use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
 
+#[test]
+fn supply_uses_the_original_cap_of_an_ordinary_shield() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        defense: Some(1_275),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(13_268),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let ordinary = ShieldCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "AddBuff"),
+        },
+        source_uid: 11,
+        target_uid: 11,
+        buff_id: 1239003051,
+        amount_attr: AttrId::Hp,
+        amount_rate: 150,
+        multiplier_bonus: None,
+        cap: ShieldCap::Attribute {
+            attr: AttrId::Hp,
+            rate: 150,
+        },
+        scope: ShieldScope::Entity,
+        carrier_uid: ShieldCarrierUid::Definition,
+        carrier_duration: ShieldCarrierDuration::Refresh,
+    };
+    execute(&mut managers, ordinary).unwrap();
+    let carrier_uid = managers.buff.shield_carrier_uid(11).unwrap();
+    let carrier = managers.buff.snapshot(11, carrier_uid).unwrap();
+    assert_eq!(managers.hp.shield(11), 1_990);
+    managers.hp.absorb_shield(11, 400).unwrap();
+    let mut recipient = managers.entity.snapshot(11).unwrap();
+    managers.hp.sync_entity(&mut recipient);
+    managers.buff.sync_entity(&mut recipient);
+    managers.register_entity(&recipient);
+
+    let supply = ShieldCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60118, "SupplyShield"),
+        },
+        source_uid: 10,
+        buff_id: 303052140,
+        amount_attr: AttrId::RealityDef,
+        amount_rate: 2_380,
+        cap: ShieldCap::Original { rate: 2_000 },
+        carrier_duration: ShieldCarrierDuration::Preserve,
+        ..ordinary
+    };
+    let changes = execute(&mut managers, supply).unwrap();
+
+    assert!(changes.buff.is_none());
+    let gain = changes.hp.unwrap().shield_granted.unwrap();
+    assert_eq!((gain.before, gain.added, gain.after), (1_590, 2_390, 3_980));
+    assert_eq!(managers.buff.snapshot(11, carrier_uid), Some(carrier));
+    assert_eq!(
+        managers.hp.original_shield_cap(11, carrier_uid),
+        Some(1_990)
+    );
+
+    recipient.buffs.clear();
+    managers.register_entity(&recipient);
+    assert_eq!(managers.hp.original_shield_cap(11, carrier_uid), None);
+    assert_eq!(
+        execute(&mut managers, supply).unwrap_err(),
+        ShieldCommandError::MissingOriginalCap {
+            target_uid: 11,
+            carrier_uid: None,
+        }
+    );
+    assert_eq!(managers.hp.shield(11), 1_590);
+    assert!(managers.buff.shield_carrier_uid(11).is_none());
+}
+
 fn command() -> ShieldCommand {
     ShieldCommand {
         origin: CommandOrigin {
@@ -15,8 +114,10 @@ fn command() -> ShieldCommand {
         amount_attr: crate::engine::entity::attr::AttrId::Attack,
         amount_rate: 1_500,
         multiplier_bonus: Some((crate::engine::entity::attr::AttrId::CriticalRate, 900)),
-        max_attr: crate::engine::entity::attr::AttrId::Attack,
-        max_rate: 6_500,
+        cap: ShieldCap::Attribute {
+            attr: crate::engine::entity::attr::AttrId::Attack,
+            rate: 6_500,
+        },
         scope: ShieldScope::Entity,
         carrier_uid: ShieldCarrierUid::Definition,
         carrier_duration: ShieldCarrierDuration::Preserve,
@@ -225,8 +326,10 @@ fn cumulative_carrier_initializes_from_its_tier_then_refreshes_by_the_increment(
         amount_attr: crate::engine::entity::attr::AttrId::Hp,
         amount_rate: 200,
         multiplier_bonus: None,
-        max_attr: crate::engine::entity::attr::AttrId::Hp,
-        max_rate: 1_000,
+        cap: ShieldCap::Attribute {
+            attr: crate::engine::entity::attr::AttrId::Hp,
+            rate: 1_000,
+        },
         scope: ShieldScope::Entity,
         carrier_uid: ShieldCarrierUid::Child,
         carrier_duration: ShieldCarrierDuration::Refresh,
@@ -274,8 +377,10 @@ fn fifth_cumulative_carrier_initializes_to_full_max_hp() {
             amount_attr: crate::engine::entity::attr::AttrId::Hp,
             amount_rate: 200,
             multiplier_bonus: None,
-            max_attr: crate::engine::entity::attr::AttrId::Hp,
-            max_rate: 1_000,
+            cap: ShieldCap::Attribute {
+                attr: crate::engine::entity::attr::AttrId::Hp,
+                rate: 1_000,
+            },
             scope: ShieldScope::Entity,
             carrier_uid: ShieldCarrierUid::Child,
             carrier_duration: ShieldCarrierDuration::Refresh,
@@ -332,8 +437,10 @@ fn assist_boss_hp_can_drive_its_configured_shield() {
             amount_attr: crate::engine::entity::attr::AttrId::Hp,
             amount_rate: 600,
             multiplier_bonus: None,
-            max_attr: crate::engine::entity::attr::AttrId::Hp,
-            max_rate: 600,
+            cap: ShieldCap::Attribute {
+                attr: crate::engine::entity::attr::AttrId::Hp,
+                rate: 600,
+            },
             scope: ShieldScope::Entity,
             carrier_uid: ShieldCarrierUid::Definition,
             carrier_duration: ShieldCarrierDuration::Refresh,
@@ -490,8 +597,10 @@ fn shared_family_shield_carrier_uses_its_configured_uid_lane() {
     shield.buff_id = 222_001_232;
     shield.amount_attr = crate::engine::entity::attr::AttrId::Hp;
     shield.amount_rate = 300;
-    shield.max_attr = crate::engine::entity::attr::AttrId::Hp;
-    shield.max_rate = 300;
+    shield.cap = ShieldCap::Attribute {
+        attr: AttrId::Hp,
+        rate: 300,
+    };
     shield.multiplier_bonus = None;
 
     let changes = execute(&mut managers, shield).unwrap();
@@ -595,8 +704,10 @@ fn team_shared_shield_stacks_on_its_buff_act_state() {
         amount_attr: crate::engine::entity::attr::AttrId::Attack,
         amount_rate: 2_800,
         multiplier_bonus: None,
-        max_attr: crate::engine::entity::attr::AttrId::Attack,
-        max_rate: 12_500,
+        cap: ShieldCap::Attribute {
+            attr: crate::engine::entity::attr::AttrId::Attack,
+            rate: 12_500,
+        },
         scope: ShieldScope::TeamShared,
         carrier_uid: ShieldCarrierUid::Definition,
         carrier_duration: ShieldCarrierDuration::Refresh,
@@ -702,8 +813,10 @@ fn team_shared_shield_stacks_on_an_existing_shared_type_variant() {
         amount_attr: crate::engine::entity::attr::AttrId::Attack,
         amount_rate: 2_800,
         multiplier_bonus: None,
-        max_attr: crate::engine::entity::attr::AttrId::Attack,
-        max_rate: 12_500,
+        cap: ShieldCap::Attribute {
+            attr: crate::engine::entity::attr::AttrId::Attack,
+            rate: 12_500,
+        },
         scope: ShieldScope::TeamShared,
         carrier_uid: ShieldCarrierUid::Definition,
         carrier_duration: ShieldCarrierDuration::Refresh,

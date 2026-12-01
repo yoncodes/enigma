@@ -116,8 +116,7 @@ pub(super) fn shield_grant_ops(
                     amount_attr: attr,
                     amount_rate: rate,
                     multiplier_bonus: None,
-                    max_attr: attr,
-                    max_rate: rate,
+                    cap: crate::engine::manager::shield::ShieldCap::Attribute { attr, rate },
                     scope: crate::engine::manager::shield::ShieldScope::Entity,
                     carrier_uid: crate::engine::manager::shield::ShieldCarrierUid::Definition,
                     carrier_duration:

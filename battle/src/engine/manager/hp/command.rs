@@ -145,7 +145,7 @@ impl HpManager {
                 }
             }
             HpCommand::GrantShield(value) => {
-                let gain = self.add_shield(target_uid, value.amount, value.max);
+                let gain = self.commit_shield_grant(value);
                 changes.shield_granted = (gain.added != 0).then_some(gain);
             }
             HpCommand::AdjustMax(value)

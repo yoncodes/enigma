@@ -164,6 +164,13 @@ pub struct ShieldGrant {
     pub target_uid: i64,
     pub amount: i32,
     pub max: i32,
+    pub new_carrier_uid: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct PersonalShield {
+    value: i32,
+    original_cap: Option<(i64, i32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -520,7 +527,7 @@ pub struct HpManager {
     stat_max: HashMap<i64, i32>,
     revisions: HashMap<i64, u64>,
     action_start: HashMap<(i64, i32), HpState>,
-    shields: HashMap<i64, i32>,
+    shields: HashMap<i64, PersonalShield>,
     damage_taken: HashMap<i64, i32>,
     skill_damage_taken: HashMap<(i64, i64), i32>,
     total_damage_dealt: HashMap<i64, i64>,

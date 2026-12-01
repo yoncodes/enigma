@@ -153,8 +153,10 @@ fn shield_event_observes_the_committed_team_shared_value() {
             amount_attr: crate::engine::entity::attr::AttrId::Attack,
             amount_rate: 2_800,
             multiplier_bonus: None,
-            max_attr: crate::engine::entity::attr::AttrId::Attack,
-            max_rate: 12_500,
+            cap: crate::engine::manager::shield::ShieldCap::Attribute {
+                attr: crate::engine::entity::attr::AttrId::Attack,
+                rate: 12_500,
+            },
             scope: ShieldScope::TeamShared,
             carrier_uid: ShieldCarrierUid::Definition,
             carrier_duration: ShieldCarrierDuration::Refresh,

@@ -1,4 +1,5 @@
 use crate::engine::{
+    entity::attr::AttrId,
     manager::{
         BattleManagers,
         buff::{
@@ -35,6 +36,12 @@ pub enum ShieldCarrierDuration {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShieldCap {
+    Attribute { attr: AttrId, rate: i32 },
+    Original { rate: i32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShieldCommand {
     pub origin: CommandOrigin,
     pub source_uid: i64,
@@ -43,8 +50,7 @@ pub struct ShieldCommand {
     pub amount_attr: crate::engine::entity::attr::AttrId,
     pub amount_rate: i32,
     pub multiplier_bonus: Option<(crate::engine::entity::attr::AttrId, i32)>,
-    pub max_attr: crate::engine::entity::attr::AttrId,
-    pub max_rate: i32,
+    pub cap: ShieldCap,
     pub scope: ShieldScope,
     pub carrier_uid: ShieldCarrierUid,
     pub carrier_duration: ShieldCarrierDuration,
@@ -62,6 +68,10 @@ pub struct ShieldChanges {
 pub enum ShieldCommandError {
     Buff(BuffCommandError),
     Hp(HpCommandError),
+    MissingOriginalCap {
+        target_uid: i64,
+        carrier_uid: Option<i64>,
+    },
 }
 
 impl From<BuffCommandError> for ShieldCommandError {
@@ -168,10 +178,29 @@ fn plan(
         .multiplier_bonus
         .map(|(attr, rate)| (managers.origin_attribute(command.source_uid, attr), rate));
     let amount = shield_amount(basis, amount_rate, multiplier_bonus);
-    let max = managers
-        .origin_attribute(command.source_uid, command.max_attr)
-        .saturating_mul(command.max_rate)
-        / 1000;
+    let max = match command.cap {
+        ShieldCap::Attribute { attr, rate } => {
+            managers
+                .origin_attribute(command.source_uid, attr)
+                .saturating_mul(rate)
+                / 1000
+        }
+        ShieldCap::Original { rate } => {
+            let current = managers.hp.shield(command.target_uid);
+            match carrier_uid {
+                None if current == 0 => amount,
+                _ => {
+                    let original = carrier_uid
+                        .and_then(|uid| managers.hp.original_shield_cap(command.target_uid, uid))
+                        .ok_or(ShieldCommandError::MissingOriginalCap {
+                            target_uid: command.target_uid,
+                            carrier_uid,
+                        })?;
+                    shield_amount(original, rate, None).max(current)
+                }
+            }
+        }
+    };
 
     match command.scope {
         ShieldScope::Entity => {
@@ -206,14 +235,15 @@ fn plan(
                 Some(_) => None,
                 None => Some(plan_carrier(managers, command)?),
             };
-            let accepted =
-                carrier_uid.is_some() || buff.as_ref().and_then(BuffPlan::added_buff_uid).is_some();
+            let new_carrier_uid = buff.as_ref().and_then(BuffPlan::added_buff_uid);
+            let accepted = carrier_uid.is_some() || new_carrier_uid.is_some();
             let hp = accepted.then_some(HpCommand::GrantShield(ShieldGrant {
                 origin: command.origin,
                 source_uid: command.source_uid,
                 target_uid: command.target_uid,
                 amount,
                 max,
+                new_carrier_uid,
             }));
             if let Some(hp) = hp {
                 managers.hp.validate_command(hp)?;

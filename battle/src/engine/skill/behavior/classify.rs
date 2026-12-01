@@ -26,6 +26,7 @@ pub enum BehaviorKind {
     AddTargetBuffByPoison,
     AddBuffRound,
     AddBuffRound2,
+    SupplyShield,
     SupplyShield2,
     SupplyTeamShareShield,
     FoundationCounterClear,
