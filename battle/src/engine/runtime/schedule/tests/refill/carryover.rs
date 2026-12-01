@@ -4,6 +4,7 @@ use crate::engine::{
         card::CardSetTeamCards,
         ex_point::{ExPointChange, ExPointCommand},
     },
+    mechanic::card::DealLimit,
     runtime::schedule::start::{deal_round_start, settle_round_start},
 };
 
@@ -116,7 +117,10 @@ fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
         &mut determinism,
         context,
         started,
-        2,
+        DealLimit {
+            hand_size: 2,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert!(managers.card.team_cards().is_empty());
@@ -186,7 +190,10 @@ fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
         &mut determinism,
         context,
         started,
-        2,
+        DealLimit {
+            hand_size: 2,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_eq!(before, [existing.clone(), drawn.clone()]);

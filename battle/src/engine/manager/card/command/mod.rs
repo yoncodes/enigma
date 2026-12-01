@@ -541,6 +541,7 @@ pub enum CardCommand {
     ChangeHandLimit(CardHandLimitChange),
     ClearHandLimit {
         origin: CommandOrigin,
+        dealt_slots: usize,
     },
     RankUpQueued {
         origin: CommandOrigin,

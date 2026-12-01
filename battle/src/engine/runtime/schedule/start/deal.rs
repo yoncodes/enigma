@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::round::outcome::BattleOutcome;
+use crate::engine::{mechanic::card::DealLimit, round::outcome::BattleOutcome};
 
 pub(crate) fn deal_round_start(
     managers: &mut BattleManagers,
@@ -8,7 +8,7 @@ pub(crate) fn deal_round_start(
     determinism: &mut RoundDeterminism,
     context: TargetContext,
     started: RoundStart,
-    hand_size: usize,
+    limit: DealLimit,
 ) -> Result<
     (
         DrainResult,
@@ -32,10 +32,27 @@ pub(crate) fn deal_round_start(
         SetupStage::AfterRoundStart,
         0,
     )?;
+    let tracks_borrowed = limit.skill_slots != 0 && managers.fight_version() == FightVersion::V7;
+    let ordinary = tracks_borrowed.then(|| limit.borrowed.ordinary_before_deal(managers, pool));
     // Captured hands place the round-start refill ahead of cards generated at round start.
     let refill_start = managers.card.refilled().len();
-    let mut round_start_refill =
-        run_round_start_refill(managers, pool, catalog, determinism, context, hand_size, 1)?;
+    let mut round_start_refill = run_round_start_refill(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        limit.hand_size,
+        1,
+    )?;
+    let dealt_slots = if let Some(ordinary) = ordinary {
+        limit.dealt_skill_slots(
+            crate::engine::mechanic::card::CardMechanic.refill_hand_len(managers, pool),
+            ordinary.retained(managers, pool),
+        )
+    } else {
+        0
+    };
     let deck_count = RoundCue::DeckCount {
         count: managers.card.deck_num(),
         team_type: 1,
@@ -148,7 +165,7 @@ pub(crate) fn deal_round_start(
             team_type: 1,
         },
     );
-    if managers.card.hand_limit_bonus() != 0 {
+    if managers.card.has_hand_limit_to_settle(dealt_slots) {
         append(
             &mut next_round_begin_steps,
             drain::run(
@@ -160,6 +177,7 @@ pub(crate) fn deal_round_start(
                 [RuleOp::Command(BattleCommand::Card(
                     CardCommand::ClearHandLimit {
                         origin: HAND_LIMIT_CLEANUP_ORIGIN,
+                        dealt_slots,
                     },
                 ))],
             )?,

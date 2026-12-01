@@ -418,6 +418,11 @@ impl BattleRuntime {
             ai_turn.observe(&refill);
             fight_steps.extend(project_result(refill, wire)?);
         }
+        let borrowed_refill = if runs_phase_two {
+            post_action_refill.borrowed_after_deal(&self.managers, &pool)
+        } else {
+            Default::default()
+        };
         if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
             let defender_context = crate::engine::skill::target::TargetContext {
@@ -566,7 +571,7 @@ impl BattleRuntime {
                 } else {
                     &[]
                 };
-                let next_hand_size = round_start_refill.after_expiry(expiry_events);
+                let next_deal_limit = round_start_refill.after_expiry(expiry_events);
                 schedule::sync_cycle_roster(
                     &mut self.fight,
                     &mut self.managers,
@@ -580,7 +585,7 @@ impl BattleRuntime {
                     || !self.managers.wave.has_next_wave()
                     || !should_advance_wave(&self.fight, &pool, &self.managers)
                 {
-                    break Some((started, next_hand_size));
+                    break Some((started, next_deal_limit));
                 }
 
                 // A wave defeated during setup consumes that round. Prepare the replacement
@@ -607,7 +612,7 @@ impl BattleRuntime {
                     wire,
                 )?
                 else {
-                    break Some((started, next_hand_size));
+                    break Some((started, next_deal_limit));
                 };
                 self.round_state.cur_round = next;
                 context.current_round = next;
@@ -621,7 +626,8 @@ impl BattleRuntime {
                 fight_steps.extend(project_result(started.steps, wire)?);
                 fight_steps.extend(transition.steps);
             };
-            if let Some((started, next_hand_size)) = prepared {
+            if let Some((started, mut next_deal_limit)) = prepared {
+                next_deal_limit.borrowed = borrowed_refill;
                 let (round_start, next_round, hand_snapshot, dealt_cards) =
                     schedule::deal_round_start(
                         &mut self.managers,
@@ -630,7 +636,7 @@ impl BattleRuntime {
                         &mut self.determinism,
                         context,
                         started,
-                        next_hand_size,
+                        next_deal_limit,
                     )
                     .map_err(|error| format!("{error:?}"))?;
                 (round_start, next_round, hand_snapshot, dealt_cards, true)

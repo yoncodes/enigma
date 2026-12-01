@@ -391,7 +391,7 @@ fn refill_limit_preserves_per_owner_sums() {
     let pool = TargetPool::from_fight(&fight);
     let limit = CardMechanic.refill_limit(5, &managers, &pool);
 
-    assert_eq!(limit.current(&fight, &managers), 8);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 8);
     assert!(!limit.is_reduced_by_buff());
 
     let mut fight = fight;
@@ -437,19 +437,25 @@ fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
         });
     };
 
-    assert_eq!(limit.current(&fight, &managers), 8);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 8);
     let round_start = limit.round_start(&fight, &managers);
     set_hp(&mut managers, 4, 0);
-    assert_eq!(limit.current(&fight, &managers), 6);
-    assert_eq!(round_start.after_expiry(&[]), 8);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 6);
+    assert_eq!(round_start.after_expiry(&[]).hand_size, 8);
     let round_start = limit.round_start(&fight, &managers);
     set_hp(&mut managers, 3, 0);
-    assert_eq!(limit.current(&fight, &managers), 5);
-    assert_eq!(limit.round_start(&fight, &managers).after_expiry(&[]), 5);
-    assert_eq!(round_start.after_expiry(&[]), 6);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 5);
+    assert_eq!(
+        limit
+            .round_start(&fight, &managers)
+            .after_expiry(&[])
+            .hand_size,
+        5
+    );
+    assert_eq!(round_start.after_expiry(&[]).hand_size, 6);
     set_hp(&mut managers, 3, 100);
     set_hp(&mut managers, 4, 100);
-    assert_eq!(limit.current(&fight, &managers), 8);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 8);
 
     let mut with_reserve = fight.clone();
     with_reserve.attacker.as_mut().unwrap().sub_entitys = vec![FightEntityInfo {
@@ -460,9 +466,9 @@ fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
     }];
     let mut reserve_managers = BattleManagers::seeded(&with_reserve);
     set_hp(&mut reserve_managers, 4, 0);
-    assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
+    assert_eq!(limit.current(&with_reserve, &reserve_managers).hand_size, 8);
     set_hp(&mut reserve_managers, 3, 0);
-    assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
+    assert_eq!(limit.current(&with_reserve, &reserve_managers).hand_size, 8);
     set_hp(&mut reserve_managers, 3, 100);
     assert_eq!(
         reserve_managers
@@ -471,7 +477,7 @@ fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
             .len(),
         1
     );
-    assert_eq!(limit.current(&with_reserve, &reserve_managers), 8);
+    assert_eq!(limit.current(&with_reserve, &reserve_managers).hand_size, 8);
     set_hp(&mut reserve_managers, 2, 0);
     set_hp(&mut reserve_managers, 3, 0);
     assert!(
@@ -483,7 +489,8 @@ fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
     assert_eq!(
         refill_after_promotion
             .round_start(&with_reserve, &reserve_managers)
-            .after_expiry(&[]),
+            .after_expiry(&[])
+            .hand_size,
         7
     );
 
@@ -493,18 +500,18 @@ fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
         .card
         .reset(vec![CardInfo::default(); 8], Vec::new(), 0);
     managers.card.preserve_refill_floor();
-    assert_eq!(limit.current(&fight, &managers), 8);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 8);
 
     fight.version = Some(6);
     let mut legacy = BattleManagers::seeded(&fight);
     set_hp(&mut legacy, 4, 0);
     set_hp(&mut legacy, 3, 0);
-    assert_eq!(limit.current(&fight, &legacy), 8);
+    assert_eq!(limit.current(&fight, &legacy).hand_size, 8);
 
     fight.version = Some(7);
     fight.attacker.as_mut().unwrap().entitys.pop();
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let limit = CardMechanic.refill_limit(7, &managers, &pool);
-    assert_eq!(limit.current(&fight, &managers), 7);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 7);
 }

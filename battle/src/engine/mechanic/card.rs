@@ -6,7 +6,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
-        card::start::hand_size_from_count,
+        card::{CardInstanceId, start::hand_size_from_count},
         eureka::{EurekaState, PowerType},
         ex_point::ExPointKind,
     },
@@ -21,6 +21,74 @@ pub(crate) struct RefillLimit {
     base: usize,
     buffs_by_owner: Vec<RefillBuffs>,
     skill_delta: i32,
+}
+
+#[derive(Default)]
+pub(crate) struct DealLimit {
+    pub(crate) hand_size: usize,
+    pub(crate) skill_slots: usize,
+    pub(crate) borrowed: BorrowedRefill,
+}
+
+impl DealLimit {
+    pub(crate) fn dealt_skill_slots(&self, counted_hand: usize, ordinary_retained: usize) -> usize {
+        let ordinary_hand = self
+            .hand_size
+            .saturating_sub(self.skill_slots)
+            .max(ordinary_retained);
+        self.skill_slots
+            .min(counted_hand.saturating_sub(ordinary_hand))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct BorrowedRefill(Vec<CardInstanceId>);
+
+impl BorrowedRefill {
+    pub(crate) fn after_deal(
+        managers: &BattleManagers,
+        pool: &TargetPool,
+        ordinary_size: usize,
+    ) -> Self {
+        Self(
+            counted_card_ids(managers, pool)
+                .skip(ordinary_size)
+                .collect(),
+        )
+    }
+
+    pub(crate) fn ordinary_before_deal(
+        &self,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> OrdinaryRefill {
+        OrdinaryRefill(
+            counted_card_ids(managers, pool)
+                .filter(|id| !self.0.contains(id))
+                .collect(),
+        )
+    }
+}
+
+pub(crate) struct OrdinaryRefill(Vec<CardInstanceId>);
+
+impl OrdinaryRefill {
+    pub(crate) fn retained(&self, managers: &BattleManagers, pool: &TargetPool) -> usize {
+        counted_card_ids(managers, pool)
+            .filter(|id| self.0.contains(id))
+            .count()
+    }
+}
+
+fn counted_card_ids<'a>(
+    managers: &'a BattleManagers,
+    pool: &'a TargetPool,
+) -> impl Iterator<Item = CardInstanceId> + 'a {
+    managers
+        .card
+        .hand_with_ids()
+        .filter(|(_, card)| CardMechanic.counts_toward_hand_limit(card, managers, pool))
+        .map(|(id, _)| id)
 }
 
 struct RefillBuffs {
@@ -40,7 +108,7 @@ pub(crate) struct RoundStartRefill<'a> {
 }
 
 impl RoundStartRefill<'_> {
-    pub(crate) fn after_expiry(self, events: &[BattleEvent]) -> usize {
+    pub(crate) fn after_expiry(self, events: &[BattleEvent]) -> DealLimit {
         let buff_delta = self.limit.buff_delta(|owner_uid, buff| {
             !events.iter().any(|event| {
                 matches!(event, BattleEvent::BuffRemoved(change)
@@ -73,18 +141,18 @@ impl RefillLimit {
             .fold(0_i32, i32::saturating_add)
     }
 
-    fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> usize {
-        usize::try_from(
-            (base as i32)
-                .saturating_add(buff_delta)
-                .saturating_add(self.skill_delta)
-                .max(0),
-        )
-        .unwrap_or(usize::MAX)
-        .max(floor)
+    fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> DealLimit {
+        let base = (base as i32).saturating_add(buff_delta);
+        let hand_size = (base.saturating_add(self.skill_delta).max(0) as usize).max(floor);
+        let base_without_skill = (base.max(0) as usize).max(floor);
+        DealLimit {
+            hand_size,
+            skill_slots: hand_size.saturating_sub(base_without_skill),
+            borrowed: BorrowedRefill::default(),
+        }
     }
 
-    pub(crate) fn current(&self, fight: &Fight, managers: &BattleManagers) -> usize {
+    pub(crate) fn current(&self, fight: &Fight, managers: &BattleManagers) -> DealLimit {
         self.adjusted(
             self.roster_base(fight, managers),
             self.buff_delta(|_, _| true),
@@ -160,6 +228,15 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> usize {
+        self.opening_deal_limit(base, managers, pool).hand_size
+    }
+
+    pub(crate) fn opening_deal_limit(
+        &self,
+        base: usize,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> DealLimit {
         let limit = self.refill_limit(base, managers, pool);
         limit.adjusted(
             base,

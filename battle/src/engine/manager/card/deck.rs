@@ -32,7 +32,7 @@ impl PartialEq for CardDeck {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct CardInstanceId(u64);
+pub(crate) struct CardInstanceId(u64);
 
 pub(super) struct RemovedDeckCards {
     pub(super) undrawn: i32,
@@ -94,6 +94,10 @@ impl CardDeck {
 
     pub fn hand(&self) -> &[CardInfo] {
         &self.hand
+    }
+
+    pub(super) fn hand_with_ids(&self) -> impl Iterator<Item = (CardInstanceId, &CardInfo)> {
+        self.hand_ids.iter().copied().zip(&self.hand)
     }
 
     pub(super) fn hand_mut(&mut self) -> &mut [CardInfo] {

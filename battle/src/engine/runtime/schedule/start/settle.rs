@@ -173,7 +173,10 @@ pub fn run_round_start_after_ai_split(
         determinism,
         context,
         started,
-        hand_size,
+        crate::engine::mechanic::card::DealLimit {
+            hand_size,
+            ..Default::default()
+        },
     )
 }
 

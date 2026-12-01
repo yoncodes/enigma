@@ -41,7 +41,7 @@ pub use command::{
     QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
 };
 pub use deck::CardDeck;
-use deck::CardInstanceId;
+pub(crate) use deck::CardInstanceId;
 pub use enchant::EnchantedType;
 pub use op::CardOpType;
 pub use prepared::{CardPrepareAiSkill, PreparedAiSkill};
@@ -81,6 +81,7 @@ pub struct CardManager {
     pending_temporary: Vec<CardInstanceId>,
     persisting_temporary: Vec<CardInstanceId>,
     hand_limit_bonus: i32,
+    dealt_hand_limit_bonus: usize,
     refill_floor: usize,
     preserve_deck_count: bool,
 }
@@ -179,6 +180,7 @@ impl CardManager {
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
             hand_limit_bonus: 0,
+            dealt_hand_limit_bonus: 0,
             refill_floor: 0,
             preserve_deck_count: false,
         }
@@ -208,6 +210,7 @@ impl CardManager {
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
             hand_limit_bonus: 0,
+            dealt_hand_limit_bonus: 0,
             refill_floor: 0,
             preserve_deck_count: false,
         }
@@ -215,6 +218,10 @@ impl CardManager {
 
     pub fn hand(&self) -> &[CardInfo] {
         self.deck.hand()
+    }
+
+    pub(crate) fn hand_with_ids(&self) -> impl Iterator<Item = (CardInstanceId, &CardInfo)> {
+        self.deck.hand_with_ids()
     }
 
     pub fn plan_effect_consumption(&self, owner_uid: i64) -> Vec<(usize, i32)> {
@@ -237,6 +244,14 @@ impl CardManager {
         self.hand_limit_bonus
     }
 
+    pub(crate) fn dealt_hand_limit_bonus(&self) -> usize {
+        self.dealt_hand_limit_bonus
+    }
+
+    pub(crate) fn has_hand_limit_to_settle(&self, dealt_slots: usize) -> bool {
+        self.hand_limit_bonus != 0 || self.dealt_hand_limit_bonus != 0 || dealt_slots != 0
+    }
+
     pub fn refill_floor(&self) -> usize {
         self.refill_floor
     }
@@ -257,7 +272,8 @@ impl CardManager {
         self.hand_limit_bonus = self.hand_limit_bonus.saturating_add(delta);
     }
 
-    pub(crate) fn clear_hand_limit_bonus(&mut self) {
+    pub(crate) fn clear_hand_limit_bonus(&mut self, dealt_slots: usize) {
+        self.dealt_hand_limit_bonus = dealt_slots;
         self.hand_limit_bonus = 0;
     }
 
@@ -324,6 +340,7 @@ impl CardManager {
         self.expiring_temporary.clear();
         self.pending_temporary.clear();
         self.persisting_temporary.clear();
+        self.dealt_hand_limit_bonus = 0;
         self.refill_floor = 0;
         self.preserve_deck_count = false;
     }
