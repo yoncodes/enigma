@@ -1,6 +1,65 @@
 use super::*;
 
 #[test]
+fn drawing_ordered_spellbox_stock_does_not_roll_again() {
+    use crate::engine::manager::card::CardDeckRankUpRange;
+
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![30650211, 30650212, 30650213],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: Vec::new(),
+            draw_pile: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(30650211),
+                ..Default::default()
+            }],
+            deck_num: 1,
+        }))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::RankUpDeckRange(CardDeckRankUpRange {
+            origin: CARD_PLAY_ORIGIN,
+            from: 1,
+            to: 1,
+            rank_delta: 1,
+            draw_order: Vec::new(),
+        }))
+        .unwrap();
+    let mut determinism = RoundDeterminism::with_seed(41);
+    let mut without_draw = determinism.clone();
+    run_post_action_refill(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        TargetContext::default(),
+        1,
+        1,
+    )
+    .unwrap();
+    assert_eq!(managers.card.hand()[0].skill_id, Some(30650212));
+    assert_eq!(
+        [0; 4].map(|_| determinism.card_random_index(128)),
+        [0; 4].map(|_| without_draw.card_random_index(128)),
+    );
+}
+
+#[test]
 fn post_action_refill_preserves_replacements_and_fills_normal_capacity() {
     init_config();
     let fight = Fight {

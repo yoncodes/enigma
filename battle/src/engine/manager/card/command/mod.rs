@@ -392,12 +392,13 @@ pub struct HandCardRankUp {
     pub hand_index: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardDeckRankUpRange {
     pub origin: CommandOrigin,
     pub from: usize,
     pub to: usize,
     pub rank_delta: i32,
+    pub(crate) draw_order: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

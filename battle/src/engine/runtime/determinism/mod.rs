@@ -78,6 +78,7 @@ pub struct RoundDeterminism {
     pub skill_targets: Vec<SkillTargetChoice>,
     start_decks: VecDeque<StartDeckSeed>,
     card_draws: VecDeque<CardInfo>,
+    spellbox_draws: Vec<(i64, i32)>,
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
@@ -143,6 +144,14 @@ impl RoundDeterminism {
         !self.card_draws.is_empty()
     }
 
+    pub(crate) fn replace_spellbox_draws(&mut self, draws: Vec<(i64, i32)>) {
+        self.spellbox_draws = draws;
+    }
+
+    pub(crate) fn spellbox_draw(&self, position: usize) -> Option<(i64, i32)> {
+        self.spellbox_draws.get(position).copied()
+    }
+
     pub fn clear_card_draws(&mut self) {
         self.card_draws.clear();
     }
@@ -150,14 +159,7 @@ impl RoundDeterminism {
     pub fn draw_cards(&mut self, candidates: &[CardInfo], count: usize) -> Vec<CardInfo> {
         (0..count)
             .filter_map(|_| {
-                if let Some(queued) = self.card_draws.pop_front()
-                    && let Some(candidate) = candidates
-                        .iter()
-                        .find(|candidate| {
-                            candidate.uid == queued.uid && candidate.skill_id == queued.skill_id
-                        })
-                        .cloned()
-                {
+                if let Some(candidate) = self.take_card_draw(candidates) {
                     return Some(candidate);
                 }
                 let index =
@@ -165,6 +167,14 @@ impl RoundDeterminism {
                 Some(candidates[index].clone())
             })
             .collect()
+    }
+
+    pub(crate) fn take_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        let queued = self.card_draws.pop_front()?;
+        candidates
+            .iter()
+            .find(|candidate| candidate.uid == queued.uid && candidate.skill_id == queued.skill_id)
+            .cloned()
     }
 
     pub fn enqueue_crystal_cards(&mut self, cards: impl IntoIterator<Item = CardInfo>) {

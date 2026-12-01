@@ -10,6 +10,7 @@ pub(super) enum StockOrigin {
 pub(super) struct CardPile {
     cards: Vec<CardInfo>,
     origins: Vec<StockOrigin>,
+    ordered: usize,
 }
 
 impl CardPile {
@@ -17,6 +18,7 @@ impl CardPile {
         Self {
             origins: vec![StockOrigin::Authored; cards.len()],
             cards,
+            ordered: 0,
         }
     }
 
@@ -28,6 +30,19 @@ impl CardPile {
         &mut self.cards
     }
 
+    pub(super) fn ordered(&self) -> usize {
+        self.ordered
+    }
+
+    pub(super) fn preserve_order(&mut self, count: usize) {
+        self.ordered = self.ordered.max(count);
+    }
+
+    pub(super) fn swap(&mut self, left: usize, right: usize) {
+        self.cards.swap(left, right);
+        self.origins.swap(left, right);
+    }
+
     pub(super) fn authored_cards(&self) -> impl Iterator<Item = &CardInfo> {
         self.cards
             .iter()
@@ -36,6 +51,7 @@ impl CardPile {
     }
 
     pub(super) fn remove(&mut self, index: usize) -> (CardInfo, StockOrigin) {
+        self.ordered -= usize::from(index < self.ordered);
         (self.cards.remove(index), self.origins.remove(index))
     }
 
@@ -50,13 +66,19 @@ impl CardPile {
     }
 
     pub(super) fn take(&mut self, count: usize) -> Self {
+        self.ordered = self.ordered.saturating_sub(count);
         Self {
             cards: self.cards.drain(..count).collect(),
             origins: self.origins.drain(..count).collect(),
+            ordered: 0,
         }
     }
 
     pub(super) fn remove_owner(&mut self, uid: i64) {
+        self.ordered -= self.cards[..self.ordered]
+            .iter()
+            .filter(|card| card.uid == Some(uid))
+            .count();
         let mut origins = std::mem::take(&mut self.origins).into_iter();
         self.cards.retain(|card| {
             let origin = origins.next().expect("each stock card has an origin");

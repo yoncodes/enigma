@@ -269,6 +269,11 @@ impl BattleRuntime {
         self.determinism.enqueue_card_draws(cards);
     }
 
+    pub fn seed_spellbox_draws(&mut self, cards: &[CardInfo]) {
+        self.determinism
+            .replace_spellbox_draws(self.managers.card.observed_spellbox_draws(cards));
+    }
+
     pub(crate) fn seed_observed_redeal(&mut self, hand: &[CardInfo]) -> Result<(), String> {
         let pool = crate::engine::skill::target::TargetPool::from_fight_with_catalog(
             self.catalog_data

@@ -124,6 +124,29 @@ impl CardDeck {
         self.draw_pile.cards_mut()
     }
 
+    pub(super) fn ordered_draws(&self) -> usize {
+        self.draw_pile.ordered()
+    }
+
+    pub(super) fn order_draws(&mut self, through: usize, swaps: &[usize]) -> bool {
+        let ordered = self.ordered_draws();
+        let len = self.draw_pile().len();
+        if through > len
+            || (!swaps.is_empty() && swaps.len() != through.saturating_sub(ordered))
+            || swaps
+                .iter()
+                .enumerate()
+                .any(|(offset, &index)| index < ordered + offset || index >= len)
+        {
+            return false;
+        }
+        for (offset, &index) in swaps.iter().enumerate() {
+            self.draw_pile.swap(ordered + offset, index);
+        }
+        self.draw_pile.preserve_order(through);
+        true
+    }
+
     pub fn consume_draw_card(&mut self, card: &CardInfo) -> bool {
         let Some(index) = self
             .draw_pile
@@ -178,7 +201,7 @@ impl CardDeck {
             && !self.discard_pile.cards().is_empty()
     }
 
-    fn is_persistent_draw_card(&self, card: &CardInfo) -> bool {
+    pub(super) fn is_persistent_draw_card(&self, card: &CardInfo) -> bool {
         self.catalog().is_some_and(|catalog| {
             card.skill_id.is_some_and(|skill_id| {
                 catalog.skill_effect_tag(skill_id)

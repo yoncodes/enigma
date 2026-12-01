@@ -229,9 +229,9 @@ fn run_card_refill(
             append_round_phase(&mut result, recycled);
             continue;
         }
-        let mut candidates = managers
-            .card
-            .draw_pile()
+        let ordered = managers.card.ordered_draw();
+        let stock = ordered.map_or_else(|| managers.card.draw_pile(), std::slice::from_ref);
+        let mut candidates = stock
             .iter()
             .filter(|card| {
                 pool.entity(card.uid.unwrap_or_default())
@@ -255,6 +255,14 @@ fn run_card_refill(
                 (Some(card), true)
             } else if !needs_normal_card {
                 (ready_ultimates.first().cloned(), false)
+            } else if ordered.is_some() {
+                (
+                    determinism
+                        .take_card_draw(&candidates)
+                        .or_else(|| ready_ultimates.first().cloned())
+                        .or_else(|| candidates.first().cloned()),
+                    false,
+                )
             } else if determinism.has_queued_card_draw() {
                 (determinism.draw_cards(&candidates, 1).pop(), false)
             } else {

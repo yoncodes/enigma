@@ -116,6 +116,7 @@ pub fn seed_action_determinism(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
 ) {
+    runtime.seed_spellbox_draws(&round.team_a_cards2);
     runtime.seed_random_buff_pools(
         random_buff::choices(catalog, round)
             .into_iter()

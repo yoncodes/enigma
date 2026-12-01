@@ -495,6 +495,12 @@ impl CardManager {
         self.deck.draw_pile()
     }
 
+    pub(crate) fn ordered_draw(&self) -> Option<&CardInfo> {
+        (self.deck.ordered_draws() > 0)
+            .then(|| self.draw_pile().first())
+            .flatten()
+    }
+
     pub(crate) fn redealable_cards(&self) -> impl Iterator<Item = &CardInfo> {
         let catalog = self.deck.catalog();
         self.hand()
@@ -739,4 +745,5 @@ mod tests;
 mod ai_queue;
 mod play;
 mod rank;
+mod spellbox;
 mod temporary;

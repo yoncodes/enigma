@@ -478,7 +478,10 @@ pub(crate) fn execute_rule_op(
                 },
             )))
         }
-        RuleOp::Command(BattleCommand::Card(command)) => {
+        RuleOp::Command(BattleCommand::Card(mut command)) => {
+            if let crate::engine::manager::card::CardCommand::RankUpDeckRange(rank) = &mut command {
+                rank.draw_order = managers.card.plan_deck_order(rank, determinism)?;
+            }
             let changes = managers.execute_card(command)?;
             for event in changes.events() {
                 events.push(event);

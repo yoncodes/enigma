@@ -501,6 +501,7 @@ fn deck_top_rank_correct_ops(
             from,
             to,
             rank_delta: *rank_delta,
+            draw_order: Vec::new(),
         }),
     ))])
 }

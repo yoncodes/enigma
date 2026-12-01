@@ -184,6 +184,7 @@ fn deck_top_rank_change_is_silent_until_the_generic_card_sync() {
             from: 1,
             to: 2,
             rank_delta: 1,
+            draw_order: Vec::new(),
         }))
         .unwrap();
 
