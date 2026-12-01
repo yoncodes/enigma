@@ -487,10 +487,8 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::ActiveUseSkill { slot } => {
             actions::active_use_skill(slot, pool, context)
         }
-        ParsedConditionKind::ActiveAllyUseSkill { slot } => {
-            actions::active_ally_use_skill(slot, pool, context)
-        }
-        ParsedConditionKind::ActiveUseSkillBySource { slot } => {
+        ParsedConditionKind::ActiveAllyUseSkill { slot }
+        | ParsedConditionKind::ActiveUseSkillBySource { slot } => {
             actions::active_use_skill_by_source(slot, condition_targets, pool, context)
         }
         ParsedConditionKind::UseSkillRank(ranks) => {

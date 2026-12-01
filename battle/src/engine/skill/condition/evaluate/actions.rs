@@ -41,19 +41,6 @@ pub(super) fn active_use_skill(slot: &i32, pool: &TargetPool, context: TargetCon
         && (*slot == 0 || context.active_skill_slot == *slot)
 }
 
-pub(super) fn active_ally_use_skill(slot: &i32, pool: &TargetPool, context: TargetContext) -> bool {
-    context.direct_skill_body
-        && matches!(
-            context.active_skill_mode,
-            crate::engine::skill::action::SkillExecutionMode::Active
-                | crate::engine::skill::action::SkillExecutionMode::DirectBig
-                | crate::engine::skill::action::SkillExecutionMode::Device
-        )
-        && context.extra_skill_kind == 0
-        && active_skill_has_real_source(pool, context)
-        && (*slot == 0 || context.active_skill_slot == *slot)
-}
-
 pub(super) fn active_use_skill_by_source(
     slot: &i32,
     condition_targets: &[i64],

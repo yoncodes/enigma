@@ -254,6 +254,63 @@ fn owner_incantation_rank_rejects_an_ally_action() {
 }
 
 #[test]
+fn active_ally_use_requires_the_configured_caster() {
+    use crate::engine::{
+        runtime::determinism::RoundDeterminism,
+        skill::{
+            action::SkillExecutionMode,
+            target::{TargetRequest, TargetResolver},
+        },
+    };
+
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: [10, 11]
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    current_hp: Some(100),
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(502212, "ActiveUseSkill", &["0"]);
+    let matches = |code, actor| {
+        let context = TargetContext {
+            active_skill_source_uid: actor,
+            active_skill_mode: SkillExecutionMode::Active,
+            direct_skill_body: true,
+            ..Default::default()
+        };
+        let request = TargetRequest {
+            code,
+            raw: Vec::new(),
+        };
+        let targets = TargetResolver::resolve(
+            &request,
+            308301412,
+            10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            context,
+        );
+        condition_matches(&condition, 10, &targets, None, &pool, context)
+    };
+
+    assert!(matches(101, 10));
+    assert!(matches(101, 11));
+    assert!(!matches(102, 10));
+    assert!(matches(102, 11));
+    assert!(matches(103, 10));
+    assert!(!matches(103, 11));
+}
+
+#[test]
 fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source() {
     init_config();
     let fight = Fight {
