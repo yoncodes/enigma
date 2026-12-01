@@ -1,6 +1,69 @@
 use super::*;
 
 #[test]
+fn enter_fight_preserves_owned_occurrences_and_enforces_slot_limits() {
+    use crate::engine::runtime::record::FrameItem;
+
+    crate::test_support::init_config();
+    let might = 1259001;
+    let capped = 1303023;
+    for (version, expected) in [(7, &[might, capped, might][..]), (6, &[might, capped][..])] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    passive_skill: vec![might, capped, might, capped],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let result = run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            SetupStage::EnterFight,
+            0,
+        )
+        .unwrap();
+
+        assert_eq!(
+            managers
+                .buff
+                .active_for(10)
+                .filter(|buff| buff.buff_id == Some(13030231))
+                .count(),
+            1
+        );
+
+        let [FrameItem::Child(entity)] = result.frames[0].items.as_slice() else {
+            panic!("setup should have an entity frame");
+        };
+        let skill_ids = entity
+            .items
+            .iter()
+            .filter_map(|item| {
+                let FrameItem::Child(frame) = item else { return None };
+                let FrameOwner::Skill { skill_id, .. } = frame.owner else { return None };
+                frame.items.iter().any(|item| match item {
+                        FrameItem::Change(change) => matches!(change.as_ref(), BattleChange::Buff(result) if result.change.added.is_some()),
+                    _ => false,
+                }).then_some(skill_id)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(skill_ids, expected, "version {version}");
+    }
+}
+
+#[test]
 fn compiled_setup_schedule_owns_stage_order() {
     crate::test_support::init_config();
     let fight = Fight {
@@ -201,15 +264,25 @@ fn event_required_behavior_does_not_run_from_its_configured_setup_route() {
 }
 
 #[test]
-fn exact_setup_routes_share_their_skill_activation_frame() {
+fn only_enter_fight_repeats_and_linked_aliases_share_the_first_frame() {
+    use crate::engine::runtime::record::FrameItem;
+
     crate::test_support::init_config();
+    let linked_skill = 434425;
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
                 current_hp: Some(100),
                 ex_point: Some(0),
-                passive_skill: vec![100],
+                passive_skill: vec![linked_skill, linked_skill],
+                buffs: vec![BuffInfo {
+                    buff_id: Some(434435),
+                    uid: Some(2),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
                 ..Default::default()
             }],
             ..Default::default()
@@ -239,7 +312,7 @@ fn exact_setup_routes_share_their_skill_activation_frame() {
     };
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
-        skill_id: 100,
+        skill_id: linked_skill,
         slots: vec![
             slot(5, "EnterFight", &[], 1),
             slot(57002, "NoBuffId", &["999".into()], 2),
@@ -257,31 +330,26 @@ fn exact_setup_routes_share_their_skill_activation_frame() {
     )
     .unwrap();
 
-    assert_eq!(managers.ex_point.get(10), 3);
-    let [crate::engine::runtime::record::FrameItem::Child(entity)] =
-        result.frames[0].items.as_slice()
-    else {
+    assert_eq!(managers.ex_point.get(10), 4);
+    let [FrameItem::Child(entity)] = result.frames[0].items.as_slice() else {
         panic!("setup stage should contain one entity frame")
     };
-    let [crate::engine::runtime::record::FrameItem::Child(skill)] = entity.items.as_slice() else {
-        panic!("exact routes from one skill should share one skill frame")
+    let [FrameItem::Child(first), FrameItem::Child(second)] = entity.items.as_slice() else {
+        panic!("only the two owned occurrences should have activation frames")
     };
-    assert!(matches!(
-        skill.owner,
-        FrameOwner::Skill {
-            source_uid: 10,
-            skill_id: 100,
-            ..
-        }
-    ));
-    assert_eq!(
-        skill
-            .items
-            .iter()
-            .filter(|item| matches!(item, crate::engine::runtime::record::FrameItem::Change(_)))
-            .count(),
-        2
-    );
+    for (frame, count) in [(first, 2), (second, 1)] {
+        assert!(
+            matches!(frame.owner, FrameOwner::Skill { skill_id, .. } if skill_id == linked_skill)
+        );
+        assert_eq!(
+            frame
+                .items
+                .iter()
+                .filter(|item| matches!(item, FrameItem::Change(_)))
+                .count(),
+            count
+        );
+    }
 }
 
 #[test]

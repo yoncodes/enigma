@@ -24,6 +24,7 @@ pub struct SkillSubscriber {
 pub struct SetupSubscriber {
     pub owner_uid: i64,
     pub skill_id: i32,
+    pub occurrence: usize,
     pub slot_index: usize,
     pub stage: SetupStage,
     pub priority: i32,
@@ -690,9 +691,11 @@ fn collect_setup_stage(
     if !split_array_sync && stage == SetupStage::DefenderArraySync {
         return Ok(Vec::new());
     }
+    let preserve_occurrences =
+        stage == SetupStage::EnterFight && managers.fight_version() == FightVersion::V7;
     let mut skills = Vec::new();
     for entity in subscriber_entities(pool) {
-        let sources = if split_array_sync {
+        let sources = if split_array_sync || preserve_occurrences {
             entity_skill_sources(entity, pool, managers)
         } else {
             entity_skill_owners(entity, pool, managers)
@@ -708,6 +711,7 @@ fn collect_setup_stage(
         .then(|| defender_array_skills(&skills, &pool.defender_action_owner_uids(&managers.hp)));
 
     let mut subscribers = Vec::new();
+    let mut occurrences = std::collections::HashMap::new();
     for skill in skills {
         let (owner_uid, skill_id) = skill.identity();
         if let Some(array_skills) = &array_skills
@@ -721,13 +725,28 @@ fn collect_setup_stage(
             skill_id,
         })?;
         check_conditions(catalog, skill_id)?;
+        let owned_occurrence = if preserve_occurrences && skill.source == SkillSource::EntityPassive
+        {
+            let next = occurrences.entry((owner_uid, skill_id)).or_insert(0);
+            let occurrence = *next;
+            *next += 1;
+            occurrence
+        } else {
+            0
+        };
         for (slot_index, slot) in effect.slots.iter().enumerate() {
             for key in keys(slot, route_stage, pool.team_type(owner_uid))
                 .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
             {
+                let occurrence = if key == condition_registry::ENTER_FIGHT_KEY {
+                    owned_occurrence
+                } else {
+                    0
+                };
                 let subscriber = SetupSubscriber {
                     owner_uid,
                     skill_id,
+                    occurrence,
                     slot_index,
                     stage: route_stage,
                     priority,
@@ -750,6 +769,7 @@ fn subscriber_entities(pool: &TargetPool) -> impl Iterator<Item = &TargetEntity>
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SkillSource {
+    EntityPassive,
     Passive,
     Array,
 }
@@ -787,7 +807,7 @@ fn defender_array_skills(
         .collect::<std::collections::HashSet<_>>();
     for skill in skills
         .iter()
-        .filter(|skill| skill.source == SkillSource::Passive)
+        .filter(|skill| skill.source != SkillSource::Array)
     {
         selected.remove(&skill.identity());
     }
@@ -816,7 +836,11 @@ fn entity_skill_sources(
         .filter(|_| !managers.passives_disabled(entity.uid))
         .into_iter()
         .flatten()
-        .map(|&skill_id| OwnedSkill::passive(entity.uid, skill_id))
+        .map(|&skill_id| OwnedSkill {
+            owner_uid: entity.uid,
+            skill_id,
+            source: SkillSource::EntityPassive,
+        })
         .collect::<Vec<_>>();
     skills.extend(
         crate::engine::skill::behavior::magic_circle::active_self_skills(

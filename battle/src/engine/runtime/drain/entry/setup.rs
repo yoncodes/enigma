@@ -350,7 +350,7 @@ fn append_skill_setup_stage(
     let mut frames = std::mem::take(&mut state.result.frames);
     let side_paths = &mut state.side_paths;
     let mut owner_paths = Vec::<(SetupSide, i64, FramePath)>::new();
-    let mut skill_frame_groups = Vec::<(i64, i32, Rc<RefCell<Option<FramePath>>>)>::new();
+    let mut skill_frame_groups = std::collections::HashMap::new();
     let mut queue = VecDeque::new();
     for (subscriber, op) in subscribers {
         let side = if current_pool.source_is_attacker(subscriber.owner_uid) {
@@ -413,20 +413,16 @@ fn append_skill_setup_stage(
                     }
                 }
             };
-        let frame_group = match skill_frame_groups.iter().find(|(owner_uid, skill_id, _)| {
-            *owner_uid == subscriber.owner_uid && *skill_id == subscriber.skill_id
-        }) {
-            Some((_, _, group)) => Rc::clone(group),
-            None => {
-                let group = Rc::new(RefCell::new(None));
-                skill_frame_groups.push((
-                    subscriber.owner_uid,
-                    subscriber.skill_id,
-                    Rc::clone(&group),
-                ));
-                group
-            }
-        };
+        let skill_instance = (
+            subscriber.owner_uid,
+            subscriber.skill_id,
+            subscriber.occurrence,
+        );
+        let frame_group = Rc::clone(
+            skill_frame_groups
+                .entry(skill_instance)
+                .or_insert_with(|| Rc::new(RefCell::new(None))),
+        );
         queue.push_back(QueuedOp {
             op,
             trigger: SkillOpTrigger::Setup {

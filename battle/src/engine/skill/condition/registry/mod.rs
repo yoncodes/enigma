@@ -51,6 +51,7 @@ use metadata::{
 pub use table::DEFINITIONS;
 
 pub(crate) const AFTER_ATTACK_KEY: DefinitionKey = DefinitionKey::new(402, "None");
+pub(crate) const ENTER_FIGHT_KEY: DefinitionKey = DefinitionKey::new(5, "EnterFight");
 pub(crate) const SOURCE_OPENING_KEY: DefinitionKey = DefinitionKey::new(201, "None");
 
 pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =

@@ -811,6 +811,7 @@ fn setup_stage_is_not_encoded_as_a_runtime_event() {
             SetupSubscriber {
                 owner_uid: 10,
                 skill_id: 31340141,
+                occurrence: 0,
                 slot_index: 1,
                 stage: SetupStage::RoundStart,
                 priority: 1,
@@ -831,6 +832,7 @@ fn compiled_setup_keeps_exact_routes_independent() {
         SetupSubscriber {
             owner_uid: 10,
             skill_id: 100,
+            occurrence: 0,
             slot_index: 0,
             stage: SetupStage::EnterFight,
             priority: 0,
@@ -839,6 +841,7 @@ fn compiled_setup_keeps_exact_routes_independent() {
         SetupSubscriber {
             owner_uid: 10,
             skill_id: 100,
+            occurrence: 0,
             slot_index: 1,
             stage: SetupStage::EnterFight,
             priority: 0,
