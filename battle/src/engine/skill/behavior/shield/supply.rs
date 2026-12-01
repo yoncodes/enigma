@@ -36,6 +36,7 @@ impl BehaviorHandler for Handler {
                 source_uid: context.source_uid,
                 target_uid: context.target_uid,
                 buff_id,
+                attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
                 amount_attr: AttrId::RealityDef,
                 amount_rate,
                 multiplier_bonus: None,

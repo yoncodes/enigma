@@ -1,4 +1,8 @@
-use crate::engine::{entity::attr::AttrId, manager::buff::BuffManager, skill::buff_act::registry};
+use crate::engine::{
+    entity::attr::AttrId,
+    manager::{buff::BuffManager, shield::ShieldAttributeOwner},
+    skill::buff_act::registry,
+};
 
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [_, raw_attr, rate, ..]
@@ -26,7 +30,7 @@ pub fn configured_attr_rate(
     buff_id: i32,
     source_uid: i64,
     buffs: &BuffManager,
-) -> Option<(AttrId, i32)> {
+) -> Option<(ShieldAttributeOwner, AttrId, i32)> {
     let catalog = buffs
         .try_catalog()
         .or_else(crate::catalog::BattleCatalog::try_global)?;
@@ -41,12 +45,7 @@ pub fn configured_attr_rate(
         let act_id = *values.first()?;
         let act_type = catalog.buff_act_definition(act_id)?.key.type_name;
         match registry::kind(act_id, act_type)? {
-            registry::BuffActKind::Shield => {
-                let [_, _, raw_attr, rate, ..] = values.as_slice() else {
-                    return None;
-                };
-                Some((AttrId::from_raw(*raw_attr)?, *rate))
-            }
+            registry::BuffActKind::Shield => configured_shield_rate(&values),
             registry::BuffActKind::ShieldByBuffLayer => {
                 let [
                     _,
@@ -67,6 +66,7 @@ pub fn configured_attr_rate(
                 };
                 let multiplier = 1000_i32.saturating_add(per_layer.saturating_mul(layers));
                 Some((
+                    ShieldAttributeOwner::Source,
                     AttrId::from_raw(*raw_attr)?,
                     base_rate.saturating_mul(multiplier) / 1000,
                 ))
@@ -74,6 +74,18 @@ pub fn configured_attr_rate(
             _ => None,
         }
     })
+}
+
+fn configured_shield_rate(values: &[i32]) -> Option<(ShieldAttributeOwner, AttrId, i32)> {
+    let [_, mode, raw_attr, rate, ..] = values else {
+        return None;
+    };
+    let attr = AttrId::from_raw(*raw_attr)?;
+    let owner = match (*mode, attr) {
+        (1, AttrId::LostHp) if values.len() == 4 && *rate > 0 => ShieldAttributeOwner::Recipient,
+        _ => ShieldAttributeOwner::Source,
+    };
+    Some((owner, attr, *rate))
 }
 
 pub fn cumulative_attr_rate(buff_id: i32, buffs: &BuffManager) -> Option<(AttrId, i32)> {

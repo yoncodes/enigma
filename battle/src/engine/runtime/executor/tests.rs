@@ -150,6 +150,7 @@ fn shield_event_observes_the_committed_team_shared_value() {
             source_uid: 10,
             target_uid: 10,
             buff_id: 31430144,
+            attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
             amount_attr: crate::engine::entity::attr::AttrId::Attack,
             amount_rate: 2_800,
             multiplier_bonus: None,

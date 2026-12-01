@@ -43,11 +43,18 @@ pub enum ShieldCap {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShieldAttributeOwner {
+    Source,
+    Recipient,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShieldCommand {
     pub origin: CommandOrigin,
     pub source_uid: i64,
     pub target_uid: i64,
     pub buff_id: i32,
+    pub attribute_owner: ShieldAttributeOwner,
     pub amount_attr: crate::engine::entity::attr::AttrId,
     pub amount_rate: i32,
     pub multiplier_bonus: Option<(crate::engine::entity::attr::AttrId, i32)>,
@@ -176,15 +183,33 @@ fn plan(
         } else {
             (command.amount_attr, command.amount_rate)
         };
-    let basis = managers.origin_attribute(command.source_uid, amount_attr);
+    let attribute_uid = match command.attribute_owner {
+        ShieldAttributeOwner::Source => command.source_uid,
+        ShieldAttributeOwner::Recipient => command.target_uid,
+    };
+    let basis = managers.origin_attribute(attribute_uid, amount_attr);
     let multiplier_bonus = command
         .multiplier_bonus
-        .map(|(attr, rate)| (managers.origin_attribute(command.source_uid, attr), rate));
+        .map(|(attr, rate)| (managers.origin_attribute(attribute_uid, attr), rate));
     let amount = shield_amount(basis, amount_rate, multiplier_bonus);
+    if amount == 0
+        && amount_rate > 0
+        && command.attribute_owner == ShieldAttributeOwner::Recipient
+        && command.target_uid != 0
+        && managers.hp.max(command.target_uid) > 0
+    {
+        return Ok(ShieldPlan {
+            command,
+            retired: None,
+            buff: None,
+            hp: None,
+            team_shared: None,
+        });
+    }
     let max = match command.cap {
         ShieldCap::Attribute { attr, rate } => {
             managers
-                .origin_attribute(command.source_uid, attr)
+                .origin_attribute(attribute_uid, attr)
                 .saturating_mul(rate)
                 / 1000
         }
