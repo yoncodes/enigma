@@ -171,9 +171,9 @@ buff_act_definitions! {
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,
         runtime_marker: BeforeChanges(Owner),
         runtime: |context| buff_act::dudu_bone_continue_channel::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
-        supports: |args| matches!(args, [buff_id, compound_cap, first_stacks, ending_skill, target_code]
-            if *buff_id > 0 && *compound_cap >= 0 && *first_stacks > 0
-                && *ending_skill > 0 && *target_code != 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));
+        supports: buff_act::dudu_bone_continue_channel::supports,
+        references: buff_act::dudu_bone_continue_channel::references,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));
     (862, "PaperCircleContinueChannel") => PaperCircleContinueChannel,
         setup: [RoundStart(2)],
         scoped_runtime: |context| buff_act::paper_circle_continue_channel::scoped_rule_ops(context.managers, context.subscriber, context.event?),

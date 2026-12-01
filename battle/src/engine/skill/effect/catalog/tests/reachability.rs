@@ -272,6 +272,16 @@ fn fight_catalog_follows_paper_circle_continuation_skill() {
 }
 
 #[test]
+fn fight_catalog_follows_ancient_ritual_links() {
+    init_config();
+    for (channel, bane) in [(31040004, 31040001), (31040014, 31040013)] {
+        let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [channel]);
+        assert!(catalog.get(310401311).is_some());
+        assert!(catalog.reachable_buffs.contains(&bane));
+    }
+}
+
+#[test]
 fn fight_catalog_follows_count_continue_channel_skill() {
     init_config();
 
