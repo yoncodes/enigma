@@ -171,6 +171,9 @@ fn round_end_hags_bane_rounds_each_layer_after_damage_modifiers() {
         (2102, 1, 1, 770, 1020, None, 460),
         (2102, 1, 1, 998, 1020, Some(1488), 889),
         (2102, 1, 1, 998, 1020, Some(1489), 889),
+        (1385, 3, 3, 1000, 1000, None, 2280),
+        (1385, 2, 3, 1000, 1000, Some(1488), 2260),
+        (505, 3, 3, 1000, 1000, None, 831),
     ] {
         let damage = RoundEndDamage {
             genesis,
@@ -188,4 +191,10 @@ fn round_end_hags_bane_rounds_each_layer_after_damage_modifiers() {
             expected
         );
     }
+}
+
+#[test]
+fn compounding_keeps_the_integer_result_at_large_counts() {
+    assert_eq!(compound(267, 25, 400), 1201467);
+    assert_eq!(compound(1, i32::MAX as u32, 1), i32::MAX);
 }

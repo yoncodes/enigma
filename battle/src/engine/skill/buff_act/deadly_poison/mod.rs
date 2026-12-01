@@ -3,7 +3,6 @@ use sonettobuf::effect_type_enum::EffectType;
 use crate::engine::{
     damage::{
         DamageFormulaInput, DeadlyPoisonFormulaInput, calculate_genesis, deadly_poison_damage,
-        formula::deadly_poison_compound,
         handler::{crit_chance, crit_damage_multiplier},
         modifiers::{GenesisSource, genesis_multiplier},
         scale_permille,
@@ -45,9 +44,65 @@ impl RoundEndDamage {
             formula.crit_multiplier = critical;
         }
         let damage = calculate_genesis(formula).amount;
-        deadly_poison_compound(damage, input.compound_count, input.compound_rate)
-            .saturating_mul(input.stacks)
+        compound(
+            damage,
+            input.compound_count as u32,
+            input.compound_rate as u32,
+        )
+        .saturating_mul(input.stacks)
     }
+}
+
+const PERMILLE: u64 = 1_000;
+
+fn compound(damage: i32, count: u32, rate: u32) -> i32 {
+    if count == 0 || rate == 0 || damage <= 0 {
+        return damage.max(0);
+    }
+    // Each of these groups at least doubles the amount, by Bernoulli's inequality.
+    let doubling_steps = PERMILLE.div_ceil(u64::from(rate));
+    if u64::from(count) / doubling_steps >= u64::from(i32::BITS - 1) {
+        return i32::MAX;
+    }
+
+    let factor = PERMILLE + u64::from(rate);
+    let damage = damage as u64;
+    if let Some((numerator, denominator)) = u128::from(factor)
+        .checked_pow(count)
+        .and_then(|power| power.checked_mul(u128::from(damage)))
+        .zip(u128::from(PERMILLE).checked_pow(count))
+    {
+        return i32::try_from(numerator / denominator).unwrap_or(i32::MAX);
+    }
+    compound_wide(damage, count, factor)
+}
+
+fn compound_wide(damage: u64, count: u32, factor: u64) -> i32 {
+    const POWERS_PER_LIMB: u32 = 3;
+    const RADIX: u64 = PERMILLE.pow(POWERS_PER_LIMB);
+    let mut limbs = vec![damage % RADIX];
+    if damage >= RADIX {
+        limbs.push(damage / RADIX);
+    }
+    for _ in 0..count {
+        let mut carry = 0;
+        for limb in &mut limbs {
+            let product = *limb * factor + carry;
+            *limb = product % RADIX;
+            carry = product / RADIX;
+        }
+        while carry > 0 {
+            limbs.push(carry % RADIX);
+            carry /= RADIX;
+        }
+    }
+
+    let dropped = (count / POWERS_PER_LIMB) as usize;
+    let amount = limbs.iter().skip(dropped).rev().fold(0_u64, |value, limb| {
+        value.saturating_mul(RADIX).saturating_add(*limb)
+    });
+    let remainder = PERMILLE.pow(count % POWERS_PER_LIMB);
+    i32::try_from(amount / remainder).unwrap_or(i32::MAX)
 }
 
 pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {

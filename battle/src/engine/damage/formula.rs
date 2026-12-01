@@ -134,11 +134,8 @@ pub fn scale_permille_stacks(value: i32, rate: i32, stacks: i32) -> i32 {
 
 pub fn deadly_poison_damage(input: DeadlyPoisonFormulaInput) -> i32 {
     let base = attribute_scaled_damage(input.source_attack, input.base_rate, input.stacks);
-    deadly_poison_compound(base, input.compound_count, input.compound_rate)
-}
-
-pub(crate) fn deadly_poison_compound(base: i32, count: i32, rate: i32) -> i32 {
-    let compound_multiplier = 1_000_i128 + i128::from(count.max(0)) * i128::from(rate.max(0));
+    let compound_multiplier = 1_000_i128
+        + i128::from(input.compound_count.max(0)) * i128::from(input.compound_rate.max(0));
     clamp_i32(i128::from(base) * compound_multiplier / 1_000)
 }
 
