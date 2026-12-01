@@ -118,23 +118,35 @@ pub(super) fn after_ultimate(
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
-    use crate::engine::{fight::versions::FightVersion, skill::action::SkillExecutionMode};
+    use crate::engine::skill::action::SkillExecutionMode;
 
+    let caster_uid = action_owner(source_uid, context);
     if context.active_skill_mode == SkillExecutionMode::Device {
         managers.is_some_and(|managers| {
             managers
                 .conduit
-                .is_unique_skill(action_owner(source_uid, context), context.active_skill_id)
+                .is_unique_skill(caster_uid, context.active_skill_id)
         })
     } else {
         card_ultimate(source_uid, pool, managers, context)
-            || context.active_skill_mode == SkillExecutionMode::Active
-                && managers.is_some_and(|managers| {
-                    managers.fight_version() == FightVersion::V7
-                        && managers.catalog().skill_is_big(context.active_skill_id)
-                        && pool.is_assist_boss(action_owner(source_uid, context))
-                })
+            || active_assist_ultimate(caster_uid, managers, pool, context)
     }
+}
+
+fn active_assist_ultimate(
+    caster_uid: i64,
+    managers: Option<&BattleManagers>,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> bool {
+    use crate::engine::{fight::versions::FightVersion, skill::action::SkillExecutionMode};
+
+    context.active_skill_mode == SkillExecutionMode::Active
+        && pool.is_assist_boss(caster_uid)
+        && managers.is_some_and(|managers| {
+            managers.fight_version() == FightVersion::V7
+                && managers.catalog().skill_is_big(context.active_skill_id)
+        })
 }
 
 pub(super) fn teammate_use_ex_skill(
@@ -143,9 +155,13 @@ pub(super) fn teammate_use_ex_skill(
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
+    let caster_uid = context.active_skill_source_uid;
+    if caster_uid == 0 || caster_uid == source_uid {
+        return false;
+    }
+
     pool.allies(source_uid).iter().any(|ally| {
-        ally.uid != source_uid
-            && ally.uid == context.active_skill_source_uid
+        ally.uid == caster_uid
             && ally.ex_skill != 0
             && managers.is_some_and(|managers| {
                 crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
@@ -154,7 +170,8 @@ pub(super) fn teammate_use_ex_skill(
                     ally,
                 )
             })
-    })
+    }) || active_assist_ultimate(caster_uid, managers, pool, context)
+        && pool.team_type(caster_uid) == pool.team_type(source_uid)
 }
 
 pub(super) fn active_skill_rank(

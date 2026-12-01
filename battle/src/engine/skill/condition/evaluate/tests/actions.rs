@@ -795,6 +795,66 @@ fn teammate_ex_skill_requires_the_other_ally_as_runtime_source() {
 }
 
 #[test]
+fn teammate_ex_skill_recognizes_active_v7_assist_ultimates_on_its_side() {
+    use crate::engine::skill::action::SkillExecutionMode::{Active, Nested};
+
+    init_config();
+    let condition = exact_condition(720212, "TeammateUseExSkill", &[]);
+    let assist = |uid| FightEntityInfo {
+        uid: Some(uid),
+        ex_skill: Some(0),
+        ..Default::default()
+    };
+    for version in [6, 7] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    ..Default::default()
+                }],
+                assist_boss: Some(assist(-2)),
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                assist_boss: Some(assist(-3)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        for (owner, caster, skill, mode, expected) in [
+            (10, -2, 1251001, Active, version == 7),
+            (10, -2, 12510011, Active, version == 7),
+            (10, -2, 12510031, Active, false),
+            (10, -2, 1251001, Nested, false),
+            (10, -3, 1251001, Active, false),
+            (10, 0, 1251001, Active, false),
+            (-2, -2, 1251001, Active, false),
+        ] {
+            assert_eq!(
+                condition_matches(
+                    &condition,
+                    owner,
+                    &[owner],
+                    Some(&managers),
+                    &pool,
+                    TargetContext {
+                        active_skill_source_uid: caster,
+                        active_skill_id: skill,
+                        active_skill_mode: mode,
+                        ..Default::default()
+                    },
+                ),
+                expected,
+                "V{version}, owner {owner}, caster {caster}, skill {skill}, {mode:?}",
+            );
+        }
+    }
+}
+
+#[test]
 fn effect_entity_supplies_the_selected_actor_gate_for_ally_ultimates() {
     init_config();
     let managers = BattleManagers::default();
