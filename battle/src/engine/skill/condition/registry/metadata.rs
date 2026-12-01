@@ -10,6 +10,7 @@ pub const fn definition(
         key: DefinitionKey::new(opcode, type_name),
         parse,
         role: metadata.role,
+        qualifies_driver: metadata.qualifies_driver,
         read_timing: metadata.read_timing,
         dependencies: metadata.dependencies,
         dependency_phase: metadata.dependency_phase,
@@ -41,6 +42,7 @@ pub const fn definition(
 pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Predicate,
+        qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
         dependency_phase: None,
@@ -81,6 +83,7 @@ pub(super) const fn phased_predicate(
 pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Trigger { event, phase },
+        qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies: &[],
         dependency_phase: None,
@@ -116,6 +119,7 @@ pub const fn setup_route(
 ) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Setup { stage, priority },
+        qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
         dependency_phase: None,
@@ -146,6 +150,14 @@ pub const fn setup_route(
 
 pub const fn before_publish(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.publication = PublicationPhase::BeforePublish;
+    metadata
+}
+
+pub(super) const fn qualifies_driver(
+    mut metadata: ConditionMetadata,
+    key: DefinitionKey,
+) -> ConditionMetadata {
+    metadata.qualifies_driver = Some(key);
     metadata
 }
 

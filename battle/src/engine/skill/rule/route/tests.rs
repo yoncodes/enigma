@@ -196,6 +196,71 @@ fn incompatible_drivers_fail_instead_of_using_the_first_condition() {
 }
 
 #[test]
+fn the_ultimate_owns_timing_when_qualified_by_its_effect_tag() {
+    init_config();
+    for (raw, key, phase) in [
+        (
+            "25210&500210#1&34210#5",
+            DefinitionKey::new(25210, "UseExSkill"),
+            SkillPhase::AfterHit,
+        ),
+        (
+            "34210#5&500210#1&25210",
+            DefinitionKey::new(25210, "UseExSkill"),
+            SkillPhase::AfterHit,
+        ),
+        (
+            "34210#3",
+            DefinitionKey::new(34210, "UseSkillEffectTag"),
+            SkillPhase::HitPassives,
+        ),
+    ] {
+        let conditions = parse_conditions(config::configs::get(), raw);
+        let route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
+        assert_eq!(
+            route.branches[0].driver,
+            Some(ConditionDriver::Trigger(ConditionTrigger {
+                key,
+                event: EventKind::SkillAction,
+                phase: Some(phase),
+            })),
+        );
+        assert_eq!(route.branches[0].conditions.len(), conditions.len());
+    }
+}
+
+#[test]
+fn tag_qualification_requires_a_supported_positive_pair_in_one_branch() {
+    init_config();
+    let db = config::configs::get();
+    for raw in [
+        "25210#1&34210#5",
+        "25210&34210#bad",
+        "25210!&34210#5",
+        "25210&34210#5!",
+    ] {
+        assert!(matches!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::ConflictingConditionDrivers { .. })
+        ));
+    }
+
+    let alternatives = parse_conditions(db, "25210|34210#5");
+    let route = ConditionRoute::compile(&alternatives, Default::default()).unwrap();
+    assert_eq!(
+        route
+            .branches
+            .iter()
+            .filter_map(ConditionBranchRoute::driver_key)
+            .collect::<Vec<_>>(),
+        [
+            DefinitionKey::new(25210, "UseExSkill"),
+            DefinitionKey::new(34210, "UseSkillEffectTag")
+        ]
+    );
+}
+
+#[test]
 fn pre_effect_publication_owns_same_phase_action_conditions() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "502203#0&34203#1#2&500203#1");

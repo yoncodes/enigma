@@ -1,6 +1,92 @@
 use super::*;
 
 #[test]
+fn approaching_rain_grants_after_the_wearers_ultimate() {
+    use crate::engine::skill::action::SkillModifiers;
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            defense: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    ex_point: Some(5),
+                    ex_skill: Some(30520134),
+                    passive_skill: vec![432911],
+                    ..entity(10, 1, 1)
+                },
+                FightEntityInfo {
+                    ex_point: Some(5),
+                    ex_skill: Some(307901353),
+                    ..entity(11, 1, 2)
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [432911, 30520134, 307901353], []);
+    for (source_uid, skill_id, target_uid, expected) in [
+        (
+            10,
+            30520134,
+            10,
+            &[(10, 10, 5042), (10, 10, 711004), (10, 10, 432911)][..],
+        ),
+        (11, 307901353, -1, &[][..]),
+    ] {
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid,
+            skill_id,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(target_uid);
+        let grants = run_skill(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            invocation,
+            SkillModifiers::default(),
+        )
+        .unwrap()
+        .events
+        .into_iter()
+        .filter_map(|event| match event {
+            BattleEvent::BuffAdded(change)
+                if matches!(change.buff_id, 5042 | 711004 | 432911 | 432921) =>
+            {
+                Some((change.source_uid, change.target_uid, change.buff_id))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+        assert_eq!(grants, expected, "skill {skill_id}");
+    }
+}
+
+#[test]
 fn ultimate_attributes_reach_preselection_and_settlement() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {

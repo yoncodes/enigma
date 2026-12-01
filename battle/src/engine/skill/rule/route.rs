@@ -286,6 +286,21 @@ fn compile_branch(
         let candidate =
             match contextual_route.and_then(|route| contextual_driver(route, definition.key)) {
                 Some(driver) => driver,
+                None if definition.qualifies_driver.is_some_and(|driver| {
+                    !matches!(
+                        condition.kind,
+                        ParsedConditionKind::Not(_) | ParsedConditionKind::Unsupported(_)
+                    ) && conditions.iter().any(|companion| {
+                        driver.matches(companion.opcode, &companion.type_name)
+                            && !matches!(
+                                companion.kind,
+                                ParsedConditionKind::Not(_) | ParsedConditionKind::Unsupported(_)
+                            )
+                    })
+                }) =>
+                {
+                    continue;
+                }
                 None => match definition.role {
                     ConditionRole::Predicate => continue,
                     ConditionRole::Trigger { event, phase } => {
