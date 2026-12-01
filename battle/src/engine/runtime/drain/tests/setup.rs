@@ -423,11 +423,10 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
     .unwrap();
 
     assert_eq!(managers.ex_point.get(-1), 1);
-    assert!(
-        result
-            .events
-            .contains(&BattleEvent::EntityTransformed { target_uid: -1 })
-    );
+    assert!(result.events.contains(&BattleEvent::EntityTransformed {
+        target_uid: -1,
+        entry: crate::engine::event::payload::TransformEntry::Sibling,
+    }));
     fn ordered_changes<'a>(
         frame: &'a crate::engine::runtime::record::SemanticFrame,
         changes: &mut Vec<&'a BattleChange>,

@@ -658,7 +658,7 @@ fn retain_observing_subscribers(
             .buff_acts
             .retain(|subscriber| subscriber.owner_uid == trigger.owner_uid);
     }
-    if let BattleEvent::EntityTransformed { target_uid } = event {
+    if let BattleEvent::EntityTransformed { target_uid, .. } = event {
         subscribers
             .skills
             .retain(|subscriber| subscriber.owner_uid == *target_uid);

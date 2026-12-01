@@ -85,6 +85,7 @@ impl EntityChanges {
             EntityOperation::Transform { .. } => {
                 vec![BattleEvent::EntityTransformed {
                     target_uid: self.target_uid,
+                    entry: crate::engine::event::payload::TransformEntry::Sibling,
                 }]
             }
             EntityOperation::ChangeCareer { .. } => Vec::new(),

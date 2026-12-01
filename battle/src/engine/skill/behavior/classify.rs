@@ -170,6 +170,7 @@ pub enum BehaviorKind {
     KillTargets,
     ClearMonsterSub,
     MonsterChange,
+    MonsterChangeClearSelfCard,
     ImmediatelyMonster,
     Assassinate,
     AverageLife,

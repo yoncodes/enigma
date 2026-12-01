@@ -157,6 +157,17 @@ fn queued_reaction_pass(
                 crate::engine::skill::condition::registry::ReactionFrameScope::Causing => {
                     (reuse_path.or(parent_path).map(|path| path.to_vec()), None)
                 }
+                crate::engine::skill::condition::registry::ReactionFrameScope::EventSibling
+                    if matches!(
+                        event,
+                        BattleEvent::EntityTransformed {
+                            entry: crate::engine::event::payload::TransformEntry::WithinTransform,
+                            ..
+                        }
+                    ) =>
+                {
+                    (None, reuse_path.or(parent_path).map(|path| path.to_vec()))
+                }
                 crate::engine::skill::condition::registry::ReactionFrameScope::EventSibling => {
                     let parent = parent_path
                         .and_then(|path| (path.len() > 1).then(|| path[..path.len() - 1].to_vec()));
@@ -381,7 +392,7 @@ fn event_target(event: &BattleEvent) -> Option<i64> {
             Some(*target_uid)
         }
         BattleEvent::Hit(hit) => Some(hit.target_uid),
-        BattleEvent::EntityTransformed { target_uid } => Some(*target_uid),
+        BattleEvent::EntityTransformed { target_uid, .. } => Some(*target_uid),
         BattleEvent::EntityDied(death) => Some(death.target_uid),
         BattleEvent::BuffAdded(change)
         | BattleEvent::BuffChanged(change)

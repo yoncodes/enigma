@@ -112,6 +112,7 @@ fn monster_change_invalidation_cancels_only_the_matching_scheduled_enemy() {
     let changes = crate::engine::mechanic::monster_change::execute(
         &mut managers,
         crate::engine::mechanic::monster_change::MonsterChangeCommand {
+            cleanup: crate::engine::mechanic::monster_change::TransformCleanup::OnStateReset,
             entity: crate::engine::manager::entity::EntityCommand {
                 origin: CommandOrigin {
                     domain: RuleDomain::Behavior,

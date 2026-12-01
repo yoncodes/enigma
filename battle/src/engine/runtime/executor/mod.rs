@@ -417,10 +417,13 @@ pub(crate) fn execute_rule_op(
             .map_or(RuleOutcome::StateChanged, RuleOutcome::MoveBack)),
         RuleOp::Command(BattleCommand::MonsterChange(command)) => {
             let changes = crate::engine::mechanic::monster_change::execute(managers, command)?;
-            for event in changes.entity.events() {
-                events.push(event);
-            }
+            events.push(changes.event());
             Ok(RuleOutcome::MonsterChange(Box::new(changes)))
+        }
+        RuleOp::Command(BattleCommand::MonsterChangeCleanup(command)) => {
+            let changes =
+                crate::engine::mechanic::monster_change::execute_cleanup(managers, command)?;
+            Ok(RuleOutcome::MonsterChangeCleanup(Box::new(changes)))
         }
         RuleOp::Command(BattleCommand::EntitySkill(command)) => {
             managers.execute_entity_skill(command)?;

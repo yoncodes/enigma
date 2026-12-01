@@ -275,6 +275,12 @@ pub struct ShellChangeEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformEntry {
+    Sibling,
+    WithinTransform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityEntry {
     Summoned,
     Reserve,
@@ -300,6 +306,7 @@ pub enum BattleEvent {
     },
     EntityTransformed {
         target_uid: i64,
+        entry: TransformEntry,
     },
     RoundStart,
     ActionQueueSubmitted {
@@ -479,7 +486,7 @@ impl BattleEvent {
     pub fn target_uid(&self) -> Option<i64> {
         match self {
             Self::EntityEntered { target_uid, .. }
-            | Self::EntityTransformed { target_uid }
+            | Self::EntityTransformed { target_uid, .. }
             | Self::HpLost { target_uid, .. }
             | Self::DamageShared { target_uid, .. }
             | Self::HpHealed { target_uid, .. }

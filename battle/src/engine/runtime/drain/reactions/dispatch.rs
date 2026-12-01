@@ -96,7 +96,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     let pool = lifecycle_pool.as_ref().unwrap_or(pool);
     let lifecycle_owner = match event {
         BattleEvent::EntityEntered { target_uid, .. }
-        | BattleEvent::EntityTransformed { target_uid } => Some([*target_uid]),
+        | BattleEvent::EntityTransformed { target_uid, .. } => Some([*target_uid]),
         _ => None,
     };
     let requested_owner_uids =

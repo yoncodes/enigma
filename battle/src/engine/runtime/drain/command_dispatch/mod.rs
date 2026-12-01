@@ -599,7 +599,10 @@ pub(super) fn drain_command(
             .flatten()
             .filter(|action_path| state.action_in_progress(action_path));
         let (followup_frame_path, followup_parent_path) = match owner {
-            crate::engine::skill::behavior::registry::OutputOwner::Skill => (
+            OutputOwner::Skill if !matches!(op, RuleOp::Skill(_)) => {
+                (Some(frame_path.clone()), None)
+            }
+            OutputOwner::Skill => (
                 None,
                 skill_path.clone().or_else(|| Some(frame_path.clone())),
             ),

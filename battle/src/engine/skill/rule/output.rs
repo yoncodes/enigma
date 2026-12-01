@@ -103,6 +103,7 @@ pub enum BattleCommand {
     MoveFront(MoveFrontCommand),
     MoveBack(MoveBackCommand),
     MonsterChange(MonsterChangeCommand),
+    MonsterChangeCleanup(crate::engine::mechanic::monster_change::MonsterChangeCleanup),
     EntitySkill(EntitySkillCommand),
     Card(CardCommand),
     BuffPrecast(BuffPrecastCommand),

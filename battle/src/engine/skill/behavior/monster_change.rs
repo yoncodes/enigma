@@ -1,8 +1,8 @@
 use crate::engine::{
     manager::entity::{EntityCommand, EntityOperation},
-    mechanic::monster_change::MonsterChangeCommand,
+    mechanic::monster_change::{MonsterChangeCommand, TransformCleanup},
     skill::{
-        behavior::{BehaviorOpContext, registry::BehaviorHandler},
+        behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
         rule::output::{BattleCommand, RuleOp},
     },
@@ -14,7 +14,25 @@ pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
     matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
 }
 
+pub(super) fn supports_clear_self_card(behavior: &ParsedBehavior) -> bool {
+    behavior.raw_arity == 3
+        && matches!(behavior.args.as_slice(), [model_id, 0 | 1000, 0] if *model_id > 0)
+}
+
 impl BehaviorHandler for Handler {
+    fn unsupported_args(behavior: &ParsedBehavior) -> bool {
+        if behavior.spec.kind != BehaviorKind::MonsterChangeClearSelfCard {
+            return false;
+        }
+        match (behavior.raw_arity, behavior.args.as_slice()) {
+            (3, [model_id, 0..=1000, 0 | 1]) => {
+                *model_id > 0 && !supports_clear_self_card(behavior)
+            }
+            (5, [model_id, 0..=1000, 0 | 1, _, _]) => *model_id > 0,
+            _ => false,
+        }
+    }
+
     fn references(behavior: &ParsedBehavior) -> crate::engine::skill::rule::RuleReferences {
         crate::engine::skill::rule::RuleReferences {
             models: behavior.arg(0).into_iter().collect(),
@@ -29,6 +47,12 @@ impl BehaviorHandler for Handler {
         (*model_id > 0).then(|| {
             vec![RuleOp::Command(BattleCommand::MonsterChange(
                 MonsterChangeCommand {
+                    cleanup: match behavior.spec.kind {
+                        BehaviorKind::MonsterChangeClearSelfCard => {
+                            TransformCleanup::ClearSelfCards
+                        }
+                        _ => TransformCleanup::OnStateReset,
+                    },
                     entity: EntityCommand {
                         origin: super::command_origin(behavior).expect("registered behavior"),
                         source_uid: context.source_uid,

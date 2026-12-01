@@ -346,6 +346,7 @@ impl AiTurnPlan {
             let changes = match outcome {
                 RuleOutcome::Card(changes) => Some(changes.as_ref()),
                 RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
+                RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
                 _ => None,
             };
             let Some(changes) = changes.filter(|changes| {
