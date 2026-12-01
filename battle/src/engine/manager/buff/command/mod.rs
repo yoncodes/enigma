@@ -525,6 +525,15 @@ impl BuffPlan {
             .flatten()
     }
 
+    pub(in crate::engine::manager) fn removes_on_grant(&self, buff_uid: i64) -> bool {
+        match &self.action {
+            BuffPlanAction::Grant(plan) => {
+                plan.excluded_uids.contains(&buff_uid) || plan.replacement_uids.contains(&buff_uid)
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn source_relative_attribute_source(&self) -> Option<(i64, i32)> {
         let plan = match &self.action {
             BuffPlanAction::Grant(plan) => plan.as_ref(),

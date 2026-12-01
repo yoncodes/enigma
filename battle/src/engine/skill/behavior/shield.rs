@@ -7,7 +7,7 @@ use crate::engine::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
         rule::{
-            RuleReferences,
+            CommandOrigin, RuleReferences,
             output::{BattleCommand, RuleOp},
         },
     },
@@ -18,6 +18,28 @@ pub(super) mod supply;
 pub(super) struct Handler;
 pub(super) struct ChildUidHandler;
 pub(super) struct ScaledHandler;
+
+pub(super) fn replacing_grant(
+    context: &BehaviorOpContext<'_>,
+    origin: CommandOrigin,
+    buff_id: i32,
+) -> Option<ShieldCommand> {
+    let (attr, rate) =
+        crate::engine::skill::buff_act::shield::source_grant_rate(buff_id, &context.managers.buff)?;
+    Some(ShieldCommand {
+        origin,
+        source_uid: context.source_uid,
+        target_uid: context.target_uid,
+        buff_id,
+        amount_attr: attr,
+        amount_rate: rate,
+        multiplier_bonus: None,
+        cap: ShieldCap::Attribute { attr, rate },
+        scope: ShieldScope::Entity,
+        carrier_uid: ShieldCarrierUid::Definition,
+        carrier_duration: ShieldCarrierDuration::Replace,
+    })
+}
 
 type ShieldFormula = (
     i32,

@@ -5,7 +5,7 @@ use crate::engine::{
         buff::{
             BuffChanges, BuffCommand, BuffCommandError, BuffGrant, BuffManager, BuffMarkerResult,
             BuffPlan, BuffPolicy, BuffRefreshDuration, BuffRemove, BuffRemoveSelector,
-            BuffSetState,
+            BuffSetState, BuffShieldRemoveResult,
         },
         hp::{
             HpChange, HpChanges, HpCommand, HpCommandError, ShieldChange, ShieldGrant,
@@ -33,6 +33,7 @@ pub enum ShieldCarrierUid {
 pub enum ShieldCarrierDuration {
     Refresh,
     Preserve,
+    Replace,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,7 @@ pub struct ShieldCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShieldChanges {
     command: ShieldCommand,
+    pub(crate) retired: Option<BuffShieldRemoveResult>,
     pub buff: Option<BuffChanges>,
     pub hp: Option<HpChanges>,
     pub team_shared: Option<TeamSharedShieldGain>,
@@ -93,6 +95,7 @@ struct PlannedBuff {
 
 struct ShieldPlan {
     command: ShieldCommand,
+    retired: Option<BuffShieldRemoveResult>,
     buff: Option<PlannedBuff>,
     hp: Option<HpCommand>,
     team_shared: Option<TeamSharedShieldGain>,
@@ -204,8 +207,8 @@ fn plan(
 
     match command.scope {
         ShieldScope::Entity => {
-            let buff = match carrier_uid {
-                Some(buff_uid) if command.carrier_duration == ShieldCarrierDuration::Refresh => {
+            let buff = match (carrier_uid, command.carrier_duration) {
+                (Some(buff_uid), ShieldCarrierDuration::Refresh) => {
                     let carrier = managers.buff.snapshot(command.target_uid, buff_uid).ok_or(
                         ShieldCommandError::Buff(BuffCommandError::InvalidDurationChange),
                     )?;
@@ -232,11 +235,15 @@ fn plan(
                         })
                         .transpose()?
                 }
-                Some(_) => None,
-                None => Some(plan_carrier(managers, command)?),
+                (None, _) | (_, ShieldCarrierDuration::Replace) => {
+                    Some(plan_carrier(managers, command)?)
+                }
+                (Some(_), ShieldCarrierDuration::Preserve) => None,
             };
             let new_carrier_uid = buff.as_ref().and_then(BuffPlan::added_buff_uid);
-            let accepted = carrier_uid.is_some() || new_carrier_uid.is_some();
+            let accepted = new_carrier_uid.is_some()
+                || (command.carrier_duration != ShieldCarrierDuration::Replace
+                    && carrier_uid.is_some());
             let hp = accepted.then_some(HpCommand::GrantShield(ShieldGrant {
                 origin: command.origin,
                 source_uid: command.source_uid,
@@ -248,8 +255,17 @@ fn plan(
             if let Some(hp) = hp {
                 managers.hp.validate_command(hp)?;
             }
+            let retired = if command.carrier_duration == ShieldCarrierDuration::Replace
+                && new_carrier_uid.is_some()
+            {
+                buff.as_ref()
+                    .and_then(|buff| planned_retirement(managers, command.target_uid, buff))
+            } else {
+                None
+            };
             Ok(ShieldPlan {
                 command,
+                retired,
                 buff: buff.map(|plan| PlannedBuff { plan, expose: true }),
                 hp,
                 team_shared: None,
@@ -323,6 +339,7 @@ fn plan(
             });
             Ok(ShieldPlan {
                 command,
+                retired: None,
                 buff,
                 hp: None,
                 team_shared,
@@ -368,6 +385,9 @@ fn plan_carrier(
 }
 
 fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {
+    if let Some(retired) = &plan.retired {
+        managers.hp.set_shield(retired.target_uid, 0);
+    }
     let mut buff = plan.buff.and_then(|planned| {
         let changes = managers.commit_buff(planned.plan);
         planned.expose.then_some(changes)
@@ -392,10 +412,25 @@ fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {
     }
     ShieldChanges {
         command: plan.command,
+        retired: plan.retired,
         buff,
         hp,
         team_shared: plan.team_shared,
     }
+}
+
+fn planned_retirement(
+    managers: &BattleManagers,
+    target_uid: i64,
+    buff: &BuffPlan,
+) -> Option<BuffShieldRemoveResult> {
+    let buff_uid = managers.buff.shield_carrier_uid(target_uid)?;
+    let value = managers.hp.shield(target_uid);
+    (value > 0 && buff.removes_on_grant(buff_uid)).then_some(BuffShieldRemoveResult {
+        target_uid,
+        buff_uid,
+        value,
+    })
 }
 
 fn configured_act_id(buffs: &BuffManager, buff_id: i32, kind: BuffActKind) -> Option<i32> {

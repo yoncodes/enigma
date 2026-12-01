@@ -5,6 +5,23 @@ pub fn supports(args: &[i32]) -> bool {
         if AttrId::from_raw(*raw_attr).is_some() && *rate > 0)
 }
 
+pub(crate) fn source_grant_rate(buff_id: i32, buffs: &BuffManager) -> Option<(AttrId, i32)> {
+    buffs
+        .definition_features(buff_id)
+        .iter()
+        .find_map(|feature| {
+            let [act_id, 0, raw_attr, rate] = feature.values.as_slice() else {
+                return None;
+            };
+            if registry::kind(*act_id, &feature.act_type)? != registry::BuffActKind::Shield
+                || *rate <= 0
+            {
+                return None;
+            }
+            Some((AttrId::from_raw(*raw_attr)?, *rate))
+        })
+}
+
 pub fn configured_attr_rate(
     buff_id: i32,
     source_uid: i64,
