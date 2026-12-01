@@ -300,6 +300,7 @@ fn setup_discovery_keeps_configured_owners_for_exact_condition_resolution() {
         &catalog,
         SetupStage::RoundTransitionStart,
         1,
+        None,
     )
     .unwrap();
 

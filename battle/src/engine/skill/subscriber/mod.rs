@@ -4,6 +4,7 @@ use crate::engine::{
     event::{kind::EventKind, subscription::SubscriptionKey},
     manager::BattleManagers,
     skill::{
+        behavior::magic_circle,
         buff_act,
         condition::registry as condition_registry,
         effect::{SkillEffectCatalog, SkillEffectSlot, catalog::RuleIssue},
@@ -25,6 +26,7 @@ pub struct SetupSubscriber {
     pub owner_uid: i64,
     pub skill_id: i32,
     pub occurrence: usize,
+    pub enemy_array_side_uid: Option<i64>,
     pub slot_index: usize,
     pub stage: SetupStage,
     pub priority: i32,
@@ -631,6 +633,7 @@ pub fn for_setup_stage(
         catalog,
         stage,
         priority,
+        None,
         |slot, route_stage, team| {
             Ok(slot
                 .compiled_setup_keys_for_owner(
@@ -651,6 +654,7 @@ pub fn for_compiled_setup_stage(
     catalog: &SkillEffectCatalog,
     stage: SetupStage,
     priority: i32,
+    round_start_team: Option<i32>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
     collect_setup_stage(
         pool,
@@ -658,6 +662,7 @@ pub fn for_compiled_setup_stage(
         catalog,
         stage,
         priority,
+        round_start_team,
         |slot, route_stage, team| {
             slot.compiled_setup_keys_for_owner(
                 route_stage,
@@ -675,6 +680,7 @@ fn collect_setup_stage(
     catalog: &SkillEffectCatalog,
     stage: SetupStage,
     priority: i32,
+    round_start_team: Option<i32>,
     mut keys: impl FnMut(
         &SkillEffectSlot,
         SetupStage,
@@ -693,13 +699,44 @@ fn collect_setup_stage(
     }
     let preserve_occurrences =
         stage == SetupStage::EnterFight && managers.fight_version() == FightVersion::V7;
+    let opposing_array = round_start_team
+        .filter(|_| {
+            managers.fight_version() == FightVersion::V7 && stage == SetupStage::RoundStartLate
+        })
+        .and_then(|team| magic_circle::opposing_round_start_skills(team, managers));
     let mut skills = Vec::new();
     for entity in subscriber_entities(pool) {
-        let sources = if split_array_sync || preserve_occurrences {
+        let mut sources = if split_array_sync || preserve_occurrences {
             entity_skill_sources(entity, pool, managers)
         } else {
             entity_skill_owners(entity, pool, managers)
         };
+        if let Some((side_uid, field_id, enemy_skills)) = &opposing_array
+            && pool.team_type(entity.uid) == round_start_team
+            && !pool.is_assist_boss(entity.uid)
+            && managers.hp.current(entity.uid) > 0
+        {
+            let source = SkillSource::EnemyArray(*side_uid);
+            for &skill_id in enemy_skills {
+                if sources
+                    .iter()
+                    .any(|skill| skill.identity() == (entity.uid, skill_id))
+                {
+                    tracing::warn!(
+                        field_id,
+                        owner_uid = entity.uid,
+                        skill_id,
+                        "UnsupportedOpposingArrayOverlap"
+                    );
+                    continue;
+                }
+                sources.push(OwnedSkill {
+                    owner_uid: entity.uid,
+                    skill_id,
+                    source,
+                });
+            }
+        }
         skills.extend(sources);
     }
     skills.extend(
@@ -738,6 +775,11 @@ fn collect_setup_stage(
             for key in keys(slot, route_stage, pool.team_type(owner_uid))
                 .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
             {
+                if matches!(skill.source, SkillSource::EnemyArray(_))
+                    && !magic_circle::supports_opposing_setup(key)
+                {
+                    continue;
+                }
                 let occurrence = if key == condition_registry::ENTER_FIGHT_KEY {
                     owned_occurrence
                 } else {
@@ -747,6 +789,10 @@ fn collect_setup_stage(
                     owner_uid,
                     skill_id,
                     occurrence,
+                    enemy_array_side_uid: match skill.source {
+                        SkillSource::EnemyArray(side_uid) => Some(side_uid),
+                        _ => None,
+                    },
                     slot_index,
                     stage: route_stage,
                     priority,
@@ -772,6 +818,7 @@ enum SkillSource {
     EntityPassive,
     Passive,
     Array,
+    EnemyArray(i64),
 }
 
 struct OwnedSkill {

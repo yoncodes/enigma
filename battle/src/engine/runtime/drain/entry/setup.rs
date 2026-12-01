@@ -20,6 +20,7 @@ pub(in crate::engine::runtime) enum SetupFrameContainer {
 #[derive(Clone, Copy)]
 pub(super) enum SetupSkillFilter<'a> {
     All,
+    SideRoundStart(i32),
     ParentOnly,
     ExcludeParent,
     Select(&'a dyn Fn(&SetupSubscriber, &SkillEffectSlot) -> bool),
@@ -28,7 +29,7 @@ pub(super) enum SetupSkillFilter<'a> {
 impl SetupSkillFilter<'_> {
     fn includes(self, subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
         match self {
-            Self::All => true,
+            Self::All | Self::SideRoundStart(_) => true,
             Self::ParentOnly | Self::ExcludeParent => {
                 let setup_parent = crate::engine::skill::behavior::registry::find(&slot.behavior)
                     .is_some_and(|definition| {
@@ -94,6 +95,30 @@ pub fn run_setup_stage_for_owners(
     priority: i32,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
+    run_owned_setup_stage(battle, stage, priority, owner_uids, SetupSkillFilter::All)
+}
+
+pub(in crate::engine::runtime) fn run_side_round_start_late(
+    battle: BattleAccess<'_>,
+    team: i32,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    run_owned_setup_stage(
+        battle,
+        SetupStage::RoundStartLate,
+        0,
+        owner_uids,
+        SetupSkillFilter::SideRoundStart(team),
+    )
+}
+
+fn run_owned_setup_stage(
+    battle: BattleAccess<'_>,
+    stage: SetupStage,
+    priority: i32,
+    owner_uids: &[i64],
+    filter: SetupSkillFilter<'_>,
+) -> Result<DrainResult, DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -110,7 +135,7 @@ pub fn run_setup_stage_for_owners(
             excluded_owner_uids: &[],
         },
         false,
-        SetupSkillFilter::All,
+        filter,
         true,
         SetupFrameContainer::Standalone,
         DefenderCardCleanupOwner::DeathAction,
@@ -328,14 +353,28 @@ fn append_skill_setup_stage(
     let context = context_for_setup_stage(context, stage);
     let trigger = FrameTrigger::Setup { stage, priority };
     let current_pool = pool.runtime_view(managers);
-    let subscribers =
-        dispatcher::dispatch_compiled_setup(&current_pool, managers, catalog, stage, priority)?;
+    let round_start_team = match skill_filter {
+        SetupSkillFilter::SideRoundStart(team) => Some(team),
+        _ => None,
+    };
+    let subscribers = dispatcher::dispatch_compiled_setup(
+        &current_pool,
+        managers,
+        catalog,
+        stage,
+        priority,
+        round_start_team,
+    )?;
     let subscribers = subscribers.into_iter().filter(|(subscriber, _)| {
         let slot = catalog
             .get(subscriber.skill_id)
             .and_then(|effect| effect.slots.get(subscriber.slot_index));
+        let schedule_uid = subscriber
+            .enemy_array_side_uid
+            .unwrap_or(subscriber.owner_uid);
+        let scheduled_owner = owner_uids.is_none_or(|uids| uids.contains(&schedule_uid));
         !excluded_owner_uids.contains(&subscriber.owner_uid)
-            && (owner_uids.is_none_or(|uids| uids.contains(&subscriber.owner_uid))
+            && (scheduled_owner
                 || (include_both_sides_opening
                     && crate::engine::skill::condition::registry::opening_owner_eligibility(
                         subscriber.key.opcode,

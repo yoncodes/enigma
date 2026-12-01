@@ -99,6 +99,7 @@ pub mod scan {
         };
 
         pub use crate::engine::skill::behavior::buff::{random_arsenal_pool, random_buff_pool};
+        pub use crate::engine::skill::behavior::magic_circle::opposing_array_route_gaps;
         pub use crate::engine::skill::behavior::{
             has_destination, is_slot_supported, is_supported,
         };

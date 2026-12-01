@@ -4,7 +4,7 @@ use super::*;
 fn configured_circle_exposes_its_start_phase_skill() {
     crate::test_support::init_config();
 
-    assert_eq!(self_skills(100051), vec![308801821]);
+    assert_eq!(referenced_skills(100051), vec![308801821]);
 }
 
 #[test]

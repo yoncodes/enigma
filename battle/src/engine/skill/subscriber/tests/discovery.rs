@@ -166,9 +166,11 @@ fn setup_stages_do_not_discover_reserve_passives_before_promotion() {
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
     let battle_start =
-        for_compiled_setup_stage(&pool, &managers, &catalog, SetupStage::BattleStart, 0).unwrap();
+        for_compiled_setup_stage(&pool, &managers, &catalog, SetupStage::BattleStart, 0, None)
+            .unwrap();
     let enter_fight =
-        for_compiled_setup_stage(&pool, &managers, &catalog, SetupStage::EnterFight, 0).unwrap();
+        for_compiled_setup_stage(&pool, &managers, &catalog, SetupStage::EnterFight, 0, None)
+            .unwrap();
 
     assert!(battle_start.is_empty());
     assert!(enter_fight.is_empty());
@@ -208,7 +210,8 @@ fn setup_stages_discover_assist_boss_passives() {
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
     let subscribers =
-        for_compiled_setup_stage(&pool, &managers, &catalog, SetupStage::EnterFight, 0).unwrap();
+        for_compiled_setup_stage(&pool, &managers, &catalog, SetupStage::EnterFight, 0, None)
+            .unwrap();
 
     assert!(subscribers.iter().any(|subscriber| {
         subscriber.owner_uid == -1

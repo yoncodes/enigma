@@ -913,8 +913,9 @@ pub fn dispatch_compiled_setup(
     catalog: &SkillEffectCatalog,
     stage: SetupStage,
     priority: i32,
+    round_start_team: Option<i32>,
 ) -> Result<Vec<(SetupSubscriber, RuleOp)>, SubscriberError> {
-    subscriber::for_compiled_setup_stage(pool, managers, catalog, stage, priority)
+    subscriber::for_compiled_setup_stage(pool, managers, catalog, stage, priority, round_start_team)
         .map(compiled_setup_outputs)
 }
 

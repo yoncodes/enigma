@@ -35,11 +35,12 @@ pub use metadata::{
     filters_behavior_targets, hp_thresholds, in_causing_frame, in_event_sibling_frame,
     in_independent_frame, incoming_attack_modifier, initial_critical_follow_up,
     latest_holder_grant, matching_buff_act_owns_behavior, once_per_action, once_per_event_batch,
-    opening_buff_maintenance, opening_owner_both_sides, opposing_team_observes, predicate,
-    psychube_after_action, psychube_after_hit_observers, psychube_requires_synchronization_damage,
-    reaction_targets_causing_frame, reaction_targets_event, reaction_targets_event_source,
-    reaction_targets_owner, reaction_targets_owner_on_side, reactivates_on, reads_action_start,
-    setup_in_side_frame, setup_route, side_reaction_frame, skip_energy_cards, team_observes,
+    opening_buff_maintenance, opening_owner_both_sides, opposing_array_setup,
+    opposing_team_observes, predicate, psychube_after_action, psychube_after_hit_observers,
+    psychube_requires_synchronization_damage, reaction_targets_causing_frame,
+    reaction_targets_event, reaction_targets_event_source, reaction_targets_owner,
+    reaction_targets_owner_on_side, reactivates_on, reads_action_start, setup_in_side_frame,
+    setup_route, side_reaction_frame, skip_energy_cards, team_observes,
     uses_active_skill_target_group, uses_active_skill_targets, uses_event_subject,
     uses_hit_targets,
 };
@@ -351,6 +352,7 @@ pub struct ConditionDefinition {
     pub companion_setup: &'static [(SetupStage, i32)],
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
+    pub(crate) opposing_array_setup: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     pub(crate) attacker_setup_override: Option<(SetupStage, i32)>,
 }
@@ -382,6 +384,7 @@ pub struct ConditionMetadata {
     pub companion_setup: &'static [(SetupStage, i32)],
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
+    pub(crate) opposing_array_setup: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     attacker_setup_override: Option<(SetupStage, i32)>,
 }

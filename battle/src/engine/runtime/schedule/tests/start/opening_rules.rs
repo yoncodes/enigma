@@ -566,6 +566,7 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
         &catalog,
         SetupStage::EnterBattleStatic,
         0,
+        None,
     )
     .unwrap();
     assert_eq!(subscribers.len(), 1);
@@ -1047,6 +1048,7 @@ fn twins_round_start_passive_adds_the_captured_precast_card() {
             &catalog,
             SetupStage::RoundStartCondition,
             101,
+            None,
         )
         .unwrap()
         .is_empty()

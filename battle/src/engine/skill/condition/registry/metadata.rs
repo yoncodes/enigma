@@ -34,6 +34,7 @@ pub const fn definition(
         companion_setup: metadata.companion_setup,
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
+        opposing_array_setup: metadata.opposing_array_setup,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
         attacker_setup_override: metadata.attacker_setup_override,
     }
@@ -66,6 +67,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        opposing_array_setup: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -107,6 +109,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        opposing_array_setup: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -143,9 +146,15 @@ pub const fn setup_route(
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        opposing_array_setup: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
+}
+
+pub const fn opposing_array_setup(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opposing_array_setup = true;
+    metadata
 }
 
 pub const fn before_publish(mut metadata: ConditionMetadata) -> ConditionMetadata {

@@ -99,6 +99,7 @@ fn defender_array_sync_runs_before_actions_once() {
             &catalog,
             SetupStage::BuffSync,
             0,
+            None,
         )
         .unwrap();
         let owners = ordinary
@@ -118,5 +119,194 @@ fn defender_array_sync_runs_before_actions_once() {
         .unwrap();
         assert_eq!(boss_grants(&late), 1 - early_count);
         assert!(!managers.buff.has_buff_id(-3, 116330011));
+    }
+}
+
+#[test]
+fn opposing_array_round_start_runs_for_its_living_field_receivers() {
+    init_config();
+    let entity = |uid, team| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                passive_skill: vec![12510012],
+                ..entity(-1, 2)
+            }],
+            sp_entitys: vec![entity(-2, 2), entity(-4, 2)],
+            sub_entitys: vec![entity(-3, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [1251001, 121300132], []);
+    assert!(catalog.get(12510012).is_some());
+
+    for (version, field) in [
+        (7, Some(1251001)),
+        (7, Some(1211001)),
+        (7, None),
+        (6, Some(1251001)),
+    ] {
+        let fight = Fight {
+            version: Some(version),
+            ..fight.clone()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let origin = CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(50019, "AddMagicCircle"),
+        };
+        if let Some(field_id) = field {
+            managers
+                .field
+                .execute_command(FieldCommand {
+                    origin,
+                    team: 1,
+                    operation: FieldOperation::DeployIfAbsent {
+                        definition: FieldDefinition {
+                            field_id,
+                            duration: 2,
+                        },
+                        create_uid: 10,
+                        initial_level: 0,
+                        thresholds: Vec::new(),
+                    },
+                })
+                .unwrap();
+        }
+        let subscribers = |managers: &BattleManagers, stage, priority| {
+            crate::engine::skill::subscriber::for_compiled_setup_stage(
+                &pool,
+                managers,
+                &catalog,
+                stage,
+                priority,
+                Some(2),
+            )
+            .unwrap()
+        };
+        for priority in [101, 102] {
+            assert!(subscribers(&managers, SetupStage::RoundStartCondition, priority).is_empty());
+        }
+        let late = subscribers(&managers, SetupStage::RoundStartLate, 0);
+        let native = late
+            .iter()
+            .filter(|subscriber| subscriber.owner_uid == -1 && subscriber.skill_id == 12510012)
+            .collect::<Vec<_>>();
+        assert_eq!(native.len(), 1);
+        assert!(native[0].enemy_array_side_uid.is_none());
+        let round_start = |managers: &mut BattleManagers, team| {
+            let mut determinism = RoundDeterminism::default();
+            determinism.enqueue_random_buffs([3092, 5112, 31000241, 7111]);
+            run_before_ai_round_start(
+                BattleAccess::new(
+                    managers,
+                    &pool,
+                    &catalog,
+                    &mut determinism,
+                    TargetContext::default(),
+                ),
+                2,
+                &[],
+                team,
+            )
+            .unwrap()
+        };
+        let grant_targets = |result: &DrainResult| {
+            result
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change)
+                        if change.source_uid == change.target_uid =>
+                    {
+                        Some(change.target_uid)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let result = round_start(&mut managers, Some(2));
+        let grants = grant_targets(&result);
+        assert_eq!(grants.iter().filter(|&&uid| uid == -1).count(), 1);
+        let expected = if version == 7 && field == Some(1251001) {
+            &[-2, -4][..]
+        } else {
+            &[]
+        };
+        assert_eq!(
+            grants
+                .iter()
+                .copied()
+                .filter(|&uid| uid != -1)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        if version == 7 && field == Some(1251001) {
+            let mut skipped = BattleManagers::seeded(&fight);
+            skipped.field = managers.field.clone();
+            let result = round_start(&mut skipped, None);
+            assert_eq!(grant_targets(&result), [-1]);
+        }
+
+        if field.is_some() {
+            managers
+                .field
+                .execute_command(FieldCommand {
+                    origin,
+                    team: 1,
+                    operation: FieldOperation::Remove,
+                })
+                .unwrap();
+            let result = round_start(&mut managers, Some(2));
+            assert!(!result.events.iter().any(
+                |event| matches!(event, BattleEvent::BuffAdded(change) if change.target_uid != -1)
+            ));
+        }
+        if version == 7 && field == Some(1251001) {
+            managers
+                .field
+                .execute_command(FieldCommand {
+                    origin,
+                    team: 2,
+                    operation: FieldOperation::DeployIfAbsent {
+                        definition: FieldDefinition {
+                            field_id: 1251001,
+                            duration: 2,
+                        },
+                        create_uid: -1,
+                        initial_level: 0,
+                        thresholds: Vec::new(),
+                    },
+                })
+                .unwrap();
+            let mut determinism = RoundDeterminism::default();
+            determinism.enqueue_random_buffs([3092, 5112]);
+            let result = drain::run_round_sync_setup_in_owner_order(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+                &[10, crate::engine::fight::rules::ATTACKER_SIDE_UID],
+            )
+            .unwrap();
+            let grants = result.events.iter().filter(|event| {
+                matches!(event, BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change)
+                    if change.source_uid == 10 && change.target_uid == 10)
+            });
+            assert_eq!(grants.count(), 1);
+        }
     }
 }

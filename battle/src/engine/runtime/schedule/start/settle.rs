@@ -99,10 +99,9 @@ pub fn run_before_ai_round_start(
             context,
             &round_start_duration_snapshot,
         )?;
-        let late_setup = drain::run_setup_stage_for_owners(
+        let late_setup = drain::run_side_round_start_late(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            SetupStage::RoundStartLate,
-            0,
+            team,
             &setup_owner_uids,
         )?;
         let mut action_phase = begin_round_phase(RoundPhase::ActionPhaseStart { team });
