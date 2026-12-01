@@ -227,8 +227,8 @@ impl BuffPolicy {
         }
     }
 
-    pub(super) fn apply_single_grant_rule(&mut self) {
-        if super::type_rule::separates_single_grants(self.effective_type_id) {
+    pub(super) fn apply_single_grant_rule(&mut self, definition: &BuffDefinition) {
+        if super::type_rule::separates_single_grants(definition) {
             self.storage = BuffStorage::SeparateCopies;
             self.match_existing = ExistingBuffMatch::SameIdAndDuration;
             self.on_duplicate = DuplicateGrant::AddSeparateCopy;

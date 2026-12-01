@@ -128,7 +128,7 @@ impl BuffManager {
             .map_err(BuffCommandError::InvalidPolicy)?;
         policy.lifetime.duration = definition.duration;
         if matches!(request.input, GrantInput::Default) && request.occurrences == 1 {
-            policy.apply_single_grant_rule();
+            policy.apply_single_grant_rule(&definition);
         }
         let unconditional = matches!(
             request.input,

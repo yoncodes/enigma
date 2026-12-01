@@ -1,6 +1,64 @@
 use super::*;
 
 #[test]
+fn passive_attribute_copies_preserve_marker_regrant() {
+    use crate::engine::entity::attr::AttrId;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let grant = |buff_id| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let first = manager.execute(&hp, grant(12590011)).unwrap().change;
+    let second = manager.execute(&hp, grant(12590011)).unwrap().change;
+    assert!(second.removed.is_empty());
+    assert_ne!(
+        first.added.unwrap().buff.uid,
+        second.added.unwrap().buff.uid
+    );
+    assert_eq!(manager.attribute_delta(10, AttrId::UltimateMight), 120);
+
+    let first = manager.execute(&hp, grant(109330262)).unwrap().change;
+    let second = manager.execute(&hp, grant(109330262)).unwrap().change;
+    assert!(second.added.is_none());
+    assert!(second.removed.is_empty());
+    assert_eq!(
+        manager
+            .active_for(10)
+            .find(|buff| buff.buff_id == Some(109330262))
+            .unwrap()
+            .uid,
+        first.added.unwrap().buff.uid
+    );
+}
+
+#[test]
 fn external_refresh_keeps_the_current_applier() {
     crate::test_support::init_config();
     let fight = Fight {

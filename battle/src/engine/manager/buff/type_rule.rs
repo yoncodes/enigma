@@ -1,3 +1,6 @@
+use super::BuffDefinition;
+use crate::engine::skill::buff_act::registry::BuffActKind;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BuffTypeRule {
     /// Rejects grants of these buff types while held.
@@ -5,6 +8,7 @@ pub(super) enum BuffTypeRule {
     /// A grant replaces a held buff of the same type, whichever rank it is.
     ReplaceRank,
     SeparateSingleGrants,
+    SeparateAttributeGrants,
 }
 
 macro_rules! buff_type_rules {
@@ -22,6 +26,7 @@ macro_rules! buff_type_rules {
 }
 
 buff_type_rules! {
+    1000 => BuffTypeRule::SeparateAttributeGrants;
     /// J ultimate: "does not gain [Burn] stacks from this attack".
     30940191 => BuffTypeRule::Refuse(&[4150001]);
     /// Refuse Absolute Defense.
@@ -45,8 +50,20 @@ pub(super) fn replaces_rank(type_id: i32) -> bool {
     rule(type_id) == Some(BuffTypeRule::ReplaceRank)
 }
 
-pub(super) fn separates_single_grants(type_id: i32) -> bool {
-    rule(type_id) == Some(BuffTypeRule::SeparateSingleGrants)
+pub(super) fn separates_single_grants(definition: &BuffDefinition) -> bool {
+    match rule(definition.effective_type_id()) {
+        Some(BuffTypeRule::SeparateSingleGrants) => true,
+        Some(BuffTypeRule::SeparateAttributeGrants) => {
+            let features = definition.features();
+            !features.is_empty()
+                && features.iter().all(|feature| {
+                    feature.kind == Some(BuffActKind::Attr)
+                        && feature.effect_time == 0
+                        && feature.arguments_supported
+                })
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
