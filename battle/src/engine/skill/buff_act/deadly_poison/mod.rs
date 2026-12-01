@@ -3,7 +3,10 @@ use sonettobuf::effect_type_enum::EffectType;
 use crate::engine::{
     damage::{
         DamageFormulaInput, DeadlyPoisonFormulaInput, calculate_genesis, deadly_poison_damage,
+        formula::deadly_poison_compound,
         handler::{crit_chance, crit_damage_multiplier},
+        modifiers::{GenesisSource, genesis_multiplier},
+        scale_permille,
     },
     entity::attr::AttrId,
     event::{kind::EventKind, payload::BattleEvent},
@@ -15,7 +18,7 @@ use crate::engine::{
     skill::{
         buff_act::{
             self,
-            damage_over_time::poison_can_crit,
+            damage_over_time::{poison_can_crit, poison_damage_multiplier},
             registry::{BuffActKind, RuntimeContext},
         },
         rule::{
@@ -26,6 +29,27 @@ use crate::engine::{
     },
 };
 
+struct RoundEndDamage {
+    genesis: i32,
+    poison: i32,
+    critical: Option<i32>,
+}
+
+impl RoundEndDamage {
+    fn amount(&self, input: DeadlyPoisonFormulaInput) -> i32 {
+        let base = scale_permille(input.source_attack, input.base_rate);
+        let mut formula = DamageFormulaInput::genesis(base, 1_000, self.genesis);
+        formula.poison_multiplier = Some(self.poison);
+        if let Some(critical) = self.critical {
+            formula.is_crit = true;
+            formula.crit_multiplier = critical;
+        }
+        let damage = calculate_genesis(formula).amount;
+        deadly_poison_compound(damage, input.compound_count, input.compound_rate)
+            .saturating_mul(input.stacks)
+    }
+}
+
 pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
     let subscriber = context.subscriber;
     if !buff_act::subscriber_is_kind(subscriber, BuffActKind::DeadlyPoison) {
@@ -35,7 +59,13 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
         return Some(Vec::new());
     }
     let managers = context.managers;
-    let critical_multiplier = periodic_crit(context);
+    let source = subscriber.source_uid;
+    let target = subscriber.owner_uid;
+    let damage = RoundEndDamage {
+        genesis: genesis_multiplier(managers, source, target, GenesisSource::Periodic),
+        poison: poison_damage_multiplier(managers, source, target),
+        critical: periodic_crit(context),
+    };
     settle(
         managers,
         &ActiveBuffFeature {
@@ -56,7 +86,7 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
         },
         buff_act::command_origin(subscriber)?,
         1,
-        critical_multiplier,
+        Some(damage),
     )
 }
 
@@ -105,7 +135,7 @@ fn settle(
     feature: &ActiveBuffFeature,
     origin: CommandOrigin,
     times: i32,
-    critical_multiplier: Option<i32>,
+    round_end: Option<RoundEndDamage>,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || times < 0 {
         return None;
@@ -126,26 +156,27 @@ fn settle(
             managers,
             feature.source_uid,
         ));
+    let is_crit = round_end
+        .as_ref()
+        .is_some_and(|damage| damage.critical.is_some());
+    let effect = if is_crit {
+        EffectType::Deadlypoisonorigincrit
+    } else {
+        EffectType::Deadlypoisonorigindamage
+    };
     let mut ops = Vec::new();
     for offset in 0..times {
         let compound = (previous + offset).min(*compound_cap);
-        let base = deadly_poison_damage(DeadlyPoisonFormulaInput {
+        let input = DeadlyPoisonFormulaInput {
             source_attack,
             base_rate: *base_permille,
             stacks: feature.amount.max(1),
             compound_count: compound,
             compound_rate: *compound_permille,
-        });
-        let (amount, effect) = if let Some(multiplier) = critical_multiplier {
-            let mut formula = DamageFormulaInput::genesis(base, 1_000, 1_000);
-            formula.is_crit = true;
-            formula.crit_multiplier = multiplier;
-            (
-                calculate_genesis(formula).amount,
-                EffectType::Deadlypoisonorigincrit,
-            )
-        } else {
-            (base, EffectType::Deadlypoisonorigindamage)
+        };
+        let amount = match &round_end {
+            Some(damage) => damage.amount(input),
+            None => deadly_poison_damage(input),
         };
         if amount > 0 {
             ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
@@ -157,7 +188,7 @@ fn settle(
                     config_effect: 0,
                     hurt: Some(HurtInfoData {
                         from_uid: feature.source_uid,
-                        is_crit: critical_multiplier.is_some(),
+                        is_crit,
                         career_restraint: false,
                         reduce_hp: 0,
                         effect_id: 0,

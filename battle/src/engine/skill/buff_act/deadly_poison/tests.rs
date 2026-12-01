@@ -161,3 +161,31 @@ fn round_end_hags_bane_uses_its_appliers_team_crit_permission() {
     );
     assert_eq!(run(true, true, true), run(true, false, true));
 }
+
+#[test]
+fn round_end_hags_bane_rounds_each_layer_after_damage_modifiers() {
+    for (attack, layers, compounds, genesis, poison, critical, expected) in [
+        (1850, 4, 0, 1150, 1200, Some(1377), 2808),
+        (1535, 3, 1, 1000, 1000, None, 1287),
+        (2102, 3, 1, 998, 1020, None, 1791),
+        (2102, 1, 1, 770, 1020, None, 460),
+        (2102, 1, 1, 998, 1020, Some(1488), 889),
+        (2102, 1, 1, 998, 1020, Some(1489), 889),
+    ] {
+        let damage = RoundEndDamage {
+            genesis,
+            poison,
+            critical,
+        };
+        assert_eq!(
+            damage.amount(DeadlyPoisonFormulaInput {
+                source_attack: attack,
+                base_rate: 200,
+                stacks: layers,
+                compound_count: compounds,
+                compound_rate: 400,
+            }),
+            expected
+        );
+    }
+}

@@ -277,7 +277,11 @@ pub(crate) fn damage_rule_op(
     ))))
 }
 
-fn poison_damage_multiplier(managers: &BattleManagers, source_uid: i64, target_uid: i64) -> i32 {
+pub(super) fn poison_damage_multiplier(
+    managers: &BattleManagers,
+    source_uid: i64,
+    target_uid: i64,
+) -> i32 {
     let value = |uid, attr_id| {
         managers.attribute.get(uid, attr_id)
             + managers.buff.attribute_delta(uid, attr_id)
