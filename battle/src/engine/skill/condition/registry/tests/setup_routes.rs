@@ -925,6 +925,28 @@ fn immediate_skill_type_gate_keeps_its_exact_identity() {
 }
 
 #[test]
+fn completed_skill_id_uses_the_authored_cast_list_after_hits() {
+    let definition = find_key(662210, "ActiveUseSkillId").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        parse(
+            662210,
+            "ActiveUseSkillId",
+            &["12310012，12310022，12310032".into()]
+        ),
+        Some(ParsedConditionKind::ActiveSkillId(vec![
+            12310012, 12310022, 12310032
+        ]))
+    );
+}
+
+#[test]
 fn child_buff_allocation_is_owned_by_the_exact_condition_route() {
     assert_eq!(
         find_key(662208, "ActiveUseSkillId").map(|definition| definition.consequence),
