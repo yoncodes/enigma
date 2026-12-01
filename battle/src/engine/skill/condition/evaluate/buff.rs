@@ -242,6 +242,20 @@ pub(super) fn buff_status_count(
     })
 }
 
+pub(super) fn primary_status_present(
+    statuses: &[BuffStatus],
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    managers.is_some_and(|managers| {
+        condition_targets.iter().any(|uid| {
+            statuses
+                .iter()
+                .any(|status| managers.buff.has_active_status(*uid, *status))
+        })
+    })
+}
+
 pub(super) fn primary_status_absent(
     statuses: &[BuffStatus],
     condition_targets: &[i64],

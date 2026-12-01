@@ -1,5 +1,5 @@
 use crate::engine::{
-    manager::BattleManagers,
+    manager::{BattleManagers, buff::BuffStatus},
     skill::condition::{
         ParsedCondition,
         parse::{BuffAddedScope, ConditionCompare, ParsedConditionKind},
@@ -212,15 +212,27 @@ pub fn first_status_absent(_: i32, _: &str, raw_args: &[String]) -> Option<Parse
     })
 }
 
+pub fn primary_status_present(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::PrimaryStatusPresent(primary_statuses(
+        raw_args,
+    )?))
+}
+
 pub fn status_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::PrimaryStatusAbsent(primary_statuses(
+        raw_args,
+    )?))
+}
+
+fn primary_statuses(raw_args: &[String]) -> Option<Vec<BuffStatus>> {
     let statuses = parse_buff_ids(raw_args)?
         .into_iter()
-        .map(crate::engine::manager::buff::BuffStatus::from_id)
+        .map(BuffStatus::from_id)
         .collect::<Vec<_>>();
     statuses
         .iter()
-        .all(|status| *status != crate::engine::manager::buff::BuffStatus::Unknown)
-        .then_some(ParsedConditionKind::PrimaryStatusAbsent(statuses))
+        .all(|status| *status != BuffStatus::Unknown)
+        .then_some(statuses)
 }
 
 fn status_count(status_ids: Vec<i32>, threshold: i32) -> Option<ParsedConditionKind> {

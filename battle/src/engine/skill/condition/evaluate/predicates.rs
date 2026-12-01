@@ -152,6 +152,9 @@ pub(super) fn condition_kind_matches(
             compare,
             threshold,
         } => buff::buff_status_count(status_ids, compare, threshold, condition_targets, managers),
+        ParsedConditionKind::PrimaryStatusPresent(statuses) => {
+            buff::primary_status_present(statuses, condition_targets, managers)
+        }
         ParsedConditionKind::PrimaryStatusAbsent(statuses) => {
             buff::primary_status_absent(statuses, condition_targets, managers)
         }
