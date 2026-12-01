@@ -346,3 +346,74 @@ fn flinch_reaction_follows_cast_target_and_buffs_only_exposed_caster() {
     assert_eq!(amount, 0);
     assert!(extra_reaction.is_none());
 }
+
+#[test]
+fn injury_bank_damage_reacts_to_a_heal_received_by_its_holder() {
+    use crate::engine::manager::hp::{HpCommand, HpHeal, HpHealKind};
+
+    crate::test_support::init_config();
+    let passive = 30800161;
+    let entity = |uid, team| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(2_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    passive_skill: vec![passive],
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30800141),
+                        from_uid: Some(10),
+                        act_common_params: Some("770#300#400".to_owned()),
+                        ..Default::default()
+                    }],
+                    ..entity(10, 1)
+                },
+                entity(11, 1),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    for (source_uid, target_uid, expected) in [(10, 11, 1_000), (11, 10, 700)] {
+        run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
+                HpHeal {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(20001, "Heal"),
+                    },
+                    source_uid,
+                    target_uid,
+                    amount: 50,
+                    config_effect: 20001,
+                    kind: HpHealKind::Normal,
+                },
+            )))],
+        )
+        .unwrap();
+        assert_eq!(managers.hp.current(-1), expected);
+        assert_eq!(managers.hp.current(target_uid), 1_050);
+    }
+}
