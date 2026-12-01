@@ -48,9 +48,11 @@ fn identify(
         return None;
     }
     let effect_type = effect.effect_type?;
-    let is_crit = match effect_type {
-        kind if kind == EffectType::Origindamage as i32 => false,
-        kind if kind == EffectType::Origincrit as i32 => true,
+    let (kind, is_crit) = match EffectType::try_from(effect_type).ok()? {
+        EffectType::Origindamage => (BuffActKind::TidalTempoSettlement, false),
+        EffectType::Origincrit => (BuffActKind::TidalTempoSettlement, true),
+        EffectType::Deadlypoisonorigindamage => (BuffActKind::DeadlyPoison, false),
+        EffectType::Deadlypoisonorigincrit => (BuffActKind::DeadlyPoison, true),
         _ => return None,
     };
     let carrier_id = step.act_id?;
@@ -72,7 +74,7 @@ fn identify(
         resolve_feature(Some(game_data), raw).is_some_and(|feature| {
             feature.arguments_supported
                 && feature.act_id == Some(act_id)
-                && feature.kind == Some(BuffActKind::TidalTempoSettlement)
+                && feature.kind == Some(kind)
         })
     });
     matches.then_some(((carrier_id, source_uid, target_uid), is_crit))

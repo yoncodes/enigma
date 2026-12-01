@@ -317,6 +317,16 @@ impl RoundDeterminism {
             .unwrap_or(natural)
     }
 
+    pub(crate) fn validate_periodic_crit(
+        &mut self,
+        key: (i32, i64, i64),
+        is_unique: impl FnOnce() -> bool,
+    ) {
+        if self.periodic_origin_crits.contains_key(&key) && !is_unique() {
+            self.periodic_origin_crits.remove(&key);
+        }
+    }
+
     pub fn roll_additional_crit(
         &mut self,
         skill_id: i32,

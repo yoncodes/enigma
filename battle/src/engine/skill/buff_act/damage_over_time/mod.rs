@@ -288,14 +288,20 @@ fn poison_damage_multiplier(managers: &BattleManagers, source_uid: i64, target_u
     .max(0)
 }
 
-fn poison_can_crit(managers: &BattleManagers, pool: &TargetPool, source_uid: i64) -> bool {
-    let source_is_attacker = pool.source_is_attacker(source_uid);
+pub(super) fn poison_can_crit(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    source_uid: i64,
+) -> bool {
+    let Some(team) = pool.team_type(source_uid) else {
+        return false;
+    };
     managers
         .buff
         .active_features(&managers.hp)
         .iter()
         .any(|feature| {
-            pool.source_is_attacker(feature.owner_uid) == source_is_attacker
+            pool.team_type(feature.owner_uid) == Some(team)
                 && buff_act::is_kind(feature, BuffActKind::PoisonSettleCanCrit)
         })
 }

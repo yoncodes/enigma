@@ -187,7 +187,7 @@ buff_act_definitions! {
     (845, "UseCardFixExPoint") => UseCardFixExPoint,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(845, "UseCardFixExPoint"), &[EffectType::Usecardfixexpoint as i32]));
     (844, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
-        runtime: |context| buff_act::deadly_poison::runtime_rule_ops(context.managers, context.subscriber, context.event?),
+        runtime: buff_act::deadly_poison::runtime_rule_ops,
         supports: |args| matches!(args, [base, compound, cap]
             if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(844, "DeadlyPoison"), &[EffectType::Deadlypoison as i32]));
     (759, "UseSkillToEnemy") => UseSkillToEnemy, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(759, "UseSkillToEnemy"), &[EffectType::None as i32]));

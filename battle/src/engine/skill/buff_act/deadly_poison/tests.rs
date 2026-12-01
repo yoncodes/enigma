@@ -1,12 +1,18 @@
-use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
+use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute, HeroExAttribute};
 
 use super::*;
-use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
+use crate::engine::{
+    runtime::determinism::RoundDeterminism,
+    skill::{
+        effect::SkillEffectCatalog,
+        rule::{DefinitionKey, RuleDomain},
+        subscriber::active_buffs_for_owners,
+        target::TargetPool,
+    },
+};
 
-#[test]
-fn repeated_settlements_compound_from_the_exact_buff_act_state() {
-    crate::test_support::init_config();
-    let fight = Fight {
+fn fight() -> Fight {
+    Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -37,8 +43,13 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
             ..Default::default()
         }),
         ..Default::default()
-    };
-    let managers = BattleManagers::seeded(&fight);
+    }
+}
+
+#[test]
+fn repeated_settlements_compound_from_the_exact_buff_act_state() {
+    crate::test_support::init_config();
+    let managers = BattleManagers::seeded(&fight());
     let feature = managers
         .buff
         .active_features(&managers.hp)
@@ -67,4 +78,86 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_)))
         ]
     ));
+}
+
+#[test]
+fn round_end_hags_bane_uses_its_appliers_team_crit_permission() {
+    crate::test_support::init_config();
+    let run = |attacker_has_permission: bool, replay_crit, duplicate| {
+        let mut fight = fight();
+        if duplicate {
+            let holder = &mut fight.defender.as_mut().unwrap().entitys[0];
+            let mut second = holder.buffs[0].clone();
+            second.uid = Some(32);
+            holder.buffs.push(second);
+        }
+        let team = if attacker_has_permission {
+            fight.attacker.as_mut().unwrap()
+        } else {
+            fight.defender.as_mut().unwrap()
+        };
+        let entity = &mut team.entitys[0];
+        entity.buffs.push(BuffInfo {
+            uid: Some(31),
+            buff_id: Some(30980142),
+            from_uid: entity.uid,
+            ..Default::default()
+        });
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_ex(
+            10,
+            &HeroExAttribute {
+                cri_dmg: Some(1_500),
+                ..Default::default()
+            },
+        );
+        let pool = TargetPool::from_fight(&fight);
+        assert!(!poison_can_crit(&managers, &pool, 900));
+        let subscriber = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-1])
+            .into_iter()
+            .find(|subscriber| {
+                subscriber.buff_uid == 30
+                    && buff_act::subscriber_is_kind(subscriber, BuffActKind::DeadlyPoison)
+            })
+            .unwrap();
+        let mut determinism = RoundDeterminism::default();
+        determinism.replace_periodic_origin_crits([((31040001, 10, -1), replay_crit)]);
+        let ops = runtime_rule_ops(&mut RuntimeContext {
+            managers: &managers,
+            pool: &pool,
+            catalog: &SkillEffectCatalog::default(),
+            determinism: &mut determinism,
+            subscriber: &subscriber,
+            event: Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+        })
+        .unwrap();
+        let [
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(compound))),
+        ] = ops.as_slice()
+        else {
+            panic!("expected one damage command and one compound update: {ops:?}");
+        };
+        assert_eq!(
+            (
+                loss.source_uid,
+                loss.target_uid,
+                compound.buff_uid,
+                compound.delta
+            ),
+            (10, -1, 30, 1)
+        );
+        let hurt = loss.hurt.unwrap();
+        assert_eq!(hurt.buff_act_id, 844);
+        assert_eq!(hurt.buff_uid, 30);
+        (loss.amount, hurt.is_crit, hurt.hurt_effect_type)
+    };
+    let normal = (200, false, EffectType::Deadlypoisonorigindamage as i32);
+    assert_eq!(run(false, true, false), normal);
+    assert_eq!(run(true, false, false), normal);
+    assert_eq!(
+        run(true, true, false),
+        (300, true, EffectType::Deadlypoisonorigincrit as i32)
+    );
+    assert_eq!(run(true, true, true), run(true, false, true));
 }
