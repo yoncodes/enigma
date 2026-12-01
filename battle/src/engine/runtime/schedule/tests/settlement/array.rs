@@ -257,8 +257,152 @@ fn recasting_a_timed_array_replaces_the_active_copy() {
                 _ => None,
             })
             .collect::<Vec<_>>(),
-        [FieldChangeKind::Removed, FieldChangeKind::Deployed],
+        [
+            FieldChangeKind::Replacing,
+            FieldChangeKind::Replaced,
+            FieldChangeKind::Deployed,
+        ],
     );
+}
+
+#[test]
+fn lethal_rebound_during_replacement_leaves_retirement_with_the_field_owner() {
+    use crate::engine::{
+        runtime::record::{FrameItem, FrameOwner, SemanticFrame},
+        skill::{
+            condition::{ParsedCondition, ParsedConditionKind},
+            effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectSlot},
+            rule::route::ConditionRoute,
+            target::TargetRequest,
+        },
+    };
+
+    fn count_casts(frame: &SemanticFrame, skill_id: i32) -> usize {
+        usize::from(matches!(
+            frame.owner,
+            FrameOwner::Skill { source_uid: 10, skill_id: id, .. } if id == skill_id
+        )) + frame
+            .items
+            .iter()
+            .map(|item| match item {
+                FrameItem::Child(child) => count_casts(child, skill_id),
+                _ => 0,
+            })
+            .sum::<usize>()
+    }
+
+    init_config();
+    let exit_passive = 100;
+    let exit_skill = 30060111;
+    let arsenal = 10006;
+    let mut fight = fight();
+    let caster = &mut fight.attacker.as_mut().unwrap().entitys[0];
+    caster.passive_skill = vec![exit_passive];
+    caster.current_hp = Some(1);
+    caster.attr = Some(sonettobuf::HeroAttribute {
+        hp: Some(1_000),
+        attack: Some(1_000),
+        ..Default::default()
+    });
+    let enemy = &mut fight.defender.as_mut().unwrap().entitys[0];
+    enemy.current_hp = Some(10_000);
+    enemy.attr = Some(sonettobuf::HeroAttribute {
+        hp: Some(10_000),
+        ..Default::default()
+    });
+    enemy.buffs = vec![BuffInfo {
+        uid: Some(40),
+        buff_id: Some(117200101),
+        from_uid: Some(-1),
+        count: Some(1),
+        ..Default::default()
+    }];
+
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![exit_skill]),
+        TargetRequest {
+            code: 206,
+            raw: Vec::new(),
+        },
+    );
+    slot.condition_target = TargetRequest {
+        code: 103,
+        raw: Vec::new(),
+    };
+    slot.conditions = vec![ParsedCondition {
+        opcode: 712040,
+        type_name: "RemoveMagicCircle".to_owned(),
+        kind: ParsedConditionKind::RemovedMagicCircle(vec![arsenal]),
+        raw_args: vec![arsenal.to_string()],
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [31020131, exit_skill], []);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: exit_passive,
+        slots: vec![slot],
+    });
+    let mut managers = BattleManagers::seeded(&fight);
+    cast(&mut managers, &pool, &catalog);
+
+    let result = drain::run_action(
+        drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        SkillInvocation {
+            target: SkillTarget::Explicit(11),
+            ..SkillRequest {
+                source_uid: 11,
+                skill_id: 31020131,
+            }
+            .into()
+        },
+    )
+    .unwrap();
+
+    let transitions = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::EntityDied(death) if death.target_uid == 10 && death.source_uid == -1 => {
+                Some("reflected defeat")
+            }
+            BattleEvent::FieldChanged(change) => Some(match change.kind {
+                FieldChangeKind::Replacing => "replacement begins",
+                FieldChangeKind::Replaced => "outgoing field retires",
+                FieldChangeKind::Deployed => "incoming field deploys",
+                _ => "unexpected field change",
+            }),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        transitions,
+        [
+            "replacement begins",
+            "reflected defeat",
+            "outgoing field retires",
+            "incoming field deploys",
+        ],
+    );
+    assert_eq!(
+        result
+            .frames
+            .iter()
+            .map(|frame| count_casts(frame, exit_skill))
+            .sum::<usize>(),
+        1,
+    );
+    assert_eq!(managers.field.get(1).unwrap().owner_uid, 11);
+    assert!(!managers.field.is_replacing(1));
 }
 
 #[test]

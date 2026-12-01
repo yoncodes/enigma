@@ -119,9 +119,20 @@ fn exit(
         })
         .collect::<Vec<_>>();
     if matches!(exit, Exit::Replacement) {
+        let field_id = field.definition.field_id;
+        let replacement = |operation| {
+            RuleOp::Command(BattleCommand::Field(FieldCommand {
+                origin,
+                team: field.team,
+                operation,
+            }))
+        };
+        ops.push(replacement(FieldOperation::PrepareReplacement { field_id }));
         ops.extend(end_skills(managers, field).map(RuleOp::Skill));
+        ops.push(replacement(FieldOperation::RetireReplaced { field_id }));
+    } else {
+        ops.push(remove_field(field.team, origin));
     }
-    ops.push(remove_field(field.team, origin));
     ops
 }
 
@@ -145,7 +156,11 @@ pub(crate) fn caster_defeated(managers: &BattleManagers, caster_uid: i64) -> Vec
     managers
         .field
         .states()
-        .find(|field| field.owner_uid == caster_uid && is_timed(*field, managers.catalog()))
+        .find(|field| {
+            field.owner_uid == caster_uid
+                && !managers.field.is_replacing(field.team)
+                && is_timed(*field, managers.catalog())
+        })
         .map_or_else(Vec::new, |field| withdraw(managers, field, CASTER_DEFEAT))
 }
 

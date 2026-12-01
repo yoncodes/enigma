@@ -273,7 +273,7 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [309801311], []);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [309801311, 31020131], []);
     assert!(catalog.get(30980152).is_some());
     let deploy = ParsedBehavior::new(50019, "AddMagicCircle", vec![22100003]);
     let mut managers = BattleManagers::seeded(&fight);
@@ -307,15 +307,31 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
             }))
         )
     };
+    let is_retire = |op: &RuleOp| {
+        matches!(
+            op,
+            RuleOp::Command(BattleCommand::Field(FieldCommand {
+                operation: FieldOperation::RetireReplaced { field_id: 22100003 },
+                ..
+            }))
+        )
+    };
     let exit = replacement.iter().position(is_end_cast).unwrap();
-    assert_eq!(exit, 1);
+    assert_eq!(exit, 2);
+    assert!(matches!(
+        replacement[exit - 1],
+        RuleOp::Command(BattleCommand::Field(FieldCommand {
+            operation: FieldOperation::PrepareReplacement { field_id: 22100003 },
+            ..
+        }))
+    ));
     assert!(matches!(
         replacement.first(),
         Some(RuleOp::Command(BattleCommand::Buff(
             BuffCommand::RemoveAfterTrigger(_)
         )))
     ));
-    assert!(is_remove(&replacement[exit + 1]));
+    assert!(is_retire(&replacement[exit + 1]));
 
     for remaining in [2, 1] {
         let advance = array_lifetime::advance(&managers, 1).unwrap();
@@ -351,6 +367,20 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
     )));
     assert!(managers.field.get(1).is_none());
     assert!(!managers.buff.has_buff_id(-1, 30980131));
+
+    let old = deploy_rule_ops(&deploy, 10, 1, &managers, &pool).unwrap();
+    run(&mut managers, old);
+    assert!(managers.buff.has_buff_id(-1, 30980131));
+
+    let crucible = ParsedBehavior::new(50019, "AddMagicCircle", vec![10006]);
+    let replacement = deploy_rule_ops(&crucible, 10, 1, &managers, &pool).unwrap();
+    let exit = replacement.iter().position(is_end_cast).unwrap();
+    assert!(is_retire(&replacement[exit + 1]));
+    run(&mut managers, replacement);
+
+    assert_eq!(managers.field.get(1).unwrap().definition.field_id, 10006);
+    assert!(!managers.buff.has_buff_id(-1, 30980131));
+    assert!(managers.buff.has_buff_id(10, 31020117));
 }
 
 #[test]

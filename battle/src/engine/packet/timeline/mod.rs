@@ -449,10 +449,11 @@ fn project_change(
                     | FieldChangeKind::Duration
                     | FieldChangeKind::Level
                     | FieldChangeKind::Removed
+                    | FieldChangeKind::Replaced
             ) =>
         {
             let mut effect = match change.kind {
-                FieldChangeKind::Removed => change
+                FieldChangeKind::Removed | FieldChangeKind::Replaced => change
                     .before
                     .map(|state| {
                         EffectPacket::magic_circle_delete(
@@ -470,7 +471,9 @@ fn project_change(
                         FieldChangeKind::Progress | FieldChangeKind::Duration => {
                             EffectPacket::magic_circle_update(&applied)
                         }
-                        FieldChangeKind::Removed => unreachable!(),
+                        FieldChangeKind::Removed
+                        | FieldChangeKind::Replaced
+                        | FieldChangeKind::Replacing => unreachable!(),
                     }
                 }
             };

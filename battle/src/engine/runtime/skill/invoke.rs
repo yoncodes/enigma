@@ -269,7 +269,11 @@ pub(super) fn apply_event_context(
             ) {
                 context.added_magic_circle_id = change.field_id;
             }
-            if change.kind == crate::engine::manager::field::FieldChangeKind::Removed {
+            if matches!(
+                change.kind,
+                crate::engine::manager::field::FieldChangeKind::Removed
+                    | crate::engine::manager::field::FieldChangeKind::Replacing
+            ) {
                 context.removed_magic_circle_id = change.field_id;
             }
         }
