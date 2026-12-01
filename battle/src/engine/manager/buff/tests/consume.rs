@@ -297,6 +297,7 @@ fn a_dispel_skips_buffs_that_cannot_be_dispelled() {
                 BuffStatus::from_id(4),
                 BuffStatus::from_id(6),
             ],
+            order: DispelOrder::Active,
             excluded_ids_or_types: Vec::new(),
             count: 0,
         }))

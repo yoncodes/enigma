@@ -40,8 +40,8 @@ pub use command::{
     BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation, BuffLifecycleTransition,
     BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRemove,
     BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
-    BuffSetState, BuffSpecialCount, DepletedBuff, RelatedBuffGrant, SharedAttributeGrant,
-    SourceRelativeBuffGrant,
+    BuffSetState, BuffSpecialCount, DepletedBuff, DispelOrder, RelatedBuffGrant,
+    SharedAttributeGrant, SourceRelativeBuffGrant,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;

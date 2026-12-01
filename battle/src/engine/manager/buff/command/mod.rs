@@ -174,11 +174,18 @@ pub struct BuffRemove {
     pub selector: BuffRemoveSelector,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DispelOrder {
+    Active,
+    ConfiguredStatus,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuffDispel {
     pub origin: CommandOrigin,
     pub target_uid: i64,
     pub statuses: Vec<super::BuffStatus>,
+    pub order: DispelOrder,
     pub excluded_ids_or_types: Vec<i32>,
     pub count: i32,
 }

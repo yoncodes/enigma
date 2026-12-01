@@ -127,6 +127,7 @@ pub enum BehaviorKind {
     AddBuffDuration,
     ReduceCastChannelCount,
     Disperse1,
+    OrderedStatusDispel,
     Disperse2,
     DisperseTypeId,
     DisperseExclude,

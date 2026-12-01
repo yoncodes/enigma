@@ -5,7 +5,7 @@ use crate::engine::{
             BuffChangeDuration, BuffChildUidReservation, BuffCommand, BuffConsume, BuffConvert,
             BuffDispel, BuffGrant, BuffGrantChild, BuffRefreshDurationBySelector, BuffRemove,
             BuffRemoveSelector, BuffReplace, BuffSelector, BuffSetState, BuffStatus, CommandOrigin,
-            DepletedBuff,
+            DepletedBuff, DispelOrder,
         },
         card::{CardCommand, CardConsumeForEffect},
         eureka::{EUREKA_RESOURCE_ID, EurekaChange, EurekaCommand},
@@ -56,7 +56,8 @@ use dispel::{
 };
 pub(super) use dispel::{
     supports_dispel, supports_disperse_force, supports_disperse_force3, supports_exact_buff_dispel,
-    supports_excluded_dispel, supports_status_dispel, supports_type_family_dispel,
+    supports_excluded_dispel, supports_ordered_status_dispel, supports_status_dispel,
+    supports_type_family_dispel,
 };
 use distribute::*;
 use grant::{
@@ -185,6 +186,7 @@ impl BehaviorHandler for Handler {
                 .map(|command| vec![RuleOp::Command(BattleCommand::Buff(command))]),
             BehaviorKind::Disperse1
             | BehaviorKind::Disperse2
+            | BehaviorKind::OrderedStatusDispel
             | BehaviorKind::Purify1
             | BehaviorKind::PurifyX => {
                 dispel_commands(context.target_uid, behavior).map(|commands| {

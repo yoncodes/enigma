@@ -45,6 +45,73 @@ fn disperse_one_compiles_status_arguments_into_one_manager_command() {
 }
 
 #[test]
+fn ordered_dispel_commits_by_category_and_retains_shield() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                buffs: [30560101, 4021, 30980125, 30980145, 30470151]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, buff_id)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(index as i64 + 1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (opcode, name, expected) in [
+        (30016, "Disperse3", [3, 2, 1, 4]),
+        (30003, "Disperse1", [1, 2, 3, 4]),
+    ] {
+        let spec = crate::engine::skill::behavior::classify::BehaviorSpec::new(opcode, name);
+        let behavior = ParsedBehavior::from_spec(
+            spec,
+            vec![2, 4, 6],
+            ["2", "4", "6"].map(str::to_owned).to_vec(),
+        );
+        let definition = registry::find(&behavior).unwrap();
+        assert!(
+            definition
+                .supports
+                .is_some_and(|supports| supports(&behavior))
+        );
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut commands = dispel_commands(-1, &behavior).unwrap();
+        assert_eq!(commands.len(), 1);
+        let changes = managers.execute_buff(commands.remove(0)).unwrap();
+        let removed = changes.change.removed;
+        assert_eq!(
+            removed
+                .iter()
+                .filter_map(|change| change.buff.uid)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(removed.iter().all(|change| change.config_effect == opcode));
+        assert!(managers.buff.has_buff_id(-1, 30470151));
+    }
+
+    let definition = registry::find_key(30016, "Disperse3").unwrap();
+    for (args, raw) in [
+        (vec![5], vec!["5"]),
+        (vec![2, 6], vec!["2", "6"]),
+        (vec![6, 4, 2], vec!["6", "4", "2"]),
+    ] {
+        let spec = crate::engine::skill::behavior::classify::BehaviorSpec::new(30016, "Disperse3");
+        let behavior =
+            ParsedBehavior::from_spec(spec, args, raw.into_iter().map(str::to_owned).collect());
+        assert!(!definition.supports.unwrap()(&behavior));
+    }
+}
+
+#[test]
 fn purify_all_uses_every_argument_as_a_removable_status() {
     let behavior = ParsedBehavior::from_spec(
         crate::engine::skill::behavior::classify::BehaviorSpec::new(20003, "Purify1"),

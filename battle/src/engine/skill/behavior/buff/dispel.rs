@@ -252,6 +252,11 @@ pub(super) fn dispel_commands(
             origin: super::command_origin(behavior).expect("registered dispel behavior"),
             target_uid,
             statuses,
+            order: if behavior.spec.kind == BehaviorKind::OrderedStatusDispel {
+                DispelOrder::ConfiguredStatus
+            } else {
+                DispelOrder::Active
+            },
             excluded_ids_or_types: Vec::new(),
             count,
         })]);
@@ -300,6 +305,7 @@ pub(super) fn excluded_dispel_command(
         origin: super::command_origin(behavior)?,
         target_uid,
         statuses,
+        order: DispelOrder::Active,
         excluded_ids_or_types,
         count: 0,
     }))
@@ -313,6 +319,20 @@ pub(in crate::engine::skill::behavior) fn supports_excluded_dispel(
     behavior: &ParsedBehavior,
 ) -> bool {
     excluded_dispel_command(1, behavior).is_some()
+}
+
+pub(in crate::engine::skill::behavior) fn supports_ordered_status_dispel(
+    behavior: &ParsedBehavior,
+) -> bool {
+    behavior.raw_args.len().max(behavior.args.len()) == 3
+        && [
+            BuffStatus::StatsDown,
+            BuffStatus::Control,
+            BuffStatus::NegativeStatus,
+        ]
+        .into_iter()
+        .enumerate()
+        .all(|(index, status)| behavior.arg(index) == Some(status as i32))
 }
 
 pub(in crate::engine::skill::behavior) fn supports_status_dispel(
