@@ -215,8 +215,14 @@ impl TargetResolver {
                     .collect::<Vec<_>>(),
                 determinism,
             ),
-            TargetRule::LowestHpPercentageAlly => {
-                lowest_hp_percentage(&pool.field_allies(source_uid))
+            TargetRule::LowestHpPercentageAlly { include_source } => {
+                let mut allies = pool.field_allies(source_uid);
+                if !include_source
+                    && managers.is_some_and(|m| m.fight_version() == FightVersion::V7)
+                {
+                    allies.retain(|ally| ally.uid != source_uid);
+                }
+                lowest_hp_percentage(&allies)
             }
             TargetRule::HighestAttackAlly => {
                 highest_attack(&pool.field_allies(source_uid), managers)

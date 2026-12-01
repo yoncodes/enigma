@@ -17,7 +17,7 @@ pub(super) enum TargetRule {
     BoundAlly,
     RandomAllyByRng,
     RandomOtherAllyByRng,
-    LowestHpPercentageAlly,
+    LowestHpPercentageAlly { include_source: bool },
     HighestAttackAlly,
     LowestExPointAlly,
     HighestExPointAlly,
@@ -126,7 +126,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::BoundAlly
         | TargetRule::RandomAllyByRng
         | TargetRule::RandomOtherAllyByRng
-        | TargetRule::LowestHpPercentageAlly
+        | TargetRule::LowestHpPercentageAlly { .. }
         | TargetRule::HighestAttackAlly
         | TargetRule::LowestExPointAlly
         | TargetRule::HighestExPointAlly
@@ -185,7 +185,12 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         310 => TargetRule::AlliesWithBuff,
         106 => TargetRule::RandomAllyByRng,
         131 => TargetRule::RandomOtherAllyByRng,
-        107 | 109 => TargetRule::LowestHpPercentageAlly,
+        107 => TargetRule::LowestHpPercentageAlly {
+            include_source: false,
+        },
+        109 => TargetRule::LowestHpPercentageAlly {
+            include_source: true,
+        },
         108 => TargetRule::HighestAttackAlly,
         111 => TargetRule::LowestExPointAlly,
         112 => TargetRule::HighestExPointAlly,
