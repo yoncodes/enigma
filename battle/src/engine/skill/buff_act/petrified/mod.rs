@@ -1,6 +1,9 @@
 use crate::engine::{
     event::payload::BattleEvent,
-    manager::buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
+    manager::{
+        BattleManagers,
+        buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
+    },
     skill::{
         effect::catalog::{SkillEffectCatalog, SkillEffectTag},
         rule::output::{BattleCommand, RuleOp},
@@ -11,6 +14,7 @@ use crate::engine::{
 use super::{registry::BuffActKind, subscriber_is_kind};
 
 pub fn rule_ops(
+    managers: &BattleManagers,
     catalog: &SkillEffectCatalog,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
@@ -23,6 +27,9 @@ pub fn rule_ops(
     };
     if hit.target_uid != subscriber.owner_uid
         || catalog.effect_tag(hit.skill_id) != SkillEffectTag::RealityDamage as i32
+        || managers
+            .buff
+            .has_buff_act_kind(hit.source_uid, BuffActKind::RetainPetrified)
     {
         return Some(Vec::new());
     }

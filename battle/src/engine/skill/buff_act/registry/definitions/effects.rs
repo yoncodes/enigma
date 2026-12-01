@@ -130,9 +130,13 @@ buff_act_definitions! {
     (706, "PassiveSkillInvalid") => PassiveSkillInvalid, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
-        runtime: |context| buff_act::petrified::rule_ops(context.catalog, context.subscriber, context.event?),
+        runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(402, "Petrified"), &[]));
+    (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,
+        supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(855, "RetainPetrified"), &[EffectType::Retainpertrified as i32])
+            .with_untagged_grant_marker());
     (403, "Sleep") => Sleep, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::sleep::rule_ops(context.subscriber, context.event?),
         supports: |args| args.is_empty(), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(403, "Sleep"), &[EffectType::Sleep as i32]));

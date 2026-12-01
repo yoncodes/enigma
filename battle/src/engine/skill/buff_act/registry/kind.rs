@@ -211,6 +211,7 @@ pub enum BuffActKind {
     MockTaunt,
     PerElectricAddBuff,
     Petrified,
+    RetainPetrified,
     PassiveSkillInvalid,
     MonsterLabel,
     NuoDiKaCastChannel,
