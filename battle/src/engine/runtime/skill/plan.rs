@@ -102,14 +102,16 @@ impl SkillExecution {
         let SkillTarget::Explicit(selected) = target else {
             return false;
         };
-        if self.context.logic_target == SOURCE_TARGET_CODE
-            || self.preserves_selected_frame_target(target, source_uid, pool)
-        {
-            return false;
-        }
-        self.configured_targets
-            .as_ref()
-            .is_some_and(|targets| !targets.is_empty() && !targets.contains(&selected))
+        self.configured_targets_exclude(selected)
+            && !self.preserves_selected_frame_target(target, source_uid, pool)
+    }
+
+    pub(super) fn configured_targets_exclude(&self, selected: i64) -> bool {
+        self.context.logic_target != SOURCE_TARGET_CODE
+            && self
+                .configured_targets
+                .as_ref()
+                .is_some_and(|targets| !targets.is_empty() && !targets.contains(&selected))
     }
 
     pub(in crate::engine::runtime) fn resumes_phase(&self) -> bool {

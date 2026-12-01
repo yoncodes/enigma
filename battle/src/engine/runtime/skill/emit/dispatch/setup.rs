@@ -157,7 +157,9 @@ pub(super) fn prepare<'a>(
         }
         _ => 0,
     };
-    if let SkillTarget::Explicit(uid) = invocation.target {
+    if let SkillTarget::Explicit(uid) = invocation.target
+        && !execution.configured_targets_exclude(uid)
+    {
         execution.context.runtime_target_uid = uid;
         execution.primary_target_uid.get_or_insert(uid);
         execution.record_targets([uid]);
