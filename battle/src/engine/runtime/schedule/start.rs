@@ -126,6 +126,11 @@ pub fn run_start(
     let mut opening_late_ran = false;
     let mut opening_fields = drain::OpeningFields::default();
     let fight_version = managers.fight_version();
+    let mut condition_owner_uids = setup_owner_uids.clone();
+    if fight_version == FightVersion::V7 {
+        condition_owner_uids
+            .extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
+    }
     for (stage, priority) in START.iter().copied() {
         if fight_version == FightVersion::V7 && (stage, priority) == (SetupStage::RoundStart, -1) {
             append(
@@ -475,11 +480,16 @@ pub fn run_start(
             stage,
             SetupStage::RoundStartCondition | SetupStage::RoundStartLate
         ) {
+            let active_owners = if stage == SetupStage::RoundStartCondition {
+                &condition_owner_uids
+            } else {
+                &setup_owner_uids
+            };
             drain::run_opening_setup_stage_for_owners(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 stage,
                 priority,
-                &setup_owner_uids,
+                active_owners,
                 |subscriber| opening_fields.includes_remaining(subscriber),
             )?
         } else if stage == SetupStage::RoundStart && priority == 2 {

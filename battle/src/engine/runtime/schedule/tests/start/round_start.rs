@@ -169,6 +169,128 @@ fn opening_round_start_conditions_only_run_for_the_player_side() {
 }
 
 #[test]
+fn version_seven_opening_runs_only_the_selected_allied_assist_boss_passives() {
+    use crate::engine::manager::eureka::{EurekaChanges, PowerType};
+
+    fn collect_grants(frame: &SemanticFrame, power_id: i32, grants: &mut Vec<i32>) {
+        for item in &frame.items {
+            match item {
+                FrameItem::Child(child) => collect_grants(child, power_id, grants),
+                FrameItem::Change(change) => {
+                    let BattleChange::Eureka(EurekaChanges::Changed { change, .. }) =
+                        change.as_ref()
+                    else {
+                        continue;
+                    };
+                    let FrameOwner::Skill {
+                        source_uid: -1,
+                        skill_id,
+                        ..
+                    } = frame.owner
+                    else {
+                        panic!("opening power grant must belong to an allied assist-boss skill");
+                    };
+                    assert_eq!(
+                        frame.trigger,
+                        FrameTrigger::Setup {
+                            stage: SetupStage::RoundStartCondition,
+                            priority: 101
+                        }
+                    );
+                    assert_eq!(
+                        (change.source_uid, change.target_uid, change.power_id),
+                        (-1, -1, power_id)
+                    );
+                    assert!(matches!(
+                        (skill_id, change.applied_delta),
+                        (12410021, 25) | (1249102, 5)
+                    ));
+                    grants.push(change.applied_delta);
+                }
+                FrameItem::Cue(_) => {}
+            }
+        }
+    }
+    let power_id = PowerType::AssistBoss.id();
+    let assist_boss = |uid, team, passives| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        passive_skill: passives,
+        power_infos: vec![PowerInfo {
+            power_id: Some(power_id),
+            num: Some(0),
+            max: Some(100),
+        }],
+        ..Default::default()
+    };
+
+    for (version, selected_talent, expected) in [
+        (7, true, &[25, 5, 5, 5, 5, 5][..]),
+        (7, false, &[25][..]),
+        (6, true, &[][..]),
+    ] {
+        let mut passives = vec![12410021];
+        if selected_talent {
+            passives.push(1249102);
+        }
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(200),
+                    attr: Some(HeroAttribute {
+                        hp: Some(200),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                assist_boss: Some(assist_boss(-1, 1, passives)),
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                assist_boss: Some(assist_boss(-2, 2, vec![12410021])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let (result, _) = run_start(
+            managers.catalog(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            CardSetup {
+                hand: Vec::new(),
+                draw_pile: Vec::new(),
+                deck_num: 0,
+            },
+            0,
+        )
+        .unwrap();
+
+        let mut grants = Vec::new();
+        for frame in &result.frames {
+            collect_grants(frame, power_id, &mut grants);
+        }
+        assert_eq!(grants, expected);
+        assert_eq!(
+            managers.eureka.get(-1, power_id).current,
+            expected.iter().sum::<i32>()
+        );
+        assert_eq!(managers.eureka.get(-2, power_id).current, 0);
+    }
+}
+
+#[test]
 fn opening_round_start_late_uses_owner_eligibility_but_recurring_setup_stays_unfiltered() {
     init_config();
     fn fight() -> Fight {
