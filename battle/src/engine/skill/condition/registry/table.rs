@@ -405,6 +405,7 @@ condition_definitions! {
     [542210] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542402] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542004] "InMagicCircleId" => magic_circle::present, predicate(&[EventKind::FieldChanged]);
+    [542301] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [542304] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [711039] "AddMagicCircle" => magic_circle::added, event_trigger(EventKind::FieldChanged, None);
     [712040] "RemoveMagicCircle" => magic_circle::removed, event_trigger(EventKind::FieldChanged, None);
