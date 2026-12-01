@@ -1,5 +1,6 @@
 use crate::engine::{
     entity::skill::Skill,
+    event::payload::BattleEvent,
     manager::{
         buff::{BuffCommand, BuffConsume, BuffSelector, DepletedBuff},
         emanation::EmanationKind,
@@ -189,6 +190,14 @@ impl BehaviorHandler for Handler {
                     .into();
                 invocation.target =
                     crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
+                if matches!(context.event,
+                    Some(BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change))
+                        if change.target_uid == context.source_uid
+                            && change.buff_id == *buff_id
+                            && change.after_amount > change.before_amount)
+                {
+                    invocation.extra_skill_kind = Some(ExtraSkillKind::FollowUp);
+                }
                 Some(vec![
                     RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
                         origin,

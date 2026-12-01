@@ -175,6 +175,7 @@ fn consume_buff_use_skill_two_resolves_group_after_consuming_marker() {
         ] if invocation.plan.skill_id == 30470151
             && invocation.target == crate::engine::skill::action::SkillTarget::Explicit(10)
             && invocation.mode == crate::engine::skill::action::SkillExecutionMode::Nested
+            && invocation.extra_skill_kind.is_none()
     ));
     assert!(supports_consume_buff_use_skill2(&behavior));
 }

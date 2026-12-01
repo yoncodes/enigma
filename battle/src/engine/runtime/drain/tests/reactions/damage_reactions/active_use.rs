@@ -1,6 +1,92 @@
 use super::*;
 
 #[test]
+fn newbabel_consumes_the_incoming_attack_marker_before_the_follow_up() {
+    use crate::engine::skill::condition::extra::ExtraSkillKind;
+
+    crate::test_support::init_config();
+    let entity = |uid, team| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(100),
+            defense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let attack = 312000111;
+    let follow_up = 303052015;
+    let passive = 303052018;
+    let marker = 303052014;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    passive_skill: vec![passive],
+                    skill_group2: vec![follow_up],
+                    ..entity(10, 1)
+                },
+                entity(11, 1),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [attack, passive, follow_up], []);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: -1,
+        skill_id: attack,
+    });
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(11);
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let events = result
+        .events
+        .iter()
+        .filter(|event| match event {
+            BattleEvent::BuffAdded(change) | BattleEvent::BuffRemoved(change) => {
+                change.buff_id == marker
+            }
+            BattleEvent::AllyAction(action) => action.skill_id == follow_up,
+            _ => false,
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        matches!(events.as_slice(), [
+        BattleEvent::BuffAdded(grant),
+        BattleEvent::BuffRemoved(debit),
+        BattleEvent::AllyAction(cast),
+    ] if grant.target_uid == 10 && grant.after_amount == 1
+        && debit.target_uid == 10 && debit.before_amount == 1 && debit.after_amount == 0
+        && cast.source_uid == 10 && cast.target_uid == -1
+        && cast.extra_skill_kind == ExtraSkillKind::FollowUp.id()),
+        "{events:?}"
+    );
+    assert_eq!(managers.buff.buff_id_amount(10, marker), 0);
+}
+
+#[test]
 fn ally_attacked_heal_follows_target_higge_and_pays_once_for_two_hits() {
     crate::test_support::init_config();
     let entity = |uid, team, passive_skill| FightEntityInfo {
