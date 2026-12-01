@@ -63,6 +63,9 @@ pub(super) fn condition_repeat_count(
         ParsedConditionKind::PerKillCount { divisor } => {
             Some(context.action_kill_count / (*divisor).max(1))
         }
+        ParsedConditionKind::IdleEnemyCount => {
+            managers.map(|managers| super::super::no_action_unit::count(source_uid, managers, pool))
+        }
         ParsedConditionKind::ShareDamage => Some(context.damage_shared_count.max(1)),
         ParsedConditionKind::PerTeamBuffStatusTypeCount {
             status_ids,

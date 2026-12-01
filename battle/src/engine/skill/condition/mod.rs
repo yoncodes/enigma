@@ -14,6 +14,7 @@ pub mod indicator;
 pub mod injury;
 pub mod lifecycle;
 pub mod magic_circle;
+mod no_action_unit;
 pub mod none;
 pub mod parse;
 pub mod player;

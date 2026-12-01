@@ -708,6 +708,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::NoActionRound => {
             managers.is_some_and(|managers| !managers.card.acted_this_round(source_uid))
         }
+        ParsedConditionKind::IdleEnemyCount => managers.is_some_and(|managers| {
+            super::super::no_action_unit::count(source_uid, managers, pool) > 0
+        }),
         ParsedConditionKind::Unsupported(_) => false,
     }
 }

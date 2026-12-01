@@ -828,6 +828,57 @@ fn attacker_round_end_includes_the_assist_boss_passive_owner() {
 }
 
 #[test]
+fn final_settlement_grants_assist_power_for_each_idle_enemy() {
+    init_config();
+    let power_id = crate::engine::manager::eureka::PowerType::AssistBoss.id();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![370002030],
+                power_infos: vec![PowerInfo {
+                    power_id: Some(power_id),
+                    num: Some(20),
+                    max: Some(100),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: [-1, -2]
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        Vec::new(),
+    )
+    .unwrap();
+
+    assert_eq!(managers.eureka.get(10, power_id).current, 34);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert!(steps.iter().any(|step| contains_skill(step, 370002030)));
+}
+
+#[test]
 fn defender_after_settlement_runs_its_registered_passive_skill() {
     init_config();
     let entity = |uid, team_type, passive_skill| FightEntityInfo {

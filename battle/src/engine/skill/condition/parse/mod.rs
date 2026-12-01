@@ -437,6 +437,7 @@ pub enum ParsedConditionKind {
     },
     MasterHalo,
     NoActionRound,
+    IdleEnemyCount,
     Unsupported(String),
 }
 

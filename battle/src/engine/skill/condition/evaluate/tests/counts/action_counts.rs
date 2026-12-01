@@ -1,6 +1,64 @@
 use super::*;
 
 #[test]
+fn no_action_unit_counts_living_idle_enemies_on_the_field() {
+    use crate::engine::{
+        manager::card::{CARD_PLAY_ORIGIN, CardCommand, CardRecordAiCast},
+        skill::condition::registry,
+    };
+
+    init_config();
+    let entity = |uid, team, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 100), entity(11, 1, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 100), entity(-2, 2, 0), entity(-3, 2, 100)],
+            sp_entitys: vec![entity(-4, 2, 100)],
+            sub_entitys: vec![entity(-5, 2, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let args = vec!["1".into()];
+    let condition = ParsedCondition {
+        opcode: 661307,
+        type_name: "NoActionUnit".into(),
+        kind: registry::parse(661307, "NoActionUnit", &args).unwrap(),
+        raw_args: args,
+    };
+    let count = |managers: &BattleManagers| {
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+    for (acted, expected) in [(-1, 2), (-3, 1), (-4, 0)] {
+        managers
+            .execute_card(CardCommand::RecordAiCast(CardRecordAiCast {
+                origin: CARD_PLAY_ORIGIN,
+                owner_uid: acted,
+            }))
+            .unwrap();
+        assert_eq!(count(&managers), expected);
+    }
+    assert!(registry::parse(661307, "NoActionUnit", &["2".into()]).is_none());
+}
+
+#[test]
 fn burn_overflow_repeats_once_per_rejected_layer() {
     init_config();
     let condition = ParsedCondition {
