@@ -204,6 +204,19 @@ pub fn first_status_present(_: i32, _: &str, raw_args: &[String]) -> Option<Pars
     status_count(parse_buff_ids(raw_args.get(..1)?)?, 1)
 }
 
+pub fn attack_status_present(
+    opcode: i32,
+    type_name: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    if let [status] = raw_args
+        && status.parse::<i32>().ok() == Some(BuffStatus::Shield as i32)
+    {
+        return primary_status_present(opcode, type_name, raw_args);
+    }
+    first_status_present(opcode, type_name, raw_args)
+}
+
 pub fn first_status_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::BuffStatusCount {
         status_ids: parse_buff_ids(raw_args.get(..1)?)?,

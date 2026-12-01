@@ -255,6 +255,54 @@ fn status_absence_rejects_any_matching_category() {
 }
 
 #[test]
+fn attack_shield_check_uses_primary_status() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: [(10, 12590011), (11, 601001)]
+                .into_iter()
+                .map(|(uid, buff_id)| FightEntityInfo {
+                    uid: Some(uid),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(uid + 100),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let raw_args = vec!["7".to_owned()];
+    let condition = ParsedCondition {
+        opcode: 18203,
+        type_name: "HasBuff".into(),
+        kind: crate::engine::skill::condition::registry::parse(18203, "HasBuff", &raw_args)
+            .unwrap(),
+        raw_args,
+    };
+    for (uid, expected) in [(10, false), (11, true)] {
+        assert_eq!(
+            conditions_match(
+                std::slice::from_ref(&condition),
+                1,
+                &[uid],
+                Some(&managers),
+                &pool,
+                TargetContext::default(),
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
 fn master_halo_requires_an_owned_master_instance() {
     init_config();
     let fight_with = |buffs| Fight {
