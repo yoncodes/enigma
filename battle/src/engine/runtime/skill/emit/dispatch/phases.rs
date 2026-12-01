@@ -455,6 +455,7 @@ pub(super) fn finish(
                             _ => execution.primary_target_uid.unwrap_or_default(),
                         },
                         attack_target_uid: execution.attack_target(),
+                        primary_target_uid: execution.primary_target_uid,
                         target_uids: execution.affected_targets.clone(),
                         skill_slot: action_slot(invocation, managers, pool),
                         is_attack: catalog.is_attack(effect_skill_id),

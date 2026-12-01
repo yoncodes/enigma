@@ -60,6 +60,28 @@ pub(super) fn active_use_skill_by_source(
         && condition_targets.contains(&context.active_skill_source_uid)
 }
 
+pub(super) fn attack_target_buff_group(
+    group_id: i32,
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+    context: TargetContext,
+) -> bool {
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    let Some(target_uid) = context.active_skill_primary_target else {
+        return false;
+    };
+    let caster_uid = context.active_skill_source_uid;
+    context.direct_skill_body
+        && context.active_skill_mode == SkillExecutionMode::Active
+        && context.extra_skill_kind == 0
+        && context.active_skill_is_attack
+        && condition_targets.contains(&caster_uid)
+        && managers.is_some_and(|managers| {
+            managers.buff.buff_group_type_count(target_uid, &[group_id]) > 0
+        })
+}
+
 pub(super) fn use_skill_rank(ranks: &[i32], source_uid: i64, context: TargetContext) -> bool {
     context.active_skill_source_uid == source_uid
         && context.active_skill_rank != 0

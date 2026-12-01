@@ -345,6 +345,9 @@ pub enum ParsedConditionKind {
     ActiveAllyUseSkill {
         slot: i32,
     },
+    ActiveAttackTargetBuffGroup {
+        group_id: i32,
+    },
     ActiveUseSkillBySource {
         slot: i32,
     },

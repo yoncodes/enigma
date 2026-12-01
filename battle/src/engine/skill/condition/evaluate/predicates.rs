@@ -495,6 +495,9 @@ pub(super) fn condition_kind_matches(
         | ParsedConditionKind::ActiveUseSkillBySource { slot } => {
             actions::active_use_skill_by_source(slot, condition_targets, pool, context)
         }
+        ParsedConditionKind::ActiveAttackTargetBuffGroup { group_id } => actions::attack_target_buff_group(
+            *group_id, condition_targets, managers, context,
+        ),
         ParsedConditionKind::UseSkillRank(ranks) => {
             actions::use_skill_rank(ranks, source_uid, context)
         }

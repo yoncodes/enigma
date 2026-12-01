@@ -207,7 +207,7 @@ pub(super) fn emit(
             continue;
         }
         let conditions = satisfied_card_enchants(&conditions, &invocation.card_enchants);
-        let condition_targets = if slot.conditions.is_empty()
+        let mut condition_targets = if slot.conditions.is_empty()
             || crate::engine::skill::condition::query::uses_event_payload_only(&conditions)
         {
             Vec::new()
@@ -222,6 +222,13 @@ pub(super) fn emit(
                 execution.context,
             )
         };
+        crate::engine::skill::condition::active_skill::include_assist_caster(
+            &mut condition_targets,
+            &slot.condition_target,
+            &conditions,
+            pool,
+            invocation.plan.source_uid,
+        );
         let behavior_target_order = if slot.target_from_condition {
             crate::engine::skill::condition::registry::behavior_target_order(&conditions)
         } else {

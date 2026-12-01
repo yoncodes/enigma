@@ -145,6 +145,7 @@ pub struct ActionEvent {
     pub skill_id: i32,
     pub target_uid: i64,
     pub attack_target_uid: Option<i64>,
+    pub(crate) primary_target_uid: Option<i64>,
     pub target_uids: Vec<i64>,
     pub skill_slot: i32,
     // The played card's hand index; 0 for a cast made by a skill.
@@ -177,6 +178,7 @@ impl ActionEvent {
         context.runtime_target_uid = self.target_uid;
         context.active_skill_id = self.skill_id;
         context.active_skill_source_uid = self.source_uid;
+        context.active_skill_primary_target = self.primary_target_uid;
         context.active_skill_slot = self.skill_slot;
         context.active_skill_is_attack = self.is_attack;
         context.active_skill_rank = self.rank;
