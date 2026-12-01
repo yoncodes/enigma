@@ -1,5 +1,6 @@
 use super::*;
 
+mod assist_boss;
 mod mane;
 mod resource;
 
