@@ -4,7 +4,7 @@ use battle::tooling::{
         CrystalReuseChoice, HandRankChoice, MoxieReductionResistanceChoice, ReplayBattle,
         RoundDeterminism, SkillTargetChoice,
     },
-    scan::{SkillEffectCatalog, SkillEffectSlot},
+    scan::SkillEffectCatalog,
     ultimate_ignores_limit,
 };
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
@@ -121,7 +121,11 @@ pub fn seed_action_determinism(
             .into_iter()
             .chain(random_arsenal::choices(catalog, round)),
     );
-    runtime.seed_hand_rank_choices(card_level_add_choices(round));
+    runtime.seed_hand_rank_choices(
+        card_level_add_choices(round)
+            .into_iter()
+            .chain(round_card_level_choices(catalog, round)),
+    );
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
     runtime.seed_random_skills(random_skill_choices(catalog, round));
     runtime.seed_shell_moxie_choices(shell_moxie_choices(config::configs::get(), round));
@@ -684,9 +688,6 @@ fn opening_hand_rank_choices(
     fight: &Fight,
     round: &FightRound,
 ) -> Vec<HandRankChoice> {
-    const OPCODE: i32 = 50011;
-    const EFFECT: i32 = sonettobuf::effect_type_enum::EffectType::Cardlevelchange as i32;
-
     fn collect_skills(step: &FightStep, skills: &mut Vec<i32>) {
         skills.extend(step.act_id.filter(|skill_id| *skill_id > 0));
         for child in step
@@ -698,56 +699,107 @@ fn opening_hand_rank_choices(
         }
     }
 
-    fn collect_choices(
-        catalog: &SkillEffectCatalog,
-        step: &FightStep,
-        choices: &mut Vec<HandRankChoice>,
-    ) {
-        let random_rank = step
-            .act_id
-            .and_then(|skill_id| catalog.get(skill_id))
-            .is_some_and(|effect| {
-                let mode_one = |slot: &SkillEffectSlot| {
-                    matches!(slot.behavior.args.as_slice(), [1, count, 1] if *count > 0)
-                };
-                let mut slots = effect.slots.iter().filter(|slot| {
-                    slot.behavior.spec.key.opcode == OPCODE
-                        && slot.behavior.spec.key.type_name == "CardLevelChange"
-                });
-                slots.next().is_some_and(|slot| mode_one(slot) && slots.all(mode_one))
-            });
-        if random_rank {
-            choices.extend(step.act_effect.iter().filter_map(|effect| {
-                if effect.effect_type != Some(EFFECT) || effect.config_effect != Some(OPCODE) {
-                    return None;
-                }
-                Some(HandRankChoice {
-                    opcode: OPCODE,
-                    owner_uid: effect.entity.as_ref()?.uid?,
-                    hand_index: usize::try_from(effect.target_id?.checked_sub(1)?).ok()?,
-                })
-            }));
-        }
-        for child in step
-            .act_effect
-            .iter()
-            .filter_map(|effect| effect.fight_step.as_ref())
-        {
-            collect_choices(catalog, child, choices);
-        }
-    }
-
     let mut skills = Vec::new();
     for step in &round.fight_step {
         collect_skills(step, &mut skills);
     }
     let mut catalog = SkillEffectCatalog::from_fight(game_data, fight);
     catalog.extend_roots(game_data, skills, []);
-    let mut choices = Vec::new();
-    for step in &round.fight_step {
-        collect_choices(&catalog, step, &mut choices);
+    card_level_changes(&catalog, &round.fight_step)
+        .into_iter()
+        .filter_map(CardLevelChange::choice)
+        .collect()
+}
+
+fn round_card_level_choices(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+) -> Vec<HandRankChoice> {
+    let changes = card_level_changes(
+        catalog,
+        round.fight_step.iter().chain(&round.next_round_begin_step),
+    );
+    let mut by_owner = std::collections::HashMap::<i64, usize>::new();
+    for change in &changes {
+        *by_owner.entry(change.owner_uid).or_default() += 1;
     }
-    choices
+    changes
+        .into_iter()
+        .filter(|change| by_owner[&change.owner_uid] == 1)
+        .filter_map(CardLevelChange::choice)
+        .collect()
+}
+
+const CARD_LEVEL_CHANGE: i32 = 50011;
+
+struct CardLevelChange {
+    owner_uid: i64,
+    random_index: Option<usize>,
+}
+
+impl CardLevelChange {
+    fn choice(self) -> Option<HandRankChoice> {
+        Some(HandRankChoice {
+            opcode: CARD_LEVEL_CHANGE,
+            owner_uid: self.owner_uid,
+            hand_index: self.random_index?,
+        })
+    }
+}
+
+fn card_level_changes<'a>(
+    catalog: &SkillEffectCatalog,
+    steps: impl IntoIterator<Item = &'a FightStep>,
+) -> Vec<CardLevelChange> {
+    const EFFECT: i32 = sonettobuf::effect_type_enum::EffectType::Cardlevelchange as i32;
+
+    fn visit(catalog: &SkillEffectCatalog, step: &FightStep, changes: &mut Vec<CardLevelChange>) {
+        let random_rank = step
+            .act_id
+            .and_then(|skill_id| catalog.get(skill_id))
+            .and_then(|effect| {
+                let mut modes = effect
+                    .slots
+                    .iter()
+                    .filter(|slot| {
+                        slot.behavior.spec.key.opcode == CARD_LEVEL_CHANGE
+                            && slot.behavior.spec.key.type_name == "CardLevelChange"
+                    })
+                    .map(|slot| match slot.behavior.args.as_slice() {
+                        [1, count, 1] if *count > 0 => Some(true),
+                        [3, 1, 1] => Some(false),
+                        _ => None,
+                    });
+                let mode = modes.next()??;
+                modes.all(|next| next == Some(mode)).then_some(mode)
+            });
+        for effect in &step.act_effect {
+            if random_rank != Some(false)
+                && effect.effect_type == Some(EFFECT)
+                && effect.config_effect == Some(CARD_LEVEL_CHANGE)
+                && let Some(owner_uid) = effect.entity.as_ref().and_then(|entity| entity.uid)
+            {
+                let random_index = effect
+                    .target_id
+                    .filter(|_| random_rank == Some(true))
+                    .and_then(|target| target.checked_sub(1))
+                    .and_then(|index| usize::try_from(index).ok());
+                changes.push(CardLevelChange {
+                    owner_uid,
+                    random_index,
+                });
+            }
+            if let Some(child) = &effect.fight_step {
+                visit(catalog, child, changes);
+            }
+        }
+    }
+
+    let mut changes = Vec::new();
+    for step in steps {
+        visit(catalog, step, &mut changes);
+    }
+    changes
 }
 
 #[cfg(test)]
