@@ -102,7 +102,7 @@ fn origin_damage_routes_exact_max_hp_basis_through_the_behavior_registry() {
 #[test]
 fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
     crate::test_support::init_config();
-    let mut source = entity(10, 1, 1, 1000, 100);
+    let mut source = entity(10, 1, 1, 2_340, 100);
     source.buffs = vec![BuffInfo {
         buff_id: Some(30980152),
         uid: Some(1),
@@ -131,7 +131,7 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
             ..Default::default()
         },
     ];
-    let fight = Fight {
+    let mut fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![source],
             ..Default::default()
@@ -142,31 +142,38 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
-    let pool = TargetPool::from_fight(&fight);
-    let behavior = ParsedBehavior::from_spec(
-        BehaviorSpec::new(60127, "OriginDamageByAttrAndBuffGroupSize"),
-        vec![1, AttrId::Attack as i32, 700, 7],
-        Vec::new(),
-    );
+    for (version, rate, expected) in [
+        (FightVersion::V6, 600, 6_948),
+        (FightVersion::V7, 700, 8_106),
+        (FightVersion::V7, 600, 6_949),
+    ] {
+        fight.version = Some(version.as_i32());
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let behavior = ParsedBehavior::new(
+            60127,
+            "OriginDamageByAttrAndBuffGroupSize",
+            vec![1, AttrId::Attack.id(), rate, 7],
+        );
 
-    assert_eq!(managers.buff.buff_group_amount(-1, 7), 3);
-    assert_eq!(
-        origin::buff_group_amount(
-            10,
-            -1,
-            origin::OriginRuntime {
-                managers: &managers,
-                pool: &pool,
-                skill_id: 0,
-                performs_extra_action: false,
-            },
-            &[],
-            false,
-            &behavior,
-        ),
-        Some(3465)
-    );
+        assert_eq!(managers.buff.buff_group_amount(-1, 7), 3);
+        assert_eq!(
+            origin::buff_group_amount(
+                10,
+                -1,
+                origin::OriginRuntime {
+                    managers: &managers,
+                    pool: &pool,
+                    skill_id: 0,
+                    performs_extra_action: false,
+                },
+                &[],
+                false,
+                &behavior,
+            ),
+            Some(expected)
+        );
+    }
 }
 #[test]
 fn team_attribute_origin_damage_sums_each_main_allys_current_missing_hp() {
