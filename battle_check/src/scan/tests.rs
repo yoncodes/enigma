@@ -51,7 +51,7 @@ fn conditioned_battle_rule_requires_a_driver_or_static_collector() {
     crate::init_config().unwrap();
     let db = config::get();
 
-    for (skill_id, ready) in [(109_370_116, false), (103_377_010, true)] {
+    for (skill_id, ready) in [(109_370_116, false), (103_377_010, true), (1_181_002, true)] {
         let mut catalog = SkillEffectCatalog::default();
         let mut skills = VecDeque::from([Pending {
             id: skill_id,

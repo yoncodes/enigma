@@ -189,6 +189,9 @@ fn scan_skill(
                 if db.rule.get(pending.id).is_some()
                     && !slot.conditions.is_empty()
                     && route.branches.iter().all(|branch| branch.driver.is_none())
+                    && slot
+                        .compiled_subscriptions()
+                        .is_ok_and(|subscriptions| subscriptions.is_empty())
                     && definition.is_none_or(|definition| {
                         definition.collect_attack_modifier.is_none()
                             && definition.collect_round_modifier.is_none()
