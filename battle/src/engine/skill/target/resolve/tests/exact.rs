@@ -534,6 +534,12 @@ fn highest_moxie_action_prefers_selected_ally_only_when_tied() {
     };
     // The tie order without a usable selection is unproven, so it is not pinned here.
     assert_eq!(resolve(&request, 311401511, 12, &managers), vec![12]);
+    assert!(TargetResolver::tied_highest_moxie(
+        &request, 0, 12, 11, &pool, &managers
+    ));
+    assert!(!TargetResolver::tied_highest_moxie(
+        &request, 0, 12, 10, &pool, &managers
+    ));
     managers.ex_point.set(10, 10, 0, 0);
     assert_eq!(resolve(&bare, 31140151, 12, &managers), vec![12]);
     // Effect slots have no selection of their own; the action's target must not
@@ -555,6 +561,9 @@ fn highest_moxie_action_prefers_selected_ally_only_when_tied() {
     assert_eq!(effect(12), effect(-1));
     managers.ex_point.set(12, 12, 1, 0);
     assert_eq!(resolve(&request, 311401511, 12, &managers), vec![11]);
+    assert!(!TargetResolver::tied_highest_moxie(
+        &request, 0, 11, 12, &pool, &managers
+    ));
 }
 #[test]
 fn bound_ally_target_requires_the_sources_completed_contract() {

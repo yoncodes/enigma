@@ -2,7 +2,10 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use sonettobuf::CardInfo;
 
-use crate::engine::manager::card::{CardPlayChoice, RefilledCardSource};
+use crate::engine::{
+    manager::card::{CardPlayChoice, RefilledCardSource},
+    skill::action::SkillRequest,
+};
 
 mod paid_card_rank;
 mod random_buff;
@@ -27,6 +30,14 @@ pub struct AiSkillChoice {
     pub source_uid: i64,
     pub skill_id: i32,
     pub target_uid: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DelegatedCasterChoice {
+    pub source_uid: i64,
+    pub skill_id: i32,
+    pub card_index: i32,
+    pub child: Option<SkillRequest>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +100,7 @@ pub struct RoundDeterminism {
     periodic_origin_crits: HashMap<(i32, i64, i64), bool>,
     shell_moxie_choices: VecDeque<bool>,
     crystal_reuse_choices: VecDeque<CrystalReuseChoice>,
+    delegated_caster_choices: HashMap<(i64, i32, i32), Option<SkillRequest>>,
     moxie_reduction_resistance_choices: VecDeque<MoxieReductionResistanceChoice>,
     additional_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     next_ai_card_snapshots: VecDeque<Vec<CardInfo>>,
@@ -425,6 +437,29 @@ impl RoundDeterminism {
     ) {
         self.moxie_reduction_resistance_choices.clear();
         self.moxie_reduction_resistance_choices.extend(choices);
+    }
+
+    pub fn replace_delegated_caster_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = DelegatedCasterChoice>,
+    ) {
+        self.delegated_caster_choices.clear();
+        for choice in choices {
+            self.delegated_caster_choices
+                .entry((choice.source_uid, choice.skill_id, choice.card_index))
+                .and_modify(|child| *child = None)
+                .or_insert(choice.child);
+        }
+    }
+
+    pub(crate) fn take_delegated_caster(
+        &mut self,
+        source_uid: i64,
+        skill_id: i32,
+        card_index: i32,
+    ) -> Option<SkillRequest> {
+        self.delegated_caster_choices
+            .remove(&(source_uid, skill_id, card_index))?
     }
 
     pub fn replace_crystal_reuse_choices(

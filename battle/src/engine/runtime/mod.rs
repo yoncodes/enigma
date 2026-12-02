@@ -404,6 +404,13 @@ impl BattleRuntime {
         self.determinism.replace_condition_random_choices(choices);
     }
 
+    pub fn seed_delegated_caster_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::DelegatedCasterChoice>,
+    ) {
+        self.determinism.replace_delegated_caster_choices(choices);
+    }
+
     pub fn seed_crystal_reuse_choices(
         &mut self,
         choices: impl IntoIterator<Item = determinism::CrystalReuseChoice>,

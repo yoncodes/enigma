@@ -13,6 +13,81 @@ fn card(uid: i64, skill_id: i32, temporary: bool) -> CardInfo {
 }
 
 #[test]
+fn delegated_cast_import_requires_the_marker_and_matching_ultimate() {
+    use sonettobuf::{ActEffect, effect_type_enum::EffectType, fight_step::ActType};
+
+    crate::init_test_config();
+    let parent_skill = 311401511;
+    let child_skill = 31090131;
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [parent_skill, child_skill], []);
+    let cast = |card_index, marker, child| FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(0),
+        to_id: Some(22),
+        card_index: Some(card_index),
+        act_id: Some(parent_skill),
+        act_effect: vec![
+            ActEffect {
+                effect_type: Some(EffectType::Directuseexskill as i32),
+                target_id: Some(marker),
+                ..Default::default()
+            },
+            ActEffect {
+                effect_type: Some(EffectType::Fightstep as i32),
+                fight_step: Some(FightStep {
+                    act_type: Some(ActType::Skill as i32),
+                    from_id: Some(child),
+                    act_id: Some(child_skill),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut duplicate_marker = cast(7, 10, 10);
+    duplicate_marker
+        .act_effect
+        .push(duplicate_marker.act_effect[0].clone());
+    let round = FightRound {
+        fight_step: vec![
+            cast(1, 10, 10),
+            cast(3, 10, 11),
+            cast(5, 11, 11),
+            cast(0, 10, 10),
+            duplicate_marker,
+            FightStep {
+                act_id: Some(child_skill),
+                ..cast(9, 10, 10)
+            },
+        ],
+        ..Default::default()
+    };
+
+    let choices = delegated_ultimate::choices(&catalog, &round);
+    let children: Vec<_> = choices
+        .into_iter()
+        .map(|choice| {
+            assert_eq!((choice.source_uid, choice.skill_id), (0, parent_skill));
+            (
+                choice.card_index,
+                choice.child.map(|child| (child.source_uid, child.skill_id)),
+            )
+        })
+        .collect();
+    assert_eq!(
+        children,
+        [
+            (1, Some((10, child_skill))),
+            (3, None),
+            (5, Some((11, child_skill))),
+            (7, None),
+        ]
+    );
+}
+
+#[test]
 fn opening_ultimate_reports_the_rejected_fight_task_parameter() {
     crate::init_test_config();
     let fight = Fight {

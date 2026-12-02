@@ -26,6 +26,7 @@ use crate::engine::{
 
 pub(super) struct Handler;
 
+pub(super) mod delegated_ultimate;
 mod free_ultimate;
 pub(super) mod no_action;
 mod paid_ultimate;
@@ -541,7 +542,6 @@ impl BehaviorHandler for Handler {
                 invocation.target_observed_extra_action = Some(false);
                 Some(vec![RuleOp::Skill(invocation)])
             }
-            BehaviorKind::DirectUseBigSkill => direct_big_skill_rule_ops(context, behavior),
             BehaviorKind::FreeUltimate => free_ultimate::cast(context),
             BehaviorKind::DirectUseGroupAndStarSkill => {
                 let [group, star, ..] = behavior.args.as_slice() else {
@@ -704,51 +704,6 @@ impl BehaviorHandler for Handler {
     fn references(behavior: &ParsedBehavior) -> RuleReferences {
         references(behavior)
     }
-}
-
-fn direct_big_skill_rule_ops(
-    context: BehaviorOpContext<'_>,
-    behavior: &ParsedBehavior,
-) -> Option<Vec<RuleOp>> {
-    if behavior.spec.kind != BehaviorKind::DirectUseBigSkill {
-        return None;
-    }
-    let skill_id = context
-        .pool
-        .entity(context.target_uid)
-        .and_then(|entity| (entity.ex_skill > 0).then_some(entity.ex_skill))?;
-    let consumed = context.managers.ex_point.get(context.target_uid).max(0);
-    let refund_cap = context
-        .pool
-        .catalog()
-        .skill_big_skill_point(skill_id)
-        .max(0);
-    let origin = super::command_origin(behavior)?;
-    let action = crate::engine::skill::action::SkillRequest {
-        source_uid: context.target_uid,
-        skill_id,
-    };
-    let mut ops = Vec::with_capacity(2);
-    if consumed > 0 {
-        ops.push(RuleOp::PayDelegatedUltimate {
-            action,
-            cost: ExPointChange {
-                origin,
-                source_uid: action.source_uid,
-                target_uid: action.source_uid,
-                delta: -consumed,
-                config_effect: 0,
-                effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
-            },
-            refund_cap,
-        });
-    }
-    let mut invocation: crate::engine::skill::action::SkillInvocation = action.into();
-    invocation.mode = crate::engine::skill::action::SkillExecutionMode::DirectBig;
-    invocation.trigger =
-        crate::engine::skill::action::SkillTrigger::Explicit(context.active_skill_id);
-    ops.push(RuleOp::Skill(invocation));
-    Some(ops)
 }
 
 fn references(behavior: &ParsedBehavior) -> RuleReferences {

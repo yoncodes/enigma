@@ -24,14 +24,18 @@ pub mod replay {
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
-                ConditionRandomChoice, CrystalReuseChoice, HandRankChoice,
+                ConditionRandomChoice, CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice,
                 MoxieReductionResistanceChoice, PaidCardRankChoice, RandomBuffChoice,
                 RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
             },
         },
     };
 
-    pub use crate::engine::skill::rule::ConfiguredRuleKey;
+    pub use crate::engine::skill::{action::SkillRequest, rule::ConfiguredRuleKey};
+
+    pub fn delegates_ultimate(catalog: &super::scan::SkillEffectCatalog, skill_id: i32) -> bool {
+        catalog.delegated_ultimate_target(skill_id).is_some()
+    }
 
     pub fn plan_auto_with_ally_aims(
         runtime: &ReplayBattle,

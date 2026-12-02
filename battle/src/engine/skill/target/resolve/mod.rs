@@ -91,6 +91,21 @@ impl TargetResolver {
             && highest_moxie::supports(&request.raw)
     }
 
+    pub(crate) fn tied_highest_moxie(
+        request: &TargetRequest,
+        source_uid: i64,
+        current_uid: i64,
+        observed_uid: i64,
+        pool: &TargetPool,
+        managers: &BattleManagers,
+    ) -> bool {
+        let allies = pool.main_allies(source_uid);
+        current_uid != observed_uid
+            && [current_uid, observed_uid].into_iter().all(|uid| {
+                highest_moxie::best(&request.raw, allies, Some(managers), Some(uid)) == Some(uid)
+            })
+    }
+
     pub fn resolve(
         request: &TargetRequest,
         skill_id: i32,

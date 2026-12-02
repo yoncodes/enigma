@@ -854,7 +854,7 @@ fn direct_big_skill_requests_a_payment_bound_to_its_cast() {
     let mut target = crate::engine::skill::target::TargetContext::default();
     let behavior = ParsedBehavior::new(60175, "DirectUseBigSkill", Vec::new());
 
-    let ops = Handler::emit_ops(
+    let ops = super::super::delegated_ultimate::Handler::emit_ops(
         BehaviorOpContext {
             source_uid: -1,
             source_team: 2,

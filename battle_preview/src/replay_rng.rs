@@ -10,6 +10,7 @@ use battle::tooling::{
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod conduit_ex_point_rolls;
+mod delegated_ultimate;
 mod opening_buffs;
 mod periodic_origin_crit;
 mod power_card_rank;
@@ -141,6 +142,7 @@ pub fn seed_action_determinism(
     runtime.seed_random_skills(random_skill_choices(catalog, round));
     runtime.seed_shell_moxie_choices(shell_moxie_choices(config::configs::get(), round));
     runtime.seed_crystal_reuse_choices(crystal_reuse_choices(catalog, round));
+    runtime.seed_delegated_caster_choices(delegated_ultimate::choices(catalog, round));
     runtime.seed_moxie_reduction_resistance_choices(moxie_reduction_resistance_choices(
         catalog, round,
     ));
