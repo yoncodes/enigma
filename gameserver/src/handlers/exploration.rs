@@ -1,5 +1,5 @@
 use crate::{
-    error::AppError,
+    error::{AppError, ClientResultCode},
     net::{context::ConnectionContext, packet::ClientPacket},
 };
 use prost::Message;
@@ -337,13 +337,25 @@ pub async fn on_weekwalk_ver2_get_info(
     ctx: &mut ConnectionContext,
     req: ClientPacket,
 ) -> Result<(), AppError> {
-    let reply = ctx
+    let cmd = CmdId::WeekwalkVer2GetInfoCmd;
+    match ctx
         .player()?
         .exploration
         .weekwalk_v2_info(ctx.state.db)
-        .await?;
-    ctx.send_reply(CmdId::WeekwalkVer2GetInfoCmd, reply, 0, req.up_tag)
         .await
+    {
+        Ok(reply) => ctx.send_reply(cmd, reply, 0, req.up_tag).await,
+        Err(logic::LogicError::WeekwalkV2Inactive) => {
+            ctx.send_empty_reply(
+                cmd,
+                Vec::new(),
+                ClientResultCode::InvalidOperation.id(),
+                req.up_tag,
+            )
+            .await
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub async fn on_weekwalk_ver2_mark_show_finished(

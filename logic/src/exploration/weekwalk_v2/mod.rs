@@ -173,7 +173,7 @@ fn seed_at(now_ms: i64) -> Result<WeekwalkV2Seed, AppError> {
         .schedule
         .iter()
         .find(|schedule| schedule.start_time <= now_ms && now_ms <= schedule.end_time)
-        .ok_or_else(|| AppError::Custom("no active Weekwalk v2 schedule".into()))?;
+        .ok_or(AppError::WeekwalkV2Inactive)?;
     let game = config::get();
     let time = game
         .weekwalk_ver2_time

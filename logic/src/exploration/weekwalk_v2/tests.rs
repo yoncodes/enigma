@@ -106,12 +106,21 @@ async fn info_seeds_captured_season_and_preserves_progress() {
     .execute(&db)
     .await
     .unwrap();
-    let reloaded = info_at(&db, 1, schedule.start_time)
+    let reloaded = info_at(&db, 1, schedule.end_time)
         .await
         .unwrap()
         .info
         .unwrap();
     assert_eq!(reloaded.layer_infos[0].show_finished, Some(true));
+
+    assert!(matches!(
+        info_at(&db, 1, schedule.end_time + 1).await,
+        Err(AppError::WeekwalkV2Inactive)
+    ));
+    assert_eq!(
+        weekwalk_v2::get_weekwalk_v2_info(&db, 1).await.unwrap(),
+        reloaded
+    );
 }
 
 #[tokio::test]
