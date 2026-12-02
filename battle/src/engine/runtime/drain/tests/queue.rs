@@ -15,4 +15,5 @@ mod precognition;
 mod resource_commands;
 mod shadow_cloak;
 mod shield_counter;
+mod stack_cast;
 mod team_moxie;

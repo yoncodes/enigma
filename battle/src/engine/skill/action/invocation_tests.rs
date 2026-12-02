@@ -16,6 +16,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         reaction_multiplicity_key: None,
         condition_slot: Some(2),
         reaction_batch_id: None,
+        reaction_occurrence: 0,
         reaction_action_path: None,
         phase: Some(SkillPhase::AfterDamage),
         target: SkillTarget::Explicit(-1),

@@ -527,10 +527,17 @@ impl BehaviorHandler for Handler {
                         skill_id: behavior.arg(0)?,
                     }
                     .into();
-                invocation.target =
-                    crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
                 invocation.mode = crate::engine::skill::action::SkillExecutionMode::Direct;
-                invocation.frame_target = Some(context.target_uid);
+                let aim = context.target_uid;
+                let stale_aim = context.pool.team_type(aim).is_some()
+                    && context
+                        .pool
+                        .entity(aim)
+                        .is_none_or(|target| target.current_hp <= 0);
+                if !stale_aim {
+                    invocation.target = crate::engine::skill::action::SkillTarget::Explicit(aim);
+                    invocation.frame_target = Some(aim);
+                }
                 invocation.target_observed_extra_action = Some(false);
                 Some(vec![RuleOp::Skill(invocation)])
             }

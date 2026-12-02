@@ -1,4 +1,6 @@
 use crate::engine::fight::versions::FightVersion;
+
+pub(crate) mod stack_cast;
 use crate::engine::{
     entity::passive::PassiveSourceKind,
     event::{kind::EventKind, subscription::SubscriptionKey},

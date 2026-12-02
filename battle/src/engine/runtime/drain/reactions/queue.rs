@@ -59,7 +59,7 @@ fn queued_reaction_pass(
         reentry_skill,
         current_skill_target,
     } = frame;
-    let mut skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
+    let mut skill_groups = HashMap::<(i64, i32, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let skills = dispatched
         .skills
@@ -194,8 +194,12 @@ fn queued_reaction_pass(
                     | crate::engine::skill::condition::registry::ReactionFrameScope::Subscriber
             )
             .then(|| {
+                let occurrence = match &op {
+                    RuleOp::Skill(invocation) => invocation.reaction_occurrence,
+                    _ => 0,
+                };
                 skill_groups
-                    .entry((frame_source_uid, subscriber.skill_id))
+                    .entry((frame_source_uid, subscriber.skill_id, occurrence))
                     .or_default()
                     .clone()
             });

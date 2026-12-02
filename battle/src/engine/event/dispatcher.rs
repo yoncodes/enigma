@@ -151,22 +151,27 @@ fn outputs(
     let skills = subscribers
         .skills
         .into_iter()
-        .map(|subscriber| {
+        .flat_map(|subscriber| {
+            let occurrences =
+                subscriber::stack_cast::occurrences(&subscriber, managers, catalog, event);
             let plan = SkillRequest {
                 source_uid: subscriber.owner_uid,
                 skill_id: subscriber.skill_id,
             };
-            let output = RuleOp::Skill(SkillInvocation {
-                plan,
-                condition_key: Some(subscriber.key.definition),
-                reaction_multiplicity_key: Some(subscriber.key.multiplicity_policy),
-                condition_slot: subscriber.slot_index,
-                phase: subscriber.key.phase,
-                target: crate::engine::skill::action::SkillTarget::Inherited,
-                card_enchants: event.and_then(current_card_enchants).unwrap_or_default(),
-                ..plan.into()
-            });
-            (subscriber, output)
+            (0..occurrences.unwrap_or(1)).map(move |index| {
+                let output = RuleOp::Skill(SkillInvocation {
+                    plan,
+                    condition_key: Some(subscriber.key.definition),
+                    reaction_multiplicity_key: Some(subscriber.key.multiplicity_policy),
+                    condition_slot: subscriber.slot_index,
+                    reaction_occurrence: index + i32::from(occurrences.is_some()),
+                    phase: subscriber.key.phase,
+                    target: crate::engine::skill::action::SkillTarget::Inherited,
+                    card_enchants: event.and_then(current_card_enchants).unwrap_or_default(),
+                    ..plan.into()
+                });
+                (subscriber, output)
+            })
         })
         .collect();
     let buff_acts = subscribers
