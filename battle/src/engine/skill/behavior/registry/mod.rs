@@ -727,7 +727,6 @@ behavior_definitions! {
     [20011] "AverageLife" => super::resource::Handler, AverageLife, Immediate, destination, super::resource::supports_average_life;
     [CHANGE_POWER_OPCODE] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
         ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) },
-        ConditionTrigger { key: DefinitionKey::new(30210, "AttackCrit"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) },
     ])), super::resource::supports_power_change;
     [50037] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination;
     [60144] "RecoverPower" => super::resource::Handler, RecoverPower, Immediate, destination, super::resource::supports_recover_power;

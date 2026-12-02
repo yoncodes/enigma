@@ -270,6 +270,65 @@ fn nearby_attack_crit_route_still_triggers_for_an_extra_action() {
 }
 
 #[test]
+fn standalone_critical_reaction_grants_one_stack_to_the_actor() {
+    use crate::engine::skill::condition::extra::ExtraSkillKind;
+
+    crate::test_support::init_config();
+    let passive = 303004010;
+    let fervor = 303004011;
+    let mut fight = attack_crit_fight();
+    fight.version = Some(7);
+    let attacker = fight.attacker.as_mut().unwrap();
+    attacker.entitys[0].passive_skill = vec![passive];
+    attacker.entitys.push(FightEntityInfo {
+        uid: Some(11),
+        current_hp: Some(100),
+        ..Default::default()
+    });
+    fight.defender = Some(FightTeam {
+        entitys: [-1, -2]
+            .into_iter()
+            .map(|uid| FightEntityInfo {
+                uid: Some(uid),
+                current_hp: Some(100),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [passive], []);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    for (phase, extra, crits, stacks) in [
+        (SkillPhase::AfterDamage, 0, 2, 0),
+        (SkillPhase::AfterHit, 0, 0, 0),
+        (SkillPhase::AfterHit, 0, 2, 1),
+        (SkillPhase::AfterHit, ExtraSkillKind::FollowUp.id(), 1, 2),
+    ] {
+        let BattleEvent::SkillAction(mut action) = skill_action_event(extra, crits) else {
+            unreachable!();
+        };
+        action.phase = phase;
+        action.target_uid = -1;
+        action.target_uids = vec![-1, -2];
+        action.attacked_target_uids = vec![-1, -2];
+        crate::engine::runtime::drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            BattleEvent::SkillAction(action),
+        )
+        .unwrap();
+        assert_eq!(managers.buff.buff_id_amount(10, fervor), stacks);
+        assert_eq!(managers.buff.buff_id_amount(11, fervor), 0);
+        assert_eq!(managers.buff.buff_id_amount(-1, fervor), 0);
+    }
+}
+
+#[test]
 fn configured_round_end_buff_count_consumes_once_per_layer() {
     crate::test_support::init_config();
     let fight = Fight {

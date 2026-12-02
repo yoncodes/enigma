@@ -185,6 +185,25 @@ fn standalone_action_threshold_owns_the_ally_action_route() {
 }
 
 #[test]
+fn power_change_uses_the_critical_condition_timing() {
+    init_config();
+    let route = ConditionRoute::compile_for_behavior(
+        &parse_conditions(config::configs::get(), "30210"),
+        &BehaviorSpec::new(50017, "ChangePower"),
+    )
+    .unwrap();
+    assert_eq!(route.branches[0].driver, None);
+    assert_eq!(
+        route.branches[0].subscriptions(),
+        vec![ConditionTrigger {
+            key: DefinitionKey::new(30210, "AttackCrit"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }]
+    );
+}
+
+#[test]
 fn incompatible_drivers_fail_instead_of_using_the_first_condition() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "208&210");
