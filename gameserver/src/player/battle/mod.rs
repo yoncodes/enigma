@@ -11,7 +11,7 @@ use sonettobuf::{
     StartDungeonReply, StartDungeonRequest, UseClothSkillOperRecord, UseClothSkillReply,
     UseClothSkillRequest, fight_reason,
 };
-use sqlx::SqlitePool;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::io::Read;
 
 #[derive(Clone, Debug, Default)]
@@ -387,13 +387,39 @@ impl ActiveBattle {
         player_id: i64,
         costs: &RewardSet,
     ) -> Result<ConsumedRewards, AppError> {
+        self.commit_activation(pool.begin().await?, player_id, costs)
+            .await
+    }
+
+    pub(crate) async fn activate_dungeon(
+        &mut self,
+        pool: &SqlitePool,
+        player_id: i64,
+        episode: &config::episode::Episode,
+    ) -> Result<ConsumedRewards, AppError> {
+        let mut tx = pool.begin().await?;
+        let cost = crate::dungeon::entry::cost(
+            &mut tx,
+            player_id,
+            episode,
+            self.multiplication.unwrap_or(1).max(1),
+        )
+        .await?;
+        self.commit_activation(tx, player_id, &cost).await
+    }
+
+    async fn commit_activation(
+        &mut self,
+        mut tx: Transaction<'_, Sqlite>,
+        player_id: i64,
+        costs: &RewardSet,
+    ) -> Result<ConsumedRewards, AppError> {
         if self.fight_id.is_some() {
             return Err(AppError::InvalidRequest);
         }
 
         let checkpoint = self.checkpoint_json()?;
         let entry_cost = serde_json::to_string(costs)?;
-        let mut tx = pool.begin().await?;
         let consumed = reward::RewardManager::new(player_id)
             .consume(&mut tx, costs)
             .await?;

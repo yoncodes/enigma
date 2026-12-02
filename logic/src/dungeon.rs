@@ -468,6 +468,7 @@ async fn complete_episode_in_transaction(
                     episode.chapter_id,
                     episode.id,
                     repaired_star,
+                    1,
                 )
                 .await?
                 .0,
@@ -486,6 +487,7 @@ async fn complete_episode_in_transaction(
                 episode.chapter_id,
                 episode.id,
                 star,
+                1,
             )
             .await?
             .0,

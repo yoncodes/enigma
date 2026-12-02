@@ -369,15 +369,12 @@ pub async fn on_start_dungeon(
             .await;
     }
 
+    reconcile_analysis_day(ctx, chapter_id).await?;
     let mut active =
         ActiveBattle::prepare(ctx.state.db, player_id, episode_id, battle_id, request).await?;
     active.weekwalk_context = weekwalk_context;
     let cost = active
-        .activate(
-            ctx.state.db,
-            player_id,
-            &dungeon::episode_cost(episode_cfg, multiplier),
-        )
+        .activate_dungeon(ctx.state.db, player_id, episode_cfg)
         .await?;
     ctx.player_mut()?.battle.start_active(active);
     if weekwalk_context.is_some() {
@@ -569,25 +566,8 @@ pub async fn on_fight_end_fight(
             && won
             && (compose_handled || (active.tower_type.is_none() && active.act229_context.is_none()))
         {
-            let star = active.star()?;
-            let round = active.current_round();
-            let record =
-                dungeon::prepare_dungeon_record(ctx.state.db, player_id, active, round).await?;
-            let mut settlement = dungeon::settle_active(
-                ctx.state.db,
-                player_id,
-                active,
-                dungeon::DungeonCompletion {
-                    star,
-                    total_round: round,
-                    multiplier: active.multiplication.unwrap_or(1).max(1),
-                    fight_group: active.fight_group.as_ref(),
-                },
-                &record,
-            )
-            .await?;
+            let mut settlement = settle_dungeon_victory(ctx, player_id, active).await?;
             compose_push = settlement.compose_push.take();
-            ctx.player_mut()?.battle.complete_active(record.pending);
             dungeon_settlement = Some((settlement, active.chapter_id, active.episode_id));
         } else if is_abort || !won {
             act128_score_updates =
@@ -732,24 +712,7 @@ pub async fn on_dungeon_end_dungeon(
                 ctx.notify(CmdId::WeekwalkInfoUpdatePushCmd, update).await?;
                 task_events::notify_tasks(ctx, tasks).await?;
             } else {
-                let star = active.star()?;
-                let round = active.current_round();
-                let record =
-                    dungeon::prepare_dungeon_record(ctx.state.db, player_id, active, round).await?;
-                let mut settlement = dungeon::settle_active(
-                    ctx.state.db,
-                    player_id,
-                    active,
-                    dungeon::DungeonCompletion {
-                        star,
-                        total_round: round,
-                        multiplier: active.multiplication.unwrap_or(1).max(1),
-                        fight_group: active.fight_group.as_ref(),
-                    },
-                    &record,
-                )
-                .await?;
-                ctx.player_mut()?.battle.complete_active(record.pending);
+                let mut settlement = settle_dungeon_victory(ctx, player_id, active).await?;
                 if let Some(compose) = settlement.compose_push.take() {
                     ctx.notify(CmdId::TowerComposeFightSettlePushCmd, compose)
                         .await?;
@@ -790,6 +753,42 @@ pub async fn on_dungeon_end_dungeon(
         req.up_tag,
     )
     .await
+}
+
+async fn reconcile_analysis_day(
+    ctx: &mut ConnectionContext,
+    chapter_id: i32,
+) -> Result<(), AppError> {
+    if dungeon::entry::analysis_chapter_type(chapter_id).is_some() {
+        crate::session::reconcile_periodic_resets(ctx, common::time::ServerTime::now_ms()).await?;
+    }
+    Ok(())
+}
+
+async fn settle_dungeon_victory(
+    ctx: &mut ConnectionContext,
+    player_id: i64,
+    active: &ActiveBattle,
+) -> Result<dungeon::DungeonSettlement, AppError> {
+    let star = active.star()?;
+    let round = active.current_round();
+    reconcile_analysis_day(ctx, active.chapter_id).await?;
+    let record = dungeon::prepare_dungeon_record(ctx.state.db, player_id, active, round).await?;
+    let settlement = dungeon::settle_active(
+        ctx.state.db,
+        player_id,
+        active,
+        dungeon::DungeonCompletion {
+            star,
+            total_round: round,
+            multiplier: active.multiplication.unwrap_or(1).max(1),
+            fight_group: active.fight_group.as_ref(),
+        },
+        &record,
+    )
+    .await?;
+    ctx.player_mut()?.battle.complete_active(record.pending);
+    Ok(settlement)
 }
 
 async fn settle_weekwalk_victory(

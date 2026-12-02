@@ -105,7 +105,10 @@ pub async fn settle_battleless(
         return Err(AppError::InvalidRequest);
     }
     let cost = reward::RewardManager::new(player_id)
-        .consume(&mut tx, &episode_cost(episode, completion.multiplier))
+        .consume(
+            &mut tx,
+            &episode_cost(episode, completion.multiplier.max(1))?,
+        )
         .await?;
     let dungeon = settle_completion_in_transaction(
         &mut tx, player_id, chapter_id, episode_id, completion, record,
@@ -138,7 +141,7 @@ async fn settle_completion_in_transaction(
     let previous_star = dungeons::episode_star_in_transaction(tx, player_id, episode_id).await?;
     let first_pass = previous_star == 0;
     let (mut dungeon_info, chapter_type_nums) = dungeons::update_dungeon_progress_in_transaction(
-        tx, player_id, chapter_id, episode_id, star,
+        tx, player_id, chapter_id, episode_id, star, multiplier,
     )
     .await?;
     let record_updated = if let Some(record) = &record.auto_save {
@@ -203,12 +206,8 @@ pub async fn settle_refund(
     active: &ActiveBattle,
     include_compose: bool,
 ) -> Result<RefundSettlement, AppError> {
-    let episode = configs::get()
-        .episode
-        .get(active.episode_id)
-        .ok_or(AppError::InvalidRequest)?;
-    let refund = failure_refund(episode, active.multiplication.unwrap_or(1).max(1));
     let fight_id = active.fight_id.ok_or(AppError::InvalidRequest)?;
+    let refund = super::entry::active_refund(db, player_id, active, fight_id).await?;
     settle_refund_rewards(
         db,
         player_id,
@@ -230,12 +229,8 @@ pub async fn settle_failed(
     active: &ActiveBattle,
     include_compose: bool,
 ) -> Result<RefundSettlement, AppError> {
-    let episode = configs::get()
-        .episode
-        .get(active.episode_id)
-        .ok_or(AppError::InvalidRequest)?;
-    let refund = failure_refund(episode, active.multiplication.unwrap_or(1).max(1));
     let fight_id = active.fight_id.ok_or(AppError::InvalidRequest)?;
+    let refund = super::entry::active_refund(db, player_id, active, fight_id).await?;
     settle_refund_rewards(
         db,
         player_id,
