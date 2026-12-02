@@ -1,6 +1,67 @@
 use super::*;
 
 #[test]
+fn stronger_afflatus_bonus_applies_to_each_eligible_hit() {
+    crate::test_support::init_config();
+    let passive_skill = 370002240;
+    let effects = SkillEffectCatalog::from_roots(config::configs::get(), [passive_skill], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                career: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    career: Some(8),
+                    weak_careers: vec![1],
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    career: Some(8),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    for (hit_target_uid, bonus) in [(-1, 60), (-2, 0)] {
+        let mut modifiers = SkillModifiers::default();
+        emit_passive_hit_attributes(
+            &mut modifiers,
+            10,
+            30560123,
+            &[passive_skill],
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    hit_source_uid: 10,
+                    hit_target_uid,
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+            None,
+        );
+        assert_eq!(modifiers.career_ratio_bonus, bonus);
+    }
+}
+
+#[test]
 fn magic_circle_attr_scope_one_is_owner_and_scope_two_is_team() {
     let mut effects = SkillEffectCatalog::default();
     effects.insert(ParsedSkillEffect {
