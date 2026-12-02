@@ -221,7 +221,9 @@ impl BuffManager {
                     *act_id, args, source_uid, self,
                 )
             }
-            (Some(BuffActKind::AttrFixFromInjuryBank), [_attr_id, injury_rate, base, ..]) => {
+            (Some(BuffActKind::AttrFixFromInjuryBank), [_attr_id, injury_rate, base])
+                if feature.arguments_supported =>
+            {
                 let injury = self.injury_bank_value(source_uid)?;
                 Some(format!(
                     "{act_id}#{}",

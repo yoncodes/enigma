@@ -3,7 +3,9 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 use super::*;
 use crate::engine::{
     event::{bus::EventBus, kind::EventKind, subscription::SubscriptionKey},
+    manager::buff::BuffGrant,
     runtime::executor::execute_test_rule_op,
+    skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
 };
 
 #[test]
@@ -162,37 +164,57 @@ fn stored_injury_crossing_a_threshold_heals_each_living_ally() {
 }
 
 #[test]
-fn origin_attack_reads_the_grant_snapshot_as_a_flat_value() {
+fn solace_snapshots_empathy_as_flat_attack_on_grant() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                current_hp: Some(1_000),
-                buffs: vec![BuffInfo {
-                    uid: Some(20),
-                    buff_id: Some(30800111),
-                    from_uid: Some(11),
-                    act_common_params: Some("767#317".to_owned()),
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        attack: Some(1_200),
+                        ..Default::default()
+                    }),
                     ..Default::default()
-                }],
-                ..Default::default()
-            }],
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(1_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30800141),
+                        from_uid: Some(11),
+                        act_common_params: Some("770#174#3489".to_owned()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
-    let feature = managers
-        .buff
-        .active_features(&managers.hp)
-        .into_iter()
-        .find(|feature| buff_act::is_kind(feature, BuffActKind::AttrFixFromInjuryBank))
+    let mut managers = BattleManagers::seeded(&fight);
+    assert_eq!(managers.origin_attribute(10, AttrId::Attack), 1_200);
+    let added = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60039, "RealDamageSelfAndAddBuffToTarget"),
+            },
+            source_uid: 11,
+            target_uid: 10,
+            buff_id: 30800111,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap()
+        .change
+        .added
         .unwrap();
 
-    assert_eq!(
-        snapshotted_attribute_delta(&feature, AttrId::Attack, &managers.buff),
-        317
-    );
-    assert_eq!(managers.origin_attribute(10, AttrId::Attack), 317);
+    assert_eq!(added.buff.act_common_params.as_deref(), Some("767#317"));
+    assert_eq!(managers.origin_attribute(10, AttrId::Attack), 1_517);
 }

@@ -56,6 +56,18 @@ fn sentinel_sub_buff_chain_uses_exact_state_consumers() {
 #[test]
 fn passive_state_consumers_reject_unsupported_argument_shapes() {
     for (id, kind, valid, invalid) in [
+        (
+            767,
+            "AttrFixFromInjuryBank",
+            vec![102, 100, 300],
+            vec![102, 100],
+        ),
+        (
+            767,
+            "AttrFixFromInjuryBank",
+            vec![102, 130, 400],
+            vec![101, 130, 400],
+        ),
         (794, "ModifyMaxBurnLayers", vec![20], vec![]),
         (865, "AddPassiveSkills", vec![31200221], vec![0]),
         (
