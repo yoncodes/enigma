@@ -117,10 +117,8 @@ pub(super) fn damage_window_remove_ops(
             if death.target_uid == context.source_uid
     );
     Some(
-        behavior
-            .arg_list(0)?
+        force_dispel_ids(behavior)?
             .into_iter()
-            .filter(|buff_id| *buff_id > 0)
             .map(|buff_id| {
                 if !owner_defeated
                     && let Some(spec) = crate::engine::skill::buff_act::shell::resolve_process_spec(
@@ -180,9 +178,25 @@ pub(super) fn remove_each_buff_family_ops(
 pub(in crate::engine::skill::behavior) fn supports_disperse_force(
     behavior: &ParsedBehavior,
 ) -> bool {
-    behavior
-        .arg_list(0)
-        .is_some_and(|ids| !ids.is_empty() && ids.into_iter().all(|id| id > 0))
+    force_dispel_ids(behavior).is_some()
+}
+
+fn force_dispel_ids(behavior: &ParsedBehavior) -> Option<Vec<i32>> {
+    let ids = match behavior.raw_args.as_slice() {
+        [] => behavior.args.clone(),
+        raw if raw.len() != behavior.raw_arity => return None,
+        [list] => list
+            .split(',')
+            .map(|id| id.trim().parse())
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?,
+        raw => raw
+            .iter()
+            .map(|id| id.parse())
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?,
+    };
+    (!ids.is_empty() && ids.iter().all(|id| *id > 0)).then_some(ids)
 }
 
 pub(in crate::engine::skill::behavior) fn supports_disperse_force3(
