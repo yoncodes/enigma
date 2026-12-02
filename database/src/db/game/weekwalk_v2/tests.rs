@@ -6,15 +6,19 @@ async fn test_db() -> SqlitePool {
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    crate::run_migrations(&db).await.unwrap();
+    init_test_db(&db).await;
+    db
+}
+
+async fn init_test_db(db: &SqlitePool) {
+    crate::run_migrations(db).await.unwrap();
     sqlx::query(
         "INSERT INTO users (id, username, created_at, updated_at)
          VALUES (1, 'weekwalk-v2-state', 0, 0)",
     )
-    .execute(&db)
+    .execute(db)
     .await
     .unwrap();
-    db
 }
 
 fn seed(time_id: i32) -> WeekwalkV2Seed {
@@ -34,6 +38,7 @@ fn seed(time_id: i32) -> WeekwalkV2Seed {
                 visible: true,
             }],
         }],
+        previous_time_id: Some(time_id - 1),
         previous_layer_ids: vec![9],
     }
 }
@@ -77,34 +82,60 @@ async fn same_season_read_never_repairs_by_deleting_progress() {
 }
 
 #[tokio::test]
-async fn rollover_fails_without_erasing_the_previous_season() {
-    let db = test_db().await;
-    ensure_weekwalk_v2_state(&db, 1, &seed(1)).await.unwrap();
+async fn failed_rollover_preserves_progress_and_can_be_retried() {
+    let path =
+        std::env::temp_dir().join(format!("enigma-weekwalk-{}.sqlite", rand::random::<u64>()));
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&path)
+        .create_if_missing(true);
+    let db = sqlx::sqlite::SqlitePoolOptions::new()
+        .min_connections(2)
+        .max_connections(2)
+        .connect_with(options)
+        .await
+        .unwrap();
+    init_test_db(&db).await;
+    let old = seed(1);
+    assert!(ensure_weekwalk_v2_state(&db, 1, &old).await.unwrap());
+    let mut next = seed(2);
+    next.previous_layer_ids = vec![10];
+
     sqlx::query(
-        "UPDATE user_weekwalk_v2_layers SET finished = 1
-         WHERE user_id = 1 AND layer_id = 10",
+        "UPDATE user_weekwalk_v2_battles SET status = 1 WHERE user_id = 1 AND battle_id = 30",
     )
     .execute(&db)
     .await
     .unwrap();
+    let original = get_weekwalk_v2_info(&db, 1).await.unwrap();
 
-    let error = ensure_weekwalk_v2_state(&db, 1, &seed(2))
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("requires settlement"));
-
-    let time_id: i32 =
-        sqlx::query_scalar("SELECT time_id FROM user_weekwalk_v2_info WHERE user_id = 1")
-            .fetch_one(&db)
-            .await
-            .unwrap();
-    let finished: bool = sqlx::query_scalar(
-        "SELECT finished FROM user_weekwalk_v2_layers
-         WHERE user_id = 1 AND layer_id = 10",
+    sqlx::query(
+        "CREATE TRIGGER reject_settlement BEFORE INSERT ON user_weekwalk_v2_prev_settle
+         BEGIN SELECT RAISE(ABORT, 'test settlement failure'); END",
     )
-    .fetch_one(&db)
+    .execute(&db)
     .await
     .unwrap();
-    assert_eq!(time_id, 1);
-    assert!(finished);
+    assert!(ensure_weekwalk_v2_state(&db, 1, &next).await.is_err());
+    assert_eq!(get_weekwalk_v2_info(&db, 1).await.unwrap(), original);
+
+    sqlx::query("DROP TRIGGER reject_settlement")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (first, second) = tokio::join!(
+        ensure_weekwalk_v2_state(&db, 1, &next),
+        ensure_weekwalk_v2_state(&db, 1, &next),
+    );
+    assert!(first.unwrap());
+    assert!(second.unwrap());
+    assert!(!ensure_weekwalk_v2_state(&db, 1, &old).await.unwrap());
+    let info = get_weekwalk_v2_info(&db, 1).await.unwrap();
+    assert_eq!(info.time_id, Some(2));
+    assert_eq!(info.layer_infos.len(), 1);
+    let previous = info.prev_settle.unwrap();
+    assert_eq!(previous.max_battle_id, Some(30));
+    assert_eq!(previous.layer_infos.len(), 1);
+
+    db.close().await;
+    std::fs::remove_file(path).unwrap();
 }

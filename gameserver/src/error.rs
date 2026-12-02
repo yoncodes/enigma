@@ -106,7 +106,8 @@ impl AppError {
                 logic::LogicError::HeroNotFound
                 | logic::LogicError::BannerNotFound
                 | logic::LogicError::BannerNotYetActive
-                | logic::LogicError::BannerExpired,
+                | logic::LogicError::BannerExpired
+                | logic::LogicError::WeekwalkV2Inactive,
             ) => Reply(InvalidOperation),
             Self::Logic(logic::LogicError::InsufficientItems) => Reply(InsufficientItems),
             Self::Logic(logic::LogicError::InsufficientCurrency) => Reply(InsufficientResources),

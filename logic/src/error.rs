@@ -37,6 +37,8 @@ pub enum LogicError {
 
     #[error("Banner has expired")]
     BannerExpired,
+    #[error("no active Weekwalk v2 schedule")]
+    WeekwalkV2Inactive,
 }
 
 impl From<anyhow::Error> for LogicError {

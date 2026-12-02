@@ -472,6 +472,7 @@ async fn dispatch_registered_command(
         CmdId::MarkPopDeepSettleCmd => exploration::on_mark_pop_deep_settle,
         CmdId::MarkShowFinishedCmd => exploration::on_mark_show_finished,
         CmdId::WeekwalkVer2GetInfoCmd => exploration::on_weekwalk_ver2_get_info,
+        CmdId::WeekwalkVer2MarkPreSettleCmd => exploration::on_weekwalk_ver2_mark_pre_settle,
         CmdId::WeekwalkVer2MarkShowFinishedCmd => {
             exploration::on_weekwalk_ver2_mark_show_finished
         },

@@ -106,12 +106,108 @@ async fn info_seeds_captured_season_and_preserves_progress() {
     .execute(&db)
     .await
     .unwrap();
-    let reloaded = info_at(&db, 1, schedule.start_time)
+    let reloaded = info_at(&db, 1, schedule.end_time - 1)
         .await
         .unwrap()
         .info
         .unwrap();
     assert_eq!(reloaded.layer_infos[0].show_finished, Some(true));
+
+    let last_end = common::config()
+        .weekwalk_v2
+        .schedule
+        .iter()
+        .map(|schedule| schedule.end_time)
+        .max()
+        .unwrap();
+    assert!(matches!(
+        info_at(&db, 1, last_end + 1).await,
+        Err(AppError::WeekwalkV2Inactive)
+    ));
+    assert_eq!(
+        weekwalk_v2::get_weekwalk_v2_info(&db, 1).await.unwrap(),
+        reloaded
+    );
+}
+
+#[tokio::test]
+async fn shared_season_boundary_seeds_the_new_layers_and_preserves_previous_results() {
+    let db = test_db().await;
+    let schedule = &common::config().weekwalk_v2.schedule;
+    let boundary = schedule[0].end_time;
+    assert_eq!(schedule[1].start_time, boundary);
+
+    let old = info_at(&db, 1, boundary - 1).await.unwrap().info.unwrap();
+    assert_eq!(old.time_id, Some(21));
+    sqlx::query(
+        "UPDATE user_weekwalk_v2_battles SET status = 1
+         WHERE user_id = 1 AND battle_id IN (120384100, 120384200, 120384300)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO user_weekwalk_v2_cups (user_id, layer_id, battle_id, cup_id, result)
+         VALUES (1, 1069, 120384100, 1, 4), (1, 1069, 120384100, 2, 4),
+                (1, 1069, 120384200, 3, 3), (1, 1070, 120384300, 4, 4)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let new = info_at(&db, 1, boundary).await.unwrap().info.unwrap();
+    assert_eq!(new.time_id, Some(22));
+    assert_eq!(new.end_time, Some(1_798_797_600_000));
+    assert_eq!(
+        new.layer_infos
+            .iter()
+            .map(|layer| {
+                let battles: Vec<_> = layer
+                    .battle_infos
+                    .iter()
+                    .map(|battle| (battle.battle_id.unwrap(), battle.element_id.unwrap()))
+                    .collect();
+                assert!(
+                    layer
+                        .battle_infos
+                        .iter()
+                        .all(|battle| battle.status == Some(0))
+                );
+                (layer.id.unwrap(), battles)
+            })
+            .collect::<Vec<_>>(),
+        [
+            (1073, vec![(120393100, 400001), (120393200, 400002)]),
+            (1074, vec![(120393300, 400006), (120393400, 400007)]),
+            (1075, vec![(120393500, 400011), (120393600, 400012)]),
+            (1076, vec![(120393700, 400016), (120393800, 400017)]),
+        ]
+    );
+    let mut previous = new.prev_settle.unwrap();
+    assert_eq!(
+        (
+            previous.max_layer_id,
+            previous.max_battle_id,
+            previous.max_battle_index
+        ),
+        (Some(1070), Some(120384300), Some(1))
+    );
+    assert_eq!(previous.show, Some(true));
+    assert_eq!(
+        previous
+            .layer_infos
+            .iter()
+            .map(|layer| layer.platinum_cup_num)
+            .collect::<Vec<_>>(),
+        [Some(1), Some(1), Some(0), Some(0)]
+    );
+
+    weekwalk_v2::mark_previous_settlement_shown(&db, 1)
+        .await
+        .unwrap();
+    previous.show = Some(false);
+    let reloaded = info_at(&db, 1, boundary + 1).await.unwrap().info.unwrap();
+    assert_eq!(reloaded.prev_settle, Some(previous));
 }
 
 #[tokio::test]

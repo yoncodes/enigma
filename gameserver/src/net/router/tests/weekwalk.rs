@@ -809,3 +809,48 @@ async fn ordinary_zero_battle_episode_stays_battleless() {
     assert!(reply.round.is_none());
     assert!(!ctx.player().unwrap().battle.has_active());
 }
+
+#[tokio::test]
+async fn weekwalk_v2_acknowledgement_clears_the_saved_notice() {
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/excel2json");
+    let _ = config::init(data.to_str().unwrap());
+    let db = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (1, 'test', 0, 0)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO user_weekwalk_v2_prev_settle (user_id, max_battle_id, show) VALUES (1, 42, 1)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let state = Box::leak(Box::new(AppState::new(db, configs::get())));
+    let (outbound, mut packets) = mpsc::channel(2);
+    let mut ctx = ConnectionContext::new(outbound, state);
+    ctx.player = Some(Player::new(1, PlayerState::new(1, 0)));
+
+    let request = ClientPacket {
+        sequence: 1,
+        cmd_id: CmdId::WeekwalkVer2MarkPreSettleCmd as i16,
+        up_tag: 52,
+        data: Vec::new(),
+    };
+    dispatch_command(&mut ctx, request.encode()).await.unwrap();
+    assert!(matches!(packets.try_recv().unwrap(), CommandPacket::Reply {
+        cmd_id: CmdId::WeekwalkVer2MarkPreSettleCmd, result_code: 0, up_tag: 52, body, ..
+    } if body.is_empty()));
+    assert!(packets.try_recv().is_err());
+
+    let previous = database::db::game::weekwalk_v2::get_weekwalk_v2_info(state.db, 1)
+        .await
+        .unwrap()
+        .prev_settle
+        .unwrap();
+    assert_eq!(previous.show, Some(false));
+    assert_eq!(previous.max_battle_id, Some(42));
+}
