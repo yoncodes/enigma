@@ -12,6 +12,12 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(
             DefinitionKey::new(1037, "BeAttackAccrualFixAttr"), &[EffectType::None as i32])
             .with_untagged_grant_marker().without_initial_state_marker());
+    (1038, "BeAttackAddBuff") => BeAttackAddBuff,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::be_attack_add_buff::rule_ops,
+        supports: buff_act::be_attack_add_buff::supports,
+        references: buff_act::be_attack_add_buff::references,
+        effect_route: (209, 0), description_required: true;
     (1153, "NarcissusCounterDamageImmune") => RippleBalance,
         effect_time_subscription: false, supports: buff_act::ripple_balance::supports,
         state_consumer: true, initial_state: ZeroInteger,
