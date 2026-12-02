@@ -719,7 +719,6 @@ behavior_definitions! {
     [20002] "AddExPoint" => super::resource::Handler, AddExPoint, AfterDamage, aggregated_destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(726304, "BloodPoolValue"), event: EventKind::RoundEndAfterOwnerSettlement, phase: None }), arguments::at_least_one;
     [100004] "AddAdrenalineExPoint" => super::resource::Handler, AddAdrenalineExPoint, AfterDamage, destination, super::resource::supports_ex_point_gain;
     [100014] "EzioAddSynchronization" => super::resource::Handler, AddSynchronization, AfterDamage, destination, super::resource::supports_ex_point_gain;
-    [10010] "AttrFixExPoint" => super::resource::Handler, AttrFixExPoint, Immediate, destination;
     [30001] "DelExPoint" => super::resource::Handler, DelExPoint, AfterDamage, destination, super::resource::supports_ex_point_loss;
     [30007] "DelExPoint" => super::resource::Handler, DelExPoint, AfterDamage, destination;
     [30013] "DelExPointNotImmunity" => super::resource::Handler, DelExPointNotImmunity, AfterDamage, destination;
@@ -930,7 +929,7 @@ behavior_definitions! {
     [30014] "OriginDamage" => crate::engine::damage::handler::Handler, OriginDamage, Immediate, settled_destination, crate::engine::damage::handler::supports_origin_damage;
     [30015] "OriginDamageCanCrit" => crate::engine::damage::handler::Handler, OriginDamageCanCrit, Immediate, destination, crate::engine::damage::handler::supports_origin_damage;
     [60146] "OriginDamageByTeamAttr" => crate::engine::damage::handler::Handler, OriginDamageByTeamAttr, AfterDamage, plain, crate::engine::damage::handler::supports_team_attr_damage;
-    [60127] "OriginDamageByAttrAndBuffGroupSize" => crate::engine::damage::handler::Handler, OriginDamageByAttrAndBuffGroupSize, AfterDamage, primary_hit_destination;
+    [60127] "OriginDamageByAttrAndBuffGroupSize" => crate::engine::damage::handler::Handler, OriginDamageByAttrAndBuffGroupSize, AfterDamage, primary_hit_destination, crate::engine::damage::handler::supports_buff_group_damage;
     [60282] "ButterflyDamage" => crate::engine::damage::handler::Handler, ButterflyDamage, AfterDamage, destination, crate::engine::damage::handler::supports_butterfly_damage;
     [20001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, crate::engine::damage::handler::supports_heal;
     [90001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, crate::engine::damage::handler::supports_heal;
@@ -967,6 +966,7 @@ behavior_definitions! {
     [60245] "CrystalAddCard" => super::crystal_card::Handler, CrystalAddCard, Immediate, destination, super::crystal_card::supports_arguments;
     [60065] "AttrFixByBurnLayerAndExtraBurnHurt" => super::attr_fix_by_burn_layer::Handler, AttrFixByBurnLayerAndExtraBurnHurt, Immediate, modifier;
     [60033] "AttrFixByLoseHp" => super::attr_fix_by_lost_hp::Handler, AttrFixByLoseHp, Immediate, modifier;
+    [10010] "AttrFixExPoint" => super::attr_fix_by_moxie::Handler, AttrFixExPoint, Immediate, modifier;
     [60246] "HeatScaleUseSkillAddCount" => crate::engine::mechanic::heat_scale::Handler, HeatScaleUseSkillAddCount, Immediate, destination, arguments::at_least_one;
     [60247] "AddCardRankNext" => crate::engine::mechanic::heat_scale::Handler, AddCardRankNext, Immediate, queue_preparation, arguments::exactly_two;
     [60281] "AddCardRankByEffectTag" => super::queue_rank_by_tag::Handler, AddCardRankByEffectTag, Immediate, parent_destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(1061, "None"), event: EventKind::ActionQueueSubmitted, phase: None }), super::queue_rank_by_tag::supports_arguments;

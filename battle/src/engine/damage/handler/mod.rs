@@ -56,6 +56,14 @@ pub fn supports_origin_damage(behavior: &ParsedBehavior) -> bool {
     )
 }
 
+pub(crate) fn supports_buff_group_damage(behavior: &ParsedBehavior) -> bool {
+    behavior.raw_arity == 4
+        && matches!(
+            behavior.args.as_slice(),
+            [1, attr, rate, group] if AttrId::from_raw(*attr).is_some() && *rate >= 0 && *group > 0
+        )
+}
+
 pub fn supports_attribute_damage(behavior: &ParsedBehavior) -> bool {
     matches!(
         behavior.args.as_slice(),
