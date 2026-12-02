@@ -341,6 +341,95 @@ fn eagle_death_dispatches_the_exact_cleanup_through_buff_manager() {
 }
 
 #[test]
+fn battlefield_cleanup_removes_every_listed_marker_in_configured_order() {
+    use crate::engine::{
+        event::{kind::EventKind, payload::BattleEvent},
+        runtime::drain,
+        skill::{effect::SkillEffectCatalog, target::TargetContext},
+    };
+
+    crate::test_support::init_config();
+    let passive = 7253506;
+    let saw_through = 7253502;
+    let entity = |uid, buff_ids: &[i32]| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        passive_skill: vec![passive],
+        buffs: buff_ids
+            .iter()
+            .enumerate()
+            .map(|(index, &buff_id)| BuffInfo {
+                uid: Some(uid * 10 + index as i64),
+                buff_id: Some(buff_id),
+                from_uid: Some(uid),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, &[7253505, 7253503, saw_through]),
+                entity(11, &[7253504]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [passive], []);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = drain::run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::Kind(EventKind::RoundEndAfterSettlement),
+    )
+    .unwrap();
+
+    let removed = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::BuffRemoved(change) => Some((change.target_uid, change.buff_id)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(removed, [(10, 7253503), (10, 7253505), (11, 7253504)]);
+    assert!(managers.buff.has_buff_id(10, saw_through));
+}
+
+#[test]
+fn force_dispel_requires_each_configured_id() {
+    let supports = registry::find_key(60010, "DisperseForce2")
+        .unwrap()
+        .supports
+        .unwrap();
+    for (raw, arity, valid) in [
+        (&["7253503"][..], 1, true),
+        (&["7253503, 7253505"], 1, true),
+        (&["7253503", "7253505"], 2, true),
+        (&["7253503", "bad"], 2, false),
+        (&["7253503", "0"], 2, false),
+        (&["7253503", "7253505"], 3, false),
+        (&["7253503,,7253505"], 1, false),
+        (&["7253503，7253505"], 1, false),
+    ] {
+        let mut behavior = ParsedBehavior::from_spec(
+            crate::engine::skill::behavior::classify::BehaviorSpec::new(60010, "DisperseForce2"),
+            Vec::new(),
+            raw.iter().map(|arg| (*arg).to_owned()).collect(),
+        );
+        behavior.raw_arity = arity;
+        assert_eq!(supports(&behavior), valid, "{raw:?} with {arity} fields");
+    }
+}
+
+#[test]
 fn shell_death_cleanup_distinguishes_the_owner_from_the_carrier() {
     use crate::engine::{
         event::payload::{BattleEvent, EntityDiedEvent},

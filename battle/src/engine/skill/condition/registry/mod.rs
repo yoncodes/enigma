@@ -45,9 +45,10 @@ pub use metadata::{
     uses_hit_targets,
 };
 use metadata::{
-    after_settlement, bloodtithe_gain, channel_psychube, moxie_spend_targets, phased_predicate,
-    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
-    team_buff_layer_reward, uses_inherited_skill_targets, with_attacker_setup_override,
+    after_hit_observers, after_settlement, bloodtithe_gain, channel_psychube, moxie_spend_targets,
+    phased_predicate, qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    strict_arguments, team_buff_layer_reward, uses_inherited_skill_targets,
+    with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 
@@ -337,6 +338,7 @@ impl SkillActionTriggerPolicy {
 pub struct ConditionDefinition {
     pub key: DefinitionKey,
     pub parse: Parser,
+    pub(crate) strict_arguments: bool,
     pub role: ConditionRole,
     pub(crate) qualifies_driver: Option<DefinitionKey>,
     pub read_timing: ConditionReadTiming,
@@ -370,6 +372,7 @@ pub struct ConditionDefinition {
 #[derive(Debug, Clone, Copy)]
 pub struct ConditionMetadata {
     pub role: ConditionRole,
+    strict_arguments: bool,
     qualifies_driver: Option<DefinitionKey>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],
@@ -410,6 +413,7 @@ mod table;
 
 /// Parses conditions only after an exact `(opcode, type_name)` registry match.
 /// Evaluation consumes this predicate and remains separate from state mutation.
+#[cfg(test)]
 pub fn parse(opcode: i32, type_name: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let definition = find_key(opcode, type_name)?;
     (definition.parse)(opcode, type_name, args)

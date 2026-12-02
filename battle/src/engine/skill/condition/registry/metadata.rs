@@ -9,6 +9,7 @@ pub const fn definition(
     ConditionDefinition {
         key: DefinitionKey::new(opcode, type_name),
         parse,
+        strict_arguments: metadata.strict_arguments,
         role: metadata.role,
         qualifies_driver: metadata.qualifies_driver,
         read_timing: metadata.read_timing,
@@ -43,6 +44,7 @@ pub const fn definition(
 pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Predicate,
+        strict_arguments: false,
         qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
@@ -85,6 +87,7 @@ pub(super) const fn phased_predicate(
 pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Trigger { event, phase },
+        strict_arguments: false,
         qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies: &[],
@@ -122,6 +125,7 @@ pub const fn setup_route(
 ) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Setup { stage, priority },
+        strict_arguments: false,
         qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
@@ -150,6 +154,11 @@ pub const fn setup_route(
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
+}
+
+pub(super) const fn strict_arguments(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.strict_arguments = true;
+    metadata
 }
 
 pub const fn opposing_array_setup(mut metadata: ConditionMetadata) -> ConditionMetadata {
@@ -194,6 +203,11 @@ pub(super) const fn channel_psychube(mut metadata: ConditionMetadata) -> Conditi
 
 pub const fn after_field_level_skill(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::AfterFieldLevelSkill;
+    metadata
+}
+
+pub(super) const fn after_hit_observers(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterHitObservers);
     metadata
 }
 

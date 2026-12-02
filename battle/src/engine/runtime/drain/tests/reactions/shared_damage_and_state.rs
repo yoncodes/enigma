@@ -862,6 +862,90 @@ fn event_emitted_skill_starts_a_fresh_cast_with_its_explicit_target() {
 }
 
 #[test]
+fn cold_current_reacts_once_per_recipient_of_a_mass_attack() {
+    crate::test_support::init_config();
+    let passive = 523000342;
+    let lilya_passive = 303004010;
+    let single = 30040111;
+    let mass = 303004014;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                current_hp: Some(10_000),
+                passive_skill: vec![lilya_passive],
+                attr: Some(HeroAttribute {
+                    attack: Some(100),
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: (1..=3)
+                .map(|position| FightEntityInfo {
+                    uid: Some(-i64::from(position)),
+                    position: Some(position),
+                    current_hp: Some(10_000),
+                    passive_skill: vec![passive],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [single, mass, passive, lilya_passive],
+        [],
+    );
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hidden_crits(mass, 10, [true, true]);
+
+    for (skill_id, expected) in [(single, [0, 0, 0]), (mass, [1, 1, 0])] {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+
+        assert_eq!([-1, -2, -3].map(|uid| managers.ex_point.get(uid)), expected);
+        assert_eq!(managers.buff.has_buff_id(10, 4041), skill_id == mass);
+        if skill_id == mass {
+            let fervor = result.events.iter().position(|event| {
+                matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 303004011)
+            });
+            let moxie = result.events.iter().position(|event| {
+                matches!(event, BattleEvent::ExPointChanged(change) if change.target_uid == -1)
+            });
+            assert!(fervor.unwrap() < moxie.unwrap());
+        }
+    }
+}
+
+#[test]
 fn target_attacked_passive_and_be_attacked_buff_act_share_one_hit_payload() {
     crate::test_support::init_config();
     let fight = Fight {

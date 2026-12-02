@@ -419,6 +419,7 @@ condition_definitions! {
     [552203] "Random" => parse::random, predicate(&[]);
     [552210] "Random" => parse::random, predicate(&[]);
     [34201] "UseSkillEffectTag" => active_skill::effect_tags, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [34208] "UseSkillEffectTag" => active_skill::strict_effect_tags, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [34210] "UseSkillEffectTag" => active_skill::effect_tags, qualifies_driver(reaction_targets_causing_frame(channel_psychube(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives))))), DefinitionKey::new(25210, "UseExSkill"));
     [6210] "UseSkillStar" => active_skill::incantation_rank, reaction_targets_causing_frame(after_skill(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))));
     [500203] "SkillType" => active_skill::skill_type, predicate(&[EventKind::SkillAction]);
@@ -437,6 +438,7 @@ condition_definitions! {
     [53208] "HurtNumType" => parse::damage_target_count_kind, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [53209] "HurtNumType" => parse::received_damage_target_count_kind, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [53210] "HurtNumType" => parse::damage_target_count_kind, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [53211] "HurtNumType" => parse::received_damage_target_count_kind, qualifies_driver(after_hit_observers(event_trigger(EventKind::TargetAttacked, None)), DefinitionKey::new(22211, "BeAttacked"));
     [20202] "HurtReal" => parse::reality_damage, incoming_attack_modifier(predicate(&[]));
     [20204] "HurtReal" => parse::reality_damage, incoming_attack_modifier(predicate(&[]));
     [20209] "HurtReal" => parse::reality_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));

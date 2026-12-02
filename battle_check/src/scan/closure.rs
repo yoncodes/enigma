@@ -172,6 +172,11 @@ fn scan_skill(
                     "MissingConditionRoute path={slot_path} opcode={opcode} type={type_name}"
                 ));
             }
+            Err(RouteError::MalformedConditionArguments { condition, args }) => {
+                report.error(format!(
+                    "MalformedConditionArguments path={slot_path} condition={condition:?} raw={args:?}"
+                ));
+            }
             Err(RouteError::StandaloneConditionRequired {
                 condition,
                 actual,

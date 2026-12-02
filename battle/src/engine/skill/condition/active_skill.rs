@@ -137,6 +137,17 @@ pub fn effect_tags(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
     (!tags.is_empty()).then_some(ParsedConditionKind::ActiveSkillEffectTag(tags))
 }
 
+pub fn strict_effect_tags(opcode: i32, name: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    if args
+        .iter()
+        .flat_map(|arg| arg.split([',', '，']))
+        .any(|tag| tag.trim().is_empty())
+    {
+        return None;
+    }
+    effect_tags(opcode, name, args)
+}
+
 pub fn single_effect_tag(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let [raw] = args else {
         return None;
