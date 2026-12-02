@@ -70,6 +70,7 @@ impl HpManager {
                     amount: value.amount,
                     config_effect: value.config_effect,
                     effect_kind: value.effect_kind,
+                    typed_attack: value.typed_attack,
                     assassinate: value.assassinate,
                     ignore_riposte: value.ignore_riposte,
                     hurt: value.hurt,

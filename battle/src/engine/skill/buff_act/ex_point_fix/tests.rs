@@ -40,6 +40,7 @@ fn hit() -> BattleEvent {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
         received_share_count: 0,
         assassinate: false,

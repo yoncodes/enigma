@@ -433,6 +433,12 @@ impl BuffManager {
                     self.plan_accumulate_capped_act_state(update)?,
                 ),
             ),
+            BuffCommand::AccrueAttackAttribute(update) => (
+                update.origin,
+                BuffPlanAction::AccumulateCappedActState(
+                    self.plan_accrue_attack_attribute(update)?,
+                ),
+            ),
             BuffCommand::ChangeDuration(update) => {
                 let selector_valid = match update.selector {
                     BuffSelector::IdOrType(value)

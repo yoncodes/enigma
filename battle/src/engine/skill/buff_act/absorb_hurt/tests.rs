@@ -60,6 +60,7 @@ fn redirects_the_configured_share_before_the_ally_damage() {
         amount: 400,
         config_effect: -1,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {

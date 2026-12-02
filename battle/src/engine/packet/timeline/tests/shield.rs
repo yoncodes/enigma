@@ -15,6 +15,7 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
             amount: 40,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -77,6 +78,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
             amount: 40,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -179,6 +181,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
                 amount: 418,
                 config_effect: -1,
                 effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {
@@ -564,6 +567,7 @@ fn depleted_team_shared_shield_projects_its_committed_removal() {
                 amount: 120,
                 config_effect: -1,
                 effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {

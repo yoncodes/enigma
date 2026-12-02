@@ -273,6 +273,7 @@ fn committed_damage_publishes_hp_loss_hit_then_death() {
         amount: 80,
         config_effect: 7,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -418,6 +419,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
         amount: 500,
         config_effect: 0,
         effect_kind: DamageEffectKind::Critical,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -509,6 +511,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
         amount: 500,
         config_effect: 0,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {

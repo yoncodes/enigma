@@ -159,6 +159,7 @@ fn synchronization_lifecycle_is_owned_by_the_resource_manager() {
             amount: damage,
             config_effect: 100002,
             effect_kind: DamageEffectKind::Critical,
+            typed_attack: None,
             assassinate: true,
             ignore_riposte: false,
             hurt: HurtInfoData {

@@ -76,6 +76,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
             amount: 80,
             config_effect: 7,
             effect_kind: DamageEffectKind::Critical,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: true,
             hurt: HurtInfoData {
@@ -124,6 +125,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 shield_absorbed: 20,
                 career_restraint: true,
                 damage_from: HurtDamageFromType::Skill,
+                typed_attack: None,
                 share_count: 0,
                 received_share_count: 0,
                 assassinate: false,
@@ -164,6 +166,7 @@ fn accumulated_damage_settlement_changes_hp_without_publishing_a_second_hit() {
             amount: 25,
             config_effect: 100003,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: true,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -216,6 +219,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
             amount: 10,
             config_effect: 7,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -249,6 +253,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
             shield_absorbed: 10,
             career_restraint: false,
             damage_from: HurtDamageFromType::Skill,
+            typed_attack: None,
             share_count: 0,
             received_share_count: 0,
             assassinate: false,
@@ -313,6 +318,7 @@ fn round_skill_damage_ledger_counts_committed_skill_damage_only() {
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -368,6 +374,7 @@ fn shielded_buff_damage_does_not_publish_another_hit() {
             amount: 10,
             config_effect: 0,
             effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

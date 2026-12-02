@@ -128,6 +128,7 @@ fn a_hit_publishes_after_the_hp_change_and_the_trim_is_not_a_hit() {
             amount: 200,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

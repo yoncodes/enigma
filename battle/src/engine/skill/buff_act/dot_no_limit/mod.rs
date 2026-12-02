@@ -73,6 +73,7 @@ pub fn rule_ops(
                 amount,
                 config_effect: 0,
                 effect_kind: DamageEffectKind::Genesis,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {

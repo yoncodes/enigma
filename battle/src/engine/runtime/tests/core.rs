@@ -441,6 +441,7 @@ fn end_fight_statistics_project_owned_runtime_history() {
             amount: 30,
             config_effect: 1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

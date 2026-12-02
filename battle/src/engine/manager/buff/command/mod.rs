@@ -261,6 +261,16 @@ pub struct BuffAccumulateCappedActState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuffAccrueAttackAttribute {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+    pub buff_uid: i64,
+    pub act_id: i32,
+    pub step: i32,
+    pub minimum: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffChangeDuration {
     pub origin: CommandOrigin,
     pub target_uid: i64,
@@ -450,6 +460,7 @@ pub enum BuffCommand {
     BankExPointOverflow(BuffBankExPointOverflow),
     AccumulateActValue(BuffAccumulateActValue),
     AccumulateCappedActState(BuffAccumulateCappedActState),
+    AccrueAttackAttribute(BuffAccrueAttackAttribute),
     ChangeDuration(BuffChangeDuration),
     RefreshDuration(BuffRefreshDuration),
     RefreshDurationBySelector(BuffRefreshDurationBySelector),

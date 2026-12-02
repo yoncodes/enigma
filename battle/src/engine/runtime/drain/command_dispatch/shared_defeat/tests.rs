@@ -139,6 +139,7 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
             amount: if restores_hp { 300 } else { 30 },
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

@@ -28,6 +28,7 @@ impl DamageSettlement {
             amount,
             config_effect: self.config_effect,
             effect_kind: self.effect_kind,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: self.hurt,

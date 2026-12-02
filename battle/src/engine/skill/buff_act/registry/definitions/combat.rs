@@ -4,6 +4,14 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (1037, "BeAttackAccrualFixAttr") => BeAttackAttributeAccrual,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::be_attack_attribute_accrual::rule_ops,
+        supports: buff_act::be_attack_attribute_accrual::supports,
+        effect_route: (209, 0), initial_state: StringCounter, description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1037, "BeAttackAccrualFixAttr"), &[EffectType::None as i32])
+            .with_untagged_grant_marker().without_initial_state_marker());
     (1153, "NarcissusCounterDamageImmune") => RippleBalance,
         effect_time_subscription: false, supports: buff_act::ripple_balance::supports,
         state_consumer: true, initial_state: ZeroInteger,

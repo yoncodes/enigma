@@ -33,6 +33,7 @@ pub mod attr_from_entity_no_layer;
 pub mod attr_only_cal_damage_attack;
 pub mod attr_only_cal_damage_hp_replace_attack;
 pub mod attr_only_cal_damage_replace_attr_ad_creator;
+pub mod be_attack_attribute_accrual;
 pub mod be_attack_by_emitter_damage;
 pub mod be_attacked_from_use_skill;
 pub mod bendith;

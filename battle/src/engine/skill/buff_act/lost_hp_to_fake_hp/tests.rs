@@ -27,6 +27,7 @@ fn damage(target_uid: i64, amount: i32) -> HpCommand {
         amount,
         config_effect: -1,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {

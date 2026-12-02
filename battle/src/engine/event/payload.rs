@@ -115,6 +115,7 @@ pub struct HitEvent {
     pub shield_absorbed: i32,
     pub career_restraint: bool,
     pub damage_from: crate::engine::manager::hp::HurtDamageFromType,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub share_count: i32,
     pub received_share_count: i32,
     pub assassinate: bool,
