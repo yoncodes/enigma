@@ -91,6 +91,20 @@ fn reserve_cycle_reports_one_marker_only_when_granted() {
 }
 
 #[test]
+fn poison_lock_reports_one_marker_only_when_granted() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let definition = BuffDefinition::get(30980131).unwrap();
+    let marker = [EffectType::Lockpoison as i32];
+    assert_eq!(definition.command_add_wire_markers(), marker);
+    assert_eq!(definition.fanout_wire_markers(WirePhase::Add), marker);
+    assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
+    assert!(definition.wire_markers(WirePhase::Static).is_empty());
+}
+
+#[test]
 fn mapping_reports_markers_for_configured_features() {
     use super::super::feature::resolve_features;
     use crate::engine::skill::buff_act::{
