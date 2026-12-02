@@ -1,5 +1,5 @@
 use crate::{
-    db::game::tasks,
+    db::game::{store, tasks},
     models::game::sign_in::{MonthCardHistory, UserSignInInfo},
 };
 use anyhow::Result;
@@ -11,7 +11,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 const DAY_SECONDS: i32 = 24 * 60 * 60;
 const HERO_TOUCH_COUNT_CONFIG_ID: i32 = 32;
 const WEEKLY_REFRESH: i32 = 2;
-const MONTHLY_REFRESH: i32 = 3;
 const ENDLESS_SUPPLY_STORE_ID: i32 = 614;
 
 /// Record sign-in for today
@@ -119,6 +118,7 @@ pub async fn process_daily_login(pool: &SqlitePool, user_id: i64) -> Result<(boo
             .execute(pool)
             .await?;
 
+        store::reset_monthly_counts(pool, user_id, now).await?;
         reset_monthly_counters(pool, user_id).await?;
     }
 
@@ -301,37 +301,6 @@ pub async fn reset_monthly_counters(pool: &SqlitePool, user_id: i64) -> Result<(
     .execute(pool)
     .await?;
 
-    let monthly_store_goods: Vec<i32> = game_data
-        .store_goods
-        .iter()
-        .filter(|g| g.refresh_time == MONTHLY_REFRESH)
-        .map(|g| g.id)
-        .collect();
-
-    if !monthly_store_goods.is_empty() {
-        let mut reset_count = 0;
-        for goods_id in &monthly_store_goods {
-            reset_count += sqlx::query(
-                "UPDATE user_store_goods
-                 SET buy_count = 0
-                 WHERE user_id = ? AND goods_id = ?",
-            )
-            .bind(user_id)
-            .bind(goods_id)
-            .execute(pool)
-            .await?
-            .rows_affected();
-        }
-
-        if reset_count > 0 {
-            tracing::info!(
-                "Reset monthly store_goods for user {}: {} items reset",
-                user_id,
-                reset_count
-            );
-        }
-    }
-
     let monthly_charge_goods: Vec<i32> = game_data
         .store_charge_goods
         .iter()
@@ -366,9 +335,9 @@ pub async fn reset_monthly_counters(pool: &SqlitePool, user_id: i64) -> Result<(
         }
     }
 
-    if monthly_store_goods.is_empty() && monthly_charge_goods.is_empty() {
+    if monthly_charge_goods.is_empty() {
         tracing::info!(
-            "Reset monthly counters for user {} (no monthly items)",
+            "Reset monthly counters for user {} (no monthly charge goods)",
             user_id
         );
     }
