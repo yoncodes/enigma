@@ -45,8 +45,8 @@ pub use metadata::{
     uses_hit_targets,
 };
 use metadata::{
-    after_settlement, bloodtithe_gain, channel_psychube, moxie_spend_targets, phased_predicate,
-    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    after_hit_observers, after_settlement, bloodtithe_gain, channel_psychube, moxie_spend_targets,
+    phased_predicate, qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
     team_buff_layer_reward, uses_inherited_skill_targets, with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;

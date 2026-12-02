@@ -203,6 +203,33 @@ fn attacked_compound_route_keeps_driver_timing_and_multiplicity() {
 }
 
 #[test]
+fn received_attack_type_keeps_the_explicit_attacked_driver() {
+    use crate::engine::{event::subscription::ReactionTiming, skill::rule::DefinitionKey};
+
+    crate::test_support::init_config();
+    let attack_type = DefinitionKey::new(53211, "HurtNumType");
+    let attacked = DefinitionKey::new(22211, "BeAttacked");
+    for (raw, key, timing) in [
+        ("53211#2", attack_type, ReactionTiming::AfterHitObservers),
+        ("53211#1&22211", attacked, ReactionTiming::ReleasedTargetHit),
+    ] {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![4091]),
+            TargetRequest::self_only(),
+        );
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        slot.compiled_route =
+            ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+
+        assert_eq!(
+            slot.compiled_subscriptions().unwrap(),
+            [SubscriptionKey::new(EventKind::TargetAttacked, key).with_timing(timing)]
+        );
+    }
+}
+
+#[test]
 fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
     let mut slot = SkillEffectSlot::new(
         ParsedBehavior::new(1, "AddBuff", Vec::new()),

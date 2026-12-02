@@ -197,6 +197,11 @@ pub const fn after_field_level_skill(mut metadata: ConditionMetadata) -> Conditi
     metadata
 }
 
+pub(super) const fn after_hit_observers(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterHitObservers);
+    metadata
+}
+
 pub const fn after_shared_hit(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterSharedHit);
     metadata
