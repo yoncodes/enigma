@@ -600,7 +600,8 @@ impl CardMechanic {
 }
 
 fn card_ignores_limit(feature: &ActiveBuffFeature, skill_id: i32) -> bool {
-    is_kind(feature, BuffActKind::CardNotCalSize) && feature.values.contains(&skill_id)
+    is_kind(feature, BuffActKind::CardNotCalSize)
+        && feature.values.iter().skip(1).any(|id| *id == skill_id)
 }
 
 #[cfg(test)]

@@ -344,6 +344,12 @@ pub fn run_start(
             let opening_ultimate_cards = opening_ultimate_cards
                 .take()
                 .expect("opening schedule includes BattleStart");
+            let opening_ultimate_cards = match fight_version {
+                FightVersion::V7 => {
+                    deal::v7_opening_ultimates(managers, pool, &opening_ultimate_cards)
+                }
+                FightVersion::V6 => opening_ultimate_cards,
+            };
             let (opening_team_cards, opening_dealt_ultimates): (Vec<_>, Vec<_>) =
                 opening_ultimate_cards.into_iter().partition(|card| {
                     fight_version != FightVersion::V7

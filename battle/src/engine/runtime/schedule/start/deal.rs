@@ -1,5 +1,28 @@
 use super::*;
-use crate::engine::{mechanic::card::DealLimit, round::outcome::BattleOutcome};
+use crate::engine::{
+    mechanic::card::{CardMechanic, DealLimit},
+    round::outcome::BattleOutcome,
+};
+use sonettobuf::CardInfo;
+
+pub(super) fn v7_opening_ultimates(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    early: &[CardInfo],
+) -> Vec<CardInfo> {
+    let exempt = CardMechanic.special_team_cards(pool, managers, early);
+    let waives_draw = CardMechanic.round_draw_waiver(managers);
+    pool.attacker_main
+        .iter()
+        .filter_map(|entity| {
+            early
+                .iter()
+                .chain(exempt.iter().filter(|card| waives_draw(card)))
+                .find(|card| card.uid == Some(entity.uid))
+                .cloned()
+        })
+        .collect()
+}
 
 pub(crate) fn deal_round_start(
     managers: &mut BattleManagers,
