@@ -1,5 +1,8 @@
 use sonettobuf::effect_type_enum::EffectType;
 
+#[cfg(test)]
+mod tests;
+
 use crate::engine::{
     event::payload::BattleEvent,
     manager::{
@@ -24,27 +27,34 @@ impl BehaviorHandler for Handler {
         match behavior.spec.kind {
             BehaviorKind::OriginDamageFromInjuryBankBuff => damage(context, behavior, origin),
             BehaviorKind::RealDamageSelfAndAddBuffToTarget => {
-                let [loss_permille, buff_id] = behavior.args.as_slice() else {
-                    return None;
-                };
-                if *loss_permille <= 0 || *buff_id <= 0 {
-                    return None;
-                }
-                let amount = context.managers.hp.max(context.source_uid) * *loss_permille / 1000;
+                let (loss_permille, buff_id) = self_loss_args(behavior)?;
+                let amount = context.managers.hp.max(context.source_uid) * loss_permille / 1000;
                 Some(vec![
-                    RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
+                    RuleOp::Command(BattleCommand::Hp(HpCommand::PayCost(HpLoss {
                         origin,
                         source_uid: context.source_uid,
                         target_uid: context.source_uid,
                         amount,
                         config_effect: behavior.config_effect,
-                        hurt: None,
+                        hurt: Some(HurtInfoData {
+                            from_uid: context.source_uid,
+                            is_crit: false,
+                            career_restraint: false,
+                            reduce_hp: 0,
+                            effect_id: context.active_skill_id,
+                            skill_id: context.active_skill_id,
+                            damage_from: HurtDamageFromType::SkillEffect,
+                            buff_act_id: 0,
+                            buff_uid: 0,
+                            hurt_effect_type: EffectType::Origindamage as i32,
+                            display_amount: None,
+                        }),
                     }))),
                     RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                         origin,
                         source_uid: context.source_uid,
                         target_uid: context.target_uid,
-                        buff_id: *buff_id,
+                        buff_id,
                         amount: None,
                         occurrences: 1,
                         child_uid_reservations: 0,
@@ -139,6 +149,19 @@ impl BehaviorHandler for ReceivedHealDamage {
         }
         damage(context, behavior, super::command_origin(behavior)?)
     }
+}
+
+fn self_loss_args(behavior: &ParsedBehavior) -> Option<(i32, i32)> {
+    if behavior.raw_arity != 2 {
+        return None;
+    }
+    let loss_permille = behavior.arg(0)?;
+    let buff_id = behavior.arg(1)?;
+    (loss_permille > 0 && buff_id > 0).then_some((loss_permille, buff_id))
+}
+
+pub(super) fn supports_self_loss(behavior: &ParsedBehavior) -> bool {
+    self_loss_args(behavior).is_some()
 }
 
 pub(super) fn supports_damage(behavior: &ParsedBehavior) -> bool {

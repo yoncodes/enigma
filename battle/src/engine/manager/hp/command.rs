@@ -105,7 +105,7 @@ impl HpManager {
                         .or_default() += changes.applied_damage();
                 }
             }
-            HpCommand::Lose(value) => {
+            HpCommand::Lose(value) | HpCommand::PayCost(value) => {
                 if before > 0 {
                     changes.requested_loss = Some(value.amount);
                     changes.hp =
@@ -227,6 +227,12 @@ impl HpManager {
                 value.source_uid,
                 value.target_uid,
                 value.amount > 0 || (value.amount == 0 && value.hurt.is_some()),
+            ),
+            HpCommand::PayCost(value) => (
+                value.origin,
+                value.source_uid,
+                value.target_uid,
+                value.amount > 0,
             ),
             HpCommand::Kill(value) => (
                 value.origin,

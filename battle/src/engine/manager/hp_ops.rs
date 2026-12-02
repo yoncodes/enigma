@@ -197,7 +197,7 @@ impl BattleManagers {
                     damage.amount = damage.amount.min(cap);
                 }
             }
-            hp::HpCommand::Lose(loss) => {
+            hp::HpCommand::Lose(loss) | hp::HpCommand::PayCost(loss) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
