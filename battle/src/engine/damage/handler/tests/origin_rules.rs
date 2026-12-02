@@ -175,6 +175,24 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
         );
     }
 }
+
+#[test]
+fn buff_group_damage_registry_validates_the_authored_argument_shape() {
+    let behavior = |args| ParsedBehavior::new(60127, "OriginDamageByAttrAndBuffGroupSize", args);
+    let attack = AttrId::Attack.id();
+    let normal = behavior(vec![1, attack, 300, 7]);
+    let supports = crate::engine::skill::behavior::registry::find(&normal)
+        .and_then(|definition| definition.supports)
+        .expect("expected an argument validator for buff group damage");
+
+    assert!(supports(&normal));
+    assert!(supports(&behavior(vec![1, attack, 700, 7])));
+    assert!(!supports(&behavior(vec![1, attack, 300, 0])));
+    let mut malformed = normal;
+    malformed.raw_arity += 1;
+    assert!(!supports(&malformed));
+}
+
 #[test]
 fn team_attribute_origin_damage_sums_each_main_allys_current_missing_hp() {
     init_config();
