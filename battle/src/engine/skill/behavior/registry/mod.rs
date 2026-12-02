@@ -950,7 +950,7 @@ behavior_definitions! {
     [60216] "DamageRealLostLife" => crate::engine::damage::handler::Handler, DamageRealLostLife, Immediate, destination, crate::engine::damage::handler::supports_damage_real_lost_life;
     [60038] "OriginDamageFromInjuryBankBuff" => super::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination;
     [60052] "OriginDamageFromInjuryBankBuff" => super::injury_bank::ReceivedHealDamage, OriginDamageFromInjuryBankBuff, AfterDamage, destination, super::injury_bank::supports_damage;
-    [60039] "RealDamageSelfAndAddBuffToTarget" => super::injury_bank::Handler, RealDamageSelfAndAddBuffToTarget, Immediate, destination;
+    [60039] "RealDamageSelfAndAddBuffToTarget" => super::injury_bank::Handler, RealDamageSelfAndAddBuffToTarget, Immediate, destination, super::injury_bank::supports_self_loss;
     [60040] "ClearInjuryBankBuffOriginDamage" => super::injury_bank::Handler, ClearInjuryBankBuffOriginDamage, AfterDamage, destination;
     [20009] "Detonate2" => super::detonate::Handler, Detonate2, AfterDamage, destination;
     [60083] "SettleDotAndCostDotDuration" => super::periodic::Handler, SettleDotAndCostDotDuration, AfterDamage, destination, super::periodic::supports;

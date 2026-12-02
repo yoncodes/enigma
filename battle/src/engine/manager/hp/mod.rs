@@ -250,6 +250,7 @@ pub enum HpCommand {
     Damage(HpDamage),
     SettleAccumulatedDamage(HpDamage),
     Lose(HpLoss),
+    PayCost(HpLoss),
     Kill(HpKill),
     Heal(HpHeal),
     SetCurrent(CurrentHpSet),

@@ -54,7 +54,7 @@ pub(crate) fn settlement(
             HpCommand::Damage(hit) | HpCommand::SettleAccumulatedDamage(hit) => {
                 (hit.amount, hit.config_effect, hit.hurt, Some(hit.effect_kind))
             }
-            HpCommand::Lose(loss) => match loss.hurt {
+            HpCommand::Lose(loss) | HpCommand::PayCost(loss) => match loss.hurt {
                 Some(hurt) => (loss.amount, loss.config_effect, hurt, None),
                 None => return,
             },
