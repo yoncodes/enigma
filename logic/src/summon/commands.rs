@@ -1,8 +1,4 @@
-use super::{custom_pick::CustomPick, *};
-
-enum SummonConstId {
-    SinglePullCurrencyCost = 70,
-}
+use super::{cost, custom_pick::CustomPick, *};
 
 pub(super) async fn summon_info(
     db: &SqlitePool,
@@ -216,12 +212,7 @@ pub(super) async fn summon(
     if newbie_limit.is_some_and(|limit| newbie_count + count > limit) {
         return Err(AppError::InvalidRequest);
     }
-    let cost = if count == 10 {
-        pool_cfg.cost10.clone()
-    } else {
-        pool_cfg.cost1.clone()
-    };
-    let cost = select_summon_cost(db, player_id, cost).await?;
+    let payment = cost::quote(db, player_id, pool_cfg, count).await?;
 
     let sp_pool = summon::get_sp_pool_info(db, player_id, pool_id).await?;
     let expected_gacha = summon::get_gacha_state(db, player_id, pool_id).await?;
@@ -279,7 +270,12 @@ pub(super) async fn summon(
     };
 
     let mut tx = db.begin().await?;
-    let consumed = reward::consume(&mut tx, player_id, &cost).await?;
+    if let Some(discount) = payment.discount
+        && !summon::use_discount_in_transaction(&mut tx, player_id, pool_id, discount).await?
+    {
+        return Err(AppError::InvalidRequest);
+    }
+    let consumed = reward::consume(&mut tx, player_id, &payment.cost).await?;
     for result in results.0 {
         let grant = heroes
             .grant_hero_in_transaction(&mut tx, result.hero_id)
@@ -403,83 +399,4 @@ pub(super) fn validate_summon_count(count: i32) -> Result<(), AppError> {
     matches!(count, 1 | 10)
         .then_some(())
         .ok_or(AppError::InvalidRequest)
-}
-
-pub(super) async fn select_summon_cost(
-    db: &SqlitePool,
-    player_id: i64,
-    cost: String,
-) -> Result<reward::RewardSet, AppError> {
-    let cost_options = cost.split('|').map(reward::parse).collect::<Vec<_>>();
-    for option in &cost_options {
-        if can_pay(db, player_id, option).await? {
-            return Ok(option.clone());
-        }
-    }
-
-    let Some(mut fallback) = cost_options.last().cloned() else {
-        return Ok(reward::RewardSet::default());
-    };
-    if fallback.items.len() != 1 || !fallback.currencies.is_empty() {
-        return Err(AppError::InsufficientCurrency);
-    }
-    let (item_id, required) = fallback.items[0];
-    let owned = UserItemModel::new(player_id, db.clone())
-        .get_item(item_id)
-        .await?
-        .map(|item| item.quantity)
-        .unwrap_or_default()
-        .clamp(0, required);
-    let missing = required.saturating_sub(owned);
-    let currency_cost = config::configs::get()
-        .r#const
-        .get(SummonConstId::SinglePullCurrencyCost as i32)
-        .map(|row| reward::parse(&row.value))
-        .and_then(|cost| cost.currencies.into_iter().next())
-        .filter(|(_, amount)| *amount > 0)
-        .ok_or(AppError::InvalidRequest)?;
-    fallback.items = (owned > 0)
-        .then_some((item_id, owned))
-        .into_iter()
-        .collect();
-    fallback
-        .currencies
-        .push((currency_cost.0, currency_cost.1.saturating_mul(missing)));
-    if can_pay(db, player_id, &fallback).await? {
-        return Ok(fallback);
-    }
-
-    Err(AppError::InsufficientCurrency)
-}
-
-async fn can_pay(
-    db: &SqlitePool,
-    player_id: i64,
-    rewards: &reward::RewardSet,
-) -> Result<bool, AppError> {
-    let items = UserItemModel::new(player_id, db.clone());
-    for (item_id, amount) in &rewards.items {
-        let current = items
-            .get_item(*item_id)
-            .await?
-            .map(|item| item.quantity)
-            .unwrap_or_default();
-        if current < *amount {
-            return Ok(false);
-        }
-    }
-
-    let currencies = UserCurrencyModel::new(player_id, db.clone());
-    for (currency_id, amount) in &rewards.currencies {
-        let current = currencies
-            .get_currency(*currency_id)
-            .await?
-            .map(|currency| currency.quantity)
-            .unwrap_or_default();
-        if current < *amount {
-            return Ok(false);
-        }
-    }
-
-    Ok(!rewards.items.is_empty() || !rewards.currencies.is_empty())
 }

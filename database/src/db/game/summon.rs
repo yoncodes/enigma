@@ -196,32 +196,40 @@ pub async fn sync_summon_pools(
     user_id: i64,
     visible: &[SummonPoolWindow],
 ) -> Result<()> {
-    let now = ServerTime::now_ms();
-    for visible_pool in visible {
-        sqlx::query(
-            r#"
-            INSERT INTO user_summon_pools
-                (user_id, pool_id, online_time, offline_time, discount_time, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, pool_id) DO UPDATE SET
-                online_time = excluded.online_time,
-                offline_time = excluded.offline_time,
-                discount_time = excluded.discount_time,
-                updated_at = excluded.updated_at
-            "#,
-        )
-        .bind(user_id)
-        .bind(visible_pool.pool_id)
-        .bind(visible_pool.online_time)
-        .bind(visible_pool.offline_time)
-        .bind(visible_pool.discount_time)
-        .bind(now)
-        .bind(now)
-        .execute(pool)
-        .await?;
+    for window in visible {
+        sync_summon_pool(pool, user_id, *window).await?;
     }
-
     Ok(())
+}
+
+pub async fn sync_summon_pool(
+    pool: &SqlitePool,
+    user_id: i64,
+    window: SummonPoolWindow,
+) -> Result<i32> {
+    let now = ServerTime::now_ms();
+    Ok(sqlx::query_scalar(
+        "INSERT INTO user_summon_pools
+             (user_id, pool_id, online_time, offline_time, discount_time, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, pool_id) DO UPDATE SET
+             discount_time = CASE
+                 WHEN user_summon_pools.online_time = 0 AND user_summon_pools.offline_time = 0
+                 THEN excluded.discount_time ELSE user_summon_pools.discount_time END,
+             online_time = excluded.online_time,
+             offline_time = excluded.offline_time,
+             updated_at = excluded.updated_at
+         RETURNING discount_time",
+    )
+    .bind(user_id)
+    .bind(window.pool_id)
+    .bind(window.online_time)
+    .bind(window.offline_time)
+    .bind(window.discount_time)
+    .bind(now)
+    .bind(now)
+    .fetch_one(pool)
+    .await?)
 }
 
 async fn load_all_lucky_bags(
@@ -595,21 +603,24 @@ pub async fn ensure_sp_pool_info<'e>(
     Ok(())
 }
 
-pub async fn use_discount(pool: &SqlitePool, user_id: i64, pool_id: i32) -> Result<()> {
-    let now = common::time::ServerTime::now_ms();
-
-    sqlx::query(
+pub async fn use_discount_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    pool_id: i32,
+    expected: i32,
+) -> sqlx::Result<bool> {
+    let result = sqlx::query(
         "UPDATE user_summon_pools
          SET discount_time = discount_time - 1, updated_at = ?
-         WHERE user_id = ? AND pool_id = ? AND discount_time > 0",
+         WHERE user_id = ? AND pool_id = ? AND discount_time = ? AND discount_time > 0",
     )
-    .bind(now)
+    .bind(ServerTime::now_ms())
     .bind(user_id)
     .bind(pool_id)
-    .execute(pool)
+    .bind(expected)
+    .execute(&mut **tx)
     .await?;
-
-    Ok(())
+    Ok(result.rows_affected() == 1)
 }
 
 pub async fn increment_summon_count(
