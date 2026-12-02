@@ -196,6 +196,88 @@ fn opening_refill_defers_an_ultimate_made_ready_during_setup() {
 }
 
 #[test]
+fn opening_deals_a_skill_exempt_ultimate_made_ready_during_setup() {
+    init_config();
+    assert_eq!(opening_hand_after_setup(31370134), [31370134, 31370114]);
+    assert_eq!(opening_hand_after_setup(951), [31370114]);
+}
+
+fn opening_hand_after_setup(ultimate: i32) -> Vec<i32> {
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3137),
+                current_hp: Some(100),
+                ex_point: Some(4),
+                ex_skill: Some(ultimate),
+                passive_skill: vec![40],
+                skill_group1: vec![31370114],
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(31370171),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 100,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::RoundStart),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 40,
+        slots: vec![slot],
+    });
+
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(31370114),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        1,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(10), 5);
+    assert_eq!(managers.card.opening_deal().unwrap(), managers.card.hand());
+    managers
+        .card
+        .hand()
+        .iter()
+        .filter_map(|card| card.skill_id)
+        .collect()
+}
+
+#[test]
 fn opening_refill_includes_an_ultimate_made_ready_during_enter_fight() {
     init_config();
     let fight = Fight {
