@@ -204,10 +204,10 @@ fn catapult_ops(
     let [
         reserved_children,
         duration,
-        initial_instances,
+        hop_count,
         buff_id,
         hop_instances,
-        hop_count,
+        initial_instances,
     ] = behavior.args.as_slice()
     else {
         return None;
