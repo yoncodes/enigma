@@ -520,6 +520,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::UseExSkill { slot } => {
             actions::use_ex_skill(slot, source_uid, managers, pool, context)
         }
+        ParsedConditionKind::ActionUltimate => {
+            actions::action_ultimate(source_uid, managers, pool, context)
+        }
         ParsedConditionKind::AfterUltimate => {
             actions::after_ultimate(source_uid, managers, pool, context)
         }
