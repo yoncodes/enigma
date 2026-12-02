@@ -3,6 +3,28 @@ use crate::engine::skill::condition::parse_conditions;
 use crate::test_support::init_config;
 
 #[test]
+fn completed_effect_tag_route_rejects_malformed_arguments() {
+    init_config();
+    let db = config::configs::get();
+    let condition = DefinitionKey::new(34208, "UseSkillEffectTag");
+    for (raw, args) in [
+        ("34208", vec![]),
+        ("502208#0&34208#1#bad", vec!["1", "bad"]),
+        ("34208#1#", vec!["1", ""]),
+        ("34208#1,,2", vec!["1,,2"]),
+        ("34208#1，，2", vec!["1，，2"]),
+    ] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MalformedConditionArguments {
+                condition,
+                args: args.into_iter().map(str::to_owned).collect(),
+            }),
+        );
+    }
+}
+
+#[test]
 fn version_seven_attacker_setup_keeps_compound_condition_timing() {
     init_config();
     let db = config::configs::get();

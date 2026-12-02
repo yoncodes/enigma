@@ -419,6 +419,7 @@ condition_definitions! {
     [552203] "Random" => parse::random, predicate(&[]);
     [552210] "Random" => parse::random, predicate(&[]);
     [34201] "UseSkillEffectTag" => active_skill::effect_tags, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [34208] "UseSkillEffectTag" => active_skill::strict_effect_tags, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [34210] "UseSkillEffectTag" => active_skill::effect_tags, qualifies_driver(reaction_targets_causing_frame(channel_psychube(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives))))), DefinitionKey::new(25210, "UseExSkill"));
     [6210] "UseSkillStar" => active_skill::incantation_rank, reaction_targets_causing_frame(after_skill(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))));
     [500203] "SkillType" => active_skill::skill_type, predicate(&[EventKind::SkillAction]);

@@ -547,11 +547,17 @@ fn parse_condition(db: &GameDB, raw: &str) -> Option<ParsedCondition> {
     let mut parts = clean
         .split('#')
         .map(str::trim)
-        .filter(|part| !part.is_empty());
+        .skip_while(|part| part.is_empty());
     let opcode = parts.next()?.parse().ok()?;
-    let raw_args = parts.map(str::to_owned).collect::<Vec<_>>();
     let row = db.skill_behavior_condition.get(opcode)?;
-    let mut kind = registry::parse(opcode, &row.r#type, &raw_args)
+    let definition = registry::find_key(opcode, &row.r#type);
+    let strict = definition.is_some_and(|definition| definition.strict_arguments);
+    let raw_args = parts
+        .filter(|part| strict || !part.is_empty())
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut kind = definition
+        .and_then(|definition| (definition.parse)(opcode, &row.r#type, &raw_args))
         .unwrap_or_else(|| ParsedConditionKind::Unsupported(row.r#type.clone()));
     if negated {
         kind = negate_kind(kind);

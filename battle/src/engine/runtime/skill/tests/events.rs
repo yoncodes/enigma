@@ -329,6 +329,89 @@ fn standalone_critical_reaction_grants_one_stack_to_the_actor() {
 }
 
 #[test]
+fn battlefield_rule_grants_only_the_missing_marker_for_the_completed_tag() {
+    crate::test_support::init_config();
+    let passive = 7253506;
+    let attack_marker = 7253503;
+    let buff_marker = 7253505;
+    let mut fight = attack_crit_fight();
+    fight.version = Some(7);
+    let attacker = fight.attacker.as_mut().unwrap();
+    attacker.entitys[0].passive_skill = vec![passive];
+    attacker.entitys.push(FightEntityInfo {
+        uid: Some(11),
+        current_hp: Some(100),
+        passive_skill: vec![passive],
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [passive], []);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    for (phase, mode, tag, new_marker) in [
+        (SkillPhase::Immediate, SkillExecutionMode::Active, 2, None),
+        (SkillPhase::AfterDamage, SkillExecutionMode::Nested, 2, None),
+        (SkillPhase::AfterDamage, SkillExecutionMode::Active, 9, None),
+        (
+            SkillPhase::AfterDamage,
+            SkillExecutionMode::Active,
+            2,
+            Some(attack_marker),
+        ),
+        (SkillPhase::AfterDamage, SkillExecutionMode::Active, 1, None),
+        (
+            SkillPhase::AfterDamage,
+            SkillExecutionMode::Active,
+            4,
+            Some(buff_marker),
+        ),
+    ] {
+        let BattleEvent::SkillAction(mut action) = skill_action_event(0, 0) else {
+            unreachable!()
+        };
+        action.phase = phase;
+        action.mode = mode;
+        action.effect_tag = tag;
+        action.target_uid = 11;
+        action.target_uids = vec![11];
+        let result = crate::engine::runtime::drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            BattleEvent::SkillAction(action),
+        )
+        .unwrap();
+
+        let grants = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::BuffAdded(change)
+                    if [attack_marker, buff_marker].contains(&change.buff_id) =>
+                {
+                    Some((change.source_uid, change.target_uid, change.buff_id))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            grants,
+            new_marker
+                .map(|id| (10, 10, id))
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+    }
+    assert!(managers.buff.has_buff_id(10, attack_marker));
+    assert!(managers.buff.has_buff_id(10, buff_marker));
+    assert!(!managers.buff.has_buff_id(11, attack_marker));
+    assert!(!managers.buff.has_buff_id(11, buff_marker));
+}
+
+#[test]
 fn configured_round_end_buff_count_consumes_once_per_layer() {
     crate::test_support::init_config();
     let fight = Fight {

@@ -90,6 +90,10 @@ pub enum RouteError {
         opcode: i32,
         type_name: String,
     },
+    MalformedConditionArguments {
+        condition: DefinitionKey,
+        args: Vec<String>,
+    },
     ConflictingConditionDrivers {
         first: ConditionDriver,
         second: ConditionDriver,
@@ -277,6 +281,14 @@ fn compile_branch(
                     type_name: condition.type_name.clone(),
                 }
             })?;
+        if definition.strict_arguments
+            && matches!(condition.kind, ParsedConditionKind::Unsupported(_))
+        {
+            return Err(RouteError::MalformedConditionArguments {
+                condition: definition.key,
+                args: condition.raw_args.clone(),
+            });
+        }
         descriptors.push(RuleDescriptor::new(RuleDomain::Condition, definition.key));
 
         if predicate_only {
