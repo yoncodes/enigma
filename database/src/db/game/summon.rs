@@ -276,7 +276,8 @@ async fn load_all_sp_pools(pool: &SqlitePool, user_id: i64) -> Result<HashMap<i3
     .await?;
 
     let up_heroes: Vec<(i32, i32)> = sqlx::query_as(
-        "SELECT pool_id, hero_id FROM user_sp_pool_up_heroes WHERE user_id = ? ORDER BY hero_id",
+        "SELECT pool_id, hero_id FROM user_sp_pool_up_heroes
+         WHERE user_id = ? ORDER BY pool_id, selection_position, hero_id",
     )
     .bind(user_id)
     .fetch_all(pool)
@@ -398,7 +399,8 @@ pub async fn get_sp_pool_info(
     )) = sp_data
     {
         let up_hero_ids = sqlx::query_scalar(
-            "SELECT hero_id FROM user_sp_pool_up_heroes WHERE user_id = ? AND pool_id = ? ORDER BY hero_id"
+            "SELECT hero_id FROM user_sp_pool_up_heroes
+             WHERE user_id = ? AND pool_id = ? ORDER BY selection_position, hero_id",
         )
         .bind(user_id)
         .bind(pool_id)
@@ -539,7 +541,8 @@ pub async fn update_sp_pool_up_heroes(
         .get(pool_id)
         .map(|pool| pool.r#type)
         .unwrap_or_default();
-    ensure_sp_pool_info(pool, user_id, pool_id, sp_type).await?;
+    let mut tx = pool.begin().await?;
+    ensure_sp_pool_info(&mut *tx, user_id, pool_id, sp_type).await?;
 
     sqlx::query(
         r#"
@@ -549,28 +552,29 @@ pub async fn update_sp_pool_up_heroes(
     )
     .bind(user_id)
     .bind(pool_id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
-    for hero_id in up_hero_ids {
+    for (position, hero_id) in up_hero_ids.into_iter().enumerate() {
         sqlx::query(
-            r#"
-            INSERT INTO user_sp_pool_up_heroes (user_id, pool_id, hero_id)
-            VALUES (?, ?, ?)
-            "#,
+            "INSERT INTO user_sp_pool_up_heroes
+                 (user_id, pool_id, hero_id, selection_position)
+             VALUES (?, ?, ?, ?)",
         )
         .bind(user_id)
         .bind(pool_id)
         .bind(hero_id)
-        .execute(pool)
+        .bind(position as i64)
+        .execute(&mut *tx)
         .await?;
     }
 
+    tx.commit().await?;
     Ok(())
 }
 
-pub async fn ensure_sp_pool_info(
-    pool: &SqlitePool,
+pub async fn ensure_sp_pool_info<'e>(
+    executor: impl sqlx::Executor<'e, Database = Sqlite>,
     user_id: i64,
     pool_id: i32,
     sp_type: i32,
@@ -586,7 +590,7 @@ pub async fn ensure_sp_pool_info(
     .bind(user_id)
     .bind(pool_id)
     .bind(sp_type)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(())
 }

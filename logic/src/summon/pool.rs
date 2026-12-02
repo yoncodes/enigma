@@ -1,4 +1,4 @@
-use super::*;
+use super::{custom_pick::CustomPick, *};
 
 const PERMILLE: f64 = 1_000.0;
 
@@ -45,7 +45,10 @@ impl From<i32> for SummonType {
 
 impl SummonType {
     pub(super) fn uses_sp_pool_info(self) -> bool {
-        matches!(self, Self::StrongCustomOnePick | Self::CoBranding)
+        matches!(
+            self,
+            Self::CustomPick | Self::StrongCustomOnePick | Self::CoBranding
+        )
     }
 }
 
@@ -162,11 +165,7 @@ fn configured_six_up_rate(pool: &config::summon_pool::SummonPool) -> Result<f64,
     let (six_up, _) = parse_up_heroes(&pool.up_weight);
     let rate = match summon_type {
         SummonType::MultiProbUp4 if !six_up.is_empty() => 1.0,
-        SummonType::CustomPick => pool
-            .param
-            .split_once('|')
-            .map(|(_, rates)| parse_ids(rates).into_iter().sum::<i32>() as f64 / PERMILLE)
-            .unwrap_or_default(),
+        SummonType::CustomPick => CustomPick::from_pool(pool)?.six_up_rate(),
         SummonType::StrongCustomOnePick => configured_common_rate(SummonRateConfig::SixStarUp)?,
         SummonType::DoubleSsrUp => {
             parse_weighted(&pool.double_ssr_up_rates)
@@ -321,10 +320,18 @@ pub(crate) fn build_gacha_pool(
         .iter()
         .find(|pool| pool.id == pool_id)
         .ok_or(AppError::InvalidRequest)?;
-    let summon_type = SummonType::from(sp_pool.map(|sp| sp.sp_type).unwrap_or(pool_cfg.r#type));
+    let summon_type = SummonType::from(pool_cfg.r#type);
+    let mut exclusive = false;
 
     let (six_up, five_up, six_up_weighted) = match summon_type {
-        SummonType::CustomPick | SummonType::StrongCustomOnePick => (
+        SummonType::CustomPick => {
+            let rules = CustomPick::from_pool(pool_cfg)?;
+            let selected = sp_pool.ok_or(AppError::InvalidRequest)?.up_hero_ids.clone();
+            rules.validate_selection(pool_cfg, &selected)?;
+            exclusive = rules.six_up_rate() == 1.0;
+            (selected, Vec::new(), Vec::new())
+        }
+        SummonType::StrongCustomOnePick => (
             sp_pool
                 .map(|sp| sp.up_hero_ids.clone())
                 .filter(|ids| !ids.is_empty())
@@ -364,7 +371,7 @@ pub(crate) fn build_gacha_pool(
     Ok(GachaPool {
         six_normal: six_all
             .into_iter()
-            .filter(|id| !six_up.contains(id))
+            .filter(|id| !exclusive && !six_up.contains(id))
             .collect(),
         five_normal: five_all
             .into_iter()

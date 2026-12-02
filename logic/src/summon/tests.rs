@@ -403,3 +403,5 @@ async fn stale_gacha_state_rolls_back_cost_and_hero_grant() {
     assert_eq!(quantity, 1);
     assert_eq!(duplicate_count, 0);
 }
+
+mod custom_pick;

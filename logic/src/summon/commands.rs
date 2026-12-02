@@ -1,4 +1,4 @@
-use super::*;
+use super::{custom_pick::CustomPick, *};
 
 enum SummonConstId {
     SinglePullCurrencyCost = 70,
@@ -130,6 +130,11 @@ pub(super) async fn choose_enhanced_pool_hero(
     pool_id: i32,
     hero_id: i32,
 ) -> Result<ChooseEnhancedPoolHeroReply, AppError> {
+    config::configs::get()
+        .summon_pool
+        .get(pool_id)
+        .filter(|pool| SummonType::from(pool.r#type) == SummonType::StrongCustomOnePick)
+        .ok_or(AppError::InvalidRequest)?;
     summon::update_sp_pool_up_heroes(db, player_id, pool_id, vec![hero_id]).await?;
 
     Ok(ChooseEnhancedPoolHeroReply {
@@ -144,9 +149,12 @@ pub(super) async fn choose_multi_up_hero(
     pool_id: i32,
     hero_ids: Vec<i32>,
 ) -> Result<ChooseMultiUpHeroReply, AppError> {
-    if hero_ids.is_empty() {
-        return Err(AppError::InvalidRequest);
-    }
+    let pool = config::configs::get()
+        .summon_pool
+        .get(pool_id)
+        .filter(|pool| SummonType::from(pool.r#type) == SummonType::CustomPick)
+        .ok_or(AppError::InvalidRequest)?;
+    CustomPick::from_pool(pool)?.validate_selection(pool, &hero_ids)?;
 
     summon::update_sp_pool_up_heroes(db, player_id, pool_id, hero_ids.clone()).await?;
 
