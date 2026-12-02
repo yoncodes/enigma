@@ -26,7 +26,7 @@ use crate::engine::{
         effect::SkillEffectCatalog,
         rule::{
             SetupStage,
-            output::{BattleCommand, RuleOp},
+            output::{BattleCommand, DeathEventGroup, RuleOp},
         },
         subscriber::SubscriberError,
         target::{TargetContext, TargetPool, TargetRequest, TargetResolver, targets_enemy},
@@ -36,6 +36,7 @@ use crate::engine::{
 mod access;
 mod command_dispatch;
 mod command_prepare;
+mod convert_and_use;
 mod defeat;
 mod entry;
 mod field_level;
@@ -45,6 +46,7 @@ mod overflow_frame;
 mod paid_ultimate;
 mod reactions;
 mod round_start_loss;
+mod share_receipts;
 mod shield_counter;
 mod skill_dispatch;
 mod state;
@@ -390,21 +392,24 @@ fn drain_state_queue(
                 result.outcomes.append(&mut promoted.outcomes);
                 result.events.append(&mut promoted.events);
             }
-            RuleOp::DeathEventGroupComplete(death) => {
-                state.complete_death_event_group(death);
-                if managers.hp.is_current_death(death) {
-                    let transition = death.transition();
-                    let parent_path = parent_path
-                        .as_deref()
-                        .or(frame_path.as_deref())
-                        .expect("death event group completion keeps its parent frame");
-                    let mut settlements =
-                        queued_defeated_entity_halo_cleanup(managers, transition, parent_path)
-                            .into_iter()
-                            .collect::<Vec<_>>();
-                    settlements.push(queued_death_event_group_settlement(death, parent_path));
-                    prepend(queue, settlements);
-                }
+            RuleOp::DeathEventGroupComplete(group) => {
+                let parent_path = parent_path
+                    .as_deref()
+                    .or(frame_path.as_deref())
+                    .expect("death event group completion keeps its parent frame");
+                defeat::complete_group(
+                    DrainAccess {
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        result: &mut result,
+                        state,
+                    },
+                    group,
+                    parent_path,
+                    queue,
+                )?;
             }
             RuleOp::SubscriberGroupComplete => {
                 let group = subscriber
@@ -441,6 +446,26 @@ fn drain_state_queue(
             }
             RuleOp::TerminalSettlement => {
                 commit_terminal(managers, base_pool, context, state, &mut result.events);
+            }
+            RuleOp::ConvertAndUse { owner_uid } => {
+                let parent = frame_path
+                    .as_deref()
+                    .or(parent_path.as_deref())
+                    .and_then(|path| active_skill_scope_path(&result.frames, path))
+                    .ok_or(DrainError::MissingActiveSkillContext)?;
+                convert_and_use::run(
+                    DrainAccess {
+                        managers,
+                        pool: base_pool,
+                        catalog,
+                        determinism,
+                        result: &mut result,
+                        state,
+                    },
+                    context,
+                    &parent,
+                    owner_uid,
+                )?;
             }
             RuleOp::Skill(invocation) => drain_skill(
                 DrainAccess {
@@ -796,6 +821,7 @@ fn output_frame_path(
         OutputOwner::Skill => return current.to_vec(),
         OutputOwner::Parent => {}
         OutputOwner::CausingEvent
+        | OutputOwner::TriggerParent
         | OutputOwner::ActionSkillReaction
         | OutputOwner::NestedLifecycleMechanic
         | OutputOwner::InitialSovereignBoost

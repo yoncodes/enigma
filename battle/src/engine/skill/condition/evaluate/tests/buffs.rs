@@ -147,6 +147,49 @@ fn repeated_absence_conditions_require_every_buff_to_be_absent() {
 }
 
 #[test]
+fn round_end_status_check_ignores_storage_categories() {
+    init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: [(-1, 30081), (-2, 601001), (-3, 300403), (-4, 4031)]
+                .map(|(uid, buff_id)| FightEntityInfo {
+                    uid: Some(uid),
+                    current_hp: Some(100),
+                    shield_value: (buff_id == 601001).then_some(100),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(-uid),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let matches = |raw, targets: &[i64]| {
+        let conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        conditions_match(
+            &conditions,
+            -1,
+            targets,
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+
+    assert!(!matches("18304#3,7", &[-1]));
+    assert!(matches("18304#3,7", &[-1, -2]));
+    assert!(!matches("18304#4", &[-3]));
+    assert!(matches("18304#4", &[-3, -4]));
+}
+
+#[test]
 fn status_absence_rejects_any_matching_category() {
     init_config();
     let matches = |statuses, buffs| {
@@ -209,6 +252,54 @@ fn status_absence_rejects_any_matching_category() {
             ..Default::default()
         }]
     ));
+}
+
+#[test]
+fn attack_shield_check_uses_primary_status() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: [(10, 12590011), (11, 601001)]
+                .into_iter()
+                .map(|(uid, buff_id)| FightEntityInfo {
+                    uid: Some(uid),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(uid + 100),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let raw_args = vec!["7".to_owned()];
+    let condition = ParsedCondition {
+        opcode: 18203,
+        type_name: "HasBuff".into(),
+        kind: crate::engine::skill::condition::registry::parse(18203, "HasBuff", &raw_args)
+            .unwrap(),
+        raw_args,
+    };
+    for (uid, expected) in [(10, false), (11, true)] {
+        assert_eq!(
+            conditions_match(
+                std::slice::from_ref(&condition),
+                1,
+                &[uid],
+                Some(&managers),
+                &pool,
+                TargetContext::default(),
+            ),
+            expected
+        );
+    }
 }
 
 #[test]

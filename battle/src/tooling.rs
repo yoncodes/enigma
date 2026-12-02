@@ -14,6 +14,10 @@ pub mod entity {
 
 pub mod replay {
     pub use crate::catalog::rouge2::side_buff_skills as rouge2_side_buff_skills;
+    pub use crate::engine::auto_battle::ally_aim::ObservedAllyAim;
+    pub use crate::engine::auto_battle::observed_card::{
+        ObservedCardPick, ObservedQueuedCard, same_play,
+    };
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
         manager::card::{CardOpType, CardSetup, RefilledCardSource},
@@ -21,13 +25,34 @@ pub mod replay {
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
                 ConditionRandomChoice, CrystalReuseChoice, HandRankChoice,
-                MoxieReductionResistanceChoice, RandomBuffChoice, RefillConversionChoice,
-                RoundDeterminism, SkillTargetChoice,
+                MoxieReductionResistanceChoice, PaidCardRankChoice, RandomBuffChoice,
+                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
             },
         },
     };
 
     pub use crate::engine::skill::rule::ConfiguredRuleKey;
+
+    pub fn plan_auto_with_ally_aims(
+        runtime: &ReplayBattle,
+        request: &sonettobuf::AutoRoundRequest,
+        aims: &[ObservedAllyAim],
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
+        runtime.plan_auto_with_ally_aims(request, aims)
+    }
+
+    pub fn rolls_auto_ally_aim(runtime: &ReplayBattle, skill_id: i32) -> bool {
+        runtime.rolls_auto_ally_aim(skill_id)
+    }
+
+    pub fn plan_auto_with_observations(
+        runtime: &ReplayBattle,
+        request: &sonettobuf::AutoRoundRequest,
+        aims: &[ObservedAllyAim],
+        card_pick: Option<&ObservedCardPick>,
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
+        runtime.plan_auto_with_observations(request, aims, card_pick)
+    }
 
     pub fn uses_current_round_setup(wire: Option<i32>) -> bool {
         use crate::engine::fight::versions::FightVersion;
@@ -59,6 +84,10 @@ pub mod scan {
         pub use crate::engine::entity::skill::{parse_skill_group, split_ids};
     }
 
+    pub fn is_random_enemy_by_rng(target_code: i32) -> bool {
+        crate::engine::skill::target::resolve::is_random_enemy_by_rng(target_code)
+    }
+
     pub mod halo {
         pub use crate::engine::buff::halo::carriers;
     }
@@ -70,6 +99,7 @@ pub mod scan {
         };
 
         pub use crate::engine::skill::behavior::buff::{random_arsenal_pool, random_buff_pool};
+        pub use crate::engine::skill::behavior::magic_circle::opposing_array_route_gaps;
         pub use crate::engine::skill::behavior::{
             has_destination, is_slot_supported, is_supported,
         };

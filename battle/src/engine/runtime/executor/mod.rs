@@ -9,7 +9,7 @@ use crate::engine::{
         conduit::{ConduitChange, ConduitError},
         contract::{ContractChange, ContractError},
         emitter::EmitterChange,
-        entity::position::{MoveFrontChanges, MoveFrontError},
+        entity::position::{MoveBackChanges, MoveBackError, MoveFrontChanges, MoveFrontError},
         entity::{EntityChanges, EntityCommandError},
         eureka::{EurekaChanges, EurekaCommandError},
         ex_point::{ExPointChanges, ExPointCommand, ExPointCommandError},
@@ -116,6 +116,9 @@ pub(crate) fn execute_rule_op(
         }
         RuleOp::TerminalSettlement => {
             unreachable!("terminal settlement is owned by the runtime drain")
+        }
+        RuleOp::Command(BattleCommand::ActionInjuryAccrual(_)) => {
+            unreachable!("action injury receipts are owned by the runtime drain")
         }
         RuleOp::Command(BattleCommand::Buff(command)) => {
             let changes = managers.execute_buff_rolled(command, determinism)?;
@@ -409,12 +412,18 @@ pub(crate) fn execute_rule_op(
         RuleOp::Command(BattleCommand::MoveFront(command)) => Ok(RuleOutcome::MoveFront(
             managers.execute_move_front(command)?,
         )),
+        RuleOp::Command(BattleCommand::MoveBack(command)) => Ok(managers
+            .execute_move_back(command)?
+            .map_or(RuleOutcome::StateChanged, RuleOutcome::MoveBack)),
         RuleOp::Command(BattleCommand::MonsterChange(command)) => {
             let changes = crate::engine::mechanic::monster_change::execute(managers, command)?;
-            for event in changes.entity.events() {
-                events.push(event);
-            }
+            events.push(changes.event());
             Ok(RuleOutcome::MonsterChange(Box::new(changes)))
+        }
+        RuleOp::Command(BattleCommand::MonsterChangeCleanup(command)) => {
+            let changes =
+                crate::engine::mechanic::monster_change::execute_cleanup(managers, command)?;
+            Ok(RuleOutcome::MonsterChangeCleanup(Box::new(changes)))
         }
         RuleOp::Command(BattleCommand::EntitySkill(command)) => {
             managers.execute_entity_skill(command)?;
@@ -469,7 +478,10 @@ pub(crate) fn execute_rule_op(
                 },
             )))
         }
-        RuleOp::Command(BattleCommand::Card(command)) => {
+        RuleOp::Command(BattleCommand::Card(mut command)) => {
+            if let crate::engine::manager::card::CardCommand::RankUpDeckRange(rank) = &mut command {
+                rank.draw_order = managers.card.plan_deck_order(rank, determinism)?;
+            }
             let changes = managers.execute_card(command)?;
             for event in changes.events() {
                 events.push(event);
@@ -721,8 +733,8 @@ pub(crate) fn execute_rule_op(
                 cost: changes,
             })
         }
-        RuleOp::SkillLifecycle(lifecycle) => {
-            match &lifecycle {
+        RuleOp::SkillLifecycle(mut lifecycle) => {
+            match &mut lifecycle {
                 crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action) => {
                     if action.phase == crate::engine::skill::action::SkillPhase::Immediate {
                         managers
@@ -734,6 +746,15 @@ pub(crate) fn execute_rule_op(
                     ));
                 }
                 crate::engine::skill::action::SkillLifecycle::ActionCompleted(action) => {
+                    if action.judged_rank.unwrap_or(action.rank) == 0 {
+                        action.ultimate_rank =
+                            crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                                managers,
+                                action.source_uid,
+                                action.skill_id,
+                            );
+                    }
+                    managers.card.record_cast_rank(action);
                     events.push(crate::engine::event::payload::BattleEvent::AllyAction(
                         action.clone(),
                     ));
@@ -797,7 +818,9 @@ pub(crate) fn execute_rule_op(
             unreachable!("conditional target expansion is owned by the skill drain")
         }
         RuleOp::FreezeActiveSkillRates => unreachable!("rate freezing is owned by the skill drain"),
-        RuleOp::ApplyOpeningMight { .. } => Err(RuleExecutionError::UnexpectedSkill),
+        RuleOp::ApplyOpeningMight { .. } | RuleOp::ConvertAndUse { .. } => {
+            Err(RuleExecutionError::UnexpectedSkill)
+        }
     }
 }
 

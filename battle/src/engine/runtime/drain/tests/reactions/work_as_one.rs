@@ -18,12 +18,22 @@ fn fight() -> Fight {
         ..Default::default()
     };
     let holder = FightEntityInfo {
-        buffs: vec![BuffInfo {
-            uid: Some(20),
-            buff_id: Some(31370193),
-            from_uid: Some(10),
-            ..Default::default()
-        }],
+        buffs: vec![
+            BuffInfo {
+                uid: Some(20),
+                buff_id: Some(31370193),
+                from_uid: Some(10),
+                ..Default::default()
+            },
+            BuffInfo {
+                uid: Some(23),
+                buff_id: Some(31370128),
+                from_uid: Some(10),
+                duration: Some(1),
+                layer: Some(2),
+                ..Default::default()
+            },
+        ],
         ..unit(10, 1, 1, 3137)
     };
     let actor = FightEntityInfo {
@@ -102,6 +112,133 @@ fn work_as_one_follows_the_hit_enemy_and_respects_the_round_cap() {
     assert!(!managers.can_fire_buff_act(10, 0, key, 4));
     managers.begin_reaction_round();
     assert!(managers.can_fire_buff_act(10, 0, key, 4));
+}
+
+#[test]
+fn work_as_one_requires_its_holders_field() {
+    for ally_has_field in [false, true] {
+        let mut fight = fight();
+        let allies = &mut fight.attacker.as_mut().unwrap().entitys;
+        let field = allies[0].buffs.pop().unwrap();
+        if ally_has_field {
+            allies[1].buffs.push(field);
+        }
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let attack = SkillInvocation {
+            mode: SkillExecutionMode::Direct,
+            target: SkillTarget::Explicit(-1),
+            ..SkillInvocation::from(SkillRequest {
+                source_uid: 11,
+                skill_id: 31090111,
+            })
+        };
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(attack)],
+        )
+        .unwrap();
+
+        assert!(result.events.iter().any(|event| matches!(
+            event,
+            BattleEvent::AllyAction(action) if action.source_uid == 11
+                && action.attack_target_uid == Some(-1)
+        )));
+        assert!(!result.events.iter().any(|event| matches!(
+            event,
+            BattleEvent::AllyAction(action) if action.source_uid == 10
+                && action.skill_id == 31370142
+        )));
+    }
+}
+
+#[test]
+fn shell_necklace_follows_a_later_receipt_in_the_same_action() {
+    use crate::engine::runtime::record::{FrameItem, SemanticFrame};
+
+    fn shell_hosts(frame: &SemanticFrame, parent: i32, hosts: &mut Vec<i32>) {
+        let skill = match frame.owner {
+            FrameOwner::Skill { skill_id, .. } => skill_id,
+            _ => parent,
+        };
+        for item in &frame.items {
+            if let FrameItem::Child(child) = item {
+                if skill == 31090144
+                    && matches!(
+                        child.owner,
+                        FrameOwner::Skill {
+                            skill_id: 31090114,
+                            ..
+                        }
+                    )
+                {
+                    hosts.push(parent);
+                }
+                shell_hosts(child, skill, hosts);
+            }
+        }
+    }
+
+    for (deployed, expected_host) in [(1, 31050111), (3, 31370142)] {
+        let mut fight = fight();
+        let allies = &mut fight.attacker.as_mut().unwrap().entitys;
+        allies[1].passive_skill.push(31090144);
+        allies[1].buffs.push(BuffInfo {
+            uid: Some(21),
+            buff_id: Some(31090111),
+            from_uid: Some(11),
+            layer: Some(15),
+            ..Default::default()
+        });
+        allies[2].model_id = Some(3105);
+        allies[2].skill_group1 = vec![31050111];
+        fight.defender.as_mut().unwrap().entitys[0]
+            .buffs
+            .push(BuffInfo {
+                uid: Some(22),
+                buff_id: Some(31090112),
+                from_uid: Some(11),
+                layer: Some(deployed),
+                ..Default::default()
+            });
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        assert!(!managers.advance_configured_rule_progress_until_cast(
+            11,
+            ConfiguredRuleKey::new(31090144, 2, DefinitionKey::new(60135, "ShellUseSkill")),
+            7,
+            6,
+        ));
+        let mut attack = SkillInvocation::from(SkillRequest {
+            source_uid: 12,
+            skill_id: 31050111,
+        });
+        attack.mode = SkillExecutionMode::Direct;
+        attack.target = SkillTarget::Explicit(-1);
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+            [RuleOp::Skill(attack)],
+        )
+        .unwrap();
+        let mut hosts = Vec::new();
+        for frame in &result.frames {
+            shell_hosts(frame, 0, &mut hosts);
+        }
+        assert_eq!(hosts, [expected_host], "starting layers {deployed}");
+    }
 }
 
 #[test]

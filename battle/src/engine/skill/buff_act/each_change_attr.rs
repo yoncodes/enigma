@@ -160,7 +160,8 @@ pub fn max_hp_rule_op(
     } else {
         feature.owner_uid
     };
-    let delta = (i128::from(managers.hp.max(source_uid)) * i128::from(*permille) / 1000
+    let delta = (i128::from(managers.hp.max_without_capacity(source_uid)) * i128::from(*permille)
+        / 1000
         * i128::from(amount_delta))
     .clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32;
     let adjust = MaxHpAdjust {

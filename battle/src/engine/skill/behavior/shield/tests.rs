@@ -128,7 +128,7 @@ fn supply_shield_uses_its_configured_buff_stack_rate() {
         ops.as_slice(),
         [RuleOp::Command(BattleCommand::Shield(command))]
             if command.amount_rate == 1_650
-                && command.max_rate == 6_000
+                && command.cap == ShieldCap::Attribute { attr: AttrId::Attack, rate: 6_000 }
                 && command.multiplier_bonus == Some((AttrId::Attack, 0))
     ));
     assert_eq!(

@@ -386,10 +386,14 @@ impl SkillEffectCatalog {
         if let Some(target) = &logic_target {
             super::super::delegated_ultimate::bind_reward(&mut slots, target);
         }
-        self.insert(ParsedSkillEffect {
+        let mut effect = ParsedSkillEffect {
             skill_id: row.id,
             slots,
-        });
+        };
+        if effect.has_row_damage(row.damage_rate) {
+            super::super::slot_order::bind_origin_followups(&mut effect.slots);
+        }
+        self.insert(effect);
         self.insert_effect_tag(row.id, row.effect_tag);
         if let Some(target) = logic_target {
             self.logic_targets.insert(row.id, target);
@@ -507,6 +511,29 @@ impl SkillEffectCatalog {
                     );
                 }
                 warn_unsupported_conditions(effect.skill_id, slot_number, &slot.conditions);
+                for gap in crate::engine::skill::behavior::magic_circle::opposing_array_route_gaps(
+                    &slot.behavior,
+                    self,
+                ) {
+                    tracing::warn!(
+                        deploying_effect_id = effect.skill_id,
+                        deploying_slot = slot.behavior.slot,
+                        field_id = gap.field_id,
+                        skill_id = gap.skill_id,
+                        skill_effect_id = gap.effect_id,
+                        slot = gap.slot.behavior.slot,
+                        behavior_opcode = gap.slot.behavior.spec.key.opcode,
+                        behavior_type = %gap.slot.behavior.spec.key.type_name,
+                        behavior_args = ?gap.slot.behavior.raw_args,
+                        conditions = ?gap.slot.conditions,
+                        condition_target = ?gap.slot.condition_target,
+                        behavior_target = ?gap.slot.target,
+                        condition_opcode = gap.key.opcode,
+                        condition_type = gap.key.type_name,
+                        driver = ?gap.driver,
+                        "UnsupportedOpposingArrayRoute"
+                    );
+                }
             }
         }
     }

@@ -6,14 +6,22 @@ use std::{
 
 use crate::engine::{
     event::{dispatcher::OncePerTargetKey, payload::BattleEvent},
-    manager::hp::{HurtDamageFromType, PendingDeath},
+    manager::hp::PendingDeath,
+    mechanic::shell::ShellClaim,
     runtime::record::{FrameOwner, FramePath},
-    skill::{rule::DefinitionKey, target::TargetContext},
+    skill::{
+        action::SkillStart,
+        rule::{
+            DefinitionKey,
+            output::{DeathEventGroup, RuleOp},
+        },
+        target::{TargetContext, TargetPool},
+    },
 };
 
 use super::{
     DefenderCardCleanupOwner, DrainBudget, DrainError, QueuedOp, SubscriberDeathGroup,
-    assign_subscriber_death_groups,
+    assign_subscriber_death_groups, share_receipts::ShareReceipts,
 };
 
 struct DeferredCast {
@@ -51,13 +59,13 @@ pub(super) struct DrainState {
     completed_actions: HashSet<FramePath>,
     pub(super) shield_counter: super::shield_counter::Tally,
     action_reactions: HashMap<FramePath, ActionReactions>,
-    action_shared_damage: HashMap<FramePath, HashMap<i64, [i32; 2]>>,
+    action_shared_damage: HashMap<FramePath, ShareReceipts>,
     action_skill_reaction_frames: HashMap<(FramePath, i64, i32), FramePath>,
     event_batch_reactions: HashMap<u64, HashSet<ActionReactionKey>>,
     next_event_batch_id: u64,
     injuries: HashMap<FramePath, Vec<i64>>,
     deaths: HashMap<FramePath, Vec<PendingDeath>>,
-    completed_death_event_groups: Vec<PendingDeath>,
+    completed_death_event_groups: Vec<DeathEventGroup>,
     target_modifiers: HashMap<FramePath, i32>,
     budget: DrainBudget,
     context: TargetContext,
@@ -328,6 +336,28 @@ impl DrainState {
             });
     }
 
+    pub(super) fn take_shell_claim(
+        &mut self,
+        action_path: &[usize],
+        claim: ShellClaim,
+    ) -> Option<(Option<FrameOwner>, QueuedOp)> {
+        for depth in (1..action_path.len()).rev() {
+            let Some(casts) = self.after_action_casts.get_mut(&action_path[..depth]) else {
+                continue;
+            };
+            if let Some(index) = casts.iter().position(|cast| {
+                matches!(
+                    cast.queued.as_ref().map(|queued| &queued.op),
+                    Some(RuleOp::Skill(invocation)) if claim.matches(invocation)
+                )
+            }) {
+                let cast = casts.remove(index);
+                return cast.queued.map(|queued| (cast.caster, queued));
+            }
+        }
+        None
+    }
+
     pub(super) fn take_after_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
         self.after_action.remove(action_path).unwrap_or_default()
     }
@@ -340,10 +370,16 @@ impl DrainState {
         self.completed_actions.insert(action_path.clone());
         self.action_reactions.remove(action_path);
         self.action_shared_damage.remove(action_path);
-        self.after_action_casts
+        let mut casts = self
+            .after_action_casts
             .remove(action_path)
+            .unwrap_or_default();
+        casts.sort_by_key(|cast| matches!(
+            cast.queued.as_ref().map(|queued| &queued.op),
+            Some(RuleOp::Skill(invocation)) if invocation.start == SkillStart::AfterShellReceipts
+        ));
+        casts
             .into_iter()
-            .flatten()
             .flat_map(|cast| {
                 cast.queued
                     .map(|queued| (cast.caster, queued))
@@ -477,52 +513,33 @@ impl DrainState {
 
     pub(super) fn record_action_shared_damage(
         &mut self,
-        action_path: Option<&[usize]>,
-        events: &mut [BattleEvent],
+        action_path: &[usize],
+        events: &[BattleEvent],
     ) {
-        let mut local = HashMap::new();
-        let counts = if let Some(action_path) = action_path {
+        if events
+            .iter()
+            .any(|event| matches!(event, BattleEvent::DamageShared { .. }))
+        {
             self.action_shared_damage
                 .entry(action_path.to_vec())
                 .or_default()
-        } else {
-            &mut local
-        };
-        for event in events.iter() {
-            let BattleEvent::DamageShared {
-                participant_uids,
-                share_count,
-                damage_from,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            let lane = match damage_from {
-                HurtDamageFromType::Skill => 0,
-                HurtDamageFromType::SkillEffect => 1,
-                _ => continue,
-            };
-            for owner_uid in participant_uids {
-                let owner = counts.entry(*owner_uid).or_insert([0, 0]);
-                owner[lane] = owner[lane].max(*share_count);
-            }
+                .record(events);
         }
-        for event in events {
-            let BattleEvent::DamageShared {
-                participant_uids,
-                action_share_count,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            *action_share_count = participant_uids
-                .iter()
-                .filter_map(|owner_uid| counts.get(owner_uid))
-                .map(|lanes| lanes.iter().sum())
-                .max()
-                .unwrap_or(*action_share_count);
+    }
+
+    pub(super) fn bind_shared_damage(
+        &self,
+        action_path: Option<&[usize]>,
+        events: &mut [BattleEvent],
+    ) {
+        if let Some(path) = action_path {
+            if let Some(receipts) = self.action_shared_damage.get(path) {
+                receipts.bind(events);
+            }
+        } else {
+            let mut receipts = ShareReceipts::default();
+            receipts.record(events);
+            receipts.bind(events);
         }
     }
 
@@ -547,17 +564,27 @@ impl DrainState {
         self.target_modifiers.remove(action_path)
     }
 
-    pub(super) fn injuries(&self, action_path: &FramePath) -> Option<&[i64]> {
-        self.injuries.get(action_path).map(Vec::as_slice)
+    pub(super) fn action_injury_count(
+        &self,
+        action_path: &FramePath,
+        source_uid: i64,
+        pool: &TargetPool,
+    ) -> Option<i32> {
+        let injuries = self.injuries.get(action_path)?;
+        let source_is_attacker = pool.source_is_attacker(source_uid);
+        Some(
+            injuries
+                .iter()
+                .filter(|uid| pool.source_is_attacker(**uid) == source_is_attacker)
+                .count() as i32,
+        )
     }
 
     pub(super) fn record_injuries(&mut self, action_path: FramePath, target_uids: &[i64]) {
-        let injuries = self.injuries.entry(action_path).or_default();
-        for target_uid in target_uids {
-            if !injuries.contains(target_uid) {
-                injuries.push(*target_uid);
-            }
-        }
+        self.injuries
+            .entry(action_path)
+            .or_default()
+            .extend_from_slice(target_uids);
     }
 
     pub(super) fn record_deaths(
@@ -572,18 +599,18 @@ impl DrainState {
         self.deaths.remove(action_path)
     }
 
-    pub(super) fn complete_death_event_group(&mut self, death: PendingDeath) {
-        self.completed_death_event_groups.push(death);
+    pub(super) fn complete_death_event_group(&mut self, group: DeathEventGroup) {
+        self.completed_death_event_groups.push(group);
     }
 
     pub(super) fn take_completed_death_event_groups(
         &mut self,
         pending: &[PendingDeath],
-    ) -> Vec<PendingDeath> {
+    ) -> Vec<DeathEventGroup> {
         let mut completed = Vec::new();
-        self.completed_death_event_groups.retain(|death| {
-            if pending.contains(death) {
-                completed.push(*death);
+        self.completed_death_event_groups.retain(|group| {
+            if pending.contains(&group.death()) {
+                completed.push(*group);
                 false
             } else {
                 true

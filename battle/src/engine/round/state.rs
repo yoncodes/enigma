@@ -7,6 +7,7 @@ use crate::engine::{
     runtime::determinism::RoundDeterminism,
     skill::{
         action::SkillRequest,
+        buff_act::add_action_point,
         effect::SkillEffectCatalog,
         target::{TargetContext, TargetPool},
     },
@@ -112,7 +113,7 @@ pub fn next_action_points(
                 .count() as i32
         })
         .unwrap_or(3);
-    let buff_bonus = super::modifier::active_buff_action_bonus(managers, 1);
+    let buff_bonus = add_action_point::team_bonus(managers, 1);
     let rule_bonus =
         super::modifier::action_point_bonus(pool, managers, catalog, determinism, context);
 

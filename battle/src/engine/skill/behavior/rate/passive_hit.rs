@@ -15,24 +15,7 @@ pub(crate) fn emit_passive_hit_attributes(
         pool,
         context,
     } = runtime;
-    let mut passive_skills = managers
-        .entity
-        .passive_override(source_uid)
-        .unwrap_or(passive_skills)
-        .to_vec();
-    if managers.passives_disabled(source_uid) {
-        passive_skills.clear();
-    }
-    for link in managers.buff.passive_skill_links_for(source_uid) {
-        if !passive_skills.contains(&link.skill_id) {
-            passive_skills.push(link.skill_id);
-        }
-    }
-    for skill_id in magic_circle::active_self_skills(source_uid, managers, pool) {
-        if !passive_skills.contains(&skill_id) {
-            passive_skills.push(skill_id);
-        }
-    }
+    let passive_skills = source_passives(source_uid, passive_skills, runtime);
     for passive_skill in &passive_skills {
         let Some(effect) = effects.get(*passive_skill) else {
             continue;
@@ -55,7 +38,7 @@ pub(crate) fn emit_passive_hit_attributes(
                 slot,
                 runtime,
                 determinism,
-                ModifierSide::Source,
+                ModifierRoute::SourceHit,
             );
             if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage)
                 && (modifiers.attack_attributes.len() > attribute_count_before
@@ -86,4 +69,31 @@ pub(crate) fn emit_passive_hit_attributes(
         determinism,
         None,
     );
+}
+
+pub(super) fn source_passives(
+    source_uid: i64,
+    native_passives: &[i32],
+    runtime: RateRuntime<'_>,
+) -> Vec<i32> {
+    let RateRuntime { managers, pool, .. } = runtime;
+    let mut passive_skills = managers
+        .entity
+        .passive_override(source_uid)
+        .unwrap_or(native_passives)
+        .to_vec();
+    if managers.passives_disabled(source_uid) {
+        passive_skills.clear();
+    }
+    for link in managers.buff.passive_skill_links_for(source_uid) {
+        if !passive_skills.contains(&link.skill_id) {
+            passive_skills.push(link.skill_id);
+        }
+    }
+    for skill_id in magic_circle::active_self_skills(source_uid, managers, pool) {
+        if !passive_skills.contains(&skill_id) {
+            passive_skills.push(skill_id);
+        }
+    }
+    passive_skills
 }

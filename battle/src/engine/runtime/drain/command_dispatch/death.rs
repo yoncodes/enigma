@@ -72,10 +72,14 @@ pub(super) fn settle(
     // Active-action deaths wait for the shared HitPassives release.
     let completed_death_event_groups =
         state.take_completed_death_event_groups(&original_pending_deaths);
-    pending_deaths.retain(|death| !completed_death_event_groups.contains(death));
+    pending_deaths.retain(|death| {
+        !completed_death_event_groups
+            .iter()
+            .any(|group| group.death() == *death)
+    });
     let event_grouped_deaths = completed_death_event_groups
         .into_iter()
-        .filter(|death| managers.hp.is_current_death(*death))
+        .filter(|group| managers.hp.is_current_death(group.death()))
         .collect::<Vec<_>>();
     let settled_deaths = pending_deaths
         .into_iter()
@@ -99,11 +103,15 @@ pub(super) fn settle(
     }
     let mut terminal_death = settled_deaths
         .first()
-        .or_else(|| event_grouped_deaths.first())
+        .copied()
+        .or_else(|| event_grouped_deaths.first().map(|group| group.death()))
         .map(|death| death.transition());
     let mut cleanup_deaths = event_grouped_deaths
         .iter()
-        .map(|death| death.transition())
+        .filter_map(|group| match group {
+            DeathEventGroup::BatchCards(death) => Some(death.transition()),
+            DeathEventGroup::SharedHitCards(_) => None,
+        })
         .collect::<Vec<_>>();
     let mut non_action_deaths = Vec::new();
     if settles_death_immediately && let Some(action_scope) = settlement_action_scope {

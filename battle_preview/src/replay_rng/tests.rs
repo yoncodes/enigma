@@ -1,3 +1,4 @@
+use battle::tooling::scan::SkillEffectSlot;
 use sonettobuf::{BuffInfo, FightEntityInfo, FightHurtInfo, FightTeam};
 
 use super::*;
@@ -82,6 +83,69 @@ fn card_level_add_choice_reads_the_captured_hand_position() {
     };
 
     assert_eq!(card_level_add_choices(&round), vec![choice(6), choice(0)]);
+}
+
+#[test]
+fn card_rank_choices_include_the_next_round_and_require_a_random_rule() {
+    use sonettobuf::{ActEffect, effect_type_enum::EffectType};
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370002010, 811215], []);
+    let change = |skill, owner, position, opcode| FightStep {
+        act_id: Some(skill),
+        act_effect: vec![ActEffect {
+            config_effect: Some(opcode),
+            effect_type: Some(EffectType::Cardlevelchange as i32),
+            target_id: Some(position),
+            entity: Some(FightEntityInfo {
+                uid: Some(owner),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut transition = change(370002010, 11, 7, 50011);
+    transition.act_effect.insert(
+        0,
+        ActEffect {
+            fight_step: Some(change(370002010, 10, 3, 50011)),
+            ..Default::default()
+        },
+    );
+    let round = FightRound {
+        fight_step: vec![
+            change(370002010, 10, 4, 50011),
+            FightStep {
+                act_id: None,
+                ..change(370002010, 12, 2, 50011)
+            },
+        ],
+        next_round_begin_step: vec![
+            transition,
+            change(811215, 11, 5, 50011),
+            change(370002010, 11, 6, 701),
+            change(370002010, 12, 8, 50011),
+        ],
+        ..Default::default()
+    };
+    let choices = card_level_changes(
+        &catalog,
+        round.fight_step.iter().chain(&round.next_round_begin_step),
+    )
+    .into_iter()
+    .filter_map(CardLevelChange::choice)
+    .collect::<Vec<_>>();
+    let choice = |owner_uid, hand_index| HandRankChoice {
+        opcode: 50011,
+        owner_uid,
+        hand_index,
+    };
+    assert_eq!(
+        choices,
+        [choice(10, 3), choice(10, 2), choice(11, 6), choice(12, 7)]
+    );
+    assert_eq!(round_card_level_choices(&catalog, &round), [choice(11, 6)]);
 }
 
 #[test]

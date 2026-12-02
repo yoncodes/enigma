@@ -1,5 +1,6 @@
 use super::*;
 
+mod assist_boss;
 mod mane;
 mod resource;
 
@@ -68,6 +69,85 @@ fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
         card_enchants: Vec::new(),
         buff_additions: Vec::new(),
     })
+}
+
+#[test]
+fn teammate_count_damage_follows_the_parent_hits_in_order() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: [10, 11, 12, 13].map(entity).to_vec(),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: [21, 22, 23].map(entity).to_vec(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.hp.resync_current(22, 250);
+    let pool = TargetPool::from_fight(&fight);
+    let precision_correction = 7253803;
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [precision_correction], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: precision_correction,
+    }
+    .into();
+    invocation.condition_key = Some(DefinitionKey::new(73208, "TeammateAliveNum"));
+    invocation.phase = Some(SkillPhase::AfterDamage);
+    let BattleEvent::SkillAction(mut action) = skill_action_event(0, 0) else {
+        unreachable!()
+    };
+    action.target_uid = 22;
+    action.target_uids = vec![22, 21, 23];
+    action.attacked_target_uids = vec![22, 21];
+
+    let mut determinism = RoundDeterminism::default();
+    let mut execution = SkillExecution::new(TargetContext::default());
+    let trigger = SkillOpTrigger::Event(BattleEvent::SkillAction(action));
+    let mut hits = Vec::new();
+    loop {
+        let emission = emit_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            &mut execution,
+            &trigger,
+        )
+        .unwrap();
+        for op in emission.ops {
+            if let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) = op.op {
+                hits.push((damage.target_uid, damage.amount));
+                managers
+                    .hp
+                    .execute_command(HpCommand::Damage(damage))
+                    .unwrap();
+            }
+        }
+        let Some(continuation) = emission.continuation else {
+            break;
+        };
+        invocation = continuation;
+    }
+
+    assert_eq!(hits, [(22, 300), (21, 300), (21, 300), (21, 300)]);
+    assert_eq!(managers.hp.current(22), 0);
+    assert_eq!(managers.hp.current(21), 100);
 }
 
 fn attack_crit_fight() -> Fight {
@@ -318,7 +398,9 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         shield_absorbed: 0,
         career_restraint: true,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

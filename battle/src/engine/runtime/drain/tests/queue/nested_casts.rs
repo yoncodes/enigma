@@ -647,7 +647,7 @@ fn shell_necklace_cast_follows_the_attack_inside_its_own_step() {
 }
 
 #[test]
-fn shell_necklace_cast_stays_with_its_triggering_action() {
+fn shell_necklace_cast_follows_ezios_later_retrieval() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -751,21 +751,7 @@ fn shell_necklace_cast_stays_with_its_triggering_action() {
         .iter()
         .filter_map(|effect| effect.fight_step.as_ref())
         .collect::<Vec<_>>();
-    let shell = children
-        .iter()
-        .filter(|step| step.act_id == Some(31090144))
-        .collect::<Vec<_>>();
-    assert_eq!(shell.len(), 1);
-    assert_eq!(shell[0].to_id, Some(11));
-    assert_eq!(
-        shell[0]
-            .act_effect
-            .iter()
-            .filter_map(|effect| effect.fight_step.as_ref())
-            .filter(|step| step.act_id == Some(31090114))
-            .count(),
-        1
-    );
+    assert!(children.iter().all(|step| step.act_id != Some(31090144)));
     let reuse_index = children
         .iter()
         .position(|step| step.act_id == Some(312301701))
@@ -782,16 +768,27 @@ fn shell_necklace_cast_stays_with_its_triggering_action() {
         .filter_map(|effect| effect.fight_step.as_ref())
         .find(|step| step.act_id == Some(312301711))
         .expect("Ezio performs the follow-up action");
-    assert!(follow_up.act_effect.iter().all(|effect| {
-        effect
-            .fight_step
-            .as_ref()
-            .is_none_or(|step| step.act_id != Some(31090144))
-    }));
+    let shell = follow_up
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|step| step.act_id == Some(31090144))
+        .collect::<Vec<_>>();
+    assert_eq!(shell.len(), 1);
+    assert_eq!(shell[0].to_id, Some(11));
+    assert_eq!(
+        shell[0]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .filter(|step| step.act_id == Some(31090114) && step.to_id == Some(-1))
+            .count(),
+        1
+    );
 }
 
 #[test]
-fn shell_necklace_cast_does_not_rebind_to_the_following_riposte() {
+fn shell_necklace_cast_ignores_a_riposte_without_a_shell_receipt() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -811,7 +808,7 @@ fn shell_necklace_cast_does_not_rebind_to_the_following_riposte() {
                     uid: Some(20),
                     buff_id: Some(31090111),
                     from_uid: Some(10),
-                    layer: Some(15),
+                    layer: Some(1),
                     ..Default::default()
                 }],
                 ..entity(10)

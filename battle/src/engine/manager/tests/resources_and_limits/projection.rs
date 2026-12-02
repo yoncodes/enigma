@@ -40,6 +40,7 @@ fn lock_hp_caps_damage_and_hp_loss_at_the_configured_max_hp_floor() {
             amount: 52_056,
             config_effect: -1,
             effect_kind: DamageEffectKind::Critical,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

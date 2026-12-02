@@ -176,7 +176,12 @@ pub(super) fn project_shield(changes: &ShieldChanges) -> Vec<ActEffect> {
                 EffectPacket::shield_value_change(shield.target_uid, shield.added),
             );
         }
-        effects
+        changes
+            .retired
+            .iter()
+            .map(|retired| EffectPacket::shield_delete(retired.target_uid, retired.value))
+            .chain(effects)
+            .collect()
     } else if let Some(shield) = changes.team_shared {
         vec![EffectPacket::buff_act_info(
             shield.owner_uid,

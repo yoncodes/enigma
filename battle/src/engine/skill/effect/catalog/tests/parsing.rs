@@ -233,6 +233,24 @@ fn parses_target_code_and_raw_args() {
 }
 
 #[test]
+fn ally_aim_roll_requires_the_exact_argumentless_logic_target() {
+    use crate::engine::skill::target::resolve::uses_ally_aim_roll;
+
+    init_config();
+    let db = config::configs::get();
+    let mut row = db.skill_effect.get(31090121).unwrap().clone();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &row);
+    assert!(uses_ally_aim_roll(catalog.logic_request(row.id)));
+
+    row.logic_target = "130#1".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &row);
+    assert!(!uses_ally_aim_roll(catalog.logic_request(row.id)));
+    assert!(!catalog.issues(row.id).is_empty());
+}
+
+#[test]
 fn predicate_grants_after_an_after_damage_slot_follow_its_reactions() {
     init_config();
     let db = config::configs::get();
@@ -593,6 +611,19 @@ fn slot_parser_applies_registry_contract_to_numeric_behaviors() {
     assert!(parse("10001#100").is_ok());
     assert!(parse("60012").is_ok());
     for raw in ["60012#", "60012#1", "60012#bad"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
+    assert!(parse("60062#1").is_ok());
+    for raw in ["60062#2", "60062#3"] {
+        assert_eq!(
+            parse(raw),
+            Err(SlotParseError::BehaviorConfig(
+                crate::engine::skill::behavior::registry::BehaviorConfigError::Unsupported,
+            )),
+            "{raw}",
+        );
+    }
+    for raw in ["60062", "60062#1#", "60062#1,2", "60062#2#"] {
         assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
     }
     assert!(parse("60175").is_ok());

@@ -99,12 +99,18 @@ pub(super) fn shield_grant_ops(
         return None;
     }
     let buff_id = behavior.arg(0)?;
-    let (attr, rate) = crate::engine::skill::buff_act::shield::configured_attr_rate(
-        buff_id,
-        context.source_uid,
-        &context.managers.buff,
-    )?;
+    let (attribute_owner, attr, rate) =
+        crate::engine::skill::buff_act::shield::configured_attr_rate(
+            buff_id,
+            context.source_uid,
+            &context.managers.buff,
+        )?;
     let origin = super::command_origin(behavior)?;
+    let attribute_owner = if origin.key == crate::engine::skill::behavior::registry::ADD_BUFF_KEY {
+        attribute_owner
+    } else {
+        crate::engine::manager::shield::ShieldAttributeOwner::Source
+    };
     Some(
         (0..context.transfer_count.max(0))
             .map(|_| {
@@ -113,11 +119,11 @@ pub(super) fn shield_grant_ops(
                     source_uid: context.source_uid,
                     target_uid: context.target_uid,
                     buff_id,
+                    attribute_owner,
                     amount_attr: attr,
                     amount_rate: rate,
                     multiplier_bonus: None,
-                    max_attr: attr,
-                    max_rate: rate,
+                    cap: crate::engine::manager::shield::ShieldCap::Attribute { attr, rate },
                     scope: crate::engine::manager::shield::ShieldScope::Entity,
                     carrier_uid: crate::engine::manager::shield::ShieldCarrierUid::Definition,
                     carrier_duration:

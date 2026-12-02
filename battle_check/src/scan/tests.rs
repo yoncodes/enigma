@@ -681,3 +681,39 @@ fn malformed_buff_act_arguments_fail_loudly_without_trailing_references() {
         )
     );
 }
+
+#[test]
+fn opposing_array_reports_the_exact_unverified_receiver_route() {
+    crate::init_config().unwrap();
+    let db = config::get();
+    let mut catalog = SkillEffectCatalog::default();
+    let mut skills = VecDeque::from([Pending {
+        id: 104311141,
+        path: "Blood for Life".to_owned(),
+    }]);
+    let mut report = Report::default();
+
+    scan_closure(
+        db,
+        battle::catalog::BattleCatalog::new(db),
+        &mut catalog,
+        &mut skills,
+        &mut VecDeque::new(),
+        &mut report,
+    );
+
+    let key = CapabilityKey::new("condition", 102, "None");
+    assert!(report.gaps[&key].contains("unsupported opposing array route"));
+    assert!(
+        report.gap_paths[&key]
+            .iter()
+            .any(|path| { path.contains("array 20026 > enemy skill 104311245 > slot 1") })
+    );
+    assert!(report.errors.iter().any(|error| {
+        error.starts_with("UnsupportedOpposingArrayRoute ")
+            && error.contains("effect=104311245 opcode=102 type=None driver=Setup")
+            && error.contains("args=[\"104310122\", \"2\"]")
+            && error.contains("condition_target=TargetRequest { code: 103")
+            && error.contains("behavior_target=TargetRequest { code: 103")
+    }));
+}

@@ -699,6 +699,10 @@ fn actor_post_hit_filter_runs_after_the_source_skill() {
     let definition = find_key(34210, "UseSkillEffectTag").unwrap();
 
     assert_eq!(
+        parse(34210, "UseSkillEffectTag", &["1".into(), "2".into()]),
+        Some(ParsedConditionKind::ActiveSkillEffectTag(vec![1, 2]))
+    );
+    assert_eq!(
         definition.role,
         ConditionRole::Trigger {
             event: EventKind::SkillAction,
@@ -918,6 +922,28 @@ fn immediate_skill_type_gate_keeps_its_exact_identity() {
         Some(ParsedConditionKind::ActiveSkillType(1))
     );
     assert!(find_key(500203, "UseSkillEffectTag").is_none());
+}
+
+#[test]
+fn completed_skill_id_uses_the_authored_cast_list_after_hits() {
+    let definition = find_key(662210, "ActiveUseSkillId").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        parse(
+            662210,
+            "ActiveUseSkillId",
+            &["12310012，12310022，12310032".into()]
+        ),
+        Some(ParsedConditionKind::ActiveSkillId(vec![
+            12310012, 12310022, 12310032
+        ]))
+    );
 }
 
 #[test]

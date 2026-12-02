@@ -287,8 +287,12 @@ pub(super) fn change_hand_limit(
     })
 }
 
-pub(super) fn clear_hand_limit(manager: &mut CardManager, origin: CommandOrigin) -> CardChanges {
-    manager.clear_hand_limit_bonus();
+pub(super) fn clear_hand_limit(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    dealt_slots: usize,
+) -> CardChanges {
+    manager.clear_hand_limit_bonus(dealt_slots);
     CardChanges::new(Some(origin), CardChangeKind::HandLimitCleared)
 }
 

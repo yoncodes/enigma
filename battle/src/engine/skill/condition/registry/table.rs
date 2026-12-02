@@ -6,7 +6,7 @@ condition_definitions! {
     [789210] "Rank" => rank::minimum, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [10500] "None" => sovereign_card::created, in_independent_frame(reaction_targets_owner(event_trigger(EventKind::SovereignCardCreated, None)));
     [0] "None" => none::always, predicate(&[]);
-    [5] "EnterFight" => lifecycle::enter_fight, reactivates_on(in_event_sibling_frame(setup_route(SetupStage::EnterFight, 0, &[])), &[EventKind::EntityEntered, EventKind::EntityTransformed]);
+    [ENTER_FIGHT_KEY.opcode] "EnterFight" => lifecycle::enter_fight, reactivates_on(in_event_sibling_frame(setup_route(SetupStage::EnterFight, 0, &[])), &[EventKind::EntityEntered, EventKind::EntityTransformed]);
     [55, 1050, 655036, 655038] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0)]);
     [6] "None" => none::unconditional, setup_route(SetupStage::Unconditional, 0, &[]);
     [5021] "EnterFight" => lifecycle::battle_start, reactivates_on(setup_route(SetupStage::BattleStart, 0, &[]), &[EventKind::ReserveEntry, EventKind::WaveEntry]);
@@ -14,7 +14,7 @@ condition_definitions! {
     [101] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [102] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
-    [104] "None" => none::round_start, setup_route(SetupStage::RoundStartLate, 0, &[]);
+    [104] "None" => none::round_start, opposing_array_setup(setup_route(SetupStage::RoundStartLate, 0, &[]));
     [45100] "HeroRoundInterval" => lifecycle::period_then_start, setup_route(SetupStage::RoundStart, -1, &[]);
     [45101] "HeroRoundInterval" => lifecycle::round_start_interval, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [727100] "RoundAfter" => lifecycle::after_round, opening_owner_both_sides(setup_route(SetupStage::RoundStartCondition, 100, &[]));
@@ -69,10 +69,11 @@ condition_definitions! {
     [19102] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [18201] "HasBuff" => buff::any_status_present, predicate(&[EventKind::BuffChanged]);
     [18202] "HasBuff" => buff::any_status_present, incoming_attack_modifier(event_trigger(EventKind::SkillAction, None));
-    [18203] "HasBuff" => buff::first_status_present, predicate(&[EventKind::BuffChanged]);
+    [18203] "HasBuff" => buff::attack_status_present, predicate(&[EventKind::BuffChanged]);
     [18208] "HasBuff" => buff::any_status_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [18301] "HasBuff" => buff::first_status_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [18302] "HasBuff" => buff::first_status_present, event_trigger(EventKind::RoundEnd, None);
+    [18304] "HasBuff" => buff::primary_status_present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [19104] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::BuffSync, 0, &[]));
     [19105] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::AfterRoundStart, 0, &[]));
     [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
@@ -125,7 +126,7 @@ condition_definitions! {
     [57304] "NoBuffId" => buff::buff_absent, filters_behavior_targets(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [57307] "NoBuffId" => buff::buff_absent, reaction_targets_owner(filters_behavior_targets(event_trigger(EventKind::RoundEndFinalSettlement, None)));
     [539203] "PerSelfTeamTypeType2BuffTypeIdNum" => buff::per_team_status_type_count, predicate(&[EventKind::BuffChanged]);
-    [539301] "PerSelfTeamTypeType2BuffTypeIdNum" => buff::per_team_status_type_count, event_trigger(EventKind::SmallRoundEnd, None);
+    [539301] "PerSelfTeamTypeType2BuffTypeIdNum" => buff::per_field_ally_status_type_count, event_trigger(EventKind::SmallRoundEnd, None);
     [51201] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, reads_action_start(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
     [51402] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [51203] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
@@ -151,6 +152,7 @@ condition_definitions! {
     [537201] "HasTypeIdBuffTotalCountMoreThan" => buff::positive_buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [537203] "HasTypeIdBuffTotalCountMoreThan" => buff::positive_buff_type_at_least, predicate(&[]);
     [537208] "HasTypeIdBuffTotalCountMoreThan" => buff::positive_buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [504208] "HasTypeIdBuffEqual" => buff::buff_type_equal, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [536208] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [536201] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [536210] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
@@ -195,8 +197,9 @@ condition_definitions! {
     [501201] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [501208] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [501209] "UseHurtSkill" => active_skill::hurt_skill, attacked_skills(once_per_action(event_target_observes(event_trigger(EventKind::TargetAttacked, None))));
-    [501210] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [501210] "UseHurtSkill" => active_skill::hurt_skill, uses_inherited_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [501212] "UseHurtSkill" => active_skill::hurt_skill, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
+    [691212] "HasBuffGroupAndActiveUseHurtSkill" => active_skill::attack_target_buff_group, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
     [507201] "UseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, None);
     [615201] "CanUseSkill" => active_skill::can_use_skill, predicate(&[]);
     [578] "TeamInjuryCountRound" => injury::round_count, predicate(&[EventKind::SkillAction]);
@@ -208,7 +211,7 @@ condition_definitions! {
     [73104] "TeammateAliveNum" => entity_count::teammates_up_to_three, setup_route(SetupStage::RoundStartLate, 0, &[EventKind::EntityDied]);
     [73301] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::RoundEnd, None);
     [73203] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [73208] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [73208] "TeammateAliveNum" => entity_count::teammates_equal, uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [73210] "TeammateAliveNum" => entity_count::teammates_up_to_three, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [583004] "AccTeamAddBuffCountByBuffId" => buff::team_added_count, reaction_targets_owner(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [761004] "AccTeamAddBuffLayerByBuffTypeId" => buff::team_enemy_layers, team_buff_layer_reward(predicate(&[EventKind::TeamBuffLayersSettled]));
@@ -335,6 +338,7 @@ condition_definitions! {
     ] "TriggerTypeBullet" => trigger::parse_buff_feature, event_trigger(EventKind::BuffFeatureTriggered, None);
     [46301, 46303, 46307] "NoActRound" => trigger::parse_no_action_round, event_trigger(EventKind::NoActionRound, None);
     [46304] "NoActRound" => trigger::parse_no_action_round, event_trigger(EventKind::RoundEndAfterSettlement, None);
+    [661307] "NoActionUnit" => no_action_unit::parse, reaction_targets_owner(event_trigger(EventKind::RoundEndFinalSettlement, None));
     [22202, 22204] "BeAttacked" => trigger::parse_target_attacked, after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
     [22211] "BeAttacked" => trigger::parse_target_attacked, released_target_hit(event_trigger(EventKind::TargetAttacked, None));
     [22209] "BeAttacked" => trigger::parse_target_attacked, psychube_after_hit_observers(event_trigger(EventKind::TargetAttacked, None));
@@ -372,6 +376,7 @@ condition_definitions! {
     [662203] "ActiveUseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [6622032] "ActiveUseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [662208] "ActiveUseSkillId" => active_skill::skill_id, uses_active_skill_targets(child_buff_grant(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage))));
+    [662210] "ActiveUseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [403201, 403208] "SkillExtraType" => extra::active_action, predicate(&[]);
     [403203] "SkillExtraType" => extra::active_action, event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate));
     [403210] "SkillExtraType" => extra::active_action, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
@@ -401,6 +406,8 @@ condition_definitions! {
     [542210] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542402] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542004] "InMagicCircleId" => magic_circle::present, predicate(&[EventKind::FieldChanged]);
+    [542301] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
+    [542304] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [711039] "AddMagicCircle" => magic_circle::added, event_trigger(EventKind::FieldChanged, None);
     [712040] "RemoveMagicCircle" => magic_circle::removed, event_trigger(EventKind::FieldChanged, None);
     [10] "BuffIdAdd" => buff::buff_added, reactivates_on(event_trigger(EventKind::BuffChanged, None), &[EventKind::BuffAdded]);
@@ -412,7 +419,7 @@ condition_definitions! {
     [552203] "Random" => parse::random, predicate(&[]);
     [552210] "Random" => parse::random, predicate(&[]);
     [34201] "UseSkillEffectTag" => active_skill::effect_tags, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [34210] "UseSkillEffectTag" => active_skill::effect_tag, reaction_targets_causing_frame(channel_psychube(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))));
+    [34210] "UseSkillEffectTag" => active_skill::effect_tags, qualifies_driver(reaction_targets_causing_frame(channel_psychube(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives))))), DefinitionKey::new(25210, "UseExSkill"));
     [6210] "UseSkillStar" => active_skill::incantation_rank, reaction_targets_causing_frame(after_skill(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))));
     [500203] "SkillType" => active_skill::skill_type, predicate(&[EventKind::SkillAction]);
     [500210] "SkillType" => active_skill::skill_type, predicate(&[EventKind::SkillAction]);
@@ -461,6 +468,7 @@ condition_definitions! {
     [30208] "AttackCrit" => parse::attack_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [30402] "AttackCrit" => parse::attack_crit, initial_critical_follow_up(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [30210] "AttackCrit" => parse::attack_crit, predicate(&[]);
+    [572212] "PerTeamEntityCritical" => parse::attack_crit, reaction_targets_causing_frame(team_observes(event_trigger(EventKind::AllyAction, None)));
     [7203] "BeforeCrit" => parse::before_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::Damage));
     [740203] "BloodPoolMax" => resource::blood_pool_max, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [751101] "ExSkillLevel" => target_identity::ex_skill_level, predicate(&[]);

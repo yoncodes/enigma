@@ -244,7 +244,11 @@ fn registry_requires_exact_id_and_type() {
     let blood = find(953, "BloodPoolTag").unwrap();
     assert_eq!(
         blood.runtime.events,
-        &[EventKind::HpLost, EventKind::GaugeChanged]
+        &[
+            EventKind::HpLost,
+            EventKind::GaugeChanged,
+            EventKind::DefenderReservePromoted
+        ]
     );
     assert_eq!(
         runtime_publication(953, "BloodPoolTag", EventKind::HpLost),

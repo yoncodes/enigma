@@ -395,6 +395,7 @@ fn proportional_additional_damage_uses_the_credited_sources_career() {
         amount: 76_984,
         config_effect: -1,
         effect_kind: DamageEffectKind::Critical,
+        typed_attack: None,
         assassinate: true,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -476,6 +477,7 @@ fn proportional_additional_damage_scales_the_unrounded_main_hit() {
         amount: 13_238,
         config_effect: -1,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {

@@ -84,71 +84,56 @@ fn per_buff_id_counts_a_matching_non_first_id() {
 }
 
 #[test]
-fn team_status_type_count_repeats_per_distinct_buff_type() {
+fn field_status_count_uses_distinct_authored_types_from_living_allies() {
     init_config();
-    let fight = Fight {
-        attacker: Some(FightTeam {
-            entitys: vec![
-                FightEntityInfo {
-                    uid: Some(10),
-                    buffs: vec![
-                        BuffInfo {
-                            buff_id: Some(400901),
-                            uid: Some(1),
-                            ..Default::default()
-                        },
-                        BuffInfo {
-                            buff_id: Some(400902),
-                            uid: Some(2),
-                            ..Default::default()
-                        },
-                    ],
-                    ..Default::default()
-                },
-                FightEntityInfo {
-                    uid: Some(11),
-                    buffs: vec![
-                        BuffInfo {
-                            buff_id: Some(31340007),
-                            uid: Some(3),
-                            ..Default::default()
-                        },
-                        BuffInfo {
-                            buff_id: Some(712313),
-                            uid: Some(4),
-                            ..Default::default()
-                        },
-                    ],
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        }),
+    let entity = |uid, hp, buff_ids: &[i32]| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        buffs: buff_ids
+            .iter()
+            .enumerate()
+            .map(|(index, &buff_id)| BuffInfo {
+                buff_id: Some(buff_id),
+                uid: Some(uid * 10 + index as i64),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
-    let condition = ParsedCondition {
-        opcode: 539301,
-        type_name: "PerSelfTeamTypeType2BuffTypeIdNum".into(),
-        kind: ParsedConditionKind::PerTeamBuffStatusTypeCount {
-            status_ids: vec![1, 3, 5, 7, 14],
-            divisor: 3,
-            max_count: 5,
-        },
-        raw_args: vec!["3".into(), "5".into(), "1,3,5,7,14".into()],
-    };
-
-    assert_eq!(
-        conditions_fire_count(
-            &[condition],
-            10,
-            &[10, 11],
-            Some(&managers),
-            &TargetPool::from_fight(&fight),
-            TargetContext::default(),
-        ),
-        1
+    let condition = exact_condition(
+        539301,
+        "PerSelfTeamTypeType2BuffTypeIdNum",
+        &["3", "5", "1,3,5,7,14"],
     );
+    for (special_hp, expected) in [(100, 1), (0, 0)] {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    entity(10, 100, &[30630113, 308301511, 101]),
+                    entity(11, 100, &[30630113]),
+                ],
+                sp_entitys: vec![entity(12, special_hp, &[91130033])],
+                sub_entitys: vec![entity(13, 100, &[91130034])],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .buff
+            .register_entity(&fight.attacker.as_ref().unwrap().sp_entitys[0], 1);
+        assert_eq!(
+            conditions_fire_count(
+                std::slice::from_ref(&condition),
+                10,
+                &[10, 11],
+                Some(&managers),
+                &TargetPool::from_fight(&fight),
+                TargetContext::default(),
+            ),
+            expected,
+        );
+    }
 }
 
 #[test]

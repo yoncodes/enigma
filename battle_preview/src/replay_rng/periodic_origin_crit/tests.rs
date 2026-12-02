@@ -62,3 +62,43 @@ fn identifies_the_exact_periodic_crit_and_leaves_repeated_rolls_unseeded() {
         vec![((31570012, -4, -6), true)]
     );
 }
+
+#[test]
+fn imports_only_matching_hags_bane_buff_crit_records() {
+    crate::init_test_config();
+    let step = |target, kind: EffectType| FightStep {
+        act_type: Some(ActType::Effect as i32),
+        act_id: Some(31040001),
+        from_id: Some(10),
+        to_id: Some(target),
+        act_effect: vec![ActEffect {
+            target_id: Some(target),
+            effect_type: Some(kind as i32),
+            buff_act_id: Some(844),
+            hurt_info: Some(FightHurtInfo {
+                from_uid: Some(10),
+                buff_act_id: Some(844),
+                buff_uid: Some(30),
+                damage_from_type: Some(DamageFromType::Buff as i32),
+                hurt_effect: Some(kind as i32),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![
+            step(-1, EffectType::Deadlypoisonorigincrit),
+            step(-2, EffectType::Deadlypoisonorigindamage),
+            step(-3, EffectType::Origincrit),
+        ],
+        ..Default::default()
+    };
+    let mut imported = choices(config::configs::get(), &round);
+    imported.sort_unstable();
+    assert_eq!(
+        imported,
+        vec![((31040001, 10, -2), false), ((31040001, 10, -1), true)]
+    );
+}

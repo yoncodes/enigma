@@ -319,7 +319,7 @@ pub(super) fn run_player_card_ops(
     }
     let submitted_actions = skills.len();
     let has_submission = submitted_actions > 0 || !selections.is_empty();
-    let refill_slots = if has_submission {
+    let refill_slots = if has_submission || managers.card.dealt_hand_limit_bonus() != 0 {
         RefillSlots::capture(managers, pool)
     } else {
         RefillSlots::default()

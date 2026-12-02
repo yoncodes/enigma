@@ -322,6 +322,7 @@ fn canceled_shield_counter_chain_consumer_cannot_claim_its_hits() {
             amount: 100,
             config_effect: 0,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

@@ -144,6 +144,14 @@ impl EntityManager {
             .any(|(defeated_uid, _, _)| *defeated_uid == uid)
     }
 
+    pub(crate) fn has_reserve_roster(&self, team_type: i32) -> bool {
+        self.reserve_order.get(&team_type).is_some_and(|reserves| {
+            reserves
+                .iter()
+                .any(|uid| self.roster_lanes.get(uid) == Some(&RosterLane::Reserve))
+        })
+    }
+
     pub(crate) fn team_has_pending_promotion(&self, team: i32, hp: &HpManager) -> bool {
         self.pending_reserve_promotions(hp, |_, _| true)
             .into_iter()

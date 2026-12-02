@@ -444,6 +444,7 @@ fn moves_cards_before_playing() {
     let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
 
     cards.move_card(0, 2);
+    let expected_anchor = cards.hand_anchor(0, 11);
     let plan = cards.play_card(0, Some(-1), None, None, None);
 
     assert_eq!(
@@ -452,7 +453,10 @@ fn moves_cards_before_playing() {
             target_uid: Some(-1),
             card_index: 1,
             hand_index: Some(0),
+            hand_anchor: expected_anchor,
             skill_id: 200,
+            judged_rank: None,
+            ultimate_rank: None,
             uses_action_point: false,
             rank_change_pending: false,
             rewritten: false,
@@ -811,10 +815,42 @@ fn removing_an_owner_composes_the_new_ai_queue_neighbors() {
 
 #[test]
 fn removing_a_player_owner_clears_player_cards_without_touching_ai() {
-    let mut manager = CardManager::with_draw_pile(
+    crate::test_support::init_config();
+    let precast = selected_precast_card(10, 3092, 301);
+    let authored = CardInfo {
+        temp_card: Some(false),
+        ..precast.clone()
+    };
+    let mut manager = CardManager::default();
+    manager.reset(
         vec![card(10, 100), card(11, 200)],
-        vec![card(10, 300), card(12, 400)],
+        vec![
+            card(10, 300),
+            authored.clone(),
+            card(12, 400),
+            card(12, 401),
+            card(10, 31446062),
+        ],
+        4,
     );
+    assert!(manager.deal_opening_cards(&[card(10, 300), card(12, 400)], 2));
+    manager
+        .execute_command(CardCommand::AddSelectedPrecast(CardAddPrecast {
+            origin: CARD_PLAY_ORIGIN,
+            card: precast,
+        }))
+        .unwrap();
+    manager.begin_round();
+    assert_eq!(manager.expire_temporary().len(), 1);
+    assert_eq!(
+        manager
+            .draw_pile()
+            .iter()
+            .filter(|card| card.skill_id == Some(301))
+            .collect::<Vec<_>>(),
+        vec![&authored, &authored]
+    );
+    assert_eq!(manager.deck_num(), 2);
     manager.set_team_cards(vec![card(10, 500), card(13, 600)]);
     manager.set_ai_queue(vec![card(-1, 700)]);
     manager.add_temp_card_for(10, 800, None, 0, 1);
@@ -826,6 +862,9 @@ fn removing_a_player_owner_clears_player_cards_without_touching_ai() {
     assert!(manager.team_cards().iter().all(|card| card.uid != Some(10)));
     assert_eq!(manager.ai_queue(), &[card(-1, 700)]);
     assert_eq!(manager.remove_owner_cards(10, 1), None);
+    assert_eq!(manager.deck_num(), 1);
+    assert!(manager.deal_opening_cards(&[card(12, 401)], 1));
+    assert_eq!(manager.recycle_draw_pile(), Some(2));
 }
 
 #[test]

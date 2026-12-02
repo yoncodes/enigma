@@ -485,6 +485,7 @@ fn damage_batch_consumes_team_shared_shield_at_the_configured_target_count_rate(
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -593,6 +594,7 @@ fn damage_cap_applies_to_every_damage_instance_above_the_configured_limit() {
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -704,6 +706,7 @@ fn depleted_team_shared_shield_removes_its_exact_carrier_before_reseed() {
             amount: 120,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

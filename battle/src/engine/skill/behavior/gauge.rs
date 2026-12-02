@@ -4,7 +4,11 @@ use crate::engine::{
         gauge::{GaugeCommand, GaugeKey, GaugeKind, GaugeOperation},
     },
     skill::{
-        behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
+        behavior::{
+            BehaviorOpContext,
+            classify::BehaviorKind,
+            registry::{BehaviorHandler, OutputOwner},
+        },
         effect::ParsedBehavior,
         rule::{
             RuleReferences,
@@ -59,6 +63,15 @@ impl BehaviorHandler for Handler {
             command = command.with_progress_raw_delta(progress_raw_delta);
         }
         Some(route_shared_pool_change(context.managers, command))
+    }
+
+    fn output_owner(_: &ParsedBehavior, op: &RuleOp, _: usize) -> Option<OutputOwner> {
+        let RuleOp::Command(BattleCommand::Gauge(command)) = op else {
+            return None;
+        };
+        (command.key.kind == GaugeKind::Bloodtithe
+            && matches!(command.operation, GaugeOperation::ChangeValue { delta } if delta > 0))
+        .then_some(OutputOwner::TriggerParent)
     }
 
     fn references(behavior: &ParsedBehavior) -> RuleReferences {

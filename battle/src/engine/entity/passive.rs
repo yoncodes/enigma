@@ -167,7 +167,9 @@ impl Passive {
     ) -> Vec<PassiveSkill> {
         let (destiny_stone, destiny_rank) = destiny.unwrap_or_default();
         let destiny = Destiny::exchanges(game, destiny_stone, destiny_rank);
-        let mut passives = Self::base(game, hero_id);
+        let mut passives = Self::configured_roots(game, hero_id)
+            .map(|(_, passive)| passive)
+            .collect::<Vec<_>>();
         Self::apply_upgrades(
             game,
             &mut passives,
@@ -245,37 +247,54 @@ impl Passive {
         let insight_level = game
             .character_rank_passive_level(hero_id, rank)
             .unwrap_or_default();
-        Self::base(game, hero_id)
-            .into_iter()
-            .filter(|passive| {
-                passive.source.kind != PassiveSourceKind::Insight
-                    || passive.source.rank <= insight_level
-            })
-            .collect()
+        let mut passives = Vec::new();
+        let mut slots = HashMap::new();
+        for (group, passive) in Self::configured_roots(game, hero_id) {
+            if passive.source.kind == PassiveSourceKind::Insight {
+                if passive.source.rank > insight_level {
+                    continue;
+                }
+                if group > 0 {
+                    let slot = *slots.entry(group).or_insert(passives.len());
+                    if let Some(previous) = passives.get_mut(slot) {
+                        *previous = passive;
+                        continue;
+                    }
+                }
+            }
+            passives.push(passive);
+        }
+        passives
     }
 
-    fn base(game: &config::GameDB, hero_id: i32) -> Vec<PassiveSkill> {
+    fn configured_roots(
+        game: &config::GameDB,
+        hero_id: i32,
+    ) -> impl Iterator<Item = (i32, PassiveSkill)> {
         let mut rows = game
             .skill_passive_level
             .iter()
             .filter(|row| row.hero_id == hero_id && row.skill_passive != 0)
-            .map(|row| (row.skill_level, row.skill_passive))
+            .map(|row| (row.skill_level, row.skill_group, row.skill_passive))
             .collect::<Vec<_>>();
-        rows.sort_by_key(|(level, _)| if *level == 0 { i32::MAX } else { *level });
-        rows.into_iter()
-            .map(|(level, skill_id)| PassiveSkill {
-                skill_id,
-                source: PassiveSource {
-                    kind: if level == 0 {
-                        PassiveSourceKind::Rank
-                    } else {
-                        PassiveSourceKind::Insight
+        rows.sort_by_key(|(level, _, _)| if *level == 0 { i32::MAX } else { *level });
+        rows.into_iter().map(|(level, group, skill_id)| {
+            (
+                group,
+                PassiveSkill {
+                    skill_id,
+                    source: PassiveSource {
+                        kind: if level == 0 {
+                            PassiveSourceKind::Rank
+                        } else {
+                            PassiveSourceKind::Insight
+                        },
+                        rank: level,
+                        source_id: 0,
                     },
-                    rank: level,
-                    source_id: 0,
                 },
-            })
-            .collect()
+            )
+        })
     }
 
     fn apply_upgrades(

@@ -430,7 +430,9 @@ impl ExPointChanges {
                 // Synchronization is projected as skill-effect damage, but it is the QTE skill's
                 // primary hit and therefore publishes the normal attacked-skill reactions.
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+                typed_attack: None,
                 share_count: 0,
+                received_share_count: 0,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
             })],

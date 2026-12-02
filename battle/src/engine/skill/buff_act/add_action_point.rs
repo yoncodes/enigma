@@ -1,4 +1,6 @@
-use crate::engine::manager::buff::ActiveBuffFeature;
+use std::collections::HashSet;
+
+use crate::engine::manager::{BattleManagers, buff::ActiveBuffFeature};
 
 use super::{feature_kind, registry::BuffActKind};
 
@@ -6,57 +8,40 @@ pub fn supports(args: &[i32]) -> bool {
     matches!(args, [amount] if *amount != 0)
 }
 
-pub fn bonus(feature: &ActiveBuffFeature) -> i32 {
+pub(crate) fn team_bonus(managers: &BattleManagers, team_type: i32) -> i32 {
+    let mut limited = HashSet::new();
+    managers
+        .buff
+        .active_features(&managers.hp)
+        .iter()
+        .filter(|feature| feature.team_type == team_type)
+        .filter_map(|feature| {
+            let (kind, amount) = contribution(feature)?;
+            if kind == BuffActKind::BuffAddActLimit {
+                let configured_type = managers.catalog().buff_type_id(feature.buff_id);
+                let buff_type = if configured_type == 0 {
+                    feature.buff_id
+                } else {
+                    configured_type
+                };
+                return limited.insert((buff_type, amount)).then_some(amount);
+            }
+            Some(amount)
+        })
+        .sum()
+}
+
+fn contribution(feature: &ActiveBuffFeature) -> Option<(BuffActKind, i32)> {
     let [_, amount] = feature.values.as_slice() else {
-        return 0;
+        return None;
     };
-    if feature.owner_alive
-        && matches!(
-            feature_kind(feature),
-            Some(BuffActKind::BuffAddAct | BuffActKind::BuffAddActLimit)
-        )
-    {
-        *amount * feature.amount
-    } else {
-        0
+    match feature_kind(feature)? {
+        kind @ (BuffActKind::BuffAddAct | BuffActKind::BuffAddActLimit) if feature.owner_alive => {
+            Some((kind, amount * feature.amount))
+        }
+        _ => None,
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_configured_action_point_bonus() {
-        let feature = ActiveBuffFeature {
-            owner_uid: 1,
-            source_uid: 1,
-            buff_uid: 1,
-            buff_id: 1,
-            amount: 2,
-            team_type: 1,
-            owner_alive: true,
-            act_type: "BuffAddAct".to_owned(),
-            effect_time: 0,
-            effect_condition: 0,
-            raw: "709#1".to_owned(),
-            values: vec![709, 1],
-        };
-
-        assert_eq!(bonus(&feature), 2);
-
-        let limit = ActiveBuffFeature {
-            act_type: "BuffAddActLimit".to_owned(),
-            raw: "920#1".to_owned(),
-            values: vec![920, 1],
-            ..feature.clone()
-        };
-        assert_eq!(bonus(&limit), 2);
-
-        let dead = ActiveBuffFeature {
-            owner_alive: false,
-            ..feature
-        };
-        assert_eq!(bonus(&dead), 0);
-    }
-}
+mod tests;

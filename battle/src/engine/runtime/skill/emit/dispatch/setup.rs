@@ -61,6 +61,7 @@ pub(super) fn prepare<'a>(
     let effect = catalog
         .get(effect_skill_id)
         .ok_or(SkillOpError::MissingSkill(effect_skill_id))?;
+    let has_row_damage = effect.has_row_damage(catalog.damage_rate(effect_skill_id));
     execution.context.target_observed_extra_action =
         invocation.target_observed_extra_action.unwrap_or(
             invocation.extra_skill_kind
@@ -156,7 +157,9 @@ pub(super) fn prepare<'a>(
         }
         _ => 0,
     };
-    if let SkillTarget::Explicit(uid) = invocation.target {
+    if let SkillTarget::Explicit(uid) = invocation.target
+        && !execution.configured_targets_exclude(uid)
+    {
         execution.context.runtime_target_uid = uid;
         execution.primary_target_uid.get_or_insert(uid);
         execution.record_targets([uid]);
@@ -172,7 +175,7 @@ pub(super) fn prepare<'a>(
             .ok_or(SkillOpError::MissingSourceEntity(
                 invocation.plan.source_uid,
             ))?;
-    execution.sync_team_injury_count(managers.injury.round_count(source_team));
+    execution.sync_team_injury_count(managers.injury.team_count(source_team));
     let blood_pool = managers
         .gauge
         .get(crate::engine::mechanic::bloodtithe::rule::key(source_team));
@@ -250,6 +253,7 @@ pub(super) fn prepare<'a>(
                 slot,
                 crate::engine::skill::condition::registry::conditions_use_active_skill_targets(
                     &slot.conditions,
+                    false,
                 ),
             )
         });
@@ -303,13 +307,34 @@ pub(super) fn prepare<'a>(
         execution.modifiers.rates.extend(
             crate::engine::skill::buff_act::attack_skill_rate_up::rate_modifiers(
                 managers,
-                invocation.plan.source_uid,
-                invocation.plan.skill_id,
+                invocation,
                 catalog.is_big_skill(invocation.plan.skill_id),
                 execution.context.runtime_target_uid,
-                invocation.mode,
+                execution.judged_rank,
             ),
         );
+        if has_row_damage
+            && !execution.opening_effects_emitted
+            && let Some(op) = behavior::rate::consume_team_injury_count(
+                &mut execution.modifiers,
+                invocation.plan,
+                source_team,
+                behavior::rate::RateRuntime {
+                    effects: catalog,
+                    managers,
+                    pool,
+                    context: execution.context,
+                },
+                determinism,
+            )
+        {
+            outputs.push(SkillEmissionOp {
+                op,
+                owner: behavior::registry::OutputOwner::Skill,
+                consequence: ConsequencePolicy::Default,
+                frame_owner: None,
+            });
+        }
         plan::snapshot_action_start_damage_state(managers, catalog, effect_skill_id, execution)?;
         // The caster's and its targets' reactions to the action starting run before its own effects.
         let effect_started_owners = std::iter::once(invocation.plan.source_uid)
@@ -357,11 +382,6 @@ pub(super) fn prepare<'a>(
             frame_owner: None,
         });
     }
-    let has_row_damage = catalog.damage_rate(effect_skill_id) > 0
-        && !effect
-            .slots
-            .iter()
-            .any(|slot| slot.behavior.spec.kind == BehaviorKind::IgnoreSkillConfigDamageRate);
     let has_healing = effect.slots.iter().any(|slot| {
         matches!(
             slot.behavior.spec.kind,

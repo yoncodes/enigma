@@ -262,23 +262,40 @@ impl BuffManager {
         {
             return Err(BuffCommandError::InvalidRemove);
         }
-        let limit = usize::try_from(dispel.count).unwrap_or_default();
-        let buff_uids = self
-            .buffs
-            .iter()
-            .filter(|active| {
-                active.owner_uid == dispel.target_uid
-                    && !dispel
-                        .excluded_ids_or_types
-                        .iter()
-                        .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
-                    && active.definition.as_ref().is_some_and(|definition| {
-                        dispel.statuses.contains(&definition.status) && !definition.cannot_remove
-                    })
-            })
-            .filter_map(|active| active.buff.uid)
-            .take(if limit == 0 { usize::MAX } else { limit })
-            .collect();
+        let limit = if dispel.count == 0 {
+            usize::MAX
+        } else {
+            dispel.count as usize
+        };
+        let candidates = self.buffs.iter().filter_map(|active| {
+            let definition = active.definition.as_ref()?;
+            if active.owner_uid != dispel.target_uid
+                || definition.cannot_remove
+                || dispel
+                    .excluded_ids_or_types
+                    .iter()
+                    .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
+            {
+                return None;
+            }
+            let status_index = dispel
+                .statuses
+                .iter()
+                .position(|status| *status == definition.status)?;
+            Some((status_index, active.buff.uid?))
+        });
+        let buff_uids = match dispel.order {
+            DispelOrder::Active => candidates.take(limit).map(|(_, uid)| uid).collect(),
+            DispelOrder::ConfiguredStatus => {
+                let mut candidates: Vec<_> = candidates.collect();
+                candidates.sort_by_key(|(status_index, _)| *status_index);
+                candidates
+                    .into_iter()
+                    .take(limit)
+                    .map(|(_, uid)| uid)
+                    .collect()
+            }
+        };
         Ok(RemovePlan {
             target_uid: dispel.target_uid,
             buff_uids,

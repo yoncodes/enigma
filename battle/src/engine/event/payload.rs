@@ -115,9 +115,26 @@ pub struct HitEvent {
     pub shield_absorbed: i32,
     pub career_restraint: bool,
     pub damage_from: crate::engine::manager::hp::HurtDamageFromType,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub share_count: i32,
+    pub received_share_count: i32,
     pub assassinate: bool,
     pub ignore_riposte: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareRecipient {
+    pub uid: i64,
+    pub action_count: i32,
+}
+
+impl ShareRecipient {
+    pub fn new(uid: i64) -> Self {
+        Self {
+            uid,
+            action_count: 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,6 +276,12 @@ pub struct ShellChangeEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformEntry {
+    Sibling,
+    WithinTransform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityEntry {
     Summoned,
     Reserve,
@@ -284,6 +307,7 @@ pub enum BattleEvent {
     },
     EntityTransformed {
         target_uid: i64,
+        entry: TransformEntry,
     },
     RoundStart,
     ActionQueueSubmitted {
@@ -332,15 +356,14 @@ pub enum BattleEvent {
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
         buff_uid: Option<i64>,
     },
-    // A ShareHurt split: `source_uid` attacked `target_uid`, which shared damage with `participant_uids`.
+    // A ShareHurt split: the attacker hit the target, which shared damage with the recipients.
     DamageShared {
         origin: CommandOrigin,
         source_uid: i64,
         target_uid: i64,
-        participant_uids: Vec<i64>,
+        recipients: Vec<ShareRecipient>,
         amount: i32,
         share_count: i32,
-        action_share_count: i32,
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
     },
     HpHealed {
@@ -357,6 +380,10 @@ pub enum BattleEvent {
         target_defeated: bool,
     },
     Hit(HitEvent),
+    AttackAvoided {
+        source_uid: i64,
+        target_uid: i64,
+    },
     EntityDied(EntityDiedEvent),
     BattleTerminalCommitted {
         outcome: crate::engine::round::outcome::BattleOutcome,
@@ -433,6 +460,7 @@ impl BattleEvent {
             Self::HpLost { source_uid, .. }
             | Self::DamageShared { source_uid, .. }
             | Self::HpHealed { source_uid, .. }
+            | Self::AttackAvoided { source_uid, .. }
             | Self::ToughnessBroken { source_uid, .. } => Some(*source_uid),
             Self::HealResolved(heal) => Some(heal.source_uid),
             Self::Hit(hit) => Some(hit.source_uid),
@@ -464,10 +492,11 @@ impl BattleEvent {
     pub fn target_uid(&self) -> Option<i64> {
         match self {
             Self::EntityEntered { target_uid, .. }
-            | Self::EntityTransformed { target_uid }
+            | Self::EntityTransformed { target_uid, .. }
             | Self::HpLost { target_uid, .. }
             | Self::DamageShared { target_uid, .. }
             | Self::HpHealed { target_uid, .. }
+            | Self::AttackAvoided { target_uid, .. }
             | Self::ToughnessBroken { target_uid, .. } => Some(*target_uid),
             Self::SkillEffectStarted(started) => Some(started.target_uid),
             Self::SkillEffectsPrepared(action) => Some(action.target_uid),
@@ -538,6 +567,7 @@ impl BattleEvent {
             Self::HpHealed { .. } => EventKind::HpHealed,
             Self::HealResolved(_) => EventKind::HealResolved,
             Self::Hit(_) => EventKind::TargetAttacked,
+            Self::AttackAvoided { .. } => EventKind::AttackAvoided,
             Self::ToughnessBroken { .. } => EventKind::ToughnessBroken,
             Self::EntityDied(_) => EventKind::EntityDied,
             Self::BattleTerminalCommitted { .. } => EventKind::BattleTerminalCommitted,

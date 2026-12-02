@@ -144,6 +144,7 @@ fn committed_conduit_hit_satisfies_attack_conditions() {
             amount: 100,
             config_effect: 0,
             effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: crate::engine::manager::hp::HurtInfoData {
@@ -237,6 +238,7 @@ fn broken_guard_reaction_requires_surviving_the_triggering_hit() {
                 amount,
                 config_effect: -1,
                 effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {

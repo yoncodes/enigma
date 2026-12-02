@@ -58,6 +58,11 @@ impl BuffManager {
                                     Some(BuffActKind::Rouge2RelicMight) => {
                                         rouge2_relic_might::attribute_delta(values, attr_id, self)
                                     }
+                                    Some(BuffActKind::BeAttackAttributeAccrual) => {
+                                        crate::engine::skill::buff_act::be_attack_attribute_accrual::attribute_delta(
+                                            values, &active.buff, attr_id,
+                                        )
+                                    }
                                     _ => 0,
                                 }
                             })

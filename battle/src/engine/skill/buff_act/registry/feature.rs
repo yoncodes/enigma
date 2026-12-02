@@ -74,7 +74,7 @@ pub(super) fn references_for_feature(
         }
     };
     match feature.kind {
-        Some(BuffActKind::GuardBreakReward) => {
+        Some(BuffActKind::GuardBreakReward | BuffActKind::OverflowPowerAddBuff) => {
             add_buff(&mut references, feature.args.first().copied());
         }
         Some(BuffActKind::HedoneCard) => {

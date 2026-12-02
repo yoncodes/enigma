@@ -221,6 +221,30 @@ fn scan_skill(
                 ));
             }
         }
+        for gap in behavior::opposing_array_route_gaps(&slot.behavior, catalog) {
+            let path = format!(
+                "{slot_path} > array {} > enemy skill {} > slot {}",
+                gap.field_id, gap.skill_id, gap.slot.behavior.slot
+            );
+            report.gap_at(
+                CapabilityKey::new("condition", gap.key.opcode, gap.key.type_name),
+                "unsupported opposing array route",
+                path.clone(),
+            );
+            report.error(format!(
+                "UnsupportedOpposingArrayRoute path={path} effect={} opcode={} type={} driver={:?} behavior={}:{} args={:?} conditions={:?} condition_target={:?} behavior_target={:?}",
+                gap.effect_id,
+                gap.key.opcode,
+                gap.key.type_name,
+                gap.driver,
+                gap.slot.behavior.spec.key.opcode,
+                gap.slot.behavior.spec.key.type_name,
+                gap.slot.behavior.raw_args,
+                gap.slot.conditions,
+                gap.slot.condition_target,
+                gap.slot.target,
+            ));
+        }
         enqueue_behavior_references(db, &slot.behavior, &slot_path, skills, buffs, report);
     }
 }

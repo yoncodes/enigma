@@ -105,6 +105,7 @@ pub struct HpDamage {
     pub amount: i32,
     pub config_effect: i32,
     pub effect_kind: DamageEffectKind,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
@@ -164,6 +165,13 @@ pub struct ShieldGrant {
     pub target_uid: i64,
     pub amount: i32,
     pub max: i32,
+    pub new_carrier_uid: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct PersonalShield {
+    value: i32,
+    original_cap: Option<(i64, i32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,6 +324,7 @@ pub struct DamageRecord {
     pub amount: i32,
     pub config_effect: i32,
     pub effect_kind: DamageEffectKind,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
@@ -391,15 +400,16 @@ impl HpChanges {
                         .map_or(self.origin, |share| share.origin),
                     source_uid: self.source_uid,
                     target_uid: self.target_uid,
-                    participant_uids: shared
+                    recipients: shared
                         .shares
                         .iter()
                         .filter(|share| share.hp.is_some_and(|change| change.delta < 0))
-                        .map(|share| share.target_uid)
+                        .map(|share| {
+                            crate::engine::event::payload::ShareRecipient::new(share.target_uid)
+                        })
                         .collect(),
                     amount,
                     share_count,
-                    action_share_count: share_count,
                     damage_from: self
                         .damage
                         .map(|damage| damage.hurt.damage_from)
@@ -461,7 +471,9 @@ impl HpChanges {
                     ),
                 career_restraint: damage.hurt.career_restraint,
                 damage_from: damage.hurt.damage_from,
+                typed_attack: damage.typed_attack,
                 share_count,
+                received_share_count: 0,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
             }));
@@ -518,7 +530,7 @@ pub struct HpManager {
     stat_max: HashMap<i64, i32>,
     revisions: HashMap<i64, u64>,
     action_start: HashMap<(i64, i32), HpState>,
-    shields: HashMap<i64, i32>,
+    shields: HashMap<i64, PersonalShield>,
     damage_taken: HashMap<i64, i32>,
     skill_damage_taken: HashMap<(i64, i64), i32>,
     total_damage_dealt: HashMap<i64, i64>,

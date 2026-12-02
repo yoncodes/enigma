@@ -76,6 +76,7 @@ pub enum SkillStart {
     Immediate,
     /// Runs after the current action and its reactions as a child of that action.
     AfterCurrentAction,
+    AfterShellReceipts,
     AfterLossBatch,
 }
 
@@ -144,6 +145,7 @@ pub struct ActionEvent {
     pub skill_id: i32,
     pub target_uid: i64,
     pub attack_target_uid: Option<i64>,
+    pub(crate) primary_target_uid: Option<i64>,
     pub target_uids: Vec<i64>,
     pub skill_slot: i32,
     // The played card's hand index; 0 for a cast made by a skill.
@@ -151,6 +153,7 @@ pub struct ActionEvent {
     pub is_attack: bool,
     pub rank: i32,
     pub(crate) judged_rank: Option<i32>,
+    pub(crate) ultimate_rank: Option<i32>,
     pub skill_type: i32,
     pub effect_tag: i32,
     pub additional_moxie: i32,
@@ -175,10 +178,11 @@ impl ActionEvent {
         context.runtime_target_uid = self.target_uid;
         context.active_skill_id = self.skill_id;
         context.active_skill_source_uid = self.source_uid;
+        context.active_skill_primary_target = self.primary_target_uid;
         context.active_skill_slot = self.skill_slot;
         context.active_skill_is_attack = self.is_attack;
         context.active_skill_rank = self.rank;
-        context.judged_skill_rank = self.judged_rank;
+        context.judged_skill_rank = self.ultimate_rank.or(self.judged_rank);
         context.active_skill_type = self.skill_type;
         context.damage_target_count_kind = self.skill_type;
         context.active_skill_effect_tag = self.effect_tag;
@@ -245,6 +249,7 @@ pub struct SkillInvocation {
     pub(crate) channel_rate_buff: Option<i32>,
     pub trigger: SkillTrigger,
     pub mode: SkillExecutionMode,
+    pub(crate) converted_incantation: bool,
     pub start: SkillStart,
     /// Exact rule whose progress resumes when this cast starts.
     pub release_progress: Option<super::rule::ConfiguredRuleKey>,
@@ -286,6 +291,7 @@ impl From<SkillRequest> for SkillInvocation {
             channel_rate_buff: None,
             trigger: SkillTrigger::None,
             mode: SkillExecutionMode::Nested,
+            converted_incantation: false,
             start: SkillStart::Immediate,
             release_progress: None,
             action_hand_settlement: None,

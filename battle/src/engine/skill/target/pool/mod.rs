@@ -82,6 +82,7 @@ pub struct TargetContext {
     pub logic_target: i32,
     pub active_skill_id: i32,
     pub active_skill_source_uid: i64,
+    pub(crate) active_skill_primary_target: Option<i64>,
     pub active_card_index: i32,
     pub recorded_skill_id: i32,
     pub recorded_skill_source_uid: i64,
@@ -501,6 +502,10 @@ impl TargetPool {
             .copied()
             .into_iter()
             .collect()
+    }
+
+    pub(crate) fn is_assist_boss(&self, uid: i64) -> bool {
+        self.assist_bosses.values().any(|&owner| owner == uid)
     }
 
     pub(crate) fn defender_action_owner_uids(

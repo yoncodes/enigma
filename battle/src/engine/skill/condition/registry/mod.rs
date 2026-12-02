@@ -2,7 +2,7 @@ use crate::engine::mechanic::bloodtithe::progress as bloodtithe_progress;
 
 use super::{
     act_order, active_skill, battle_tag, buff, card, career, conduit, entity_count, extra, hp,
-    indicator, injury, lifecycle, magic_circle, none,
+    indicator, injury, lifecycle, magic_circle, no_action_unit, none,
     parse::{self, ParsedCondition, ParsedConditionKind},
     player, rank, resource, sovereign_card, target_identity, trigger,
 };
@@ -35,22 +35,24 @@ pub use metadata::{
     filters_behavior_targets, hp_thresholds, in_causing_frame, in_event_sibling_frame,
     in_independent_frame, incoming_attack_modifier, initial_critical_follow_up,
     latest_holder_grant, matching_buff_act_owns_behavior, once_per_action, once_per_event_batch,
-    opening_buff_maintenance, opening_owner_both_sides, opposing_team_observes, predicate,
-    psychube_after_action, psychube_after_hit_observers, psychube_requires_synchronization_damage,
-    reaction_targets_causing_frame, reaction_targets_event, reaction_targets_event_source,
-    reaction_targets_owner, reaction_targets_owner_on_side, reactivates_on, reads_action_start,
-    setup_in_side_frame, setup_route, side_reaction_frame, skip_energy_cards, team_observes,
+    opening_buff_maintenance, opening_owner_both_sides, opposing_array_setup,
+    opposing_team_observes, predicate, psychube_after_action, psychube_after_hit_observers,
+    psychube_requires_synchronization_damage, reaction_targets_causing_frame,
+    reaction_targets_event, reaction_targets_event_source, reaction_targets_owner,
+    reaction_targets_owner_on_side, reactivates_on, reads_action_start, setup_in_side_frame,
+    setup_route, side_reaction_frame, skip_energy_cards, team_observes,
     uses_active_skill_target_group, uses_active_skill_targets, uses_event_subject,
     uses_hit_targets,
 };
 use metadata::{
     after_settlement, bloodtithe_gain, channel_psychube, moxie_spend_targets, phased_predicate,
-    reads_psychube_target_at_action_start, released_target_hit, team_buff_layer_reward,
-    with_attacker_setup_override,
+    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    team_buff_layer_reward, uses_inherited_skill_targets, with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 
 pub(crate) const AFTER_ATTACK_KEY: DefinitionKey = DefinitionKey::new(402, "None");
+pub(crate) const ENTER_FIGHT_KEY: DefinitionKey = DefinitionKey::new(5, "EnterFight");
 pub(crate) const SOURCE_OPENING_KEY: DefinitionKey = DefinitionKey::new(201, "None");
 
 pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =
@@ -158,8 +160,18 @@ pub enum BehaviorTargetSource {
     Resolved,
     ActiveSkillTargets,
     ActiveSkillTargetGroup,
+    InheritedSkillTargets,
     HitTargets,
     EventSubject,
+}
+
+impl BehaviorTargetSource {
+    pub fn uses_active_skill_targets(self, inherits_action_targets: bool) -> bool {
+        matches!(
+            self,
+            Self::ActiveSkillTargets | Self::ActiveSkillTargetGroup
+        ) || (inherits_action_targets && self == Self::InheritedSkillTargets)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -326,6 +338,7 @@ pub struct ConditionDefinition {
     pub key: DefinitionKey,
     pub parse: Parser,
     pub role: ConditionRole,
+    pub(crate) qualifies_driver: Option<DefinitionKey>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],
     pub dependency_phase: Option<SkillPhase>,
@@ -349,6 +362,7 @@ pub struct ConditionDefinition {
     pub companion_setup: &'static [(SetupStage, i32)],
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
+    pub(crate) opposing_array_setup: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     pub(crate) attacker_setup_override: Option<(SetupStage, i32)>,
 }
@@ -356,6 +370,7 @@ pub struct ConditionDefinition {
 #[derive(Debug, Clone, Copy)]
 pub struct ConditionMetadata {
     pub role: ConditionRole,
+    qualifies_driver: Option<DefinitionKey>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],
     pub dependency_phase: Option<SkillPhase>,
@@ -379,6 +394,7 @@ pub struct ConditionMetadata {
     pub companion_setup: &'static [(SetupStage, i32)],
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
+    pub(crate) opposing_array_setup: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     attacker_setup_override: Option<(SetupStage, i32)>,
 }
@@ -423,14 +439,15 @@ pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorT
     .map(|definition| definition.behavior_target_order)
 }
 
-pub fn conditions_use_active_skill_targets(conditions: &[ParsedCondition]) -> bool {
+pub fn conditions_use_active_skill_targets(
+    conditions: &[ParsedCondition],
+    inherits_action_targets: bool,
+) -> bool {
     super::query::find(conditions, &|condition| {
         find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
-            matches!(
-                definition.behavior_target_source,
-                BehaviorTargetSource::ActiveSkillTargets
-                    | BehaviorTargetSource::ActiveSkillTargetGroup
-            )
+            definition
+                .behavior_target_source
+                .uses_active_skill_targets(inherits_action_targets)
         })
     })
     .is_some()

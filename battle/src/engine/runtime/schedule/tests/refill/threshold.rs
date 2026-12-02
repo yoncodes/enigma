@@ -6,6 +6,7 @@ use crate::engine::{
         gauge::{GaugeCommand, GaugeOperation},
         hp::{HpCommand, HpKill},
     },
+    mechanic::card::DealLimit,
     round::outcome::terminal_outcome_for_battle_id,
     runtime::schedule::start::{deal_round_start, settle_round_start},
 };
@@ -122,7 +123,10 @@ fn bloodtithe_threshold_pays_after_normal_refill() {
         &mut determinism,
         context,
         started,
-        1,
+        DealLimit {
+            hand_size: 1,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_eq!(managers.ex_point.get(10), 5);
@@ -204,7 +208,7 @@ fn bloodtithe_threshold_keeps_only_winning_settlement_after_defeat() {
         &mut determinism,
         context,
         started,
-        0,
+        DealLimit::default(),
     )
     .unwrap();
 

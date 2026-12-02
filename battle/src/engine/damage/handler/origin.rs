@@ -1,7 +1,11 @@
 use crate::engine::diagnostics::{self, TraceArea};
 use crate::engine::{
-    damage::{DamageFormulaInput, attribute_scaled_damage, calculate_genesis, modifiers},
+    damage::{
+        DamageFormulaInput, attribute_scaled_damage, calculate_genesis, modifiers,
+        pipeline::MIN_CRITICAL_DAMAGE_MULTIPLIER, scale_permille,
+    },
     entity::attr::AttrId,
+    fight::versions::FightVersion,
     manager::BattleManagers,
     skill::{effect::ParsedBehavior, target::TargetPool},
 };
@@ -25,64 +29,13 @@ pub(super) fn amount(
     behavior: &ParsedBehavior,
 ) -> Option<i32> {
     let managers = runtime.managers;
-    let pool = runtime.pool;
     let [mode, raw_attr, rate] = behavior.args.as_slice() else {
         return None;
     };
     let attr_id = AttrId::from_raw(*raw_attr)?;
     let basis_uid = if *mode == 0 { source_uid } else { target_uid };
     let crit_multiplier = if is_crit {
-        let technique = pool
-            .entity(source_uid)
-            .zip(pool.entity(target_uid))
-            .map(|(source, target)| {
-                critical_technique_bonus(managers.catalog(), source, target.level, 12)
-            })
-            .unwrap_or_default();
-        let transient_crit = attack_attributes
-            .iter()
-            .filter_map(|(attr_id, delta)| (*attr_id == AttrId::CriticalDmg).then_some(*delta))
-            .sum::<i32>();
-        let multiplier = managers.attribute.get(source_uid, AttrId::CriticalDmg)
-            + managers
-                .buff
-                .fixed_attribute_delta(source_uid, AttrId::CriticalDmg)
-            + technique
-            + modifiers::dynamic_attribute_delta(
-                &managers.buff,
-                &managers.hp,
-                source_uid,
-                AttrId::CriticalDmg,
-            )
-            + pool.entity(source_uid).map_or(0, |_| {
-                modifiers::damage_type_attribute_delta(
-                    &managers.buff,
-                    &managers.hp,
-                    source_uid,
-                    crate::engine::skill::buff_act::emitter_damage_type::source_type(
-                        source_uid, pool, managers,
-                    ),
-                    AttrId::CriticalDmg,
-                )
-            })
-            + transient_crit
-            - managers.attribute.get(target_uid, AttrId::CriticalDef)
-            - modifiers::dynamic_attribute_delta(
-                &managers.buff,
-                &managers.hp,
-                target_uid,
-                AttrId::CriticalDef,
-            )
-            - pool.entity(target_uid).map_or(0, |target| {
-                modifiers::damage_type_attribute_delta(
-                    &managers.buff,
-                    &managers.hp,
-                    target_uid,
-                    target.damage_type,
-                    AttrId::CriticalDef,
-                )
-            });
-        multiplier.max(0)
+        critical_multiplier(source_uid, target_uid, runtime, attack_attributes)
     } else {
         1000
     };
@@ -103,6 +56,66 @@ pub(super) fn amount(
     Some(trace.amount)
 }
 
+fn critical_multiplier(
+    source_uid: i64,
+    target_uid: i64,
+    runtime: OriginRuntime<'_>,
+    attack_attributes: &[(AttrId, i32)],
+) -> i32 {
+    let OriginRuntime { managers, pool, .. } = runtime;
+    let technique = pool
+        .entity(source_uid)
+        .zip(pool.entity(target_uid))
+        .map(|(source, target)| {
+            critical_technique_bonus(managers.catalog(), source, target.level, 12)
+        })
+        .unwrap_or_default();
+    let transient_crit = attack_attributes
+        .iter()
+        .filter_map(|(attr_id, delta)| (*attr_id == AttrId::CriticalDmg).then_some(*delta))
+        .sum::<i32>();
+    let multiplier = managers.attribute.get(source_uid, AttrId::CriticalDmg)
+        + managers
+            .buff
+            .fixed_attribute_delta(source_uid, AttrId::CriticalDmg)
+        + technique
+        + modifiers::dynamic_attribute_delta(
+            &managers.buff,
+            &managers.hp,
+            source_uid,
+            AttrId::CriticalDmg,
+        )
+        + pool.entity(source_uid).map_or(0, |_| {
+            modifiers::damage_type_attribute_delta(
+                &managers.buff,
+                &managers.hp,
+                source_uid,
+                crate::engine::skill::buff_act::emitter_damage_type::source_type(
+                    source_uid, pool, managers,
+                ),
+                AttrId::CriticalDmg,
+            )
+        })
+        + transient_crit
+        - managers.attribute.get(target_uid, AttrId::CriticalDef)
+        - modifiers::dynamic_attribute_delta(
+            &managers.buff,
+            &managers.hp,
+            target_uid,
+            AttrId::CriticalDef,
+        )
+        - pool.entity(target_uid).map_or(0, |target| {
+            modifiers::damage_type_attribute_delta(
+                &managers.buff,
+                &managers.hp,
+                target_uid,
+                target.damage_type,
+                AttrId::CriticalDef,
+            )
+        });
+    multiplier.max(0)
+}
+
 pub(super) fn buff_group_amount(
     source_uid: i64,
     target_uid: i64,
@@ -118,6 +131,32 @@ pub(super) fn buff_group_amount(
     if *source_mode != 1 || *buff_group <= 0 {
         return None;
     }
+    let count = managers.buff.buff_group_amount(target_uid, *buff_group);
+    if managers.fight_version() == FightVersion::V7
+        && behavior.raw_arity == 4
+        && *raw_attr == AttrId::Attack.id()
+        && matches!((*rate, *buff_group), (300 | 600, 7))
+    {
+        let attack = managers.origin_attribute(source_uid, AttrId::Attack);
+        let base = attribute_scaled_damage(attack, *rate, count);
+        let after_crit = if is_crit {
+            let multiplier =
+                critical_multiplier(source_uid, target_uid, runtime, attack_attributes)
+                    .max(MIN_CRITICAL_DAMAGE_MULTIPLIER);
+            scale_permille(base, multiplier)
+        } else {
+            base
+        };
+        let genesis = genesis_multiplier(managers, source_uid, target_uid, runtime);
+        let amount = scale_permille(after_crit, genesis);
+        if diagnostics::enabled(TraceArea::Damage) {
+            eprintln!(
+                "genesis behavior={} source={source_uid} target={target_uid} attack={attack} rate={rate} group={buff_group} count={count} base={base} after_crit={after_crit} genesis={genesis} amount={amount}",
+                behavior.spec.key.opcode,
+            );
+        }
+        return Some(amount);
+    }
     let mut base = behavior.clone();
     base.args = vec![0, *raw_attr, *rate];
     amount(
@@ -128,13 +167,7 @@ pub(super) fn buff_group_amount(
         is_crit,
         &base,
     )
-    .map(|amount| {
-        attribute_scaled_damage(
-            amount,
-            1_000,
-            managers.buff.buff_group_amount(target_uid, *buff_group),
-        )
-    })
+    .map(|amount| attribute_scaled_damage(amount, 1_000, count))
 }
 
 pub(super) fn team_attribute_amount(

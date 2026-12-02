@@ -91,7 +91,7 @@ fn reserve_cycle_reports_one_marker_only_when_granted() {
 }
 
 #[test]
-fn mapping_reports_one_marker_for_a_valid_grant() {
+fn mapping_reports_markers_for_configured_features() {
     use super::super::feature::resolve_features;
     use crate::engine::skill::buff_act::{
         effect_time::ROUND_START_DURATION, registry, wire::WirePhase,
@@ -100,12 +100,18 @@ fn mapping_reports_one_marker_for_a_valid_grant() {
 
     crate::test_support::init_config();
 
-    for buff_id in [30770131, 307701311] {
+    for (buff_id, expected) in [
+        (
+            30770131,
+            &[
+                EffectType::Overflowpoweraddbuff as i32,
+                EffectType::Powercantdecr as i32,
+            ][..],
+        ),
+        (307701311, &[EffectType::Powercantdecr as i32][..]),
+    ] {
         let definition = BuffDefinition::get(buff_id).unwrap();
-        assert_eq!(
-            definition.command_add_wire_markers(),
-            [EffectType::Powercantdecr as i32]
-        );
+        assert_eq!(definition.command_add_wire_markers(), expected);
         assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
         assert!(definition.wire_markers(WirePhase::Static).is_empty());
     }

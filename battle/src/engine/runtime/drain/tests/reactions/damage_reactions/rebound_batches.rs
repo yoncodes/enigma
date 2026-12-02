@@ -66,7 +66,9 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from,
+            typed_attack: None,
             share_count: 0,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         });
@@ -162,7 +164,9 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -246,6 +250,7 @@ fn an_ignored_hit_does_not_consume_the_casts_rebound() {
             amount: 300,
             config_effect: 0,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

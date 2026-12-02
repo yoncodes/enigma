@@ -5,6 +5,59 @@ use crate::engine::{
 
 use super::*;
 
+pub(super) fn complete_group(
+    access: DrainAccess<'_>,
+    group: DeathEventGroup,
+    path: &[usize],
+    queue: &mut VecDeque<QueuedOp>,
+) -> Result<(), DrainError> {
+    let DrainAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        result,
+        state,
+    } = access;
+    state.complete_death_event_group(group);
+    let death = group.death();
+    if !managers.hp.is_current_death(death) {
+        return Ok(());
+    }
+
+    let transition = death.transition();
+    let mut settlements = queued_defeated_entity_halo_cleanup(managers, transition, path)
+        .into_iter()
+        .collect::<Vec<_>>();
+    settlements.push(queued_death_event_group_settlement(death, path));
+    if matches!(group, DeathEventGroup::BatchCards(_)) {
+        prepend(queue, settlements);
+        return Ok(());
+    }
+
+    drain_nested_queue(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        settlements.into(),
+        result,
+        state,
+    )?;
+    if managers.hp.is_current_death(death)
+        && let Some(cleanup) = queued_defeated_owner_card_cleanup(
+            pool,
+            managers,
+            transition,
+            path,
+            state.defender_card_cleanup_owner(),
+        )
+    {
+        queue.push_front(cleanup);
+    }
+    Ok(())
+}
+
 pub(super) fn settle_defeat(
     access: DrainAccess<'_>,
     path: &[usize],

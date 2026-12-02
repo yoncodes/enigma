@@ -44,6 +44,7 @@ fn tracked_damage_records_the_indicator_immediately_after_hp() {
                 amount: 75,
                 config_effect: 1,
                 effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: crate::engine::manager::hp::HurtInfoData {

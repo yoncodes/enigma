@@ -3,10 +3,33 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::buff::{ActiveBuffFeature, BuffAccumulateActValue, BuffCommand, BuffManager},
     skill::{
-        rule::output::{BattleCommand, RuleOp},
+        rule::{
+            CommandOrigin,
+            output::{BattleCommand, RuleOp},
+        },
         subscriber::BuffActSubscriber,
     },
 };
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accrue {
+    origin: CommandOrigin,
+    pub(crate) source_uid: i64,
+    owner_uid: i64,
+    buff_uid: i64,
+}
+
+impl Accrue {
+    pub(crate) fn settlement(self, count: i32) -> Option<BuffCommand> {
+        (count > 0).then_some(BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+            origin: self.origin,
+            target_uid: self.owner_uid,
+            buff_uid: self.buff_uid,
+            act_id: self.origin.key.opcode,
+            delta: count,
+        }))
+    }
+}
 
 pub fn tracker_rule_ops(
     subscriber: &BuffActSubscriber,
@@ -21,19 +44,13 @@ pub fn tracker_rule_ops(
     ) {
         return Some(Vec::new());
     }
-    let delta = action.teammate_injury_count.max(0);
-    if delta == 0 {
-        return Some(Vec::new());
-    }
-    let act_id = subscriber.key.definition.opcode;
-    Some(vec![RuleOp::Command(BattleCommand::Buff(
-        BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+    Some(vec![RuleOp::Command(BattleCommand::ActionInjuryAccrual(
+        Accrue {
             origin: super::command_origin(subscriber)?,
-            target_uid: subscriber.owner_uid,
+            source_uid: action.source_uid,
+            owner_uid: subscriber.owner_uid,
             buff_uid: subscriber.buff_uid,
-            act_id,
-            delta,
-        }),
+        },
     ))])
 }
 

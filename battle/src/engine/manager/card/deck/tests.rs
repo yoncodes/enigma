@@ -109,8 +109,8 @@ fn removing_an_owner_clears_every_deck_zone_without_composing() {
 
     assert_eq!(deck.hand, vec![card(11, 200)]);
     assert_eq!(deck.hand_ids.len(), 1);
-    assert_eq!(deck.draw_pile, vec![card(12, 400)]);
-    assert!(deck.discard_pile.is_empty());
+    assert_eq!(deck.draw_pile(), &[card(12, 400)]);
+    assert!(deck.discard_pile.cards().is_empty());
     assert!(deck.generated.is_empty());
 }
 

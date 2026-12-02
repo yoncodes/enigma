@@ -66,7 +66,9 @@ fn emitter_hit_uses_buff_source_attribute_and_round_cap() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

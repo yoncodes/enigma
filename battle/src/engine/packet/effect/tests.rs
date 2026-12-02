@@ -317,6 +317,7 @@ fn fully_absorbed_buff_damage_keeps_its_exact_buff_act_opcode() {
             amount: 400,
             config_effect: 0,
             effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

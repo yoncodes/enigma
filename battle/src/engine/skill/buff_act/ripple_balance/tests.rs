@@ -60,6 +60,7 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

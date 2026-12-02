@@ -3,7 +3,7 @@ use crate::engine::{
     event::subscription::{PublicationPhase, SubscriptionKey},
     skill::{
         action::SkillPhase,
-        behavior::classify::BehaviorSpec,
+        behavior::classify::{BehaviorKind, BehaviorSpec},
         condition::{ParsedCondition, registry},
         rule::{
             SetupStage,
@@ -17,6 +17,16 @@ use crate::engine::{
 pub struct ParsedSkillEffect {
     pub skill_id: i32,
     pub slots: Vec<SkillEffectSlot>,
+}
+
+impl ParsedSkillEffect {
+    pub(crate) fn has_row_damage(&self, rate: i32) -> bool {
+        rate > 0
+            && !self
+                .slots
+                .iter()
+                .any(|slot| slot.behavior.spec.kind == BehaviorKind::IgnoreSkillConfigDamageRate)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -15,6 +15,8 @@ mod delegated_payment;
 mod heal_attribution;
 mod payment_critical;
 mod publication;
+mod shared_defeat;
+mod shell_claim;
 mod team_buff_layers;
 
 pub(super) fn drain_command(
@@ -131,30 +133,27 @@ pub(super) fn drain_command(
     }
     if let RuleOp::SkillLifecycle(lifecycle) = &mut command
         && let Some(action_path) = active_skill_scope_path(&result.frames, &frame_path)
-        && let Some(injuries) = state.injuries(&action_path)
     {
-        let source_uid = match lifecycle {
-            crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event) => event.source_uid,
-            crate::engine::skill::action::SkillLifecycle::ActionCompleted(event) => {
-                event.source_uid
-            }
-            _ => 0,
+        use crate::engine::skill::action::SkillLifecycle;
+
+        let counts = match lifecycle {
+            SkillLifecycle::PhaseCompleted(event) => Some((
+                event.source_uid,
+                &mut event.teammate_injury_count,
+                &mut event.teammate_injury_count_not_reset,
+            )),
+            SkillLifecycle::ActionCompleted(event) => Some((
+                event.source_uid,
+                &mut event.teammate_injury_count,
+                &mut event.teammate_injury_count_not_reset,
+            )),
+            _ => None,
         };
-        let source_is_attacker = pool.source_is_attacker(source_uid);
-        let count = injuries
-            .iter()
-            .filter(|target_uid| pool.source_is_attacker(**target_uid) == source_is_attacker)
-            .count() as i32;
-        match lifecycle {
-            crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event) => {
-                event.teammate_injury_count = count;
-                event.teammate_injury_count_not_reset = count;
-            }
-            crate::engine::skill::action::SkillLifecycle::ActionCompleted(event) => {
-                event.teammate_injury_count = count;
-                event.teammate_injury_count_not_reset = count;
-            }
-            _ => {}
+        if let Some((source_uid, current, retained)) = counts
+            && let Some(count) = state.action_injury_count(&action_path, source_uid, pool)
+        {
+            *current = count;
+            *retained = count;
         }
     }
     let paying_attack = payment_critical::payer(&command, catalog);
@@ -183,6 +182,7 @@ pub(super) fn drain_command(
         bus,
         command,
     )?;
+    shell_claim::follow_receipt(&outcome, &result.frames, &frame_path, state, queue);
     if let Some(payment) = delegated_payment {
         payment.settle(&outcome, queue, &frame_path, &trigger, subscriber.as_ref())?;
     }
@@ -290,6 +290,9 @@ pub(super) fn drain_command(
     }
 
     let action_scope = active_skill_scope_path(&result.frames, &frame_path);
+    if let Some(path) = action_scope.as_deref() {
+        state.record_action_shared_damage(path, &events);
+    }
     let has_active_continuation = queue.iter().any(|queued| {
         matches!(&queued.trigger, SkillOpTrigger::Active)
             && queued.frame_path.as_ref() == Some(&frame_path)
@@ -414,13 +417,33 @@ pub(super) fn drain_command(
     // Once pre-publication work is complete, record the authoritative
     // outcome and any buff fanout beneath their semantic owners.
     let settles_death_immediately = outcome.settles_death_immediately();
-    let pending_deaths = outcome.take_deaths();
     let settlement_action_scope = action_scope
         .as_ref()
         .filter(|path| matches!(trigger, SkillOpTrigger::Active) || state.action_in_progress(path));
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
+    let (event_groups, shared_hit_defeats) = if active_action_scope.is_some()
+        && matches!(trigger, SkillOpTrigger::Active)
+        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
+    {
+        shared_defeat::group(&outcome, event_groups, &managers.entity)
+    } else {
+        (event_groups, Vec::new())
+    };
+    let pending_deaths = outcome.take_deaths();
+    let death_groups = active_action_scope.is_some().then(|| {
+        pending_deaths
+            .iter()
+            .map(|&death| {
+                if shared_hit_defeats.contains(&death) {
+                    DeathEventGroup::SharedHitCards(death)
+                } else {
+                    DeathEventGroup::BatchCards(death)
+                }
+            })
+            .collect::<Vec<_>>()
+    });
     let original_pending_deaths = pending_deaths.clone();
     publication::record(
         DrainAccess {
@@ -482,9 +505,7 @@ pub(super) fn drain_command(
             team_layer_settlements,
             released_hit_events: released_hit_events.as_deref(),
             terminal_owner_uids: terminal_owner_uids.as_deref(),
-            pending_deaths: active_action_scope
-                .is_some()
-                .then_some(pending_deaths.as_slice()),
+            death_groups: death_groups.as_deref(),
             was_skill_action_started,
             was_hp_batch,
         },
@@ -578,7 +599,10 @@ pub(super) fn drain_command(
             .flatten()
             .filter(|action_path| state.action_in_progress(action_path));
         let (followup_frame_path, followup_parent_path) = match owner {
-            crate::engine::skill::behavior::registry::OutputOwner::Skill => (
+            OutputOwner::Skill if !matches!(op, RuleOp::Skill(_)) => {
+                (Some(frame_path.clone()), None)
+            }
+            OutputOwner::Skill => (
                 None,
                 skill_path.clone().or_else(|| Some(frame_path.clone())),
             ),
@@ -586,6 +610,7 @@ pub(super) fn drain_command(
                 (Some(output_frame_path(owner, &frame_path)), None)
             }
             crate::engine::skill::behavior::registry::OutputOwner::CausingEvent
+            | crate::engine::skill::behavior::registry::OutputOwner::TriggerParent
             | crate::engine::skill::behavior::registry::OutputOwner::ActionSkillReaction
             | crate::engine::skill::behavior::registry::OutputOwner::NestedLifecycleMechanic
             | crate::engine::skill::behavior::registry::OutputOwner::InitialSovereignBoost

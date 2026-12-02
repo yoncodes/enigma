@@ -2,7 +2,7 @@ use super::*;
 use crate::engine::skill::buff_act::raspberry;
 
 #[test]
-fn each_change_attr_one_way_uses_max_hp_without_capacity() {
+fn stat_shares_use_max_hp_without_capacity() {
     crate::test_support::init_config();
     let fight = Fight {
         version: Some(7),
@@ -93,6 +93,11 @@ fn each_change_attr_one_way_uses_max_hp_without_capacity() {
     );
     assert_eq!(managers.hp.max(11), 25_775);
     assert_eq!(managers.hp.current(11), 25_775);
+
+    drain(&mut managers, vec![grant(10, 11, 30510145)]);
+    assert_eq!(managers.hp.get(10), source);
+    assert_eq!(managers.hp.max(11), 26_426);
+    assert_eq!(managers.hp.current(11), 26_426);
 
     drain(&mut managers, vec![grant(12, 12, 31460121)]);
     let loan = managers.buff.buff_id_uid(10, 308801922).unwrap();

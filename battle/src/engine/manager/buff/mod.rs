@@ -34,14 +34,14 @@ mod update;
 
 pub use crate::engine::skill::rule::CommandOrigin;
 pub use command::{
-    BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount, BuffBankExPointOverflow,
-    BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand, BuffCommandError,
-    BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance, BuffEntryHaloFanout, BuffGrant,
-    BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation, BuffLifecycleTransition,
-    BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRemove,
-    BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
-    BuffSetState, BuffSpecialCount, DepletedBuff, RelatedBuffGrant, SharedAttributeGrant,
-    SourceRelativeBuffGrant,
+    BuffAccrueAttackAttribute, BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount,
+    BuffBankExPointOverflow, BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand,
+    BuffCommandError, BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance,
+    BuffEntryHaloFanout, BuffGrant, BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation,
+    BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector,
+    BuffRemove, BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
+    BuffSetState, BuffSpecialCount, DepletedBuff, DispelOrder, RelatedBuffGrant,
+    SharedAttributeGrant, SourceRelativeBuffGrant,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;

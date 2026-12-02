@@ -366,9 +366,10 @@ pub struct RateRuntime<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ModifierSide {
-    Source,
+enum ModifierRoute {
+    SourceHit,
     IncomingTarget,
+    InjuryOpening,
 }
 
 #[derive(Clone, Copy)]
@@ -415,7 +416,7 @@ pub fn emit(
             .map(|managers| status_skill_rate(&managers.buff, source_uid, behavior))
             .unwrap_or_default(),
         (60067, BehaviorKind::SkillRateUpCardLevel) => managers
-            .map(|managers| card_rank_skill_rate(&managers.card, behavior))
+            .map(|managers| card_rank_skill_rate(managers, behavior))
             .unwrap_or_default(),
         (60234, BehaviorKind::AddSkillRateByTargetCount) => behavior.arg(0).unwrap_or_default(),
         (60182, BehaviorKind::SkillRateUpBySelfBuffType) => {
@@ -442,14 +443,17 @@ pub fn emit(
             let Some(attr_id) = AttrId::from_raw(*attr_id) else {
                 return true;
             };
-            let mut delta = per_point * additional_moxie;
-            if additional_moxie >= *double_at
-                && AttrId::from_raw(*multiplier_attr) == Some(AttrId::UltimateMightMultiplier)
-            {
-                delta = delta * (1000 + multiplier) / 1000;
-            }
+            let delta = per_point * additional_moxie;
             if active_skill_id != 0 && delta != 0 {
                 modifiers.attack_attributes.push((attr_id, delta));
+                if additional_moxie >= *double_at
+                    && *multiplier != 0
+                    && let Some(multiplier_attr) = AttrId::from_raw(*multiplier_attr)
+                {
+                    modifiers
+                        .attack_attributes
+                        .push((multiplier_attr, *multiplier));
+                }
             }
             return true;
         }
@@ -601,10 +605,7 @@ fn status_skill_rate(
         .saturating_mul(rate)
 }
 
-fn card_rank_skill_rate(
-    cards: &crate::engine::manager::card::CardManager,
-    behavior: &ParsedBehavior,
-) -> i32 {
+fn card_rank_skill_rate(managers: &BattleManagers, behavior: &ParsedBehavior) -> i32 {
     let Some(ranks) = behavior.arg_list(0) else {
         return 0;
     };
@@ -617,8 +618,9 @@ fn card_rank_skill_rate(
     if ranks.len() != rates.len() {
         return 0;
     }
-    let total = cards
-        .resolving_ranks()
+    let total = managers
+        .card
+        .ap_area_ranks(&managers.buff)
         .filter_map(|rank| {
             ranks
                 .iter()
@@ -658,6 +660,8 @@ fn crystal_fixed_skill_rates(
 mod tests;
 
 mod attack_modifier;
+mod injury_count;
+pub(crate) use injury_count::consume as consume_team_injury_count;
 mod conduit;
 mod ex_point;
 mod passive_hit;

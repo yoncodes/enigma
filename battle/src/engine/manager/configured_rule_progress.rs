@@ -15,6 +15,10 @@ pub(super) struct ConfiguredRuleProgressManager {
 }
 
 impl ConfiguredRuleProgressManager {
+    pub(super) fn is_held(&self, owner_uid: i64, key: ConfiguredRuleKey) -> bool {
+        self.held.contains(&(owner_uid, key))
+    }
+
     pub(super) fn begin_round_start(&mut self) {
         self.clear_completed_round_start_casts();
         self.round_start_casts.clear();
@@ -23,7 +27,8 @@ impl ConfiguredRuleProgressManager {
     }
 
     pub(super) fn begin_action_round(&mut self) {
-        self.clear_completed_round_start_casts();
+        self.round_start_casts
+            .retain(|cast| self.held.contains(cast));
         self.in_round_start = false;
         self.in_cloth_sequence = false;
     }

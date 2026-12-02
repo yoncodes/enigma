@@ -46,7 +46,23 @@ pub(super) fn apply(
 
     // This is the single durable commit point for non-skill RuleOps.
     // The returned outcome describes committed changes and follow-ups.
-    let mut outcome = execute_rule_op(managers, bus, determinism, command)?;
+    let mut outcome = match command {
+        RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)) => {
+            let count = active_skill_scope_path(&result.frames, frame_path)
+                .and_then(|path| state.action_injury_count(&path, accrual.source_uid, pool))
+                .unwrap_or_default();
+            match accrual.settlement(count) {
+                Some(command) => execute_rule_op(
+                    managers,
+                    bus,
+                    determinism,
+                    RuleOp::Command(BattleCommand::Buff(command)),
+                )?,
+                None => RuleOutcome::StateChanged,
+            }
+        }
+        command => execute_rule_op(managers, bus, determinism, command)?,
+    };
     let damage = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),
         RuleOutcome::HpBatch(hits) => hits.as_mut_slice(),
@@ -112,30 +128,17 @@ pub(super) fn apply(
     {
         state.record_injuries(action_path, &injured_targets);
     }
-    if (damage_amount > 0
-        || death_count > 0
-        || guard_break_count > 0
-        || !injured_targets.is_empty())
+    if (damage_amount > 0 || death_count > 0 || guard_break_count > 0)
         && matches!(trigger, SkillOpTrigger::Active)
         && let Some(queued) = queue.iter_mut().find(|queued| {
             matches!(queued.trigger, SkillOpTrigger::Active)
                 && queued.frame_path.as_ref() == Some(frame_path)
                 && matches!(queued.op, RuleOp::Skill(_))
         })
+        && let Some(execution) = queued.skill_execution.as_mut()
     {
-        let source_uid = match &queued.op {
-            RuleOp::Skill(invocation) => invocation.plan.source_uid,
-            _ => 0,
-        };
-        let source_is_attacker = pool.source_is_attacker(source_uid);
-        let allied_injuries = injured_targets
-            .into_iter()
-            .filter(|target_uid| pool.source_is_attacker(*target_uid) == source_is_attacker);
-        if let Some(execution) = queued.skill_execution.as_mut() {
-            execution.record_damage(damage_amount);
-            execution.record_guard_breaks(guard_break_count);
-            execution.record_injuries(allied_injuries);
-        }
+        execution.record_damage(damage_amount);
+        execution.record_guard_breaks(guard_break_count);
     }
 
     Ok(Committed {

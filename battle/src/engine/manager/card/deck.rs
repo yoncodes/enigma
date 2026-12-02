@@ -4,6 +4,10 @@ use sonettobuf::{CardEnchant, CardInfo, card_info::CardType};
 
 use super::{EnchantedType, permissions, precast_card, temp_card};
 
+mod pile;
+
+use pile::{CardPile, StockOrigin};
+
 #[derive(Debug, Clone)]
 pub struct CardDeck {
     catalog_data: Option<crate::catalog::BattleCatalog>,
@@ -11,8 +15,8 @@ pub struct CardDeck {
     // In-place card mutations preserve identity; structural replacements allocate a new one.
     hand_ids: Vec<CardInstanceId>,
     next_hand_id: u64,
-    draw_pile: Vec<CardInfo>,
-    discard_pile: Vec<CardInfo>,
+    draw_pile: CardPile,
+    discard_pile: CardPile,
     generated: Vec<CardInfo>,
 }
 
@@ -28,7 +32,12 @@ impl PartialEq for CardDeck {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct CardInstanceId(u64);
+pub(crate) struct CardInstanceId(u64);
+
+pub(super) struct RemovedDeckCards {
+    pub(super) undrawn: i32,
+    pub(super) total: i32,
+}
 
 impl Default for CardDeck {
     fn default() -> Self {
@@ -43,8 +52,8 @@ impl CardDeck {
             hand: Vec::new(),
             hand_ids: Vec::new(),
             next_hand_id: 1,
-            draw_pile: Vec::new(),
-            discard_pile: Vec::new(),
+            draw_pile: CardPile::default(),
+            discard_pile: CardPile::default(),
             generated: Vec::new(),
         };
         for card in hand {
@@ -59,8 +68,8 @@ impl CardDeck {
             hand: Vec::new(),
             hand_ids: Vec::new(),
             next_hand_id: 1,
-            draw_pile,
-            discard_pile: Vec::new(),
+            draw_pile: CardPile::authored(draw_pile),
+            discard_pile: CardPile::default(),
             generated: Vec::new(),
         };
         for card in hand {
@@ -87,12 +96,20 @@ impl CardDeck {
         &self.hand
     }
 
+    pub(super) fn hand_with_ids(&self) -> impl Iterator<Item = (CardInstanceId, &CardInfo)> {
+        self.hand_ids.iter().copied().zip(&self.hand)
+    }
+
     pub(super) fn hand_mut(&mut self) -> &mut [CardInfo] {
         &mut self.hand
     }
 
     pub(super) fn hand_id(&self, index: usize) -> Option<CardInstanceId> {
         self.hand_ids.get(index).copied()
+    }
+
+    pub(super) fn hand_position(&self, card: CardInstanceId) -> Option<usize> {
+        self.hand_ids.iter().position(|id| *id == card)
     }
 
     pub fn into_hand(self) -> Vec<CardInfo> {
@@ -104,27 +121,52 @@ impl CardDeck {
     }
 
     pub fn draw_pile(&self) -> &[CardInfo] {
-        &self.draw_pile
+        self.draw_pile.cards()
     }
 
     pub(super) fn draw_pile_mut(&mut self) -> &mut [CardInfo] {
-        &mut self.draw_pile
+        self.draw_pile.cards_mut()
+    }
+
+    pub(super) fn ordered_draws(&self) -> usize {
+        self.draw_pile.ordered()
+    }
+
+    pub(super) fn order_draws(&mut self, through: usize, swaps: &[usize]) -> bool {
+        let ordered = self.ordered_draws();
+        let len = self.draw_pile().len();
+        if through > len
+            || (!swaps.is_empty() && swaps.len() != through.saturating_sub(ordered))
+            || swaps
+                .iter()
+                .enumerate()
+                .any(|(offset, &index)| index < ordered + offset || index >= len)
+        {
+            return false;
+        }
+        for (offset, &index) in swaps.iter().enumerate() {
+            self.draw_pile.swap(ordered + offset, index);
+        }
+        self.draw_pile.preserve_order(through);
+        true
     }
 
     pub fn consume_draw_card(&mut self, card: &CardInfo) -> bool {
         let Some(index) = self
             .draw_pile
+            .cards()
             .iter()
             .position(|candidate| same_card(candidate, card))
         else {
             return false;
         };
-        self.discard_pile.push(self.draw_pile.remove(index));
+        let (card, origin) = self.draw_pile.remove(index);
+        self.discard_pile.push(card, origin);
         true
     }
 
     pub(super) fn deal_from_draw_pile(&mut self, cards: &[CardInfo]) -> bool {
-        let mut remaining = self.draw_pile.clone();
+        let mut remaining = self.draw_pile.cards().to_vec();
         for card in cards {
             let Some(index) = remaining
                 .iter()
@@ -151,18 +193,19 @@ impl CardDeck {
         }
         let persistent = std::mem::take(&mut self.draw_pile);
         self.draw_pile = std::mem::take(&mut self.discard_pile);
-        self.draw_pile.extend(persistent);
+        self.draw_pile.append(persistent);
         true
     }
 
     pub(super) fn can_recycle_draw_pile(&self) -> bool {
         self.draw_pile
+            .cards()
             .iter()
             .all(|card| self.is_persistent_draw_card(card))
-            && !self.discard_pile.is_empty()
+            && !self.discard_pile.cards().is_empty()
     }
 
-    fn is_persistent_draw_card(&self, card: &CardInfo) -> bool {
+    pub(super) fn is_persistent_draw_card(&self, card: &CardInfo) -> bool {
         self.catalog().is_some_and(|catalog| {
             card.skill_id.is_some_and(|skill_id| {
                 catalog.skill_effect_tag(skill_id)
@@ -194,8 +237,8 @@ impl CardDeck {
         for card in self
             .hand
             .iter_mut()
-            .chain(&mut self.draw_pile)
-            .chain(&mut self.discard_pile)
+            .chain(self.draw_pile.cards_mut())
+            .chain(self.discard_pile.cards_mut())
             .chain(&mut self.generated)
             .filter(|card| card.uid == Some(owner_uid))
         {
@@ -218,21 +261,32 @@ impl CardDeck {
         }
     }
 
-    pub(super) fn remove_owner_cards(&mut self, owner_uid: i64) {
+    pub(super) fn remove_owner_cards(&mut self, owner_uid: i64) -> RemovedDeckCards {
+        let count = |pile: &CardPile| {
+            let normal = pile
+                .authored_cards()
+                .filter(|card| card.uid == Some(owner_uid) && !self.is_persistent_draw_card(card))
+                .count();
+            i32::try_from(normal).unwrap_or(i32::MAX)
+        };
+        let undrawn = count(&self.draw_pile);
+        let total = undrawn.saturating_add(count(&self.discard_pile));
         for index in (0..self.hand.len()).rev() {
             if self.hand[index].uid == Some(owner_uid) {
                 self.remove_card(index);
             }
         }
-        self.draw_pile.retain(|card| card.uid != Some(owner_uid));
-        self.discard_pile.retain(|card| card.uid != Some(owner_uid));
+        self.draw_pile.remove_owner(owner_uid);
+        self.discard_pile.remove_owner(owner_uid);
         self.generated.retain(|card| card.uid != Some(owner_uid));
+        RemovedDeckCards { undrawn, total }
     }
 
     pub fn draw(&mut self, count: usize) -> Vec<CardInfo> {
-        let take = count.min(self.draw_pile.len());
-        let drawn: Vec<_> = self.draw_pile.drain(..take).collect();
-        self.discard_pile.extend(drawn.iter().cloned());
+        let take = count.min(self.draw_pile.cards().len());
+        let stock = self.draw_pile.take(take);
+        let drawn = stock.cards().to_vec();
+        self.discard_pile.append(stock);
         for card in drawn.iter().cloned() {
             self.push_hand(card);
         }
@@ -394,7 +448,9 @@ impl CardDeck {
         for index in indices.iter().rev() {
             self.remove_card(*index);
         }
-        self.draw_pile.extend(persistent);
+        for card in persistent {
+            self.draw_pile.push(card, StockOrigin::Precast);
+        }
         indices
     }
 

@@ -242,6 +242,20 @@ pub(super) fn buff_status_count(
     })
 }
 
+pub(super) fn primary_status_present(
+    statuses: &[BuffStatus],
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    managers.is_some_and(|managers| {
+        condition_targets.iter().any(|uid| {
+            statuses
+                .iter()
+                .any(|status| managers.buff.has_active_status(*uid, *status))
+        })
+    })
+}
+
 pub(super) fn primary_status_absent(
     statuses: &[BuffStatus],
     condition_targets: &[i64],
@@ -303,6 +317,25 @@ pub(super) fn per_team_buff_status_type_count(
                 .team_buff_status_type_count(condition_targets, status_ids)
                 >= *divisor
     })
+}
+
+pub(super) fn field_ally_status_type_count(
+    source_uid: i64,
+    status_ids: &[i32],
+    pool: &TargetPool,
+    managers: Option<&BattleManagers>,
+) -> Option<i32> {
+    let managers = managers?;
+    let allies = pool
+        .field_allies(source_uid)
+        .into_iter()
+        .map(|ally| ally.uid)
+        .collect::<Vec<_>>();
+    Some(
+        managers
+            .buff
+            .authored_status_type_count(&allies, status_ids),
+    )
 }
 
 pub(super) fn buff_added(

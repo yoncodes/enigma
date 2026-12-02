@@ -94,6 +94,8 @@ impl AutoRoundPlanner {
                 catalog: &self.catalog,
                 round_state: &self.round_state,
                 determinism: &self.determinism,
+                ally_aims: &[],
+                card_pick: None,
             },
             self.devices.clone(),
             self.cloth_redealt,
@@ -134,6 +136,23 @@ impl BattleRuntime {
         &self,
         request: &sonettobuf::AutoRoundRequest,
     ) -> Result<sonettobuf::AutoRoundReply, String> {
+        self.plan_auto_with_ally_aims(request, &[])
+    }
+
+    pub(crate) fn plan_auto_with_ally_aims(
+        &self,
+        request: &sonettobuf::AutoRoundRequest,
+        ally_aims: &[crate::engine::auto_battle::ally_aim::ObservedAllyAim],
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
+        self.plan_auto_with_observations(request, ally_aims, None)
+    }
+
+    pub(crate) fn plan_auto_with_observations(
+        &self,
+        request: &sonettobuf::AutoRoundRequest,
+        ally_aims: &[crate::engine::auto_battle::ally_aim::ObservedAllyAim],
+        card_pick: Option<&crate::engine::auto_battle::observed_card::ObservedCardPick>,
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
         let (managers, round_state) = self.auto_round_state();
         crate::engine::auto_battle::plan(
             request,
@@ -143,11 +162,21 @@ impl BattleRuntime {
                 catalog: &self.catalog,
                 round_state: &round_state,
                 determinism: &self.determinism,
+                ally_aims,
+                card_pick,
             },
             self.conduit_operations(),
             self.cloth_redealt,
         )
         .map_err(|error| format!("auto-battle planning failed: {error:?}"))
+    }
+
+    pub(crate) fn rolls_auto_ally_aim(&self, skill_id: i32) -> bool {
+        crate::engine::auto_battle::ally_aim::uses_roll(
+            self.fight_version(),
+            &self.catalog,
+            skill_id,
+        )
     }
 
     #[cfg(test)]
@@ -238,6 +267,11 @@ impl BattleRuntime {
     pub fn seed_card_draws(&mut self, cards: Vec<CardInfo>) {
         self.determinism.clear_card_draws();
         self.determinism.enqueue_card_draws(cards);
+    }
+
+    pub fn seed_spellbox_draws(&mut self, cards: &[CardInfo]) {
+        self.determinism
+            .replace_spellbox_draws(self.managers.card.observed_spellbox_draws(cards));
     }
 
     pub(crate) fn seed_observed_redeal(&mut self, hand: &[CardInfo]) -> Result<(), String> {
@@ -348,6 +382,13 @@ impl BattleRuntime {
         choices: impl IntoIterator<Item = determinism::HandRankChoice>,
     ) {
         self.determinism.replace_hand_rank_choices(choices);
+    }
+
+    pub fn seed_paid_card_ranks(
+        &mut self,
+        ranks: impl IntoIterator<Item = determinism::PaidCardRankChoice>,
+    ) {
+        self.determinism.replace_paid_card_ranks(ranks);
     }
 
     pub fn seed_shell_moxie_choices(&mut self, choices: impl IntoIterator<Item = bool>) {

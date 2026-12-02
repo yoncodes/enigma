@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
+use crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE;
 
 pub(super) fn emit(
     invocation: &SkillInvocation,
@@ -206,7 +207,7 @@ pub(super) fn emit(
             continue;
         }
         let conditions = satisfied_card_enchants(&conditions, &invocation.card_enchants);
-        let condition_targets = if slot.conditions.is_empty()
+        let mut condition_targets = if slot.conditions.is_empty()
             || crate::engine::skill::condition::query::uses_event_payload_only(&conditions)
         {
             Vec::new()
@@ -221,6 +222,13 @@ pub(super) fn emit(
                 execution.context,
             )
         };
+        crate::engine::skill::condition::active_skill::include_assist_caster(
+            &mut condition_targets,
+            &slot.condition_target,
+            &conditions,
+            pool,
+            invocation.plan.source_uid,
+        );
         let behavior_target_order = if slot.target_from_condition {
             crate::engine::skill::condition::registry::behavior_target_order(&conditions)
         } else {
@@ -229,6 +237,10 @@ pub(super) fn emit(
         let per_target_conditions = behavior_target_order.is_some();
         let fire_count = if per_target_conditions {
             1
+        } else if PooledMoxie::for_slot(slot, managers.fight_version()).is_some() {
+            i32::from(selected_event.is_some_and(|event| {
+                PooledMoxie::receives(event, invocation.plan.source_uid, pool)
+            }))
         } else {
             let resource_count = selected_event.and_then(resource_event).and_then(|event| {
                 resource_fire_count(
@@ -324,10 +336,12 @@ pub(super) fn emit(
             })
             .map(|definition| definition.behavior_target_source)
             .unwrap_or_default();
+        let inherits_action_targets = slot.target.code == 0 && !slot.target_from_condition;
         let condition_uses_active_skill_targets = behavior_target_source
-            == crate::engine::skill::condition::registry::BehaviorTargetSource::ActiveSkillTargets
+            .uses_active_skill_targets(inherits_action_targets)
             || crate::engine::skill::condition::registry::conditions_use_active_skill_targets(
                 &conditions,
+                inherits_action_targets,
             );
         let condition_uses_hit_targets = behavior_target_source
             == crate::engine::skill::condition::registry::BehaviorTargetSource::HitTargets;
@@ -357,6 +371,14 @@ pub(super) fn emit(
             slot,
             condition_uses_active_skill_targets || condition_uses_hit_targets,
         );
+        let uses_committed_hits = active_phase.is_some()
+            && has_row_damage
+            && condition_uses_hit_targets
+            && (uses_action_targets
+                || (definition.binds_primary_hits
+                    && slot.target.code == ALL_ENEMIES_TARGET_CODE
+                    && slot.target.raw.is_empty()
+                    && managers.fight_version() == FightVersion::V7));
         let event_targets = if condition_uses_hit_targets && slot.target.code != SOURCE_TARGET_CODE
         {
             selected_event.and_then(active_skill_hit_targets)
@@ -367,8 +389,7 @@ pub(super) fn emit(
         };
         let targets_are_hits = condition_uses_hit_targets
             && definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
-            && (event_targets.is_some()
-                || active_phase.is_some() && has_row_damage && uses_action_targets);
+            && (event_targets.is_some() || uses_committed_hits);
         let mut targets =
             if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Owner {
                 vec![invocation.plan.source_uid]
@@ -376,11 +397,7 @@ pub(super) fn emit(
                 vec![subject_uid]
             } else if let Some(targets) = event_targets {
                 targets.to_vec()
-            } else if active_phase.is_some()
-                && has_row_damage
-                && condition_uses_hit_targets
-                && uses_action_targets
-            {
+            } else if uses_committed_hits {
                 execution.attacked_targets.clone()
             } else if active_phase.is_some()
                 && uses_action_targets
@@ -408,7 +425,11 @@ pub(super) fn emit(
                     )
                 })
             };
-        if targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage) {
+        let uses_living_hits =
+            targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
+        let settles_each_target =
+            definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
+        if uses_living_hits && !settles_each_target {
             targets.retain(|target_uid| managers.hp.current(*target_uid) > 0);
         }
         if let Some(target_order) = behavior_target_order {
@@ -440,7 +461,15 @@ pub(super) fn emit(
         );
         let outputs_before = outputs.len();
         let target_count = targets.len();
-        for (target_index, target_uid) in targets.iter().copied().enumerate().skip(resume_target) {
+        let target_start = if slot_index == resume_slot {
+            resume_target
+        } else {
+            0
+        };
+        for (target_index, target_uid) in targets.iter().copied().enumerate().skip(target_start) {
+            if uses_living_hits && settles_each_target && managers.hp.current(target_uid) <= 0 {
+                continue;
+            }
             let target_outputs_before = outputs.len();
             if !has_row_damage && target_uid != 0 {
                 execution.primary_target_uid.get_or_insert(target_uid);
@@ -505,8 +534,7 @@ pub(super) fn emit(
                     }
                 }));
             }
-            if definition.target_emission_mode
-                == behavior::registry::TargetEmissionMode::EachSettled
+            if settles_each_target
                 && outputs.len() > target_outputs_before
                 && target_index + 1 < target_count
             {
@@ -520,7 +548,7 @@ pub(super) fn emit(
                 execution.resume_slot = slot_index;
                 execution.resume_target = target_index + 1;
                 let mut continuation = invocation.clone();
-                continuation.phase = active_phase;
+                continuation.phase = active_phase.or(invocation.phase);
                 continuation.additional_moxie = execution.context.additional_moxie;
                 return Ok(ControlFlow::Break(SkillEmission {
                     ops: outputs,

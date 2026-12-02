@@ -22,6 +22,7 @@ macro_rules! buff_act_definitions {
             $(, timing: $timing:ident)?
             $(, timings: [$($timing_event:expr => $event_timing:ident),*])?
             $(, timing_override: $timing_override:expr)?
+            $(, opening_health_effect_time: $opening_health_effect_time:expr)?
             $(, multiplicity: $multiplicity:ident)?
             $(, trigger_child_uid: $trigger_child_uid:expr)?
             $(, owns_duration: $owns_duration:expr)?
@@ -71,6 +72,7 @@ macro_rules! buff_act_definitions {
                     reaction_timing: buff_act_definitions!(@timing $($timing)?),
                     timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
                     timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
+                    opening_health_effect_time: buff_act_definitions!(@opening_health_effect_time $($opening_health_effect_time)?),
                     event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
                     owns_duration: buff_act_definitions!(@owns_duration $($owns_duration)?),
@@ -141,6 +143,8 @@ macro_rules! buff_act_definitions {
     (@timing) => { ReactionTiming::Immediate };
     (@timing_override $handler:expr) => { Some($handler) };
     (@timing_override) => { None };
+    (@opening_health_effect_time $value:expr) => { Some($value) };
+    (@opening_health_effect_time) => { None };
     (@owns_duration $handler:expr) => { Some($handler) };
     (@owns_duration) => { None };
     (@multiplicity $multiplicity:ident) => { RuntimeEventMultiplicity::$multiplicity };

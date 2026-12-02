@@ -436,49 +436,75 @@ fn power_card_upgrade_spends_the_rank_cost_before_upgrading_one_owned_card() {
         .unwrap();
     let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
     let behavior = ParsedBehavior::new(50034, "ConsumePowerUpgradeSkillCard", vec![2, 3]);
-    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
-    determinism.enqueue_hand_rank_choices([crate::engine::runtime::determinism::HandRankChoice {
-        opcode: 50034,
-        owner_uid: 10,
-        hand_index: 1,
-    }]);
-    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
-    let mut target = crate::engine::skill::target::TargetContext::default();
+    use crate::engine::{
+        runtime::determinism::{PaidCardRankChoice, RoundDeterminism},
+        skill::rule::ConfiguredRuleKey,
+    };
 
-    let ops = super::super::rule_ops(
-        BehaviorOpContext {
-            source_uid: 10,
-            source_team: 1,
-            target_uid: 10,
-            active_skill_id: 30650243,
-            transfer_count: 1,
-            event: None,
-            managers: &managers,
-            pool: &pool,
-            determinism: &mut determinism,
-            modifiers: &mut modifiers,
-            target: &mut target,
-        },
-        &behavior,
-    )
-    .unwrap();
+    let rule = ConfiguredRuleKey::new(
+        behavior.effect_id,
+        behavior.slot,
+        super::super::command_origin(&behavior).unwrap().key,
+    );
+    let mut natural = RoundDeterminism::default();
+    let rolled_index = natural.lua_random_index(2).unwrap();
+    let observed_index = 1 - rolled_index;
+    let upgraded_skills = [30650212, 30650222];
 
-    assert!(matches!(
-        ops.as_slice(),
-        [
-            RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
-                delta: -2,
-                ..
-            }))),
-            RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(
-                HandCardRankUp {
-                    owner_uid: 10,
-                    hand_index: 1,
+    for (next_skill_id, expected_index) in [
+        (upgraded_skills[observed_index], observed_index),
+        (upgraded_skills[rolled_index], rolled_index),
+    ] {
+        let mut determinism = RoundDeterminism::default();
+        determinism.replace_paid_card_ranks([PaidCardRankChoice {
+            rule,
+            producer_id: 30650243,
+            owner_uid: 10,
+            hand_index: observed_index,
+            cost: 2,
+            next_skill_id,
+        }]);
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        let ops = super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 30650243,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+
+        assert_eq!(
+            determinism.lua_random_index(1000),
+            natural.clone().lua_random_index(1000)
+        );
+        assert!(matches!(
+            ops.as_slice(),
+            [
+                RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
+                    delta: -2,
                     ..
-                }
-            )))
-        ]
-    ));
+                }))),
+                RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(
+                    HandCardRankUp {
+                        owner_uid: 10,
+                        hand_index,
+                        ..
+                    }
+                )))
+            ] if *hand_index == expected_index
+        ));
+    }
 }
 
 #[test]

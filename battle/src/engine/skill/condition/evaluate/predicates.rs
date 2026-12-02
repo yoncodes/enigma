@@ -152,6 +152,9 @@ pub(super) fn condition_kind_matches(
             compare,
             threshold,
         } => buff::buff_status_count(status_ids, compare, threshold, condition_targets, managers),
+        ParsedConditionKind::PrimaryStatusPresent(statuses) => {
+            buff::primary_status_present(statuses, condition_targets, managers)
+        }
         ParsedConditionKind::PrimaryStatusAbsent(statuses) => {
             buff::primary_status_absent(statuses, condition_targets, managers)
         }
@@ -184,6 +187,10 @@ pub(super) fn condition_kind_matches(
         } => {
             buff::per_team_buff_status_type_count(status_ids, divisor, condition_targets, managers)
         }
+        ParsedConditionKind::PerFieldAllyStatusTypeCount {
+            status_ids, divisor, ..
+        } => buff::field_ally_status_type_count(source_uid, status_ids, pool, managers)
+            .is_some_and(|count| count >= *divisor),
         ParsedConditionKind::PerConduitCounter {
             kind,
             divisor,
@@ -484,12 +491,13 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::ActiveUseSkill { slot } => {
             actions::active_use_skill(slot, pool, context)
         }
-        ParsedConditionKind::ActiveAllyUseSkill { slot } => {
-            actions::active_ally_use_skill(slot, pool, context)
-        }
-        ParsedConditionKind::ActiveUseSkillBySource { slot } => {
+        ParsedConditionKind::ActiveAllyUseSkill { slot }
+        | ParsedConditionKind::ActiveUseSkillBySource { slot } => {
             actions::active_use_skill_by_source(slot, condition_targets, pool, context)
         }
+        ParsedConditionKind::ActiveAttackTargetBuffGroup { group_id } => actions::attack_target_buff_group(
+            *group_id, condition_targets, managers, context,
+        ),
         ParsedConditionKind::UseSkillRank(ranks) => {
             actions::use_skill_rank(ranks, source_uid, context)
         }
@@ -700,6 +708,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::NoActionRound => {
             managers.is_some_and(|managers| !managers.card.acted_this_round(source_uid))
         }
+        ParsedConditionKind::IdleEnemyCount => managers.is_some_and(|managers| {
+            super::super::no_action_unit::count(source_uid, managers, pool) > 0
+        }),
         ParsedConditionKind::Unsupported(_) => false,
     }
 }

@@ -1,6 +1,7 @@
 use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
+    event::payload::BattleEvent,
     manager::{
         buff::{BuffCommand, BuffGrant, BuffSetState},
         hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
@@ -9,7 +10,7 @@ use crate::engine::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
         rule::{
-            RuleReferences,
+            CommandOrigin, RuleReferences,
             output::{BattleCommand, RuleOp},
         },
     },
@@ -21,45 +22,7 @@ impl BehaviorHandler for Handler {
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         let origin = super::command_origin(behavior)?;
         match behavior.spec.kind {
-            BehaviorKind::OriginDamageFromInjuryBankBuff => {
-                let [permille] = behavior.args.as_slice() else {
-                    return None;
-                };
-                if *permille <= 0 {
-                    return None;
-                }
-                let amount = crate::engine::skill::buff_act::injury_bank::state(
-                    context.managers,
-                    context.source_uid,
-                )
-                .map(|state| state.current * *permille / 1000)
-                .unwrap_or_default();
-                if amount <= 0 {
-                    return Some(Vec::new());
-                }
-                Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                    HpLoss {
-                        origin,
-                        source_uid: context.source_uid,
-                        target_uid: context.target_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        hurt: Some(HurtInfoData {
-                            from_uid: context.source_uid,
-                            is_crit: false,
-                            career_restraint: false,
-                            reduce_hp: 0,
-                            effect_id: context.active_skill_id,
-                            skill_id: context.active_skill_id,
-                            damage_from: HurtDamageFromType::SkillEffect,
-                            buff_act_id: 0,
-                            buff_uid: 0,
-                            hurt_effect_type: EffectType::Origindamage as i32,
-                            display_amount: None,
-                        }),
-                    },
-                )))])
-            }
+            BehaviorKind::OriginDamageFromInjuryBankBuff => damage(context, behavior, origin),
             BehaviorKind::RealDamageSelfAndAddBuffToTarget => {
                 let [loss_permille, buff_id] = behavior.args.as_slice() else {
                     return None;
@@ -162,4 +125,64 @@ impl BehaviorHandler for Handler {
             summons: Vec::new(),
         }
     }
+}
+
+pub(super) struct ReceivedHealDamage;
+
+impl BehaviorHandler for ReceivedHealDamage {
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        if !matches!(
+            context.event,
+            Some(BattleEvent::HpHealed { target_uid, .. }) if *target_uid == context.source_uid
+        ) {
+            return Some(Vec::new());
+        }
+        damage(context, behavior, super::command_origin(behavior)?)
+    }
+}
+
+pub(super) fn supports_damage(behavior: &ParsedBehavior) -> bool {
+    matches!(behavior.args.as_slice(), [rate] if *rate > 0)
+}
+
+fn damage(
+    context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+    origin: CommandOrigin,
+) -> Option<Vec<RuleOp>> {
+    let [permille] = behavior.args.as_slice() else {
+        return None;
+    };
+    if *permille <= 0 {
+        return None;
+    }
+    let amount =
+        crate::engine::skill::buff_act::injury_bank::state(context.managers, context.source_uid)
+            .map(|state| state.current * *permille / 1000)
+            .unwrap_or_default();
+    if amount <= 0 {
+        return Some(Vec::new());
+    }
+    Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
+        HpLoss {
+            origin,
+            source_uid: context.source_uid,
+            target_uid: context.target_uid,
+            amount,
+            config_effect: behavior.config_effect,
+            hurt: Some(HurtInfoData {
+                from_uid: context.source_uid,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: context.active_skill_id,
+                skill_id: context.active_skill_id,
+                damage_from: HurtDamageFromType::SkillEffect,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Origindamage as i32,
+                display_amount: None,
+            }),
+        },
+    )))])
 }

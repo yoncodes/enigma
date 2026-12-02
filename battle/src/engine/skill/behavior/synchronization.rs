@@ -373,6 +373,7 @@ fn damage_rule_ops(
         amount: damage.amount,
         config_effect: damage.config_effect,
         effect_kind: damage.effect_kind,
+        typed_attack: None,
         assassinate: damage.assassinate,
         ignore_riposte: damage.ignore_riposte,
         hurt: damage.hurt,

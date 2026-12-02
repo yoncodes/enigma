@@ -1,5 +1,6 @@
 use crate::engine::{
     entity::skill::Skill,
+    event::payload::BattleEvent,
     manager::{
         buff::{BuffCommand, BuffConsume, BuffSelector, DepletedBuff},
         emanation::EmanationKind,
@@ -189,6 +190,14 @@ impl BehaviorHandler for Handler {
                     .into();
                 invocation.target =
                     crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
+                if matches!(context.event,
+                    Some(BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change))
+                        if change.target_uid == context.source_uid
+                            && change.buff_id == *buff_id
+                            && change.after_amount > change.before_amount)
+                {
+                    invocation.extra_skill_kind = Some(ExtraSkillKind::FollowUp);
+                }
                 Some(vec![
                     RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
                         origin,
@@ -337,6 +346,12 @@ impl BehaviorHandler for Handler {
                         skill_id,
                     }
                     .into();
+                if let Some(BattleEvent::AllyAction(action)) = context.event
+                    && action.target_uid != 0
+                {
+                    invocation.target =
+                        crate::engine::skill::action::SkillTarget::Explicit(action.target_uid);
+                }
                 invocation.extra_skill_kind = skill_kind_from_is_extra(
                     crate::engine::skill::effect::catalog::configured_extra_kind(skill_id),
                 );
@@ -447,8 +462,13 @@ impl BehaviorHandler for Handler {
                     crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
                 invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
                 invocation.frame_target = Some(context.target_uid);
-                // The cast follows the casting action's own after-attack and ally-action reactions.
-                invocation.start = crate::engine::skill::action::SkillStart::AfterCurrentAction;
+                if !matches!(
+                    context.event,
+                    Some(BattleEvent::FieldChanged(change))
+                        if change.kind == crate::engine::manager::field::FieldChangeKind::Replacing
+                ) {
+                    invocation.start = crate::engine::skill::action::SkillStart::AfterCurrentAction;
+                }
                 Some(vec![RuleOp::Skill(invocation)])
             }
             BehaviorKind::DirectUseSkill2 => {

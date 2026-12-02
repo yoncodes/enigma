@@ -4,6 +4,12 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (749, "OverflowPowerAddBuff") => OverflowPowerAddBuff,
+        effect_time_subscription: false, events: [EventKind::EurekaChanged],
+        scoped_runtime: buff_act::overflow_power_add_buff::rule_ops,
+        supports: buff_act::overflow_power_add_buff::supports, references: references_for_feature, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(749, "OverflowPowerAddBuff"), &[EffectType::Overflowpoweraddbuff as i32])
+            .with_untagged_grant_marker());
     (750, "PowerCantDecr") => PowerCantDecr,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(750, "PowerCantDecr"), &[EffectType::Powercantdecr as i32])
@@ -15,7 +21,7 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1137, "EntityExSkillNotCalSize"), &[EffectType::None as i32]));
     (953, "BloodPoolTag") => BloodPoolTag,
-        events: [EventKind::HpLost, EventKind::GaugeChanged],
+        events: [EventKind::HpLost, EventKind::GaugeChanged, EventKind::DefenderReservePromoted],
         setup: [BattleStart(0), Unconditional(0), RoundStart(-1)], independent_setup: [BattleStart(0, 1), Unconditional(0, 0), RoundStart(-1, 0)],
         publications: [EventKind::GaugeChanged => BeforePublish],
         frame: CausingFrame,
@@ -179,6 +185,7 @@ buff_act_definitions! {
     (1041, "RaspberryBigSkill") => RaspberryBigSkill,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1041, "RaspberryBigSkill"), &[EffectType::None as i32]));
     (1042, "Raspberry") => Raspberry, events: [EventKind::BuffRemoved],
+        opening_health_effect_time: buff_act::effect_time::ROUND_START_DURATION,
         runtime: |context| buff_act::raspberry::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, parser: buff_act::raspberry::parse_feature,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1042, "Raspberry"), &[EffectType::None as i32]).with_max_hp(1, 1042));

@@ -140,7 +140,7 @@ pub(super) fn rank_up_deck_range(
     let mut rank_results = Vec::new();
     rank_results.extend(
         manager
-            .rank_up_deck_range(change.from, change.to, change.rank_delta)?
+            .rank_up_deck_range(&change)?
             .into_iter()
             .map(|change| CardRankResult::Changed(Box::new(change))),
     );

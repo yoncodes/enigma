@@ -96,7 +96,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     let pool = lifecycle_pool.as_ref().unwrap_or(pool);
     let lifecycle_owner = match event {
         BattleEvent::EntityEntered { target_uid, .. }
-        | BattleEvent::EntityTransformed { target_uid } => Some([*target_uid]),
+        | BattleEvent::EntityTransformed { target_uid, .. } => Some([*target_uid]),
         _ => None,
     };
     let requested_owner_uids =
@@ -135,7 +135,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     }
     let transaction_ops = if !matches!(lane, Some(ReactionLane::Skills)) {
         crate::engine::skill::buff_act::transaction_rule_ops_for(managers, event, |definition| {
-            reaction_lane_accepts_buff_act(lane, definition.key.opcode, definition.key.type_name)
+            reaction_lane_accepts_buff_act(
+                lane,
+                definition.key.opcode,
+                definition.key.type_name,
+                None,
+            )
         })
     } else {
         Vec::new()
@@ -146,7 +151,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     let mut transaction_frame_groups = std::collections::HashMap::new();
     for (feature, op) in transaction_ops {
         let definition = required_buff_act_definition(feature.act_id(), &feature.act_type)?;
-        if !reaction_lane_accepts_buff_act(lane, definition.key.opcode, definition.key.type_name) {
+        if !reaction_lane_accepts_buff_act(
+            lane,
+            definition.key.opcode,
+            definition.key.type_name,
+            Some(feature.effect_time),
+        ) {
             continue;
         }
         let timing = definition.runtime.reaction_timing;
@@ -429,18 +439,16 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     Ok(reactions)
 }
 
-fn reaction_lane_accepts_buff_act(lane: Option<ReactionLane>, act_id: i32, act_type: &str) -> bool {
-    match lane {
-        Some(ReactionLane::BuffActsBeforeSettlement) => {
-            crate::engine::skill::buff_act::registry::reaction_timing(act_id, act_type)
-                != ReactionTiming::AfterSettlement
-        }
-        Some(ReactionLane::BuffActsAfterSettlement) => {
-            crate::engine::skill::buff_act::registry::reaction_timing(act_id, act_type)
-                == ReactionTiming::AfterSettlement
-        }
-        _ => true,
-    }
+fn reaction_lane_accepts_buff_act(
+    lane: Option<ReactionLane>,
+    act_id: i32,
+    act_type: &str,
+    effect_time: Option<i32>,
+) -> bool {
+    lane.is_none_or(|lane| {
+        let timing = crate::engine::skill::buff_act::registry::reaction_timing(act_id, act_type);
+        lane.accepts_buff_act(act_id, act_type, effect_time, timing)
+    })
 }
 
 fn queued_selected_timing(

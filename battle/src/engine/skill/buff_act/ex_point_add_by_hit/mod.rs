@@ -35,10 +35,15 @@ pub fn rule_ops(
     if !super::subscriber_is_kind(subscriber, super::registry::BuffActKind::ExPointAddByHit) {
         return None;
     }
-    let BattleEvent::Hit(hit) = event else {
-        return Some(Vec::new());
+    let (source_uid, target_uid) = match event {
+        BattleEvent::Hit(hit) => (hit.source_uid, hit.target_uid),
+        BattleEvent::AttackAvoided {
+            source_uid,
+            target_uid,
+        } => (*source_uid, *target_uid),
+        _ => return Some(Vec::new()),
     };
-    if !subscriber.owner_alive || hit.target_uid != subscriber.owner_uid {
+    if !subscriber.owner_alive || target_uid != subscriber.owner_uid {
         return Some(Vec::new());
     }
     let layer = managers
@@ -62,7 +67,7 @@ pub fn rule_ops(
         RuleOp::Command(BattleCommand::HitMoxieAward(HitMoxieAward {
             origin,
             buff_id: subscriber.buff_id,
-            recipient_uid: hit.source_uid,
+            recipient_uid: source_uid,
             delta,
         })),
     ])

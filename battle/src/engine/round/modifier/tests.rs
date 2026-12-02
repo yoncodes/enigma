@@ -161,8 +161,8 @@ fn active_buff_action_modifier_applies_to_its_own_living_team() {
         ))
         .unwrap();
 
-    assert_eq!(active_buff_action_bonus(&managers, 1), 0);
-    assert_eq!(active_buff_action_bonus(&managers, 2), 1);
+    assert_eq!(add_action_point::team_bonus(&managers, 1), 0);
+    assert_eq!(add_action_point::team_bonus(&managers, 2), 1);
     assert_eq!(
         ai_action_bonus(&pool, &managers, &catalog, &mut determinism, context),
         1
@@ -185,5 +185,5 @@ fn active_buff_action_modifier_applies_to_its_own_living_team() {
         ))
         .unwrap();
 
-    assert_eq!(active_buff_action_bonus(&dead_managers, 2), 0);
+    assert_eq!(add_action_point::team_bonus(&dead_managers, 2), 0);
 }

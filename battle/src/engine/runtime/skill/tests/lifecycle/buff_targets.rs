@@ -402,6 +402,96 @@ fn aggregate_buff_count_with_target_999_applies_to_the_action_targets() {
 }
 
 #[test]
+fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
+    crate::test_support::init_config();
+    let mut fight = target_301_fight();
+    fight.defender.as_mut().unwrap().entitys = [-1, -2, -3]
+        .into_iter()
+        .map(|uid| FightEntityInfo {
+            uid: Some(uid),
+            current_hp: Some(100),
+            ..Default::default()
+        })
+        .collect();
+    let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        source_uid: 10,
+        card_index: 0,
+        skill_id: 30620121,
+        target_uid: -2,
+        target_uids: vec![-2, -1],
+        attacked_target_uids: vec![-2, -1],
+        phase: SkillPhase::AfterHit,
+        skill_slot: 2,
+        is_attack: true,
+        rank: 1,
+        skill_type: 2,
+        effect_tag: 0,
+        assassinate: false,
+        ignore_riposte: false,
+        damage_amount: 2,
+        kill_count: 0,
+        crit_count: 0,
+        guard_break_count: 0,
+        additional_moxie: 0,
+        extra_skill_kind: 0,
+        mode: SkillExecutionMode::Active,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
+        team_injury_count_round: 0,
+        card_enchants: Vec::new(),
+        buff_additions: Vec::new(),
+    });
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [30620144, 823100141, 1183003], []);
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    for (skill_id, buff_id, condition, targets) in [
+        (
+            30620144,
+            30620111,
+            DefinitionKey::new(502210, "ActiveUseSkill"),
+            &[-2, -1][..],
+        ),
+        (
+            823100141,
+            823100104,
+            DefinitionKey::new(501210, "UseHurtSkill"),
+            &[-2, -1][..],
+        ),
+        (
+            1183003,
+            4071,
+            DefinitionKey::new(501210, "UseHurtSkill"),
+            &[-2][..],
+        ),
+    ] {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.condition_key = Some(condition);
+        invocation.phase = Some(SkillPhase::AfterHit);
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Event(event.clone()),
+        )
+        .unwrap();
+
+        assert_eq!(
+            buff_grant_targets(&ops, buff_id),
+            targets,
+            "skill {skill_id}"
+        );
+    }
+}
+
+#[test]
 fn after_damage_reaction_requires_an_action_for_other_skills() {
     crate::test_support::init_config();
     let fight = target_301_fight();

@@ -505,7 +505,7 @@ fn team_status_type_groups_keep_divisor_cap_and_categories() {
             "PerSelfTeamTypeType2BuffTypeIdNum",
             &["3".into(), "5".into(), "1,3,5,7,14".into()]
         ),
-        Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
             status_ids: vec![1, 3, 5, 7, 14],
             divisor: 3,
             max_count: 5,
@@ -993,6 +993,33 @@ fn round_start_hp_gates_keep_their_exact_setup_stages() {
             threshold: 500,
         })
     );
+}
+
+#[test]
+fn buff_type_equality_keeps_the_exact_after_damage_route() {
+    let name = "HasTypeIdBuffEqual";
+    assert_eq!(
+        parse(504208, name, &["12410010".into(), "2".into()]),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![12410010],
+            compare: super::super::super::parse::ConditionCompare::Equal,
+            threshold: 2,
+        })
+    );
+    assert_eq!(
+        find_key(504208, name).map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        })
+    );
+    for invalid in [
+        vec!["12410010".into(), "0".into()],
+        vec!["12410010,12410011".into(), "2".into()],
+        vec!["12410010".into(), "2".into(), "3".into()],
+    ] {
+        assert!(parse(504208, name, &invalid).is_none());
+    }
 }
 
 #[test]

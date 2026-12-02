@@ -571,10 +571,21 @@ pub fn run_round_end_final_settlement(
 ) -> Result<DrainResult, DrainError> {
     let pool = &pool.runtime_view(managers);
     let owner_uids = final_settlement_owner_order(pool, managers);
+    let mut initial_owners = owner_uids.clone();
+    for side in [
+        crate::engine::fight::rules::ATTACKER_SIDE_UID,
+        crate::engine::fight::rules::DEFENDER_SIDE_UID,
+    ] {
+        for assist in pool.assist_boss(side) {
+            if !initial_owners.contains(&assist) {
+                initial_owners.push(assist);
+            }
+        }
+    }
     let initial = drain::run_grouped_owner_event_lanes(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::BuffsSettled(settled_buffs.clone()),
-        &owner_uids,
+        &initial_owners,
         &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
     )?;
     let mut result = begin_round_phase(RoundPhase::RoundEndFinalSettlement);
@@ -596,8 +607,7 @@ pub fn run_round_end_final_settlement(
         );
     }
     for team in [1, 2] {
-        let ops = crate::engine::mechanic::array_lifetime::advance(managers, team);
-        if !ops.is_empty() {
+        if let Some(advance) = crate::engine::mechanic::array_lifetime::advance(managers, team) {
             append_round_phase(
                 &mut result,
                 drain::run_command_group_as(
@@ -607,9 +617,22 @@ pub fn run_round_end_final_settlement(
                     determinism,
                     context,
                     FrameOwner::ArrayDuration,
-                    ops,
+                    advance.commands,
                 )?,
             );
+            if !advance.casts.is_empty() {
+                append_round_phase(
+                    &mut result,
+                    drain::run(
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        context,
+                        advance.casts.into_iter().map(RuleOp::Skill),
+                    )?,
+                );
+            }
         }
     }
     let take_stage = effect_time::ROUND_END_FINAL_SETTLEMENT;

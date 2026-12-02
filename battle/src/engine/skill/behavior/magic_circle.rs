@@ -53,24 +53,19 @@ pub fn deploy_rule_ops(
             thresholds: field_thresholds(circle_id, team, managers),
         },
     }));
+    let timed = managers.catalog().uses_array_duration(circle_id);
     let mut ops = match managers.field.get(team) {
-        Some(current)
-            if current.definition.field_id == circle_id
-                && array_lifetime::is_timed(current, managers.catalog()) =>
-        {
-            array_lifetime::withdraw(managers, current, origin)
+        Some(current) if timed && array_lifetime::is_timed(current, managers.catalog()) => {
+            array_lifetime::replace(managers, current, origin)
         }
         Some(_) => return Some(vec![field]),
         None => Vec::new(),
     };
-    let array_owner = managers
-        .catalog()
-        .uses_array_duration(circle_id)
-        .then_some(ArrayBuffOwner {
-            team,
-            field_id: circle_id,
-            caster_uid: source_uid,
-        });
+    let array_owner = timed.then_some(ArrayBuffOwner {
+        team,
+        field_id: circle_id,
+        caster_uid: source_uid,
+    });
     let grant = |target_uid, buff_id| {
         let grant = BuffGrantChild {
             origin,
@@ -281,7 +276,7 @@ fn references(behavior: &ParsedBehavior) -> RuleReferences {
             .then(|| behavior.arg(0))
             .flatten()
             .into_iter()
-            .flat_map(self_skills)
+            .flat_map(referenced_skills)
             .collect(),
         buffs: Vec::new(),
         models: Vec::new(),
@@ -289,10 +284,17 @@ fn references(behavior: &ParsedBehavior) -> RuleReferences {
     }
 }
 
-pub fn self_skills(circle_id: i32) -> Vec<i32> {
+fn referenced_skills(circle_id: i32) -> Vec<i32> {
     crate::catalog::BattleCatalog::try_global()
         .and_then(|catalog| catalog.magic_circle(circle_id))
-        .map(|definition| definition.self_skills)
+        .map(|definition| {
+            definition
+                .self_skills
+                .into_iter()
+                .chain(definition.enemy_skills)
+                .chain(definition.end_skills)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -306,6 +308,27 @@ pub fn active_self_skills(
         .and_then(|field| managers.catalog().magic_circle(field.definition.field_id))
         .map(|definition| definition.self_skills)
         .unwrap_or_default()
+}
+
+pub use opposing::route_gaps as opposing_array_route_gaps;
+pub(crate) use opposing::supports_setup as supports_opposing_setup;
+
+mod opposing;
+
+pub(crate) fn opposing_round_start_skills(
+    team: i32,
+    managers: &BattleManagers,
+) -> Option<(i64, i32, Vec<i32>)> {
+    use crate::engine::fight::rules::{ATTACKER_SIDE_UID, DEFENDER_SIDE_UID};
+
+    let (side_uid, opponent) = match team {
+        1 => (ATTACKER_SIDE_UID, 2),
+        2 => (DEFENDER_SIDE_UID, 1),
+        _ => return None,
+    };
+    let field = managers.field.get(opponent)?;
+    let definition = managers.catalog().magic_circle(field.definition.field_id)?;
+    Some((side_uid, field.definition.field_id, definition.enemy_skills))
 }
 
 pub fn emit_attributes(

@@ -10,6 +10,7 @@ pub const fn definition(
         key: DefinitionKey::new(opcode, type_name),
         parse,
         role: metadata.role,
+        qualifies_driver: metadata.qualifies_driver,
         read_timing: metadata.read_timing,
         dependencies: metadata.dependencies,
         dependency_phase: metadata.dependency_phase,
@@ -33,6 +34,7 @@ pub const fn definition(
         companion_setup: metadata.companion_setup,
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
+        opposing_array_setup: metadata.opposing_array_setup,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
         attacker_setup_override: metadata.attacker_setup_override,
     }
@@ -41,6 +43,7 @@ pub const fn definition(
 pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Predicate,
+        qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
         dependency_phase: None,
@@ -64,6 +67,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        opposing_array_setup: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -81,6 +85,7 @@ pub(super) const fn phased_predicate(
 pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Trigger { event, phase },
+        qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies: &[],
         dependency_phase: None,
@@ -104,6 +109,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        opposing_array_setup: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -116,6 +122,7 @@ pub const fn setup_route(
 ) -> ConditionMetadata {
     ConditionMetadata {
         role: ConditionRole::Setup { stage, priority },
+        qualifies_driver: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
         dependency_phase: None,
@@ -139,13 +146,27 @@ pub const fn setup_route(
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        opposing_array_setup: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
 }
 
+pub const fn opposing_array_setup(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opposing_array_setup = true;
+    metadata
+}
+
 pub const fn before_publish(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.publication = PublicationPhase::BeforePublish;
+    metadata
+}
+
+pub(super) const fn qualifies_driver(
+    mut metadata: ConditionMetadata,
+    key: DefinitionKey,
+) -> ConditionMetadata {
+    metadata.qualifies_driver = Some(key);
     metadata
 }
 
@@ -299,6 +320,13 @@ pub const fn uses_active_skill_targets(mut metadata: ConditionMetadata) -> Condi
 
 pub const fn uses_active_skill_target_group(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.behavior_target_source = BehaviorTargetSource::ActiveSkillTargetGroup;
+    metadata
+}
+
+pub(super) const fn uses_inherited_skill_targets(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.behavior_target_source = BehaviorTargetSource::InheritedSkillTargets;
     metadata
 }
 

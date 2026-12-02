@@ -223,7 +223,7 @@ pub(super) struct ReleasedEvents<'a> {
     pub(super) team_layer_settlements: Vec<BattleEvent>,
     pub(super) released_hit_events: Option<&'a [Vec<BattleEvent>]>,
     pub(super) terminal_owner_uids: Option<&'a [i64]>,
-    pub(super) pending_deaths: Option<&'a [PendingDeath]>,
+    pub(super) death_groups: Option<&'a [DeathEventGroup]>,
     pub(super) was_skill_action_started: bool,
     pub(super) was_hp_batch: bool,
 }
@@ -259,7 +259,7 @@ pub(super) fn dispatch_after(
         team_layer_settlements,
         released_hit_events,
         terminal_owner_uids,
-        pending_deaths,
+        death_groups,
         was_skill_action_started,
         was_hp_batch,
     } = events;
@@ -292,7 +292,7 @@ pub(super) fn dispatch_after(
                 owner_uids: terminal_owner_uids,
                 lane: None,
             },
-            pending_deaths,
+            death_groups,
             field_transfer_owner,
         )?
     };

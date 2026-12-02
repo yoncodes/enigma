@@ -4,6 +4,7 @@ use crate::test_support::init_config;
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, PowerInfo};
 
 mod actions;
+mod attack_target_group;
 mod buffs;
 mod counts;
 mod mane;

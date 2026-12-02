@@ -126,11 +126,8 @@ pub(super) fn run_round_start_before_duration(
         )?,
     );
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        drain::ReactionLane::BuffActsBeforeSettlement,
         Some(owner_uids),
     )?;
     if split_settlement {
@@ -194,30 +191,25 @@ pub(super) fn run_round_start_before_duration(
 }
 
 pub(super) fn run_round_start_loss_mechanics(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
+    lane: drain::ReactionLane,
     buff_owner_uids: Option<&[i64]>,
 ) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
-    let active_features = managers
-        .buff
-        .active_features(&managers.hp)
-        .into_iter()
-        .collect::<Vec<_>>();
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let mut active_features = managers.buff.active_features(&managers.hp);
     let result = drain::run_group_event(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::RoundStart,
-        drain::ReactionLane::BuffActsBeforeSettlement,
+        lane,
         buff_owner_uids,
     )?;
     let loss_by_instance = raspberry_losses(&result);
-    let capacity_groups = crate::engine::mechanic::shadow_cloak::capacity_rule_groups(
-        managers,
-        &active_features,
-        &loss_by_instance,
-    )?;
     let buff_owner_uids = buff_owner_uids.map_or_else(
         || {
             active_features
@@ -232,6 +224,27 @@ pub(super) fn run_round_start_loss_mechanics(
         },
         <[i64]>::to_vec,
     );
+    if matches!(
+        lane,
+        drain::ReactionLane::OpeningHealthSettlement
+            | drain::ReactionLane::OpeningBuffActsBeforeSettlement
+    ) {
+        active_features.retain(|feature| {
+            feature.act_id().is_some_and(|opcode| {
+                lane.accepts_buff_act(
+                    opcode,
+                    &feature.act_type,
+                    Some(feature.effect_time),
+                    crate::engine::event::subscription::ReactionTiming::Immediate,
+                )
+            })
+        });
+    }
+    let capacity_groups = crate::engine::mechanic::shadow_cloak::capacity_rule_groups(
+        managers,
+        &active_features,
+        &loss_by_instance,
+    )?;
     Ok((
         result,
         RoundStartSettlementPlan::new(capacity_groups, buff_owner_uids),

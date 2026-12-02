@@ -4,7 +4,9 @@ use sonettobuf::CardInfo;
 
 use crate::engine::manager::card::{CardPlayChoice, RefilledCardSource};
 
+mod paid_card_rank;
 mod random_buff;
+pub use paid_card_rank::PaidCardRankChoice;
 pub use random_buff::RandomBuffChoice;
 
 type StartDeckSeed = (Vec<CardInfo>, Vec<CardInfo>, Vec<CardInfo>, usize);
@@ -78,6 +80,7 @@ pub struct RoundDeterminism {
     pub skill_targets: Vec<SkillTargetChoice>,
     start_decks: VecDeque<StartDeckSeed>,
     card_draws: VecDeque<CardInfo>,
+    spellbox_draws: Vec<(i64, i32)>,
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
@@ -95,6 +98,7 @@ pub struct RoundDeterminism {
     random_buff_choices: VecDeque<i32>,
     random_buff_pools: VecDeque<RandomBuffChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
+    paid_card_ranks: VecDeque<PaidCardRankChoice>,
     hand_card_choices: VecDeque<HandCardChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,
@@ -143,6 +147,14 @@ impl RoundDeterminism {
         !self.card_draws.is_empty()
     }
 
+    pub(crate) fn replace_spellbox_draws(&mut self, draws: Vec<(i64, i32)>) {
+        self.spellbox_draws = draws;
+    }
+
+    pub(crate) fn spellbox_draw(&self, position: usize) -> Option<(i64, i32)> {
+        self.spellbox_draws.get(position).copied()
+    }
+
     pub fn clear_card_draws(&mut self) {
         self.card_draws.clear();
     }
@@ -150,14 +162,7 @@ impl RoundDeterminism {
     pub fn draw_cards(&mut self, candidates: &[CardInfo], count: usize) -> Vec<CardInfo> {
         (0..count)
             .filter_map(|_| {
-                if let Some(queued) = self.card_draws.pop_front()
-                    && let Some(candidate) = candidates
-                        .iter()
-                        .find(|candidate| {
-                            candidate.uid == queued.uid && candidate.skill_id == queued.skill_id
-                        })
-                        .cloned()
-                {
+                if let Some(candidate) = self.take_card_draw(candidates) {
                     return Some(candidate);
                 }
                 let index =
@@ -165,6 +170,14 @@ impl RoundDeterminism {
                 Some(candidates[index].clone())
             })
             .collect()
+    }
+
+    pub(crate) fn take_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        let queued = self.card_draws.pop_front()?;
+        candidates
+            .iter()
+            .find(|candidate| candidate.uid == queued.uid && candidate.skill_id == queued.skill_id)
+            .cloned()
     }
 
     pub fn enqueue_crystal_cards(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
@@ -315,6 +328,16 @@ impl RoundDeterminism {
         self.periodic_origin_crits
             .remove(&(carrier_id, source_uid, target_uid))
             .unwrap_or(natural)
+    }
+
+    pub(crate) fn validate_periodic_crit(
+        &mut self,
+        key: (i32, i64, i64),
+        is_unique: impl FnOnce() -> bool,
+    ) {
+        if self.periodic_origin_crits.contains_key(&key) && !is_unique() {
+            self.periodic_origin_crits.remove(&key);
+        }
     }
 
     pub fn roll_additional_crit(

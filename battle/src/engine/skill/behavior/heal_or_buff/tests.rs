@@ -12,6 +12,10 @@ use crate::engine::{
 };
 
 fn ops(current_hp: i32, mode: i32, is_crit: bool) -> Vec<RuleOp> {
+    case(current_hp, mode, is_crit).1
+}
+
+fn case(current_hp: i32, mode: i32, is_crit: bool) -> (BattleManagers, Vec<RuleOp>) {
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![
@@ -50,7 +54,7 @@ fn ops(current_hp: i32, mode: i32, is_crit: bool) -> Vec<RuleOp> {
         vec![500, mode, 102, 800, 30470151],
     );
     behavior.config_effect = 60179;
-    rule_ops(
+    let ops = rule_ops(
         BehaviorOpContext {
             source_uid: 10,
             source_team: 1,
@@ -66,7 +70,8 @@ fn ops(current_hp: i32, mode: i32, is_crit: bool) -> Vec<RuleOp> {
         },
         &behavior,
     )
-    .unwrap()
+    .unwrap();
+    (managers, ops)
 }
 
 #[test]
@@ -93,14 +98,30 @@ fn hp_branch_preserves_the_captured_heal_crit_kind() {
 }
 
 #[test]
-fn hp_branch_grants_the_configured_buff_above_the_threshold() {
-    assert!(matches!(
-        ops(501, 0, false).as_slice(),
-        [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))]
-            if grant.buff_id == 30470151
-                && grant.source_uid == 10
-                && grant.target_uid == 11
-    ));
+fn hp_branch_replaces_the_configured_shield_above_the_threshold() {
+    use crate::engine::manager::shield;
+
+    crate::test_support::init_config();
+    let (mut managers, ops) = case(501, 0, false);
+    let [RuleOp::Command(BattleCommand::Shield(grant))] = ops.as_slice() else {
+        panic!("expected shield grant");
+    };
+    let first = shield::execute(&mut managers, *grant).unwrap();
+    let carrier = first.buff.unwrap().change.added.unwrap().buff;
+    assert_eq!(carrier.buff_id, Some(30470151));
+    assert_eq!(carrier.from_uid, Some(10));
+    assert_eq!(managers.hp.shield(11), 960);
+
+    let second = shield::execute(&mut managers, *grant).unwrap();
+    let retired = second.retired.unwrap();
+    assert_eq!(Some(retired.buff_uid), carrier.uid);
+    assert_eq!(retired.value, 960);
+    let changes = second.buff.unwrap().change;
+    assert_eq!(changes.removed.len(), 1);
+    assert_eq!(changes.removed[0].buff.uid, carrier.uid);
+    assert_ne!(changes.added.unwrap().buff.uid, carrier.uid);
+    assert_eq!(second.hp.unwrap().shield_granted.unwrap().added, 960);
+    assert_eq!(managers.hp.shield(11), 960);
 }
 
 #[test]

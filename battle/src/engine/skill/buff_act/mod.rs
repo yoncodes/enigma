@@ -33,6 +33,8 @@ pub mod attr_from_entity_no_layer;
 pub mod attr_only_cal_damage_attack;
 pub mod attr_only_cal_damage_hp_replace_attack;
 pub mod attr_only_cal_damage_replace_attr_ad_creator;
+pub mod be_attack_add_buff;
+pub mod be_attack_attribute_accrual;
 pub mod be_attack_by_emitter_damage;
 pub mod be_attacked_from_use_skill;
 pub mod bendith;
@@ -128,6 +130,7 @@ pub mod monitor_continue_channel;
 pub(crate) mod moxie_might_field;
 pub mod must_crit_and_fix_temp_attr;
 pub mod nuo_di_ka_cast_channel;
+mod overflow_power_add_buff;
 pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
@@ -162,6 +165,7 @@ pub mod transfer_energy_buff;
 pub(crate) mod ultimate_attribute;
 mod ultimate_cost;
 pub mod ultimate_moxie_heal;
+pub(crate) mod ultimate_rank;
 pub mod unlock_sovereign_card;
 pub mod use_damage_skill_add_to_target;
 pub mod use_skill;
@@ -353,6 +357,7 @@ pub enum BuffActFrameSource {
 pub enum BuffActFrameOwner {
     Subscriber,
     Instance,
+    Reward { buff_id: i32 },
     Event,
     UntargetedEvent,
     Command,

@@ -10,3 +10,4 @@ mod lifecycle;
 mod linked_damage;
 mod modifiers;
 mod routing_and_crit;
+mod shell;

@@ -27,7 +27,9 @@ fn active_hit_deferral_carries_its_primary_skill_hp_transaction() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from,
+            typed_attack: None,
             share_count: 0,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -38,10 +40,11 @@ fn active_hit_deferral_carries_its_primary_skill_hp_transaction() {
         origin,
         source_uid: 10,
         target_uid: -2,
-        participant_uids: vec![-2, -3, -4],
+        recipients: [-2, -3, -4]
+            .map(crate::engine::event::payload::ShareRecipient::new)
+            .to_vec(),
         amount: 25,
         share_count: 3,
-        action_share_count: 3,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
     };
     let death = BattleEvent::EntityDied(crate::engine::event::payload::EntityDiedEvent {

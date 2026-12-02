@@ -4,7 +4,7 @@ use sonettobuf::{Fight, FightEntityInfo, PowerInfo};
 
 use crate::engine::{
     event::payload::{BattleEvent, EurekaChangeEvent},
-    skill::rule::{CommandOrigin, DefinitionKey},
+    skill::rule::CommandOrigin,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub struct EurekaChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EurekaProgress {
     pub owner_uid: i64,
-    pub key: DefinitionKey,
+    pub(crate) key: super::rule_fire::ProgressRule,
     pub threshold: i32,
     pub amount: i32,
 }

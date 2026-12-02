@@ -284,6 +284,37 @@ fn consume_ex_point_rate_uses_only_additional_moxie() {
 }
 
 #[test]
+fn consume_ex_point_threshold_emits_the_configured_might_multiplier() {
+    for (additional_moxie, expected) in [
+        (4, vec![(AttrId::UltimateMight, 240)]),
+        (
+            5,
+            vec![
+                (AttrId::UltimateMight, 300),
+                (AttrId::UltimateMightMultiplier, 1000),
+            ],
+        ),
+    ] {
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        emit(
+            &mut modifiers,
+            10,
+            10,
+            None,
+            311401351,
+            additional_moxie,
+            &ParsedBehavior::new(
+                60174,
+                "ConsumeExPointAddAttr",
+                vec![211, 60, 1, 5, 221, 1000],
+            ),
+        );
+
+        assert_eq!(modifiers.attack_attributes, expected);
+    }
+}
+
+#[test]
 fn consume_ex_point_spends_the_excess_and_rewards_the_lowest_ally() {
     crate::test_support::init_config();
     let entity = |uid, ex_point| FightEntityInfo {

@@ -1,6 +1,6 @@
 use crate::engine::{
     manager::BattleManagers,
-    skill::action::{SkillExecutionMode, SkillRateModifier},
+    skill::action::{SkillExecutionMode, SkillInvocation, SkillRateModifier},
 };
 
 use super::registry::BuffActKind;
@@ -12,29 +12,33 @@ pub fn supports(args: &[i32]) -> bool {
 
 pub fn rate_modifiers(
     managers: &BattleManagers,
-    source_uid: i64,
-    skill_id: i32,
+    invocation: &SkillInvocation,
     is_big_skill: bool,
     main_target_uid: i64,
-    mode: SkillExecutionMode,
+    judged_rank: Option<i32>,
 ) -> Vec<SkillRateModifier> {
-    if main_target_uid == 0
-        || !matches!(
-            mode,
+    let eligible_cast = invocation.converted_incantation
+        || matches!(
+            invocation.mode,
             SkillExecutionMode::Active | SkillExecutionMode::DirectBig
-        )
-    {
+        );
+    if main_target_uid == 0 || !eligible_cast {
         return Vec::new();
     }
+    let source_uid = invocation.plan.source_uid;
+    let skill_id = invocation.plan.skill_id;
     let features = managers.buff.active_features(&managers.hp);
     let owned = |kind| {
         features
             .iter()
             .filter(move |feature| feature.owner_uid == source_uid && super::is_kind(feature, kind))
     };
-    let rank = match managers.catalog().skill_rank(skill_id) {
-        rank @ 1..=3 => rank,
-        _ if is_big_skill && owned(BuffActKind::UseBigSkillLike3Rank).next().is_some() => 3,
+    let rank = match judged_rank {
+        Some(rank @ 1..=3) => rank,
+        _ if is_big_skill => match super::ultimate_rank::from_features(&features, source_uid) {
+            Some(rank) => rank,
+            None => return Vec::new(),
+        },
         _ => return Vec::new(),
     };
     owned(BuffActKind::AttackSkillRateUp)

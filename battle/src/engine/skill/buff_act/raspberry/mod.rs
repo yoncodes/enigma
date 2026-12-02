@@ -2,6 +2,7 @@ use sonettobuf::{BuffActInfo, BuffInfo};
 
 use crate::catalog::BattleCatalog;
 use crate::engine::{
+    damage::scale_permille,
     entity::attr::AttrId,
     event::payload::BattleEvent,
     manager::{
@@ -296,8 +297,13 @@ pub struct AddCountCommand {
     pub origin: CommandOrigin,
     pub source_uid: i64,
     pub target_uid: i64,
-    pub attr_id: AttrId,
-    pub rate: i32,
+    gain: CountGain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CountGain {
+    SourceCurrentHp { rate: i32 },
+    Fixed(i32),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -360,7 +366,12 @@ pub fn add_count_rule_ops(
     target_uid: i64,
     attr_id: AttrId,
     rate: i32,
-) -> Vec<RuleOp> {
+) -> Option<Vec<RuleOp>> {
+    let gain = match attr_id {
+        AttrId::CurrentHp => CountGain::SourceCurrentHp { rate },
+        AttrId::Hp => CountGain::Fixed(scale_permille(managers.hp.max(source_uid), rate)),
+        _ => return None,
+    };
     let has_capacity = managers
         .buff
         .active_features(&managers.hp)
@@ -369,17 +380,16 @@ pub fn add_count_rule_ops(
             feature.owner_uid == target_uid && RaspberryBuffAct::from_feature(&feature).is_some()
         });
     if !has_capacity {
-        return Vec::new();
+        return Some(Vec::new());
     }
-    vec![RuleOp::Command(BattleCommand::RaspberryAddCount(
+    Some(vec![RuleOp::Command(BattleCommand::RaspberryAddCount(
         AddCountCommand {
             origin,
             source_uid,
             target_uid,
-            attr_id,
-            rate,
+            gain,
         },
-    ))]
+    ))])
 }
 
 pub(crate) fn execute_add_count(
@@ -399,12 +409,12 @@ pub(crate) fn execute_add_count(
         .ok_or(CapacityError::InvalidCommand)?;
     let fallback_cap = act.max_cap_from_source_hp(managers.hp.max(command.source_uid));
     let (current, cap) = act.capacity_inner(Some(managers.catalog()), &buff, fallback_cap);
-    let attr_value = match command.attr_id {
-        AttrId::CurrentHp => managers.hp.current(command.source_uid),
-        AttrId::Hp => managers.hp.max(command.target_uid),
-        _ => return Err(CapacityError::InvalidCommand),
+    let gain = match command.gain {
+        CountGain::SourceCurrentHp { rate } => {
+            scale_permille(managers.hp.current(command.source_uid), rate)
+        }
+        CountGain::Fixed(gain) => gain,
     };
-    let gain = attr_value.max(0) * command.rate.max(0) / 1000;
     let next = if cap > 0 {
         (current + gain).min(cap)
     } else {

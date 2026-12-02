@@ -180,18 +180,18 @@ pub(super) fn finish(
                 frame_owner: None,
             });
         }
-        for feature in damage.avoided {
+        for feature in &damage.avoided {
             let act_id = feature
                 .act_id()
                 .ok_or_else(|| SkillOpError::UnregisteredBuffAct {
                     opcode: 0,
                     type_name: feature.act_type.clone(),
                 })?;
-            let ops = crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(&feature)
+            let ops = crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(feature)
                 .ok_or_else(|| SkillOpError::UnregisteredBuffAct {
-                    opcode: act_id,
-                    type_name: feature.act_type.clone(),
-                })?;
+                opcode: act_id,
+                type_name: feature.act_type.clone(),
+            })?;
             execution.record_triggered_buff_feature(
                 crate::engine::event::payload::BuffFeatureTriggeredEvent {
                     owner_uid: feature.owner_uid,
@@ -226,6 +226,15 @@ pub(super) fn finish(
                 frame_owner: None,
             });
         }
+        outputs.extend(damage.avoided.into_iter().map(|feature| SkillEmissionOp {
+            op: RuleOp::Publish(crate::engine::event::payload::BattleEvent::AttackAvoided {
+                source_uid: invocation.plan.source_uid,
+                target_uid: feature.owner_uid,
+            }),
+            owner: behavior::registry::OutputOwner::Skill,
+            consequence: ConsequencePolicy::Default,
+            frame_owner: None,
+        }));
     }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage) {
         let additional_damage_commands = execution.take_additional_damage();
@@ -374,6 +383,11 @@ pub(super) fn finish(
             ));
         }
     } else if publishes_lifecycle && active_phase == Some(SkillPhase::AfterHit) {
+        let conversions: Vec<_> = outputs
+            .extract_if(.., |output| {
+                matches!(output.op, RuleOp::ConvertAndUse { .. })
+            })
+            .collect();
         outputs.push(phase_completed_op(
             invocation,
             managers,
@@ -382,6 +396,7 @@ pub(super) fn finish(
             execution,
             SkillPhase::AfterHit,
         ));
+        outputs.extend(conversions);
     } else if publishes_lifecycle && active_phase.is_some() && continuation.is_none() {
         outputs.push(phase_completed_op(
             invocation,
@@ -449,11 +464,13 @@ pub(super) fn finish(
                             _ => execution.primary_target_uid.unwrap_or_default(),
                         },
                         attack_target_uid: execution.attack_target(),
+                        primary_target_uid: execution.primary_target_uid,
                         target_uids: execution.affected_targets.clone(),
                         skill_slot: action_slot(invocation, managers, pool),
                         is_attack: catalog.is_attack(effect_skill_id),
                         rank: managers.catalog().skill_rank(invocation.plan.skill_id),
                         judged_rank: execution.judged_rank,
+                        ultimate_rank: None,
                         skill_type: execution.context.damage_target_count_kind,
                         effect_tag: catalog.effect_tag(effect_skill_id),
                         additional_moxie: execution.context.additional_moxie,
@@ -469,8 +486,8 @@ pub(super) fn finish(
                         damage_amount: execution.context.action_damage_amount,
                         kill_count: execution.context.action_kill_count,
                         crit_count: execution.context.action_crit_count,
-                        teammate_injury_count: execution.injured_allies.len() as i32,
-                        teammate_injury_count_not_reset: execution.injured_allies.len() as i32,
+                        teammate_injury_count: execution.teammate_injury_count,
+                        teammate_injury_count_not_reset: execution.teammate_injury_count,
                         team_injury_count_round: execution.team_injury_count_round,
                         card_enchants: invocation.card_enchants.clone(),
                         card_index: invocation.card_index,

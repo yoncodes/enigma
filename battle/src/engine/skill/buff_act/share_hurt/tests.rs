@@ -75,6 +75,7 @@ fn hit(target_uid: i64, damage_from: HurtDamageFromType) -> HpDamage {
         amount: 2102,
         config_effect: -1,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -142,14 +143,17 @@ fn a_split_publishes_the_attacker_and_the_holder_once() {
             BattleEvent::DamageShared {
                 source_uid,
                 target_uid,
-                participant_uids,
+                recipients,
                 amount,
                 share_count,
                 ..
             } => Some((
                 source_uid,
                 target_uid,
-                participant_uids,
+                recipients
+                    .into_iter()
+                    .map(|recipient| recipient.uid)
+                    .collect::<Vec<_>>(),
                 amount,
                 share_count,
             )),
@@ -163,6 +167,7 @@ fn a_split_publishes_the_attacker_and_the_holder_once() {
             BattleEvent::Hit(HitEvent {
                 target_uid: 10,
                 damage_from: HurtDamageFromType::Skill,
+                typed_attack: None,
                 share_count: 3,
                 ..
             })

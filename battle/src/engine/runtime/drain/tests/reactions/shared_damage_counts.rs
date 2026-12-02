@@ -1,7 +1,8 @@
 use super::*;
+use crate::engine::event::payload::ShareRecipient;
 
 #[test]
-fn shared_damage_reaction_uses_the_action_share_count() {
+fn shared_damage_reaction_counts_only_the_recipients_own_shares() {
     crate::test_support::init_config();
     let entity = |uid, passive_skill| FightEntityInfo {
         uid: Some(uid),
@@ -40,18 +41,17 @@ fn shared_damage_reaction_uses_the_action_share_count() {
                 key: DefinitionKey::new(872, "ShareHurt"),
             },
             source_uid: -1,
-            target_uid: 10,
-            participant_uids: vec![10, 11, 12],
+            target_uid: 11,
+            recipients: [10, 12, 13].map(ShareRecipient::new).to_vec(),
             amount: 300,
             share_count: 3,
-            action_share_count: 6,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         },
     )
     .unwrap();
 
-    assert_eq!(managers.buff.buff_id_amount(10, 434121), 6);
-    assert_eq!(managers.buff.buff_id_amount(11, 434121), 6);
+    assert_eq!(managers.buff.buff_id_amount(10, 434121), 1);
+    assert_eq!(managers.buff.buff_id_amount(11, 434121), 1);
 
     let mut attacked_managers = BattleManagers::seeded(&fight);
     run_event(
@@ -73,14 +73,16 @@ fn shared_damage_reaction_uses_the_action_share_count() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
             share_count: 3,
+            received_share_count: 0,
             assassinate: false,
             ignore_riposte: false,
         }),
     )
     .unwrap();
-    assert_eq!(attacked_managers.buff.buff_id_amount(10, 434121), 3);
-    assert_eq!(attacked_managers.buff.buff_id_amount(11, 434121), 3);
+    assert_eq!(attacked_managers.buff.buff_id_amount(10, 434121), 1);
+    assert_eq!(attacked_managers.buff.buff_id_amount(11, 434121), 1);
 
     let mut genesis_managers = BattleManagers::seeded(&fight);
     run_event(
@@ -95,11 +97,10 @@ fn shared_damage_reaction_uses_the_action_share_count() {
                 key: DefinitionKey::new(30014, "OriginDamage"),
             },
             source_uid: -1,
-            target_uid: 10,
-            participant_uids: vec![10, 11, 12],
+            target_uid: 11,
+            recipients: [10, 12, 13].map(ShareRecipient::new).to_vec(),
             amount: 300,
             share_count: 3,
-            action_share_count: 3,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::SkillEffect,
         },
     )
@@ -109,48 +110,37 @@ fn shared_damage_reaction_uses_the_action_share_count() {
 }
 
 #[test]
-fn shared_damage_batch_counts_each_attack_damage_lane_once() {
-    let event = |damage_from| BattleEvent::DamageShared {
+fn an_action_counts_each_committed_share_for_the_actual_recipient() {
+    use crate::engine::manager::hp::HurtDamageFromType::{Skill, SkillEffect};
+
+    let event = |damage_from, uids: &[i64]| BattleEvent::DamageShared {
         origin: CommandOrigin {
             domain: RuleDomain::BuffAct,
             key: DefinitionKey::new(872, "ShareHurt"),
         },
         source_uid: -1,
         target_uid: 10,
-        participant_uids: vec![10, 11, 12],
+        recipients: uids.iter().copied().map(ShareRecipient::new).collect(),
         amount: 300,
-        share_count: 3,
-        action_share_count: 3,
+        share_count: uids.len() as i32,
         damage_from,
     };
-    let genesis = [
-        event(crate::engine::manager::hp::HurtDamageFromType::SkillEffect),
-        event(crate::engine::manager::hp::HurtDamageFromType::SkillEffect),
-    ];
-    let skill = [
-        event(crate::engine::manager::hp::HurtDamageFromType::Skill),
-        event(crate::engine::manager::hp::HurtDamageFromType::Skill),
-    ];
     let mut state = DrainState::default();
-
-    let mut genesis = genesis;
-    state.record_action_shared_damage(Some(&[1]), &mut genesis);
-    assert!(genesis.iter().all(|event| matches!(
-        event,
-        BattleEvent::DamageShared {
-            action_share_count: 3,
-            ..
-        }
-    )));
-
-    let mut skill = skill;
-    state.record_action_shared_damage(Some(&[1]), &mut skill);
-    assert!(skill.iter().all(|event| matches!(
-        event,
-        BattleEvent::DamageShared {
-            share_count: 3,
-            action_share_count: 6,
-            ..
-        }
-    )));
+    let mut first = [event(Skill, &[10, 11, 12])];
+    state.record_action_shared_damage(&[1], &first);
+    state.record_action_shared_damage(&[1], &[event(Skill, &[10, 12])]);
+    state.record_action_shared_damage(&[1], &[event(SkillEffect, &[10])]);
+    for _ in 0..2 {
+        state.bind_shared_damage(Some(&[1]), &mut first);
+        let BattleEvent::DamageShared { recipients, .. } = &first[0] else {
+            panic!("expected a split event");
+        };
+        assert_eq!(
+            recipients
+                .iter()
+                .map(|recipient| recipient.action_count)
+                .collect::<Vec<_>>(),
+            [3, 1, 2]
+        );
+    }
 }

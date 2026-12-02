@@ -1,5 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffActKind {
+    BeAttackAddBuff,
+    BeAttackAttributeAccrual,
     Dream,
     AddAttrByOtherBuffLayer,
     AddAttrBySourceBuffLayer,
@@ -211,9 +213,11 @@ pub enum BuffActKind {
     MockTaunt,
     PerElectricAddBuff,
     Petrified,
+    RetainPetrified,
     PassiveSkillInvalid,
     MonsterLabel,
     NuoDiKaCastChannel,
+    OverflowPowerAddBuff,
     PowerCantDecr,
     PowerMaxAdd,
     PaperCircleContinueChannel,

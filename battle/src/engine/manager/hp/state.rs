@@ -48,8 +48,14 @@ impl HpManager {
         if replaced {
             *revision += 1;
         }
-        self.shields
-            .insert(uid, entity.shield_value.unwrap_or_default().max(0));
+        let shield = self.shields.entry(uid).or_default();
+        shield.value = entity.shield_value.unwrap_or_default().max(0);
+        shield.original_cap = shield.original_cap.filter(|(carrier_uid, _)| {
+            entity
+                .buffs
+                .iter()
+                .any(|buff| buff.uid == Some(*carrier_uid))
+        });
         if !self.order.contains(&uid) {
             self.order.push(uid);
         }
@@ -125,17 +131,42 @@ impl HpManager {
     }
 
     pub fn shield(&self, uid: i64) -> i32 {
-        self.shields.get(&uid).copied().unwrap_or_default()
+        self.shields.get(&uid).map_or(0, |shield| shield.value)
     }
 
     pub fn set_shield(&mut self, uid: i64, value: i32) {
-        self.shields.insert(uid, value.max(0));
+        self.shields.insert(
+            uid,
+            PersonalShield {
+                value: value.max(0),
+                original_cap: None,
+            },
+        );
+    }
+
+    pub(in crate::engine::manager) fn original_shield_cap(
+        &self,
+        uid: i64,
+        carrier_uid: i64,
+    ) -> Option<i32> {
+        let (recorded_carrier, cap) = self.shields.get(&uid)?.original_cap?;
+        (recorded_carrier == carrier_uid).then_some(cap)
+    }
+
+    pub(super) fn commit_shield_grant(&mut self, grant: ShieldGrant) -> ShieldGain {
+        if let Some(carrier_uid) = grant.new_carrier_uid {
+            self.shields
+                .entry(grant.target_uid)
+                .or_default()
+                .original_cap = Some((carrier_uid, grant.max.max(0)));
+        }
+        self.add_shield(grant.target_uid, grant.amount, grant.max)
     }
 
     pub fn add_shield(&mut self, uid: i64, amount: i32, max: i32) -> ShieldGain {
-        let shield = self.shields.entry(uid).or_default();
+        let shield = &mut self.shields.entry(uid).or_default().value;
         let before = *shield;
-        *shield = (before + amount.max(0)).min(max.max(0));
+        *shield = before.saturating_add(amount.max(0)).min(max.max(0));
         ShieldGain {
             target_uid: uid,
             before,
@@ -145,7 +176,7 @@ impl HpManager {
     }
 
     pub fn absorb_shield(&mut self, uid: i64, damage: i32) -> Option<ShieldChange> {
-        let shield = self.shields.entry(uid).or_default();
+        let shield = &mut self.shields.entry(uid).or_default().value;
         let before = *shield;
         let absorbed = damage.max(0).min(before);
         if absorbed == 0 {

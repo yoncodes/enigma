@@ -276,6 +276,7 @@ impl BehaviorHandler for Handler {
                         amount,
                         config_effect: behavior.config_effect,
                         effect_kind: DamageEffectKind::Genesis,
+                        typed_attack: None,
                         assassinate: false,
                         ignore_riposte: false,
                         hurt,
@@ -429,6 +430,7 @@ impl BehaviorHandler for Handler {
                         amount,
                         config_effect: behavior.config_effect,
                         effect_kind: DamageEffectKind::Genesis,
+                        typed_attack: None,
                         assassinate: false,
                         ignore_riposte: false,
                         hurt: HurtInfoData {
@@ -556,7 +558,7 @@ impl BehaviorHandler for Handler {
                     ),
                 );
                 let rate = character_count * *rate_per_character;
-                let amount = direct_damage(
+                let (kind, damage) = direct_damage(
                     DamageRequest {
                         source_uid,
                         action_owner_uid: source_uid,
@@ -600,19 +602,20 @@ impl BehaviorHandler for Handler {
                     },
                 );
                 return Some(
-                    (amount > 0)
+                    (damage.amount > 0)
                         .then(|| {
                             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
                                 origin,
                                 source_uid,
                                 target_uid,
-                                amount,
+                                amount: damage.amount,
                                 config_effect: behavior.config_effect,
                                 effect_kind: if is_crit {
                                     DamageEffectKind::Critical
                                 } else {
                                     DamageEffectKind::Normal
                                 },
+                                typed_attack: Some(kind),
                                 assassinate: false,
                                 ignore_riposte: false,
                                 hurt: HurtInfoData {
@@ -670,6 +673,7 @@ impl BehaviorHandler for Handler {
                     amount,
                     config_effect: behavior.config_effect,
                     effect_kind: DamageEffectKind::Genesis,
+                    typed_attack: None,
                     assassinate: false,
                     ignore_riposte: false,
                     hurt: HurtInfoData {

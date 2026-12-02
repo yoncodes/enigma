@@ -1,10 +1,11 @@
 use crate::engine::{
+    entity::attr::AttrId,
     manager::{
         BattleManagers,
         buff::{
             BuffChanges, BuffCommand, BuffCommandError, BuffGrant, BuffManager, BuffMarkerResult,
             BuffPlan, BuffPolicy, BuffRefreshDuration, BuffRemove, BuffRemoveSelector,
-            BuffSetState,
+            BuffSetState, BuffShieldRemoveResult,
         },
         hp::{
             HpChange, HpChanges, HpCommand, HpCommandError, ShieldChange, ShieldGrant,
@@ -32,6 +33,19 @@ pub enum ShieldCarrierUid {
 pub enum ShieldCarrierDuration {
     Refresh,
     Preserve,
+    Replace,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShieldCap {
+    Attribute { attr: AttrId, rate: i32 },
+    Original { rate: i32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShieldAttributeOwner {
+    Source,
+    Recipient,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,11 +54,11 @@ pub struct ShieldCommand {
     pub source_uid: i64,
     pub target_uid: i64,
     pub buff_id: i32,
+    pub attribute_owner: ShieldAttributeOwner,
     pub amount_attr: crate::engine::entity::attr::AttrId,
     pub amount_rate: i32,
     pub multiplier_bonus: Option<(crate::engine::entity::attr::AttrId, i32)>,
-    pub max_attr: crate::engine::entity::attr::AttrId,
-    pub max_rate: i32,
+    pub cap: ShieldCap,
     pub scope: ShieldScope,
     pub carrier_uid: ShieldCarrierUid,
     pub carrier_duration: ShieldCarrierDuration,
@@ -53,6 +67,7 @@ pub struct ShieldCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShieldChanges {
     command: ShieldCommand,
+    pub(crate) retired: Option<BuffShieldRemoveResult>,
     pub buff: Option<BuffChanges>,
     pub hp: Option<HpChanges>,
     pub team_shared: Option<TeamSharedShieldGain>,
@@ -62,6 +77,10 @@ pub struct ShieldChanges {
 pub enum ShieldCommandError {
     Buff(BuffCommandError),
     Hp(HpCommandError),
+    MissingOriginalCap {
+        target_uid: i64,
+        carrier_uid: Option<i64>,
+    },
 }
 
 impl From<BuffCommandError> for ShieldCommandError {
@@ -83,6 +102,7 @@ struct PlannedBuff {
 
 struct ShieldPlan {
     command: ShieldCommand,
+    retired: Option<BuffShieldRemoveResult>,
     buff: Option<PlannedBuff>,
     hp: Option<HpCommand>,
     team_shared: Option<TeamSharedShieldGain>,
@@ -163,20 +183,57 @@ fn plan(
         } else {
             (command.amount_attr, command.amount_rate)
         };
-    let basis = managers.origin_attribute(command.source_uid, amount_attr);
+    let attribute_uid = match command.attribute_owner {
+        ShieldAttributeOwner::Source => command.source_uid,
+        ShieldAttributeOwner::Recipient => command.target_uid,
+    };
+    let basis = managers.origin_attribute(attribute_uid, amount_attr);
     let multiplier_bonus = command
         .multiplier_bonus
-        .map(|(attr, rate)| (managers.origin_attribute(command.source_uid, attr), rate));
+        .map(|(attr, rate)| (managers.origin_attribute(attribute_uid, attr), rate));
     let amount = shield_amount(basis, amount_rate, multiplier_bonus);
-    let max = managers
-        .origin_attribute(command.source_uid, command.max_attr)
-        .saturating_mul(command.max_rate)
-        / 1000;
+    if amount == 0
+        && amount_rate > 0
+        && command.attribute_owner == ShieldAttributeOwner::Recipient
+        && command.target_uid != 0
+        && managers.hp.max(command.target_uid) > 0
+    {
+        return Ok(ShieldPlan {
+            command,
+            retired: None,
+            buff: None,
+            hp: None,
+            team_shared: None,
+        });
+    }
+    let max = match command.cap {
+        ShieldCap::Attribute { attr, rate } => {
+            managers
+                .origin_attribute(attribute_uid, attr)
+                .saturating_mul(rate)
+                / 1000
+        }
+        ShieldCap::Original { rate } => {
+            let current = managers.hp.shield(command.target_uid);
+            match carrier_uid {
+                None if current == 0 => amount,
+                _ => {
+                    let original = carrier_uid
+                        .and_then(|uid| managers.hp.original_shield_cap(command.target_uid, uid))
+                        .ok_or(ShieldCommandError::MissingOriginalCap {
+                            target_uid: command.target_uid,
+                            carrier_uid,
+                        })?;
+                    shield_amount(original, rate, None).max(current)
+                }
+            }
+        }
+    };
 
     match command.scope {
         ShieldScope::Entity => {
-            let buff = match carrier_uid {
-                Some(buff_uid) if command.carrier_duration == ShieldCarrierDuration::Refresh => {
+            let buff = match (carrier_uid, command.carrier_duration) {
+                (Some(buff_uid), ShieldCarrierDuration::Refresh) => {
                     let carrier = managers.buff.snapshot(command.target_uid, buff_uid).ok_or(
                         ShieldCommandError::Buff(BuffCommandError::InvalidDurationChange),
                     )?;
@@ -203,23 +260,37 @@ fn plan(
                         })
                         .transpose()?
                 }
-                Some(_) => None,
-                None => Some(plan_carrier(managers, command)?),
+                (None, _) | (_, ShieldCarrierDuration::Replace) => {
+                    Some(plan_carrier(managers, command)?)
+                }
+                (Some(_), ShieldCarrierDuration::Preserve) => None,
             };
-            let accepted =
-                carrier_uid.is_some() || buff.as_ref().and_then(BuffPlan::added_buff_uid).is_some();
+            let new_carrier_uid = buff.as_ref().and_then(BuffPlan::added_buff_uid);
+            let accepted = new_carrier_uid.is_some()
+                || (command.carrier_duration != ShieldCarrierDuration::Replace
+                    && carrier_uid.is_some());
             let hp = accepted.then_some(HpCommand::GrantShield(ShieldGrant {
                 origin: command.origin,
                 source_uid: command.source_uid,
                 target_uid: command.target_uid,
                 amount,
                 max,
+                new_carrier_uid,
             }));
             if let Some(hp) = hp {
                 managers.hp.validate_command(hp)?;
             }
+            let retired = if command.carrier_duration == ShieldCarrierDuration::Replace
+                && new_carrier_uid.is_some()
+            {
+                buff.as_ref()
+                    .and_then(|buff| planned_retirement(managers, command.target_uid, buff))
+            } else {
+                None
+            };
             Ok(ShieldPlan {
                 command,
+                retired,
                 buff: buff.map(|plan| PlannedBuff { plan, expose: true }),
                 hp,
                 team_shared: None,
@@ -293,6 +364,7 @@ fn plan(
             });
             Ok(ShieldPlan {
                 command,
+                retired: None,
                 buff,
                 hp: None,
                 team_shared,
@@ -338,6 +410,9 @@ fn plan_carrier(
 }
 
 fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {
+    if let Some(retired) = &plan.retired {
+        managers.hp.set_shield(retired.target_uid, 0);
+    }
     let mut buff = plan.buff.and_then(|planned| {
         let changes = managers.commit_buff(planned.plan);
         planned.expose.then_some(changes)
@@ -362,10 +437,25 @@ fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {
     }
     ShieldChanges {
         command: plan.command,
+        retired: plan.retired,
         buff,
         hp,
         team_shared: plan.team_shared,
     }
+}
+
+fn planned_retirement(
+    managers: &BattleManagers,
+    target_uid: i64,
+    buff: &BuffPlan,
+) -> Option<BuffShieldRemoveResult> {
+    let buff_uid = managers.buff.shield_carrier_uid(target_uid)?;
+    let value = managers.hp.shield(target_uid);
+    (value > 0 && buff.removes_on_grant(buff_uid)).then_some(BuffShieldRemoveResult {
+        target_uid,
+        buff_uid,
+        value,
+    })
 }
 
 fn configured_act_id(buffs: &BuffManager, buff_id: i32, kind: BuffActKind) -> Option<i32> {

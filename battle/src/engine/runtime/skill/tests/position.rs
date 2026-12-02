@@ -119,3 +119,73 @@ fn scylla_ultimate_moves_its_configured_random_target_after_hit() {
     assert_eq!(effects[0].reserve_str.as_deref(), Some("12#4|11#3"));
     assert_eq!(changes.target.before, 4);
 }
+
+#[test]
+fn move_back_swaps_living_neighbors_across_an_empty_position() {
+    use crate::engine::{
+        manager::entity::position::MoveBackCommand,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    crate::test_support::init_config();
+    let combatant = |uid, position, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        position: Some(position),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(1000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                combatant(-3, 1, 1000),
+                combatant(-5, 2, 1000),
+                combatant(-6, 3, 0),
+                combatant(-4, 4, 1000),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let command = MoveBackCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60062, "MoveBack"),
+        },
+        target_uid: -5,
+    };
+    let mut events = EventBus::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut execute = |managers: &mut BattleManagers| {
+        execute_rule_op(
+            managers,
+            &mut events,
+            &mut determinism,
+            RuleOp::Command(BattleCommand::MoveBack(command)),
+        )
+        .unwrap()
+        .changes()
+    };
+    let changes = execute(&mut managers);
+    let [change @ BattleChange::MoveBack(swap)] = changes.as_slice() else {
+        panic!("expected a single committed swap");
+    };
+    assert_eq!(swap.origin, command.origin);
+    assert_eq!(swap.target.before, 2);
+    assert_eq!(managers.entity.snapshot(-3).unwrap().position, Some(1));
+    assert_eq!(managers.entity.snapshot(-5).unwrap().position, Some(4));
+    assert_eq!(managers.entity.snapshot(-6).unwrap().position, Some(3));
+    assert_eq!(managers.entity.snapshot(-4).unwrap().position, Some(2));
+    let effects = project_change_for_test(change).unwrap();
+    assert_eq!(effects[0].target_id, Some(-5));
+    assert_eq!(effects[0].effect_type, Some(EffectType::Moveback as i32));
+    assert_eq!(effects[0].effect_num, Some(4));
+    assert_eq!(effects[0].config_effect, Some(0));
+    assert_eq!(effects[0].reserve_str.as_deref(), Some("-4#2"));
+    assert!(execute(&mut managers).is_empty());
+}

@@ -44,7 +44,9 @@ pub(crate) enum RuleOutcome {
     ReservesCleared(crate::engine::fight::reserve::ReservesCleared),
     Entity(Box<EntityChanges>),
     MoveFront(MoveFrontChanges),
+    MoveBack(MoveBackChanges),
     MonsterChange(Box<MonsterChangeChanges>),
+    MonsterChangeCleanup(Box<crate::engine::mechanic::monster_change::MonsterChangeCleanupChanges>),
     Card(Box<CardChanges>),
     BuffPrecast(Box<BuffPrecastChanges>),
     HedoneStartingCharge(Box<HedoneStartingChargeChanges>),
@@ -66,9 +68,40 @@ pub(crate) enum RuleOutcome {
     ActiveSkillTargetsModified(i32),
 }
 
+fn transform_cleanup_changes(
+    toughness: Option<crate::engine::manager::toughness::ToughnessReset>,
+    cards: Option<&CardChanges>,
+) -> Vec<(OutputOwner, BattleChange)> {
+    toughness
+        .into_iter()
+        .map(|toughness| {
+            (
+                OutputOwner::NestedLifecycleMechanic,
+                BattleChange::ToughnessReset(toughness),
+            )
+        })
+        .chain(cards.map(|cards| {
+            (
+                OutputOwner::Skill,
+                BattleChange::Card(Box::new(cards.clone())),
+            )
+        }))
+        .collect()
+}
+
 impl RuleOutcome {
     pub(crate) fn followups(&self) -> Vec<(RuleOp, OutputOwner)> {
         match self {
+            Self::MonsterChange(changes) => changes
+                .pending_cleanup
+                .into_iter()
+                .map(|cleanup| {
+                    (
+                        RuleOp::Command(BattleCommand::MonsterChangeCleanup(cleanup)),
+                        OutputOwner::Skill,
+                    )
+                })
+                .collect(),
             Self::Shell(changes) => changes
                 .skills
                 .iter()
@@ -103,20 +136,10 @@ impl RuleOutcome {
                 ),
             ],
             Self::MonsterChange(changes) => {
-                let mut owned = Vec::new();
-                if let Some(toughness) = changes.toughness {
-                    owned.push((
-                        OutputOwner::NestedLifecycleMechanic,
-                        BattleChange::ToughnessReset(toughness),
-                    ));
-                }
-                if let Some(cards) = &changes.cards {
-                    owned.push((
-                        OutputOwner::Skill,
-                        BattleChange::Card(Box::new(cards.clone())),
-                    ));
-                }
-                owned
+                transform_cleanup_changes(changes.toughness, changes.cards.as_ref())
+            }
+            Self::MonsterChangeCleanup(changes) => {
+                transform_cleanup_changes(Some(changes.toughness), changes.cards.as_ref())
             }
             _ => Vec::new(),
         }
@@ -341,9 +364,11 @@ impl RuleOutcome {
             Self::ReservesCleared(change) => vec![BattleChange::ReservesCleared(change.clone())],
             Self::Entity(change) => vec![BattleChange::Entity(change.clone())],
             Self::MoveFront(change) => vec![BattleChange::MoveFront(change.clone())],
+            Self::MoveBack(change) => vec![BattleChange::MoveBack(*change)],
             Self::MonsterChange(changes) => {
                 vec![BattleChange::Entity(Box::new(changes.entity.clone()))]
             }
+            Self::MonsterChangeCleanup(_) => Vec::new(),
             Self::Card(change)
                 if change.kind
                     == crate::engine::manager::card::CardChangeKind::InitialSovereignBoost =>

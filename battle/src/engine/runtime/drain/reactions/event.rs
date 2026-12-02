@@ -180,7 +180,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
 
     selection: ReactionSelection<'_>,
 
-    pending_deaths: Option<&[crate::engine::manager::hp::PendingDeath]>,
+    death_groups: Option<&[DeathEventGroup]>,
     field_transfer_owner: Option<&[usize]>,
 ) -> Result<ReactionBatch, DrainError> {
     let ReactionAccess {
@@ -200,7 +200,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
         ..
     } = selection;
     let mut all_events = event_groups.iter().flatten().cloned().collect::<Vec<_>>();
-    drain_state.record_action_shared_damage(action_path, &mut all_events);
+    drain_state.bind_shared_damage(action_path, &mut all_events);
     let mut state = EventBatchState {
         batch_id: drain_state.next_event_batch_id(),
         field_transfer_owner,
@@ -233,17 +233,18 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
         )?;
         if publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish
             && lane.is_none()
-            && let Some(pending_deaths) = pending_deaths
+            && let Some(death_groups) = death_groups
         {
             for event in events {
                 let BattleEvent::EntityDied(event) = event else {
                     continue;
                 };
-                let Some(death) = pending_deaths
+                let Some(completion) = death_groups
                     .iter()
-                    .find(|death| {
+                    .find(|group| {
+                        let death = group.death();
                         let transition = death.transition();
-                        !scheduled_death_completions.contains(*death)
+                        !scheduled_death_completions.contains(&death)
                             && transition.source_uid == event.source_uid
                             && transition.target_uid == event.target_uid
                     })
@@ -251,11 +252,11 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
                 else {
                     continue;
                 };
-                scheduled_death_completions.push(death);
+                scheduled_death_completions.push(completion.death());
                 group
                     .after_publish
                     .push(queued_death_event_group_completion(
-                        death,
+                        completion,
                         event,
                         action_path.unwrap_or(parent_path),
                     ));
@@ -297,7 +298,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
         ..
     } = selection;
     let mut events = events.to_vec();
-    DrainState::default().record_action_shared_damage(None, &mut events);
+    DrainState::default().bind_shared_damage(None, &mut events);
     let mut reactions = dispatch_event_batch_inner(
         ReactionAccess {
             pool,

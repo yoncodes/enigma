@@ -277,7 +277,10 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
                 caster_uid: 10,
                 card_index,
                 hand_index: None,
+                hand_anchor: None,
                 skill_id: 100,
+                judged_rank: None,
+                ultimate_rank: None,
                 uses_action_point: false,
                 rank_change_pending: false,
                 rewritten: false,
@@ -438,6 +441,7 @@ fn end_fight_statistics_project_owned_runtime_history() {
             amount: 30,
             config_effect: 1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

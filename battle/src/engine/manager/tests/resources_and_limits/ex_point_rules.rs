@@ -219,6 +219,7 @@ fn skill_damage_reduces_guard_at_the_active_action_rate() {
             amount: 1_000,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

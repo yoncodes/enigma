@@ -43,16 +43,12 @@ pub struct InjuryChange {
 
 #[derive(Debug, Clone, Default)]
 pub struct InjuryManager {
-    round_counts: HashMap<i32, i32>,
+    team_counts: HashMap<i32, i32>,
 }
 
 impl InjuryManager {
-    pub(super) fn begin_round(&mut self) {
-        self.round_counts.clear();
-    }
-
-    pub fn round_count(&self, team_type: i32) -> i32 {
-        self.round_counts
+    pub fn team_count(&self, team_type: i32) -> i32 {
+        self.team_counts
             .get(&team_type)
             .copied()
             .unwrap_or_default()
@@ -64,9 +60,9 @@ impl InjuryManager {
                 let mut targets = record.injured_targets;
                 targets.sort_unstable();
                 targets.dedup();
-                let before = self.round_count(record.team_type);
+                let before = self.team_count(record.team_type);
                 let after = before.saturating_add(targets.len() as i32);
-                self.round_counts.insert(record.team_type, after);
+                self.team_counts.insert(record.team_type, after);
                 InjuryChange {
                     origin: record.origin,
                     source_uid: record.source_uid,
@@ -77,7 +73,7 @@ impl InjuryManager {
                 }
             }
             InjuryCommand::Reset { origin, team_type } => {
-                let before = self.round_counts.remove(&team_type).unwrap_or_default();
+                let before = self.team_counts.remove(&team_type).unwrap_or_default();
                 InjuryChange {
                     origin,
                     source_uid: 0,
@@ -110,15 +106,14 @@ mod tests {
     }
 
     #[test]
-    fn records_distinct_injured_allies_and_resets_each_round() {
+    fn records_distinct_injured_allies() {
         let mut manager = InjuryManager::default();
         let first = manager.execute(record(&[10, 10, 11]));
         let second = manager.execute(record(&[12]));
 
         assert_eq!((first.before, first.after), (0, 2));
         assert_eq!((second.before, second.after), (2, 3));
-        manager.begin_round();
-        assert_eq!(manager.round_count(1), 0);
+        assert_eq!(manager.team_count(1), 3);
     }
 
     #[test]

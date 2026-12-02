@@ -4,6 +4,20 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (1037, "BeAttackAccrualFixAttr") => BeAttackAttributeAccrual,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::be_attack_attribute_accrual::rule_ops,
+        supports: buff_act::be_attack_attribute_accrual::supports,
+        effect_route: (209, 0), initial_state: StringCounter, description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1037, "BeAttackAccrualFixAttr"), &[EffectType::None as i32])
+            .with_untagged_grant_marker().without_initial_state_marker());
+    (1038, "BeAttackAddBuff") => BeAttackAddBuff,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::be_attack_add_buff::rule_ops,
+        supports: buff_act::be_attack_add_buff::supports,
+        references: buff_act::be_attack_add_buff::references,
+        effect_route: (209, 0), description_required: true;
     (1153, "NarcissusCounterDamageImmune") => RippleBalance,
         effect_time_subscription: false, supports: buff_act::ripple_balance::supports,
         state_consumer: true, initial_state: ZeroInteger,
@@ -124,7 +138,9 @@ buff_act_definitions! {
         event: EventKind::AllyAction, source: Owner, team: Same,
         scoped_runtime: buff_act::use_skill_by_target::rule_ops,
         supports: buff_act::use_skill_by_target::supports, references: references_for_feature, effect_route: (212, 0),
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1074, "UseSkillByTarget"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1074, "UseSkillByTarget"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (726, "Burn") => Burn, stat_read: OnTrigger,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
@@ -169,9 +185,9 @@ buff_act_definitions! {
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,
         runtime_marker: BeforeChanges(Owner),
         runtime: |context| buff_act::dudu_bone_continue_channel::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
-        supports: |args| matches!(args, [buff_id, compound_cap, first_stacks, ending_skill, target_code]
-            if *buff_id > 0 && *compound_cap >= 0 && *first_stacks > 0
-                && *ending_skill > 0 && *target_code != 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));
+        supports: buff_act::dudu_bone_continue_channel::supports,
+        references: buff_act::dudu_bone_continue_channel::references,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));
     (862, "PaperCircleContinueChannel") => PaperCircleContinueChannel,
         setup: [RoundStart(2)],
         scoped_runtime: |context| buff_act::paper_circle_continue_channel::scoped_rule_ops(context.managers, context.subscriber, context.event?),
@@ -185,13 +201,15 @@ buff_act_definitions! {
     (845, "UseCardFixExPoint") => UseCardFixExPoint,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(845, "UseCardFixExPoint"), &[EffectType::Usecardfixexpoint as i32]));
     (844, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
-        runtime: |context| buff_act::deadly_poison::runtime_rule_ops(context.managers, context.subscriber, context.event?),
+        runtime: buff_act::deadly_poison::runtime_rule_ops,
         supports: |args| matches!(args, [base, compound, cap]
             if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(844, "DeadlyPoison"), &[EffectType::Deadlypoison as i32]));
     (759, "UseSkillToEnemy") => UseSkillToEnemy, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(759, "UseSkillToEnemy"), &[EffectType::None as i32]));
     (760, "ControlTeamInjuryCountRound") => ControlTeamInjuryCountRound,
-        event: EventKind::HpLost, publication: BeforePublish,
+        event: EventKind::HpLost, transactions: [EventKind::BuffAdded],
+        publication: BeforePublish,
         scoped_runtime: |context| buff_act::control_team_injury_count_round::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        transaction: buff_act::control_team_injury_count_round::grant_transaction_rule_ops,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(760, "ControlTeamInjuryCountRound"), &[EffectType::Recordteaminjurycount as i32]));
     (761, "IgnoreDodgeSpecSkill") => IgnoreDodgeSpecSkill, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true,

@@ -24,15 +24,20 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod ally_aim;
 mod conduit;
 mod defense_setup;
+mod delegated_ultimate;
 mod dynamo_opening;
+pub(crate) mod observed_card;
 mod queue_setup;
 mod sovereign;
 mod tuning;
+mod vulnerability_setup;
 
 pub(crate) enum AutoBattleError {
     InvalidChoice,
+    UnappliedCardObservation,
     MissingSkill(i32),
     ConduitEnergy(conduit::CardEnergyError),
 }
@@ -41,6 +46,7 @@ impl fmt::Debug for AutoBattleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidChoice => f.write_str("InvalidChoice"),
+            Self::UnappliedCardObservation => f.write_str("UnappliedCardObservation"),
             Self::MissingSkill(id) => f.debug_tuple("MissingSkill").field(id).finish(),
             Self::ConduitEnergy(error) => f.debug_tuple("ConduitEnergy").field(error).finish(),
         }
@@ -72,6 +78,12 @@ struct Candidate {
     strength: Option<(i32, i32)>,
 }
 
+enum CardPick {
+    Regular(Candidate),
+    Observed(Candidate),
+    DelegatedUltimate(delegated_ultimate::Pick),
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct RoundSnapshot<'a> {
     pub(crate) fight: &'a Fight,
@@ -79,6 +91,8 @@ pub(crate) struct RoundSnapshot<'a> {
     pub(crate) catalog: &'a SkillEffectCatalog,
     pub(crate) round_state: &'a RoundState,
     pub(crate) determinism: &'a RoundDeterminism,
+    pub(crate) ally_aims: &'a [ally_aim::ObservedAllyAim],
+    pub(crate) card_pick: Option<&'a observed_card::ObservedCardPick>,
 }
 
 struct CardPlan {
@@ -105,6 +119,7 @@ struct QueuePolicy<'a> {
     queue_setup: bool,
     dynamo_opening: &'a mut dynamo_opening::Order,
     vision_order: Option<&'a sovereign::vision::Order>,
+    card_pick: Option<&'a observed_card::ObservedCardPick>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -127,6 +142,7 @@ pub(crate) fn plan(
         catalog,
         round_state,
         determinism,
+        ..
     } = snapshot;
     // Every card resolves before any skill runs, so indices, AP and readiness use round-start state.
     let pool = TargetPool::from_fight_with_catalog(managers.catalog(), fight);
@@ -173,10 +189,18 @@ pub(crate) fn plan(
         && let Some(team) = fight.attacker.as_ref()
         && let Some(skill) = tuning::recommend(team, round_state.power, &pool, managers, catalog)
     {
+        if snapshot.card_pick.is_some() {
+            return Err(AutoBattleError::UnappliedCardObservation);
+        }
         return Ok(reply(request, Vec::new(), devices, skill));
     }
-    let card_plan = plan_cards(request, snapshot, &pool, preferred_target, &devices)?
-        .unwrap_or(CardPlan { opers: Vec::new() });
+    let card_plan = match plan_cards(request, snapshot, &pool, preferred_target, &devices)? {
+        Some(plan) => plan,
+        None if snapshot.card_pick.is_some() => {
+            return Err(AutoBattleError::UnappliedCardObservation);
+        }
+        None => CardPlan { opers: Vec::new() },
+    };
     Ok(reply(request, card_plan.opers, devices, 0))
 }
 
@@ -193,9 +217,12 @@ fn plan_cards(
         catalog,
         round_state,
         determinism,
+        ally_aims,
+        mut card_pick,
     } = snapshot;
     let cards = managers.card.clone();
     let mut choice_determinism = determinism.clone();
+    let mut aim_determinism = determinism.clone();
     let mut queue = CardQueue {
         cards,
         normal_ap: round_state.act_point.max(0),
@@ -284,7 +311,7 @@ fn plan_cards(
                     .flatten()
             })
             .collect::<Vec<_>>();
-        let Some(candidate) = best_candidate(
+        let Some(pick) = best_candidate(
             &queue,
             &choices,
             preferred_target,
@@ -297,10 +324,37 @@ fn plan_cards(
                 queue_setup,
                 dynamo_opening: &mut dynamo_opening,
                 vision_order: vision_order.as_ref(),
+                card_pick: card_pick.filter(|pick| {
+                    managers.fight_version() == FightVersion::V7
+                        && request.opers.is_empty()
+                        && planned_devices.is_empty()
+                        && pick.follows(&opers, &queue.cards)
+                }),
             },
         )?
         else {
             break;
+        };
+        let (candidate, observed) = match pick {
+            CardPick::Regular(candidate) => (candidate, false),
+            CardPick::Observed(candidate) => (candidate, true),
+            CardPick::DelegatedUltimate(pick) => {
+                let operation = play_operation(pick.card_index, pick.target_uid, None, None);
+                let play = CardPlay {
+                    origin: CARD_PLAY_ORIGIN,
+                    hand_index: pick.card_index,
+                    target_uid: Some(pick.target_uid),
+                    chosen_skill_id: None,
+                    choice: None,
+                    recorded_skill: None,
+                };
+                if !play_card(&mut queue.cards, play) {
+                    break;
+                }
+                opening_setup = false;
+                opers.push(operation);
+                continue;
+            }
         };
         let recorded_skill = butterfly_record_skill::auto_record(
             managers,
@@ -311,22 +365,34 @@ fn plan_cards(
                 skill_id: candidate.skill_id,
             },
         );
+        let target_uid = ally_aim::pick(
+            &candidate,
+            context,
+            preferred_target,
+            opers.len(),
+            ally_aims,
+            &mut aim_determinism,
+        )
+        .unwrap_or(candidate.target_uid);
         let play = CardPlay {
             origin: CARD_PLAY_ORIGIN,
             hand_index: candidate.card_index,
-            target_uid: Some(candidate.target_uid),
+            target_uid: Some(target_uid),
             chosen_skill_id: candidate.chosen_skill_id,
             choice: None,
             recorded_skill,
         };
         let operation = play_operation(
             candidate.card_index,
-            candidate.target_uid,
+            target_uid,
             candidate.chosen_skill_id,
             recorded_skill,
         );
         if !play_card(&mut queue.cards, play) {
             break;
+        }
+        if observed {
+            card_pick = None;
         }
         if let Some(order) = &mut vision_order {
             order.record(&candidate);
@@ -341,6 +407,9 @@ fn plan_cards(
             queue.played_owners.insert(candidate.source_uid);
         }
         opers.push(operation);
+    }
+    if card_pick.is_some() {
+        return Err(AutoBattleError::UnappliedCardObservation);
     }
     conduit::demand::trace(
         managers,
@@ -555,7 +624,14 @@ fn apply_prefix(
                 let Some(card) = cards.visible_card(card_index) else {
                     return Ok(false);
                 };
-                let Some((source_uid, skill_id)) = card_identity(card, chosen_skill_id) else {
+                let identity = card_identity(card, chosen_skill_id).or_else(|| {
+                    if managers.fight_version() != FightVersion::V7 {
+                        return None;
+                    }
+                    delegated_ultimate::skill(card, catalog)
+                        .map(|skill| (crate::engine::fight::rules::ATTACKER_SIDE_UID, skill))
+                });
+                let Some((source_uid, skill_id)) = identity else {
                     return Ok(false);
                 };
                 CardPlay::check_choice(card, chosen_skill_id, managers.catalog())
@@ -622,7 +698,7 @@ fn best_candidate(
     selected_power_types: &HashSet<(i32, i32)>,
     reported_unsupported: &mut HashSet<i32>,
     policy: QueuePolicy<'_>,
-) -> Result<Option<Candidate>, AutoBattleError> {
+) -> Result<Option<CardPick>, AutoBattleError> {
     let CandidateContext {
         managers,
         pool,
@@ -635,6 +711,7 @@ fn best_candidate(
         queue_setup,
         dynamo_opening,
         vision_order,
+        card_pick,
     } = policy;
     let cards = &queue.cards;
     let candidates = cards
@@ -674,7 +751,8 @@ fn best_candidate(
             let ultimate = crate::engine::mechanic::card::CardMechanic
                 .is_ultimate_skill(managers, skill_id, source);
             if ultimate
-                && !crate::engine::mechanic::card::CardMechanic.ultimate_ready(managers, source)
+                && !crate::engine::mechanic::card::CardMechanic
+                    .ultimate_skill_ready(managers, source, skill_id)
             {
                 return None;
             }
@@ -845,34 +923,54 @@ fn best_candidate(
         .iter()
         .any(|candidate| candidate.ultimate && !candidate.free);
     let sovereign_order = sovereign::Order::new(&candidates);
+    let precast = (managers.fight_version() == FightVersion::V7)
+        .then(|| delegated_ultimate::pick(cards, context, preferred_target))
+        .flatten();
+    let has_precast = precast.is_some();
+    let sovereign_waits = |candidate: &Candidate| {
+        has_precast
+            && cards
+                .visible_card(candidate.card_index)
+                .is_some_and(CardManager::is_sovereign)
+    };
     let rank = |candidate: &Candidate| {
         // Official auto casts ready ultimates left to right.
         let deferred_free = (has_paid_ultimate && candidate.fractal_attack)
             || sovereign_order.holds_charge(candidate)
             || vision_order.is_some_and(|order| order.waits_for_ultimate(candidate, &candidates));
         (
-            candidate.free && !deferred_free,
-            candidate.ultimate && !sovereign_order.holds_ultimate(candidate),
-            candidate.support == Support::Urgent,
-            candidate.conduit_priority,
-            // Give every hero a card before any hero plays a second one when utility is equal.
-            candidate.first_for_owner,
-            candidate.support,
-            candidate.opening_skill_two,
-            candidate.strength,
-            Reverse(candidate.lineup_position),
-            Reverse(candidate.card_index),
-            Reverse(candidate.source_uid),
-            Reverse(candidate.skill_id),
+            !sovereign_waits(candidate),
+            (
+                candidate.free && !deferred_free,
+                candidate.ultimate && !sovereign_order.holds_ultimate(candidate),
+                candidate.support == Support::Urgent,
+                candidate.conduit_priority,
+                // Give every hero a card before any hero plays a second one when utility is equal.
+                candidate.first_for_owner,
+                candidate.support,
+                candidate.opening_skill_two,
+                candidate.strength,
+                Reverse(candidate.lineup_position),
+                Reverse(candidate.card_index),
+                Reverse(candidate.source_uid),
+                Reverse(candidate.skill_id),
+            ),
         )
     };
     let best = candidates.iter().max_by_key(|candidate| rank(candidate));
+    if let Some(pick) = precast
+        && best.is_none_or(|candidate| {
+            sovereign_waits(candidate) || (!candidate.ultimate && !candidate.free)
+        })
+    {
+        return Ok(Some(CardPick::DelegatedUltimate(pick)));
+    }
     if let Some(preparation) = dynamo_opening.pick(&candidates, best, cards, catalog) {
-        return Ok(Some(dynamo_opening::aim(
+        return Ok(Some(CardPick::Regular(dynamo_opening::aim(
             preparation,
             pool,
             preferred_target,
-        )));
+        ))));
     }
     if let Some(best) = best.filter(|candidate| {
         candidate.first_for_owner
@@ -880,39 +978,49 @@ fn best_candidate(
             && candidate.support == Support::None
             && candidate.strength.is_some_and(|(rate, _)| rate > 0)
     }) {
-        return Ok(Some(
-            candidates
-                .iter()
-                .filter(|candidate| candidate.defense_setup)
-                .max_by_key(|candidate| rank(candidate))
-                .or_else(|| {
-                    let equal_rank_paid = best.strength.is_some_and(|(_, rank)| rank == 1)
-                        && cards.visible_card(best.card_index).is_some_and(|card| {
-                            !card.temp_card.unwrap_or_default()
-                                && card.energy.unwrap_or_default() == 0
-                        });
-                    if !queue_setup || !equal_rank_paid {
-                        return None;
-                    }
-                    candidates
-                        .iter()
-                        .filter(|candidate| {
-                            queue_setup::available(
-                                candidate,
-                                cards,
-                                managers,
-                                catalog,
-                                pool,
-                                determinism,
-                            )
-                        })
-                        .max_by_key(|candidate| rank(candidate))
-                })
-                .unwrap_or(best)
-                .clone(),
-        ));
+        if let Some(preparation) = candidates
+            .iter()
+            .filter(|candidate| candidate.defense_setup)
+            .max_by_key(|candidate| rank(candidate))
+            .or_else(|| {
+                let equal_rank_paid = best.strength.is_some_and(|(_, rank)| rank == 1)
+                    && cards.visible_card(best.card_index).is_some_and(|card| {
+                        !card.temp_card.unwrap_or_default() && card.energy.unwrap_or_default() == 0
+                    });
+                if !queue_setup || !equal_rank_paid {
+                    return None;
+                }
+                candidates
+                    .iter()
+                    .filter(|candidate| {
+                        queue_setup::available(
+                            candidate,
+                            cards,
+                            managers,
+                            catalog,
+                            pool,
+                            determinism,
+                        )
+                    })
+                    .max_by_key(|candidate| rank(candidate))
+            })
+            .or_else(|| {
+                candidates
+                    .iter()
+                    .filter(|candidate| {
+                        vulnerability_setup::precedes(candidate, best, queue, context)
+                    })
+                    .max_by_key(|candidate| rank(candidate))
+            })
+        {
+            return Ok(Some(CardPick::Regular(preparation.clone())));
+        }
+        if let Some(observed) = card_pick.and_then(|pick| pick.select(best, &candidates, cards)) {
+            return Ok(Some(CardPick::Observed(observed.clone())));
+        }
+        return Ok(Some(CardPick::Regular(best.clone())));
     }
-    Ok(best.cloned())
+    Ok(best.cloned().map(CardPick::Regular))
 }
 
 // Only unconditional `AddBuff` slots aimed at the card's own target count.

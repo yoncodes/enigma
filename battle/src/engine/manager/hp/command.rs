@@ -70,6 +70,7 @@ impl HpManager {
                     amount: value.amount,
                     config_effect: value.config_effect,
                     effect_kind: value.effect_kind,
+                    typed_attack: value.typed_attack,
                     assassinate: value.assassinate,
                     ignore_riposte: value.ignore_riposte,
                     hurt: value.hurt,
@@ -145,7 +146,7 @@ impl HpManager {
                 }
             }
             HpCommand::GrantShield(value) => {
-                let gain = self.add_shield(target_uid, value.amount, value.max);
+                let gain = self.commit_shield_grant(value);
                 changes.shield_granted = (gain.added != 0).then_some(gain);
             }
             HpCommand::AdjustMax(value)

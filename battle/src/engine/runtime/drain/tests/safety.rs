@@ -667,6 +667,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
                 amount: 1,
                 config_effect: 1,
                 effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: crate::engine::manager::hp::HurtInfoData {

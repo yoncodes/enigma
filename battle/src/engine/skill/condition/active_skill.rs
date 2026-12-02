@@ -38,6 +38,36 @@ pub fn hurt_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKin
     args.is_empty().then_some(ParsedConditionKind::UseHurtSkill)
 }
 
+pub fn attack_target_buff_group(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [group_id] = args else {
+        return None;
+    };
+    let group_id = group_id.parse().ok()?;
+    (group_id > 0).then_some(ParsedConditionKind::ActiveAttackTargetBuffGroup { group_id })
+}
+
+pub(crate) fn include_assist_caster(
+    casters: &mut Vec<i64>,
+    selector: &crate::engine::skill::target::TargetRequest,
+    conditions: &[super::ParsedCondition],
+    pool: &crate::engine::skill::target::TargetPool,
+    owner_uid: i64,
+) {
+    use crate::engine::skill::target::request::MAIN_ALLIES_TARGET_CODE;
+
+    if selector.code == MAIN_ALLIES_TARGET_CODE
+        && super::query::find(conditions, &|condition| {
+            matches!(
+                condition.kind,
+                ParsedConditionKind::ActiveAttackTargetBuffGroup { .. }
+            )
+        })
+        .is_some()
+    {
+        casters.extend(pool.assist_boss(owner_uid));
+    }
+}
+
 pub fn device_hurt_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     args.is_empty()
         .then_some(ParsedConditionKind::UseDeviceSkill)

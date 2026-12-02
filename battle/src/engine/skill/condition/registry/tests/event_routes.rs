@@ -853,6 +853,26 @@ fn round_end_buff_type_threshold_keeps_its_exact_route() {
 }
 
 #[test]
+fn round_end_status_check_runs_after_settlement() {
+    assert_eq!(
+        parse(18304, "HasBuff", &["3,7".into()]),
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            crate::engine::manager::buff::BuffStatus::Counter,
+            crate::engine::manager::buff::BuffStatus::Shield,
+        ]))
+    );
+    let definition = find_key(18304, "HasBuff").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+}
+
+#[test]
 fn round_end_indicator_threshold_keeps_its_exact_route() {
     assert_eq!(
         parse(98306, "IndicatorNum", &["3713".into(), "15".into()]),

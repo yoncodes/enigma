@@ -116,6 +116,7 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         threshold: i32,
     },
+    PrimaryStatusPresent(Vec<BuffStatus>),
     PrimaryStatusAbsent(Vec<BuffStatus>),
     VisibleBuffStatusTypeCount {
         status_ids: Vec<i32>,
@@ -128,6 +129,11 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     PerTeamBuffStatusTypeCount {
+        status_ids: Vec<i32>,
+        divisor: i32,
+        max_count: i32,
+    },
+    PerFieldAllyStatusTypeCount {
         status_ids: Vec<i32>,
         divisor: i32,
         max_count: i32,
@@ -339,6 +345,9 @@ pub enum ParsedConditionKind {
     ActiveAllyUseSkill {
         slot: i32,
     },
+    ActiveAttackTargetBuffGroup {
+        group_id: i32,
+    },
     ActiveUseSkillBySource {
         slot: i32,
     },
@@ -428,6 +437,7 @@ pub enum ParsedConditionKind {
     },
     MasterHalo,
     NoActionRound,
+    IdleEnemyCount,
     Unsupported(String),
 }
 

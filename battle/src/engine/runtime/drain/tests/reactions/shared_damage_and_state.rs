@@ -231,7 +231,7 @@ fn current_hp_damage_reads_each_target_after_prior_shared_damage_settles() {
 }
 
 #[test]
-fn carrier_death_pipeline_returns_deployed_shells_to_the_caster() {
+fn shell_owner_death_pipeline_expires_deployed_shells_without_returning_stock() {
     crate::test_support::init_config();
     let mut fight = Fight {
         attacker: Some(FightTeam {
@@ -281,7 +281,7 @@ fn carrier_death_pipeline_returns_deployed_shells_to_the_caster() {
     .unwrap();
 
     assert_eq!(managers.buff.buff_id_amount(-1, 31090112), 0);
-    assert_eq!(managers.buff.buff_id_amount(10, 31090111), 3);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090111), 0);
 }
 
 #[test]
@@ -914,7 +914,9 @@ fn target_attacked_passive_and_be_attacked_buff_act_share_one_hit_payload() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
         assassinate: false,
         ignore_riposte: false,
     });

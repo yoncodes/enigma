@@ -6,6 +6,7 @@ use crate::engine::{
         field::{FieldCommand, FieldOperation, FieldState},
     },
     skill::{
+        action::{SkillInvocation, SkillRequest},
         behavior::{classify::BehaviorKind, registry},
         rule::{
             CommandOrigin, DefinitionKey, RuleDomain,
@@ -24,6 +25,18 @@ const CASTER_DEFEAT: CommandOrigin = CommandOrigin {
     key: DefinitionKey::new(0, "ArrayCasterDefeat"),
 };
 
+#[derive(Clone, Copy)]
+enum Exit {
+    Expiry,
+    Replacement,
+    Withdrawal,
+}
+
+pub(crate) struct Advance {
+    pub commands: Vec<RuleOp>,
+    pub casts: Vec<SkillInvocation>,
+}
+
 pub(crate) fn is_timed(field: FieldState, catalog: BattleCatalog) -> bool {
     let key = field.origin.key;
     field.definition.duration > 0
@@ -33,25 +46,25 @@ pub(crate) fn is_timed(field: FieldState, catalog: BattleCatalog) -> bool {
         && catalog.uses_array_duration(field.definition.field_id)
 }
 
-pub(crate) fn advance(managers: &BattleManagers, team: i32) -> Vec<RuleOp> {
-    let Some(field) = managers.field.get(team) else {
-        return Vec::new();
-    };
+pub(crate) fn advance(managers: &BattleManagers, team: i32) -> Option<Advance> {
+    let field = managers.field.get(team)?;
     if !is_timed(field, managers.catalog()) {
-        return Vec::new();
+        return None;
     }
     if field.definition.duration > 1 {
-        return vec![RuleOp::Command(BattleCommand::Field(FieldCommand {
-            origin: ORIGIN,
-            team,
-            operation: FieldOperation::ChangeDuration { delta: -1 },
-        }))];
+        return Some(Advance {
+            commands: vec![RuleOp::Command(BattleCommand::Field(FieldCommand {
+                origin: ORIGIN,
+                team,
+                operation: FieldOperation::ChangeDuration { delta: -1 },
+            }))],
+            casts: Vec::new(),
+        });
     }
-    let mut ops = grants_to_remove(managers, field, ORIGIN)
-        .map(|remove| RuleOp::Command(BattleCommand::Buff(BuffCommand::ExpireArrayBuff(remove))))
-        .collect::<Vec<_>>();
-    ops.push(remove_field(team, ORIGIN));
-    ops
+    Some(Advance {
+        commands: exit(managers, field, ORIGIN, Exit::Expiry),
+        casts: end_skills(managers, field).collect(),
+    })
 }
 
 fn grants_to_remove(
@@ -79,18 +92,75 @@ pub(crate) fn withdraw(
     field: FieldState,
     origin: CommandOrigin,
 ) -> Vec<RuleOp> {
+    exit(managers, field, origin, Exit::Withdrawal)
+}
+
+pub(crate) fn replace(
+    managers: &BattleManagers,
+    field: FieldState,
+    origin: CommandOrigin,
+) -> Vec<RuleOp> {
+    exit(managers, field, origin, Exit::Replacement)
+}
+
+fn exit(
+    managers: &BattleManagers,
+    field: FieldState,
+    origin: CommandOrigin,
+    exit: Exit,
+) -> Vec<RuleOp> {
     let mut ops = grants_to_remove(managers, field, origin)
-        .map(|remove| RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove))))
+        .map(|remove| {
+            let command = match exit {
+                Exit::Expiry => BuffCommand::ExpireArrayBuff(remove),
+                Exit::Replacement | Exit::Withdrawal => BuffCommand::RemoveAfterTrigger(remove),
+            };
+            RuleOp::Command(BattleCommand::Buff(command))
+        })
         .collect::<Vec<_>>();
-    ops.push(remove_field(field.team, origin));
+    if matches!(exit, Exit::Replacement) {
+        let field_id = field.definition.field_id;
+        let replacement = |operation| {
+            RuleOp::Command(BattleCommand::Field(FieldCommand {
+                origin,
+                team: field.team,
+                operation,
+            }))
+        };
+        ops.push(replacement(FieldOperation::PrepareReplacement { field_id }));
+        ops.extend(end_skills(managers, field).map(RuleOp::Skill));
+        ops.push(replacement(FieldOperation::RetireReplaced { field_id }));
+    } else {
+        ops.push(remove_field(field.team, origin));
+    }
     ops
+}
+
+fn end_skills(
+    managers: &BattleManagers,
+    field: FieldState,
+) -> impl Iterator<Item = SkillInvocation> {
+    managers
+        .catalog()
+        .magic_circle(field.definition.field_id)
+        .into_iter()
+        .flat_map(|definition| definition.end_skills)
+        .map(move |skill_id| SkillRequest {
+            source_uid: field.owner_uid,
+            skill_id,
+        })
+        .map(Into::into)
 }
 
 pub(crate) fn caster_defeated(managers: &BattleManagers, caster_uid: i64) -> Vec<RuleOp> {
     managers
         .field
         .states()
-        .find(|field| field.owner_uid == caster_uid && is_timed(*field, managers.catalog()))
+        .find(|field| {
+            field.owner_uid == caster_uid
+                && !managers.field.is_replacing(field.team)
+                && is_timed(*field, managers.catalog())
+        })
         .map_or_else(Vec::new, |field| withdraw(managers, field, CASTER_DEFEAT))
 }
 

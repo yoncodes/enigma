@@ -118,6 +118,7 @@ fn butterfly_damage_uses_allied_round_skill_damage_and_capped_lingering_glow() {
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {

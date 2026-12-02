@@ -162,6 +162,9 @@ fn project_frame(
         } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*source_uid, *owner_uid, *buff_id, effects),
         ))),
+        FrameOwner::BuffReward { owner_uid, buff_id } => Ok(Some(normalize_framed_step(
+            EffectPacket::effect_fight_step_action(*owner_uid, *owner_uid, *buff_id, effects),
+        ))),
         FrameOwner::BuffRule { emitter_uid, .. } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*emitter_uid, 0, 0, effects),
         ))),
@@ -430,6 +433,7 @@ fn project_change(
         BattleChange::NuoDiKa(change) => vec![EffectPacket::nuo_di_ka_channel(*change)],
         BattleChange::Conduit(change) => conduit::project_conduit(change),
         BattleChange::Card(changes) => card::project_card(changes, wire.version)?,
+        BattleChange::ConvertedCards(change) => vec![card::project_conversion(change)],
         BattleChange::CardStateSnapshot(snapshot) => card::project_snapshot(snapshot, wire.version),
         BattleChange::ActionQueueCardState(snapshot) => vec![
             CardPacket::hand_after_use_cards(snapshot.hand.clone()),
@@ -445,10 +449,11 @@ fn project_change(
                     | FieldChangeKind::Duration
                     | FieldChangeKind::Level
                     | FieldChangeKind::Removed
+                    | FieldChangeKind::Replaced
             ) =>
         {
             let mut effect = match change.kind {
-                FieldChangeKind::Removed => change
+                FieldChangeKind::Removed | FieldChangeKind::Replaced => change
                     .before
                     .map(|state| {
                         EffectPacket::magic_circle_delete(
@@ -466,7 +471,9 @@ fn project_change(
                         FieldChangeKind::Progress | FieldChangeKind::Duration => {
                             EffectPacket::magic_circle_update(&applied)
                         }
-                        FieldChangeKind::Removed => unreachable!(),
+                        FieldChangeKind::Removed
+                        | FieldChangeKind::Replaced
+                        | FieldChangeKind::Replacing => unreachable!(),
                     }
                 }
             };
@@ -542,6 +549,7 @@ fn project_change(
             }
         },
         BattleChange::MoveFront(changes) => vec![EffectPacket::move_front(changes)],
+        BattleChange::MoveBack(changes) => vec![EffectPacket::move_back(changes)],
         BattleChange::ToughnessReset(change) => {
             vec![EffectPacket::toughness_reset(*change)]
         }

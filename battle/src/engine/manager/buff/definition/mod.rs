@@ -827,6 +827,10 @@ impl BuffDefinition {
             && !self.uses_stack_layer()
     }
 
+    pub(super) fn refreshes_related_count(&self) -> bool {
+        self.has_include_type(BuffIncludeType::ExistingRefresh) && self.uses_typed_count()
+    }
+
     pub(super) fn reserves_normal_uid_on_count_refresh(&self) -> bool {
         self.has_include_type(BuffIncludeType::ExistingRefresh)
     }

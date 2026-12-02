@@ -87,6 +87,7 @@ pub(super) struct GrantRequest {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum GrantUidMode {
     Configured,
+    RelatedChild,
     Normal,
     AllyAction,
 }
@@ -121,6 +122,7 @@ impl GrantRequest {
         let mut request = Self::from(grant);
         match relation {
             Some(BuffGrantRelation::Child) => {
+                request.uid_mode = GrantUidMode::RelatedChild;
                 request.input = GrantInput::ChildInstance {
                     layer: grant.amount.unwrap_or_default(),
                     layer_specified: grant.amount.is_some(),
@@ -172,11 +174,18 @@ pub struct BuffRemove {
     pub selector: BuffRemoveSelector,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DispelOrder {
+    Active,
+    ConfiguredStatus,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuffDispel {
     pub origin: CommandOrigin,
     pub target_uid: i64,
     pub statuses: Vec<super::BuffStatus>,
+    pub order: DispelOrder,
     pub excluded_ids_or_types: Vec<i32>,
     pub count: i32,
 }
@@ -249,6 +258,16 @@ pub struct BuffAccumulateCappedActState {
     pub act_id: i32,
     pub delta: i32,
     pub maximum: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuffAccrueAttackAttribute {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+    pub buff_uid: i64,
+    pub act_id: i32,
+    pub step: i32,
+    pub minimum: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,6 +460,7 @@ pub enum BuffCommand {
     BankExPointOverflow(BuffBankExPointOverflow),
     AccumulateActValue(BuffAccumulateActValue),
     AccumulateCappedActState(BuffAccumulateCappedActState),
+    AccrueAttackAttribute(BuffAccrueAttackAttribute),
     ChangeDuration(BuffChangeDuration),
     RefreshDuration(BuffRefreshDuration),
     RefreshDurationBySelector(BuffRefreshDurationBySelector),
@@ -521,6 +541,15 @@ impl BuffPlan {
         matches!(plan.action, GrantAction::Add | GrantAction::ReplaceExisting)
             .then(|| plan.uid.map(|uid| uid.uid))
             .flatten()
+    }
+
+    pub(in crate::engine::manager) fn removes_on_grant(&self, buff_uid: i64) -> bool {
+        match &self.action {
+            BuffPlanAction::Grant(plan) => {
+                plan.excluded_uids.contains(&buff_uid) || plan.replacement_uids.contains(&buff_uid)
+            }
+            _ => false,
+        }
     }
 
     pub(crate) fn source_relative_attribute_source(&self) -> Option<(i64, i32)> {

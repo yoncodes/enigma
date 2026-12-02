@@ -1,19 +1,46 @@
 use crate::engine::{
     entity::attr::AttrId,
-    manager::shield::{ShieldCarrierDuration, ShieldCarrierUid, ShieldCommand, ShieldScope},
+    manager::shield::{
+        ShieldCap, ShieldCarrierDuration, ShieldCarrierUid, ShieldCommand, ShieldScope,
+    },
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
         rule::{
-            RuleReferences,
+            CommandOrigin, RuleReferences,
             output::{BattleCommand, RuleOp},
         },
     },
 };
 
+pub(super) mod supply;
+
 pub(super) struct Handler;
 pub(super) struct ChildUidHandler;
 pub(super) struct ScaledHandler;
+
+pub(super) fn replacing_grant(
+    context: &BehaviorOpContext<'_>,
+    origin: CommandOrigin,
+    buff_id: i32,
+) -> Option<ShieldCommand> {
+    let (attr, rate) =
+        crate::engine::skill::buff_act::shield::source_grant_rate(buff_id, &context.managers.buff)?;
+    Some(ShieldCommand {
+        origin,
+        source_uid: context.source_uid,
+        target_uid: context.target_uid,
+        buff_id,
+        attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
+        amount_attr: attr,
+        amount_rate: rate,
+        multiplier_bonus: None,
+        cap: ShieldCap::Attribute { attr, rate },
+        scope: ShieldScope::Entity,
+        carrier_uid: ShieldCarrierUid::Definition,
+        carrier_duration: ShieldCarrierDuration::Replace,
+    })
+}
 
 type ShieldFormula = (
     i32,
@@ -173,11 +200,14 @@ fn emit_ops(
             source_uid: context.source_uid,
             target_uid: context.target_uid,
             buff_id,
+            attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
             amount_attr,
             amount_rate: rate,
             multiplier_bonus,
-            max_attr,
-            max_rate,
+            cap: ShieldCap::Attribute {
+                attr: max_attr,
+                rate: max_rate,
+            },
             scope: match behavior.spec.kind {
                 BehaviorKind::SupplyShield2 => ShieldScope::Entity,
                 BehaviorKind::SupplyTeamShareShield => ShieldScope::TeamShared,

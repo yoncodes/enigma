@@ -283,6 +283,90 @@ fn enemy_side_attacks_put_the_selected_primary_before_the_roster_order() {
 }
 
 #[test]
+fn mass_attack_keeps_a_living_special_enemy_explicitly_aimed_by_the_card() {
+    use crate::engine::manager::card::{CARD_PLAY_ORIGIN, CardCommand, CardPlay, CardSetup};
+
+    init_config();
+    for (version, submitted, aim, single_target_redirect, expected) in [
+        (FightVersion::V7, -2, -2, false, &[-2, -1, -4][..]),
+        (FightVersion::V7, -1, -2, false, &[-1, -4][..]),
+        (FightVersion::V7, -3, -3, false, &[-1, -4][..]),
+        (FightVersion::V6, -2, -2, false, &[-1, -4][..]),
+        (FightVersion::V7, -2, -2, true, &[-4][..]),
+    ] {
+        let mut main_enemies = vec![entity_at(-1, 1)];
+        let mut specials = vec![entity_at(-2, 2)];
+        let mut other = entity_at(-4, 4);
+        if single_target_redirect {
+            other.buffs.push(BuffInfo {
+                uid: Some(20),
+                buff_id: Some(5042),
+                from_uid: Some(-4),
+                ..Default::default()
+            });
+            specials.push(other);
+        } else {
+            main_enemies.push(other);
+        }
+        let fight = Fight {
+            version: Some(version.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![entity_at(10, 1)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: main_enemies,
+                sub_entitys: vec![entity_at(-3, 3)],
+                sp_entitys: specials,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .execute_card(CardCommand::Setup(CardSetup {
+                hand: vec![queued_card(10, 309801311)],
+                draw_pile: Vec::new(),
+                deck_num: 1,
+            }))
+            .unwrap();
+        managers
+            .execute_card(CardCommand::Play(CardPlay {
+                origin: CARD_PLAY_ORIGIN,
+                hand_index: 0,
+                target_uid: Some(submitted),
+                chosen_skill_id: None,
+                choice: None,
+                recorded_skill: None,
+            }))
+            .unwrap();
+
+        let pool = TargetPool::from_fight(&fight);
+        assert_eq!(
+            TargetResolver::resolve_action_targets(
+                &TargetRequest {
+                    code: ALL_ENEMIES_TARGET_CODE,
+                    raw: Vec::new(),
+                },
+                309801311,
+                10,
+                &pool,
+                &mut RoundDeterminism::default(),
+                Some(&managers),
+                TargetContext {
+                    runtime_target_uid: aim,
+                    card_selected_target_uid: aim,
+                    active_card_index: 1,
+                    active_skill_is_attack: true,
+                    ..Default::default()
+                }
+            ),
+            expected,
+        );
+    }
+}
+
+#[test]
 fn other_allies_preserves_the_committed_dead_event_target() {
     let fight = Fight {
         defender: Some(FightTeam {

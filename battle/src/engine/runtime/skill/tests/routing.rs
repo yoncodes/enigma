@@ -131,6 +131,21 @@ fn configured_target_rule_owns_slots_that_use_logic_target() {
     assert_eq!(execution.affected_targets, [11]);
     assert!(execution.configured_target_replaces(invocation.target, 10, &pool));
 
+    let mut continuation = invocation.clone();
+    continuation.phase = Some(crate::engine::skill::action::SkillPhase::AfterDamage);
+    emit_ops(
+        continuation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(execution.affected_targets, [11]);
+    assert_eq!(execution.context.runtime_target_uid, 11);
+
     catalog.insert_logic_target(
         100,
         crate::engine::skill::target::request::SOURCE_TARGET_CODE,

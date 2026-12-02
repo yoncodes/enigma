@@ -184,6 +184,78 @@ fn bloodtithe_tagged_allies_enable_the_gauge_whatever_marker_buff_they_carry() {
 }
 
 #[test]
+fn bloodtithe_cap_tracks_the_fielded_lineup() {
+    use crate::engine::manager::hp::{HpCommand, HpKill};
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute};
+
+    crate::test_support::init_config();
+    let combatant = |uid, model, hp, position| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model),
+        position: Some(position),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                combatant(10, 3120, 13_000, 1),
+                combatant(11, 3088, 22_000, 2),
+            ],
+            sub_entitys: vec![combatant(12, 3126, 30_000, -1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let marker = tag_feature(10, 20, 6270501);
+    let Some(RuleOp::Command(BattleCommand::Gauge(enable))) =
+        enable_rule_op(&managers, &pool, &marker)
+    else {
+        panic!("expected a Bloodtithe enable command");
+    };
+    assert_eq!(enable.operation, GaugeOperation::Enable { max: Some(35) });
+    managers.gauge.execute_command(enable).unwrap();
+    managers
+        .gauge
+        .execute_command(GaugeCommand::new(
+            ORIGIN,
+            key(1),
+            GaugeOperation::ChangeMax { delta: 9 },
+        ))
+        .unwrap();
+    assert!(sync_base_max_rule_op(&managers, 1, ORIGIN).is_none());
+
+    managers
+        .execute_hp(HpCommand::Kill(HpKill {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60019, "KillTargets"),
+            },
+            source_uid: 10,
+            target_uid: 11,
+            config_effect: 60019,
+        }))
+        .unwrap();
+    let promotions = managers.entity.promote_reserves(&managers.hp);
+    assert_eq!(promotions[0].entering_uid, 12);
+    let Some(RuleOp::Command(BattleCommand::Gauge(sync))) =
+        sync_base_max_rule_op(&managers, 1, ORIGIN)
+    else {
+        panic!("expected a Bloodtithe cap update");
+    };
+    assert_eq!(sync.operation, GaugeOperation::SyncBaseMax { max: 43 });
+    managers.gauge.execute_command(sync).unwrap();
+    assert_eq!(managers.gauge.get(key(1)).unwrap().max, Some(52));
+}
+
+#[test]
 fn marker_without_a_bloodtithe_tagged_ally_does_not_enable_the_gauge() {
     let marker = tag_feature(10, 20, 6270501);
 

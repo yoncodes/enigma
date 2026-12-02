@@ -1,5 +1,5 @@
 use crate::engine::{
-    event::{kind::EventKind, payload::BattleEvent},
+    event::{kind::EventKind, payload::BattleEvent, subscription::ReactionTiming},
     manager::BattleManagers,
     skill::{
         action::{SkillInvocation, SkillRequest},
@@ -45,6 +45,43 @@ pub enum ReactionLane {
     BuffActs,
     BuffActsBeforeSettlement,
     BuffActsAfterSettlement,
+    OpeningHealthSettlement,
+    OpeningBuffActsBeforeSettlement,
+}
+
+impl ReactionLane {
+    pub(crate) fn accepts_buff_act(
+        self,
+        opcode: i32,
+        type_name: &str,
+        effect_time: Option<i32>,
+        timing: ReactionTiming,
+    ) -> bool {
+        match self {
+            Self::Skills => false,
+            Self::BuffActs => true,
+            Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
+            Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
+            Self::OpeningHealthSettlement | Self::OpeningBuffActsBeforeSettlement => {
+                let opening_health = effect_time.is_some_and(|effect_time| {
+                    buff_act::registry::find(opcode, type_name).is_some_and(|definition| {
+                        definition.runtime.opening_health_effect_time == Some(effect_time)
+                    })
+                });
+                timing != ReactionTiming::AfterSettlement
+                    && opening_health == (self == Self::OpeningHealthSettlement)
+            }
+        }
+    }
+
+    pub(crate) fn batches_round_start_losses(self) -> bool {
+        matches!(
+            self,
+            Self::BuffActsBeforeSettlement
+                | Self::OpeningHealthSettlement
+                | Self::OpeningBuffActsBeforeSettlement
+        )
+    }
 }
 
 pub(crate) struct DispatchSelection<'a> {
@@ -621,7 +658,7 @@ fn retain_observing_subscribers(
             .buff_acts
             .retain(|subscriber| subscriber.owner_uid == trigger.owner_uid);
     }
-    if let BattleEvent::EntityTransformed { target_uid } = event {
+    if let BattleEvent::EntityTransformed { target_uid, .. } = event {
         subscribers
             .skills
             .retain(|subscriber| subscriber.owner_uid == *target_uid);
@@ -806,25 +843,20 @@ fn retain_reaction_lane(
     subscribers: &mut subscriber::EventSubscribers,
     lane: Option<ReactionLane>,
 ) {
-    use crate::engine::event::subscription::ReactionTiming;
-
-    match lane {
-        Some(ReactionLane::Skills) => subscribers.buff_acts.clear(),
-        Some(ReactionLane::BuffActs) => subscribers.skills.clear(),
-        Some(ReactionLane::BuffActsBeforeSettlement) => {
-            subscribers.skills.clear();
-            subscribers
-                .buff_acts
-                .retain(|subscriber| subscriber.key.timing != ReactionTiming::AfterSettlement);
-        }
-        Some(ReactionLane::BuffActsAfterSettlement) => {
-            subscribers.skills.clear();
-            subscribers
-                .buff_acts
-                .retain(|subscriber| subscriber.key.timing == ReactionTiming::AfterSettlement);
-        }
-        None => {}
+    let Some(lane) = lane else {
+        return;
+    };
+    if lane != ReactionLane::Skills {
+        subscribers.skills.clear();
     }
+    subscribers.buff_acts.retain(|subscriber| {
+        lane.accepts_buff_act(
+            subscriber.key.definition.opcode,
+            &subscriber.act_type,
+            Some(subscriber.effect_time),
+            subscriber.key.timing,
+        )
+    });
 }
 
 fn retain_reaction_timing(
@@ -881,8 +913,9 @@ pub fn dispatch_compiled_setup(
     catalog: &SkillEffectCatalog,
     stage: SetupStage,
     priority: i32,
+    round_start_team: Option<i32>,
 ) -> Result<Vec<(SetupSubscriber, RuleOp)>, SubscriberError> {
-    subscriber::for_compiled_setup_stage(pool, managers, catalog, stage, priority)
+    subscriber::for_compiled_setup_stage(pool, managers, catalog, stage, priority, round_start_team)
         .map(compiled_setup_outputs)
 }
 

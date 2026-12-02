@@ -120,12 +120,40 @@ fn deck_rank_range_uses_absolute_top_positions_and_commits_atomically() {
         ..Default::default()
     });
 
+    let mut replay = manager.clone();
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let first = card(20, 30870122, false);
+    let second = card(10, 30650222, false);
+    determinism.replace_spellbox_draws(replay.observed_spellbox_draws(&[
+        card(10, 30650231, false),
+        first.clone(),
+        second.clone(),
+    ]));
+    let mut rank = CardDeckRankUpRange {
+        origin: ORIGIN,
+        from: 1,
+        to: 2,
+        rank_delta: 1,
+        draw_order: Vec::new(),
+    };
+    rank.draw_order = replay.plan_deck_order(&rank, &mut determinism).unwrap();
+    replay
+        .execute_command(CardCommand::RankUpDeckRange(rank))
+        .unwrap();
+    assert_eq!(replay.ordered_draw(), Some(&first));
+    assert!(replay.consume_draw_card(&first));
+    assert_eq!(replay.ordered_draw(), Some(&second));
+    assert!(replay.consume_draw_card(&second));
+    assert!(replay.ordered_draw().is_none());
+    assert_eq!(replay.draw_pile().len(), 2);
+
     let changes = manager
         .execute_command(CardCommand::RankUpDeckRange(CardDeckRankUpRange {
             origin: ORIGIN,
             from: 2,
             to: 3,
             rank_delta: 1,
+            draw_order: Vec::new(),
         }))
         .unwrap();
 
@@ -166,9 +194,40 @@ fn deck_rank_range_uses_absolute_top_positions_and_commits_atomically() {
         from: 1,
         to: 2,
         rank_delta: 1,
+        draw_order: Vec::new(),
     }));
     assert_eq!(result, Err(CardCommandError::InvalidCommand));
     assert_eq!(capped.draw_pile(), before);
+
+    capped.reset(
+        Vec::new(),
+        vec![
+            card(10, 30650211, false),
+            card(10, 30650211, false),
+            card(10, 30650213, false),
+        ],
+        3,
+    );
+    determinism.replace_spellbox_draws(vec![(10, 30650211), (10, 30650212), (10, 30650212)]);
+    let mut rank = CardDeckRankUpRange {
+        origin: ORIGIN,
+        from: 2,
+        to: 3,
+        rank_delta: 1,
+        draw_order: Vec::new(),
+    };
+    rank.draw_order = capped.plan_deck_order(&rank, &mut determinism).unwrap();
+    capped
+        .execute_command(CardCommand::RankUpDeckRange(rank))
+        .unwrap();
+    assert_eq!(
+        capped
+            .draw_pile()
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        [30650213, 30650212, 30650212],
+    );
 }
 
 #[test]

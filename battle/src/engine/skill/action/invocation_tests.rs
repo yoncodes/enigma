@@ -27,6 +27,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         channel_rate_buff: None,
         trigger: SkillTrigger::Explicit(30),
         mode: SkillExecutionMode::Nested,
+        converted_incantation: false,
         start: SkillStart::Immediate,
         release_progress: None,
         action_hand_settlement: None,

@@ -211,6 +211,44 @@ fn ally_single_target_opcodes_keep_their_exact_selection_rules() {
 }
 
 #[test]
+fn lowest_ally_codes_differ_on_caster_eligibility_in_v7() {
+    init_config();
+    for (version, other) in [(6, 10), (7, 11)] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    entity_stats(10, 1, 40, 100, 0),
+                    entity_stats(11, 2, 30, 50, 0),
+                    entity_stats(12, 3, 80, 100, 0),
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        for (code, expected) in [(107, other), (109, 10)] {
+            assert_eq!(
+                TargetResolver::resolve(
+                    &TargetRequest {
+                        code,
+                        raw: Vec::new()
+                    },
+                    430811,
+                    10,
+                    &pool,
+                    &mut RoundDeterminism::default(),
+                    Some(&managers),
+                    TargetContext::default(),
+                ),
+                [expected]
+            );
+        }
+    }
+}
+
+#[test]
 fn resolves_lowest_highest_and_position_targets() {
     let fight = Fight {
         attacker: Some(FightTeam {

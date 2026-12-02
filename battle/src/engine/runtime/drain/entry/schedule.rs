@@ -41,6 +41,7 @@ pub fn run_command_group_as(
                 RuleOp::Command(_)
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)
+                | RuleOp::ConvertAndUse { .. }
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion
                 | RuleOp::DeathSettlement(_)
@@ -291,7 +292,7 @@ pub fn run_round_sync_setup_in_owner_order(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         owner_uids,
         &[(SetupStage::BuffSync, 0), (SetupStage::RoundStartLate, 0)],
-        SetupSkillFilter::All,
+        SetupSkillFilter::SideRoundStart(1),
         true,
         SetupFrameContainer::RoundPhase,
         DefenderCardCleanupOwner::ScheduledRoundPhase,
