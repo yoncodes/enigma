@@ -146,11 +146,7 @@ impl BattleRuntime {
                                     if changes.kind == CardChangeKind::UniversalAdded)
                             })
                         {
-                            let snapshot = if redeal.is_some() {
-                                self.managers.card.visible_state_snapshot(1)
-                            } else {
-                                self.managers.card.state_snapshot(1)
-                            };
+                            let snapshot = self.managers.card.visible_state_snapshot(1);
                             result.frames.push(record::SemanticFrame {
                                 owner: record::FrameOwner::Command,
                                 trigger: record::FrameTrigger::Active,

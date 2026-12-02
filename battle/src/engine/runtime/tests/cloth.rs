@@ -89,6 +89,25 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         vec![card(101)],
         vec![card(101), card(201)],
     );
+    let held_ultimates = vec![
+        card(30280131),
+        CardInfo {
+            uid: Some(11),
+            ..card(31571131)
+        },
+    ];
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::SetTeamCards(
+            crate::engine::manager::card::CardSetTeamCards {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestTeamCards"),
+                },
+                cards: held_ultimates.clone(),
+            },
+        ))
+        .unwrap();
     let defender_snapshot = runtime.managers.hero_sp_attributes(&runtime.fight);
     assert_eq!(defender_snapshot.len(), 1);
     runtime.round_state.hero_sp_attributes = defender_snapshot.clone();
@@ -119,17 +138,30 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
             .and_then(|skill| skill.need_power),
         Some(50)
     );
-    assert!(universal.fight_step.iter().any(|step| {
-        step.act_effect.iter().any(|effect| {
-            effect.effect_type
-                == Some(sonettobuf::effect_type_enum::EffectType::Universalcard as i32)
-        })
-    }));
+    let [grant, snapshot] = universal.fight_step.as_slice() else {
+        panic!("expected Omni Card grant followed by settled hand");
+    };
+    let [added] = grant.act_effect.as_slice() else {
+        panic!("expected one Omni Card grant");
+    };
+    assert_eq!(added.effect_type, Some(EffectType::Universalcard as i32));
+    assert_eq!(added.effect_num, Some(30_000_001));
+    let [hand, deck] = snapshot.act_effect.as_slice() else {
+        panic!("expected settled hand and deck count");
+    };
+    assert_eq!(hand.effect_type, Some(EffectType::Cardspush as i32));
+    let visible: Vec<_> = hand
+        .card_info_list
+        .iter()
+        .map(|card| (card.uid.unwrap(), card.skill_id.unwrap()))
+        .collect();
     assert_eq!(
-        universal.fight_step[1].act_effect[1].effect_type,
-        Some(sonettobuf::effect_type_enum::EffectType::Carddecknum as i32)
+        visible,
+        [(10, 101), (0, 30_000_001), (10, 30280131), (11, 31571131)]
     );
-    assert_eq!(universal.fight_step[1].act_effect[1].effect_num, Some(16));
+    assert_eq!(deck.effect_type, Some(EffectType::Carddecknum as i32));
+    assert_eq!(deck.effect_num, Some(16));
+    assert_eq!(runtime.managers.card.team_cards(), held_ultimates);
 
     let mut runtime = make_runtime(
         FightVersion::V6,
