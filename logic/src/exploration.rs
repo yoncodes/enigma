@@ -38,6 +38,14 @@ impl ExplorationManager {
         weekwalk_v2::info(db, self.player_id).await
     }
 
+    pub async fn mark_weekwalk_v2_previous_settlement_shown(
+        self,
+        db: &SqlitePool,
+    ) -> Result<(), AppError> {
+        database::db::game::weekwalk_v2::mark_previous_settlement_shown(db, self.player_id).await?;
+        Ok(())
+    }
+
     pub async fn mark_weekwalk_v2_finished_shown(
         self,
         db: &SqlitePool,

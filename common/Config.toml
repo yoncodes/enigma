@@ -42,6 +42,12 @@ schedule = [
     { layer_id = 1071, front_element_id = 400011, rear_element_id = 400012 },
     { layer_id = 1072, front_element_id = 400016, rear_element_id = 400017 },
   ] },
+  { time_id = 22, start_time = 1796119200000, end_time = 1798797600000, pop_rule = true, layers = [
+    { layer_id = 1073, front_element_id = 400001, rear_element_id = 400002 },
+    { layer_id = 1074, front_element_id = 400006, rear_element_id = 400007 },
+    { layer_id = 1075, front_element_id = 400011, rear_element_id = 400012 },
+    { layer_id = 1076, front_element_id = 400016, rear_element_id = 400017 },
+  ] },
 ]
 
 [rouge2]

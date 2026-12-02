@@ -10,7 +10,8 @@ use sonettobuf::{
     ExploreUseItemRequest, GetExploreInfoRequest, MarkPopDeepSettleRequest,
     MarkPopShallowSettleRequest, MarkShowFinishedRequest, WeekwalkDialogHistoryRequest,
     WeekwalkDialogRequest, WeekwalkVer2ChangeHeroGroupSelectRequest,
-    WeekwalkVer2ChooseSkillRequest, WeekwalkVer2MarkShowFinishedRequest,
+    WeekwalkVer2ChooseSkillRequest, WeekwalkVer2MarkPreSettleReply,
+    WeekwalkVer2MarkPreSettleRequest, WeekwalkVer2MarkShowFinishedRequest,
 };
 
 pub async fn on_interact(ctx: &mut ConnectionContext, req: ClientPacket) -> Result<(), AppError> {
@@ -356,6 +357,24 @@ pub async fn on_weekwalk_ver2_get_info(
         }
         Err(error) => Err(error.into()),
     }
+}
+
+pub async fn on_weekwalk_ver2_mark_pre_settle(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    WeekwalkVer2MarkPreSettleRequest::decode(&req.data[..])?;
+    ctx.player()?
+        .exploration
+        .mark_weekwalk_v2_previous_settlement_shown(ctx.state.db)
+        .await?;
+    ctx.send_reply(
+        CmdId::WeekwalkVer2MarkPreSettleCmd,
+        WeekwalkVer2MarkPreSettleReply {},
+        0,
+        req.up_tag,
+    )
+    .await
 }
 
 pub async fn on_weekwalk_ver2_mark_show_finished(

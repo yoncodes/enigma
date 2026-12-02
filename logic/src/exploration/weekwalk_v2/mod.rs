@@ -163,7 +163,9 @@ async fn choose_skill_at(
 
 async fn ensure_at(db: &SqlitePool, player_id: i64, now_ms: i64) -> Result<(), AppError> {
     let seed = seed_at(now_ms)?;
-    weekwalk_v2::ensure_weekwalk_v2_state(db, player_id, &seed).await?;
+    if !weekwalk_v2::ensure_weekwalk_v2_state(db, player_id, &seed).await? {
+        return Err(AppError::WeekwalkV2Inactive);
+    }
     Ok(())
 }
 
@@ -172,7 +174,8 @@ fn seed_at(now_ms: i64) -> Result<WeekwalkV2Seed, AppError> {
         .weekwalk_v2
         .schedule
         .iter()
-        .find(|schedule| schedule.start_time <= now_ms && now_ms <= schedule.end_time)
+        .filter(|schedule| schedule.start_time <= now_ms && now_ms <= schedule.end_time)
+        .max_by_key(|schedule| schedule.start_time)
         .ok_or(AppError::WeekwalkV2Inactive)?;
     let game = config::get();
     let time = game
@@ -230,11 +233,12 @@ fn seed_at(now_ms: i64) -> Result<WeekwalkV2Seed, AppError> {
         });
     }
 
-    let previous_layer_ids = game
+    let previous = game
         .weekwalk_ver2_time
         .iter()
         .filter(|candidate| candidate.time_id < time.time_id)
-        .max_by_key(|candidate| candidate.time_id)
+        .max_by_key(|candidate| candidate.time_id);
+    let previous_layer_ids = previous
         .map(|previous| {
             let mut ids = game
                 .weekwalk_ver2
@@ -253,6 +257,7 @@ fn seed_at(now_ms: i64) -> Result<WeekwalkV2Seed, AppError> {
         end_time: schedule.end_time,
         pop_rule: schedule.pop_rule,
         layers,
+        previous_time_id: previous.map(|time| time.time_id),
         previous_layer_ids,
     })
 }
