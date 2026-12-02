@@ -234,8 +234,12 @@ buff_act_definitions! {
     (766, "AddToBuffEntity2") => AddToBuffEntity2,
         runtime: |context| buff_act::add_to_buff_entity_2::rule_ops(context.subscriber, context.event?),
         supports: buff_act::add_to_buff_entity_2::supports;
-    (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false,
-        stat_read: OnGrant, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(767, "AttrFixFromInjuryBank"), &[EffectType::None as i32]));
+    (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false, stat_read: OnGrant,
+        supports: |args| matches!(args, [attr, rate, base]
+            if crate::engine::entity::attr::AttrId::from_raw(*attr)
+                == Some(crate::engine::entity::attr::AttrId::Attack) && *rate > 0 && *base > 0),
+        state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(767, "AttrFixFromInjuryBank"), &[EffectType::None as i32]));
     (768, "InjuryLogback") => InjuryLogback, events: [EventKind::HpLost],
         runtime: |context| buff_act::injury_bank::logback_rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| matches!(args, [settle_permille] if *settle_permille > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(768, "InjuryLogback"), &[]));
