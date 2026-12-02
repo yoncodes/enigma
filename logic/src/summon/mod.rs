@@ -15,6 +15,8 @@ use sonettobuf::{
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 mod commands;
+mod cost;
+mod custom_pick;
 mod parse;
 mod pool;
 
