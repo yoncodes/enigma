@@ -180,6 +180,9 @@ buff_act_definitions! {
     (803, "Poison") => Poison, stat_read: OnGrant,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(803, "Poison"), &[EffectType::Poison as i32]));
+    (810, "LockPoison") => LockPoison,
+        effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(810, "LockPoison"), &[]));
     (812, "PoisonSettleCanCrit") => PoisonSettleCanCrit,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(812, "PoisonSettleCanCrit"), &[EffectType::Poisonsettlecancrit as i32]));
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,

@@ -80,6 +80,17 @@ fn passive_state_consumers_reject_unsupported_argument_shapes() {
 }
 
 #[test]
+fn poison_lock_requires_an_argument_free_static_route() {
+    let definition = find(810, "LockPoison").unwrap();
+
+    assert!(has_destination(810, "LockPoison", &[]));
+    assert!(!has_destination(810, "LockPoison", &[1]));
+    assert!(definition.accepts_route(0, 0));
+    assert!(!definition.accepts_route(302, 0));
+    assert!(!definition.accepts_route(0, 1));
+}
+
+#[test]
 fn buff_type_duration_extension_is_an_exact_state_consumer() {
     let definition = find(608, "BuffRoundAddByBuffTypeId").unwrap();
 
