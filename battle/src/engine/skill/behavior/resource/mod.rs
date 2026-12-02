@@ -364,8 +364,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
         }
         BehaviorKind::AddExPoint
         | BehaviorKind::AddAdrenalineExPoint
-        | BehaviorKind::AddSynchronization
-        | BehaviorKind::AttrFixExPoint => behavior.arg(0).map(|delta| {
+        | BehaviorKind::AddSynchronization => behavior.arg(0).map(|delta| {
             vec![ex_point(
                 context.target_uid,
                 delta.saturating_mul(context.transfer_count),

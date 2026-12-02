@@ -1,6 +1,68 @@
 use super::*;
 
 #[test]
+fn hot_sauce_expert_scales_attack_damage_bonus_with_held_moxie() {
+    crate::test_support::init_config();
+    let effects = SkillEffectCatalog::from_game_db(config::configs::get());
+    for moxie in [0, 7] {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ex_point: Some(moxie),
+                    ex_point_max: Some(10),
+                    passive_skill: vec![30320141],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut modifiers = SkillModifiers::default();
+        emit_passive_attack_attributes(
+            &mut modifiers,
+            10,
+            30320251,
+            &[30320141],
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    hit_source_uid: 10,
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+        );
+        let expected = if moxie == 0 {
+            vec![]
+        } else {
+            vec![(AttrId::DmgBonus, 420)]
+        };
+        assert_eq!(modifiers.attack_attributes, expected);
+        assert_eq!(managers.ex_point.get(10), moxie);
+    }
+}
+
+#[test]
+fn moxie_attribute_rejects_attributes_outside_its_damage_route() {
+    let behavior = ParsedBehavior::new(
+        10010,
+        "AttrFixExPoint",
+        vec![AttrId::DazeResistance.id(), 60],
+    );
+    let supports = crate::engine::skill::behavior::registry::find(&behavior)
+        .and_then(|definition| definition.supports)
+        .expect("expected a Moxie attribute validator");
+    assert!(!supports(&behavior));
+}
+
+#[test]
 fn attr_fix_keeps_caster_and_target_penetration_separate() {
     let mut modifiers = SkillModifiers::default();
     for (target_uid, delta) in [(10, 250), (20, 100)] {
