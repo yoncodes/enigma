@@ -38,6 +38,12 @@ pub fn rule_ops(
     if *enemy_buff_id <= 0 || *ally_target_code <= 0 || *ally_buff_id <= 0 {
         return None;
     }
+    let layers = managers
+        .buff
+        .instance_layers(subscriber.owner_uid, subscriber.buff_uid);
+    if layers == 0 {
+        return Some(Vec::new());
+    }
 
     let origin = command_origin(subscriber)?;
     let source_uid = if subscriber.source_uid == 0 {
@@ -57,7 +63,7 @@ pub fn rule_ops(
         Some(managers),
         Default::default(),
     );
-    let grants = action
+    let targets = action
         .attacked_target_uids
         .iter()
         .copied()
@@ -68,6 +74,9 @@ pub fn rule_ops(
         })
         .map(|uid| (uid, *enemy_buff_id))
         .chain(ally_targets.into_iter().map(|uid| (uid, *ally_buff_id)))
+        .collect::<Vec<_>>();
+    let grants = (0..layers)
+        .flat_map(|_| targets.iter().copied())
         .map(|(target_uid, buff_id)| {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                 origin,

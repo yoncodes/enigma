@@ -6,18 +6,29 @@ use crate::engine::{
         rule::DefinitionKey,
     },
 };
-use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 
 #[test]
 fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
+    crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
         current_hp: Some(100),
         ..Default::default()
     };
+    let mut owner = entity(10);
+    owner.buffs.push(BuffInfo {
+        uid: Some(22),
+        buff_id: Some(30091120),
+        from_uid: Some(10),
+        layer: Some(2),
+        count: Some(1),
+        ..Default::default()
+    });
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![entity(10), entity(11)],
+            entitys: vec![owner, entity(11)],
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -27,7 +38,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let subscriber = BuffActSubscriber {
         owner_uid: 10,
         source_uid: 10,
@@ -96,6 +107,10 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
             (-2, 300901412, None),
             (-3, 300901412, None),
             (10, 30091111, None),
+            (11, 30091111, None),
+            (-2, 300901412, None),
+            (-3, 300901412, None),
+            (10, 30091111, None),
             (11, 30091111, None)
         ]
     );
@@ -159,5 +174,36 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         )
         .unwrap()
         .is_empty()
+    );
+
+    for op in ops {
+        let RuleOp::Command(BattleCommand::Buff(command)) = op else {
+            panic!("Duality Potion should emit buff commands");
+        };
+        managers.execute_buff(command).unwrap();
+    }
+    for target_uid in [-2, -3] {
+        assert_eq!(
+            managers
+                .buff
+                .active_for(target_uid)
+                .filter(|buff| buff.buff_id == Some(300901412))
+                .count(),
+            2
+        );
+    }
+    for target_uid in [10, 11] {
+        let cure = managers
+            .buff
+            .active_for(target_uid)
+            .find(|buff| buff.buff_id == Some(30091111))
+            .unwrap();
+        assert_eq!(cure.layer, Some(2));
+    }
+    assert!(
+        managers
+            .buff
+            .active_for(10)
+            .all(|buff| buff.uid != Some(22))
     );
 }
