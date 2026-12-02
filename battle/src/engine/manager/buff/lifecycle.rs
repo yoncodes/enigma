@@ -578,6 +578,17 @@ impl BuffManager {
             .collect()
     }
 
+    fn poison_duration_locked(&self, active: &ActiveBuff, take_stage: i32) -> bool {
+        const POISON_GROUP: i32 = 7;
+
+        take_stage == crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT
+            && active
+                .definition
+                .as_ref()
+                .is_some_and(|definition| definition.group == POISON_GROUP)
+            && self.has_buff_act_kind(active.owner_uid, BuffActKind::LockPoison)
+    }
+
     pub(super) fn plan_duration_advances_matching(
         &self,
         take_stage: i32,
@@ -619,6 +630,7 @@ impl BuffManager {
                 let duration = active.buff.duration.unwrap_or_default();
                 (duration > 0
                     && !self.follows_layer_halo_master(active)
+                    && !self.poison_duration_locked(active, take_stage)
                     && active.definition.as_ref().is_some_and(|definition| {
                         definition.take_stage == take_stage
                             && non_attack_phase.is_none_or(|phase| {
@@ -648,6 +660,7 @@ impl BuffManager {
         let active = &self.buffs[index];
         let duration = active.buff.duration.unwrap_or_default();
         if duration <= 0
+            || self.poison_duration_locked(active, plan.take_stage)
             || active
                 .definition
                 .as_ref()

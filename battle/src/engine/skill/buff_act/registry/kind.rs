@@ -222,6 +222,7 @@ pub enum BuffActKind {
     PowerMaxAdd,
     PaperCircleContinueChannel,
     Poison,
+    LockPoison,
     PoisonSettleCanCrit,
     Provoke,
     RaspberryBigSkill,

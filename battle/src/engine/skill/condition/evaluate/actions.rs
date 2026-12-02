@@ -134,6 +134,16 @@ pub(super) fn use_ex_skill(
         && card_ultimate(source_uid, pool, managers, context)
 }
 
+pub(super) fn action_ultimate(
+    source_uid: i64,
+    managers: Option<&BattleManagers>,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> bool {
+    card_ultimate(source_uid, pool, managers, context)
+        || active_assist_ultimate(context.active_skill_source_uid, managers, pool, context)
+}
+
 pub(super) fn after_ultimate(
     source_uid: i64,
     managers: Option<&BattleManagers>,

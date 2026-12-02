@@ -43,6 +43,11 @@ pub fn parse_use_ex_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedCond
         .then_some(ParsedConditionKind::UseExSkill { slot: 0 })
 }
 
+pub fn action_ultimate(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    args.is_empty()
+        .then_some(ParsedConditionKind::ActionUltimate)
+}
+
 pub fn after_ultimate(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     args.is_empty()
         .then_some(ParsedConditionKind::AfterUltimate)

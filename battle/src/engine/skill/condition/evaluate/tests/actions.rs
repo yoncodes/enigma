@@ -855,6 +855,56 @@ fn teammate_ex_skill_recognizes_active_v7_assist_ultimates_on_its_side() {
 }
 
 #[test]
+fn action_ultimate_recognizes_active_v7_assist_ultimates() {
+    use crate::engine::skill::action::SkillExecutionMode::{Active, Device, DeviceCard};
+
+    init_config();
+    let condition = exact_condition(25212, "UseExSkill", &[]);
+    for version in [6, 7] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    ex_skill: Some(100),
+                    ..Default::default()
+                }],
+                assist_boss: Some(FightEntityInfo {
+                    uid: Some(-2),
+                    model_id: Some(5),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let matches = |active_skill_source_uid, active_skill_id, active_skill_mode| {
+            condition_matches(
+                &condition,
+                -2,
+                &[10],
+                Some(&managers),
+                &pool,
+                TargetContext {
+                    active_skill_source_uid,
+                    active_skill_id,
+                    active_skill_mode,
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(matches(10, 100, Active));
+        assert_eq!(matches(-2, 1251001, Active), version == 7);
+        assert_eq!(matches(-2, 12510011, Active), version == 7);
+        assert!(!matches(-2, 12510031, Active));
+        assert!(!matches(-2, 1251001, Device));
+        assert!(!matches(-2, 1251001, DeviceCard));
+    }
+}
+
+#[test]
 fn effect_entity_supplies_the_selected_actor_gate_for_ally_ultimates() {
     init_config();
     let managers = BattleManagers::default();
@@ -876,18 +926,8 @@ fn effect_entity_supplies_the_selected_actor_gate_for_ally_ultimates() {
         }),
         ..Default::default()
     });
-    let ultimate = ParsedCondition {
-        opcode: 25212,
-        type_name: "UseExSkill".into(),
-        kind: ParsedConditionKind::UseExSkill { slot: 0 },
-        raw_args: Vec::new(),
-    };
-    let effect_entity = ParsedCondition {
-        opcode: 737212,
-        type_name: "IsEffectEntity".into(),
-        kind: ParsedConditionKind::ActiveSkillSourceIsTarget,
-        raw_args: Vec::new(),
-    };
+    let ultimate = exact_condition(25212, "UseExSkill", &[]);
+    let effect_entity = exact_condition(737212, "IsEffectEntity", &[]);
     let matches = |conditions: &[ParsedCondition], condition_targets: &[i64]| {
         conditions_match(
             conditions,
@@ -994,14 +1034,12 @@ fn ally_ultimate_and_summon_selectors_use_runtime_owners() {
     let mut managers = BattleManagers::seeded(&fight);
     managers.summon.add(10, 10, 150011, 1, 1);
     managers.summon.add(10, 10, 150021, 1, 1);
-    let matches = |kind, condition_targets: &[i64], active_skill_source_uid, active_skill_id| {
+    let matches = |condition: ParsedCondition,
+                   condition_targets: &[i64],
+                   active_skill_source_uid,
+                   active_skill_id| {
         condition_matches(
-            &ParsedCondition {
-                opcode: 25212,
-                type_name: String::new(),
-                kind,
-                raw_args: Vec::new(),
-            },
+            &condition,
             10,
             condition_targets,
             Some(&managers),
@@ -1016,42 +1054,37 @@ fn ally_ultimate_and_summon_selectors_use_runtime_owners() {
     };
 
     assert!(matches(
-        ParsedConditionKind::UseExSkill { slot: 0 },
+        exact_condition(25212, "UseExSkill", &[]),
         &[10],
         11,
         999
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 1, rank: 0 },
+        exact_condition(66203, "UseSpecificSkill", &["1", "0"]),
         &[10],
         10,
         30740121
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 4, rank: 0 },
+        exact_condition(66210, "UseSpecificSkill", &["4"]),
         &[10],
         10,
         30740121
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 3, rank: 0 },
+        exact_condition(66203, "UseSpecificSkill", &["3", "0"]),
         &[10],
         10,
         30740141
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 5, rank: 1 },
+        exact_condition(66203, "UseSpecificSkill", &["5", "1"]),
         &[10],
         10,
         30740121
     ));
     assert!(matches(
-        ParsedConditionKind::GroupSummonedCount {
-            owner_model_id: 3074,
-            required_level: 0,
-            compare: ConditionCompare::Equal,
-            count: 2,
-        },
+        exact_condition(524302, "GroupSummonedNumEqual", &["3074", "0", "2"]),
         &[10],
         10,
         0

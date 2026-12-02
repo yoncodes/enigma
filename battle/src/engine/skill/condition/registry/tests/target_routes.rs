@@ -62,8 +62,9 @@ fn enemy_effect_tag_keeps_its_exact_action_route() {
 fn effect_entity_keeps_its_exact_actor_predicate() {
     assert_eq!(
         parse(25212, "UseExSkill", &[]),
-        Some(ParsedConditionKind::UseExSkill { slot: 0 })
+        Some(ParsedConditionKind::ActionUltimate)
     );
+    assert_eq!(parse(25212, "UseExSkill", &["1".into()]), None);
     assert_eq!(
         parse(737212, "IsEffectEntity", &[]),
         Some(ParsedConditionKind::ActiveSkillSourceIsTarget)
