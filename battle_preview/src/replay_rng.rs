@@ -34,6 +34,10 @@ pub fn opening_determinism(
     );
     determinism
         .enqueue_condition_random_choices(conduit_ex_point_rolls::choices(&catalog, round, true));
+    if battle::tooling::replay::uses_current_round_setup(fight.version) {
+        determinism
+            .enqueue_skill_target_choices(random_grant_target::opening_choices(&catalog, round));
+    }
     determinism.enqueue_hand_rank_choices(opening_hand_rank_choices(game_data, fight, round));
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
     determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));

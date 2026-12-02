@@ -75,7 +75,10 @@ pub mod scan {
         skill::{
             condition::{ConditionTiming, ParsedCondition, ParsedConditionKind, parse_conditions},
             effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot},
-            rule::route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
+            rule::{
+                SetupStage,
+                route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
+            },
             target::{TargetRequest, is_supported_target},
         },
     };
@@ -86,6 +89,10 @@ pub mod scan {
 
     pub fn is_random_enemy_by_rng(target_code: i32) -> bool {
         crate::engine::skill::target::resolve::is_random_enemy_by_rng(target_code)
+    }
+
+    pub fn is_random_ally_by_rng(target_code: i32) -> bool {
+        crate::engine::skill::target::resolve::is_random_ally_by_rng(target_code)
     }
 
     pub mod halo {

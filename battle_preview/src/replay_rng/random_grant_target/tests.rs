@@ -3,6 +3,67 @@ use sonettobuf::BuffInfo;
 use super::{super::skill_target_choices, *};
 
 #[test]
+fn opening_grant_imports_only_the_unambiguous_random_ally() {
+    use sonettobuf::{ActEffect, Fight};
+
+    crate::init_test_config();
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(9000321),
+        episode_id: Some(90003201),
+        ..Default::default()
+    };
+    let source = -99999;
+    let grant = |buff_id, target_id| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_id),
+        buff: Some(BuffInfo {
+            buff_id: Some(buff_id),
+            from_uid: Some(source),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253202),
+            from_id: Some(source),
+            act_effect: vec![grant(7253202, -5), grant(7253203, -3)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let choices = |round: &FightRound| {
+        super::super::opening_determinism(config::configs::get(), &fight, round)
+            .unwrap()
+            .skill_targets
+    };
+    let picked = choices(&round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected exactly one opening target choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (7253202, source, 106)
+    );
+    assert_eq!(choice.targets, [-5]);
+
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [7253202, 6190330, 3180480], []);
+    assert!(super::choices(&catalog, &round).is_empty());
+    for (skill_id, buff_id) in [(6190330, 90201), (3180480, 3180001)] {
+        let mut outside_opening = round.clone();
+        outside_opening.fight_step[0].act_id = Some(skill_id);
+        outside_opening.fight_step[0].act_effect = vec![grant(buff_id, -5)];
+        assert!(opening_choices(&catalog, &outside_opening).is_empty());
+    }
+
+    round.fight_step[0].act_effect.push(grant(7253202, -4));
+    assert!(choices(&round).is_empty());
+}
+
+#[test]
 fn random_grant_target_reads_one_direct_refresh_from_its_own_cast() {
     use sonettobuf::{ActEffect, effect_type_enum::EffectType, fight_step::ActType};
 
