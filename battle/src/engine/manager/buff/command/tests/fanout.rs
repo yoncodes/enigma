@@ -217,6 +217,8 @@ fn halo_children_keep_the_grant_source_separate_from_the_carrier() {
             .iter()
             .all(|child| child.buff.from_uid == Some(10))
     );
+    assert_eq!(manager.added_history_for_owner(11), &[31450143, 31450141]);
+    assert_eq!(manager.added_history_for_owner(10), &[31450143]);
 
     let standby = manager
         .execute(

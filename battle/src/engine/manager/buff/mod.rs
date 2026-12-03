@@ -414,6 +414,12 @@ impl BuffManager {
     }
 
     fn record_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
+        let total = self.count_added(owner_uid, buff_id, amount)?;
+        self.record_acquisition(owner_uid, buff_id);
+        Some(total)
+    }
+
+    fn count_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
         if amount <= 0 {
             return None;
         }
@@ -421,10 +427,6 @@ impl BuffManager {
         if let Some(team_type) = self.team_type(owner_uid) {
             *self.added_by_team.entry((team_type, buff_id)).or_default() += amount;
         }
-        self.added_history
-            .entry(owner_uid)
-            .or_default()
-            .push(buff_id);
         let type_id = self.catalog().buff_type_id(buff_id);
         let total = self
             .added_by_owner_type
@@ -432,6 +434,13 @@ impl BuffManager {
             .or_default();
         *total = total.saturating_add(amount);
         Some(*total)
+    }
+
+    fn record_acquisition(&mut self, owner_uid: i64, buff_id: i32) {
+        self.added_history
+            .entry(owner_uid)
+            .or_default()
+            .push(buff_id);
     }
 
     pub fn added_history_for_owner(&self, owner_uid: i64) -> &[i32] {

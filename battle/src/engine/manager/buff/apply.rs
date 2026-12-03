@@ -199,7 +199,7 @@ impl BuffManager {
             buff: buff.clone(),
         });
         let added_type_total = if effective {
-            self.record_added(
+            self.count_added(
                 target_uid,
                 buff_id,
                 count_or_layer_from(&buff, Some(definition)),
@@ -262,7 +262,21 @@ impl BuffManager {
                 effective: true,
             },
         )?;
+        let completes_after_copy = fanout.iter().any(|plan| {
+            let spec = &plan.spec;
+            spec.route.target_uid == route.target_uid
+                && crate::engine::skill::buff_act::registry::kind(
+                    spec.rule.opcode,
+                    spec.rule.type_name,
+                ) == Some(BuffActKind::MasterHalo)
+        });
+        if !completes_after_copy && applied.added_type_total.is_some() {
+            self.record_acquisition(route.target_uid, route.buff_id);
+        }
         applied.fanout = self.commit_fanout(hp, applied.buff.uid, fanout);
+        if completes_after_copy && applied.added_type_total.is_some() {
+            self.record_acquisition(route.target_uid, route.buff_id);
+        }
         Some(applied)
     }
 
@@ -837,6 +851,9 @@ impl BuffManager {
             );
         }
         child.derived_by = Some(spec.rule);
+        if child.added_type_total.is_some() {
+            self.record_acquisition(spec.route.target_uid, spec.route.buff_id);
+        }
         Some(child)
     }
 
