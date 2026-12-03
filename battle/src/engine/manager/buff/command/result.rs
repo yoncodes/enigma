@@ -3,12 +3,15 @@ use super::super::{
 };
 use super::*;
 
+mod immunity;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuffChanges {
     pub origin: CommandOrigin,
     pub(crate) burn_application: Option<BurnApplication>,
     pub change: BuffReplaceResult,
     pub lifecycle_transitions: Vec<BuffLifecycleTransition>,
+    causing_immunity_charge: Option<BuffLifecycleTransition>,
     pub pre_add_refreshes: usize,
     pub fanout: Vec<BuffFanoutResult>,
     pub pre_add_markers_before_remove: bool,
@@ -43,6 +46,26 @@ pub struct BuffReplacementParts {
 pub enum BuffLifecycleTransition {
     Removed(BuffRemoveResult),
     Refreshed(BuffUpdateResult),
+    Rejected(crate::engine::manager::buff::BuffRejectResult),
+}
+
+impl BuffLifecycleTransition {
+    fn change(&self) -> BuffReplaceResult {
+        match self {
+            Self::Removed(removed) => BuffReplaceResult {
+                removed: vec![removed.clone()],
+                ..Default::default()
+            },
+            Self::Refreshed(refreshed) => BuffReplaceResult {
+                refreshed: vec![refreshed.clone()],
+                ..Default::default()
+            },
+            Self::Rejected(rejected) => BuffReplaceResult {
+                rejected: Some(rejected.clone()),
+                ..Default::default()
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -187,6 +210,7 @@ impl BuffChanges {
             burn_application: None,
             change,
             lifecycle_transitions: Vec::new(),
+            causing_immunity_charge: None,
             pre_add_refreshes: 0,
             fanout,
             pre_add_markers_before_remove,
@@ -318,18 +342,8 @@ impl BuffChanges {
         } else {
             self.lifecycle_transitions
                 .iter()
-                .flat_map(|transition| match transition {
-                    BuffLifecycleTransition::Removed(removed) => BuffReplaceResult {
-                        removed: vec![removed.clone()],
-                        ..Default::default()
-                    }
-                    .events(0),
-                    BuffLifecycleTransition::Refreshed(refreshed) => BuffReplaceResult {
-                        refreshed: vec![refreshed.clone()],
-                        ..Default::default()
-                    }
-                    .events(0),
-                })
+                .chain(&self.causing_immunity_charge)
+                .flat_map(|transition| transition.change().events(0))
                 .collect()
         };
         for fanout in &self.fanout {

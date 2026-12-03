@@ -144,7 +144,20 @@ pub(super) fn record(
             }
             (_, change) => change,
         };
+        let charge = match &change {
+            crate::engine::runtime::change::BattleChange::Buff(changes) => {
+                changes.immunity_charge_in_causing_action(managers.catalog())
+            }
+            _ => None,
+        };
         push_change(&mut result.frames, frame_path, change);
+        if let Some(charge) = charge {
+            push_change(
+                &mut result.frames,
+                action_scope.unwrap_or(frame_path),
+                crate::engine::runtime::change::BattleChange::Buff(Box::new(charge)),
+            );
+        }
     }
     for (owner, change) in outcome.owned_changes() {
         let nested_owner = match owner {

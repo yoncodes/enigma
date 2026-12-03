@@ -5,6 +5,11 @@ impl BuffManager {
     /// Applies a validated `BuffPlan` exactly once without re-resolving its policies.
     pub(crate) fn commit(&mut self, hp: &HpManager, plan: BuffPlan) -> BuffChanges {
         let pre_add_refreshes = plan.pre_add_refreshes();
+        let stack_replacement = matches!(
+            &plan.action,
+            BuffPlanAction::Grant(grant) | BuffPlanAction::Accumulate(grant)
+                if grant.transition.is_some()
+        );
         let origin = plan.origin;
         let catalog = self.catalog();
         let changes = match plan.action {
@@ -381,7 +386,9 @@ impl BuffManager {
             self.attach_array_owner(added, owner);
         }
         self.reconcile_transition_progress();
-        changes.with_pre_add_refreshes(pre_add_refreshes)
+        changes
+            .with_pre_add_refreshes(pre_add_refreshes)
+            .with_timed_immunity_order(stack_replacement)
     }
 
     pub(in crate::engine::manager::buff) fn commit_grant_plan(

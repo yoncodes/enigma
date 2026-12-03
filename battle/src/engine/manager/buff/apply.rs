@@ -545,7 +545,11 @@ impl BuffManager {
                             &feature.act_type,
                         )?
                         .key;
-                        reason = BuffRejection::TimedImmunity { buff_id, act };
+                        reason = BuffRejection::TimedImmunity {
+                            buff_id,
+                            carrier_uid: active.buff.uid?,
+                            act,
+                        };
                         Self::resolve_active_consume_action(
                             active,
                             1,

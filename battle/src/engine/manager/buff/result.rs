@@ -277,14 +277,7 @@ impl BuffReplaceResult {
         }
         push_refreshes(&mut events, &self.refreshed[split..]);
         if let Some(rejected) = &self.rejected {
-            events.push(BattleEvent::BuffRejected(BuffRejectedEvent {
-                source_uid: rejected.buff.from_uid.unwrap_or_default(),
-                target_uid: rejected.target_uid,
-                buff_uid: rejected.buff.uid.unwrap_or_default(),
-                buff_id: rejected.buff.buff_id.unwrap_or_default(),
-                type_id: rejected.type_id,
-                blocker_buff_id: rejected.blocker_buff_id(),
-            }));
+            events.push(rejected.event());
         }
         events
     }
@@ -299,6 +292,17 @@ pub struct BuffRejectResult {
 }
 
 impl BuffRejectResult {
+    pub(super) fn event(&self) -> BattleEvent {
+        BattleEvent::BuffRejected(BuffRejectedEvent {
+            source_uid: self.buff.from_uid.unwrap_or_default(),
+            target_uid: self.target_uid,
+            buff_uid: self.buff.uid.unwrap_or_default(),
+            buff_id: self.buff.buff_id.unwrap_or_default(),
+            type_id: self.type_id,
+            blocker_buff_id: self.blocker_buff_id(),
+        })
+    }
+
     pub(crate) fn blocker_buff_id(&self) -> i32 {
         match self.reason {
             BuffRejection::Blocked(buff_id) | BuffRejection::TimedImmunity { buff_id, .. } => {
@@ -313,5 +317,9 @@ impl BuffRejectResult {
 pub enum BuffRejection {
     Blocked(i32),
     Resisted,
-    TimedImmunity { buff_id: i32, act: DefinitionKey },
+    TimedImmunity {
+        buff_id: i32,
+        carrier_uid: i64,
+        act: DefinitionKey,
+    },
 }

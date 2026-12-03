@@ -67,6 +67,15 @@ impl EffectPacket {
         if !changes.is_wire_visible() {
             return Vec::new();
         }
+        let reject = |rejected: &BuffRejectResult| {
+            let config_effect = match changes.origin.domain {
+                RuleDomain::Behavior if rejected.reason != BuffRejection::Resisted => {
+                    changes.origin.key.opcode
+                }
+                _ => 1,
+            };
+            Self::buff_reject(rejected, config_effect)
+        };
         if !changes.lifecycle_transitions.is_empty() {
             return changes
                 .lifecycle_transitions
@@ -86,18 +95,15 @@ impl EffectPacket {
                     crate::engine::manager::buff::BuffLifecycleTransition::Refreshed(refreshed) => {
                         vec![Self::buff_update(refreshed)]
                     }
+                    crate::engine::manager::buff::BuffLifecycleTransition::Rejected(rejected) => {
+                        vec![reject(rejected)]
+                    }
                 })
                 .collect();
         }
         let change = &changes.change;
         if let Some(rejected) = &change.rejected {
-            let config_effect = match changes.origin.domain {
-                RuleDomain::Behavior if rejected.reason != BuffRejection::Resisted => {
-                    changes.origin.key.opcode
-                }
-                _ => 1,
-            };
-            return std::iter::once(Self::buff_reject(rejected, config_effect))
+            return std::iter::once(reject(rejected))
                 .chain(change.removed.iter().flat_map(Self::buff_delete_effects))
                 .chain(change.refreshed.iter().map(Self::buff_update))
                 .collect();

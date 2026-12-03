@@ -53,12 +53,26 @@ fn pardon_blocks_only_the_control_created_by_stack_replacement() {
 
     let plan = manager.plan(&hp, paralyze()).unwrap();
     let threshold_uid = grant_plan(&plan).uid.unwrap().uid;
-    let result = manager.commit(&hp, plan).change;
+    let changes = manager.commit(&hp, plan);
+    assert!(matches!(
+        changes.events().as_slice(),
+        [BattleEvent::BuffRemoved(stack), BattleEvent::BuffRejected(daze), BattleEvent::BuffRemoved(charge)]
+            if (stack.buff_id, daze.buff_id, charge.buff_id) == (4101, 4011, 31270408)
+    ));
+    let charge = changes
+        .immunity_charge_in_causing_action(manager.catalog())
+        .unwrap();
+    assert!(matches!(
+        charge.lifecycle_transitions.as_slice(),
+        [BuffLifecycleTransition::Removed(removed)] if removed.buff.uid == Some(1_001)
+    ));
+    let result = changes.change;
     let rejected = result.rejected.unwrap();
     assert_eq!(
         rejected.reason,
         BuffRejection::TimedImmunity {
             buff_id: 31270408,
+            carrier_uid: 1_001,
             act: DefinitionKey::new(1069, "ImmunityTimes"),
         }
     );
