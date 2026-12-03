@@ -576,6 +576,11 @@ pub(crate) fn execute_rule_op(
             events.push(BattleEvent::FieldTransferred {
                 team: changes.field.team,
                 amount: changes.field.applied_delta,
+                at_max_level: changes.field.before.is_some_and(|field| {
+                    managers
+                        .catalog()
+                        .is_terminal_electric_field(field.definition.field_id)
+                }),
             });
             Ok(RuleOutcome::FieldTransfer(Box::new(changes)))
         }

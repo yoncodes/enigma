@@ -161,7 +161,7 @@ buff_act_definitions! {
         supports: buff_act::fix_electric_upgrade::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1032, "FixElectricUpgrade"), &[EffectType::None as i32]));
     (1033, "TransferEnergyBuff") => TransferEnergyBuff,
-        effect_time_subscription: false, events: [EventKind::ExPointOverflow],
+        effect_time_subscription: false, events: [EventKind::ExPointOverflow, EventKind::FieldTransferred],
         scoped_runtime: |context| buff_act::transfer_energy_buff::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: buff_act::transfer_energy_buff::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1033, "TransferEnergyBuff"), &[EffectType::None as i32]));
     (1034, "AddBuffToEnter") => AddBuffToEnter,

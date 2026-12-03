@@ -401,6 +401,7 @@ pub enum BattleEvent {
     FieldTransferred {
         team: i32,
         amount: i32,
+        at_max_level: bool,
     },
     SummonChanged(SummonChangeEvent),
     ShellChanged(ShellChangeEvent),

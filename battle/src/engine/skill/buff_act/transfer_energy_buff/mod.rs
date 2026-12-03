@@ -14,8 +14,8 @@ use crate::engine::{
 };
 
 pub fn supports(args: &[i32]) -> bool {
-    matches!(args, [buff_id, transfer_mode, threshold, limit]
-        if *buff_id > 0 && *transfer_mode > 0 && *threshold >= 0 && *limit > 0)
+    matches!(args, [buff_id, field_reward, moxie_reward, limit]
+        if *buff_id > 0 && *field_reward > 0 && *moxie_reward >= 0 && *limit > 0)
 }
 
 pub fn referenced_buff(args: &[i32]) -> Option<i32> {
@@ -28,29 +28,35 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<BuffActRuleOp>> {
-    let BattleEvent::ExPointOverflow(change) = event else {
-        return Some(Vec::new());
-    };
-    let [buff_id, transfer_mode, reward_per_point, point_limit] = subscriber.args.as_slice() else {
+    let [buff_id, field_reward, moxie_reward, point_limit] = subscriber.args.as_slice() else {
         return None;
     };
     if !super::subscriber_is_kind(subscriber, BuffActKind::TransferEnergyBuff)
         || !subscriber.owner_alive
-        || change.kind != ExPointKind::Common
-        || *transfer_mode <= 0
-        || change.overflow <= 0
         || pool.entity(subscriber.owner_uid).is_none()
-        || pool.entity(change.target_uid).is_none()
-        || pool.source_is_attacker(subscriber.owner_uid)
-            != pool.source_is_attacker(change.target_uid)
-        || stores_overflow_moxie(managers, change.target_uid)
     {
         return Some(Vec::new());
     }
-    let amount = change
-        .overflow
-        .min(*point_limit)
-        .checked_mul(*reward_per_point)?;
+    let amount = match event {
+        BattleEvent::FieldTransferred {
+            team,
+            amount,
+            at_max_level: true,
+        } if *team == subscriber.team_type && *field_reward == 1 => *amount,
+        BattleEvent::ExPointOverflow(change)
+            if change.kind == ExPointKind::Common
+                && pool.entity(change.target_uid).is_some()
+                && pool.source_is_attacker(subscriber.owner_uid)
+                    == pool.source_is_attacker(change.target_uid)
+                && !stores_overflow_moxie(managers, change.target_uid) =>
+        {
+            change
+                .overflow
+                .min(*point_limit)
+                .checked_mul(*moxie_reward)?
+        }
+        _ => return Some(Vec::new()),
+    };
     if amount <= 0 {
         return Some(Vec::new());
     }

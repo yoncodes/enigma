@@ -42,6 +42,15 @@ impl BattleCatalog {
         self.game_data.fight_dnsz.get(circle_id).is_some()
     }
 
+    pub(crate) fn is_terminal_electric_field(self, circle_id: i32) -> bool {
+        let fields = &self.game_data.fight_dnsz;
+        fields.get(circle_id).is_some_and(|field| {
+            fields
+                .iter()
+                .all(|candidate| candidate.level <= field.level)
+        })
+    }
+
     pub(crate) fn uses_array_duration(self, circle_id: i32) -> bool {
         !self.is_electric_field(circle_id)
             && self.game_data.magic_wqsz.get(circle_id).is_none()
