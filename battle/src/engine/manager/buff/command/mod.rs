@@ -96,10 +96,24 @@ pub(super) enum GrantUidMode {
 pub(super) enum GrantInput {
     Default,
     Layer(i32),
-    ChildUid { layer: i32, layer_specified: bool },
-    IndependentInstance { layer: i32, layer_specified: bool },
-    ChildInstance { layer: i32, layer_specified: bool },
-    TriggeredChildInstance { layer: i32, layer_specified: bool },
+    ChildUid {
+        layer: i32,
+        layer_specified: bool,
+    },
+    IndependentInstance {
+        layer: i32,
+        layer_specified: bool,
+    },
+    ChildInstance {
+        layer: i32,
+        layer_specified: bool,
+    },
+    TriggeredChildInstance {
+        layer: i32,
+        layer_specified: bool,
+    },
+    StackReplacement,
+    #[cfg(test)]
     UnconditionalLayer(i32),
 }
 

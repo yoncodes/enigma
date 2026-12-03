@@ -16,7 +16,7 @@ impl BuffManager {
                 source_uid,
                 target_uid,
                 buff_id: replacement_buff_id,
-                input: GrantInput::UnconditionalLayer(0),
+                input: GrantInput::StackReplacement,
                 occurrences: 1,
                 child_uid_reservations: 0,
                 uid_mode: GrantUidMode::Configured,

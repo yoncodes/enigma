@@ -7,19 +7,17 @@ impl BuffManager {
         mut request: GrantRequest,
         inputs: GrantInputs,
     ) -> Result<GrantPlan, BuffCommandError> {
-        if request.buff_id <= 0
-            || matches!(
-                request.input,
-                GrantInput::Layer(value)
-                    | GrantInput::ChildUid { layer: value, .. }
-                    | GrantInput::IndependentInstance { layer: value, .. }
-                    | GrantInput::ChildInstance { layer: value, .. }
-                    | GrantInput::TriggeredChildInstance { layer: value, .. }
-                    | GrantInput::UnconditionalLayer(value)
-                    if value < 0
-            )
-            || request.occurrences == 0
-        {
+        let requested_layer = match request.input {
+            GrantInput::Layer(layer)
+            | GrantInput::ChildUid { layer, .. }
+            | GrantInput::IndependentInstance { layer, .. }
+            | GrantInput::ChildInstance { layer, .. }
+            | GrantInput::TriggeredChildInstance { layer, .. } => layer,
+            #[cfg(test)]
+            GrantInput::UnconditionalLayer(layer) => layer,
+            GrantInput::Default | GrantInput::StackReplacement => 0,
+        };
+        if request.buff_id <= 0 || requested_layer < 0 || request.occurrences == 0 {
             return Err(BuffCommandError::InvalidGrant);
         }
         let mut definition =
@@ -99,16 +97,14 @@ impl BuffManager {
                     BuffAddArgs::count(0)
                 }
             }
+            GrantInput::StackReplacement => BuffAddArgs::layer(0),
+            #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => BuffAddArgs::layer(layer),
             GrantInput::Default | GrantInput::Layer(_) => {
-                let base_amount = match request.input {
-                    GrantInput::Default => 1,
-                    GrantInput::Layer(amount) => amount,
-                    GrantInput::ChildUid { .. }
-                    | GrantInput::IndependentInstance { .. }
-                    | GrantInput::ChildInstance { .. }
-                    | GrantInput::TriggeredChildInstance { .. }
-                    | GrantInput::UnconditionalLayer(_) => unreachable!(),
+                let base_amount = if let GrantInput::Layer(amount) = request.input {
+                    amount
+                } else {
+                    1
                 };
                 let amount = base_amount.checked_mul(occurrences).ok_or(
                     BuffCommandError::UnsupportedOccurrences(request.occurrences),
@@ -130,22 +126,26 @@ impl BuffManager {
         if matches!(request.input, GrantInput::Default) && request.occurrences == 1 {
             policy.apply_single_grant_rule(&definition);
         }
-        let unconditional = matches!(
-            request.input,
+        let force_instance = match request.input {
             GrantInput::IndependentInstance { .. }
-                | GrantInput::ChildInstance { .. }
-                | GrantInput::TriggeredChildInstance { .. }
-                | GrantInput::UnconditionalLayer(_)
-        );
-        let configured_blocker = (!unconditional)
+            | GrantInput::ChildInstance { .. }
+            | GrantInput::TriggeredChildInstance { .. }
+            | GrantInput::StackReplacement => true,
+            #[cfg(test)]
+            GrantInput::UnconditionalLayer(_) => true,
+            GrantInput::Default | GrantInput::Layer(_) | GrantInput::ChildUid { .. } => false,
+        };
+        let configured_blocker = (!force_instance)
             .then(|| self.blocking_buff_id(request.target_uid, &definition))
             .flatten();
-        let immunity = (!unconditional && semantic_grant_allowed && configured_blocker.is_none())
+        let checks_immunity =
+            !force_instance || matches!(request.input, GrantInput::StackReplacement);
+        let immunity = (checks_immunity && semantic_grant_allowed && configured_blocker.is_none())
             .then(|| self.immunity_blocker(request.target_uid, definition.status))
             .flatten();
         let blocker =
             configured_blocker.or_else(|| immunity.as_ref().map(|(buff_id, _, _)| *buff_id));
-        let resisted = !unconditional
+        let resisted = !force_instance
             && semantic_grant_allowed
             && blocker.is_none()
             && match self.resistance(request.target_uid, &definition) {
@@ -161,7 +161,7 @@ impl BuffManager {
                 _ => false,
             };
         let blocked = blocker.is_some() || resisted || !semantic_grant_allowed;
-        let excluded_uids = if blocked || unconditional {
+        let excluded_uids = if blocked || force_instance {
             Vec::new()
         } else {
             self.exclusion_uids(request.target_uid, &policy)
@@ -213,25 +213,19 @@ impl BuffManager {
                         request.child_uid_reservations,
                     ))?;
         }
-        let repeat = if matches!(
-            request.input,
-            GrantInput::IndependentInstance { .. }
-                | GrantInput::ChildInstance { .. }
-                | GrantInput::TriggeredChildInstance { .. }
-                | GrantInput::UnconditionalLayer(_)
-        ) {
+        let repeat = if force_instance {
             0
         } else {
             typed_count_repeat(&definition, args.layer, args.layer_specified, args.count)
         };
         let action = if !semantic_grant_allowed
-            || (unconditional && definition.shares_timed_stack_cap() && stack_layer <= 0)
+            || (force_instance && definition.shares_timed_stack_cap() && stack_layer <= 0)
         {
             GrantAction::KeepExisting
-        } else if unconditional {
-            GrantAction::Add
         } else if let Some(blocker) = blocker {
             GrantAction::Reject(blocker)
+        } else if force_instance {
+            GrantAction::Add
         } else if resisted {
             GrantAction::Resist
         } else {
@@ -305,7 +299,7 @@ impl BuffManager {
         }
         let uid_reserve_before = reserve_before;
         let normal_reserve_before = if action == GrantAction::Add {
-            if readds_prior_instance && !unconditional {
+            if readds_prior_instance && !force_instance {
                 policy.uid.normal_reservations_before_reapply
             } else {
                 0
@@ -643,7 +637,7 @@ impl BuffManager {
             definition.initial_planned_act_info(inputs.source_attack, &grant_values);
         let initial_params = self.plan_grant_params(&definition, route.source_uid);
         let transition_progress = (policy.storage == BuffStorage::Single
-            && !unconditional
+            && !force_instance
             && BuffManager::tracks_single_transition(&definition)
             && matches!(
                 action,
