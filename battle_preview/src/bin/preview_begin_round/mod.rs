@@ -27,6 +27,7 @@ mod capture;
 mod card_roll;
 mod damage_comparison;
 mod damage_export;
+mod end_fight;
 
 use capture::CapturedBattle;
 use card_roll::CardRoll;
@@ -49,6 +50,7 @@ fn run() -> anyhow::Result<()> {
     let output_root = root.join("battles_gen");
     let mut args = env::args().skip(1).collect::<Vec<_>>();
     let mut damage_export = DamageExport::from_args(&mut args)?;
+    let end_fight = end_fight::from_args(&mut args)?;
     let resync = take_flag(&mut args, "--resync");
     let card_roll = CardRoll::from_args(&mut args)?;
     let mut battles = Vec::new();
@@ -88,6 +90,11 @@ fn run() -> anyhow::Result<()> {
         card_roll.is_none() || matches!(battles.as_slice(), [(_, inputs)] if !inputs.is_empty()),
         "--auto-card-roll requires one battle with a round reply"
     );
+    anyhow::ensure!(
+        end_fight.is_none()
+            || (!resync && matches!(battles.as_slice(), [(_, inputs)] if !inputs.is_empty())),
+        "--end-fight requires one battle replayed without --resync"
+    );
     for (battle, inputs) in battles {
         let Some(&(through, _)) = inputs.last() else {
             continue;
@@ -101,6 +108,7 @@ fn run() -> anyhow::Result<()> {
                 resync,
                 damage_export.as_mut(),
                 card_roll,
+                end_fight.is_some(),
             )
         });
         if card_roll.is_some() {
@@ -166,6 +174,14 @@ fn run() -> anyhow::Result<()> {
             if let Err(error) = reported {
                 println!("{} round=ERROR {error:#}", input.display());
             }
+        }
+        if let Some(capture) = &end_fight {
+            let run = run.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))?;
+            let terminal = run
+                .terminal
+                .as_ref()
+                .context("replay did not finish the selected round")?;
+            end_fight::report(capture, terminal)?;
         }
     }
 
@@ -444,7 +460,7 @@ fn generate_reply(
 #[cfg(all(test, feature = "private-fixtures"))]
 fn replay_to_round(db: &'static config::GameDB, path: &Path) -> anyhow::Result<FightRound> {
     let battle = CapturedBattle::from_folder(path)?;
-    let outcome = replay_rounds(db, &battle, round_index(path)?, false, None, None)?
+    let outcome = replay_rounds(db, &battle, round_index(path)?, false, None, None, false)?
         .outcomes
         .pop()
         .ok_or_else(|| io::Error::other(format!("{} has no replayed round", path.display())))?;
@@ -478,6 +494,7 @@ struct ReplayRun {
     cloth_outcomes: Vec<ClothOutcome>,
     stopped: Option<String>,
     build: &'static str,
+    terminal: Option<end_fight::Summary>,
 }
 
 /// Replays captured requests through `ReplayBattle` from the captured start-state fixture,
@@ -491,6 +508,7 @@ fn replay_rounds(
     resync: bool,
     mut export: Option<&mut DamageExport>,
     mut card_roll: Option<CardRoll>,
+    compare_end_fight: bool,
 ) -> anyhow::Result<ReplayRun> {
     let value = read_start_reply(&battle.start)?;
     let fight = value.get("fight").cloned().ok_or_else(|| {
@@ -563,6 +581,7 @@ fn replay_rounds(
         cloth_outcomes: Vec::new(),
         stopped: None,
         build: build_metadata_source(&battle.metadata)?,
+        terminal: None,
     };
     let mut resynced = false;
     if resync {
@@ -678,6 +697,15 @@ fn replay_rounds(
         previous_captured_round = captured;
     }
 
+    if compare_end_fight
+        && run.stopped.is_none()
+        && run
+            .outcomes
+            .last()
+            .is_some_and(|round| round.index == through && round.result.is_ok())
+    {
+        run.terminal = Some(end_fight::Summary::from_runtime(&runtime));
+    }
     Ok(run)
 }
 
