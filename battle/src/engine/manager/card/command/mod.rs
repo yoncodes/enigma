@@ -494,6 +494,11 @@ pub enum CardCommand {
         team_type: i32,
     },
     AddUniversal(CardAddUniversal),
+    RemoveByTuning {
+        origin: CommandOrigin,
+        index: usize,
+        team_type: i32,
+    },
     RedealKeepRanks {
         origin: CommandOrigin,
     },
@@ -604,6 +609,7 @@ pub enum CardChangeKind {
     OwnedGeneratedAdded,
     HedoneAdded,
     UniversalAdded,
+    TuningRemoved,
     RedealtKeepRanks,
     GenericTemporaryAdded,
     TemporaryAdded,

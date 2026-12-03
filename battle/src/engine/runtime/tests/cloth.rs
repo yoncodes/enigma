@@ -6,6 +6,56 @@ use crate::engine::skill::{
 };
 
 #[test]
+fn tuning_removes_the_first_non_ultimate_from_the_hand() {
+    use crate::engine::manager::card::CardCommand;
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            cloth_id: Some(6),
+            skill_infos: crate::engine::fight::team::Team::get_player_skills(Some(6)),
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ex_skill: Some(31280131),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let cards: Vec<_> = [31280131, 31280111, 31280121]
+        .map(|skill_id| CardInfo {
+            uid: Some(10),
+            skill_id: Some(skill_id),
+            ..Default::default()
+        })
+        .into();
+    runtime
+        .managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: cards.clone(),
+            draw_pile: Vec::new(),
+            deck_num: 12,
+        }))
+        .unwrap();
+    runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            r#type: Some(0),
+            skill_id: Some(30010502),
+            from_id: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(
+        runtime.managers.card.hand(),
+        &[cards[0].clone(), cards[2].clone()]
+    );
+    assert_eq!(runtime.managers.card.deck_num(), 12);
+}
+
+#[test]
 fn rejects_unknown_cloth_skill_type_at_runtime_boundary() {
     crate::test_support::init_config();
     let mut runtime = runtime(Fight::default());

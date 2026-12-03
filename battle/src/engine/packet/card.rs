@@ -105,6 +105,13 @@ impl CardPacket {
                 team_type: Some(1),
                 ..Default::default()
             },
+            CardChange::TuningRemove { index, team_type } => ActEffect {
+                target_id: Some(0),
+                effect_type: Some(EffectType::Mastercardremove as i32),
+                reserve_str: Some(card_indices(vec![index])),
+                team_type: Some(team_type),
+                ..Default::default()
+            },
             CardChange::OwnedAddHand { card, team_type } => {
                 Self::configured_skill3_card(card, team_type)
             }

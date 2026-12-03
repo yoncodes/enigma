@@ -44,6 +44,10 @@ pub enum CardChange {
     PrecastPrinted {
         card: CardInfo,
     },
+    TuningRemove {
+        index: usize,
+        team_type: i32,
+    },
     OwnedAddHand {
         card: CardInfo,
         team_type: i32,

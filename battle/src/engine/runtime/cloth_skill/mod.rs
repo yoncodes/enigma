@@ -143,7 +143,7 @@ impl BattleRuntime {
                         if redeal.is_some()
                             || result.outcomes.iter().any(|outcome| {
                                 matches!(outcome, executor::RuleOutcome::Card(changes)
-                                    if changes.kind == CardChangeKind::UniversalAdded)
+                                    if matches!(changes.kind, CardChangeKind::UniversalAdded | CardChangeKind::TuningRemoved))
                             })
                         {
                             let snapshot = self.managers.card.visible_state_snapshot(1);

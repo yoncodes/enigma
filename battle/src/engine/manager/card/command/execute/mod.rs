@@ -58,6 +58,11 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddGenerated(add) => hand::add_generated(manager, add)?,
         CardCommand::AddHedone(add) => hand::add_hedone(manager, add)?,
         CardCommand::AddUniversal(add) => hand::add_universal(manager, add)?,
+        CardCommand::RemoveByTuning {
+            origin,
+            index,
+            team_type,
+        } => hand::remove_by_tuning(manager, origin, index, team_type)?,
         CardCommand::RedealKeepRanks { .. } => return Err(CardCommandError::InvalidCommand),
         CardCommand::ApplyRedealKeepRanks(redeal) => {
             draw::apply_redeal_keep_ranks(manager, redeal)?

@@ -125,6 +125,22 @@ pub(super) fn add_generated(
     })
 }
 
+pub(super) fn remove_by_tuning(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    index: usize,
+    team_type: i32,
+) -> Result<CardChanges, CardCommandError> {
+    manager
+        .deck
+        .take_for_play(index)
+        .ok_or(CardCommandError::InvalidCommand)?;
+    Ok(CardChanges {
+        operation: Some(CardChange::TuningRemove { index, team_type }),
+        ..CardChanges::new(Some(origin), CardChangeKind::TuningRemoved)
+    })
+}
+
 pub(super) fn add_hedone(
     manager: &mut CardManager,
     add: CardAddHedone,
