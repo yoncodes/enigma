@@ -262,6 +262,18 @@ pub(super) fn prepare<'a>(
         let configured_targets = if defers_configured_targets {
             Vec::new()
         } else {
+            if let Some(observed) = execution.conduit_aim.take()
+                && execution.context.active_skill_is_attack
+                && request.code == crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE
+                && request.raw.is_empty()
+                && let Some(aim) = observed.target(
+                    pool.enemies(invocation.plan.source_uid, true)
+                        .iter()
+                        .map(|enemy| enemy.uid),
+                )
+            {
+                execution.context.runtime_target_uid = aim;
+            }
             TargetResolver::resolve_action_targets(
                 request,
                 invocation.plan.skill_id,

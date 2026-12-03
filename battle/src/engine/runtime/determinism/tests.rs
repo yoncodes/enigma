@@ -153,6 +153,63 @@ fn new_action_observations_replace_leftover_targets() {
 }
 
 #[test]
+fn conduit_aim_choices_follow_each_activation_and_require_the_live_target_set() {
+    let mut determinism = RoundDeterminism::default();
+    let slot = super::ConduitAimSlot {
+        source_uid: 10,
+        device_index: 1,
+        skill_position: 2,
+    };
+    determinism.replace_conduit_aims([
+        super::ConduitAimChoice {
+            slot,
+            skill_id: Some(100),
+            targets: vec![-3, -2],
+        },
+        super::ConduitAimChoice {
+            slot,
+            skill_id: None,
+            targets: vec![],
+        },
+        super::ConduitAimChoice {
+            slot,
+            skill_id: Some(100),
+            targets: vec![-4, -2],
+        },
+    ]);
+
+    let first = determinism.take_conduit_aim(slot, Some(100)).unwrap();
+    assert_eq!(first.target([-2, -3, -4].into_iter()), None);
+    assert_eq!(first.target([-2, -3].into_iter()), Some(-3));
+    assert_eq!(
+        determinism.take_conduit_aim(slot, None).unwrap().skill_id,
+        None
+    );
+    let next = determinism.take_conduit_aim(slot, Some(100)).unwrap();
+    assert_eq!(next.target([-2, -4].into_iter()), Some(-4));
+    assert_eq!(determinism.take_conduit_aim(slot, Some(100)), None);
+}
+
+#[test]
+fn a_conduit_stop_instead_of_a_cast_invalidates_the_following_aims_for_that_slot() {
+    let mut determinism = RoundDeterminism::default();
+    let slot = super::ConduitAimSlot {
+        source_uid: 10,
+        device_index: 1,
+        skill_position: 2,
+    };
+    let choice = super::ConduitAimChoice {
+        slot,
+        skill_id: Some(100),
+        targets: vec![-3, -2],
+    };
+    determinism.replace_conduit_aims([choice.clone(), choice]);
+
+    assert_eq!(determinism.take_conduit_aim(slot, None), None);
+    assert_eq!(determinism.take_conduit_aim(slot, Some(100)), None);
+}
+
+#[test]
 fn zero_seed_lua_pool_order_matches_start_battle_rng() {
     let mut determinism = RoundDeterminism::default();
 

@@ -7,8 +7,10 @@ use crate::engine::{
     skill::action::SkillRequest,
 };
 
+mod conduit_aim;
 mod paid_card_rank;
 mod random_buff;
+pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use paid_card_rank::PaidCardRankChoice;
 pub use random_buff::RandomBuffChoice;
 
@@ -89,6 +91,7 @@ pub struct HandCardChoice {
 #[derive(Debug, Clone, Default)]
 pub struct RoundDeterminism {
     pub skill_targets: Vec<SkillTargetChoice>,
+    conduit_aims: VecDeque<ConduitAimChoice>,
     start_decks: VecDeque<StartDeckSeed>,
     card_draws: VecDeque<CardInfo>,
     spellbox_draws: Vec<(i64, i32)>,

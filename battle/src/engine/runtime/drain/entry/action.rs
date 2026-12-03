@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::runtime::determinism::ConduitAimSlot;
 
 pub fn run(
     managers: &mut BattleManagers,
@@ -413,6 +414,13 @@ pub fn run_conduit_action(
             caster_frame: None,
         });
     }
+    let slot = ConduitAimSlot {
+        source_uid,
+        device_index,
+        skill_position,
+    };
+    let mut execution = SkillExecution::new(context);
+    execution.conduit_aim = determinism.take_conduit_aim(slot, Some(skill_id));
     queue.extend([
         QueuedOp {
             op: RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Conduit(
@@ -446,7 +454,7 @@ pub fn run_conduit_action(
                 )
             }),
             trigger: SkillOpTrigger::Active,
-            skill_execution: Some(SkillExecution::new(context)),
+            skill_execution: Some(execution),
             frame_path: None,
             parent_path: Some(root.clone()),
             frame_group: Some(skill_frame.clone()),
@@ -531,6 +539,12 @@ pub fn run_conduit_stop(
         determinism,
         context,
     } = battle;
+    let slot = ConduitAimSlot {
+        source_uid,
+        device_index,
+        skill_position,
+    };
+    let _ = determinism.take_conduit_aim(slot, None);
     let mut frames = Vec::new();
     let root = push_root(
         &mut frames,

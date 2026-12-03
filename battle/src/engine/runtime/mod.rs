@@ -306,6 +306,13 @@ impl BattleRuntime {
         self.determinism.replace_skill_target_choices(choices);
     }
 
+    pub fn seed_conduit_aims(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::ConduitAimChoice>,
+    ) {
+        self.determinism.replace_conduit_aims(choices);
+    }
+
     pub fn seed_hidden_crits(
         &mut self,
         skill_id: i32,
