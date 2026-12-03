@@ -138,7 +138,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
         ]
     );
     assert_eq!(hp.current(10), 0);
-    assert_eq!(hp.total_damage_dealt(1), 70);
+    assert_eq!(hp.total_damage_dealt(1), 80);
     assert_eq!(hp.total_damage_taken(10), 70);
 }
 

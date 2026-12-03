@@ -31,11 +31,15 @@ struct FoundationCounterPlan {
 
 impl HpPlan {
     fn commit_damage(&self, hp: &mut HpManager) -> hp::HpChanges {
-        hp.commit_validated_command(
-            self.command,
-            self.team_shared,
-            self.fake_hp.as_ref().and_then(|plan| plan.loss_limit),
-        )
+        hp.commit_validated_command(self.command, self.settlement())
+    }
+
+    fn settlement(&self) -> hp::DamageSettlement {
+        hp::DamageSettlement {
+            team_shared: self.team_shared,
+            loss_limit: self.fake_hp.as_ref().and_then(|plan| plan.loss_limit),
+            split: self.share.is_some(),
+        }
     }
 }
 
@@ -264,7 +268,7 @@ impl BattleManagers {
         let mut hp = self.hp.clone();
         let mut losses = Vec::new();
         for command in plan.share.iter().flat_map(|share| &share.shares) {
-            let changes = hp.commit_validated_command(*command, None, None);
+            let changes = hp.commit_validated_command(*command, hp::DamageSettlement::default());
             losses.extend(hp_loss(&changes).map(|(uid, amount)| (uid, amount, None)));
         }
         let changes = plan.commit_damage(&mut hp);
@@ -304,7 +308,8 @@ impl BattleManagers {
             self.commit_buff(ripple.reset.clone());
         }
         for share in plan.share.iter().flat_map(|share| &share.shares) {
-            self.hp.commit_validated_command(*share, None, None);
+            self.hp
+                .commit_validated_command(*share, hp::DamageSettlement::default());
         }
         plan.commit_damage(&mut self.hp);
         if let Some(shield_break) = &plan.shield_break {
@@ -316,6 +321,7 @@ impl BattleManagers {
     }
 
     pub(super) fn commit_hp(&mut self, plan: HpPlan) -> HpCommit {
+        let settlement = plan.settlement();
         let mut before_hp_markers = Vec::new();
         let ripple_expiry = plan.ripple.map(|ripple| {
             self.commit_buff(ripple.reset);
@@ -335,14 +341,15 @@ impl BattleManagers {
                 before_hp_markers.push(state.marker);
             }
         }
-        let loss_limit = plan.fake_hp.as_ref().and_then(|plan| plan.loss_limit);
         let shared_hurt = plan.share.map(|share| {
             let consumed = self.commit_buff(share.consume);
             let shares = share
                 .shares
                 .into_iter()
                 .map(|share| {
-                    let changes = self.hp.commit_validated_command(share, None, None);
+                    let changes = self
+                        .hp
+                        .commit_validated_command(share, hp::DamageSettlement::default());
                     crate::engine::damage::export::settlement(share, &changes, &self.hp, None);
                     changes
                 })
@@ -382,9 +389,7 @@ impl BattleManagers {
         {
             damage.hurt.display_amount.get_or_insert(damage.amount);
         }
-        let mut changes = self
-            .hp
-            .commit_validated_command(command, plan.team_shared, loss_limit);
+        let mut changes = self.hp.commit_validated_command(command, settlement);
         changes.fake_hp_consumed = plan.fake_hp.map(|plan| plan.consumption);
         changes.toughness = toughness;
         changes.team_shared_shield_removed = team_shared_shield_removed;
@@ -400,7 +405,12 @@ impl BattleManagers {
             changes.shield_broken = shield::commit_break(self, shield_break, absorption);
         }
         changes.post_damage_expiry = ripple_expiry.map(|remove| Box::new(self.commit_buff(remove)));
-        crate::engine::damage::export::settlement(command, &changes, &self.hp, loss_limit);
+        crate::engine::damage::export::settlement(
+            command,
+            &changes,
+            &self.hp,
+            settlement.loss_limit,
+        );
         HpCommit {
             changes,
             resolved_heal: hp::healing::resolved_amount(command),

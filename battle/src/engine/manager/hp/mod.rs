@@ -202,6 +202,13 @@ pub struct FakeHpConsumption {
     pub consumed: i32,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct DamageSettlement {
+    pub team_shared: Option<TeamSharedShieldPlan>,
+    pub loss_limit: Option<i32>,
+    pub split: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TeamSharedShieldPlan {
     pub buff_uid: i64,

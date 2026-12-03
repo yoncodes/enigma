@@ -17,7 +17,7 @@ impl HpManager {
         command: HpCommand,
     ) -> Result<HpChanges, HpCommandError> {
         self.validate_command(command)?;
-        Ok(self.commit_validated_command(command, None, None))
+        Ok(self.commit_validated_command(command, DamageSettlement::default()))
     }
 
     /// Damage left for HP after the team-shared shield and the target's own shield absorb theirs.
@@ -34,13 +34,17 @@ impl HpManager {
         after_team_shared - after_team_shared.max(0).min(self.shield(target_uid))
     }
 
-    pub(crate) fn commit_validated_command(
+    pub(in crate::engine::manager) fn commit_validated_command(
         &mut self,
         command: HpCommand,
-        team_shared: Option<TeamSharedShieldPlan>,
-        loss_limit: Option<i32>,
+        settlement: DamageSettlement,
     ) -> HpChanges {
         debug_assert!(self.validate_command(command).is_ok());
+        let DamageSettlement {
+            team_shared,
+            loss_limit,
+            split,
+        } = settlement;
         let (origin, source_uid, target_uid, _) = Self::command_context(command);
         let before = self.current(target_uid);
         let mut changes = HpChanges {
@@ -203,7 +207,15 @@ impl HpManager {
             if source_uid != target_uid
                 && (changes.damage.is_some() || changes.hp.and_then(|change| change.hurt).is_some())
             {
-                *self.total_damage_dealt.entry(source_uid).or_default() += applied_damage;
+                let credited_damage = match command {
+                    HpCommand::Damage(hit)
+                        if !split && loss_limit.is_none() && changes.caused_death() =>
+                    {
+                        i64::from(hit.amount)
+                    }
+                    _ => applied_damage,
+                };
+                *self.total_damage_dealt.entry(source_uid).or_default() += credited_damage;
             }
         }
         if matches!(command, HpCommand::Heal(_))

@@ -129,6 +129,20 @@ fn a_hit_on_the_holder_is_split_before_it_lands() {
 }
 
 #[test]
+fn a_lethal_split_credits_only_the_damage_applied() {
+    let mut managers = managers(&[], 3);
+    managers.hp.lose(10, 9_900, 0, None).unwrap();
+
+    let changes = managers
+        .execute_hp(HpCommand::Damage(hit(10, HurtDamageFromType::Skill)))
+        .unwrap();
+
+    assert!(changes.caused_death());
+    assert_eq!(shares(&changes), vec![(11, 525), (12, 525), (13, 525)]);
+    assert_eq!(managers.hp.total_damage_dealt(-1), 1_675);
+}
+
+#[test]
 fn a_split_publishes_the_attacker_and_the_holder_once() {
     let mut managers = managers(&[], 3);
 
