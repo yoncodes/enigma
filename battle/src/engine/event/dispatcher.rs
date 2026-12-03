@@ -961,6 +961,7 @@ fn compiled_setup_outputs(subscribers: Vec<SetupSubscriber>) -> Vec<(SetupSubscr
                     plan,
                     condition_key: Some(subscriber.key),
                     condition_slot: Some(subscriber.slot_index),
+                    passive_source: subscriber.passive_source,
                     ..plan.into()
                 }),
             )
@@ -981,6 +982,7 @@ fn setup_outputs(subscribers: Vec<SetupSubscriber>) -> Vec<(SetupSubscriber, Rul
                 plan,
                 condition_key: Some(subscriber.key),
                 condition_slot: Some(subscriber.slot_index),
+                passive_source: subscriber.passive_source,
                 ..plan.into()
             });
             (subscriber, output)

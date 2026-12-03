@@ -27,6 +27,7 @@ pub struct SkillSubscriber {
 pub struct SetupSubscriber {
     pub owner_uid: i64,
     pub skill_id: i32,
+    pub(crate) passive_source: PassiveSourceKind,
     pub occurrence: usize,
     pub enemy_array_side_uid: Option<i64>,
     pub slot_index: usize,
@@ -741,11 +742,17 @@ fn collect_setup_stage(
         }
         skills.extend(sources);
     }
-    skills.extend(
-        additional_skill_owners(pool, managers)
-            .into_iter()
-            .map(|(owner_uid, skill_id, _)| OwnedSkill::passive(owner_uid, skill_id)),
-    );
+    skills.extend(additional_skill_owners(pool, managers).into_iter().map(
+        |(owner_uid, skill_id, source)| OwnedSkill {
+            owner_uid,
+            skill_id,
+            source: if source == PassiveSourceKind::Tuning {
+                SkillSource::Tuning
+            } else {
+                SkillSource::Passive
+            },
+        },
+    ));
     let array_skills = split_array_sync
         .then(|| defender_array_skills(&skills, &pool.defender_action_owner_uids(&managers.hp)));
 
@@ -790,6 +797,11 @@ fn collect_setup_stage(
                 let subscriber = SetupSubscriber {
                     owner_uid,
                     skill_id,
+                    passive_source: if skill.source == SkillSource::Tuning {
+                        PassiveSourceKind::Tuning
+                    } else {
+                        PassiveSourceKind::Unknown
+                    },
                     occurrence,
                     enemy_array_side_uid: match skill.source {
                         SkillSource::EnemyArray(side_uid) => Some(side_uid),
@@ -819,6 +831,7 @@ fn subscriber_entities(pool: &TargetPool) -> impl Iterator<Item = &TargetEntity>
 enum SkillSource {
     EntityPassive,
     Passive,
+    Tuning,
     Array,
     EnemyArray(i64),
 }
@@ -941,6 +954,13 @@ fn additional_skill_owners(
                 .owned_skills()
                 .map(|(owner_uid, skill_id)| (owner_uid, skill_id, PassiveSourceKind::BattleRule)),
         )
+        .chain(managers.player.tuning_passive().map(|skill_id| {
+            (
+                crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                skill_id,
+                PassiveSourceKind::Tuning,
+            )
+        }))
         .chain(
             managers
                 .summon

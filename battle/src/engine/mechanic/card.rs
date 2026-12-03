@@ -21,6 +21,7 @@ pub(crate) struct RefillLimit {
     base: usize,
     buffs_by_owner: Vec<RefillBuffs>,
     skill_delta: i32,
+    tuning_delta: i32,
 }
 
 #[derive(Default)]
@@ -122,6 +123,10 @@ impl RoundStartRefill<'_> {
 }
 
 impl RefillLimit {
+    fn opening(&self, floor: usize) -> DealLimit {
+        self.adjusted(self.base, self.buff_delta(|_, _| true), floor)
+    }
+
     pub(crate) fn is_reduced_by_buff(&self) -> bool {
         self.buff_delta(|_, _| true) < 0
     }
@@ -142,7 +147,9 @@ impl RefillLimit {
     }
 
     fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> DealLimit {
-        let base = (base as i32).saturating_add(buff_delta);
+        let base = (base as i32)
+            .saturating_add(self.tuning_delta)
+            .saturating_add(buff_delta);
         let hand_size = (base.saturating_add(self.skill_delta).max(0) as usize).max(floor);
         let base_without_skill = (base.max(0) as usize).max(floor);
         DealLimit {
@@ -237,12 +244,20 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> DealLimit {
-        let limit = self.refill_limit(base, managers, pool);
-        limit.adjusted(
-            base,
-            limit.buff_delta(|_, _| true),
-            managers.card.refill_floor(),
-        )
+        self.refill_limit(base, managers, pool)
+            .opening(managers.card.refill_floor())
+    }
+
+    pub(crate) fn tuning_hand_limit(
+        &self,
+        base: usize,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+        delta: i32,
+    ) -> usize {
+        let mut limit = self.refill_limit(base, managers, pool);
+        limit.tuning_delta = delta;
+        limit.opening(managers.card.refill_floor()).hand_size
     }
 
     pub(crate) fn refill_limit(
@@ -271,6 +286,7 @@ impl CardMechanic {
             base,
             buffs_by_owner,
             skill_delta: managers.card.hand_limit_bonus(),
+            tuning_delta: managers.card.tuning_hand_limit_bonus(),
         }
     }
 

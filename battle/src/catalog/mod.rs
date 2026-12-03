@@ -511,3 +511,4 @@ pub(crate) use rouge2::rouge2_entry_rule_skills;
 #[cfg(test)]
 pub(crate) use skill::card_enchant_current_hp_loss_permille;
 pub use skill::configured_card_choices;
+pub(crate) use skill::tuning_passive;

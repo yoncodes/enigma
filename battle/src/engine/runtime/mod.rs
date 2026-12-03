@@ -513,7 +513,11 @@ impl BattleRuntime {
         let fight_version = FightVersion::try_from(wire).map_err(|error| error.to_string())?;
         let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight, fight_version)
             .map_err(|error| format!("{error:#}"))?;
-        managers.player = crate::engine::manager::player::BattlePlayerManager::new(player_level);
+        managers.player = crate::engine::manager::player::BattlePlayerManager::seed(
+            player_level,
+            catalog,
+            &fight,
+        );
         if let Some(target_model_ids) = catalog.boss_rush_target_models(
             fight.episode_id.unwrap_or_default(),
             fight.battle_id.unwrap_or_default(),

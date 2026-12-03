@@ -100,6 +100,7 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::ChangeBasicEnergy(change) => energy::change_basic_energy(manager, change)?,
         CardCommand::ClearEnergy { origin } => energy::clear_energy(manager, origin),
         CardCommand::ChangeHandLimit(change) => hand::change_hand_limit(manager, change)?,
+        CardCommand::SetTuningHandLimit(change) => hand::set_tuning_hand_limit(manager, change)?,
         CardCommand::ClearHandLimit {
             origin,
             dealt_slots,

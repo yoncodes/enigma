@@ -818,6 +818,7 @@ fn setup_stage_is_not_encoded_as_a_runtime_event() {
                 stage: SetupStage::RoundStart,
                 priority: 1,
                 key: setup_key,
+                ..
             },
             RuleOp::Skill(SkillInvocation {
                 condition_key: Some(condition_key),
@@ -834,6 +835,7 @@ fn compiled_setup_keeps_exact_routes_independent() {
         SetupSubscriber {
             owner_uid: 10,
             skill_id: 100,
+            passive_source: Default::default(),
             occurrence: 0,
             enemy_array_side_uid: None,
             slot_index: 0,
@@ -844,6 +846,7 @@ fn compiled_setup_keeps_exact_routes_independent() {
         SetupSubscriber {
             owner_uid: 10,
             skill_id: 100,
+            passive_source: Default::default(),
             occurrence: 0,
             enemy_array_side_uid: None,
             slot_index: 1,

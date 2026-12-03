@@ -23,6 +23,78 @@ fn rejects_unknown_cloth_skill_type_at_runtime_boundary() {
 }
 
 #[test]
+fn selected_tuning_passive_keeps_the_extra_slot_through_round_refill() {
+    use crate::engine::manager::card::{CardCommand, CardHandLimitChange, CardOpType};
+
+    crate::test_support::init_config();
+    for (cloth_id, hand_limit) in [(1, 4), (6, 5)] {
+        let mut runtime = runtime(Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                cloth_id: Some(cloth_id),
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    skill_group1: vec![31280111],
+                    skill_group2: vec![31280121],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        runtime.start_round(None).unwrap();
+        assert_eq!(runtime.card_info_push().card_group.len(), hand_limit);
+        let next = runtime
+            .advance_round(BeginRoundRequest {
+                opers: vec![BeginRoundOper {
+                    oper_type: Some(CardOpType::PlayCard.id()),
+                    param1: Some(1),
+                    to_id: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(next.team_a_cards2.len(), 1);
+        assert_eq!(runtime.managers.card.normal_hand_len(), hand_limit);
+        assert_eq!(runtime.managers.card.dealt_hand_limit_bonus(), 0);
+        assert_eq!(
+            runtime.managers.card.tuning_hand_limit_bonus(),
+            i32::from(cloth_id == 6)
+        );
+
+        runtime
+            .managers
+            .execute_card(CardCommand::ChangeHandLimit(CardHandLimitChange {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(40007, "AddActAndCardLimit"),
+                },
+                target_uid: 0,
+                delta: 1,
+                resulting_limit: i32::try_from(hand_limit).unwrap() + 1,
+            }))
+            .unwrap();
+        runtime.advance_round(BeginRoundRequest::default()).unwrap();
+        assert_eq!(runtime.managers.card.hand_limit_bonus(), 0);
+        assert_eq!(
+            runtime.managers.card.tuning_hand_limit_bonus(),
+            i32::from(cloth_id == 6)
+        );
+    }
+}
+
+#[test]
 fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     crate::test_support::init_config();
     let card = |skill_id| CardInfo {

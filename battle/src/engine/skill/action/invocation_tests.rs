@@ -13,6 +13,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         moxie_spent: 0,
         paid_ultimate: None,
         condition_key: Some(DefinitionKey::new(30, "TestCondition")),
+        passive_source: Default::default(),
         reaction_multiplicity_key: None,
         condition_slot: Some(2),
         reaction_batch_id: None,

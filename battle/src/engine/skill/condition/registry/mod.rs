@@ -57,6 +57,7 @@ pub(crate) const AFTER_HIT_KEY: DefinitionKey = DefinitionKey::new(210, "None");
 pub(crate) const AFTER_HIT_ATTACK_KEY: DefinitionKey = DefinitionKey::new(501210, "UseHurtSkill");
 pub(crate) const ENTER_FIGHT_KEY: DefinitionKey = DefinitionKey::new(5, "EnterFight");
 pub(crate) const SOURCE_OPENING_KEY: DefinitionKey = DefinitionKey::new(201, "None");
+pub(crate) const ROUND_START_KEY: DefinitionKey = DefinitionKey::new(100, "None");
 
 pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =
     DefinitionKey::new(701210, "HasMasterHalo");

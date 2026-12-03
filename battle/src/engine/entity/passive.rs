@@ -13,6 +13,7 @@ pub enum PassiveSourceKind {
     Psychube,
     Destiny,
     BattleRule,
+    Tuning,
     Extra,
     Rank,
 }

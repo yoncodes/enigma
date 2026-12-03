@@ -276,10 +276,24 @@ pub(super) fn change_hand_limit(
     manager: &mut CardManager,
     change: CardHandLimitChange,
 ) -> Result<CardChanges, CardCommandError> {
+    let result = hand_limit_change(change)?;
+    manager.add_hand_limit_bonus(change.delta);
+    Ok(result)
+}
+
+pub(super) fn set_tuning_hand_limit(
+    manager: &mut CardManager,
+    change: CardHandLimitChange,
+) -> Result<CardChanges, CardCommandError> {
+    let result = hand_limit_change(change)?;
+    manager.tuning_hand_limit_bonus = change.delta;
+    Ok(result)
+}
+
+fn hand_limit_change(change: CardHandLimitChange) -> Result<CardChanges, CardCommandError> {
     if change.delta == 0 || change.resulting_limit < 0 {
         return Err(CardCommandError::InvalidCommand);
     }
-    manager.add_hand_limit_bonus(change.delta);
     let hand_limit = Some((change.target_uid, change.resulting_limit));
     Ok(CardChanges {
         hand_limit,

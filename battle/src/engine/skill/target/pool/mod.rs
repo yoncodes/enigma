@@ -82,6 +82,7 @@ pub struct TargetContext {
     pub logic_target: i32,
     pub active_skill_id: i32,
     pub active_skill_source_uid: i64,
+    pub(crate) active_skill_passive_source: crate::engine::entity::passive::PassiveSourceKind,
     pub(crate) active_skill_primary_target: Option<i64>,
     pub active_card_index: i32,
     pub recorded_skill_id: i32,

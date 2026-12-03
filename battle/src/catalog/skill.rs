@@ -299,10 +299,39 @@ impl BattleCatalog {
     }
 
     fn cloth(self, cloth_id: Option<i32>) -> Option<&'static config::cloth_level::ClothLevel> {
-        let cloth_id = cloth_id.unwrap_or(1);
-        self.game_data
-            .cloth_level
-            .iter()
-            .find(|cloth| cloth.id == cloth_id && cloth.level == 1)
+        cloth(self.game_data, cloth_id)
     }
+}
+
+pub(crate) fn tuning_passive(game_data: &config::GameDB, fight: &sonettobuf::Fight) -> Option<i32> {
+    let cloth = cloth(game_data, fight.attacker.as_ref()?.cloth_id)?;
+    let raw = cloth.passive_skills.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if let Some((tuning_id, skill_id)) = raw.split_once('#')
+        && tuning_id.trim().parse().ok() == Some(cloth.id)
+        && let Ok(skill_id) = skill_id.trim().parse::<i32>()
+        && game_data.skill.get(skill_id).is_some()
+    {
+        return Some(skill_id);
+    }
+    tracing::warn!(
+        cloth_id = cloth.id,
+        level = cloth.level,
+        raw,
+        "unsupported tuning passive"
+    );
+    None
+}
+
+fn cloth(
+    game_data: &config::GameDB,
+    cloth_id: Option<i32>,
+) -> Option<&config::cloth_level::ClothLevel> {
+    let cloth_id = cloth_id.unwrap_or(1);
+    game_data
+        .cloth_level
+        .iter()
+        .find(|cloth| cloth.id == cloth_id && cloth.level == 1)
 }

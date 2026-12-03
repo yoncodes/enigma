@@ -81,6 +81,7 @@ pub struct CardManager {
     pending_temporary: Vec<CardInstanceId>,
     persisting_temporary: Vec<CardInstanceId>,
     hand_limit_bonus: i32,
+    tuning_hand_limit_bonus: i32,
     dealt_hand_limit_bonus: usize,
     refill_floor: usize,
     preserve_deck_count: bool,
@@ -180,6 +181,7 @@ impl CardManager {
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
             hand_limit_bonus: 0,
+            tuning_hand_limit_bonus: 0,
             dealt_hand_limit_bonus: 0,
             refill_floor: 0,
             preserve_deck_count: false,
@@ -210,6 +212,7 @@ impl CardManager {
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
             hand_limit_bonus: 0,
+            tuning_hand_limit_bonus: 0,
             dealt_hand_limit_bonus: 0,
             refill_floor: 0,
             preserve_deck_count: false,
@@ -242,6 +245,10 @@ impl CardManager {
 
     pub fn hand_limit_bonus(&self) -> i32 {
         self.hand_limit_bonus
+    }
+
+    pub(crate) fn tuning_hand_limit_bonus(&self) -> i32 {
+        self.tuning_hand_limit_bonus
     }
 
     pub(crate) fn dealt_hand_limit_bonus(&self) -> usize {

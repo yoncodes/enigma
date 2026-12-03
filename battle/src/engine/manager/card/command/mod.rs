@@ -539,6 +539,7 @@ pub enum CardCommand {
         origin: CommandOrigin,
     },
     ChangeHandLimit(CardHandLimitChange),
+    SetTuningHandLimit(CardHandLimitChange),
     ClearHandLimit {
         origin: CommandOrigin,
         dealt_slots: usize,

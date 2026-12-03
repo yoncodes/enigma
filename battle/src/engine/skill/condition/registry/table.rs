@@ -10,7 +10,7 @@ condition_definitions! {
     [55, 1050, 655036, 655038] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0)]);
     [6] "None" => none::unconditional, setup_route(SetupStage::Unconditional, 0, &[]);
     [5021] "EnterFight" => lifecycle::battle_start, reactivates_on(setup_route(SetupStage::BattleStart, 0, &[]), &[EventKind::ReserveEntry, EventKind::WaveEntry]);
-    [100] "None" => none::round_start, setup_route(SetupStage::RoundStart, -1, &[]);
+    [ROUND_START_KEY.opcode] "None" => none::round_start, setup_route(SetupStage::RoundStart, -1, &[]);
     [101] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [102] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
