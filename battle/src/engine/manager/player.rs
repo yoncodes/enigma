@@ -61,6 +61,11 @@ impl BattlePlayerManager {
         Some(())
     }
 
+    pub(crate) fn increase_power_cap(&mut self, amount: i32) -> Option<()> {
+        self.cloth.as_mut()?.increase_cap(amount);
+        Some(())
+    }
+
     pub(crate) fn recover_power(&mut self, round: i32) {
         if let Some(cloth) = &self.cloth {
             self.power = cloth.recover_round(self.power, round);

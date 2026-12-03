@@ -110,6 +110,10 @@ pub enum BattleCommand {
         origin: super::CommandOrigin,
         amount: i32,
     },
+    IncreaseClothPowerCap {
+        origin: super::CommandOrigin,
+        amount: i32,
+    },
     BuffPrecast(BuffPrecastCommand),
     HedoneDevicePower(HedoneDevicePowerCommand),
     HedoneStartingCharge(HedoneStartingChargeCommand),

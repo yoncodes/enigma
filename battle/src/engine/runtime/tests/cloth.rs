@@ -6,6 +6,67 @@ use crate::engine::skill::{
 };
 
 #[test]
+fn energy_density_increases_the_cloth_cap_at_battle_start() {
+    use crate::catalog::atomic::atomic_passive_skills;
+    use crate::engine::fight::rules::ATTACKER_SIDE_UID;
+    use sonettobuf::{CustomData, custom_data::CustomDataType, effect_type_enum::EffectType};
+
+    let mut fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            cloth_id: Some(10),
+            power: Some(20),
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                skill_group1: vec![31280111],
+                skill_group2: vec![31280121],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut control = runtime(fight.clone());
+    assert_eq!(control.start_round(None).unwrap().power, Some(25));
+    control.managers.player.grant_power(100).unwrap();
+    assert_eq!(control.managers.player.power(), 49);
+
+    fight.custom_data.push(CustomData {
+        r#type: Some(CustomDataType::Atomic as i32),
+        data: Some(
+            r#"{"skillId2NodeIds":{"116385101":[1001,1003,1007],"116385301":[3002]}}"#.to_owned(),
+        ),
+    });
+    let game = crate::test_support::game_data();
+    assert!(atomic_passive_skills(game, &fight, &[1001, 3002, 1003]).is_err());
+    let skills = atomic_passive_skills(game, &fight, &[1001, 3002, 1003, 1007]).unwrap();
+    assert_eq!(
+        skills
+            .iter()
+            .map(|skill| skill.skill_id)
+            .collect::<Vec<_>>(),
+        [116385303, 116385103, 116385113]
+    );
+    let mut battle = runtime(fight);
+    battle.extend_battle_rule_skills(skills);
+    let opening = battle.start_round(None).unwrap();
+    assert_eq!(opening.power, Some(25));
+    let mut effects = Vec::new();
+    crate::test_support::effects(&opening.fight_step, &mut effects);
+    let mut markers = effects
+        .into_iter()
+        .filter(|effect| effect.effect_type == Some(EffectType::Masterpowerchange as i32));
+    let marker = markers.next().unwrap();
+    assert!(markers.next().is_none());
+    assert_eq!(marker.target_id, Some(ATTACKER_SIDE_UID));
+    assert_eq!(marker.config_effect, Some(100032));
+    assert_eq!(marker.effect_num, Some(25));
+    battle.managers.player.grant_power(100).unwrap();
+    assert_eq!(battle.managers.player.power(), 74);
+}
+
+#[test]
 fn tuning_removes_the_first_non_ultimate_and_grants_capped_moxie() {
     use crate::engine::manager::card::CardCommand;
 

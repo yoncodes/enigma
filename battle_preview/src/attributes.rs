@@ -13,10 +13,12 @@ use sonettobuf::{
 #[cfg(test)]
 use std::fs;
 
+mod atomic;
 mod metadata;
 mod request;
 mod rouge2;
 
+pub use atomic::atomic_side_skills;
 pub use metadata::opening_card_push_path;
 #[cfg(test)]
 use metadata::{capture_command, is_battle_start_packet};

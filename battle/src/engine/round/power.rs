@@ -108,6 +108,10 @@ impl ClothPower {
         current.saturating_add(delta).clamp(0, self.max)
     }
 
+    pub(crate) fn increase_cap(&mut self, amount: i32) {
+        self.max = self.max.saturating_add(amount);
+    }
+
     fn recovery_for(&self, round: i32) -> i32 {
         self.recovery
             .iter()

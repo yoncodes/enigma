@@ -480,6 +480,7 @@ impl std::fmt::Debug for BattleCatalog {
 #[cfg(test)]
 mod tests;
 
+pub(crate) mod atomic;
 mod buff;
 mod device;
 mod entity;
