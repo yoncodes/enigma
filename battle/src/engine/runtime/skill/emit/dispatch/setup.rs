@@ -168,6 +168,8 @@ pub(super) fn prepare<'a>(
     if let SkillOpTrigger::Event(event) = trigger {
         apply_event_context(managers, catalog, &mut execution.context, event);
     } else {
+        execution.context.action_hit_target_count = matches!(trigger, SkillOpTrigger::Active)
+            .then_some(execution.attacked_targets.len() as i32);
         execution.context.main_burn_overflow =
             crate::engine::skill::action::main_burn_overflow(&execution.buff_additions);
     }

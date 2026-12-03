@@ -147,6 +147,7 @@ pub struct TargetContext {
     pub direct_skill_body: bool,
     pub action_dealt_damage: bool,
     pub action_damage_amount: i32,
+    pub action_hit_target_count: Option<i32>,
     pub action_crit_count: i32,
     pub critical_action_count: i32,
     pub action_kill_count: i32,

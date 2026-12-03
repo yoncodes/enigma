@@ -634,6 +634,9 @@ pub(super) fn condition_kind_matches(
             compare,
             count,
         } => entity_count_matches(*scope, *compare, *count, source_uid, managers, pool),
+        ParsedConditionKind::ActionHitTargetCount { compare, count } => context
+            .action_hit_target_count
+            .is_some_and(|hits| compare_value(hits, *compare, *count)),
         ParsedConditionKind::AliveAlliedModelCount { model_id, minimum } => {
             targets::alive_allied_model_count(model_id, minimum, source_uid, pool)
         }

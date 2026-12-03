@@ -296,6 +296,64 @@ fn configured_after_damage_buff_targets_every_resolved_action_target() {
 }
 
 #[test]
+fn literary_imagery_uses_its_hits_when_defeating_the_remaining_enemies() {
+    crate::test_support::init_config();
+    for (enemies, narrative, other) in [(1, 31140111, 31140112), (2, 31140112, 31140111)] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: (1..=enemies)
+                    .map(|position| FightEntityInfo {
+                        uid: Some(-i64::from(position)),
+                        position: Some(position),
+                        team_type: Some(2),
+                        current_hp: Some(1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 31140121,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-1);
+        crate::engine::runtime::drain::run(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        assert!((1..=enemies).all(|position| managers.hp.current(-i64::from(position)) == 0));
+        assert_eq!(managers.buff.max_id_or_type_layer(10, narrative), 5);
+        assert_eq!(managers.buff.max_id_or_type_layer(10, other), 0);
+    }
+}
+
+#[test]
 fn aggregate_buff_count_with_target_999_applies_to_the_action_targets() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {

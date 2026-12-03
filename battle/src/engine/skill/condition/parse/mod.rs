@@ -390,6 +390,10 @@ pub enum ParsedConditionKind {
     EntityBroken,
     HurtRestrained,
     HurtNotRestrained,
+    ActionHitTargetCount {
+        compare: ConditionCompare,
+        count: i32,
+    },
     EntityCount {
         scope: EntityCountScope,
         compare: ConditionCompare,
@@ -471,7 +475,6 @@ pub enum TargetIdentityMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityCountScope {
-    EnemyTargets,
     AliveEnemies,
     AliveEnemiesIncludeSp,
     AliveTeammates,

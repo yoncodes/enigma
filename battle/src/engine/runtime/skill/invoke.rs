@@ -100,6 +100,8 @@ pub(super) fn apply_event_context(
 ) {
     let catalog = managers.catalog();
     context.event_source_uid = event.source_uid().unwrap_or_default();
+    context.action_hit_target_count =
+        active_skill_hit_targets(event).map(|targets| targets.len() as i32);
     context.main_burn_overflow = 0;
     if let Some(action) = event.skill_action_event() {
         context.main_burn_overflow =

@@ -17,8 +17,7 @@ pub fn per_kill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind>
 
 pub fn target_count(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let [count, mode] = parse_fixed(args)?;
-    Some(ParsedConditionKind::EntityCount {
-        scope: EntityCountScope::EnemyTargets,
+    Some(ParsedConditionKind::ActionHitTargetCount {
         compare: if mode == 1 && count > 0 {
             ConditionCompare::GreaterThanOrEqual
         } else {

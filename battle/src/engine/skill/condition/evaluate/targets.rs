@@ -163,9 +163,9 @@ pub(super) fn entity_count_matches(
             .count()
     };
     let count = match scope {
-        EntityCountScope::EnemyTargets
-        | EntityCountScope::AliveEnemies
-        | EntityCountScope::AliveEnemiesIncludeSp => alive_count(pool.enemies(source_uid, false)),
+        EntityCountScope::AliveEnemies | EntityCountScope::AliveEnemiesIncludeSp => {
+            alive_count(pool.enemies(source_uid, false))
+        }
         EntityCountScope::AliveTeammates => alive_count(pool.allies(source_uid)),
         EntityCountScope::AliveOtherTeammates => pool
             .allies(source_uid)
