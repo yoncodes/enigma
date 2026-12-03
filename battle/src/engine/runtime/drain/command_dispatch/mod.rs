@@ -11,6 +11,7 @@ use super::{command_prepare::prepare_command, *};
 
 mod commit;
 mod death;
+mod defeat_order;
 mod delegated_payment;
 mod heal_attribution;
 mod payment_critical;
@@ -157,6 +158,7 @@ pub(super) fn drain_command(
         }
     }
     let paying_attack = payment_critical::payer(&command, catalog);
+    let direct_attack_batch = defeat_order::is_direct_attack_batch(&command);
     let delegated_payment = delegated_payment::Payment::from_op(&command);
     let commit::Committed {
         mut outcome,
@@ -423,15 +425,22 @@ pub(super) fn drain_command(
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
-    let (event_groups, shared_hit_defeats) = if active_action_scope.is_some()
+    let (event_groups, shared_hit_defeats, direct_defeats) = if active_action_scope.is_some()
         && matches!(trigger, SkillOpTrigger::Active)
         && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
     {
-        shared_defeat::group(&outcome, event_groups, &managers.entity)
+        let (mut groups, shared) = shared_defeat::group(&outcome, event_groups, &managers.entity);
+        let direct = if direct_attack_batch {
+            defeat_order::direct_batch(&outcome, &mut groups, &managers.entity)
+        } else {
+            None
+        };
+        (groups, shared, direct)
     } else {
-        (event_groups, Vec::new())
+        (event_groups, Vec::new(), None)
     };
     let pending_deaths = outcome.take_deaths();
+    let pending_deaths = direct_defeats.unwrap_or(pending_deaths);
     let death_groups = active_action_scope.is_some().then(|| {
         pending_deaths
             .iter()
