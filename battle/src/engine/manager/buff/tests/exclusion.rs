@@ -132,7 +132,7 @@ fn resident_exclusion_rejects_the_forbidden_buff_without_mutating_state() {
     let result = manager.add_replacing_excluded(&HpManager::default(), -1, -1, 530000112, 0);
 
     let rejected = result.rejected.unwrap();
-    assert_eq!(rejected.blocker_buff_id, 530000417);
+    assert_eq!(rejected.blocker_buff_id(), 530000417);
     assert_eq!(rejected.buff.buff_id, Some(530000112));
     assert!(manager.has_buff_id(-1, 530000417));
     assert!(!manager.has_buff_id(-1, 530000112));
@@ -164,7 +164,7 @@ fn resident_status_exclusion_rejects_a_matching_category() {
     let result = manager.add_replacing_excluded(&HpManager::default(), 10, -1, 30650204, 1);
 
     let rejected = result.rejected.unwrap();
-    assert_eq!(rejected.blocker_buff_id, 2112021);
+    assert_eq!(rejected.blocker_buff_id(), 2112021);
     assert_eq!(rejected.buff.buff_id, Some(30650204));
     assert_eq!(rejected.buff.layer, Some(0));
     assert!(manager.has_buff_id(-1, 2112021));
@@ -206,7 +206,7 @@ fn a_refusing_buff_type_rejects_its_described_types_only_while_held() {
         .add_replacing_excluded(&hp, 10, 10, 4150001, 1)
         .rejected
         .unwrap();
-    assert_eq!(rejected.blocker_buff_id, 30940191);
+    assert_eq!(rejected.blocker_buff_id(), 30940191);
     assert!(!manager.has_buff_id(10, 4150001));
 
     // Both defense types, including another skill's defense.
@@ -215,19 +215,19 @@ fn a_refusing_buff_type_rejects_its_described_types_only_while_held() {
             .add_replacing_excluded(&hp, 12, 11, defense, 0)
             .rejected
             .unwrap();
-        assert_eq!(rejected.blocker_buff_id, 22341);
+        assert_eq!(rejected.blocker_buff_id(), 22341);
     }
     let rejected = manager
         .add_replacing_excluded(&hp, 12, 12, 30483, 1)
         .rejected
         .unwrap();
-    assert_eq!(rejected.blocker_buff_id, 30485);
+    assert_eq!(rejected.blocker_buff_id(), 30485);
 
     let rejected = manager
         .add_replacing_excluded(&hp, 13, 13, 31210131, 1)
         .rejected
         .unwrap();
-    assert_eq!(rejected.blocker_buff_id, 31210132);
+    assert_eq!(rejected.blocker_buff_id(), 31210132);
     assert!(!manager.has_buff_id(13, 31210131));
 
     // Types the rule does not name still land.
@@ -277,7 +277,7 @@ fn blood_debt_rejects_blood_quelled_until_it_expires() {
     assert!(manager.has_buff_id(-1, 116330041));
 
     let rejected = grant_stack(&mut manager).rejected.unwrap();
-    assert_eq!(rejected.blocker_buff_id, 116330041);
+    assert_eq!(rejected.blocker_buff_id(), 116330041);
     assert_eq!(rejected.buff.layer, Some(1));
     assert!(!manager.has_buff_id(-1, 116330040));
 
@@ -492,6 +492,6 @@ fn resident_exclusion_rejects_a_buff_of_the_excluded_type() {
     // type 229501.
     let result = manager.add_replacing_excluded(&HpManager::default(), 10, 10, 2295013, 0);
 
-    assert_eq!(result.rejected.unwrap().blocker_buff_id, 2295023);
+    assert_eq!(result.rejected.unwrap().blocker_buff_id(), 2295023);
     assert!(!manager.has_buff_id(10, 2295013));
 }

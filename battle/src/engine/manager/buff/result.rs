@@ -283,7 +283,7 @@ impl BuffReplaceResult {
                 buff_uid: rejected.buff.uid.unwrap_or_default(),
                 buff_id: rejected.buff.buff_id.unwrap_or_default(),
                 type_id: rejected.type_id,
-                blocker_buff_id: rejected.blocker_buff_id,
+                blocker_buff_id: rejected.blocker_buff_id(),
             }));
         }
         events
@@ -293,9 +293,25 @@ impl BuffReplaceResult {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuffRejectResult {
     pub target_uid: i64,
-    pub blocker_buff_id: i32,
-    // Resisted by the target's full resistance rather than blocked by a buff.
-    pub resisted: bool,
+    pub reason: BuffRejection,
     pub type_id: i32,
     pub buff: BuffInfo,
+}
+
+impl BuffRejectResult {
+    pub(crate) fn blocker_buff_id(&self) -> i32 {
+        match self.reason {
+            BuffRejection::Blocked(buff_id) | BuffRejection::TimedImmunity { buff_id, .. } => {
+                buff_id
+            }
+            BuffRejection::Resisted => 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffRejection {
+    Blocked(i32),
+    Resisted,
+    TimedImmunity { buff_id: i32, act: DefinitionKey },
 }

@@ -711,7 +711,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
         RuleOutcome::Buff(changes)
             if changes.change.rejected.as_ref().is_some_and(|rejected|
                 rejected.buff.buff_id == Some(530000111)
-                    && rejected.blocker_buff_id == 530000417
+                    && rejected.blocker_buff_id() == 530000417
             )
     )));
     assert!(!result.frames.iter().any(contains_death));

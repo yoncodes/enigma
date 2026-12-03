@@ -45,7 +45,13 @@ fn pardon_blocks_only_the_control_created_by_stack_replacement() {
 
     let result = manager.execute(&hp, paralyze()).unwrap().change;
     let rejected = result.rejected.unwrap();
-    assert_eq!(rejected.blocker_buff_id, 31270408);
+    assert_eq!(
+        rejected.reason,
+        BuffRejection::TimedImmunity {
+            buff_id: 31270408,
+            act: DefinitionKey::new(1069, "ImmunityTimes"),
+        }
+    );
     assert_eq!(rejected.buff.buff_id, Some(4011));
     assert_eq!(rejected.buff.from_uid, Some(-2));
     assert!(result.added.is_none());

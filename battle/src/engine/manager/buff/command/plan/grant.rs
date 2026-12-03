@@ -143,8 +143,9 @@ impl BuffManager {
         let immunity = (checks_immunity && semantic_grant_allowed && configured_blocker.is_none())
             .then(|| self.immunity_blocker(request.target_uid, definition.status))
             .flatten();
-        let blocker =
-            configured_blocker.or_else(|| immunity.as_ref().map(|(buff_id, _, _)| *buff_id));
+        let blocker = configured_blocker
+            .map(BuffRejection::Blocked)
+            .or_else(|| immunity.as_ref().map(|(reason, _, _)| *reason));
         let resisted = !force_instance
             && semantic_grant_allowed
             && blocker.is_none()
@@ -227,7 +228,7 @@ impl BuffManager {
         } else if force_instance {
             GrantAction::Add
         } else if resisted {
-            GrantAction::Resist
+            GrantAction::Reject(BuffRejection::Resisted)
         } else {
             let action =
                 self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer);
@@ -321,7 +322,7 @@ impl BuffManager {
             Vec::new()
         };
         let uid = match action {
-            GrantAction::Reject(_) | GrantAction::Resist => Some(super::super::uid_policy::plan(
+            GrantAction::Reject(_) => Some(super::super::uid_policy::plan(
                 self,
                 route,
                 &definition,

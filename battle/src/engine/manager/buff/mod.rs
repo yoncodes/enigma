@@ -51,8 +51,8 @@ use feature::{active_feature, hp_max_add_rate, passive_skill_links, power_max_ad
 pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type, rouge2_mode};
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,
-    BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRemoveResult,
-    BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
+    BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRejection,
+    BuffRemoveResult, BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
     BuffWireEffectResult, LayerHaloAllyResult,
 };
 pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, ExistingBuffMatch};

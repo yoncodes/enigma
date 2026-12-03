@@ -15,8 +15,9 @@ use crate::engine::{
 
 use super::{
     ActiveBuff, BuffActInfoMarkerResult, BuffAddArgs, BuffDefinition, BuffDeleteReason,
-    BuffFanoutResult, BuffManager, BuffMarkerResult, BuffPolicy, BuffReplaceResult, BuffRoute,
-    BuffShieldRemoveResult, BuffStatus, BuffStorage, GrantInputs, ResistRoll, count_or_layer_from,
+    BuffFanoutResult, BuffManager, BuffMarkerResult, BuffPolicy, BuffRejection, BuffReplaceResult,
+    BuffRoute, BuffShieldRemoveResult, BuffStatus, BuffStorage, GrantInputs, ResistRoll,
+    count_or_layer_from,
     grant_plan::{
         GrantAction, LayerRefreshPlan, PlannedEntryHaloFanout, PlannedFanout, PlannedFanoutRefresh,
     },

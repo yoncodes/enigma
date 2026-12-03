@@ -407,7 +407,7 @@ impl BuffManager {
         });
         let records_transaction_stack_progress = plan.definition.is_stackable_type()
             && (matches!(plan.layer_refresh, Some(LayerRefreshPlan::Update { .. }))
-                || matches!(plan.action, GrantAction::Reject(_)));
+                || matches!(plan.action, GrantAction::Reject(reason) if reason != BuffRejection::Resisted));
         let records_capped_stack_attempt =
             matches!(plan.layer_refresh, Some(LayerRefreshPlan::Echo { .. }));
         let mut immunity_change = plan

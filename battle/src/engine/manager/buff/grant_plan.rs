@@ -5,15 +5,14 @@ use crate::engine::{
 };
 
 use super::{
-    BuffAddArgs, BuffDefinition, BuffManager, BuffRoute,
+    BuffAddArgs, BuffDefinition, BuffManager, BuffRejection, BuffRoute,
     rules::{BuffPolicy, BuffStorage, DuplicateGrant},
     uid_policy::{self, UidAllocationPlan},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GrantAction {
-    Reject(i32),
-    Resist,
+    Reject(BuffRejection),
     RefreshCount,
     RefreshLayer,
     RefreshExisting,
@@ -340,7 +339,7 @@ impl BuffManager {
         stack_layer: i32,
     ) -> GrantAction {
         if let Some(blocker) = self.blocking_buff_id(route.target_uid, definition) {
-            return GrantAction::Reject(blocker);
+            return GrantAction::Reject(BuffRejection::Blocked(blocker));
         }
         if self.buffs.iter().any(|active| {
             active.owner_uid == route.target_uid
