@@ -4,13 +4,39 @@ impl BuffManager {
     pub(super) fn plan_stack_transition(
         &self,
         hp: &HpManager,
-        source_uid: i64,
-        target_uid: i64,
-        source_buff_id: i32,
+        source: &GrantPlan,
         replacement_buff_id: i32,
         inputs: GrantInputs,
     ) -> Result<ReplacePlan, BuffCommandError> {
-        let grant = self.plan_grant_with_source_attack(
+        let BuffRoute {
+            source_uid,
+            target_uid,
+            buff_id: source_buff_id,
+        } = source.route;
+        let mut replacement_state;
+        let prior_uids = if self.uses_shared_uid_lane()
+            && source.transition_progress.is_some()
+            && source.action == GrantAction::ReplaceExisting
+        {
+            source
+                .pre_add_uids
+                .iter()
+                .chain(&source.uid)
+                .copied()
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let planner = if prior_uids.is_empty() {
+            self
+        } else {
+            replacement_state = self.clone();
+            for uid in &prior_uids {
+                uid_policy::commit(&mut replacement_state, target_uid, *uid);
+            }
+            &replacement_state
+        };
+        let mut grant = planner.plan_grant_with_source_attack(
             hp,
             GrantRequest {
                 source_uid,
@@ -19,10 +45,15 @@ impl BuffManager {
                 input: GrantInput::StackReplacement,
                 occurrences: 1,
                 child_uid_reservations: 0,
-                uid_mode: GrantUidMode::Configured,
+                uid_mode: if prior_uids.is_empty() {
+                    GrantUidMode::Configured
+                } else {
+                    GrantUidMode::RelatedChild
+                },
             },
             inputs,
         )?;
+        grant.pre_add_uids.splice(0..0, prior_uids);
         let removed_uids = self
             .buffs
             .iter()

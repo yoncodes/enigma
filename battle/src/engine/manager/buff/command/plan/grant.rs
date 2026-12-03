@@ -321,12 +321,14 @@ impl BuffManager {
         } else {
             Vec::new()
         };
+        let stack_child = matches!(request.input, GrantInput::StackReplacement)
+            && matches!(request.uid_mode, GrantUidMode::RelatedChild);
         let uid = match action {
             GrantAction::Reject(_) => Some(super::super::uid_policy::plan(
                 self,
                 route,
                 &definition,
-                policy.uid.allocation.uses_child_for_apply(args),
+                stack_child || policy.uid.allocation.uses_child_for_apply(args),
                 0,
                 0,
             )),
@@ -351,18 +353,20 @@ impl BuffManager {
                     self,
                     route,
                     &definition,
-                    matches!(
-                        request.input,
-                        GrantInput::ChildUid { .. }
-                            | GrantInput::ChildInstance { .. }
-                            | GrantInput::TriggeredChildInstance { .. }
-                    ) || (!force_normal_uid
-                        && (policy.uid.allocation.uses_child_for_apply(args)
-                            || super::super::uid_policy::follows_replaced_halo_copies(
-                                self,
-                                &replacement_uids,
-                                route.target_uid,
-                            ))),
+                    stack_child
+                        || matches!(
+                            request.input,
+                            GrantInput::ChildUid { .. }
+                                | GrantInput::ChildInstance { .. }
+                                | GrantInput::TriggeredChildInstance { .. }
+                        )
+                        || (!force_normal_uid
+                            && (policy.uid.allocation.uses_child_for_apply(args)
+                                || super::super::uid_policy::follows_replaced_halo_copies(
+                                    self,
+                                    &replacement_uids,
+                                    route.target_uid,
+                                ))),
                     normal_reserve_before,
                     reserve_before,
                 ))
@@ -737,9 +741,7 @@ impl BuffManager {
             if reached {
                 plan.transition = Some(Box::new(self.plan_stack_transition(
                     hp,
-                    route.source_uid,
-                    route.target_uid,
-                    route.buff_id,
+                    &plan,
                     replacement_buff_id,
                     inputs,
                 )?));

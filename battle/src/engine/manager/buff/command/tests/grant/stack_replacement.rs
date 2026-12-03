@@ -39,11 +39,21 @@ fn pardon_blocks_only_the_control_created_by_stack_replacement() {
         })
     };
 
-    manager.execute(&hp, paralyze()).unwrap();
+    let first_uid = manager
+        .execute(&hp, paralyze())
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
     assert!(manager.has_buff_id(10, 4101));
     assert!(manager.has_buff_id(10, 31270408));
 
-    let result = manager.execute(&hp, paralyze()).unwrap().change;
+    let plan = manager.plan(&hp, paralyze()).unwrap();
+    let threshold_uid = grant_plan(&plan).uid.unwrap().uid;
+    let result = manager.commit(&hp, plan).change;
     let rejected = result.rejected.unwrap();
     assert_eq!(
         rejected.reason,
@@ -54,6 +64,8 @@ fn pardon_blocks_only_the_control_created_by_stack_replacement() {
     );
     assert_eq!(rejected.buff.buff_id, Some(4011));
     assert_eq!(rejected.buff.from_uid, Some(-2));
+    assert_eq!(rejected.buff.uid, Some(threshold_uid + 1));
+    assert_eq!(result.removed[0].buff.uid, Some(first_uid));
     assert!(result.added.is_none());
     assert_eq!(
         result
