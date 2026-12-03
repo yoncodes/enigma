@@ -563,6 +563,16 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::AttackerDamageType(damage_type) => pool
             .entity(context.hit_source_uid)
             .is_some_and(|attacker| attacker.damage_type == *damage_type),
+        ParsedConditionKind::IncomingRealityAttack => {
+            let attacker_uid = if context.hit_source_uid == 0 && context.active_skill_is_attack {
+                context.active_skill_source_uid
+            } else {
+                context.hit_source_uid
+            };
+            pool.entity(attacker_uid).is_some_and(|attacker| {
+                attacker.damage_type == crate::engine::skill::target::EntityDamageType::Reality
+            })
+        }
         ParsedConditionKind::AttackCrit => context.action_crit_count > 0,
         ParsedConditionKind::BeforeCrit => context.action_crit_count > 0,
         ParsedConditionKind::TargetGuardBroken => context.action_guard_break_count > 0,

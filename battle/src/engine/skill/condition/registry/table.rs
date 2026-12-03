@@ -441,7 +441,7 @@ condition_definitions! {
     [53210] "HurtNumType" => parse::damage_target_count_kind, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [53211] "HurtNumType" => parse::received_damage_target_count_kind, qualifies_driver(after_hit_observers(event_trigger(EventKind::TargetAttacked, None)), DefinitionKey::new(22211, "BeAttacked"));
     [20202] "HurtReal" => parse::reality_damage, incoming_attack_modifier(predicate(&[]));
-    [20204] "HurtReal" => parse::reality_damage, incoming_attack_modifier(predicate(&[]));
+    [20204] "HurtReal" => parse::incoming_reality_damage, behavior_trigger(incoming_attack_modifier(attack_target_observes(predicate(&[]))), DefinitionKey::new(1, "AddBuff"), EventKind::SkillAction, SkillPhase::Immediate);
     [20209] "HurtReal" => parse::reality_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [21204] "HurtMagic" => parse::mental_damage, incoming_attack_modifier(predicate(&[]));
     [21209] "HurtMagic" => parse::mental_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));

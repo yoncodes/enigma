@@ -383,6 +383,7 @@ pub enum ParsedConditionKind {
     ReceivedDamageTargetCountKind(i32),
     SourceDamageType(crate::engine::skill::target::EntityDamageType),
     AttackerDamageType(crate::engine::skill::target::EntityDamageType),
+    IncomingRealityAttack,
     AttackCrit,
     BeforeCrit,
     GuardBroken,
@@ -666,6 +667,16 @@ pub(super) fn reality_damage(_: i32, _: &str, raw_args: &[String]) -> Option<Par
         .then_some(ParsedConditionKind::AttackerDamageType(
             crate::engine::skill::target::EntityDamageType::Reality,
         ))
+}
+
+pub(super) fn incoming_reality_damage(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::IncomingRealityAttack)
 }
 
 pub(super) fn mental_damage(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {

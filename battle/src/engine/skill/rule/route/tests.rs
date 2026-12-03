@@ -619,6 +619,58 @@ fn hp_threshold_stays_a_predicate_on_the_attacked_driver() {
 }
 
 #[test]
+fn reality_attack_routes_the_grant_without_resubscribing_the_modifier() {
+    init_config();
+    let db = config::configs::get();
+    let row = db.skill_effect.get(1163855086).unwrap();
+    let modifier = BehaviorSpec::new(10004, "AttrFix");
+    let grant = BehaviorSpec::new(1, "AddBuff");
+    let modifier_route =
+        ConditionRoute::compile_for_behavior(&parse_conditions(db, &row.condition1), &modifier)
+            .unwrap();
+    let grant_route =
+        ConditionRoute::compile_for_behavior(&parse_conditions(db, &row.condition2), &grant)
+            .unwrap();
+
+    assert!(modifier_route.branches[0].subscriptions().is_empty());
+    assert_eq!(
+        grant_route.branches[0].subscriptions(),
+        [ConditionTrigger {
+            key: DefinitionKey::new(20204, "HurtReal"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }]
+    );
+    let explicit_hit = ConditionRoute::compile_for_behavior(
+        &parse_conditions(db, &db.skill_effect.get(512011202).unwrap().condition1),
+        &BehaviorSpec::new(30005, "LostLife"),
+    )
+    .unwrap();
+    assert_eq!(
+        explicit_hit.branches[0].subscriptions(),
+        [ConditionTrigger {
+            key: DefinitionKey::new(22204, "BeAttacked"),
+            event: EventKind::TargetAttacked,
+            phase: None,
+        }]
+    );
+    for (raw, output) in [
+        (
+            &db.skill_effect.get(811446).unwrap().condition1,
+            BehaviorSpec::new(20002, "AddExPoint"),
+        ),
+        (
+            &db.skill_effect.get(1194008).unwrap().condition2,
+            BehaviorSpec::new(30004, "Disperse2"),
+        ),
+    ] {
+        let route =
+            ConditionRoute::compile_for_behavior(&parse_conditions(db, raw), &output).unwrap();
+        assert!(route.branches[0].subscriptions().is_empty());
+    }
+}
+
+#[test]
 fn mirror_rule_compounds_keep_one_exact_driver() {
     init_config();
 

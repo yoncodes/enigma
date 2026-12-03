@@ -1001,9 +1001,7 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
     );
     assert_eq!(
         parse(20204, "HurtReal", &[]),
-        Some(ParsedConditionKind::AttackerDamageType(
-            crate::engine::skill::target::EntityDamageType::Reality,
-        ))
+        Some(ParsedConditionKind::IncomingRealityAttack)
     );
     assert_eq!(
         find_key(20204, "HurtReal").and_then(|definition| definition.attack_modifier_side),
