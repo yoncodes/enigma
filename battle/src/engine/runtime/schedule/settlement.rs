@@ -209,6 +209,17 @@ pub fn run_finished_attacker_settlement(
             &owners,
         )?,
     );
+    append(
+        &mut result,
+        drain::run_attacker_round_end_skills(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            &owners,
+        )?,
+    );
     owners.push(crate::engine::manager::emitter::UID);
     append(
         &mut result,
