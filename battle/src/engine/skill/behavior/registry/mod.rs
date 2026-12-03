@@ -759,6 +759,7 @@ behavior_definitions! {
     [50034] "ConsumePowerUpgradeSkillCard" => super::card::Handler, ConsumePowerUpgradeSkillCard, Immediate, destination, super::card::supports_power_card_upgrade;
     [60265] "ConsumePowerUpdateActorCard" => super::power_queue_rank::Handler, ConsumePowerUpdateActorCard, Immediate, parent_destination, super::power_queue_rank::supports_arguments;
     [60002] "AddUniversalCard" => super::card::Handler, AddUniversalCard, Immediate, destination;
+    [60026] "MasterAddPower" => super::tuning_power::Handler, MasterAddPower, Immediate, destination;
     [60031] "RemoveRightCard" => super::tuning_remove::Handler, RemoveRightCard, Immediate, once_destination;
     [60032] "AddSkillCard" => super::tuning_precast::Handler, AddSkillCard, Immediate, once_destination;
     [60012] "RedealCardKeepStar2" => super::card::Handler, RedealCardKeepStar2, Immediate, destination, super::card::supports_redeal;

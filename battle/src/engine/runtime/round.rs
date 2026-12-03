@@ -10,8 +10,9 @@ use crate::engine::{
             BattleOutcome, battle_ended, battle_outcome, finish_if_battle_ended,
             round_limit_reached, round_limit_reached_at, should_advance_wave,
         },
-        power::ClothPower,
-        state::{RoundCardSnapshotPolicy, RoundState, next_action_points, next_round_shell},
+        state::{
+            RoundCardSnapshotPolicy, continuation_round_shell, next_action_points, next_round_shell,
+        },
     },
     skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
 };
@@ -37,7 +38,6 @@ fn advance_wave_transition(
 
     battle_catalog: crate::catalog::BattleCatalog,
     pool: &crate::engine::skill::target::TargetPool,
-    power: i32,
     round: i32,
     wire: WireProfile,
 ) -> Result<Option<WaveTransition>, String> {
@@ -49,7 +49,7 @@ fn advance_wave_transition(
     if !should_advance_wave(fight, pool, managers) {
         return Ok(None);
     }
-    sync_attacker_team_state(fight, managers.card.deck_num(), power);
+    sync_attacker_team_state(fight, managers.card.deck_num(), managers.player.power());
     let Some(change) = managers
         .advance_wave(fight, round)
         .map_err(|error| error.to_string())?
@@ -200,7 +200,7 @@ impl BattleRuntime {
         let player = player.drain;
         schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &player);
         let ended_by_player = battle_ended(&self.fight, &pool, &self.managers);
-        apply_cloth_power(&self.fight, &self.managers, &mut self.round_state, &player);
+        apply_cloth_power(&mut self.managers, &player);
         let conduit_context = selected_enemy_target(&commands, &pool)
             .map(
                 |runtime_target_uid| crate::engine::skill::target::TargetContext {
@@ -414,7 +414,7 @@ impl BattleRuntime {
                 1,
             )
             .map_err(|error| format!("{error:?}"))?;
-            apply_cloth_power(&self.fight, &self.managers, &mut self.round_state, &refill);
+            apply_cloth_power(&mut self.managers, &refill);
             ai_turn.observe(&refill);
             fight_steps.extend(project_result(refill, wire)?);
         }
@@ -482,7 +482,6 @@ impl BattleRuntime {
             },
             battle_catalog,
             &pool,
-            self.round_state.power,
             self.round_state.cur_round,
             wire,
         )? {
@@ -552,10 +551,9 @@ impl BattleRuntime {
                     &mut self.determinism,
                     context,
                 );
-                if let Some(power) = battle_catalog.cloth_power(&self.fight) {
-                    self.round_state.power =
-                        power.recover_round(self.round_state.power, self.round_state.cur_round);
-                }
+                self.managers
+                    .player
+                    .recover_power(self.round_state.cur_round);
                 let round_start_refill = prep_refill_limit.round_start(&self.fight, &self.managers);
                 let started = schedule::settle_round_start(
                     &mut self.managers,
@@ -607,7 +605,6 @@ impl BattleRuntime {
                     },
                     battle_catalog,
                     &pool,
-                    self.round_state.power,
                     next,
                     wire,
                 )?
@@ -661,7 +658,6 @@ impl BattleRuntime {
                 },
                 battle_catalog,
                 &pool,
-                self.round_state.power,
                 self.round_state.cur_round,
                 wire,
             )?
@@ -784,8 +780,12 @@ impl BattleRuntime {
             .post_action_refill()
             .or(deferred_phase_two_cards);
         let mut round = next_round_shell(
-            &self.fight,
-            &self.round_state,
+            continuation_round_shell(
+                &self.fight,
+                &self.round_state,
+                self.managers.card.ai_queue(),
+                self.managers.player.power(),
+            ),
             if next_round_prepared {
                 RoundCardSnapshotPolicy::All
             } else {
@@ -794,7 +794,6 @@ impl BattleRuntime {
             &next_round_hand_snapshot,
             &next_round_dealt_cards,
             phase_two_cards,
-            self.managers.card.ai_queue(),
         );
         if self.round_state.is_finish {
             self.managers
@@ -862,26 +861,18 @@ pub(crate) fn selected_enemy_target(
 }
 
 pub(super) fn apply_cloth_power(
-    fight: &Fight,
-    managers: &crate::engine::manager::BattleManagers,
-    state: &mut RoundState,
+    managers: &mut crate::engine::manager::BattleManagers,
     result: &drain::DrainResult,
 ) {
-    let Some(power) = managers.catalog().cloth_power(fight) else {
-        return;
-    };
     for outcome in &result.outcomes {
         if let executor::RuleOutcome::Card(changes) = outcome {
-            state.power = cloth_power_after_card_change(
-                &power,
-                state.power,
-                changes.kind,
-                changes.played.as_ref().is_some_and(|played| {
-                    crate::engine::mechanic::card::CardMechanic
-                        .is_device_card(managers, &played.card)
-                }),
-                eligible_composition_count(managers, &changes.composed_owners),
-            );
+            let device = changes.played.as_ref().is_some_and(|played| {
+                crate::engine::mechanic::card::CardMechanic.is_device_card(managers, &played.card)
+            });
+            let composed = eligible_composition_count(managers, &changes.composed_owners);
+            managers
+                .player
+                .settle_card_power(changes.kind, device, composed);
         }
     }
 }
@@ -894,26 +885,6 @@ pub(super) fn eligible_composition_count(
         .iter()
         .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(**owner_uid))
         .count()
-}
-
-pub(super) fn cloth_power_after_card_change(
-    power: &ClothPower,
-    current: i32,
-    kind: crate::engine::manager::card::CardChangeKind,
-    device: bool,
-    composed_count: usize,
-) -> i32 {
-    match kind {
-        crate::engine::manager::card::CardChangeKind::Played => power.card_used(current, device),
-        crate::engine::manager::card::CardChangeKind::Moved => power.card_moved(current),
-        crate::engine::manager::card::CardChangeKind::Refilled
-        | crate::engine::manager::card::CardChangeKind::Composed
-            if composed_count > 0 =>
-        {
-            power.cards_composed(current, composed_count)
-        }
-        _ => current,
-    }
 }
 
 fn sync_attacker_team_state(fight: &mut Fight, deck_num: i32, power: i32) {

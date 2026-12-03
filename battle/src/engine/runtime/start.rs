@@ -244,7 +244,7 @@ impl BattleRuntime {
             is_finish: Some(self.round_state.is_finish),
             move_num: Some(self.round_state.move_num),
             ai_use_cards: self.managers.card.ai_queue().to_vec(),
-            power: Some(self.round_state.power),
+            power: Some(self.managers.player.power()),
             skill_infos: attacker
                 .map(|team| team.skill_infos.clone())
                 .unwrap_or_default(),

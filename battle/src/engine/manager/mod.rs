@@ -449,6 +449,7 @@ impl BattleManagers {
         let mut managers = Self {
             catalog_data: Some(catalog),
             fight_version,
+            player: player::BattlePlayerManager::seed(catalog, fight),
             ..Self::default()
         };
         managers.attribute.seed_with_catalog(catalog, fight);

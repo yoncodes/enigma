@@ -213,8 +213,7 @@ fn refill_and_all_compositions_grant_cloth_power() {
     );
 
     assert_eq!(
-        round::cloth_power_after_card_change(
-            &power,
+        power.after_card_change(
             15,
             crate::engine::manager::card::CardChangeKind::Refilled,
             false,
@@ -223,8 +222,7 @@ fn refill_and_all_compositions_grant_cloth_power() {
         17
     );
     assert_eq!(
-        round::cloth_power_after_card_change(
-            &power,
+        power.after_card_change(
             15,
             crate::engine::manager::card::CardChangeKind::Composed,
             false,
@@ -233,8 +231,7 @@ fn refill_and_all_compositions_grant_cloth_power() {
         17
     );
     assert_eq!(
-        round::cloth_power_after_card_change(
-            &power,
+        power.after_card_change(
             15,
             crate::engine::manager::card::CardChangeKind::Played,
             false,
@@ -248,7 +245,6 @@ fn refill_and_all_compositions_grant_cloth_power() {
 fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
     use crate::engine::{
         manager::card::{CardChangeKind, CardChanges, PlayedCard},
-        round::state::RoundState,
         runtime::{drain::DrainResult, executor::RuleOutcome},
         skill::action::{ActionEvent, SkillLifecycle},
     };
@@ -261,7 +257,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
         }),
         ..Default::default()
     };
-    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
     let played = |card_index, skill_id| {
         RuleOutcome::Card(Box::new(CardChanges {
             origin: None,
@@ -306,26 +302,19 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
         }))
     };
 
-    let mut state = RoundState {
-        power: 15,
-        ..Default::default()
-    };
+    managers.player.set_power(15);
     round::apply_cloth_power(
-        &fight,
-        &managers,
-        &mut state,
+        &mut managers,
         &DrainResult {
             outcomes: vec![played(1, 100)],
             ..Default::default()
         },
     );
-    assert_eq!(state.power, 19);
+    assert_eq!(managers.player.power(), 19);
 
-    state.power = 15;
+    managers.player.set_power(15);
     round::apply_cloth_power(
-        &fight,
-        &managers,
-        &mut state,
+        &mut managers,
         &DrainResult {
             outcomes: vec![
                 played(1, 100),
@@ -338,13 +327,11 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             ..Default::default()
         },
     );
-    assert_eq!(state.power, 23);
+    assert_eq!(managers.player.power(), 23);
 
-    state.power = 15;
+    managers.player.set_power(15);
     round::apply_cloth_power(
-        &fight,
-        &managers,
-        &mut state,
+        &mut managers,
         &DrainResult {
             outcomes: vec![RuleOutcome::SkillLifecycle(
                 SkillLifecycle::ActionCompleted(ActionEvent {
@@ -355,7 +342,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             ..Default::default()
         },
     );
-    assert_eq!(state.power, 15);
+    assert_eq!(managers.player.power(), 15);
 
     let device_fight = Fight {
         attacker: Some(FightTeam {
@@ -364,17 +351,16 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
         }),
         ..Default::default()
     };
-    let device_managers = crate::engine::manager::BattleManagers::seeded(&device_fight);
+    let mut device_managers = crate::engine::manager::BattleManagers::seeded(&device_fight);
+    device_managers.player.set_power(15);
     round::apply_cloth_power(
-        &device_fight,
-        &device_managers,
-        &mut state,
+        &mut device_managers,
         &DrainResult {
             outcomes: vec![played(1, 100), played(2, 31446011)],
             ..Default::default()
         },
     );
-    assert_eq!(state.power, 20);
+    assert_eq!(device_managers.player.power(), 20);
 }
 
 #[test]

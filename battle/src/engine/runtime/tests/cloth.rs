@@ -6,7 +6,7 @@ use crate::engine::skill::{
 };
 
 #[test]
-fn tuning_removes_the_first_non_ultimate_from_the_hand() {
+fn tuning_removes_the_first_non_ultimate_and_grants_capped_moxie() {
     use crate::engine::manager::card::CardCommand;
 
     crate::test_support::init_config();
@@ -19,6 +19,7 @@ fn tuning_removes_the_first_non_ultimate_from_the_hand() {
                 uid: Some(10),
                 current_hp: Some(100),
                 ex_skill: Some(31280131),
+                team_type: Some(1),
                 ..Default::default()
             }],
             ..Default::default()
@@ -40,19 +41,50 @@ fn tuning_removes_the_first_non_ultimate_from_the_hand() {
             deck_num: 12,
         }))
         .unwrap();
-    runtime
-        .use_cloth_skill(UseClothSkillRequest {
-            r#type: Some(0),
-            skill_id: Some(30010502),
-            from_id: Some(0),
-            ..Default::default()
-        })
-        .unwrap();
-    assert_eq!(
-        runtime.managers.card.hand(),
-        &[cards[0].clone(), cards[2].clone()]
-    );
-    assert_eq!(runtime.managers.card.deck_num(), 12);
+    let request = |source_uid| UseClothSkillRequest {
+        r#type: Some(0),
+        skill_id: Some(30010502),
+        from_id: Some(source_uid),
+        ..Default::default()
+    };
+    runtime.managers.player.set_power(61);
+    let terms = runtime.fight.attacker.as_ref().unwrap().skill_infos.clone();
+    assert!(runtime.use_cloth_skill(request(10)).is_none());
+    assert_eq!(runtime.managers.player.power(), 61);
+    assert_eq!(runtime.managers.card.hand(), cards);
+    assert_eq!(runtime.fight.attacker.as_ref().unwrap().skill_infos, terms);
+    assert!(runtime.cloth_skill_uses.is_empty());
+
+    for (power, expected) in [(61, 71), (99, 99)] {
+        use sonettobuf::effect_type_enum::EffectType;
+        let mut runtime = runtime.clone();
+        runtime.managers.player.set_power(power);
+        let round = runtime.use_cloth_skill(request(0)).unwrap().round.unwrap();
+        assert_eq!(
+            runtime.managers.card.hand(),
+            &[cards[0].clone(), cards[2].clone()]
+        );
+        assert_eq!(runtime.managers.card.deck_num(), 12);
+        assert_eq!(runtime.managers.player.power(), expected);
+        assert_eq!(
+            runtime.fight.attacker.as_ref().unwrap().power,
+            Some(expected)
+        );
+        assert_eq!(round.power, Some(expected));
+        let effects = &round.fight_step[0].act_effect;
+        assert_eq!(effects.len(), 2);
+        assert_eq!(
+            effects[0].effect_type,
+            Some(EffectType::Mastercardremove as i32)
+        );
+        assert_eq!(
+            effects[1].effect_type,
+            Some(EffectType::Masterpowerchange as i32)
+        );
+        assert_eq!(effects[1].config_effect, Some(60026));
+        assert_eq!(effects[1].effect_num, Some(10));
+        assert_eq!(effects[1].target_id, Some(0));
+    }
 }
 
 #[test]
@@ -109,7 +141,7 @@ fn tuning_adds_each_precast_and_settles_composition_before_the_next() {
     let terms = runtime.fight.attacker.as_ref().unwrap().skill_infos.clone();
     let hand = runtime.managers.card.hand().to_vec();
     assert!(runtime.use_cloth_skill(request(11)).is_none());
-    assert_eq!(runtime.round_state.power, 99);
+    assert_eq!(runtime.managers.player.power(), 99);
     assert!(runtime.cloth_skill_uses.is_empty());
     assert_eq!(runtime.fight.attacker.as_ref().unwrap().skill_infos, terms);
     assert_eq!(runtime.managers.card.hand(), hand);
@@ -290,7 +322,7 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         fight.version = Some(version.as_i32());
         fight.attacker.as_mut().unwrap().power = Some(power);
         let mut runtime = runtime(fight);
-        runtime.round_state.power = power;
+        runtime.managers.player.set_power(power);
         runtime.catalog =
             SkillEffectCatalog::from_roots(config::configs::get(), [30010201, 30010202], []);
         runtime

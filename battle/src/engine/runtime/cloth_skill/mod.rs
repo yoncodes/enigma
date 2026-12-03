@@ -1,6 +1,7 @@
 use sonettobuf::{FightStep, RedealCardInfoPush, UseClothSkillReply, UseClothSkillRequest};
 
 use crate::engine::{
+    fight::rules::ATTACKER_SIDE_UID,
     fight::versions::{FightVersion, WireProfile},
     manager::card::CardChangeKind,
     round::state::continuation_round_shell,
@@ -81,7 +82,7 @@ impl BattleRuntime {
                     .skill_infos
                     .iter()
                     .find(|skill| skill.skill_id == Some(skill_id))?;
-                if skill_info.cd.unwrap_or_default() > 0 || self.round_state.power < cost {
+                if skill_info.cd.unwrap_or_default() > 0 || self.managers.player.power() < cost {
                     return None;
                 }
                 let pool = crate::engine::skill::target::TargetPool::from_fight_with_catalog(
@@ -92,13 +93,18 @@ impl BattleRuntime {
                 .runtime_view(&self.managers);
                 let target_uid = request.to_id.unwrap_or_default();
                 use crate::engine::skill::behavior::{classify::BehaviorKind, tuning_precast};
-                if self.catalog.get(skill_id).is_some_and(|effect| {
-                    effect
-                        .slots
-                        .iter()
-                        .any(|slot| slot.behavior.spec.kind == BehaviorKind::AddSkillCard)
-                }) {
-                    tuning_precast::eligible_ally(&pool, source_uid, target_uid)?;
+                if let Some(effect) = self.catalog.get(skill_id) {
+                    for slot in &effect.slots {
+                        match slot.behavior.spec.kind {
+                            BehaviorKind::MasterAddPower if source_uid != ATTACKER_SIDE_UID => {
+                                return None;
+                            }
+                            BehaviorKind::AddSkillCard => {
+                                tuning_precast::eligible_ally(&pool, source_uid, target_uid)?;
+                            }
+                            _ => {}
+                        }
+                    }
                 }
                 self.managers.begin_cloth_sequence();
                 let mut result = drain::run_skill(
@@ -121,11 +127,11 @@ impl BattleRuntime {
                 )
                 .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
                 .ok()?;
-                self.round_state.power -= cost;
+                self.managers.player.pay(cost)?;
                 *self.cloth_skill_uses.entry(skill_id).or_default() += 1;
                 self.objectives.record_tuning_use();
                 if let Some(attacker) = self.fight.attacker.as_mut() {
-                    attacker.power = Some(self.round_state.power);
+                    attacker.power = Some(self.managers.player.power());
                     if let Some(skill) = attacker
                         .skill_infos
                         .iter_mut()
@@ -498,6 +504,7 @@ impl BattleRuntime {
             &self.fight,
             &self.round_state,
             self.managers.card.ai_queue(),
+            self.managers.player.power(),
         );
         self.managers.sync_entities(&mut self.fight);
         if skill_type == ClothSkillType::ClothSkill {

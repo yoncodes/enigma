@@ -106,6 +106,10 @@ pub enum BattleCommand {
     MonsterChangeCleanup(crate::engine::mechanic::monster_change::MonsterChangeCleanup),
     EntitySkill(EntitySkillCommand),
     Card(CardCommand),
+    GrantClothPower {
+        origin: super::CommandOrigin,
+        amount: i32,
+    },
     BuffPrecast(BuffPrecastCommand),
     HedoneDevicePower(HedoneDevicePowerCommand),
     HedoneStartingCharge(HedoneStartingChargeCommand),

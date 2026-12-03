@@ -731,7 +731,7 @@ fn configured_wave_advances_before_the_next_round_cue() {
     });
     runtime.catalog = SkillEffectCatalog::default();
     runtime.managers.card.set_deck_num(44);
-    runtime.round_state.power = 31;
+    runtime.managers.player.set_power(31);
     runtime.managers.hp.lose(-1, i32::MAX, 10, None);
     runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 

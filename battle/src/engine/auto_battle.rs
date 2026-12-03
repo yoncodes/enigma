@@ -187,7 +187,8 @@ pub(crate) fn plan(
         && request.opers.is_empty()
         && !redealt
         && let Some(team) = fight.attacker.as_ref()
-        && let Some(skill) = tuning::recommend(team, round_state.power, &pool, managers, catalog)
+        && let Some(skill) =
+            tuning::recommend(team, managers.player.power(), &pool, managers, catalog)
     {
         if snapshot.card_pick.is_some() {
             return Err(AutoBattleError::UnappliedCardObservation);

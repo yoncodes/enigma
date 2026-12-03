@@ -1,6 +1,5 @@
+use crate::engine::manager::card::CardChangeKind;
 use sonettobuf::Fight;
-
-use crate::catalog::BattleCatalog;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClothPower {
@@ -49,16 +48,7 @@ impl ClothPower {
         ))
     }
 
-    #[cfg(test)]
-    pub fn initial(game_data: &config::GameDB, fight: &Fight) -> i32 {
-        Self::initial_value(Self::for_fight(game_data, fight), fight)
-    }
-
-    pub(crate) fn seeded(catalog: BattleCatalog, fight: &Fight) -> i32 {
-        Self::initial_value(catalog.cloth_power(fight), fight)
-    }
-
-    fn initial_value(rule: Option<Self>, fight: &Fight) -> i32 {
+    pub(crate) fn initial_value(rule: Option<&Self>, fight: &Fight) -> i32 {
         let Some(rule) = rule else {
             return fight
                 .attacker
@@ -97,8 +87,25 @@ impl ClothPower {
         self.add(current, self.recovery_for(round))
     }
 
-    fn add(&self, current: i32, delta: i32) -> i32 {
-        (current + delta).clamp(0, self.max)
+    pub(crate) fn after_card_change(
+        &self,
+        current: i32,
+        kind: CardChangeKind,
+        device: bool,
+        composed: usize,
+    ) -> i32 {
+        match kind {
+            CardChangeKind::Played => self.card_used(current, device),
+            CardChangeKind::Moved => self.card_moved(current),
+            CardChangeKind::Refilled | CardChangeKind::Composed if composed > 0 => {
+                self.cards_composed(current, composed)
+            }
+            _ => current,
+        }
+    }
+
+    pub(crate) fn add(&self, current: i32, delta: i32) -> i32 {
+        current.saturating_add(delta).clamp(0, self.max)
     }
 
     fn recovery_for(&self, round: i32) -> i32 {

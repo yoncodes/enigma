@@ -513,11 +513,7 @@ impl BattleRuntime {
         let fight_version = FightVersion::try_from(wire).map_err(|error| error.to_string())?;
         let mut managers = BattleManagers::seeded_with_catalog(catalog, &fight, fight_version)
             .map_err(|error| format!("{error:#}"))?;
-        managers.player = crate::engine::manager::player::BattlePlayerManager::seed(
-            player_level,
-            catalog,
-            &fight,
-        );
+        managers.player.set_level(player_level);
         if let Some(target_model_ids) = catalog.boss_rush_target_models(
             fight.episode_id.unwrap_or_default(),
             fight.battle_id.unwrap_or_default(),
@@ -544,7 +540,7 @@ impl BattleRuntime {
             managers.attribute.override_sp(uid, &attributes);
         }
         managers.attribute.sync_emitter_average(&fight);
-        let round_state = RoundState::seeded(catalog, &fight);
+        let round_state = RoundState::start(&fight);
         let determinism =
             RoundDeterminism::with_seed(fight.battle_id.unwrap_or_default().max(0) as u64);
         let skill_catalog = catalog.skill_effects_for_fight(&fight);

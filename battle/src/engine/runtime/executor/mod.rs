@@ -478,6 +478,23 @@ pub(crate) fn execute_rule_op(
                 },
             )))
         }
+        RuleOp::Command(BattleCommand::GrantClothPower { origin, amount }) => {
+            managers
+                .player
+                .grant_power(amount)
+                .ok_or(RuleExecutionError::MissingClothPower)?;
+            Ok(RuleOutcome::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker {
+                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    effect_num: amount,
+                    effect_num1: None,
+                    config_effect: origin.key.opcode,
+                    reserve_id: None,
+                    reserve_str: None,
+                },
+            ))
+        }
         RuleOp::Command(BattleCommand::Card(mut command)) => {
             if let crate::engine::manager::card::CardCommand::RankUpDeckRange(rank) = &mut command {
                 rank.draw_order = managers.card.plan_deck_order(rank, determinism)?;

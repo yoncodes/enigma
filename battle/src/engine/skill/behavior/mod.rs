@@ -57,6 +57,7 @@ pub mod summon;
 pub mod synchronization;
 mod team_moxie;
 pub mod toughness;
+mod tuning_power;
 pub(crate) mod tuning_precast;
 mod tuning_remove;
 pub mod ultimate_kind;
