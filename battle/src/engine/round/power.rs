@@ -65,14 +65,8 @@ impl ClothPower {
     }
 
     pub fn card_used(&self, current: i32, device: bool) -> i32 {
-        self.add(
-            current,
-            if device {
-                self.use_device_card
-            } else {
-                self.use_card
-            },
-        )
+        let bonus = if device { self.use_device_card } else { 0 };
+        self.add(current, self.use_card.saturating_add(bonus))
     }
 
     pub fn card_moved(&self, current: i32) -> i32 {
@@ -158,7 +152,8 @@ mod tests {
         };
 
         assert_eq!(power.card_used(97, false), 99);
-        assert_eq!(power.card_used(90, true), 95);
+        assert_eq!(power.card_used(89, true), 98);
+        assert_eq!(power.card_used(97, true), 99);
         assert_eq!(power.cards_composed(98, 2), 99);
     }
 }

@@ -306,7 +306,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
     round::apply_cloth_power(
         &mut managers,
         &DrainResult {
-            outcomes: vec![played(1, 100)],
+            outcomes: vec![played(1, 31446011)],
             ..Default::default()
         },
     );
