@@ -723,26 +723,11 @@ fn skill_role_at_path(catalog: &SkillEffectCatalog, skill_id: i32, path: &str) -
 }
 
 fn slot_route(catalog: &SkillEffectCatalog, skill_id: i32, slot: &SkillEffectSlot) -> String {
-    if let Ok(route) = &slot.compiled_route
-        && let Some(label) = compiled_route_label(route)
-    {
+    let Ok(route) = &slot.compiled_route else {
+        return "uncompiled".to_owned();
+    };
+    if let Some(label) = compiled_route_label(route) {
         return label;
-    }
-
-    let conditions = &slot.conditions;
-    let timings = conditions
-        .iter()
-        .flat_map(flatten_conditions)
-        .filter_map(|condition| match condition.timing() {
-            ConditionTiming::Event(event) => Some(format!("{event:?}")),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>();
-    if !timings.is_empty() {
-        return format!(
-            "event:{}",
-            timings.into_iter().collect::<Vec<_>>().join("+")
-        );
     }
     if !catalog.is_passive(skill_id) {
         return format!("{}-direct", skill_role(catalog, skill_id));
