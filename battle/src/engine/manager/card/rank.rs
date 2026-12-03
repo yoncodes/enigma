@@ -102,9 +102,10 @@ impl CardManager {
 
     pub fn resolve_played_ranks(&mut self) -> Vec<CardRankChange> {
         let catalog = self.deck.catalog();
+        let history = &mut self.played_history;
         self.played
             .iter_mut()
-            .filter_map(|played| Self::settle_played_rank(catalog, played))
+            .filter_map(|played| Self::settle_played_rank(catalog, played, history))
             .collect()
     }
 
@@ -118,12 +119,13 @@ impl CardManager {
             .played
             .iter_mut()
             .find(|played| played.card_index == card_index)?;
-        Self::settle_played_rank(self.deck.catalog(), played)
+        Self::settle_played_rank(self.deck.catalog(), played, &mut self.played_history)
     }
 
     fn settle_played_rank(
         catalog: Option<crate::catalog::BattleCatalog>,
         played: &mut PlayedCard,
+        history: &mut HashMap<i64, Vec<i32>>,
     ) -> Option<CardRankChange> {
         if !played.rank_change_pending {
             return None;
@@ -132,11 +134,10 @@ impl CardManager {
             .map(|catalog| catalog.skill_rank(played.card.skill_id.unwrap_or_default()))
             .unwrap_or_default();
         played.rank_change_pending = false;
-        played.card.skill_id = Some(played.skill_id);
         let new_rank = catalog
             .map(|catalog| catalog.skill_rank(played.skill_id))
             .unwrap_or_default();
-        played.card.card_type = Some(new_rank);
+        Self::commit_played_rank(played, history, new_rank);
         let mut resolved_card = played.card.clone();
         resolved_card.uid = Some(played.caster_uid);
         Some(CardRankChange {
@@ -146,6 +147,19 @@ impl CardManager {
             rewritten: std::mem::take(&mut played.rewritten),
             rank_delta: new_rank - old_rank,
         })
+    }
+
+    fn commit_played_rank(
+        played: &mut PlayedCard,
+        history: &mut HashMap<i64, Vec<i32>>,
+        rank: i32,
+    ) {
+        played.card.skill_id = Some(played.skill_id);
+        played.card.card_type = Some(rank);
+        let skills = history
+            .get_mut(&played.caster_uid)
+            .expect("a played card has a history entry");
+        skills[played.history_index] = played.skill_id;
     }
 
     pub(crate) fn next_rank(&self, owner: i64, skill: i32) -> Option<i32> {
@@ -265,8 +279,7 @@ impl CardManager {
             .unwrap_or_default();
         let played = &mut self.played[played_index];
         played.skill_id = skill_id;
-        played.card.skill_id = Some(skill_id);
-        played.card.card_type = Some(new_rank);
+        Self::commit_played_rank(played, &mut self.played_history, new_rank);
         Ok(CardRankChange {
             owner_uid,
             card_index,

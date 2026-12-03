@@ -452,6 +452,7 @@ fn moves_cards_before_playing() {
         Some(PlayedCard {
             target_uid: Some(-1),
             card_index: 1,
+            history_index: 0,
             hand_index: Some(0),
             hand_anchor: expected_anchor,
             skill_id: 200,
@@ -494,19 +495,22 @@ fn fight_step_card_index_is_play_order_not_hand_slot() {
 
 #[test]
 fn queued_rank_up_uses_the_cards_owner_skill_group() {
-    let mut cards = CardManager::new(vec![card(10, 100)]);
+    let mut cards = CardManager::new(vec![card(10, 100), card(10, 100)]);
     cards.rank_up.insert((10, 100), 101);
     cards.rank_up.insert((10, 101), 102);
+    cards.play_card(0, None, None, None, None).unwrap();
     let played = cards.play_card(0, None, None, None, None).unwrap();
 
     assert_eq!(cards.rank_up_played(played.card_index, 2, true), Some(102));
-    assert_eq!(cards.played()[0].skill_id, 102);
-    assert_eq!(cards.played()[0].card.skill_id, Some(100));
+    assert_eq!(cards.played()[1].skill_id, 102);
+    assert_eq!(cards.played()[1].card.skill_id, Some(100));
+    assert_eq!(cards.played_skill_counts(10), [(100, 2)]);
 
     let changes = cards.resolve_played_ranks();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].card.skill_id, Some(102));
     assert!(changes[0].rewritten);
+    assert_eq!(cards.played_skill_counts(10), [(100, 1), (102, 1)]);
 }
 
 #[test]

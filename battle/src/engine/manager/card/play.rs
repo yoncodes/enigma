@@ -129,11 +129,15 @@ impl CardManager {
             return None;
         }
         let action_index = self.played.len() as i32 + 1;
+        let history = self.played_history.entry(caster_uid).or_default();
+        let history_index = history.len();
+        history.push(skill_id);
 
         let played = PlayedCard {
             card: source,
             caster_uid,
             card_index: action_index,
+            history_index,
             hand_index,
             hand_anchor,
             skill_id,
@@ -146,10 +150,6 @@ impl CardManager {
             recorded_skill,
         };
         self.played.push(played.clone());
-        self.played_history
-            .entry(played.caster_uid)
-            .or_default()
-            .push(played.skill_id);
         Some(played)
     }
 }

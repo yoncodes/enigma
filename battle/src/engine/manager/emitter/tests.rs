@@ -97,6 +97,7 @@ fn queues_only_when_played_cards_produce_inspiration() {
         },
         caster_uid: 0,
         card_index: 1,
+        history_index: 0,
         hand_index: None,
         hand_anchor: None,
         skill_id: 1,

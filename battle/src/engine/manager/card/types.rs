@@ -38,6 +38,7 @@ pub struct PlayedCard {
     pub card: CardInfo,
     pub caster_uid: i64,
     pub card_index: i32,
+    pub(crate) history_index: usize,
     pub hand_index: Option<usize>,
     pub(crate) hand_anchor: Option<super::anchor::HandAnchor>,
     pub skill_id: i32,

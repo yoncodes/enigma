@@ -272,6 +272,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
                 },
                 caster_uid: 10,
                 card_index,
+                history_index: 0,
                 hand_index: None,
                 hand_anchor: None,
                 skill_id: 100,
