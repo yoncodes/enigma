@@ -129,6 +129,20 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn blocks_power_gain(&self, owner_uid: i64, power_id: i32) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == owner_uid
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.features().iter().any(|feature| {
+                        feature.kind == Some(BuffActKind::PowerUnobtainable)
+                            && feature.arguments_supported
+                            && feature.values.get(1) == Some(&power_id)
+                    })
+                })
+        })
+    }
+
     pub(crate) fn buff_has_act(&self, owner_uid: i64, buff_uid: i64, kind: BuffActKind) -> bool {
         self.buffs.iter().any(|active| {
             active.effective

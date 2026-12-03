@@ -178,6 +178,15 @@ impl BattleManagers {
             }
             command => return self.eureka.execute_command(command),
         };
+        if change.delta > 0
+            && self
+                .buff
+                .blocks_power_gain(change.target_uid, change.power_id)
+        {
+            return Ok(eureka::EurekaChanges::Unchanged {
+                origin: change.origin,
+            });
+        }
         if change.power_id == eureka::EUREKA_RESOURCE_ID
             && change.delta < 0
             && self.buff.has_buff_act_kind(

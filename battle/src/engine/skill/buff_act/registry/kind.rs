@@ -220,6 +220,7 @@ pub enum BuffActKind {
     OverflowPowerAddBuff,
     PowerCantDecr,
     PowerMaxAdd,
+    PowerUnobtainable,
     PaperCircleContinueChannel,
     Poison,
     LockPoison,
