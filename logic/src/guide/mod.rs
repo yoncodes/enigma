@@ -304,16 +304,27 @@ impl GuideManager {
                 .ok_or(AppError::InvalidRequest)?;
             story_requirement(&step.action)
         };
+        let previous = guides::get_guide_progress(db, self.player_id, guide_id).await?;
+        if let Some(progress) = &previous
+            && (progress.step_id == FINISHED_STEP || progress.step_id >= step_id)
+        {
+            return Ok(GuideCompletion {
+                reply: FinishGuideReply {},
+                guide_info: GuideInfo {
+                    guide_id,
+                    step_id: progress.step_id,
+                },
+                rewards: Default::default(),
+                material_changes: Vec::new(),
+                group_snapshot: None,
+            });
+        }
         if let Some(story_id) = required_story
             && !stories::is_story_finished(db, self.player_id, story_id).await?
         {
             return Err(AppError::InvalidRequest);
         }
 
-        let previous = guides::get_guide_progress(db, self.player_id, guide_id).await?;
-        let first_completion = previous
-            .as_ref()
-            .is_none_or(|progress| progress.step_id != FINISHED_STEP && progress.step_id < step_id);
         let stored_step_id = stored_step_after(guide_id, step_id);
         let hero_id = required_story.and_then(|_| hero_reward_after_step(guide_id, step_id));
         let common_group = if hero_id.is_some() {
@@ -328,28 +339,16 @@ impl GuideManager {
             None
         };
         let heroes = UserHeroModel::new(self.player_id, db.clone());
-        let should_grant = if first_completion {
-            match hero_id {
-                Some(hero_id) => !heroes.has_hero(hero_id).await?,
-                None => false,
-            }
-        } else {
-            false
-        };
+        let mut guide_rewards = teaching_rewards(guide_id, step_id);
+        if let Some(hero_id) = hero_id
+            && !heroes.has_hero(hero_id).await?
+        {
+            guide_rewards.heroes.push((hero_id, 1));
+        }
+        let material_changes = guide_rewards.material_changes();
         let mut tx = db.begin().await?;
-        let (rewards, material_changes) = if first_completion {
-            let mut rewards = teaching_rewards(guide_id, step_id);
-            if should_grant {
-                rewards.heroes.push((hero_id.unwrap(), 1));
-            }
-            let material_changes = rewards.material_changes();
-            (
-                reward::apply_in_transaction(&mut tx, db, self.player_id, rewards).await?,
-                material_changes,
-            )
-        } else {
-            Default::default()
-        };
+        let rewards =
+            reward::apply_in_transaction(&mut tx, db, self.player_id, guide_rewards).await?;
         if !guides::update_guide_progress_in_transaction(
             &mut tx,
             self.player_id,
