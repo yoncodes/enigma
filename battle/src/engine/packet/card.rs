@@ -112,6 +112,13 @@ impl CardPacket {
                 team_type: Some(team_type),
                 ..Default::default()
             },
+            CardChange::TuningPrecast { card, team_type } => ActEffect {
+                target_id: card.uid,
+                effect_type: Some(EffectType::Masteraddhandcard as i32),
+                card_info: Some(wire_card(card)),
+                team_type: Some(team_type),
+                ..Default::default()
+            },
             CardChange::OwnedAddHand { card, team_type } => {
                 Self::configured_skill3_card(card, team_type)
             }

@@ -70,6 +70,11 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddTemporary(add) => temporary::add_temporary(manager, add)?,
         CardCommand::AddCrystal(add) => temporary::add_crystal(manager, add)?,
         CardCommand::AddPrecast(add) => temporary::add_precast(manager, add)?,
+        CardCommand::AddTuningPrecast {
+            origin,
+            card,
+            team_type,
+        } => temporary::add_tuning_precast(manager, origin, card, team_type)?,
         CardCommand::AddSelectedPrecast(add) => temporary::add_selected_precast(manager, add)?,
         CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,

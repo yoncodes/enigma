@@ -90,6 +90,16 @@ impl BattleRuntime {
                     &self.fight,
                 )
                 .runtime_view(&self.managers);
+                let target_uid = request.to_id.unwrap_or_default();
+                use crate::engine::skill::behavior::{classify::BehaviorKind, tuning_precast};
+                if self.catalog.get(skill_id).is_some_and(|effect| {
+                    effect
+                        .slots
+                        .iter()
+                        .any(|slot| slot.behavior.spec.kind == BehaviorKind::AddSkillCard)
+                }) {
+                    tuning_precast::eligible_ally(&pool, source_uid, target_uid)?;
+                }
                 self.managers.begin_cloth_sequence();
                 let mut result = drain::run_skill(
                     &mut self.managers,
@@ -99,7 +109,7 @@ impl BattleRuntime {
                     crate::engine::skill::target::TargetContext {
                         battle_id: self.fight.battle_id.unwrap_or_default(),
                         current_round: self.round_state.cur_round,
-                        runtime_target_uid: request.to_id.unwrap_or_default(),
+                        runtime_target_uid: target_uid,
                         ..Default::default()
                     },
                     crate::engine::skill::action::SkillRequest {
@@ -143,7 +153,7 @@ impl BattleRuntime {
                         if redeal.is_some()
                             || result.outcomes.iter().any(|outcome| {
                                 matches!(outcome, executor::RuleOutcome::Card(changes)
-                                    if matches!(changes.kind, CardChangeKind::UniversalAdded | CardChangeKind::TuningRemoved))
+                                    if matches!(changes.kind, CardChangeKind::UniversalAdded | CardChangeKind::TuningRemoved | CardChangeKind::TuningPrecastAdded))
                             })
                         {
                             let snapshot = self.managers.card.visible_state_snapshot(1);

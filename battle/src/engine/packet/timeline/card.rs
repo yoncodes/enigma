@@ -277,6 +277,7 @@ pub(super) fn project_card(
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
         | CardChangeKind::TuningRemoved
+        | CardChangeKind::TuningPrecastAdded
         | CardChangeKind::SovereignInserted => changes
             .operation
             .clone()

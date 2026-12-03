@@ -69,6 +69,7 @@ pub enum BehaviorKind {
     ConsumePowerUpdateActorCard,
     AddUniversalCard,
     RemoveRightCard,
+    AddSkillCard,
     RedealCardKeepStar2,
     AddQueuedSkillCard,
     AddSpTempCard,

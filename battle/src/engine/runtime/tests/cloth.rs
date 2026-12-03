@@ -56,6 +56,106 @@ fn tuning_removes_the_first_non_ultimate_from_the_hand() {
 }
 
 #[test]
+fn tuning_adds_each_precast_and_settles_composition_before_the_next() {
+    use crate::engine::manager::card::CardCommand;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            cloth_id: Some(6),
+            power: Some(99),
+            skill_infos: crate::engine::fight::team::Team::get_player_skills(Some(6)),
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    model_id: Some(3132),
+                    team_type: Some(1),
+                    skill_group1: vec![31320111, 31320112],
+                    skill_group2: vec![31320174, 31320175],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    team_type: Some(1),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    runtime
+        .managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(31320111),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 12,
+        }))
+        .unwrap();
+    let request = |uid| UseClothSkillRequest {
+        r#type: Some(0),
+        skill_id: Some(30010501),
+        from_id: Some(0),
+        to_id: Some(uid),
+    };
+    let terms = runtime.fight.attacker.as_ref().unwrap().skill_infos.clone();
+    let hand = runtime.managers.card.hand().to_vec();
+    assert!(runtime.use_cloth_skill(request(11)).is_none());
+    assert_eq!(runtime.round_state.power, 99);
+    assert!(runtime.cloth_skill_uses.is_empty());
+    assert_eq!(runtime.fight.attacker.as_ref().unwrap().skill_infos, terms);
+    assert_eq!(runtime.managers.card.hand(), hand);
+    let reply = runtime.use_cloth_skill(request(10)).unwrap();
+    let round = reply.round.unwrap();
+    let effects: Vec<_> = round.fight_step[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.effect_type)
+        .collect();
+    assert_eq!(
+        effects,
+        [
+            EffectType::Masteraddhandcard,
+            EffectType::Expointchange,
+            EffectType::Cardscompose,
+            EffectType::Masteraddhandcard
+        ]
+        .map(|effect| effect as i32)
+    );
+    let hand = runtime.managers.card.hand();
+    assert_eq!(hand.len(), 2);
+    assert_eq!(
+        (hand[0].skill_id, hand[0].temp_card),
+        (Some(31320112), Some(false))
+    );
+    assert_eq!(
+        (hand[1].skill_id, hand[1].temp_card),
+        (Some(31320174), Some(true))
+    );
+    assert_eq!(runtime.managers.card.deck_num(), 12);
+    assert_eq!(runtime.managers.ex_point.get(10), 1);
+    runtime
+        .managers
+        .execute_card(CardCommand::ExpireTemporary {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "TestExpiry"),
+            },
+        })
+        .unwrap();
+    assert_eq!(runtime.managers.card.hand().len(), 1);
+    assert_eq!(runtime.managers.card.hand()[0].skill_id, Some(31320112));
+}
+
+#[test]
 fn rejects_unknown_cloth_skill_type_at_runtime_boundary() {
     crate::test_support::init_config();
     let mut runtime = runtime(Fight::default());

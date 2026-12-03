@@ -70,21 +70,46 @@ pub(super) fn add_precast(
     manager: &mut CardManager,
     add: CardAddPrecast,
 ) -> Result<CardChanges, CardCommandError> {
-    if add.card.uid.unwrap_or_default() == 0
-        || add.card.skill_id.unwrap_or_default() <= 0
-        || !add.card.temp_card.unwrap_or_default()
-    {
-        return Err(CardCommandError::InvalidCommand);
-    }
-    let index = manager.hand().len();
-    let card = manager.add_to_hand(add.card);
-    manager.track_temporary(index);
+    let card = insert_expiring_precast(manager, add.card)?;
     let operation = Some(CardChange::PrecastPrinted { card: card.clone() });
     Ok(CardChanges {
         operation,
         added: Some(card),
         ..CardChanges::new(Some(add.origin), CardChangeKind::PrecastAdded)
     })
+}
+
+pub(super) fn add_tuning_precast(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    card: CardInfo,
+    team_type: i32,
+) -> Result<CardChanges, CardCommandError> {
+    let card = insert_expiring_precast(manager, card)?;
+    Ok(CardChanges {
+        operation: Some(CardChange::TuningPrecast {
+            card: card.clone(),
+            team_type,
+        }),
+        added: Some(card),
+        ..CardChanges::new(Some(origin), CardChangeKind::TuningPrecastAdded)
+    })
+}
+
+fn insert_expiring_precast(
+    manager: &mut CardManager,
+    card: CardInfo,
+) -> Result<CardInfo, CardCommandError> {
+    if card.uid.unwrap_or_default() == 0
+        || card.skill_id.unwrap_or_default() <= 0
+        || !card.temp_card.unwrap_or_default()
+    {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    let index = manager.hand().len();
+    let card = manager.add_to_hand(card);
+    manager.track_temporary(index);
+    Ok(card)
 }
 
 pub(super) fn add_selected_precast(
