@@ -157,6 +157,14 @@ pub struct RuntimeMarker {
     pub effect_type: Option<i32>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum OpeningRoundStart {
+    #[default]
+    Standard,
+    BeforeSettlementAt(i32),
+    LaterRoundsOnly,
+}
+
 type RuntimeTiming = fn(crate::catalog::BattleCatalog, i32, &[i32]) -> Option<ReactionTiming>;
 
 #[derive(Debug, Clone, Copy)]
@@ -172,7 +180,7 @@ pub struct BuffActRuntimeDefinition {
     pub team_scope: RuntimeTeamScope,
     pub actor_scope: RuntimeActorScope,
     pub reaction_timing: ReactionTiming,
-    pub opening_health_effect_time: Option<i32>,
+    pub opening_round_start: OpeningRoundStart,
     pub(super) timings: &'static [(EventKind, ReactionTiming)],
     pub(super) timing_override: Option<RuntimeTiming>,
     pub event_multiplicity: RuntimeEventMultiplicity,

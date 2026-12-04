@@ -40,6 +40,7 @@ buff_act_definitions! {
     (1056, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1056, "AttrByLostHp"), &[EffectType::None as i32]));
     (201, "Cure") => Cure,
+        opening_round_start: OpeningRoundStart::LaterRoundsOnly,
         runtime: |context| buff_act::cure::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(201, "Cure"), &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,

@@ -3,7 +3,7 @@ use crate::engine::{
     manager::BattleManagers,
     skill::{
         action::{SkillInvocation, SkillRequest},
-        buff_act,
+        buff_act::{self, registry::OpeningRoundStart},
         effect::SkillEffectCatalog,
         rule::{SetupStage, output::RuleOp},
         subscriber::{self, BuffActSubscriber, SetupSubscriber, SkillSubscriber, SubscriberError},
@@ -63,11 +63,17 @@ impl ReactionLane {
             Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
             Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
             Self::OpeningHealthSettlement | Self::OpeningBuffActsBeforeSettlement => {
-                let opening_health = effect_time.is_some_and(|effect_time| {
-                    buff_act::registry::find(opcode, type_name).is_some_and(|definition| {
-                        definition.runtime.opening_health_effect_time == Some(effect_time)
-                    })
-                });
+                let opening = buff_act::registry::find(opcode, type_name)
+                    .map_or(OpeningRoundStart::Standard, |definition| {
+                        definition.runtime.opening_round_start
+                    });
+                let opening_health = match opening {
+                    OpeningRoundStart::Standard => false,
+                    OpeningRoundStart::BeforeSettlementAt(authored) => {
+                        effect_time == Some(authored)
+                    }
+                    OpeningRoundStart::LaterRoundsOnly => return false,
+                };
                 timing != ReactionTiming::AfterSettlement
                     && opening_health == (self == Self::OpeningHealthSettlement)
             }

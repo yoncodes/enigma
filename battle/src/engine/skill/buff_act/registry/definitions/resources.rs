@@ -189,7 +189,7 @@ buff_act_definitions! {
     (1041, "RaspberryBigSkill") => RaspberryBigSkill,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1041, "RaspberryBigSkill"), &[EffectType::None as i32]));
     (1042, "Raspberry") => Raspberry, events: [EventKind::BuffRemoved],
-        opening_health_effect_time: buff_act::effect_time::ROUND_START_DURATION,
+        opening_round_start: OpeningRoundStart::BeforeSettlementAt(buff_act::effect_time::ROUND_START_DURATION),
         runtime: |context| buff_act::raspberry::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, parser: buff_act::raspberry::parse_feature,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1042, "Raspberry"), &[EffectType::None as i32]).with_max_hp(1, 1042));
