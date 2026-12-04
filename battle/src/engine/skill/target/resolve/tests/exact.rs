@@ -164,6 +164,83 @@ fn selected_attack_rejects_an_ally_without_changing_non_attack_selection() {
 }
 
 #[test]
+fn delegated_ultimate_draws_a_random_enemy_when_the_card_selected_an_ally() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1), entity_at(-2, 2), entity_at(-3, 3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let delegated = TargetContext {
+        runtime_target_uid: 11,
+        active_skill_id: 1001,
+        active_skill_source_uid: 10,
+        active_skill_is_attack: true,
+        active_skill_mode: crate::engine::skill::action::SkillExecutionMode::DirectBig,
+        ..Default::default()
+    };
+    let action = |determinism: &mut RoundDeterminism, context| {
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 1,
+                raw: Vec::new(),
+            },
+            1001,
+            10,
+            &pool,
+            determinism,
+            None,
+            context,
+        )
+    };
+    let recorded = || {
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_skill_target_choices([SkillTargetChoice {
+            skill_id: 1001,
+            source_uid: 10,
+            target_code: 1,
+            targets: vec![-3],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]);
+        determinism
+    };
+
+    assert_eq!(action(&mut recorded(), delegated), vec![-3]);
+    assert_eq!(
+        action(
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                runtime_target_uid: -2,
+                ..delegated
+            }
+        ),
+        vec![-2]
+    );
+    assert_eq!(
+        action(
+            &mut recorded(),
+            TargetContext {
+                active_skill_is_attack: false,
+                ..delegated
+            }
+        ),
+        vec![11]
+    );
+    assert_eq!(
+        resolve_code_with_context(1, 10, &pool, &mut recorded(), delegated),
+        vec![-1]
+    );
+}
+
+#[test]
 fn ally_single_target_opcodes_keep_their_exact_selection_rules() {
     init_config();
     let mut first = entity_stats(10, 1, 40, 100, 0);

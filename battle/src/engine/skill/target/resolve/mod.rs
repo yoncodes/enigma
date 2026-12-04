@@ -143,7 +143,20 @@ impl TargetResolver {
             skill_id,
             source_uid,
         } = actor;
-        let rule = target_rule(request.code);
+        let rule = match target_rule(request.code) {
+            // A delegated ultimate whose card selected no enemy: the server draws one at random.
+            Some(TargetRule::SelectedTarget)
+                if action
+                    && context.active_skill_mode
+                        == crate::engine::skill::action::SkillExecutionMode::DirectBig
+                    && context.active_skill_is_attack
+                    && context.active_skill_id == skill_id
+                    && context.active_skill_source_uid == source_uid =>
+            {
+                Some(TargetRule::RandomEnemyByRng)
+            }
+            rule => rule,
+        };
         if rule.is_none() {
             eprintln!(
                 "unsupported target: code={} raw={:?} skill={} source={}",
