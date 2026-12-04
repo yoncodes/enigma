@@ -23,6 +23,7 @@ pub(crate) mod prepared;
 mod sovereign;
 pub use sovereign::{SovereignChargeTarget, SovereignEnhancement};
 pub mod start;
+mod statistics;
 pub mod temp;
 pub mod types;
 
@@ -462,18 +463,6 @@ impl CardManager {
 
     pub(crate) fn committed_hand(&self) -> &[CardInfo] {
         &self.committed_hand
-    }
-
-    pub fn played_skill_counts(&self, owner_uid: i64) -> Vec<(i32, i32)> {
-        let mut counts = Vec::<(i32, i32)>::new();
-        for skill_id in self.played_history.get(&owner_uid).into_iter().flatten() {
-            if let Some((_, count)) = counts.iter_mut().find(|(id, _)| id == skill_id) {
-                *count += 1;
-            } else {
-                counts.push((*skill_id, 1));
-            }
-        }
-        counts
     }
 
     pub(crate) fn invalidate_played(&mut self, card_index: i32, restore: bool) -> Option<CardInfo> {
