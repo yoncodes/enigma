@@ -82,3 +82,106 @@ fn rolling_smog_selects_one_child_from_the_assist_boss_layers() {
         }
     }
 }
+
+#[test]
+fn into_the_abyss_uses_only_energon_spent_by_its_own_cast() {
+    use crate::engine::{
+        manager::eureka::PowerType,
+        runtime::drain::{BattleAccess, run_action},
+    };
+    use sonettobuf::PowerInfo;
+
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let parse = |args: [&str; 2]| {
+        crate::engine::skill::condition::registry::parse(
+            713203,
+            "AssistBossLostPowerDifference",
+            &args.map(str::to_owned),
+        )
+    };
+    assert!(matches!(
+        parse(["1", "3"]),
+        Some(ParsedConditionKind::AssistBossLostPowerDifference { baseline: 3 })
+    ));
+    assert!(parse(["1", "4"]).is_none());
+    assert!(parse(["2", "0"]).is_none());
+
+    let power_id = PowerType::AssistBoss.id();
+    let assist_uid = -2;
+    let victim_uid = 20;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10)],
+            assist_boss: Some(FightEntityInfo {
+                power_infos: vec![PowerInfo {
+                    power_id: Some(power_id),
+                    num: Some(0),
+                    max: Some(5),
+                }],
+                ..entity(assist_uid)
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(victim_uid)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [12510011], []);
+    let mut determinism = RoundDeterminism::default();
+
+    for (energon, damage) in [(1, 5_200), (3, 7_800), (5, 10_400), (0, 3_900)] {
+        managers.eureka.set(assist_uid, power_id, energon);
+        let before = managers.hp.current(victim_uid);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: assist_uid,
+            skill_id: 12510011,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+
+        assert_eq!(managers.eureka.get(assist_uid, power_id).current, 0);
+        assert_eq!(before - managers.hp.current(victim_uid), damage);
+        let debits = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::EurekaChanged(change)
+                    if change.target_uid == assist_uid && change.power_id == power_id =>
+                {
+                    Some(-change.applied_delta)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(debits, if energon == 0 { vec![] } else { vec![energon] });
+    }
+}

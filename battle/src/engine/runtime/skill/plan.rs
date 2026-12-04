@@ -5,6 +5,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
+        eureka::{EurekaApplyResult, PowerType},
         hp::{HpCommand, LinkedHit},
     },
     runtime::determinism::{ConduitAimChoice, RoundDeterminism},
@@ -121,6 +122,7 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn new(mut context: TargetContext) -> Self {
         context.action_start_ex_point = None;
+        context.assist_boss_power_spent = 0;
         Self {
             modifiers: SkillModifiers::default(),
             context,
@@ -164,6 +166,7 @@ impl SkillExecution {
         modifiers: SkillModifiers,
     ) -> Self {
         context.action_start_ex_point = None;
+        context.assist_boss_power_spent = 0;
         Self {
             modifiers,
             context,
@@ -335,6 +338,23 @@ impl SkillExecution {
 
     pub(super) fn take_triggered_buff_features(&mut self) -> Vec<BuffFeatureTriggeredEvent> {
         std::mem::take(&mut self.triggered_buff_features)
+    }
+
+    pub(in crate::engine::runtime) fn record_assist_boss_power_spend(
+        &mut self,
+        change: EurekaApplyResult,
+        caster_uid: i64,
+    ) {
+        if change.power_id == PowerType::AssistBoss.id()
+            && change.source_uid == caster_uid
+            && change.target_uid == caster_uid
+            && change.applied_delta < 0
+        {
+            self.context.assist_boss_power_spent = self
+                .context
+                .assist_boss_power_spent
+                .saturating_add(change.applied_delta.saturating_neg());
+        }
     }
 
     pub(in crate::engine::runtime) fn record_buff_additions(

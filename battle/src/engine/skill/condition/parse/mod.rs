@@ -212,6 +212,9 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     PerEureka,
+    AssistBossLostPowerDifference {
+        baseline: i32,
+    },
     ExPointDecrease {
         threshold: i32,
     },

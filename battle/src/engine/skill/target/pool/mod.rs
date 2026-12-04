@@ -112,6 +112,7 @@ pub struct TargetContext {
     pub additional_moxie: i32,
     pub lost_power_id: i32,
     pub lost_power_amount: i32,
+    pub(crate) assist_boss_power_spent: i32,
     pub hit_source_uid: i64,
     pub hit_skill_is_attack: Option<bool>,
     pub hit_target_uid: i64,

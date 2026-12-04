@@ -294,6 +294,14 @@ pub(super) fn condition_kind_matches(
             resources::per_ex_point(threshold, source_uid, condition_targets, managers, context)
         }
         ParsedConditionKind::PerEureka => resources::per_eureka(source_uid, managers),
+        ParsedConditionKind::AssistBossLostPowerDifference { baseline } => {
+            super::super::resource::assist_boss_power_above_baseline(
+                *baseline,
+                source_uid,
+                condition_targets,
+                context,
+            ) > 0
+        }
         ParsedConditionKind::Random { threshold } => context
             .condition_random_roll
             .is_some_and(|roll| roll < *threshold),

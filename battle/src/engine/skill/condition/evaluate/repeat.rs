@@ -170,6 +170,14 @@ pub(super) fn condition_repeat_count(
                 )
                 .current
         }),
+        ParsedConditionKind::AssistBossLostPowerDifference { baseline } => {
+            Some(super::super::resource::assist_boss_power_above_baseline(
+                *baseline,
+                source_uid,
+                condition_targets,
+                context,
+            ))
+        }
         ParsedConditionKind::PowerConsumed {
             power_id,
             max_count,

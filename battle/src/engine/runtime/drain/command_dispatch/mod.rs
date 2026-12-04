@@ -2,6 +2,7 @@ use crate::engine::{
     event::kind::EventKind,
     manager::{
         buff::{BuffFanoutResult, BuffReplacementParts},
+        eureka::EurekaChanges,
         hp::PendingDeath,
     },
     skill::behavior::registry::OutputOwner,
@@ -270,6 +271,9 @@ pub(super) fn drain_command(
             .then_some(hit.target_uid)
         }));
         let source_uid = current_skill.map(|skill| skill.0).unwrap_or_default();
+        if let RuleOutcome::Eureka(EurekaChanges::Changed { change, .. }) = &outcome {
+            execution.record_assist_boss_power_spend(*change, source_uid);
+        }
         let results = match &outcome {
             RuleOutcome::Buff(changes) => std::slice::from_ref(changes.as_ref()),
             RuleOutcome::BuffBatch(changes) => changes.as_slice(),
