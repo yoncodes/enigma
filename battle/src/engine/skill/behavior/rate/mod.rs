@@ -298,8 +298,8 @@ impl BehaviorHandler for Handler {
                 && matches!(
                     slot.conditions.as_slice(),
                     [condition]
-                        if condition.opcode == 203
-                            && condition.type_name == "None"
+                        if crate::engine::skill::condition::registry::SKILL_ACTION_START_KEY
+                            .matches(condition.opcode, &condition.type_name)
                             && condition.raw_args.is_empty()
                             && matches!(
                                 condition.kind,
@@ -307,27 +307,26 @@ impl BehaviorHandler for Handler {
                                     crate::engine::skill::condition::none::NoneMode::SkillActionStart
                                 )
                             )
-                )
-                && slot.compiled_route.as_ref().is_ok_and(|route| {
-                    matches!(route.branches.as_slice(), [branch] if {
-                        matches!(
-                            branch.driver,
-                            Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(
-                                trigger
-                            )) if trigger.key
-                                == crate::engine::skill::rule::DefinitionKey::new(203, "None")
-                                && trigger.event
-                                    == crate::engine::event::kind::EventKind::SkillAction
-                                && trigger.phase
-                                    == Some(crate::engine::skill::action::SkillPhase::Immediate)
-                        )
-                            && branch.conditions.as_slice()
-                                == [crate::engine::skill::rule::RuleDescriptor::new(
-                                    crate::engine::skill::rule::RuleDomain::Condition,
-                                    crate::engine::skill::rule::DefinitionKey::new(203, "None"),
-                                )]
-                    })
-                }))
+                ) && slot.compiled_route.as_ref().is_ok_and(|route| {
+                matches!(route.branches.as_slice(), [branch] if {
+                    matches!(
+                        branch.driver,
+                        Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(
+                            trigger
+                        )) if trigger.key
+                            == crate::engine::skill::condition::registry::SKILL_ACTION_START_KEY
+                            && trigger.event
+                                == crate::engine::event::kind::EventKind::SkillAction
+                            && trigger.phase
+                                == Some(crate::engine::skill::action::SkillPhase::Immediate)
+                    )
+                        && branch.conditions.as_slice()
+                            == [crate::engine::skill::rule::RuleDescriptor::new(
+                                crate::engine::skill::rule::RuleDomain::Condition,
+                                crate::engine::skill::condition::registry::SKILL_ACTION_START_KEY,
+                            )]
+                })
+            }))
     }
 
     fn matches_attack_context(conditions: &[ParsedCondition]) -> bool {

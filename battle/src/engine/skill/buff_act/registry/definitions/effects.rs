@@ -35,14 +35,14 @@ buff_act_definitions! {
         supports: buff_act::rouge2_relic_might::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10023, "Rouge2AttrToExRole"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
-    (853, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
-        supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(853, "AttrByLostHp"), &[EffectType::None as i32]));
+    (ATTR_BY_LOST_HP_KEY.opcode, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
+        supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(ATTR_BY_LOST_HP_KEY, &[EffectType::None as i32]));
     (1056, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1056, "AttrByLostHp"), &[EffectType::None as i32]));
-    (201, "Cure") => Cure,
+    (PERIODIC_CURE_KEY.opcode, "Cure") => Cure,
         opening_round_start: OpeningRoundStart::LaterRoundsOnly,
         runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
-        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(buff_act::cure::PERIODIC_KEY, &[EffectType::Cure as i32]));
+        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_round_end_dot, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(202, "Dot"), &[EffectType::Dot as i32]));

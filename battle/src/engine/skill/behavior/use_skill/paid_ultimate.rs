@@ -34,7 +34,9 @@ pub(super) fn supports_slot(slot: &SkillEffectSlot) -> bool {
         && slot.target.raw.is_empty()
         && !slot.target_from_condition
         && matches!(slot.conditions.as_slice(), [condition] if
-            condition.opcode == 302 && condition.type_name == "None" && condition.raw_args.is_empty()
+            crate::engine::skill::condition::registry::ROUND_END_KEY
+                .matches(condition.opcode, &condition.type_name)
+                && condition.raw_args.is_empty()
         )
 }
 

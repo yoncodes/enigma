@@ -125,8 +125,8 @@ fn regen_granted_at_opening_ticks_once_on_the_first_defender_round_start() {
     assert_eq!(
         buff_act_keys,
         [
-            buff_act::cure::PERIODIC_KEY,
-            buff_act::cure::PERIODIC_KEY,
+            buff_act::registry::PERIODIC_CURE_KEY,
+            buff_act::registry::PERIODIC_CURE_KEY,
             DefinitionKey::new(1059, "FictionHp"),
         ]
     );
@@ -143,7 +143,7 @@ fn regen_granted_at_opening_ticks_once_on_the_first_defender_round_start() {
                 FrameOwner::BuffAct {
                     owner_uid,
                     buff_id: 90031,
-                    key: buff_act::cure::PERIODIC_KEY,
+                    key: buff_act::registry::PERIODIC_CURE_KEY,
                     ..
                 } => Some(owner_uid),
                 _ => None,

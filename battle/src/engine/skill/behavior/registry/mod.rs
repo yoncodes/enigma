@@ -11,6 +11,9 @@ use crate::engine::skill::{
 pub type BehaviorPhase = SkillPhase;
 pub(crate) const ADD_BUFF_KEY: DefinitionKey = DefinitionKey::new(1, "AddBuff");
 pub(crate) const ATTR_FIX_KEY: DefinitionKey = DefinitionKey::new(10004, "AttrFix");
+pub(crate) const ADD_DEVICE_POWER_KEY: DefinitionKey = DefinitionKey::new(60291, "AddDevicePower");
+pub(crate) const HEDONE_ADD_DEVICE_POWER_KEY: DefinitionKey =
+    DefinitionKey::new(60334, "HedoneAddDevicePower");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FireCountMode {
@@ -740,7 +743,7 @@ behavior_definitions! {
     [60154] "AddRedOrBlueCount" => super::resource::Handler, AddRedOrBlueCount, Immediate, destination, super::resource::supports_red_or_blue_count;
     [60298] "AddMeiLeiErCharge" => super::resource::Handler, AddBuffOwnedCharge, Immediate, destination, super::resource::supports_buff_owned_charge;
     [60305] "ConsumeBuffMeiLeiEr" => super::resource::Handler, ConsumeBuffIntoChargeAndRewards, Immediate, destination, super::resource::supports_consume_buff_into_charge_and_rewards;
-    [60291] "AddDevicePower" => super::resource::Handler, AddConduitPower, Immediate, destination, super::resource::supports_conduit_power;
+    [ADD_DEVICE_POWER_KEY.opcode] "AddDevicePower" => super::resource::Handler, AddConduitPower, Immediate, destination, super::resource::supports_conduit_power;
     [60292] "AddDeviceExPoint" => super::resource::harmonization::Handler, AddConduitExPoint, Immediate, trigger_owned_destination, super::resource::supports_ex_point_gain;
     [60293] "SetDeviceSkillIndex" => super::resource::Handler, SetConduitSkillGroup, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(19210, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) }), super::resource::supports_conduit_skill_group;
     [60294] "StopDeviceSkill" => super::resource::Handler, StopConduitSkill, Immediate, destination, arguments::none;
@@ -949,7 +952,7 @@ behavior_definitions! {
     [60331] "ClearHedoneCounter" => super::hedone::ClearHandler, ClearHedoneCounter, Immediate, destination;
     [60332] "HedoneHurt" => super::hedone::Handler, HedoneHurt, AfterDamage, destination;
     [60333] "HedoneAddCard" => super::hedone_card::Handler, HedoneAddCard, Immediate, destination;
-    [60334] "HedoneAddDevicePower" => super::hedone_device_power::Handler, HedoneAddDevicePower, Immediate, destination;
+    [HEDONE_ADD_DEVICE_POWER_KEY.opcode] "HedoneAddDevicePower" => super::hedone_device_power::Handler, HedoneAddDevicePower, Immediate, destination;
     [60212] "LostAllLifeByAttr" => crate::engine::damage::handler::Handler, LostAllLifeByAttr, Immediate, destination, crate::engine::damage::handler::supports_lost_all_life_by_attr;
     [60216] "DamageRealLostLife" => crate::engine::damage::handler::Handler, DamageRealLostLife, Immediate, destination, crate::engine::damage::handler::supports_damage_real_lost_life;
     [60038] "OriginDamageFromInjuryBankBuff" => super::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination;

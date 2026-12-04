@@ -62,6 +62,17 @@ pub(crate) const ENTER_FIGHT_KEY: DefinitionKey = DefinitionKey::new(5, "EnterFi
 pub(crate) const BATTLE_START_KEY: DefinitionKey = DefinitionKey::new(5021, "EnterFight");
 pub(crate) const SOURCE_OPENING_KEY: DefinitionKey = DefinitionKey::new(201, "None");
 pub(crate) const ROUND_START_KEY: DefinitionKey = DefinitionKey::new(100, "None");
+pub(crate) const ENTITY_DEAD_KEY: DefinitionKey = DefinitionKey::new(8, "Dead");
+pub(crate) const SKILL_ACTION_START_KEY: DefinitionKey = DefinitionKey::new(203, "None");
+pub(crate) const AFTER_DAMAGE_KEY: DefinitionKey = DefinitionKey::new(208, "None");
+pub(crate) const ROUND_END_KEY: DefinitionKey = DefinitionKey::new(302, "None");
+pub(crate) const EX_POINT_CHANGED_KEY: DefinitionKey = DefinitionKey::new(52008, "None");
+pub(crate) const ROUND_END_HAS_BUFF_KEY: DefinitionKey = DefinitionKey::new(19304, "HasBuffId");
+pub(crate) const NO_ACTION_ROUND_KEY: DefinitionKey = DefinitionKey::new(46304, "NoActRound");
+pub(crate) const ALLY_HURT_SKILL_KEY: DefinitionKey = DefinitionKey::new(501212, "UseHurtSkill");
+pub(crate) const ACTIVE_ALLY_USE_SKILL_KEY: DefinitionKey =
+    DefinitionKey::new(502212, "ActiveUseSkill");
+pub(crate) const COMPLETED_ATTACK_TYPE_KEY: DefinitionKey = DefinitionKey::new(500212, "SkillType");
 
 pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =
     DefinitionKey::new(701210, "HasMasterHalo");

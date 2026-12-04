@@ -217,7 +217,7 @@ fn only_periodic_cure(
             )
     });
     let periodic = |subscriber: &crate::engine::skill::subscriber::BuffActSubscriber| {
-        subscriber.key.definition == buff_act::cure::PERIODIC_KEY
+        subscriber.key.definition == buff_act::registry::PERIODIC_CURE_KEY
             && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
     };
     pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)

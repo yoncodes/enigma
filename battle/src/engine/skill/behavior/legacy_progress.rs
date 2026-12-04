@@ -57,7 +57,9 @@ impl BehaviorHandler for ChangeHandler {
             Some(Change::Add(_)) => {
                 matches!(
                     slot.conditions.as_slice(),
-                    [condition] if condition.opcode == 8 && condition.kind == ParsedConditionKind::EntityDead
+                    [condition] if crate::engine::skill::condition::registry::ENTITY_DEAD_KEY
+                        .matches(condition.opcode, &condition.type_name)
+                        && condition.kind == ParsedConditionKind::EntityDead
                 ) || on_completed_action(&slot.conditions)
                     || progress::matches(slot)
             }
@@ -102,7 +104,10 @@ fn on_completed_action(conditions: &[ParsedCondition]) -> bool {
     let [trigger, filters @ ..] = conditions else {
         return false;
     };
-    if trigger.opcode != 502212
+    use crate::engine::skill::condition::registry::{
+        ACTIVE_ALLY_USE_SKILL_KEY, ALLY_HURT_SKILL_KEY, COMPLETED_ATTACK_TYPE_KEY,
+    };
+    if !ACTIVE_ALLY_USE_SKILL_KEY.matches(trigger.opcode, &trigger.type_name)
         || trigger.raw_args.len() != 1
         || trigger.kind != (ParsedConditionKind::ActiveAllyUseSkill { slot: 0 })
     {
@@ -111,9 +116,9 @@ fn on_completed_action(conditions: &[ParsedCondition]) -> bool {
     match filters {
         [] => true,
         [damage, kind] => {
-            damage.opcode == 501212
+            ALLY_HURT_SKILL_KEY.matches(damage.opcode, &damage.type_name)
                 && damage.kind == ParsedConditionKind::UseHurtSkill
-                && kind.opcode == 500212
+                && COMPLETED_ATTACK_TYPE_KEY.matches(kind.opcode, &kind.type_name)
                 && kind.kind == ParsedConditionKind::DamageTargetCountKind(2)
         }
         _ => false,

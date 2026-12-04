@@ -5,7 +5,6 @@ use crate::engine::{
         behavior::classify::BehaviorKind,
         condition::ParsedConditionKind,
         effect::{SkillEffectCatalog, SkillEffectSlot},
-        rule::DefinitionKey,
         target::request::SOURCE_TARGET_CODE,
     },
 };
@@ -63,11 +62,10 @@ impl BehaviorHandler for Handler {
 }
 
 fn round_end_heal_route(slot: &SkillEffectSlot) -> bool {
-    const NO_ACTION: DefinitionKey = DefinitionKey::new(46304, "NoActRound");
-    const HAS_BUFF: DefinitionKey = DefinitionKey::new(19304, "HasBuffId");
+    use crate::engine::skill::condition::registry::{NO_ACTION_ROUND_KEY, ROUND_END_HAS_BUFF_KEY};
     matches!(
         slot.conditions.as_slice(),
-        [condition] if [NO_ACTION, HAS_BUFF].iter().any(
+        [condition] if [NO_ACTION_ROUND_KEY, ROUND_END_HAS_BUFF_KEY].iter().any(
             |key| key.matches(condition.opcode, &condition.type_name)
         )
     )

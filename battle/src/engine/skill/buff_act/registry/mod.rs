@@ -31,6 +31,9 @@ pub fn has_authored_description(db: &config::GameDB, description_key: &str) -> b
 #[cfg(test)]
 use feature::{BuffActParseError, parse_integer_projection};
 
+pub(crate) const PERIODIC_CURE_KEY: DefinitionKey = DefinitionKey::new(201, "Cure");
+pub(crate) const ATTR_BY_LOST_HP_KEY: DefinitionKey = DefinitionKey::new(853, "AttrByLostHp");
+
 pub fn definitions() -> impl Iterator<Item = &'static BuffActDefinition> {
     definitions::DEFINITIONS.iter()
 }
