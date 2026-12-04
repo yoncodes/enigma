@@ -413,7 +413,7 @@ impl BattleManagers {
         );
         HpCommit {
             changes,
-            resolved_heal: hp::healing::resolved_amount(command),
+            resolved_heal: hp::healing::resolved_heal(command),
             shield_counter_credits: plan.shield_counter_credits,
             before_hp_markers,
             after_hp_markers,

@@ -5,6 +5,18 @@ use crate::engine::damage::DamageRateComposition;
 use crate::engine::entity::attr::AttrId;
 use crate::engine::skill::rule::{CommandOrigin, DefinitionKey};
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DirectCriticals {
+    pub(crate) damage: bool,
+    pub(crate) heal: bool,
+}
+
+impl DirectCriticals {
+    pub(crate) fn count(self) -> i32 {
+        i32::from(self.damage) + i32::from(self.heal)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SkillPhase {
     SourceOpening,
@@ -166,6 +178,7 @@ pub struct ActionEvent {
     pub damage_amount: i32,
     pub kill_count: i32,
     pub crit_count: i32,
+    pub(crate) direct_criticals: DirectCriticals,
     pub teammate_injury_count: i32,
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,
@@ -193,6 +206,7 @@ impl ActionEvent {
         context.action_dealt_damage = self.damage_amount > 0;
         context.action_kill_count = self.kill_count;
         context.action_crit_count = self.crit_count;
+        context.action_direct_criticals = self.direct_criticals;
         context.active_skill_assassinate = self.assassinate;
         context.teammate_injury_count = self.teammate_injury_count;
         context.teammate_injury_count_not_reset = self.teammate_injury_count_not_reset;

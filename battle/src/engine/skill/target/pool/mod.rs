@@ -4,7 +4,7 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
 use crate::engine::{
     manager::{BattleManagers, entity::RosterLane},
-    skill::action::SkillExecutionMode,
+    skill::action::{DirectCriticals, SkillExecutionMode},
 };
 
 mod buff;
@@ -149,6 +149,7 @@ pub struct TargetContext {
     pub action_damage_amount: i32,
     pub action_hit_target_count: Option<i32>,
     pub action_crit_count: i32,
+    pub(crate) action_direct_criticals: DirectCriticals,
     pub critical_action_count: i32,
     pub action_kill_count: i32,
     pub action_guard_break_count: i32,

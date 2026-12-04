@@ -339,6 +339,15 @@ pub struct DamageRecord {
 }
 
 impl HpChanges {
+    pub(crate) fn critical_damage(&self) -> bool {
+        self.damage
+            .is_some_and(|record| record.effect_kind == DamageEffectKind::Critical)
+            || self
+                .hp
+                .and_then(|change| change.hurt)
+                .is_some_and(|hurt| hurt.is_crit)
+    }
+
     /// Every HP change this commit made: ShareHurt shares first, then this change.
     pub fn with_shares(&self) -> impl Iterator<Item = &HpChanges> {
         self.shared_hurt

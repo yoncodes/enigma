@@ -181,7 +181,7 @@ pub(crate) fn snapshotted_attribute_delta(
 
 pub(crate) struct HpExecution {
     pub changes: hp::HpChanges,
-    pub(super) resolved_heal: Option<i32>,
+    pub(super) resolved_heal: Option<hp::healing::ResolvedHeal>,
     pub before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
@@ -190,7 +190,7 @@ pub(crate) struct HpExecution {
 
 struct HpCommit {
     changes: hp::HpChanges,
-    resolved_heal: Option<i32>,
+    resolved_heal: Option<hp::healing::ResolvedHeal>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,

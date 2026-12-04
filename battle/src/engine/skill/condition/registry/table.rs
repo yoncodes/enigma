@@ -471,7 +471,7 @@ condition_definitions! {
     [30208] "AttackCrit" => parse::attack_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [30402] "AttackCrit" => parse::attack_crit, initial_critical_follow_up(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [30210] "AttackCrit" => parse::attack_crit, phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterHit);
-    [572212] "PerTeamEntityCritical" => parse::attack_crit, reaction_targets_causing_frame(team_observes(event_trigger(EventKind::AllyAction, None)));
+    [572212] "PerTeamEntityCritical" => parse::per_team_entity_critical, reaction_targets_causing_frame(team_observes(event_trigger(EventKind::AllyAction, None)));
     [7203] "BeforeCrit" => parse::before_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::Damage));
     [740203] "BloodPoolMax" => resource::blood_pool_max, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [751101] "ExSkillLevel" => target_identity::ex_skill_level, predicate(&[]);

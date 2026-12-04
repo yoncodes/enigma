@@ -385,6 +385,7 @@ pub enum ParsedConditionKind {
     AttackerDamageType(crate::engine::skill::target::EntityDamageType),
     IncomingRealityAttack,
     AttackCrit,
+    PerTeamEntityCritical,
     BeforeCrit,
     GuardBroken,
     EntityBroken,
@@ -694,6 +695,16 @@ pub(super) fn attack_crit(_: i32, _: &str, raw_args: &[String]) -> Option<Parsed
     raw_args
         .is_empty()
         .then_some(ParsedConditionKind::AttackCrit)
+}
+
+pub(super) fn per_team_entity_critical(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::PerTeamEntityCritical)
 }
 
 pub(super) fn before_crit(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {

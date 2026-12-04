@@ -137,6 +137,9 @@ pub(super) fn drain_command(
     {
         use crate::engine::skill::action::SkillLifecycle;
 
+        if let SkillLifecycle::ActionCompleted(event) = lifecycle {
+            event.direct_criticals = state.take_direct_criticals(&frame_path);
+        }
         let counts = match lifecycle {
             SkillLifecycle::PhaseCompleted(event) => Some((
                 event.source_uid,

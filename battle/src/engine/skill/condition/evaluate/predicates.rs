@@ -574,6 +574,7 @@ pub(super) fn condition_kind_matches(
             })
         }
         ParsedConditionKind::AttackCrit => context.action_crit_count > 0,
+        ParsedConditionKind::PerTeamEntityCritical => context.action_direct_criticals.count() > 0,
         ParsedConditionKind::BeforeCrit => context.action_crit_count > 0,
         ParsedConditionKind::TargetGuardBroken => context.action_guard_break_count > 0,
         ParsedConditionKind::GuardBroken => {

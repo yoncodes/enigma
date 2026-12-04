@@ -486,6 +486,7 @@ pub(super) fn finish(
                         damage_amount: execution.context.action_damage_amount,
                         kill_count: execution.context.action_kill_count,
                         crit_count: execution.context.action_crit_count,
+                        direct_criticals: Default::default(),
                         teammate_injury_count: execution.teammate_injury_count,
                         teammate_injury_count_not_reset: execution.teammate_injury_count,
                         team_injury_count_round: execution.team_injury_count_round,
