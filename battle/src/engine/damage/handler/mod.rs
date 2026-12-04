@@ -91,6 +91,15 @@ pub(crate) fn leech_amount(
     damage: i32,
     attack_rate: i32,
 ) -> i32 {
+    leech(managers, source_uid, attack_rate, damage).amount(damage)
+}
+
+pub(crate) fn leech(
+    managers: &crate::engine::manager::BattleManagers,
+    source_uid: i64,
+    attack_rate: i32,
+    hit_amount: i32,
+) -> crate::engine::manager::hp::HpLeech {
     let efficacy = 1000_i32
         .saturating_sub(
             managers
@@ -98,13 +107,11 @@ pub(crate) fn leech_amount(
                 .buff_act_scalar(source_uid, BuffActKind::InjuryAbsorb),
         )
         .max(0);
-    crate::engine::damage::scale_permille(
-        crate::engine::damage::scale_permille(
-            damage,
-            leech_rate(managers, source_uid, attack_rate),
-        ),
+    crate::engine::manager::hp::HpLeech {
+        rate: leech_rate(managers, source_uid, attack_rate),
         efficacy,
-    )
+        hit_amount,
+    }
 }
 
 impl BehaviorHandler for Handler {
@@ -288,6 +295,7 @@ impl BehaviorHandler for Handler {
                         assassinate: false,
                         ignore_riposte: false,
                         hurt,
+                        leech: None,
                     }),
                     BehaviorKind::OriginDamageCanCrit => HpCommand::Lose(HpLoss {
                         origin,
@@ -454,6 +462,7 @@ impl BehaviorHandler for Handler {
                             hurt_effect_type: EffectType::Origindamage as i32,
                             display_amount: Some(amount),
                         },
+                        leech: None,
                     },
                 )))]);
             }
@@ -648,6 +657,7 @@ impl BehaviorHandler for Handler {
                                     },
                                     display_amount: None,
                                 },
+                                leech: None,
                             })))
                         })
                         .into_iter()
@@ -697,6 +707,7 @@ impl BehaviorHandler for Handler {
                         hurt_effect_type: EffectType::Origindamage as i32,
                         display_amount: None,
                     },
+                    leech: None,
                 },
             )))]);
         }

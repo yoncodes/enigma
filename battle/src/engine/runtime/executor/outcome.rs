@@ -305,6 +305,7 @@ impl RuleOutcome {
                         .map(BattleChange::BuffActInfoMarker),
                 )
                 .chain(execution.indicator.clone().map(BattleChange::EffectMarker))
+                .chain(execution.changes.leech.clone().map(BattleChange::Hp))
                 .collect(),
             Self::HpBatch(changes) => changes
                 .iter()
@@ -325,6 +326,7 @@ impl RuleOutcome {
                                 .map(BattleChange::BuffActInfoMarker),
                         )
                         .chain(execution.indicator.clone().map(BattleChange::EffectMarker))
+                        .chain(execution.changes.leech.clone().map(BattleChange::Hp))
                 })
                 .collect(),
             Self::Injury(change) => vec![BattleChange::Injury(change.clone())],

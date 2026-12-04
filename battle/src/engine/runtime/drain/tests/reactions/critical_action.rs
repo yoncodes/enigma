@@ -327,6 +327,7 @@ fn measure_does_not_count_linked_damage_or_reaction_healing() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         })
     };
     drain_nested_queue(

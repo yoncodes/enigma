@@ -467,6 +467,7 @@ fn actual_contract_bound_death_clears_buffs_and_cards_through_the_drain() {
                             hurt_effect_type: 0,
                             display_amount: None,
                         },
+                        leech: None,
                     },
                 ),
             ))],

@@ -279,14 +279,22 @@ fn attack_leech_rate_heals_from_each_hit() {
             crate::engine::runtime::executor::RuleOutcome::HpBatch(batch) => Some(batch),
             _ => None,
         })
-        .flat_map(|batch| batch.iter().filter_map(|execution| execution.changes.hp))
-        .map(|hp| hp.effect_type)
+        .flat_map(|batch| batch.iter())
+        .map(|execution| {
+            execution
+                .changes
+                .leech
+                .as_ref()
+                .and_then(|leech| leech.hp)
+                .map(|hp| hp.effect_type)
+        })
         .collect::<Vec<_>>();
     assert_eq!(
-        kinds.last(),
-        Some(&(sonettobuf::effect_type_enum::EffectType::Bloodlust as i32))
+        kinds,
+        [Some(
+            sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
+        )]
     );
-    assert_eq!(kinds.len(), 2);
 }
 
 #[test]

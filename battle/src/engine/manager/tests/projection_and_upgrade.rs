@@ -501,6 +501,7 @@ fn damage_batch_consumes_team_shared_shield_at_the_configured_target_count_rate(
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         })
     };
     let mut managers = BattleManagers::seeded(&fight);
@@ -610,6 +611,7 @@ fn damage_cap_applies_to_every_damage_instance_above_the_configured_limit() {
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         })
     };
     let mut managers = BattleManagers::seeded(&fight);
@@ -722,6 +724,7 @@ fn depleted_team_shared_shield_removes_its_exact_carrier_before_reseed() {
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 

@@ -38,6 +38,25 @@ impl HpExecution {
                 cast: None,
             }));
         }
+        events.extend(self.leech_events());
         events
+    }
+
+    // The hit's leech heal settles after the hit, as its own event group.
+    pub(crate) fn event_groups(&self) -> Vec<Vec<BattleEvent>> {
+        let mut events = self.events();
+        let leech = events.split_off(events.len() - self.leech_events().len());
+        [events, leech]
+            .into_iter()
+            .filter(|events| !events.is_empty())
+            .collect()
+    }
+
+    fn leech_events(&self) -> Vec<BattleEvent> {
+        self.changes
+            .leech
+            .iter()
+            .flat_map(|leech| leech.events())
+            .collect()
     }
 }

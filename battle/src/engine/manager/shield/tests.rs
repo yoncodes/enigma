@@ -284,6 +284,7 @@ fn personal_shield_breaks_when_the_hit_reaches_hp() {
                     hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Origindamage as i32,
                     display_amount: None,
                 },
+                leech: None,
             }))
             .unwrap();
         assert_eq!(hit.shield_absorbed.unwrap().buff_uid, 1_002);

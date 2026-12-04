@@ -289,6 +289,7 @@ fn committed_damage_publishes_hp_loss_hit_then_death() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })));
 
     assert!(matches!(
@@ -435,6 +436,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })));
     let RuleOutcome::Hp(execution) =
         execute_test_rule_op(&mut managers, &mut events, damage).unwrap()
@@ -527,6 +529,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })));
     let mut zero_events = EventBus::default();
     let RuleOutcome::Hp(execution) =

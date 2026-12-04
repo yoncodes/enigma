@@ -43,6 +43,7 @@ fn damage(target_uid: i64, amount: i32) -> HpCommand {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })
 }
 

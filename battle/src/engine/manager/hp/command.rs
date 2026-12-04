@@ -68,6 +68,7 @@ impl HpManager {
             toughness: None,
             kill: None,
             death: None,
+            leech: None,
         };
         match command {
             HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => {

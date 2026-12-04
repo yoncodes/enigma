@@ -109,6 +109,23 @@ pub struct HpDamage {
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
+    pub leech: Option<HpLeech>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HpLeech {
+    pub rate: i32,
+    pub efficacy: i32,
+    pub hit_amount: i32,
+}
+
+impl HpLeech {
+    pub fn amount(self, damage: i32) -> i32 {
+        crate::engine::damage::scale_permille(
+            crate::engine::damage::scale_permille(damage, self.rate),
+            self.efficacy,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,6 +348,7 @@ pub struct HpChanges {
     pub toughness: Option<super::toughness::ToughnessChange>,
     pub kill: Option<i32>,
     pub death: Option<PendingDeath>,
+    pub leech: Option<Box<HpChanges>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -408,6 +426,7 @@ impl HpChanges {
             events.extend(shared.consumed.events());
             for share in &shared.shares {
                 events.extend(share.events());
+                events.extend(share.leech.iter().flat_map(|leech| leech.events()));
             }
             let amount = shared
                 .shares

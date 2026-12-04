@@ -85,6 +85,7 @@ fn damage(source_uid: i64, target_uid: i64) -> BattleCommand {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     }))
 }
 

@@ -89,6 +89,7 @@ pub fn rule_ops(
                     hurt_effect_type: EffectType::Origindamage as i32,
                     display_amount: Some(amount),
                 },
+                leech: None,
             }),
         ))),
     ])

@@ -235,6 +235,7 @@ fn skill_damage_reduces_guard_at_the_active_action_rate() {
                 hurt_effect_type: 0,
                 display_amount: Some(1_000),
             },
+            leech: None,
         })
     };
 

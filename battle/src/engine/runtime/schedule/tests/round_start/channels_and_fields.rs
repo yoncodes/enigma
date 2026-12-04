@@ -429,6 +429,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                 toughness: None,
                 kill: None,
                 death: None,
+                leech: None,
             },
             before_hp_markers: Vec::new(),
             after_hp_markers: Vec::new(),

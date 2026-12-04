@@ -56,6 +56,7 @@ fn lock_hp_caps_damage_and_hp_loss_at_the_configured_max_hp_floor() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 

@@ -7,6 +7,7 @@ pub(super) struct HpPlan {
     team_shared_buff: Option<BuffPlan>,
     shield_break: Option<BuffPlan>,
     share: Option<ShareHurtPlan>,
+    leech: Option<LeechPlan>,
     foundation_counter: Option<FoundationCounterPlan>,
     ripple: ripple::Preparation,
     hp_loss_state: Vec<HpLossStatePlan>,
@@ -16,6 +17,27 @@ pub(super) struct HpPlan {
 struct ShareHurtPlan {
     consume: BuffPlan,
     shares: Vec<hp::HpCommand>,
+}
+
+struct LeechPlan {
+    heal: hp::HpHeal,
+    leech: hp::HpLeech,
+    holder_amount: i32,
+}
+
+impl LeechPlan {
+    fn commit(&self, hp: &mut HpManager, amount: i32) -> Option<Box<hp::HpChanges>> {
+        let amount = self.leech.amount(amount);
+        (amount > 0).then(|| {
+            Box::new(hp.commit_validated_command(
+                hp::HpCommand::Heal(hp::HpHeal {
+                    amount,
+                    ..self.heal
+                }),
+                hp::DamageSettlement::default(),
+            ))
+        })
+    }
 }
 
 struct HpLossStatePlan {
@@ -130,6 +152,32 @@ impl BattleManagers {
         } else {
             None
         };
+        let leech = match command {
+            hp::HpCommand::Damage(damage) => damage.leech.map(|leech| (leech, damage)),
+            _ => None,
+        }
+        .map(|(leech, damage)| {
+            let heal = hp::HpHeal {
+                origin: damage.origin,
+                source_uid: damage.source_uid,
+                target_uid: damage.source_uid,
+                amount: 1,
+                config_effect: 0,
+                kind: hp::HpHealKind::Bloodlust,
+            };
+            hp.validate_command(hp::HpCommand::Heal(heal))?;
+            Ok(LeechPlan {
+                heal,
+                leech,
+                // An unshared hit leeches on the hit as the skill resolved it; a shared one per piece.
+                holder_amount: if share.is_some() {
+                    damage.amount
+                } else {
+                    leech.hit_amount
+                },
+            })
+        })
+        .transpose()?;
         let damage_cap = if let hp::HpCommand::Damage(damage)
         | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
         {
@@ -254,6 +302,7 @@ impl BattleManagers {
             team_shared_buff,
             shield_break: None,
             share,
+            leech,
             foundation_counter,
             ripple,
             hp_loss_state: Vec::new(),
@@ -350,10 +399,13 @@ impl BattleManagers {
                 .shares
                 .into_iter()
                 .map(|share| {
-                    let changes = self
+                    let mut changes = self
                         .hp
                         .commit_validated_command(share, hp::DamageSettlement::default());
                     crate::engine::damage::export::settlement(share, &changes, &self.hp, None);
+                    if let (Some(leech), hp::HpCommand::Lose(loss)) = (&plan.leech, share) {
+                        changes.leech = leech.commit(&mut self.hp, loss.amount);
+                    }
                     changes
                 })
                 .collect();
@@ -409,6 +461,10 @@ impl BattleManagers {
             changes.shield_broken = shield::commit_break(self, shield_break, absorption);
         }
         changes.post_damage_expiry = ripple_expiry.map(|remove| Box::new(self.commit_buff(remove)));
+        changes.leech = plan
+            .leech
+            .as_ref()
+            .and_then(|leech| leech.commit(&mut self.hp, leech.holder_amount));
         crate::engine::damage::export::settlement(
             command,
             &changes,

@@ -266,6 +266,7 @@ fn an_ignored_hit_does_not_consume_the_casts_rebound() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         })))
     };
     let remove_ignore = RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {

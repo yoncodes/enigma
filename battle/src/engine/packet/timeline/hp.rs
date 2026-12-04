@@ -23,6 +23,9 @@ pub(super) fn project_hp(
         effects.extend(EffectPacket::recorded_buff_changes(&shared.consumed));
         for share in &shared.shares {
             effects.extend(project_hp(share, writes_reduce_hp, wire));
+            if let Some(leech) = &share.leech {
+                effects.extend(project_hp(leech, writes_reduce_hp, wire));
+            }
         }
     }
     if let Some(shield) = changes

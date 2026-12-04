@@ -53,6 +53,7 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
         toughness: None,
         kill: None,
         death: None,
+        leech: None,
     })))
     .unwrap();
 
@@ -120,6 +121,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         toughness: None,
         kill: None,
         death: None,
+        leech: None,
     }));
     let effects = project_change(
         &change,
@@ -227,6 +229,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             toughness: None,
             kill: None,
             death: None,
+            leech: None,
         })),
         true,
         WireProfile {
@@ -300,6 +303,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         toughness: None,
         kill: None,
         death: None,
+        leech: None,
     }));
 
     let v6 = project_change_with_reduce_hp(&change, FightVersion::V6.writes_reduce_hp()).unwrap();
@@ -593,6 +597,7 @@ fn depleted_team_shared_shield_projects_its_committed_removal() {
                     hurt_effect_type: EffectType::Damage as i32,
                     display_amount: None,
                 },
+                leech: None,
             },
         ))
         .unwrap();

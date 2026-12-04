@@ -444,6 +444,7 @@ fn end_fight_statistics_project_owned_runtime_history() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
     runtime

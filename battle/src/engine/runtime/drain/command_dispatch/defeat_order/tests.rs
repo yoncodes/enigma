@@ -80,6 +80,7 @@ fn direct_defeats_follow_formation_after_shield_breaks() {
                     hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
                     display_amount: None,
                 },
+                leech: None,
             })
         })
         .collect();

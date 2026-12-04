@@ -241,7 +241,10 @@ pub(super) fn drain_command(
     let mut event_groups = match &outcome {
         RuleOutcome::HpBatch(batch) => grouped_hp_events(
             &events,
-            batch.iter().map(|execution| execution.events()).collect(),
+            batch
+                .iter()
+                .flat_map(|execution| execution.event_groups())
+                .collect(),
         ),
         _ => vec![events.clone()],
     };

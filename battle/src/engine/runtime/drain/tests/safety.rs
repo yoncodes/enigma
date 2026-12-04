@@ -683,6 +683,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
                     hurt_effect_type: 0,
                     display_amount: None,
                 },
+                leech: None,
             }),
         ))],
     )

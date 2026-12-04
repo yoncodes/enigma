@@ -92,6 +92,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -182,6 +183,7 @@ fn accumulated_damage_settlement_changes_hp_without_publishing_a_second_hit() {
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -235,6 +237,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -334,6 +337,7 @@ fn round_skill_damage_ledger_counts_committed_skill_damage_only() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 
@@ -390,6 +394,7 @@ fn shielded_buff_damage_does_not_publish_another_hit() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Origindamage as i32,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 

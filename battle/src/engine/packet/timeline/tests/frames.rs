@@ -39,6 +39,7 @@ fn attr_max_hp_change(
         toughness: None,
         kill: None,
         death: None,
+        leech: None,
     }))
 }
 

@@ -138,6 +138,7 @@ fn welding_accrues_after_settled_mental_hits_and_stops_at_the_cap() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     };
     let mut determinism = RoundDeterminism::default();
     let mut apply_hit = |managers: &mut BattleManagers, hit: HpDamage| {

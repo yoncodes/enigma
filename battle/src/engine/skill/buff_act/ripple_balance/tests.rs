@@ -86,6 +86,7 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 

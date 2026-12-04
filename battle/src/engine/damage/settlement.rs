@@ -32,6 +32,7 @@ impl DamageSettlement {
             assassinate: false,
             ignore_riposte: false,
             hurt: self.hurt,
+            leech: None,
         }))
     }
 }

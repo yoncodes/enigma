@@ -130,6 +130,7 @@ pub fn resolve_attack_command(
         assassinate: plan.assassinate,
         ignore_riposte: false,
         hurt: resolved.hurt,
+        leech: None,
     });
     Some(ResolvedAttack {
         command,
@@ -166,6 +167,7 @@ pub fn resolve_avoided_attack_command(
             hurt_effect_type: EffectType::Miss as i32,
             display_amount: None,
         },
+        leech: None,
     })
 }
 
@@ -235,6 +237,7 @@ pub fn resolve_configured_replacement_damage_command(
             hurt_effect_type,
             display_amount: None,
         },
+        leech: None,
     }))
 }
 

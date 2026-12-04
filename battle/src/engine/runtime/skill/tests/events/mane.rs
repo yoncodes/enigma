@@ -160,6 +160,7 @@ fn committed_conduit_hit_satisfies_attack_conditions() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap()
         .events()
@@ -254,6 +255,7 @@ fn broken_guard_reaction_requires_surviving_the_triggering_hit() {
                     hurt_effect_type: 0,
                     display_amount: None,
                 },
+                leech: None,
             }))
             .unwrap();
         assert_eq!(managers.hp.current(-1), expected_hp);

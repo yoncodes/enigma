@@ -76,6 +76,7 @@ fn redirects_the_configured_share_before_the_ally_damage() {
             hurt_effect_type: EffectType::Damage as i32,
             display_amount: None,
         },
+        leech: None,
     });
 
     let routed = route(&managers, &pool, command);
