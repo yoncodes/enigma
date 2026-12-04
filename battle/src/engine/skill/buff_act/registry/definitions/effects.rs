@@ -35,11 +35,11 @@ buff_act_definitions! {
         supports: buff_act::rouge2_relic_might::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10023, "Rouge2AttrToExRole"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
-    (ATTR_BY_LOST_HP_KEY.opcode, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
+    (853 as ATTR_BY_LOST_HP_KEY, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(ATTR_BY_LOST_HP_KEY, &[EffectType::None as i32]));
     (1056, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1056, "AttrByLostHp"), &[EffectType::None as i32]));
-    (PERIODIC_CURE_KEY.opcode, "Cure") => Cure,
+    (201 as PERIODIC_CURE_KEY, "Cure") => Cure,
         opening_round_start: OpeningRoundStart::LaterRoundsOnly,
         runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
         supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));

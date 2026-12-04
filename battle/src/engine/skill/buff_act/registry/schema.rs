@@ -1,7 +1,7 @@
 macro_rules! buff_act_definitions {
     (
         $(
-            ($id:expr, $type_name:literal) => $kind:ident
+            ($id:literal $(as $name:ident)?, $type_name:literal) => $kind:ident
             $(, effect_time_subscription: $effect_time_subscription:expr)?
             $(, event: $event:expr)?
             $(, phase: $phase:ident)?
@@ -54,6 +54,7 @@ macro_rules! buff_act_definitions {
         );*
         $(;)?
     ) => {
+        $($(pub(crate) const $name: DefinitionKey = DefinitionKey::new($id, $type_name);)?)*
         pub(super) const DEFINITIONS: &[BuffActDefinition] = &[
             $(BuffActDefinition {
                 key: DefinitionKey::new($id, $type_name),

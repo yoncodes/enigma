@@ -54,32 +54,7 @@ use metadata::{
     with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
-
-pub(crate) const AFTER_ATTACK_KEY: DefinitionKey = DefinitionKey::new(402, "None");
-pub(crate) const AFTER_HIT_KEY: DefinitionKey = DefinitionKey::new(210, "None");
-pub(crate) const AFTER_HIT_ATTACK_KEY: DefinitionKey = DefinitionKey::new(501210, "UseHurtSkill");
-pub(crate) const ENTER_FIGHT_KEY: DefinitionKey = DefinitionKey::new(5, "EnterFight");
-pub(crate) const BATTLE_START_KEY: DefinitionKey = DefinitionKey::new(5021, "EnterFight");
-pub(crate) const SOURCE_OPENING_KEY: DefinitionKey = DefinitionKey::new(201, "None");
-pub(crate) const ROUND_START_KEY: DefinitionKey = DefinitionKey::new(100, "None");
-pub(crate) const ENTITY_DEAD_KEY: DefinitionKey = DefinitionKey::new(8, "Dead");
-pub(crate) const SKILL_ACTION_START_KEY: DefinitionKey = DefinitionKey::new(203, "None");
-pub(crate) const AFTER_DAMAGE_KEY: DefinitionKey = DefinitionKey::new(208, "None");
-pub(crate) const ROUND_END_KEY: DefinitionKey = DefinitionKey::new(302, "None");
-pub(crate) const EX_POINT_CHANGED_KEY: DefinitionKey = DefinitionKey::new(52008, "None");
-pub(crate) const ROUND_END_HAS_BUFF_KEY: DefinitionKey = DefinitionKey::new(19304, "HasBuffId");
-pub(crate) const NO_ACTION_ROUND_KEY: DefinitionKey = DefinitionKey::new(46304, "NoActRound");
-pub(crate) const ALLY_HURT_SKILL_KEY: DefinitionKey = DefinitionKey::new(501212, "UseHurtSkill");
-pub(crate) const ACTIVE_ALLY_USE_SKILL_KEY: DefinitionKey =
-    DefinitionKey::new(502212, "ActiveUseSkill");
-pub(crate) const COMPLETED_ATTACK_TYPE_KEY: DefinitionKey = DefinitionKey::new(500212, "SkillType");
-
-pub(crate) const AFTER_HIT_MASTER_HALO_KEY: DefinitionKey =
-    DefinitionKey::new(701210, "HasMasterHalo");
-pub(crate) const ADD_MAGIC_CIRCLE_KEY: DefinitionKey = DefinitionKey::new(711039, "AddMagicCircle");
-pub(crate) const PER_DECR_EX_POINT_KEY: DefinitionKey =
-    DefinitionKey::new(660008, "PerDecrExPoint");
-pub(crate) const BUFF_GATE_HAS_ID_KEY: DefinitionKey = DefinitionKey::new(19103, "HasBuffId");
+pub(crate) use table::*;
 
 pub type Parser = fn(i32, &str, &[String]) -> Option<ParsedConditionKind>;
 
@@ -457,9 +432,10 @@ pub struct ConditionMetadata {
 }
 
 macro_rules! condition_definitions {
-    ($([$($opcode:expr),+ $(,)?] $type_name:literal => $parse:path, $role:expr);+ $(;)?) => {
+    ($([$($opcode:literal $(as $name:ident)?),+ $(,)?] $type_name:literal => $parse:path, $role:expr);+ $(;)?) => {
         pub const DEFINITIONS: &[ConditionDefinition] =
             &[$($(definition($opcode, $type_name, $parse, $role)),+),+];
+        $($($(pub(crate) const $name: DefinitionKey = DefinitionKey::new($opcode, $type_name);)?)+)+
     };
 }
 
