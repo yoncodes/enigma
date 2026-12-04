@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -15,6 +16,11 @@ pub(super) struct CapturedBattle {
     pub start_cloth: Vec<CapturedCloth>,
     pub rounds: Vec<CapturedRound>,
     pub wire_schema: FightWireSchema,
+}
+
+pub(super) struct SessionSelection {
+    pub battle: CapturedBattle,
+    pub replies: Vec<(i32, PathBuf)>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -108,8 +114,28 @@ impl CapturedBattle {
         Ok(split_session(&files))
     }
 
+    pub(super) fn from_session_replies(paths: &[PathBuf]) -> anyhow::Result<Vec<SessionSelection>> {
+        let mut battles = BTreeMap::new();
+        for path in paths {
+            let (battle, index) = Self::from_session_reply(path)?;
+            battles
+                .entry(fs::canonicalize(&battle.start)?)
+                .or_insert_with(|| SessionSelection {
+                    battle,
+                    replies: Vec::new(),
+                })
+                .replies
+                .push((index, path.clone()));
+        }
+        for selection in battles.values_mut() {
+            selection.replies.sort();
+            selection.replies.dedup_by_key(|(index, _)| *index);
+        }
+        Ok(battles.into_values().collect())
+    }
+
     /// The session battle and round selected by one timestamped reply.
-    pub(super) fn from_session_reply(path: &Path) -> anyhow::Result<(Self, i32)> {
+    fn from_session_reply(path: &Path) -> anyhow::Result<(Self, i32)> {
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
         Self::from_session(parent)?
             .into_iter()

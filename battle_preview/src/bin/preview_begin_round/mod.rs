@@ -56,6 +56,7 @@ fn run() -> anyhow::Result<()> {
     let card_roll = CardRoll::from_args(&mut args)?;
     let mut battles = Vec::new();
     let mut fixture_args = Vec::new();
+    let mut session_replies = Vec::new();
     let mut has_session_input = false;
     for arg in args {
         let path = Path::new(&arg);
@@ -71,12 +72,16 @@ fn run() -> anyhow::Result<()> {
             }
         } else if capture::is_session_round_reply(path) {
             has_session_input = true;
-            let (battle, index) = CapturedBattle::from_session_reply(path)?;
-            battles.push((Ok(battle), vec![(index, path.to_path_buf())]));
+            session_replies.push(path.to_path_buf());
         } else {
             fixture_args.push(arg);
         }
     }
+    battles.extend(
+        CapturedBattle::from_session_replies(&session_replies)?
+            .into_iter()
+            .map(|selection| (Ok(selection.battle), selection.replies)),
+    );
     // Session directories alone select only their own battles.
     if !has_session_input || !fixture_args.is_empty() {
         for (through, inputs) in battle_groups(begin_round_inputs(&input_root, fixture_args)?) {
@@ -113,15 +118,6 @@ fn run() -> anyhow::Result<()> {
                 end_fight.is_some(),
             )
         });
-        if card_roll.is_some() {
-            let run = run.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))?;
-            anyhow::ensure!(
-                run.auto_outcomes
-                    .iter()
-                    .any(|outcome| outcome.observed_card.is_some()),
-                "no directly submitted auto plan reached the requested card roll"
-            );
-        }
         if let Some(export) = &mut damage_export {
             match &run {
                 Err(error) => export.warning(&format!("through round {through}: {error:#}"))?,
@@ -176,6 +172,18 @@ fn run() -> anyhow::Result<()> {
             if let Err(error) = reported {
                 println!("{} round=ERROR {error:#}", input.display());
             }
+        }
+        if card_roll.is_some() {
+            let run = run.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))?;
+            if let Some(error) = &run.stopped {
+                anyhow::bail!("{error}");
+            }
+            anyhow::ensure!(
+                run.auto_outcomes
+                    .iter()
+                    .any(|outcome| outcome.observed_card.is_some()),
+                "no directly submitted auto plan reached the requested card roll"
+            );
         }
         if let Some(capture) = &end_fight {
             let run = run.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))?;
@@ -628,20 +636,20 @@ fn replay_rounds(
         let observed_round = evidence.as_ref().is_ok_and(|(_, captured)| {
             previous_captured_round.cur_round.is_some() && captured.cur_round.is_some()
         });
-        replay_auto_inputs(
-            round,
-            0,
-            &runtime,
-            evidence
-                .as_ref()
-                .ok()
-                .filter(|_| observed_round)
-                .map(|(request, captured)| (request, captured)),
-            &mut run.auto_outcomes,
-            &mut card_roll,
-        )?;
         // Capture problems block this round and every later one, never the earlier results.
         let prepared = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
+            replay_auto_inputs(
+                round,
+                0,
+                &runtime,
+                evidence
+                    .as_ref()
+                    .ok()
+                    .filter(|_| observed_round)
+                    .map(|(request, captured)| (request, captured)),
+                &mut run.auto_outcomes,
+                &mut card_roll,
+            )?;
             let (request, captured) = evidence?;
             for (offset, cloth) in round.cloth.iter().enumerate() {
                 replay_cloth_input(
@@ -728,7 +736,8 @@ fn replay_auto_inputs(
         .iter()
         .filter(|input| input.after_cloth == after_cloth)
     {
-        let request = auto_round_request(&input.request)?;
+        let request = auto_round_request(&input.request)
+            .with_context(|| format!("read auto request {}", input.request.display()))?;
         let mut aims = Vec::new();
         let mut observation_error = None;
         let mut observed_pick = None;

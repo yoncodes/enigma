@@ -304,7 +304,7 @@ fn activity_timeline_pairs_the_wrapped_start_request_and_reply() {
 }
 
 #[test]
-fn selects_one_timestamped_reply_from_a_session() {
+fn groups_timestamped_replies_by_battle_and_orders_selected_rounds() {
     let directory = std::env::temp_dir().join(format!(
         "enigma-session-reply-selection-{}",
         std::process::id()
@@ -316,14 +316,31 @@ fn selects_one_timestamped_reply_from_a_session() {
         "20260927_080411_371_000421_BeginRoundReply.json",
         "20260927_080420_569_000424_BeginRoundRequest.json",
         "20260927_080420_623_000425_BeginRoundReply.json",
+        "20260927_080421_757_000426_StartDungeonReply.json",
+        "20260927_080422_302_000427_BeginRoundRequest.json",
+        "20260927_080423_371_000428_BeginRoundReply.json",
     ] {
         fs::write(directory.join(name), "{}").unwrap();
     }
-    let selected = directory.join("20260927_080411_371_000421_BeginRoundReply.json");
+    let first = directory.join("20260927_080411_371_000421_BeginRoundReply.json");
+    let second = directory.join("20260927_080420_623_000425_BeginRoundReply.json");
+    let other = directory.join("20260927_080423_371_000428_BeginRoundReply.json");
+    let alias = directory.join("..").join(directory.file_name().unwrap());
+    let second_alias = alias.join(second.file_name().unwrap());
+    let selected = [second.clone(), other.clone(), first.clone(), second_alias];
 
-    let (battle, through) = CapturedBattle::from_session_reply(&selected).unwrap();
+    let battles = CapturedBattle::from_session_replies(&selected).unwrap();
 
-    assert_eq!(through, 1);
-    assert_eq!(battle.rounds.len(), 2);
+    assert_eq!(battles.len(), 2);
+    assert_eq!(battles[0].battle.rounds.len(), 2);
+    assert_eq!(battles[0].replies[0], (1, first));
+    assert_eq!(battles[0].replies.len(), 2);
+    assert_eq!(battles[0].replies[1].0, 2);
+    assert_eq!(
+        fs::canonicalize(&battles[0].replies[1].1).unwrap(),
+        fs::canonicalize(second).unwrap()
+    );
+    assert_eq!(battles[1].battle.rounds.len(), 1);
+    assert_eq!(battles[1].replies, [(1, other)]);
     fs::remove_dir_all(directory).unwrap();
 }
