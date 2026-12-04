@@ -174,6 +174,8 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
 }
 
 pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
+    use super::super::request::{ACTION_TARGET_CODE, SELECTED_TARGET_CODE};
+
     Some(match code {
         0 => TargetRule::Logic,
         6 => TargetRule::Fixed(emitter::UID),
@@ -232,9 +234,9 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         1009 => TargetRule::AlliesWithMonsterLabel(9),
         1010 => TargetRule::AlliesWithMonsterLabel(10),
         3101..=3106 => TargetRule::AlliesWithCareer(code - 3100),
-        1 => TargetRule::SelectedTarget,
+        SELECTED_TARGET_CODE => TargetRule::SelectedTarget,
         203 => TargetRule::EventSource,
-        204 | 205 | 233 | 303 => TargetRule::Runtime,
+        204 | 205 | ACTION_TARGET_CODE | 303 => TargetRule::Runtime,
         7 => TargetRule::SynchronizationTarget,
         201 => TargetRule::SingleOrRandomEnemy,
         206 => TargetRule::RandomEnemyByRng,

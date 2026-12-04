@@ -621,6 +621,97 @@ fn per_consume_ex_point_direct_use_skill_skips_with_insufficient_moxie() {
 }
 
 #[test]
+fn allied_follow_up_reselects_a_defeated_enemy_for_its_own_cast() {
+    use crate::engine::{
+        event::payload::BattleEvent,
+        manager::BattleManagers,
+        skill::{
+            action::{ActionEvent, SkillModifiers, SkillTarget},
+            effect::{SkillEffectCatalog, SkillEffectSlot},
+            target::{
+                TargetContext,
+                request::{ACTION_TARGET_CODE, SELECTED_TARGET_CODE, TargetRequest},
+            },
+        },
+    };
+
+    let entity = |uid, current, max| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(current),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(max),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let skill_id = 20;
+    let slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![skill_id]),
+        TargetRequest {
+            code: ACTION_TARGET_CODE,
+            raw: Vec::new(),
+        },
+    );
+    let event = BattleEvent::AllyAction(ActionEvent {
+        source_uid: 11,
+        target_uid: -3,
+        is_attack: true,
+        ..Default::default()
+    });
+
+    for (version, (current, max), backup_hp, child_logic, expected) in [
+        (7, (100, 100), 100, SELECTED_TARGET_CODE, -3),
+        (7, (0, 100), 100, SELECTED_TARGET_CODE, -4),
+        (7, (0, 0), 100, SELECTED_TARGET_CODE, -3),
+        (7, (0, 100), 0, SELECTED_TARGET_CODE, -3),
+        (7, (0, 100), 100, 222, -3),
+        (6, (0, 100), 100, SELECTED_TARGET_CODE, -3),
+    ] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![entity(10, 100, 100), entity(11, 100, 100)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-3, current, max), entity(-4, backup_hp, 100)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert_logic_target(skill_id, child_logic);
+        catalog.insert_damage_rate(skill_id, 1000);
+        let ops = Handler::emit_runtime_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -3,
+                active_skill_id: 100,
+                transfer_count: 1,
+                event: Some(&event),
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &slot,
+            &catalog,
+        )
+        .unwrap();
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Skill(child)]
+                if child.target == SkillTarget::Explicit(expected)
+                    && child.frame_target == Some(expected)
+        ));
+    }
+}
+
+#[test]
 fn direct_use_skill_owns_its_random_ally_target_code() {
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),

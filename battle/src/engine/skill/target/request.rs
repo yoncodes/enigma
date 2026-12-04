@@ -2,6 +2,8 @@ pub const SOURCE_TARGET_CODE: i32 = 103;
 pub(crate) const ALLIED_SIDE_TARGET_CODE: i32 = 4;
 pub(crate) const MAIN_ALLIES_TARGET_CODE: i32 = 101;
 pub(crate) const ALL_ENEMIES_TARGET_CODE: i32 = 202;
+pub(crate) const SELECTED_TARGET_CODE: i32 = 1;
+pub(crate) const ACTION_TARGET_CODE: i32 = 233;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TargetRequest {

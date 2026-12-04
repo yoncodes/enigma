@@ -15,7 +15,7 @@ use crate::engine::{
             registry::{BehaviorHandler, OutputOwner},
         },
         condition::extra::{ExtraSkillKind, skill_kind_from_is_extra},
-        effect::ParsedBehavior,
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::{
             RuleReferences,
             output::{BattleCommand, RuleOp},
@@ -27,6 +27,7 @@ use crate::engine::{
 pub(super) struct Handler;
 
 pub(super) mod delegated_ultimate;
+mod direct;
 mod free_ultimate;
 pub(super) mod no_action;
 mod paid_ultimate;
@@ -125,6 +126,19 @@ pub(super) fn supports_crystal_reuse(behavior: &ParsedBehavior) -> bool {
 }
 
 impl BehaviorHandler for Handler {
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        catalog: &SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        if slot.behavior.spec.kind == BehaviorKind::DirectUseSkill {
+            let skill_id = slot.behavior.arg(0)?;
+            let target = direct::aim(&context, slot, catalog, skill_id);
+            return Some(vec![direct::cast(&context, skill_id, target)]);
+        }
+        Self::emit_ops(context, &slot.behavior)
+    }
+
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         match behavior.spec.kind {
             BehaviorKind::ConsumeBuffUseSkill => {
@@ -452,26 +466,11 @@ impl BehaviorHandler for Handler {
                     },
                 ])
             }
-            BehaviorKind::DirectUseSkill => {
-                let mut invocation: crate::engine::skill::action::SkillInvocation =
-                    crate::engine::skill::action::SkillRequest {
-                        source_uid: context.source_uid,
-                        skill_id: behavior.arg(0)?,
-                    }
-                    .into();
-                invocation.target =
-                    crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
-                invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
-                invocation.frame_target = Some(context.target_uid);
-                if !matches!(
-                    context.event,
-                    Some(BattleEvent::FieldChanged(change))
-                        if change.kind == crate::engine::manager::field::FieldChangeKind::Replacing
-                ) {
-                    invocation.start = crate::engine::skill::action::SkillStart::AfterCurrentAction;
-                }
-                Some(vec![RuleOp::Skill(invocation)])
-            }
+            BehaviorKind::DirectUseSkill => Some(vec![direct::cast(
+                &context,
+                behavior.arg(0)?,
+                context.target_uid,
+            )]),
             BehaviorKind::DirectUseSkill2 => {
                 let [skill_id, _, _, extra_kind] = behavior.args.as_slice() else {
                     return None;
