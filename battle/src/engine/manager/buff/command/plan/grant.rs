@@ -124,7 +124,7 @@ impl BuffManager {
             .map_err(BuffCommandError::InvalidPolicy)?;
         policy.lifetime.duration = definition.duration;
         if matches!(request.input, GrantInput::Default) && request.occurrences == 1 {
-            policy.apply_single_grant_rule(&definition);
+            policy.apply_single_grant_rule(&definition, self.uses_shared_uid_lane());
         }
         let force_instance = match request.input {
             GrantInput::IndependentInstance { .. }

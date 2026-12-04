@@ -128,13 +128,8 @@ fn preparation_grant(buff_id: i32, amount: Option<i32>) -> BuffCommand {
     })
 }
 
-#[test]
-fn next_round_precast_composes_two_preparation_instances() {
-    crate::test_support::init_config();
-    let fight = fight_with_preparation(&[]);
-    let mut managers = BattleManagers::seeded(&fight);
-    let mut expected_instances = Vec::new();
-    for _ in 0..2 {
+fn add_preparation_instances(managers: &mut BattleManagers) -> [i64; 2] {
+    [(); 2].map(|()| {
         let added = managers
             .execute_buff(preparation_grant(30770122, None))
             .unwrap()
@@ -143,9 +138,17 @@ fn next_round_precast_composes_two_preparation_instances() {
             .unwrap()
             .buff;
         assert_eq!(added.layer, Some(1));
-        expected_instances.push(added.uid.unwrap());
-    }
-    assert_ne!(expected_instances[0], expected_instances[1]);
+        added.uid.unwrap()
+    })
+}
+
+#[test]
+fn next_round_precast_composes_two_preparation_instances() {
+    crate::test_support::init_config();
+    let fight = fight_with_preparation(&[]);
+    let mut managers = BattleManagers::seeded(&fight);
+    let expected_instances = add_preparation_instances(&mut managers);
+    assert_eq!(expected_instances, [1002, 1004]);
     managers.card.add_to_hand(CardInfo {
         uid: Some(10),
         skill_id: Some(30770125),
@@ -174,6 +177,15 @@ fn next_round_precast_composes_two_preparation_instances() {
         .unwrap();
     assert!(expired.expired_indices.is_empty());
     assert_eq!(managers.card.hand(), expected);
+}
+
+#[test]
+fn legacy_preparation_instances_keep_the_child_uid_lane() {
+    crate::test_support::init_config();
+    let mut fight = fight_with_preparation(&[]);
+    fight.version = Some(6);
+    let mut managers = BattleManagers::seeded(&fight);
+    assert_eq!(add_preparation_instances(&mut managers), [2, 3]);
 }
 
 #[test]

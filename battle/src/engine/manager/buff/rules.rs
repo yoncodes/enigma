@@ -227,11 +227,18 @@ impl BuffPolicy {
         }
     }
 
-    pub(super) fn apply_single_grant_rule(&mut self, definition: &BuffDefinition) {
-        if super::type_rule::separates_single_grants(definition) {
+    pub(super) fn apply_single_grant_rule(
+        &mut self,
+        definition: &BuffDefinition,
+        shared_uid_lane: bool,
+    ) {
+        if let Some(rule) = super::type_rule::single_grant_rule(definition) {
             self.storage = BuffStorage::SeparateCopies;
             self.match_existing = ExistingBuffMatch::SameIdAndDuration;
             self.on_duplicate = DuplicateGrant::AddSeparateCopy;
+            if shared_uid_lane && rule == super::type_rule::SingleGrantRule::MissingPrecast {
+                self.uid.allocation = UidAllocationPolicy::Normal;
+            }
         }
     }
 
