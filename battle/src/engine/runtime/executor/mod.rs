@@ -785,6 +785,11 @@ pub(crate) fn execute_rule_op(
                     ));
                 }
                 crate::engine::skill::action::SkillLifecycle::ActionCompleted(action) => {
+                    if action.selected_assist {
+                        managers
+                            .card
+                            .record_assist_use(action.source_uid, action.skill_id);
+                    }
                     if action.judged_rank.unwrap_or(action.rank) == 0 {
                         action.ultimate_rank =
                             crate::engine::skill::buff_act::ultimate_rank::for_skill(

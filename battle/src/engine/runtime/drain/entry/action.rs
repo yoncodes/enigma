@@ -177,7 +177,7 @@ fn run_root_action(
     battle: BattleAccess<'_>,
     prelude: impl IntoIterator<Item = RuleOp>,
     payment: Option<crate::engine::skill::action::ActionPayment>,
-    invocation: crate::engine::skill::action::SkillInvocation,
+    mut invocation: crate::engine::skill::action::SkillInvocation,
     root_action: RootAction,
 ) -> Result<DrainResult, DrainError> {
     let BattleAccess {
@@ -233,10 +233,12 @@ fn run_root_action(
             caster_frame: None,
         })
         .collect::<VecDeque<_>>();
+    let mut execution = SkillExecution::with_payment(context, payment);
+    execution.selected_assist = std::mem::take(&mut invocation.selected_assist);
     queue.push_back(QueuedOp {
         op: RuleOp::Skill(invocation),
         trigger: SkillOpTrigger::Active,
-        skill_execution: Some(SkillExecution::with_payment(context, payment)),
+        skill_execution: Some(execution),
         frame_path: Some(root.clone()),
         parent_path: None,
         frame_group: None,

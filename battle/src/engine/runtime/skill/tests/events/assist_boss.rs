@@ -1,6 +1,41 @@
 use super::*;
 
 #[test]
+fn unselected_assist_completion_does_not_record_a_use() {
+    use crate::engine::{
+        event::bus::EventBus,
+        runtime::executor::execute_test_rule_op,
+        skill::action::{ActionEvent, SkillLifecycle},
+    };
+
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::default();
+    let mut events = EventBus::default();
+    let mut action = ActionEvent {
+        source_uid: -2,
+        skill_id: 1251001,
+        mode: SkillExecutionMode::Active,
+        ..Default::default()
+    };
+    execute_test_rule_op(
+        &mut managers,
+        &mut events,
+        RuleOp::SkillLifecycle(SkillLifecycle::ActionCompleted(action.clone())),
+    )
+    .unwrap();
+    assert!(managers.card.played_skill_counts(-2).is_empty());
+
+    action.selected_assist = true;
+    execute_test_rule_op(
+        &mut managers,
+        &mut events,
+        RuleOp::SkillLifecycle(SkillLifecycle::ActionCompleted(action)),
+    )
+    .unwrap();
+    assert_eq!(managers.card.played_skill_counts(-2), [(1251001, 1)]);
+}
+
+#[test]
 fn rolling_smog_selects_one_child_from_the_assist_boss_layers() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {

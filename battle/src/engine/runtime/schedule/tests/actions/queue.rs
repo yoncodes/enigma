@@ -1155,6 +1155,11 @@ fn queued_move_settles_moxie_in_input_order() {
         assert_eq!(reward < skill, move_first);
         assert_eq!(managers.ex_point.get(20), 2);
         assert_eq!(managers.card.hand()[1].skill_id, Some(201));
+        let assist_uses = managers.card.played_skill_counts(-100);
+        assert_eq!(
+            assist_uses.as_slice(),
+            if assist { &[(100, 1)][..] } else { &[] }
+        );
     }
 }
 

@@ -451,6 +451,7 @@ pub(super) fn finish(
                     crate::engine::skill::action::ActionEvent {
                         source_uid: invocation.plan.source_uid,
                         skill_id: invocation.plan.skill_id,
+                        selected_assist: execution.selected_assist,
                         target_uid: match invocation.target {
                             SkillTarget::Explicit(selected)
                                 if !execution.configured_target_replaces(
