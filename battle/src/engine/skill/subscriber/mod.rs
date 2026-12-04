@@ -554,11 +554,11 @@ fn push_skill_subscribers(
                 condition_registry::find_key(key.timing_policy.opcode, key.timing_policy.type_name)
             {
                 let slot = slot_index.and_then(|index| catalog.get(skill_id)?.slots.get(index));
-                key = key.with_timing(
-                    definition
-                        .reaction_timing
-                        .resolve_slot(passive_source, slot),
-                );
+                key = key.with_timing(definition.reaction_timing.resolve_slot(
+                    passive_source,
+                    slot,
+                    definition.key,
+                ));
             }
             let subscriber = SkillSubscriber {
                 owner_uid,

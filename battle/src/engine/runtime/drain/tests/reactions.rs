@@ -13,6 +13,7 @@ mod limits_and_outcomes;
 mod modifiers_and_contracts;
 mod overflow_power_add_buff;
 mod projection_order;
+mod psychube_cast;
 mod rank_judgment;
 mod shared_damage_and_state;
 mod shared_damage_counts;

@@ -24,8 +24,8 @@ use crate::engine::{
     },
 };
 
-mod channel_timing;
 mod metadata;
+mod psychube_cast;
 
 pub use metadata::{
     actions_only, after_field_level_skill, after_shared_hit, after_skill, ally_action_buff_grant,
@@ -45,7 +45,7 @@ pub use metadata::{
     uses_hit_targets,
 };
 use metadata::{
-    after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, channel_psychube,
+    after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
     moxie_spend_targets, phased_predicate, qualifies_driver, reads_psychube_target_at_action_start,
     released_target_hit, strict_arguments, team_buff_layer_reward, uses_inherited_skill_targets,
     with_attacker_setup_override,
@@ -261,7 +261,7 @@ pub enum ReactionMultiplicity {
 pub enum ReactionTimingPolicy {
     Fixed(ReactionTiming),
     AfterFieldLevelSkill,
-    ChannelPsychube,
+    CastPsychube,
     ByPassiveSource {
         psychube: ReactionTiming,
         battle_rule: ReactionTiming,
@@ -274,7 +274,7 @@ impl ReactionTimingPolicy {
         match self {
             Self::Fixed(timing) => timing,
             Self::AfterFieldLevelSkill => ReactionTiming::Immediate,
-            Self::ChannelPsychube => ReactionTiming::AfterSkill,
+            Self::CastPsychube => ReactionTiming::AfterSkill,
             Self::ByPassiveSource {
                 psychube,
                 battle_rule,
@@ -291,9 +291,10 @@ impl ReactionTimingPolicy {
         self,
         source: PassiveSourceKind,
         slot: Option<&SkillEffectSlot>,
+        condition: DefinitionKey,
     ) -> ReactionTiming {
         match self {
-            Self::ChannelPsychube => channel_timing::resolve(source, slot),
+            Self::CastPsychube => psychube_cast::resolve(source, slot, condition),
             _ => self.resolve(source),
         }
     }
