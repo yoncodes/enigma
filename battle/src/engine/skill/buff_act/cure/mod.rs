@@ -1,6 +1,9 @@
+use sonettobuf::effect_type_enum::EffectType;
+
 use crate::engine::{
     entity::attr::AttrId,
     event::{kind::EventKind, payload::BattleEvent},
+    fight::versions::FightVersion,
     manager::{
         BattleManagers,
         buff::{BuffCommand, BuffDurationAdvance},
@@ -14,37 +17,55 @@ use crate::engine::{
 
 use super::registry::BuffActKind;
 
-pub fn rule_ops(
+pub fn round_start(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<RuleOp>> {
-    let kind = super::subscriber_kind(subscriber)?;
-    if !supports(kind, &subscriber.args) {
+    if !supports(BuffActKind::Cure, &subscriber.args) {
         return None;
     }
-    let attacked = matches!(event, BattleEvent::Hit(_));
-    match kind {
-        BuffActKind::Cure
-            if !matches!(
-                event,
-                BattleEvent::RoundStart | BattleEvent::Kind(EventKind::RoundStart)
-            ) =>
-        {
-            return Some(Vec::new());
-        }
-        BuffActKind::AdvancedCure
-            if !matches!(
-                event,
-                BattleEvent::RoundStart
-                    | BattleEvent::Kind(EventKind::RoundStart)
-                    | BattleEvent::Hit(_)
-            ) =>
-        {
-            return Some(Vec::new());
-        }
-        _ => {}
+    if !matches!(
+        event,
+        BattleEvent::RoundStart | BattleEvent::Kind(EventKind::RoundStart)
+    ) {
+        return Some(Vec::new());
     }
+    let opcode = subscriber.key.definition.opcode;
+    let publishes_activation = managers.fight_version() == FightVersion::V7;
+    let config_effect = if publishes_activation { 0 } else { opcode };
+    let Some(heal) = heal_command(managers, subscriber, config_effect) else {
+        return Some(Vec::new());
+    };
+    let activation = publishes_activation.then_some(RuleOp::BuffFeatureMarker {
+        target_uid: subscriber.owner_uid,
+        effect_type: EffectType::Cure as i32,
+        effect_num: subscriber.buff_id,
+        buff_act_id: opcode,
+    });
+    Some(
+        activation
+            .into_iter()
+            .chain([RuleOp::Command(BattleCommand::Hp(heal))])
+            .collect(),
+    )
+}
+
+pub fn advanced(
+    managers: &BattleManagers,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<RuleOp>> {
+    if !supports(BuffActKind::AdvancedCure, &subscriber.args) {
+        return None;
+    }
+    if !matches!(
+        event,
+        BattleEvent::RoundStart | BattleEvent::Kind(EventKind::RoundStart) | BattleEvent::Hit(_)
+    ) {
+        return Some(Vec::new());
+    }
+    let attacked = matches!(event, BattleEvent::Hit(_));
     // A holder killed by the hit is not healed back; revival is its own act.
     if attacked
         && (event.target_uid() != Some(subscriber.owner_uid)
