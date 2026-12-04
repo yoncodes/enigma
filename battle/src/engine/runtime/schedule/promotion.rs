@@ -165,7 +165,12 @@ pub(in super::super) fn run_defender_reserve_entries(
             promotion,
             DrainResult::default(),
         )?;
-        append_round_phase(&mut phase, entered);
+        let event = reserve_entry_event(promotion.entering_uid);
+        phase.outcomes.extend(entered.outcomes);
+        phase.events.extend(entered.events);
+        for frame in entered.frames {
+            append_to_event(&mut phase.frames[0].items, frame, &event);
+        }
     }
     Ok(phase)
 }
@@ -324,10 +329,7 @@ fn settle_entry(
         catalog,
         determinism,
         context,
-        BattleEvent::EntityEntered {
-            target_uid: entering_uid,
-            entry: EntityEntry::Reserve,
-        },
+        reserve_entry_event(entering_uid),
         std::slice::from_ref(&entering_uid),
     )?;
     items.extend(
@@ -344,6 +346,13 @@ fn settle_entry(
     promoted.outcomes.extend(entered.outcomes);
     promoted.events.extend(entered.events);
     Ok(promoted)
+}
+
+fn reserve_entry_event(entering_uid: i64) -> BattleEvent {
+    BattleEvent::EntityEntered {
+        target_uid: entering_uid,
+        entry: EntityEntry::Reserve,
+    }
 }
 
 fn retire(

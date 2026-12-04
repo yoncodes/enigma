@@ -254,6 +254,24 @@ fn defender_reserve_entry_cleans_every_defeated_slot_before_activation() {
     };
     let mut fight = Fight {
         version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: [(10, 31390163), (11, 31270412)]
+                .into_iter()
+                .map(|(uid, buff_id)| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1000 + uid),
+                        from_uid: Some(uid),
+                        buff_id: Some(buff_id),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
         defender: Some(FightTeam {
             entitys: vec![entity(-1, 1), entity(-2, 2)],
             sub_entitys: vec![entity(-3, -1)],
@@ -314,7 +332,7 @@ fn defender_reserve_entry_cleans_every_defeated_slot_before_activation() {
         FrameItem::Child(first),
         FrameItem::Child(second),
         FrameItem::Change(entry),
-        ..,
+        activation @ ..,
     ] = phase.items.as_slice()
     else {
         panic!("expected card cleanup before entry, got {:?}", phase.items);
@@ -337,6 +355,19 @@ fn defender_reserve_entry_cleans_every_defeated_slot_before_activation() {
     assert!(
         matches!(&**entry, BattleChange::EntityPromotion(promotion) if promotion.entering_uid == -3)
     );
+    let halo_casters = activation
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Child(frame) => match frame.owner {
+                FrameOwner::BuffRule { emitter_uid, .. } => Some(emitter_uid),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(halo_casters, [10, 11]);
+    assert!(managers.buff.has_buff_id(-3, 31390164));
+    assert!(managers.buff.has_buff_id(-3, 31270413));
 }
 
 #[test]
