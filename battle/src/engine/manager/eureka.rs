@@ -168,6 +168,14 @@ impl EurekaManager {
                 if !self.owners.contains(&value.target_uid) {
                     return Err(EurekaCommandError::MissingTarget(value.target_uid));
                 }
+                if !self
+                    .states
+                    .contains_key(&(value.target_uid, value.power_id))
+                {
+                    return Ok(EurekaChanges::Unchanged {
+                        origin: value.origin,
+                    });
+                }
                 Ok(EurekaChanges::Changed {
                     origin: value.origin,
                     change: self.add(

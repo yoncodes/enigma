@@ -58,6 +58,54 @@ fn assist_boss_power_is_seeded_and_synced_by_the_resource_owner() {
 }
 
 #[test]
+fn a_power_change_does_not_create_an_unconfigured_resource() {
+    use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
+
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(50017, "ChangePower"),
+    };
+    let mut manager = EurekaManager::default();
+    manager.register(&FightEntityInfo {
+        uid: Some(10),
+        ..Default::default()
+    });
+    let command = EurekaCommand::Change(EurekaChange {
+        origin,
+        source_uid: 10,
+        target_uid: 10,
+        power_id: EUREKA_RESOURCE_ID,
+        delta: 1,
+        effect_type: sonettobuf::effect_type_enum::EffectType::Powerchange as i32,
+    });
+    let change = manager.execute_command(command.clone()).unwrap();
+    assert_eq!(change, EurekaChanges::Unchanged { origin });
+    assert!(change.events().is_empty());
+    assert!(manager.power_infos(10).is_empty());
+    assert_eq!(
+        manager.round_change(10, EUREKA_RESOURCE_ID),
+        EurekaRoundChange::default()
+    );
+
+    manager
+        .execute_command(EurekaCommand::ChangeMax {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(719, "PowerMaxAdd"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            power_id: EUREKA_RESOURCE_ID,
+            delta: 5,
+        })
+        .unwrap();
+    assert!(matches!(
+        manager.execute_command(command).unwrap().events().as_slice(),
+        [BattleEvent::EurekaChanged(gain)] if gain.applied_delta == 1 && gain.overflow == 0
+    ));
+}
+
+#[test]
 fn command_publishes_overflow_even_when_the_value_is_capped() {
     use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
 
