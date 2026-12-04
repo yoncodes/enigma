@@ -125,7 +125,7 @@ pub enum FrameTrigger {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RoundCue {
-    // A skill cast by another skill keeps its step even when it changes nothing.
+    // A committed cast can have a step even when it changes nothing.
     CastStep,
     EnterFightDeal,
     ClearUniversalCard,

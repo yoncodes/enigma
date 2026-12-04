@@ -334,7 +334,11 @@ impl SkillEffectCatalog {
     }
 
     pub fn grants_resource_on_card_play(&self, skill_id: i32) -> bool {
-        !self.get(skill_id).is_some_and(|effect| {
+        !self.prepares_action_queue(skill_id)
+    }
+
+    pub(crate) fn prepares_action_queue(&self, skill_id: i32) -> bool {
+        self.get(skill_id).is_some_and(|effect| {
             effect.slots.iter().any(|slot| {
                 crate::engine::skill::behavior::registry::find(&slot.behavior).is_some_and(
                     |definition| {

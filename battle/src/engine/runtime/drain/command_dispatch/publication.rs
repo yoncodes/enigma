@@ -45,6 +45,25 @@ pub(super) fn record(
         layer_halo_fanout_output_owner,
         ..
     } = scope;
+    if let RuleOutcome::SkillLifecycle(
+        crate::engine::skill::action::SkillLifecycle::ActionCompleted(action),
+    ) = outcome
+        && action.mode == crate::engine::skill::action::SkillExecutionMode::Active
+        && frame_path.len() == 1
+        && action.card_index > 0
+        && catalog.prepares_action_queue(action.skill_id)
+        && managers.card.played().iter().any(|card| {
+            card.card_index == action.card_index
+                && card.caster_uid == action.source_uid
+                && card.skill_id == action.skill_id
+        })
+    {
+        crate::engine::runtime::record::push_frame_cue(
+            &mut result.frames,
+            frame_path,
+            crate::engine::runtime::record::RoundCue::CastStep,
+        );
+    }
     let (leading_fanout, fanout): (Vec<_>, Vec<_>) = fanout
         .into_iter()
         .partition(|fanout| fanout.precedes_carrier_change());
