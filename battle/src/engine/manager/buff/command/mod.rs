@@ -456,6 +456,7 @@ pub enum BuffCommand {
     ConsumeCoalesced(BuffConsume),
     Convert(BuffConvert),
     Replace(BuffReplace),
+    ReplaceAndResetDuration(BuffReplace),
     Remove(BuffRemove),
     ForceExpire(BuffRemove),
     BreakShield(BuffRemove),

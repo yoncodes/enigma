@@ -302,6 +302,12 @@ impl BuffManager {
                 replace.origin,
                 BuffPlanAction::Replace(Box::new(self.plan_replace(hp, replace, inputs)?)),
             ),
+            BuffCommand::ReplaceAndResetDuration(replace) => {
+                let origin = replace.origin;
+                let mut plan = self.plan_replace(hp, replace, inputs)?;
+                plan.expire_removed = true;
+                (origin, BuffPlanAction::Replace(Box::new(plan)))
+            }
             BuffCommand::Remove(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(
