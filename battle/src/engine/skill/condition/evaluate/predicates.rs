@@ -713,6 +713,15 @@ pub(super) fn condition_kind_matches(
             let field_id = current_magic_circle_id(source_uid, managers, pool, context);
             field_id != 0 && ids.contains(&field_id)
         }
+        ParsedConditionKind::InActiveMagicCircle(id) => managers
+            .zip(pool.team_type(source_uid))
+            .is_some_and(|(managers, team)| {
+                !managers.field.is_replacing(team)
+                    && managers
+                        .field
+                        .get(team)
+                        .is_some_and(|field| field.definition.field_id == *id)
+            }),
         ParsedConditionKind::NotInMagicCircleId(ids) => {
             let field_id = current_magic_circle_id(source_uid, managers, pool, context);
             field_id == 0 || !ids.contains(&field_id)

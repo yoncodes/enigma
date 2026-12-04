@@ -4,6 +4,12 @@ pub fn present(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> 
     Some(ParsedConditionKind::InMagicCircleId(parse_i32_args(args)?))
 }
 
+pub fn active(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [raw] = args else { return None };
+    let id = raw.parse().ok().filter(|id| *id > 0)?;
+    Some(ParsedConditionKind::InActiveMagicCircle(id))
+}
+
 pub fn absent(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::NotInMagicCircleId(parse_i32_args(
         args,

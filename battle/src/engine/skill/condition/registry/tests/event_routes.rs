@@ -662,6 +662,25 @@ fn field_presence_modifier_keeps_its_exact_immediate_route() {
 }
 
 #[test]
+fn allied_action_field_presence_is_a_single_array_predicate() {
+    let definition = find_key(542212, "InMagicCircleId").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::AllyAction]);
+    assert_eq!(
+        parse(542212, "InMagicCircleId", &["30003".into()]),
+        Some(ParsedConditionKind::InActiveMagicCircle(30003))
+    );
+    for args in [
+        vec![],
+        vec!["0".into()],
+        vec!["30003,30004".into()],
+        vec!["30003".into(), "30004".into()],
+    ] {
+        assert_eq!(parse(542212, "InMagicCircleId", &args), None);
+    }
+}
+
+#[test]
 fn static_team_battle_tag_threshold_runs_on_enter_fight() {
     assert_eq!(
         find_key(762005, "BattleTagNum").map(|definition| definition.role),

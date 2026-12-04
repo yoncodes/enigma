@@ -440,6 +440,7 @@ pub enum ParsedConditionKind {
         kinds: Vec<i32>,
     },
     InMagicCircleId(Vec<i32>),
+    InActiveMagicCircle(i32),
     NotInMagicCircleId(Vec<i32>),
     AddedMagicCircle(Vec<i32>),
     RemovedMagicCircle(Vec<i32>),
