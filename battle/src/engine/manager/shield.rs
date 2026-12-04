@@ -31,6 +31,7 @@ pub enum ShieldCarrierUid {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShieldCarrierDuration {
+    AuthoredGrant,
     Refresh,
     Preserve,
     Replace,
@@ -232,8 +233,22 @@ fn plan(
 
     match command.scope {
         ShieldScope::Entity => {
+            let replace = command.carrier_duration == ShieldCarrierDuration::Replace
+                || (command.carrier_duration == ShieldCarrierDuration::AuthoredGrant
+                    && carrier_uid.is_some_and(|carrier_uid| {
+                        managers.buff.is_own_permanent_shield(
+                            command.target_uid,
+                            command.source_uid,
+                            carrier_uid,
+                            command.buff_id,
+                        )
+                    }));
             let buff = match (carrier_uid, command.carrier_duration) {
-                (Some(buff_uid), ShieldCarrierDuration::Refresh) => {
+                (uid, _) if replace || uid.is_none() => Some(plan_carrier(managers, command)?),
+                (
+                    Some(buff_uid),
+                    ShieldCarrierDuration::AuthoredGrant | ShieldCarrierDuration::Refresh,
+                ) => {
                     let carrier = managers.buff.snapshot(command.target_uid, buff_uid).ok_or(
                         ShieldCommandError::Buff(BuffCommandError::InvalidDurationChange),
                     )?;
@@ -260,15 +275,10 @@ fn plan(
                         })
                         .transpose()?
                 }
-                (None, _) | (_, ShieldCarrierDuration::Replace) => {
-                    Some(plan_carrier(managers, command)?)
-                }
-                (Some(_), ShieldCarrierDuration::Preserve) => None,
+                _ => None,
             };
             let new_carrier_uid = buff.as_ref().and_then(BuffPlan::added_buff_uid);
-            let accepted = new_carrier_uid.is_some()
-                || (command.carrier_duration != ShieldCarrierDuration::Replace
-                    && carrier_uid.is_some());
+            let accepted = new_carrier_uid.is_some() || (!replace && carrier_uid.is_some());
             let hp = accepted.then_some(HpCommand::GrantShield(ShieldGrant {
                 origin: command.origin,
                 source_uid: command.source_uid,
@@ -280,9 +290,7 @@ fn plan(
             if let Some(hp) = hp {
                 managers.hp.validate_command(hp)?;
             }
-            let retired = if command.carrier_duration == ShieldCarrierDuration::Replace
-                && new_carrier_uid.is_some()
-            {
+            let retired = if replace && new_carrier_uid.is_some() {
                 buff.as_ref()
                     .and_then(|buff| planned_retirement(managers, command.target_uid, buff))
             } else {

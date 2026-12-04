@@ -3,6 +3,8 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute, HeroExAttribu
 use super::*;
 use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
 
+mod regrant;
+
 #[test]
 fn warning_smoke_uses_each_recipients_settled_missing_hp() {
     crate::test_support::init_config();

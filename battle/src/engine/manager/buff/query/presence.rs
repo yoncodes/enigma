@@ -116,6 +116,31 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn is_own_permanent_shield(
+        &self,
+        target_uid: i64,
+        source_uid: i64,
+        carrier_uid: i64,
+        buff_id: i32,
+    ) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == target_uid
+                && active.buff.uid == Some(carrier_uid)
+                && active.buff.from_uid == Some(source_uid)
+                && active.buff.buff_id == Some(buff_id)
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.status == BuffStatus::Shield
+                        && definition.duration == 0
+                        && definition.uses_shared_type_family()
+                        && definition
+                            .features()
+                            .iter()
+                            .any(|feature| feature.kind == Some(BuffActKind::Shield))
+                })
+        })
+    }
+
     pub fn has_buff_id_or_type(&self, uid: i64, buff_id_or_type_id: i32) -> bool {
         self.buffs.iter().any(|active| {
             active.owner_uid == uid
