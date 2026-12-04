@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use sonettobuf::{CardExtraInfo, CardInfo};
 
 use super::{CardChange, CardCommandError, CardManager, command::CardAddHedone};
@@ -26,7 +27,7 @@ impl CardManager {
         if command.owner_uid == 0
             || command.skill_id <= 0
             || command.hero_id <= 0
-            || command.team_type != 1
+            || !Side::Attacker.is(command.team_type)
             || self.has_hedone_card(command.owner_uid, command.skill_id)
         {
             return Err(CardCommandError::InvalidCommand);

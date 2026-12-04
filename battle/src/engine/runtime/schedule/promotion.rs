@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     fight::reserve::{Promotion, PromotionBatch},
@@ -314,7 +315,7 @@ fn settle_entry(
             Box::new(queued),
         ))));
     }
-    if team_type == 2 {
+    if Side::Defender.is(team_type) {
         let event = BattleEvent::Kind(EventKind::DefenderReservePromoted);
         let settlement = drain::run_group_event(
             BattleAccess::new(managers, pool, catalog, determinism, context),

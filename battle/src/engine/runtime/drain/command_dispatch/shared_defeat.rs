@@ -1,4 +1,5 @@
 use super::defeat_order::{death_event, in_formation_order};
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     event::payload::BattleEvent,
     manager::{entity::EntityManager, hp::PendingDeath},
@@ -60,7 +61,7 @@ pub(super) fn group(
         for &death in cohort {
             let event = death_event(death);
             grouped.push(vec![BattleEvent::EntityDied(event)]);
-            if entities.team_type(event.target_uid) == Some(1) {
+            if Side::Attacker.is(entities.team_type(event.target_uid)) {
                 allied_defeats.push(death);
             }
         }

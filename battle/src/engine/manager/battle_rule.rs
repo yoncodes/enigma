@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use std::collections::HashSet;
 
 use sonettobuf::Fight;
@@ -77,7 +78,7 @@ impl BattleRuleManager {
     }
 
     pub fn promotes_reserves_immediately(&self, team_type: i32) -> bool {
-        team_type == 1 || self.immediate_reserve_promotion_teams.contains(&team_type)
+        Side::Attacker.is(team_type) || self.immediate_reserve_promotion_teams.contains(&team_type)
     }
 
     pub fn add_max_round(

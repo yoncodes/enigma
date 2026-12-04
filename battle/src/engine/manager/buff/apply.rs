@@ -2,6 +2,7 @@ use super::grant_plan::{
     FanoutSpec, GrantAction, LayerRefreshPlan, PlannedFanout, PlannedFanoutRefresh,
 };
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::skill::buff_act::registry::BuffActKind;
 
 #[derive(Clone, Copy)]
@@ -942,7 +943,7 @@ impl BuffManager {
     pub(super) fn allocator_for(&mut self, team_type: i32) -> &mut BuffUidAllocator {
         if self.uses_shared_uid_lane() {
             &mut self.attacker
-        } else if team_type == 2 {
+        } else if Side::Defender.is(team_type) {
             &mut self.defender
         } else {
             &mut self.attacker

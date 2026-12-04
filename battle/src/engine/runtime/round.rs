@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::{FightVersion, WireProfile};
 use crate::engine::runtime::drain::BattleAccess;
 use sonettobuf::{BeginRoundRequest, Fight, FightRound, FightStep};
@@ -879,7 +880,7 @@ pub(crate) fn selected_enemy_target(
         | RoundCommand::UseAssistBoss {
             target_uid: Some(target_uid),
             ..
-        } if pool.team_type(*target_uid) == Some(2) => Some(*target_uid),
+        } if Side::Defender.is(pool.team_type(*target_uid)) => Some(*target_uid),
         _ => None,
     })
 }

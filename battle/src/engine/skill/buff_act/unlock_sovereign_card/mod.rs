@@ -2,6 +2,7 @@ use super::{
     BuffActRuleError, BuffActRuleOp,
     registry::{BuffActKind, RuntimeContext},
 };
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     manager::card::CardCommand,
@@ -49,7 +50,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Result<Vec<BuffActRuleOp>, 
         })
     };
     if !super::subscriber_is_kind(subscriber, BuffActKind::SovereignCardUnlock)
-        || subscriber.team_type != 1
+        || !Side::Attacker.is(subscriber.team_type)
         || context.managers.entity.team_type(subscriber.owner_uid) != Some(1)
         || context.event.map(BattleEvent::kind) != Some(EventKind::SovereignUnlock)
     {

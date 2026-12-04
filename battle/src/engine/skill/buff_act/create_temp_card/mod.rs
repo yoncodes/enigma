@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     manager::card::{CardAddPrecast, CardCommand, selected_precast_card},
@@ -27,7 +28,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> 
     let [skill_id, 1] = subscriber.args.as_slice() else {
         return None;
     };
-    if !subscriber.owner_alive || subscriber.team_type != 1 {
+    if !subscriber.owner_alive || !Side::Attacker.is(subscriber.team_type) {
         return Some(Vec::new());
     }
     let hero_id = context.managers.entity.model_id(subscriber.owner_uid)?;

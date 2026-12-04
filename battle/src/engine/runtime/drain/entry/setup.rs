@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     fight::rules::is_side_uid,
     skill::{
@@ -397,7 +398,7 @@ fn append_skill_setup_stage(
     let current_pool = pool.runtime_view(managers);
     let round_start_team = match skill_filter {
         SetupSkillFilter::SideRoundStart(team) => Some(team),
-        SetupSkillFilter::DefenderRoundStart(_) => Some(2),
+        SetupSkillFilter::DefenderRoundStart(_) => Some(Side::Defender.team_type()),
         _ => None,
     };
     let subscribers = dispatcher::dispatch_compiled_setup(

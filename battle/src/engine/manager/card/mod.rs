@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use std::collections::{HashMap, HashSet};
 
 mod action_phase;
@@ -307,7 +308,7 @@ impl CardManager {
         team_type: i32,
         defeated: &[i64],
     ) -> Option<Vec<i64>> {
-        if team_type != 1 {
+        if !Side::Attacker.is(team_type) {
             return self.remove_ai_owner_cards(owner_uid, defeated);
         }
         if !self.cleaned_owners.insert(owner_uid) {
