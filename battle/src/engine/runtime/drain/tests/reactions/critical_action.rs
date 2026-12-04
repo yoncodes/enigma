@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::runtime::record::{FrameItem, SemanticFrame};
 
 #[test]
 fn measure_rewards_one_completed_allied_critical_action() {
@@ -101,6 +102,75 @@ fn measure_fight(skill_id: i32) -> Fight {
     }
 }
 
+fn measure_aims(frames: &[SemanticFrame]) -> Vec<Option<i64>> {
+    fn collect(frame: &SemanticFrame, aims: &mut Vec<Option<i64>>) {
+        if let FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: MEASURE,
+            target_uid,
+            ..
+        } = frame.owner
+            && frame.items.iter().any(|item| {
+                matches!(item, FrameItem::Change(change) if matches!(
+                    change.as_ref(),
+                    BattleChange::Buff(result) if result.change.added.as_ref().is_some_and(
+                        |grant| grant.buff.buff_id == Some(MEASURE)
+                    )
+                ))
+            })
+        {
+            aims.push(target_uid);
+        }
+        for item in &frame.items {
+            if let FrameItem::Child(child) = item {
+                collect(child, aims);
+            }
+        }
+    }
+
+    let mut aims = Vec::new();
+    for frame in frames {
+        collect(frame, &mut aims);
+    }
+    aims
+}
+
+#[test]
+fn measure_aims_at_its_owner_when_an_enemy_gains_confusion() {
+    crate::test_support::init_config();
+    const LONG_LONG_JOURNEY: i32 = 30770131;
+    const CONFUSION: i32 = 7111;
+    let mut fight = measure_fight(LONG_LONG_JOURNEY);
+    fight.attacker.as_mut().unwrap().entitys[0].ex_skill = Some(LONG_LONG_JOURNEY);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut cast = SkillInvocation::from(SkillRequest {
+        source_uid: 10,
+        skill_id: LONG_LONG_JOURNEY,
+    });
+    cast.mode = SkillExecutionMode::Active;
+    cast.target = SkillTarget::Explicit(-1);
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(cast)],
+    )
+    .unwrap();
+
+    let grants = result.events.iter().filter_map(|event| match event {
+        BattleEvent::BuffAdded(grant) if matches!(grant.buff_id, CONFUSION | MEASURE) => {
+            Some((grant.buff_id, grant.target_uid, grant.after_amount))
+        }
+        _ => None,
+    });
+    assert!(grants.eq([(CONFUSION, -1, 1), (MEASURE, 10, 1)]));
+    assert_eq!(measure_aims(&result.frames), [Some(10)]);
+}
+
 #[test]
 fn measure_counts_direct_heal_and_damage_crits_separately() {
     crate::test_support::init_config();
@@ -143,6 +213,7 @@ fn measure_counts_direct_heal_and_damage_crits_separately() {
         });
         assert!(measure_grants.eq([(10, stacks)]));
         assert_eq!(managers.buff.buff_id_amount(10, MEASURE), stacks);
+        assert_eq!(measure_aims(&result.frames), [Some(-1)]);
     }
 }
 

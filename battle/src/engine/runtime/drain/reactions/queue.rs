@@ -111,13 +111,12 @@ fn queued_reaction_pass(
                 invocation.reaction_batch_id = Some(*batch_id);
                 invocation.reaction_action_path = action_path.clone();
             }
-            let behavior = subscriber
-                .slot_index
-                .and_then(|slot_index| {
-                    catalog
-                        .get(subscriber.skill_id)
-                        .and_then(|effect| effect.slots.get(slot_index))
-                })
+            let slot = subscriber.slot_index.and_then(|slot_index| {
+                catalog
+                    .get(subscriber.skill_id)
+                    .and_then(|effect| effect.slots.get(slot_index))
+            });
+            let behavior = slot
                 .and_then(|slot| crate::engine::skill::behavior::registry::find(&slot.behavior));
             let frame_source_uid = match definition.reaction_frame_source {
                 crate::engine::skill::condition::registry::ReactionFrameSource::Subscriber => {
@@ -209,7 +208,7 @@ fn queued_reaction_pass(
             }) {
                 crate::engine::skill::condition::registry::ReactionFrameTarget::Owner
             } else {
-                definition.reaction_frame_target
+                definition.reaction_frame_target.for_slot(slot)
             };
             let mut context =
                 SubscriberContext::for_skill(subscriber.owner_uid, subscriber.skill_id);
@@ -508,7 +507,9 @@ pub(in crate::engine::runtime::drain) fn reaction_skill_target(
         {
             Some(owner_uid)
         }
-        ReactionFrameTarget::Counterparty | ReactionFrameTarget::OwnerOnSide => {
+        ReactionFrameTarget::Counterparty
+        | ReactionFrameTarget::OwnerOnSide
+        | ReactionFrameTarget::EnemyBuffFamilySelfGrant => {
             reaction_counterparty(pool, event, owner_uid)
         }
         ReactionFrameTarget::Owner => Some(owner_uid),

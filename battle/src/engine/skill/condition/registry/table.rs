@@ -410,7 +410,7 @@ condition_definitions! {
     [542304] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [711039] "AddMagicCircle" => magic_circle::added, event_trigger(EventKind::FieldChanged, None);
     [712040] "RemoveMagicCircle" => magic_circle::removed, event_trigger(EventKind::FieldChanged, None);
-    [10] "BuffIdAdd" => buff::buff_added, reactivates_on(event_trigger(EventKind::BuffChanged, None), &[EventKind::BuffAdded]);
+    [10] "BuffIdAdd" => buff::buff_added, enemy_buff_family_self_grant(reactivates_on(event_trigger(EventKind::BuffChanged, None), &[EventKind::BuffAdded]));
     [88] "BuffTypeAdd" => buff::buff_type_added, event_trigger(EventKind::BuffAdded, None);
     [49] "BuffIdDel" => buff::buff_removed, event_trigger(EventKind::BuffRemoved, None);
     [515005] "BuffIdExpireOnly" => buff::buff_expired, reaction_targets_owner_on_side(in_event_sibling_frame(event_trigger(EventKind::BuffRemoved, None)));

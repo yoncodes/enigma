@@ -390,6 +390,13 @@ pub const fn reaction_targets_owner(mut metadata: ConditionMetadata) -> Conditio
     metadata
 }
 
+pub(super) const fn enemy_buff_family_self_grant(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::EnemyBuffFamilySelfGrant;
+    metadata
+}
+
 pub const fn reaction_targets_owner_on_side(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnSide;
     metadata

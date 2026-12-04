@@ -199,7 +199,8 @@ pub(super) fn condition_kind_matches(
             conduit_counter_count(source_uid, *kind, *divisor, *max_count, managers, pool) > 0
         }),
         // "BuffIdAdd" also lists buff types: Master Assassin's ally grant fires on type 229502.
-        ParsedConditionKind::BuffAdded(buff_ids) => {
+        ParsedConditionKind::BuffAdded(buff_ids)
+        | ParsedConditionKind::BuffFamilyAdded(buff_ids) => {
             buff::buff_added(buff_ids, condition_targets, context)
         }
         ParsedConditionKind::BuffTypeAdded(type_ids) => {

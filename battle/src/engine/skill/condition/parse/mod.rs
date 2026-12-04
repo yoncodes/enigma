@@ -139,6 +139,7 @@ pub enum ParsedConditionKind {
         max_count: i32,
     },
     BuffAdded(Vec<i32>),
+    BuffFamilyAdded(Vec<i32>),
     BuffTypeAdded(Vec<i32>),
     BuffRemoved(Vec<i32>),
     BuffExpired(Vec<i32>),
@@ -564,6 +565,13 @@ fn parse_condition(db: &GameDB, raw: &str) -> Option<ParsedCondition> {
     let mut kind = definition
         .and_then(|definition| (definition.parse)(opcode, &row.r#type, &raw_args))
         .unwrap_or_else(|| ParsedConditionKind::Unsupported(row.r#type.clone()));
+    if let ParsedConditionKind::BuffAdded(ids) = &mut kind
+        && ids
+            .iter()
+            .all(|&id| db.skill_bufftype.get(id).is_some() && db.skill_buff.get(id).is_none())
+    {
+        kind = ParsedConditionKind::BuffFamilyAdded(std::mem::take(ids));
+    }
     if negated {
         kind = negate_kind(kind);
     }
