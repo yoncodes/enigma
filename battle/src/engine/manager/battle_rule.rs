@@ -51,6 +51,10 @@ impl BattleRuleManager {
         self.owned_skills.iter().copied()
     }
 
+    pub fn owns_skill(&self, owner_uid: i64, skill_id: i32) -> bool {
+        self.owned_skills.contains(&(owner_uid, skill_id))
+    }
+
     pub fn extend_owned_skills(&mut self, skills: impl IntoIterator<Item = OwnedBattleSkill>) {
         for skill in skills {
             let owned = (skill.owner_uid, skill.skill_id);

@@ -412,7 +412,7 @@ fn run_owner_events_then_transitions(
             OWNER_SCHEDULE,
             SetupScope {
                 owner_uids: Some(std::slice::from_ref(owner_uid)),
-                frame_container: SetupFrameContainer::RoundPhase,
+                frame_container: SetupFrameContainer::RoundStartSettlement,
                 cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
             },
         )?;

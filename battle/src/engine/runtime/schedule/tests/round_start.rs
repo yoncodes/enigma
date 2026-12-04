@@ -6,6 +6,7 @@ mod bullet_types;
 mod channels_and_fields;
 mod continue_channel;
 mod riposte;
+mod rule_casts;
 mod side_and_settlement;
 mod stat_share;
 mod toughness;
