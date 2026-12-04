@@ -92,7 +92,25 @@ pub(crate) fn run_round_start_card_duration(
     context: TargetContext,
     advances: impl IntoIterator<Item = BuffDurationAdvance>,
 ) -> Result<DrainResult, DrainError> {
-    let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
+    run_event_durations(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &BattleEvent::Kind(EventKind::RoundStartCard),
+        advances,
+    )
+}
+
+pub(crate) fn run_event_durations(
+    battle: BattleAccess<'_>,
+    event: &BattleEvent,
+    advances: impl IntoIterator<Item = BuffDurationAdvance>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result = DrainResult::default();
     for advance in advances {
         let mut frames = Vec::new();

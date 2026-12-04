@@ -336,17 +336,14 @@ pub(super) fn run_player_card_ops(
         .collect::<Vec<_>>();
     let committed = if has_submission {
         run_action_queue_committed(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             crate::engine::round::command::PlayerActionQueue {
                 team,
                 emitter_uid,
                 actions,
             },
             &selections,
+            &skills,
         )
     } else {
         drain::run_event(
@@ -385,20 +382,6 @@ pub(super) fn run_player_card_ops(
         .map(|queued| queued.card_index)
         .fold(reserved_slots, i32::max)
         .saturating_add(1);
-    let queue_preparation = queue_preparation_ops(managers, pool, catalog, context, &skills);
-    if !queue_preparation.is_empty() {
-        append(
-            &mut result,
-            drain::run(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                queue_preparation,
-            )?,
-        );
-    }
     append(
         &mut result,
         drain::run(

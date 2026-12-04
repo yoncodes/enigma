@@ -504,13 +504,16 @@ fn action_queue_commit_collects_played_card_energy_as_inspiration() {
             .collect(),
     };
     let result = run_action_queue_committed(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         queue,
         &Default::default(),
+        &[],
     )
     .unwrap();
 

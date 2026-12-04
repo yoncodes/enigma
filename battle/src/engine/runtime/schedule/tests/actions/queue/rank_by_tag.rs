@@ -90,13 +90,16 @@ fn queue_commit_ranks_only_the_owners_matching_basic_incantations() {
         }
         let queue = queue_from_played(&managers, 1, 99_998);
         let committed = run_action_queue_committed(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             queue,
             &selection,
+            &[],
         )
         .unwrap();
         let actual: Vec<_> = committed

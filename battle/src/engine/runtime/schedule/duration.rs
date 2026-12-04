@@ -1,5 +1,34 @@
 use super::*;
 
+pub(super) fn action_queue_durations(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    team: i32,
+) -> Vec<BuffDurationAdvance> {
+    use crate::engine::fight::rules::{ATTACKER_SIDE_UID, DEFENDER_SIDE_UID};
+
+    let live = pool.runtime_view(managers);
+    let (members, side) = match team {
+        1 => (&live.attacker_all, ATTACKER_SIDE_UID),
+        2 => (&live.defender_all, DEFENDER_SIDE_UID),
+        _ => return Vec::new(),
+    };
+    let owner_uids = members
+        .iter()
+        .map(|entity| entity.uid)
+        .chain(std::iter::once(side))
+        .collect::<Vec<_>>();
+    effect_time::duration_stages_for_event(EventKind::ActionQueueCommitted)
+        .filter_map(|take_stage| {
+            let buff_uids = managers.buff.duration_buff_uids(take_stage, &owner_uids);
+            if buff_uids.is_empty() {
+                return None;
+            }
+            BuffDurationAdvance::new(take_stage, owner_uids.clone(), Some(buff_uids))
+        })
+        .collect()
+}
+
 pub(super) fn run_round_start_side_clock(
     managers: &mut BattleManagers,
     pool: &TargetPool,
