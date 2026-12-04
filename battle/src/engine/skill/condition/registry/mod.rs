@@ -49,8 +49,9 @@ pub use metadata::{
 use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
     enemy_buff_family_self_grant, moxie_spend_targets, phased_predicate, qualifies_driver,
-    reads_psychube_target_at_action_start, released_target_hit, strict_arguments,
-    team_buff_layer_reward, uses_inherited_skill_targets, with_attacker_setup_override,
+    reads_psychube_target_at_action_start, released_target_hit, requires_event_driver,
+    strict_arguments, team_buff_layer_reward, uses_inherited_skill_targets,
+    with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 
@@ -377,6 +378,7 @@ pub struct ConditionDefinition {
     pub(crate) strict_arguments: bool,
     pub role: ConditionRole,
     pub(crate) qualifies_driver: Option<DefinitionKey>,
+    pub(crate) required_event_driver: Option<EventKind>,
     pub(crate) behavior_trigger: Option<(DefinitionKey, ConditionRole)>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],
@@ -412,6 +414,7 @@ pub struct ConditionMetadata {
     pub role: ConditionRole,
     strict_arguments: bool,
     qualifies_driver: Option<DefinitionKey>,
+    required_event_driver: Option<EventKind>,
     behavior_trigger: Option<(DefinitionKey, ConditionRole)>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],

@@ -94,6 +94,10 @@ pub enum RouteError {
         condition: DefinitionKey,
         args: Vec<String>,
     },
+    MissingConditionDriver {
+        condition: DefinitionKey,
+        event: EventKind,
+    },
     ConflictingConditionDrivers {
         first: ConditionDriver,
         second: ConditionDriver,
@@ -264,6 +268,7 @@ fn compile_branch(
     options: &RouteOptions,
 ) -> Result<ConditionBranchRoute, RouteError> {
     let mut driver = None;
+    let mut required_drivers = Vec::new();
     let mut descriptors = Vec::with_capacity(conditions.len());
 
     for condition in conditions {
@@ -283,6 +288,10 @@ fn compile_branch(
             });
         }
         descriptors.push(RuleDescriptor::new(RuleDomain::Condition, definition.key));
+
+        if let Some(event) = definition.required_event_driver {
+            required_drivers.push((definition.key, event));
+        }
 
         if options.predicate_only {
             continue;
@@ -335,6 +344,12 @@ fn compile_branch(
             continue;
         }
         driver = Some(candidate);
+    }
+
+    for (condition, event) in required_drivers {
+        if !matches!(driver, Some(ConditionDriver::Trigger(trigger)) if trigger.event == event) {
+            return Err(RouteError::MissingConditionDriver { condition, event });
+        }
     }
 
     Ok(ConditionBranchRoute {

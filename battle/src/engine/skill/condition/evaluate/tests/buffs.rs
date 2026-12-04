@@ -147,6 +147,48 @@ fn repeated_absence_conditions_require_every_buff_to_be_absent() {
 }
 
 #[test]
+fn ally_action_buff_absence_reads_each_configured_holder() {
+    init_config();
+    let entity = |uid, buffs| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, Vec::new()),
+                entity(
+                    11,
+                    vec![BuffInfo {
+                        buff_id: Some(12520201),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(57212, "NoBuffId", &["12520201"]);
+    let matches = |targets| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            10,
+            targets,
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+    assert!(matches(&[10]));
+    assert!(!matches(&[10, 11]));
+}
+
+#[test]
 fn round_end_status_check_ignores_storage_categories() {
     init_config();
     let fight = Fight {

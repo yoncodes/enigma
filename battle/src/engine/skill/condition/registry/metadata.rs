@@ -12,6 +12,7 @@ pub const fn definition(
         strict_arguments: metadata.strict_arguments,
         role: metadata.role,
         qualifies_driver: metadata.qualifies_driver,
+        required_event_driver: metadata.required_event_driver,
         behavior_trigger: metadata.behavior_trigger,
         read_timing: metadata.read_timing,
         dependencies: metadata.dependencies,
@@ -48,6 +49,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         role: ConditionRole::Predicate,
         strict_arguments: false,
         qualifies_driver: None,
+        required_event_driver: None,
         behavior_trigger: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
@@ -93,6 +95,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         role: ConditionRole::Trigger { event, phase },
         strict_arguments: false,
         qualifies_driver: None,
+        required_event_driver: None,
         behavior_trigger: None,
         read_timing: ConditionReadTiming::Current,
         dependencies: &[],
@@ -133,6 +136,7 @@ pub const fn setup_route(
         role: ConditionRole::Setup { stage, priority },
         strict_arguments: false,
         qualifies_driver: None,
+        required_event_driver: None,
         behavior_trigger: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
@@ -191,6 +195,14 @@ pub(super) const fn qualifies_driver(
     key: DefinitionKey,
 ) -> ConditionMetadata {
     metadata.qualifies_driver = Some(key);
+    metadata
+}
+
+pub(super) const fn requires_event_driver(
+    mut metadata: ConditionMetadata,
+    event: EventKind,
+) -> ConditionMetadata {
+    metadata.required_event_driver = Some(event);
     metadata
 }
 

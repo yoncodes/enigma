@@ -81,7 +81,10 @@ pub mod scan {
         manager::buff::BuffPolicy,
         skill::{
             condition::{ConditionTiming, ParsedCondition, ParsedConditionKind, parse_conditions},
-            effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot},
+            effect::{
+                ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot,
+                catalog::RuleIssueReason,
+            },
             rule::{
                 SetupStage,
                 route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},

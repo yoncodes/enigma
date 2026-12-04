@@ -1,4 +1,5 @@
 use super::*;
+use battle::tooling::scan::RuleIssueReason;
 
 /// Reports config reachability and exact support gaps without executing rules.
 /// Diagnostics cannot make unsupported configuration runnable.
@@ -54,6 +55,12 @@ fn scan_skill(
     ));
     enqueue_choice_skills(db, &pending, skills);
     for issue in catalog.issues(pending.id) {
+        if let RuleIssueReason::MissingConditionDriver { condition, .. } = issue.reason {
+            report.gap(
+                CapabilityKey::new("condition", condition.opcode, condition.type_name),
+                "missing required event driver",
+            );
+        }
         report.error(format!(
             "{:?} path={} > skill {} effect={} slot={} opcode={:?} type={:?} raw={:?}",
             issue.reason,
@@ -170,6 +177,15 @@ fn scan_skill(
                 );
                 report.error(format!(
                     "MissingConditionRoute path={slot_path} opcode={opcode} type={type_name}"
+                ));
+            }
+            Err(RouteError::MissingConditionDriver { condition, event }) => {
+                report.gap(
+                    CapabilityKey::new("condition", condition.opcode, condition.type_name),
+                    "missing required event driver",
+                );
+                report.error(format!(
+                    "MissingConditionDriver path={slot_path} condition={condition:?} event={event:?}"
                 ));
             }
             Err(RouteError::MalformedConditionArguments { condition, args }) => {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::skill::behavior::registry::BehaviorConfigError;
+use crate::engine::skill::{behavior::registry::BehaviorConfigError, rule::route::RouteError};
 
 pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
     raw.split(|character: char| !character.is_ascii_digit() && character != '-')
@@ -101,6 +101,10 @@ pub(super) enum SlotParseError {
         condition: DefinitionKey,
         required: DefinitionKey,
     },
+    MissingConditionDriver {
+        condition: DefinitionKey,
+        event: EventKind,
+    },
     Target {
         raw: String,
         opcode: i32,
@@ -188,7 +192,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         &conditions,
         &behavior,
     );
-    if let Err(crate::engine::skill::rule::route::RouteError::StandaloneConditionRequired {
+    if let Err(RouteError::StandaloneConditionRequired {
         condition,
         required,
         ..
@@ -197,6 +201,12 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         return Err(SlotParseError::StandaloneCondition {
             condition: *condition,
             required: *required,
+        });
+    }
+    if let Err(RouteError::MissingConditionDriver { condition, event }) = &compiled_route {
+        return Err(SlotParseError::MissingConditionDriver {
+            condition: *condition,
+            event: *event,
         });
     }
     let parsed_condition_target =

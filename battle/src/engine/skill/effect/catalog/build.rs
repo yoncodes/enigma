@@ -366,6 +366,22 @@ impl SkillEffectCatalog {
                     issue.raw = condition.to_owned();
                     self.issues.entry(row.id).or_default().push(issue);
                 }
+                Err(SlotParseError::MissingConditionDriver {
+                    condition: key,
+                    event,
+                }) => {
+                    self.issues.entry(row.id).or_default().push(RuleIssue {
+                        effect_id: row.id,
+                        slot: index as u8 + 1,
+                        opcode: Some(key.opcode),
+                        type_name: Some(key.type_name.to_owned()),
+                        raw: condition.to_owned(),
+                        reason: RuleIssueReason::MissingConditionDriver {
+                            condition: key,
+                            event,
+                        },
+                    });
+                }
                 Err(SlotParseError::Target {
                     raw,
                     opcode,
@@ -451,6 +467,17 @@ impl SkillEffectCatalog {
                 continue;
             }
             for issue in issues {
+                if matches!(issue.reason, RuleIssueReason::MissingConditionDriver { .. }) {
+                    tracing::warn!(
+                        skill_effect_id = issue.effect_id,
+                        slot = issue.slot,
+                        condition_opcode = ?issue.opcode,
+                        condition_type = ?issue.type_name,
+                        reason = ?issue.reason,
+                        "unsupported condition route in current battle"
+                    );
+                    continue;
+                }
                 tracing::warn!(
                     skill_effect_id = issue.effect_id,
                     slot = issue.slot,

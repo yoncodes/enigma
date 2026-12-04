@@ -663,6 +663,17 @@ pub fn positive_buff_absent(_: i32, _: &str, raw_args: &[String]) -> Option<Pars
     .then_some(condition)
 }
 
+pub fn buff_list_absent(
+    opcode: i32,
+    type_name: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    if raw_args.len() != 1 {
+        return None;
+    }
+    positive_buff_absent(opcode, type_name, raw_args)
+}
+
 fn buff_presence(raw_args: &[String], mode: BuffConditionMode) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::BuffId {
         mode,

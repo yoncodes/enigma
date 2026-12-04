@@ -25,6 +25,34 @@ fn completed_effect_tag_route_rejects_malformed_arguments() {
 }
 
 #[test]
+fn buff_absence_for_allied_reactions_requires_an_allied_action_driver() {
+    init_config();
+    let db = config::configs::get();
+    let condition = DefinitionKey::new(57212, "NoBuffId");
+
+    for raw in ["57212#12520201", "103&57212#12520201"] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MissingConditionDriver {
+                condition,
+                event: EventKind::AllyAction,
+            }),
+            "{raw}"
+        );
+    }
+
+    let raw = "501212&542212#1251001&25212&57212#12520201";
+    let route = ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+    assert_eq!(
+        route.branches[0].driver_key(),
+        Some(DefinitionKey::new(501212, "UseHurtSkill"))
+    );
+    let subscriptions = route.branches[0].subscriptions();
+    assert_eq!(subscriptions.len(), 1);
+    assert_eq!(subscriptions[0].event, EventKind::AllyAction);
+}
+
+#[test]
 fn version_seven_attacker_setup_keeps_compound_condition_timing() {
     init_config();
     let db = config::configs::get();

@@ -788,6 +788,28 @@ fn damaging_skill_post_hit_gate_keeps_its_exact_lane() {
 }
 
 #[test]
+fn ally_action_buff_absence_is_a_gate_without_its_own_subscription() {
+    let definition = find_key(57212, "NoBuffId").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert!(definition.dependencies.is_empty());
+    assert_eq!(
+        parse(57212, "NoBuffId", &["4001,4002".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Absent,
+            buff_ids: vec![4001, 4002],
+        })
+    );
+    for args in [
+        vec![],
+        vec!["4001,0".into()],
+        vec!["4001,".into()],
+        vec!["4001".into(), "4002".into()],
+    ] {
+        assert_eq!(parse(57212, "NoBuffId", &args), None);
+    }
+}
+
+#[test]
 fn ally_damaging_skill_keeps_the_completed_action_lane() {
     assert_eq!(
         parse(501212, "UseHurtSkill", &[]),
