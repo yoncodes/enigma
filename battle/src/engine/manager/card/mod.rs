@@ -301,9 +301,14 @@ impl CardManager {
         self.team_cards = cards;
     }
 
-    fn remove_owner_cards(&mut self, owner_uid: i64, team_type: i32) -> Option<Vec<i64>> {
+    fn remove_owner_cards(
+        &mut self,
+        owner_uid: i64,
+        team_type: i32,
+        defeated: &[i64],
+    ) -> Option<Vec<i64>> {
         if team_type != 1 {
-            return self.remove_ai_owner_cards(owner_uid);
+            return self.remove_ai_owner_cards(owner_uid, defeated);
         }
         if !self.cleaned_owners.insert(owner_uid) {
             return None;

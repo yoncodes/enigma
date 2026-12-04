@@ -150,10 +150,15 @@ pub(in super::super) fn run_defender_reserve_entries(
     } = battle;
     let pool = pool.runtime_view(managers);
     let mut phase = begin_round_phase(RoundPhase::DefenderReserveEntry);
+    let defeated = std::sync::Arc::<[i64]>::from(defeated_defenders);
     super::refill::append_entity_card_cleanup(
         &mut phase,
         BattleAccess::new(managers, &pool, catalog, determinism, context),
         defeated_defenders.iter().copied(),
+        |owner| CardCommand::RemoveDefeatedAiOwner {
+            owner,
+            defeated: defeated.clone(),
+        },
     )?;
     for promotion in promotions.promotions() {
         let entered = settle_entry(

@@ -47,7 +47,11 @@ impl CardManager {
         invalidated
     }
 
-    pub(super) fn remove_ai_owner_cards(&mut self, owner_uid: i64) -> Option<Vec<i64>> {
+    pub(super) fn remove_ai_owner_cards(
+        &mut self,
+        owner_uid: i64,
+        defeated: &[i64],
+    ) -> Option<Vec<i64>> {
         self.prepared_ai_skills
             .retain(|prepared| prepared.owner_uid != owner_uid);
         if !self.cleaned_owners.insert(owner_uid) {
@@ -59,7 +63,8 @@ impl CardManager {
         if let Some(catalog) = catalog {
             deck = deck.with_catalog(catalog);
         }
-        let composed_owners = deck.compose_adjacent(&self.rank_up);
+        let composed_owners =
+            deck.compose_adjacent_for(&self.rank_up, |uid| !defeated.contains(&uid));
         self.ai_queue = deck.into_hand();
         Some(composed_owners)
     }

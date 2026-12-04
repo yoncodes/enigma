@@ -96,7 +96,10 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::SetAiQueue(set) => ai::set_ai_queue(manager, set),
         CardCommand::RecordAiCast(record) => ai::record_ai_cast(manager, record),
         CardCommand::SetTeamCards(set) => ai::set_team_cards(manager, set),
-        CardCommand::RemoveOwner(remove) => hand::remove_owner(manager, remove)?,
+        CardCommand::RemoveOwner(remove) => hand::remove_owner(manager, remove, &[])?,
+        CardCommand::RemoveDefeatedAiOwner { owner, defeated } => {
+            hand::remove_owner(manager, owner, &defeated)?
+        }
         CardCommand::InvalidateAiOwner(invalidate) => ai::invalidate_ai_owner(manager, invalidate)?,
         CardCommand::ReplaceOwnerSkills(replace) => {
             hand::replace_owner_skills(manager, replace, CardChangeKind::OwnerSkillsReplaced)?

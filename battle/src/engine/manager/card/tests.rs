@@ -2,6 +2,8 @@ use super::*;
 use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
+mod ai_cleanup;
+
 #[test]
 fn opening_deal_uses_the_layout_for_round_start_temporary_grants() {
     use crate::engine::{
@@ -852,10 +854,10 @@ fn removing_an_owner_composes_the_new_ai_queue_neighbors() {
     manager.rank_up.insert((10, 100), 101);
     manager.set_ai_queue(vec![card(10, 100), card(11, 200), card(10, 100)]);
 
-    let composed = manager.remove_ai_owner_cards(11);
+    let composed = manager.remove_ai_owner_cards(11, &[]);
 
     assert_eq!(composed, Some(vec![10]));
-    assert_eq!(manager.remove_ai_owner_cards(11), None);
+    assert_eq!(manager.remove_ai_owner_cards(11, &[]), None);
     assert_eq!(manager.ai_queue()[0].skill_id, Some(101));
     assert_eq!(manager.ai_queue()[0].temp_card, Some(false));
     assert_eq!(manager.ai_queue()[0].energy, Some(0));
@@ -903,13 +905,13 @@ fn removing_a_player_owner_clears_player_cards_without_touching_ai() {
     manager.set_ai_queue(vec![card(-1, 700)]);
     manager.add_temp_card_for(10, 800, None, 0, 1);
 
-    assert_eq!(manager.remove_owner_cards(10, 1), Some(Vec::new()));
+    assert_eq!(manager.remove_owner_cards(10, 1, &[]), Some(Vec::new()));
     assert!(manager.hand().iter().all(|card| card.uid != Some(10)));
     assert!(manager.draw_pile().iter().all(|card| card.uid != Some(10)));
     assert!(manager.generated().iter().all(|card| card.uid != Some(10)));
     assert!(manager.team_cards().iter().all(|card| card.uid != Some(10)));
     assert_eq!(manager.ai_queue(), &[card(-1, 700)]);
-    assert_eq!(manager.remove_owner_cards(10, 1), None);
+    assert_eq!(manager.remove_owner_cards(10, 1, &[]), None);
     assert_eq!(manager.deck_num(), 1);
     assert!(manager.deal_opening_cards(&[card(12, 401)], 1));
     assert_eq!(manager.recycle_draw_pile(), Some(2));

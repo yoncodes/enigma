@@ -299,6 +299,14 @@ impl CardDeck {
     }
 
     pub fn compose_adjacent(&mut self, rank_up: &HashMap<(i64, i32), i32>) -> Vec<i64> {
+        self.compose_adjacent_for(rank_up, |_| true)
+    }
+
+    pub(super) fn compose_adjacent_for(
+        &mut self,
+        rank_up: &HashMap<(i64, i32), i32>,
+        can_compose: impl Fn(i64) -> bool,
+    ) -> Vec<i64> {
         let mut owners = Vec::new();
         let mut index = 0;
         let catalog = self.catalog();
@@ -306,6 +314,10 @@ impl CardDeck {
             let left = &self.hand[index];
             let right = &self.hand[index + 1];
             let owner_uid = left.uid.unwrap_or_default();
+            if !can_compose(owner_uid) {
+                index += 1;
+                continue;
+            }
             let Some(next_skill_id) = composable_next(catalog, left, right, rank_up) else {
                 index += 1;
                 continue;

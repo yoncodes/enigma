@@ -243,12 +243,13 @@ pub(super) fn set_ultimate_availability(
 pub(super) fn remove_owner(
     manager: &mut CardManager,
     remove: CardRemoveOwner,
+    defeated: &[i64],
 ) -> Result<CardChanges, CardCommandError> {
     let mut owner_removal = None;
     if remove.owner_uid == 0 || remove.team_type == 0 {
         return Err(CardCommandError::InvalidCommand);
     }
-    let owners = manager.remove_owner_cards(remove.owner_uid, remove.team_type);
+    let owners = manager.remove_owner_cards(remove.owner_uid, remove.team_type, defeated);
     if owners.is_some() {
         owner_removal = Some(CardOwnerRemoval {
             owner_uid: remove.owner_uid,

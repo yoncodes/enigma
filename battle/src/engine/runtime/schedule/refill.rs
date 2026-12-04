@@ -512,6 +512,7 @@ pub fn run_entity_card_cleanup(
         &mut result,
         BattleAccess::new(managers, pool, catalog, determinism, context),
         owner_uids,
+        CardCommand::remove_owner,
     )?;
     Ok(result)
 }
@@ -520,6 +521,7 @@ pub(super) fn append_entity_card_cleanup(
     result: &mut DrainResult,
     battle: BattleAccess<'_>,
     owner_uids: impl IntoIterator<Item = i64>,
+    removal: impl Fn(crate::engine::manager::card::CardRemoveOwner) -> CardCommand,
 ) -> Result<(), DrainError> {
     let BattleAccess {
         managers,
@@ -544,16 +546,16 @@ pub(super) fn append_entity_card_cleanup(
             catalog,
             determinism,
             context,
-            [RuleOp::Command(BattleCommand::Card(
-                CardCommand::remove_owner(crate::engine::manager::card::CardRemoveOwner {
+            [RuleOp::Command(BattleCommand::Card(removal(
+                crate::engine::manager::card::CardRemoveOwner {
                     origin: CommandOrigin {
                         domain: RuleDomain::Lifecycle,
                         key: DefinitionKey::new(0, "EntityCardCleanup"),
                     },
                     owner_uid,
                     team_type,
-                }),
-            ))],
+                },
+            )))],
         )?;
         let composed_owners = cleanup
             .outcomes

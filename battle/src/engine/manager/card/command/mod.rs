@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sonettobuf::{CardInfo, FightEntityInfo};
 
 use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
@@ -536,6 +538,10 @@ pub enum CardCommand {
     RecordAiCast(CardRecordAiCast),
     SetTeamCards(CardSetTeamCards),
     RemoveOwner(CardRemoveOwner),
+    RemoveDefeatedAiOwner {
+        owner: CardRemoveOwner,
+        defeated: Arc<[i64]>,
+    },
     InvalidateAiOwner(CardInvalidateAiOwner),
     ReplaceOwnerSkills(CardReplaceOwnerSkills),
     ReplaceUpgradeSkills(CardReplaceOwnerSkills),
