@@ -17,7 +17,7 @@ pub(super) fn is_direct_attack_batch(op: &RuleOp) -> bool {
 
 pub(super) fn direct_batch(
     outcome: &RuleOutcome,
-    groups: &mut [Vec<BattleEvent>],
+    groups: &mut Vec<Vec<BattleEvent>>,
     entities: &EntityManager,
 ) -> Option<Vec<PendingDeath>> {
     let RuleOutcome::HpBatch(hits) = outcome else {
@@ -42,27 +42,59 @@ pub(super) fn direct_batch(
         return None;
     }
     let ordered = in_formation_order(&deaths, entities)?;
-    let groups_with_deaths = groups
-        .iter_mut()
-        .filter(|group| {
-            group
-                .iter()
-                .any(|event| matches!(event, BattleEvent::EntityDied(_)))
-        })
-        .collect::<Vec<_>>();
-    if !groups_with_deaths.is_empty() {
-        if groups_with_deaths.len() != deaths.len()
-            || !deaths.iter().all(|&death| {
-                let expected = BattleEvent::EntityDied(death_event(death));
-                groups_with_deaths
-                    .iter()
-                    .any(|group| group.as_slice() == std::slice::from_ref(&expected))
-            })
+    let mut selected = Vec::with_capacity(deaths.len());
+    let mut has_breaks = false;
+    for (index, group) in groups.iter().enumerate() {
+        if !group
+            .iter()
+            .any(|event| matches!(event, BattleEvent::EntityDied(_)))
         {
-            return None;
+            continue;
         }
-        for (group, &death) in groups_with_deaths.into_iter().zip(&ordered) {
-            group[0] = BattleEvent::EntityDied(death_event(death));
+        let (BattleEvent::EntityDied(event), preceding) = group.split_last()? else {
+            return None;
+        };
+        if !preceding.is_empty() {
+            let hit = hits.iter().find(|hit| {
+                hit.changes
+                    .death
+                    .is_some_and(|death| death_event(death) == *event)
+            })?;
+            let shield = hit.changes.shield_broken.as_ref()?;
+            if shield.carrier.events().as_slice() != preceding {
+                return None;
+            }
+            has_breaks = true;
+        }
+        selected.push((index, *event));
+    }
+    if selected.is_empty() {
+        return Some(ordered);
+    }
+    if selected.len() != deaths.len()
+        || !deaths.iter().all(|&death| {
+            selected
+                .iter()
+                .any(|(_, event)| *event == death_event(death))
+        })
+    {
+        return None;
+    }
+    if has_breaks {
+        for &(index, _) in selected.iter().rev() {
+            groups[index].pop();
+            if groups[index].is_empty() {
+                groups.remove(index);
+            }
+        }
+        groups.extend(
+            ordered
+                .iter()
+                .map(|&death| vec![BattleEvent::EntityDied(death_event(death))]),
+        );
+    } else {
+        for ((index, _), &death) in selected.into_iter().zip(&ordered) {
+            groups[index][0] = BattleEvent::EntityDied(death_event(death));
         }
     }
     Some(ordered)
@@ -98,3 +130,6 @@ pub(super) fn in_formation_order(
     }
     (ordered.len() == deaths.len()).then_some(ordered)
 }
+
+#[cfg(test)]
+mod tests;
