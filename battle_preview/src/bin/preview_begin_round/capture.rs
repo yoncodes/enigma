@@ -3,6 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use battle::tooling::replay::FightWireSchema;
+
 /// The capture files of one battle, in replay order.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct CapturedBattle {
@@ -12,6 +14,7 @@ pub(super) struct CapturedBattle {
     pub metadata: PathBuf,
     pub start_cloth: Vec<CapturedCloth>,
     pub rounds: Vec<CapturedRound>,
+    pub wire_schema: FightWireSchema,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -87,6 +90,7 @@ impl CapturedBattle {
             metadata: round_path.to_path_buf(),
             start_cloth: cloth_inputs(parent, 0)?,
             rounds,
+            wire_schema: FightWireSchema::default(),
         })
     }
 

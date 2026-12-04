@@ -7,6 +7,7 @@ use crate::{
     BattleOutcome,
     catalog::BattleCatalog,
     dungeon::BuiltFight,
+    engine::fight::versions::FightWireSchema,
     engine::runtime::{
         AutoRoundPlanner, BattleRuntime, RuntimeOptions, determinism::RoundDeterminism,
     },
@@ -35,6 +36,7 @@ impl Battle {
                 ex_attributes,
                 sp_attributes,
                 player_level,
+                wire_schema: FightWireSchema::V3_9,
             },
         )?;
         runtime.extend_battle_rule_skills(battle_rule_skills);

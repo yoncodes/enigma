@@ -8,7 +8,7 @@ pub(super) struct HpPlan {
     shield_break: Option<BuffPlan>,
     share: Option<ShareHurtPlan>,
     foundation_counter: Option<FoundationCounterPlan>,
-    ripple: Option<ripple::BalancePlan>,
+    ripple: ripple::Preparation,
     hp_loss_state: Vec<HpLossStatePlan>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
 }
@@ -304,7 +304,7 @@ impl BattleManagers {
         if let Some(state) = &plan.foundation_counter {
             self.commit_buff(state.buff.clone());
         }
-        if let Some(ripple) = &plan.ripple {
+        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
             self.commit_buff(ripple.reset.clone());
         }
         for share in plan.share.iter().flat_map(|share| &share.shares) {
@@ -315,7 +315,7 @@ impl BattleManagers {
         if let Some(shield_break) = &plan.shield_break {
             self.commit_buff(shield_break.clone());
         }
-        if let Some(ripple) = &plan.ripple {
+        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
             self.commit_buff(ripple.remove.clone());
         }
     }
@@ -323,11 +323,14 @@ impl BattleManagers {
     pub(super) fn commit_hp(&mut self, plan: HpPlan) -> HpCommit {
         let settlement = plan.settlement();
         let mut before_hp_markers = Vec::new();
-        let ripple_expiry = plan.ripple.map(|ripple| {
+        let immune = matches!(plan.ripple, ripple::Preparation::Immune);
+        let ripple_expiry = if let ripple::Preparation::Consume(ripple) = plan.ripple {
             self.commit_buff(ripple.reset);
             before_hp_markers.push(ripple.marker);
-            ripple.remove
-        });
+            Some(ripple.remove)
+        } else {
+            None
+        };
         if let Some(state) = plan.foundation_counter {
             self.commit_buff(state.buff);
             before_hp_markers.push(state.marker);
@@ -390,6 +393,7 @@ impl BattleManagers {
             damage.hurt.display_amount.get_or_insert(damage.amount);
         }
         let mut changes = self.hp.commit_validated_command(command, settlement);
+        changes.damage_immunity = immune.then_some(hp::DamageImmunity::RippleBalance);
         changes.fake_hp_consumed = plan.fake_hp.map(|plan| plan.consumption);
         changes.toughness = toughness;
         changes.team_shared_shield_removed = team_shared_shield_removed;

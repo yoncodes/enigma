@@ -10,6 +10,7 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
         origin,
         source_uid: 1,
         target_uid: 10,
+        damage_immunity: None,
         publishes_hit: true,
         damage: Some(DamageRecord {
             amount: 40,
@@ -73,6 +74,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         origin,
         source_uid: 1,
         target_uid: 10,
+        damage_immunity: None,
         publishes_hit: true,
         damage: Some(DamageRecord {
             amount: 40,
@@ -125,6 +127,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -151,6 +154,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::TwoMaps,
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -176,6 +180,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             origin,
             source_uid: 1,
             target_uid: 10,
+            damage_immunity: None,
             publishes_hit: true,
             damage: Some(DamageRecord {
                 amount: 418,
@@ -227,6 +232,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -254,6 +260,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         },
         source_uid: 1,
         target_uid: 10,
+        damage_immunity: None,
         publishes_hit: true,
         damage: None,
         fake_hp_consumed: None,
@@ -307,6 +314,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         WireProfile {
             version: FightVersion::V6,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -316,6 +324,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -349,6 +358,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::TwoMaps,
+            ..WireProfile::default()
         },
     )
     .unwrap();

@@ -1,16 +1,18 @@
-use sonettobuf::ActEffect;
+use sonettobuf::{ActEffect, fight_hurt_info::ImmunityFromType};
 
 use crate::engine::{
-    fight::versions::{AbsorbHurtMapLayout, FightVersion},
-    manager::{hp::HpChanges, shield::ShieldChanges},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion, FightWireSchema, WireProfile},
+    manager::{
+        hp::{DamageImmunity, HpChanges},
+        shield::ShieldChanges,
+    },
     packet::effect::EffectPacket,
 };
 
 pub(super) fn project_hp(
     changes: &HpChanges,
     writes_reduce_hp: bool,
-    hurt_info_layout: FightVersion,
-    absorb_map_layout: AbsorbHurtMapLayout,
+    wire: WireProfile,
 ) -> Vec<ActEffect> {
     if let Some(config_effect) = changes.kill {
         return vec![EffectPacket::kill(changes.target_uid, config_effect)];
@@ -20,17 +22,12 @@ pub(super) fn project_hp(
     if let Some(shared) = &changes.shared_hurt {
         effects.extend(EffectPacket::recorded_buff_changes(&shared.consumed));
         for share in &shared.shares {
-            effects.extend(project_hp(
-                share,
-                writes_reduce_hp,
-                hurt_info_layout,
-                absorb_map_layout,
-            ));
+            effects.extend(project_hp(share, writes_reduce_hp, wire));
         }
     }
     if let Some(shield) = changes
         .shield_absorbed
-        .filter(|_| hurt_info_layout == FightVersion::V6)
+        .filter(|_| wire.version == FightVersion::V6)
     {
         effects.push(EffectPacket::shield(
             shield.target_uid,
@@ -47,51 +44,57 @@ pub(super) fn project_hp(
             shield.added,
         ));
     }
-    if let Some(hp) = changes.hp {
+    let hp_effect = if let Some(hp) = changes.hp {
         let hp = apply_hp_wire_layout(hp, writes_reduce_hp);
-        let mut effect = hp
-            .hurt
-            .filter(|hurt| hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::Buff)
-            .map(|hurt| {
-                EffectPacket::damage_by_buff_act_with_hurt_info_layout(
-                    hp,
-                    hurt.buff_act_id,
-                    hurt_info_layout,
-                    absorb_map_layout,
-                )
-            })
-            .unwrap_or_else(|| {
-                EffectPacket::hp_with_hurt_info_and_toughness_layout(
-                    hp,
-                    changes.toughness,
-                    hurt_info_layout,
-                    absorb_map_layout,
-                )
+        Some(
+            hp.hurt
+                .filter(|hurt| {
+                    hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::Buff
+                })
+                .map(|hurt| {
+                    EffectPacket::damage_by_buff_act_with_hurt_info_layout(
+                        hp,
+                        hurt.buff_act_id,
+                        wire.version,
+                        wire.absorb,
+                    )
+                })
+                .unwrap_or_else(|| {
+                    EffectPacket::hp_with_hurt_info_and_toughness_layout(
+                        hp,
+                        changes.toughness,
+                        wire.version,
+                        wire.absorb,
+                    )
+                }),
+        )
+    } else {
+        changes.damage.map(|damage| {
+            EffectPacket::fully_absorbed_damage_with_toughness_layout(
+                changes.target_uid,
+                damage,
+                changes.toughness,
+                wire.version,
+                wire.absorb,
+            )
+        })
+    };
+    if let Some(mut effect) = hp_effect {
+        if wire.schema == FightWireSchema::V3_9
+            && let Some(hurt) = &mut effect.hurt_info
+        {
+            hurt.immunity_from_type = Some(match changes.damage_immunity {
+                None => ImmunityFromType::None as i32,
+                Some(DamageImmunity::RippleBalance) => ImmunityFromType::Narcissus as i32,
             });
+        }
         apply_absorbed_shield_wire(
             &mut effect,
             changes.fake_hp_consumed,
             changes.team_shared_shield_absorbed,
             changes.shield_absorbed,
-            hurt_info_layout,
-            absorb_map_layout,
-        );
-        effects.push(effect);
-    } else if let Some(damage) = changes.damage {
-        let mut effect = EffectPacket::fully_absorbed_damage_with_toughness_layout(
-            changes.target_uid,
-            damage,
-            changes.toughness,
-            hurt_info_layout,
-            absorb_map_layout,
-        );
-        apply_absorbed_shield_wire(
-            &mut effect,
-            changes.fake_hp_consumed,
-            changes.team_shared_shield_absorbed,
-            changes.shield_absorbed,
-            hurt_info_layout,
-            absorb_map_layout,
+            wire.version,
+            wire.absorb,
         );
         effects.push(effect);
     }

@@ -304,12 +304,18 @@ pub struct SharedHurt {
     pub shares: Vec<HpChanges>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DamageImmunity {
+    RippleBalance,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HpChanges {
     pub origin: CommandOrigin,
     pub source_uid: i64,
     pub target_uid: i64,
     pub damage: Option<DamageRecord>,
+    pub(crate) damage_immunity: Option<DamageImmunity>,
     pub publishes_hit: bool,
     pub fake_hp_consumed: Option<FakeHpConsumption>,
     pub team_shared_shield_absorbed: Option<TeamSharedShieldAbsorption>,

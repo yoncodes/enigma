@@ -8,6 +8,7 @@ use sonettobuf::StartDungeonRequest;
 mod attributes;
 mod compression;
 mod normalize;
+mod protocol;
 mod replay_rng;
 
 pub use attributes::{
@@ -16,6 +17,7 @@ pub use attributes::{
 };
 pub use compression::expand_compressed_fight_steps;
 pub use normalize::normalize_live_json;
+pub use protocol::take_wire_schema;
 pub use replay_rng::{opening_determinism, seed_action_determinism, seed_round_determinism};
 
 #[cfg(test)]

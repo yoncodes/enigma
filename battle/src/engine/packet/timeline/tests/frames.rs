@@ -14,6 +14,7 @@ fn attr_max_hp_change(
         },
         source_uid,
         target_uid,
+        damage_immunity: None,
         publishes_hit: true,
         damage: None,
         fake_hp_consumed: None,

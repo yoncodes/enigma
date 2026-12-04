@@ -4,13 +4,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use battle::tooling::replay::ReplayBattle;
+use battle::tooling::replay::{FightWireSchema, ReplayBattle};
 use battle_preview::{
     StartRequestSource, array_len_diff_lines, atomic_side_skills, battle_inputs,
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, loadout_diffs, normalize_live_json, opening_card_push_path,
     opening_determinism, preview_attributes, preview_output_text,
-    render_json_with_capture_conventions, rouge2_side_skills, tower_plan_id,
+    render_json_with_capture_conventions, rouge2_side_skills, take_wire_schema, tower_plan_id,
 };
 use sonettobuf::{CardInfoPush, Fight, FightRound, StartDungeonReply};
 
@@ -29,7 +29,8 @@ fn run() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
     let input_root = root.join("battles");
     let output_root = root.join("battles_gen");
-    let args = env::args().skip(1).collect::<Vec<_>>();
+    let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let wire_schema = take_wire_schema(&mut args)?;
     let inputs = start_inputs(&input_root, args)?;
     let mut outputs = HashSet::new();
 
@@ -41,7 +42,7 @@ fn run() -> anyhow::Result<()> {
         let mut decoded = captured.clone();
         expand_compressed_fight_steps(&mut decoded)?;
         normalize_live_json(&mut decoded);
-        let (generated, cards, loadout) = generate_reply(db, &input, &decoded)?;
+        let (generated, cards, loadout) = generate_reply(db, &input, &decoded, wire_schema)?;
         for diff in &loadout {
             eprintln!("  loadout diff: {diff}");
         }
@@ -139,6 +140,7 @@ fn generate_reply(
     db: &'static config::GameDB,
     path: &Path,
     value: &serde_json::Value,
+    wire_schema: FightWireSchema,
 ) -> anyhow::Result<(StartDungeonReply, CardInfoPush, Vec<String>)> {
     let fight = value.get("fight").cloned().ok_or_else(|| {
         io::Error::new(
@@ -168,6 +170,7 @@ fn generate_reply(
         battle::tooling::replay::RuntimeOptions {
             ex_attributes,
             sp_attributes,
+            wire_schema,
             ..Default::default()
         },
     )

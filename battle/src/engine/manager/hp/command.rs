@@ -52,6 +52,7 @@ impl HpManager {
             source_uid,
             target_uid,
             damage: None,
+            damage_immunity: None,
             publishes_hit: !matches!(command, HpCommand::SettleAccumulatedDamage(_)),
             fake_hp_consumed: None,
             team_shared_shield_absorbed: None,

@@ -8,7 +8,7 @@ use sonettobuf::{
 use crate::{
     catalog::BattleCatalog,
     engine::{
-        fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
+        fight::versions::{AbsorbHurtMapLayout, FightVersion, FightWireSchema, WireProfile},
         manager::{BattleManagers, card::RefilledCardSource},
         round::{outcome::battle_outcome, state::RoundState},
         skill::effect::SkillEffectCatalog,
@@ -62,6 +62,7 @@ pub struct RuntimeOptions {
     pub ex_attributes: Vec<(i64, HeroExAttribute)>,
     pub sp_attributes: Vec<(i64, HeroSpAttribute)>,
     pub player_level: i32,
+    pub wire_schema: FightWireSchema,
 }
 
 #[derive(Debug, Clone)]
@@ -528,6 +529,7 @@ impl BattleRuntime {
             ex_attributes,
             sp_attributes,
             player_level,
+            wire_schema,
         } = options;
         let wire = fight.version.ok_or_else(|| "FightVersion(0)".to_owned())?;
         let fight_version = FightVersion::try_from(wire).map_err(|error| error.to_string())?;
@@ -571,6 +573,7 @@ impl BattleRuntime {
             wire: WireProfile {
                 version: fight_version,
                 absorb: fight_version.default_absorb_layout(),
+                schema: wire_schema,
             },
             managers,
             catalog: skill_catalog,

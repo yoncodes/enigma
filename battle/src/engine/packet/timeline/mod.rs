@@ -58,6 +58,7 @@ pub(crate) fn project_wire_fixture(
         WireProfile {
             version,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
 }
@@ -362,9 +363,7 @@ fn project_change(
             )]
         }
         BattleChange::CrystalSelected(choice) => vec![EffectPacket::crystal_selected(*choice)],
-        BattleChange::Hp(changes) => {
-            hp::project_hp(changes, writes_reduce_hp, wire.version, wire.absorb)
-        }
+        BattleChange::Hp(changes) => hp::project_hp(changes, writes_reduce_hp, wire),
         BattleChange::Death(death) => vec![EffectPacket::dead(death.target_uid)],
         BattleChange::NuoDiKaHit(hit) => vec![EffectPacket::nuo_di_ka_hit(*hit)],
         BattleChange::Injury(change) => {

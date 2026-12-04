@@ -14,7 +14,7 @@ use battle_preview::{
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, normalize_live_json, opening_determinism, preview_attributes,
     preview_output_text, render_json_with_capture_conventions, rouge2_side_skills,
-    seed_action_determinism, seed_round_determinism, tower_plan_id_from_request,
+    seed_action_determinism, seed_round_determinism, take_wire_schema, tower_plan_id_from_request,
     value_at_diff_path,
 };
 use sonettobuf::{
@@ -49,6 +49,7 @@ fn run() -> anyhow::Result<()> {
     let input_root = root.join("battles");
     let output_root = root.join("battles_gen");
     let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let wire_schema = take_wire_schema(&mut args)?;
     let mut damage_export = DamageExport::from_args(&mut args)?;
     let end_fight = end_fight::from_args(&mut args)?;
     let resync = take_flag(&mut args, "--resync");
@@ -99,7 +100,8 @@ fn run() -> anyhow::Result<()> {
         let Some(&(through, _)) = inputs.last() else {
             continue;
         };
-        let run = battle.and_then(|battle| {
+        let run = battle.and_then(|mut battle| {
+            battle.wire_schema = wire_schema;
             println!("battle start={}", battle.start.display());
             replay_rounds(
                 db,
@@ -550,6 +552,7 @@ fn replay_rounds(
         battle::tooling::replay::RuntimeOptions {
             ex_attributes,
             sp_attributes,
+            wire_schema: battle.wire_schema,
             ..Default::default()
         },
     )

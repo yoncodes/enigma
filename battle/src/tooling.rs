@@ -21,6 +21,7 @@ pub mod replay {
     };
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
+        fight::versions::FightWireSchema,
         manager::card::{CardOpType, CardSetup, RefilledCardSource},
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,

@@ -1,6 +1,23 @@
 use serde_json::json;
 
 #[test]
+fn archive_wire_schema_is_selected_explicitly() {
+    use battle::tooling::replay::FightWireSchema;
+
+    let capture = "3.9.0/pcap/BeginRoundReply_1.json";
+    for (argument, expected) in [
+        ("legacy", FightWireSchema::Legacy),
+        ("3.9.0", FightWireSchema::V3_9),
+    ] {
+        let mut args = [capture, "--wire-schema", argument]
+            .map(str::to_owned)
+            .to_vec();
+        assert_eq!(super::take_wire_schema(&mut args).unwrap(), expected);
+        assert_eq!(args, [capture]);
+    }
+}
+
+#[test]
 fn length_diffs_list_each_step_and_mark_the_moved_effect() {
     let generated = json!({"fightStep": [
         {"actEffect": [{"effectType": 162}, {"effectType": 7}]},
