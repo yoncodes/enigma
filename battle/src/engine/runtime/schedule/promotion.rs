@@ -136,6 +136,40 @@ pub fn run_promotions(
     Ok(result)
 }
 
+pub(in super::super) fn run_defender_reserve_entries(
+    battle: BattleAccess<'_>,
+    promotions: &PromotionBatch,
+    defeated_defenders: &[i64],
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let pool = pool.runtime_view(managers);
+    let mut phase = begin_round_phase(RoundPhase::DefenderReserveEntry);
+    super::refill::append_entity_card_cleanup(
+        &mut phase,
+        BattleAccess::new(managers, &pool, catalog, determinism, context),
+        defeated_defenders.iter().copied(),
+    )?;
+    for promotion in promotions.promotions() {
+        let entered = settle_entry(
+            &pool,
+            managers,
+            catalog,
+            determinism,
+            context,
+            promotion,
+            DrainResult::default(),
+        )?;
+        append_round_phase(&mut phase, entered);
+    }
+    Ok(phase)
+}
+
 fn run_cycles_batch(
     pool: &TargetPool,
     managers: &mut BattleManagers,

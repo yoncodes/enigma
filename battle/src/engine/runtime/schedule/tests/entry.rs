@@ -243,6 +243,103 @@ fn reserve_promotion_records_roster_change_and_removes_the_old_ai_cards() {
 }
 
 #[test]
+fn defender_reserve_entry_cleans_every_defeated_slot_before_activation() {
+    init_config();
+    let entity = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(100),
+        position: Some(position),
+        ..Default::default()
+    };
+    let mut fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1), entity(-2, 2)],
+            sub_entitys: vec![entity(-3, -1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let starting_pool = TargetPool::from_fight(&fight);
+    let summoned = managers
+        .execute_entity(crate::engine::manager::entity::EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -2,
+            target_uid: -2,
+            operation: crate::engine::manager::entity::EntityOperation::SummonCombatant {
+                model_id: 30111003,
+                position: 3,
+            },
+        })
+        .unwrap()
+        .entity
+        .uid
+        .unwrap();
+    assert!(starting_pool.entity(summoned).is_none());
+    for uid in [-1, summoned] {
+        managers
+            .hp
+            .lose(uid, managers.hp.current(uid), 0, None)
+            .unwrap();
+    }
+    let defeated = managers.entity.defeated_main_uids(2, &managers.hp);
+    let promotions = managers.promote_reserves(&mut fight);
+    let pool = TargetPool::from_fight(&fight);
+    let result = run_defender_reserve_entries(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &promotions,
+        &defeated,
+    )
+    .unwrap();
+
+    let [phase] = result.frames.as_slice() else {
+        panic!("expected one defender reserve entry phase");
+    };
+    assert_eq!(
+        phase.owner,
+        FrameOwner::RoundPhase(RoundPhase::DefenderReserveEntry)
+    );
+    let [
+        FrameItem::Child(first),
+        FrameItem::Child(second),
+        FrameItem::Change(entry),
+        ..,
+    ] = phase.items.as_slice()
+    else {
+        panic!("expected card cleanup before entry, got {:?}", phase.items);
+    };
+    for (frame, uid) in [(first, -1), (second, summoned)] {
+        let [FrameItem::Change(change)] = frame.items.as_slice() else {
+            panic!("expected a committed card cleanup");
+        };
+        let BattleChange::Card(cards) = &**change else {
+            panic!("expected a card change");
+        };
+        assert_eq!(
+            cards
+                .owner_removal
+                .as_ref()
+                .map(|removal| removal.owner_uid),
+            Some(uid)
+        );
+    }
+    assert!(
+        matches!(&**entry, BattleChange::EntityPromotion(promotion) if promotion.entering_uid == -3)
+    );
+}
+
+#[test]
 fn promoted_defender_joins_the_normal_round_start_once() {
     init_config();
     let entity = |uid, hp, position, passive_skill| FightEntityInfo {

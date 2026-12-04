@@ -122,7 +122,7 @@ use player::{
     ActiveActionRequest, card_play_resource_delta, run_active_action, run_card_composition_rewards,
 };
 pub use promotion::run_promotions;
-pub(super) use promotion::sync_cycle_roster;
+pub(super) use promotion::{run_defender_reserve_entries, sync_cycle_roster};
 use refill::run_opening_hand_refill;
 pub use refill::*;
 pub use resolution::*;

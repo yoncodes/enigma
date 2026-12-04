@@ -63,4 +63,12 @@ impl PromotionBatch {
     pub fn promotions(&self) -> &[Promotion] {
         &self.promotions
     }
+
+    pub(crate) fn is_regular_defender_entry(&self) -> bool {
+        !self.is_empty()
+            && self
+                .promotions
+                .iter()
+                .all(|promotion| promotion.team_type == 2 && promotion.queued_reserve.is_none())
+    }
 }

@@ -508,6 +508,26 @@ pub fn run_entity_card_cleanup(
     owner_uids: impl IntoIterator<Item = i64>,
 ) -> Result<DrainResult, DrainError> {
     let mut result = begin_round_phase(RoundPhase::EntityCardCleanup);
+    append_entity_card_cleanup(
+        &mut result,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        owner_uids,
+    )?;
+    Ok(result)
+}
+
+pub(super) fn append_entity_card_cleanup(
+    result: &mut DrainResult,
+    battle: BattleAccess<'_>,
+    owner_uids: impl IntoIterator<Item = i64>,
+) -> Result<(), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     for owner_uid in owner_uids {
         if managers.hp.current(owner_uid) > 0 {
             continue;
@@ -567,7 +587,7 @@ pub fn run_entity_card_cleanup(
             .map(|uid| (uid, 1))
             .collect::<Vec<_>>();
         append_round_phase(
-            &mut result,
+            result,
             run_card_composition_rewards(
                 managers,
                 pool,
@@ -579,5 +599,5 @@ pub fn run_entity_card_cleanup(
             )?,
         );
     }
-    Ok(result)
+    Ok(())
 }

@@ -106,6 +106,7 @@ pub enum RoundPhase {
     EntityBuffCleanup,
     EntityCardCleanup,
     EntityEntrySetup,
+    DefenderReserveEntry,
     ReserveCycle,
 }
 

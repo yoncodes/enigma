@@ -348,11 +348,18 @@ impl BattleRuntime {
         if needs_refill && runs_phase_two {
             fight_steps.extend(project_result(schedule::run_round_deal(2), wire)?);
         }
+        let defeated_defender_slots = self
+            .managers
+            .entity
+            .defeated_main_uids(2, &self.managers.hp);
         let promotions = if ended_during_attacker_actions {
             Default::default()
         } else {
             self.managers.promote_reserves(&mut self.fight)
         };
+        let defender_reserve_entry = fight_version == FightVersion::V7
+            && !ended_after_attacker_settlement
+            && promotions.is_regular_defender_entry();
         self.objectives.record_promotions(promotions.promotions());
         if !promotions.is_empty() {
             self.managers.sync_roster(&self.fight);
@@ -361,14 +368,28 @@ impl BattleRuntime {
                     .expect("battle runtime was not constructed with a catalog"),
                 &self.fight,
             );
-            let promotion = schedule::run_promotions(
-                &pool,
-                &mut self.managers,
-                catalog,
-                &mut self.determinism,
-                context,
-                &promotions,
-            )
+            let promotion = if defender_reserve_entry {
+                schedule::run_defender_reserve_entries(
+                    BattleAccess::new(
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        context,
+                    ),
+                    &promotions,
+                    &defeated_defender_slots,
+                )
+            } else {
+                schedule::run_promotions(
+                    &pool,
+                    &mut self.managers,
+                    catalog,
+                    &mut self.determinism,
+                    context,
+                    &promotions,
+                )
+            }
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&promotion);
             fight_steps.extend(project_result(promotion, wire)?);
@@ -378,6 +399,9 @@ impl BattleRuntime {
                 .defender_all
                 .iter()
                 .filter(|entity| self.managers.hp.current(entity.uid) <= 0)
+                .filter(|entity| {
+                    !defender_reserve_entry || !defeated_defender_slots.contains(&entity.uid)
+                })
                 .map(|entity| entity.uid)
                 .collect::<Vec<_>>();
             let card_cleanup = schedule::run_entity_card_cleanup(
