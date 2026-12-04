@@ -549,12 +549,17 @@ impl CardPacket {
     ) -> ActEffect {
         let mut card = failure.card.as_ref().clone();
         card.card_type = Some(0);
+        let direction = if failure.requested_delta > 0 {
+            "1"
+        } else {
+            "0"
+        };
         ActEffect {
             target_id: Some(failure.owner_uid),
             effect_type: Some(EffectType::Playchangerankfail as i32),
             effect_num: Some(failure.card_index),
             effect_num1: Some(0),
-            reserve_str: Some("0".to_owned()),
+            reserve_str: Some(direction.to_owned()),
             card_info: Some(wire_card(card)),
             team_type: Some(1),
             ..Default::default()

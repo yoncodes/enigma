@@ -199,3 +199,22 @@ fn play_around_rank_up_is_owned_by_the_player_team() {
     assert_eq!(effect.effect_num1, Some(1));
     assert_eq!(effect.card_info.unwrap().card_type, Some(0));
 }
+
+#[test]
+fn failed_queued_rank_change_carries_the_attempted_direction() {
+    use crate::engine::manager::card::CardRankFailure;
+
+    for (requested_delta, direction) in [(1, "1"), (2, "1"), (-1, "0")] {
+        let effect = CardPacket::play_around_rank_failure(&CardRankFailure {
+            owner_uid: 10,
+            card_index: 4,
+            card: Box::new(CardInfo::default()),
+            requested_delta,
+        });
+        assert_eq!(
+            effect.effect_type,
+            Some(EffectType::Playchangerankfail as i32)
+        );
+        assert_eq!(effect.reserve_str.as_deref(), Some(direction));
+    }
+}
