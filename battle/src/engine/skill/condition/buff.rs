@@ -566,6 +566,21 @@ fn status_type_count_args(raw_args: &[String]) -> Option<(i32, i32, Vec<i32>)> {
     Some((divisor, max_count, status_ids))
 }
 
+pub fn status_category_type_count(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let status_ids = parse_buff_ids(raw_args)?;
+    status_ids.iter().all(|status| *status > 0).then_some(
+        ParsedConditionKind::PerTeamBuffStatusTypeCount {
+            status_ids,
+            divisor: 1,
+            max_count: i32::MAX,
+        },
+    )
+}
+
 pub fn per_distinct_status_type_count(
     _: i32,
     _: &str,

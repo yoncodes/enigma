@@ -74,6 +74,10 @@ pub enum RuleIssueReason {
     MissingBehavior,
     MissingBuff,
     MissingSummoned,
+    UnsupportedConditionBehavior {
+        condition: DefinitionKey,
+        required: DefinitionKey,
+    },
     MissingConditionDriver {
         condition: DefinitionKey,
         event: EventKind,
@@ -87,10 +91,19 @@ pub enum RuleIssueReason {
 
 impl RuleIssueReason {
     pub const fn is_blocking(self) -> bool {
-        !matches!(
-            self,
-            Self::UnsupportedBehavior | Self::MissingConditionDriver { .. }
-        )
+        !matches!(self, Self::UnsupportedBehavior) && self.unsupported_condition().is_none()
+    }
+
+    pub const fn unsupported_condition(self) -> Option<(DefinitionKey, &'static str)> {
+        match self {
+            Self::MissingConditionDriver { condition, .. } => {
+                Some((condition, "missing required event driver"))
+            }
+            Self::UnsupportedConditionBehavior { condition, .. } => {
+                Some((condition, "unsupported behavior context"))
+            }
+            _ => None,
+        }
     }
 
     pub(crate) const fn is_condition_error(self) -> bool {

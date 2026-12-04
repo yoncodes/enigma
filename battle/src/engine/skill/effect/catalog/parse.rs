@@ -101,9 +101,9 @@ pub(super) enum SlotParseError {
         condition: DefinitionKey,
         required: DefinitionKey,
     },
-    MissingConditionDriver {
+    UnsupportedCondition {
         condition: DefinitionKey,
-        event: EventKind,
+        reason: RuleIssueReason,
     },
     Target {
         raw: String,
@@ -204,9 +204,25 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         });
     }
     if let Err(RouteError::MissingConditionDriver { condition, event }) = &compiled_route {
-        return Err(SlotParseError::MissingConditionDriver {
+        return Err(SlotParseError::UnsupportedCondition {
             condition: *condition,
-            event: *event,
+            reason: RuleIssueReason::MissingConditionDriver {
+                condition: *condition,
+                event: *event,
+            },
+        });
+    }
+    if let Err(RouteError::UnsupportedConditionBehavior {
+        condition,
+        required,
+    }) = &compiled_route
+    {
+        return Err(SlotParseError::UnsupportedCondition {
+            condition: *condition,
+            reason: RuleIssueReason::UnsupportedConditionBehavior {
+                condition: *condition,
+                required: *required,
+            },
         });
     }
     let parsed_condition_target =

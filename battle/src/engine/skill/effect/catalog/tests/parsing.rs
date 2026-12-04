@@ -833,3 +833,24 @@ fn replacing_an_effect_updates_its_aliased_subscription_lanes() {
             .is_empty()
     );
 }
+
+#[test]
+fn per_status_type_count_stays_unsupported_outside_attribute_fixes() {
+    let db = crate::test_support::game_data();
+    for effect in [124200141, 12740061] {
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.extend_roots(db, [effect], []);
+        let issue = catalog
+            .issues(effect)
+            .iter()
+            .find(|issue| {
+                matches!(
+                    issue.reason,
+                    RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                        if condition == DefinitionKey::new(85201, "PerBuffTypeCountGroupByTypeId")
+                )
+            })
+            .expect("85201 outside AttrFix reports its unsupported behavior");
+        assert!(!issue.reason.is_blocking());
+    }
+}

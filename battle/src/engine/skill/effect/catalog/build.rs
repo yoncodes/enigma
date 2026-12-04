@@ -366,9 +366,9 @@ impl SkillEffectCatalog {
                     issue.raw = condition.to_owned();
                     self.issues.entry(row.id).or_default().push(issue);
                 }
-                Err(SlotParseError::MissingConditionDriver {
+                Err(SlotParseError::UnsupportedCondition {
                     condition: key,
-                    event,
+                    reason,
                 }) => {
                     self.issues.entry(row.id).or_default().push(RuleIssue {
                         effect_id: row.id,
@@ -376,10 +376,7 @@ impl SkillEffectCatalog {
                         opcode: Some(key.opcode),
                         type_name: Some(key.type_name.to_owned()),
                         raw: condition.to_owned(),
-                        reason: RuleIssueReason::MissingConditionDriver {
-                            condition: key,
-                            event,
-                        },
+                        reason,
                     });
                 }
                 Err(SlotParseError::Target {
@@ -467,7 +464,7 @@ impl SkillEffectCatalog {
                 continue;
             }
             for issue in issues {
-                if matches!(issue.reason, RuleIssueReason::MissingConditionDriver { .. }) {
+                if issue.reason.unsupported_condition().is_some() {
                     tracing::warn!(
                         skill_effect_id = issue.effect_id,
                         slot = issue.slot,

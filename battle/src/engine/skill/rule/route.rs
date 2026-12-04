@@ -94,6 +94,10 @@ pub enum RouteError {
         condition: DefinitionKey,
         args: Vec<String>,
     },
+    UnsupportedConditionBehavior {
+        condition: DefinitionKey,
+        required: DefinitionKey,
+    },
     MissingConditionDriver {
         condition: DefinitionKey,
         event: EventKind,
@@ -279,6 +283,14 @@ fn compile_branch(
                     type_name: condition.type_name.clone(),
                 }
             })?;
+        if let Some(required) = definition.required_behavior
+            && Some(required) != options.behavior
+        {
+            return Err(RouteError::UnsupportedConditionBehavior {
+                condition: definition.key,
+                required,
+            });
+        }
         if definition.strict_arguments
             && matches!(condition.kind, ParsedConditionKind::Unsupported(_))
         {
