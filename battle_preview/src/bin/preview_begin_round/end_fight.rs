@@ -42,7 +42,7 @@ pub(super) fn from_args(args: &mut Vec<String>) -> anyhow::Result<Option<PathBuf
     Ok(Some(path))
 }
 
-pub(super) fn report(path: &Path, replay: &Summary) -> anyhow::Result<()> {
+pub(super) fn report(path: &Path, output: &Path, replay: &Summary) -> anyhow::Result<()> {
     let mut value = serde_json::from_str(&fs::read_to_string(path)?)?;
     normalize_live_json(&mut value);
     let record = value
@@ -91,6 +91,14 @@ pub(super) fn report(path: &Path, replay: &Summary) -> anyhow::Result<()> {
     } else {
         println!("{} end_fight=MATCH", path.display());
     }
+    if let Some(parent) = output.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(
+        output,
+        serde_json::to_vec_pretty(&json!({"generated": actual, "captured": expected}))?,
+    )?;
+    println!("terminal_comparison={}", output.display());
     Ok(())
 }
 

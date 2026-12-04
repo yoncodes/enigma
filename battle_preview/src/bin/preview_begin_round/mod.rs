@@ -181,7 +181,9 @@ fn run() -> anyhow::Result<()> {
                 .terminal
                 .as_ref()
                 .context("replay did not finish the selected round")?;
-            end_fight::report(capture, terminal)?;
+            let output =
+                output_path(&input_root, &output_root, capture)?.with_extension("comparison.json");
+            end_fight::report(capture, &output, terminal)?;
         }
     }
 
@@ -1053,9 +1055,13 @@ fn round_indices(path: &Path, through: i32) -> anyhow::Result<Vec<i32>> {
 }
 
 fn output_path(input_root: &Path, output_root: &Path, input: &Path) -> anyhow::Result<PathBuf> {
-    Ok(match input.strip_prefix(input_root) {
-        Ok(path) => output_root.join(path),
-        Err(_) => battle_preview::external_output_path(output_root, &fs::canonicalize(input)?),
+    let input = fs::canonicalize(input)?;
+    let relative = fs::canonicalize(input_root)
+        .ok()
+        .and_then(|root| input.strip_prefix(root).ok().map(PathBuf::from));
+    Ok(match relative {
+        Some(path) => output_root.join(path),
+        None => battle_preview::external_output_path(output_root, &input),
     })
 }
 
