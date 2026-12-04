@@ -347,12 +347,15 @@ impl BattleRuntime {
             fight_steps.extend(project_result(refill_settlement, wire)?);
         }
         if needs_refill && runs_phase_two {
-            fight_steps.extend(project_result(schedule::run_round_deal(2), wire)?);
+            fight_steps.extend(project_result(
+                schedule::run_round_deal(Side::Defender.team_type()),
+                wire,
+            )?);
         }
         let defeated_defender_slots = self
             .managers
             .entity
-            .defeated_main_uids(2, &self.managers.hp);
+            .defeated_main_uids(Side::Defender.team_type(), &self.managers.hp);
         let promotions = if ended_during_attacker_actions {
             Default::default()
         } else {
@@ -463,10 +466,10 @@ impl BattleRuntime {
                     &mut self.determinism,
                     defender_context,
                 ),
-                1,
+                Side::Attacker.team_type(),
                 &wave_entry_condition_uids,
                 (fight_version == FightVersion::V7 && !wave_defeated_after_attacker_settlement)
-                    .then_some(2),
+                    .then_some(Side::Defender.team_type()),
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&before_ai);

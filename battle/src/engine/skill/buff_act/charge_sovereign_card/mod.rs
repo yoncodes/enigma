@@ -61,7 +61,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Result<Vec<BuffActRuleOp>, 
     };
     if !super::subscriber_is_kind(subscriber, BuffActKind::SovereignCardCharge)
         || !Side::Attacker.is(subscriber.team_type)
-        || context.managers.entity.team_type(subscriber.owner_uid) != Some(1)
+        || !Side::Attacker.is(context.managers.entity.team_type(subscriber.owner_uid))
     {
         return Err(error(ChargeFailure::InvalidContext));
     }

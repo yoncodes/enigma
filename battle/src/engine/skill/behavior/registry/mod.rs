@@ -710,8 +710,6 @@ pub(crate) fn emit_runtime_ops(
     RUNTIME_EMITTERS[index](context, slot, catalog)
 }
 
-pub(crate) const CHANGE_POWER_OPCODE: i32 = CHANGE_POWER_KEY.opcode;
-
 behavior_definitions! {
     [60295] "UnnamedStrengthen" => super::sovereign_enhancement::Handler, SovereignEnhancement, SourceOpening, destination;
     [60296] "UnnamedMoveCard" => super::sovereign_boost::Handler, InitialSovereignBoost, Immediate, destination;

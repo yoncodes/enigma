@@ -3,7 +3,7 @@ use crate::engine::{
     fight::versions::FightVersion,
     manager::{eureka::PowerType, ex_point::ExPointKind},
     skill::{
-        behavior::registry::{self, CHANGE_POWER_OPCODE},
+        behavior::registry::{self, CHANGE_POWER_KEY},
         condition::{ParsedCondition, ParsedConditionKind},
         effect::SkillEffectSlot,
         target::{TargetPool, TargetResolver},
@@ -19,7 +19,10 @@ pub(crate) struct PooledMoxie {
 impl PooledMoxie {
     pub(crate) fn for_slot(slot: &SkillEffectSlot, version: FightVersion) -> Option<Self> {
         if version != FightVersion::V7
-            || slot.behavior.spec.key.opcode != CHANGE_POWER_OPCODE
+            || !CHANGE_POWER_KEY.matches(
+                slot.behavior.spec.key.opcode,
+                &slot.behavior.spec.key.type_name,
+            )
             || !matches!(slot.behavior.args.as_slice(), [power, 1] if *power == PowerType::AssistBoss.id())
             || slot.condition_target != slot.target
             || slot.target_from_condition

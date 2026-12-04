@@ -51,7 +51,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Result<Vec<BuffActRuleOp>, 
     };
     if !super::subscriber_is_kind(subscriber, BuffActKind::SovereignCardUnlock)
         || !Side::Attacker.is(subscriber.team_type)
-        || context.managers.entity.team_type(subscriber.owner_uid) != Some(1)
+        || !Side::Attacker.is(context.managers.entity.team_type(subscriber.owner_uid))
         || context.event.map(BattleEvent::kind) != Some(EventKind::SovereignUnlock)
     {
         return Err(error(UnlockFailure::InvalidContext));

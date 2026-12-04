@@ -7,7 +7,7 @@ use crate::engine::{
         eureka::EUREKA_RESOURCE_ID,
     },
     skill::{
-        behavior::registry::CHANGE_POWER_OPCODE,
+        behavior::registry::CHANGE_POWER_KEY,
         rule::{
             RuleDomain,
             output::{BattleCommand, RuleOp},
@@ -39,10 +39,7 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         && change.applied_delta == 0
         && change.source_uid == subscriber.owner_uid
         && change.origin.domain == RuleDomain::Behavior
-        && change
-            .origin
-            .key
-            .matches(CHANGE_POWER_OPCODE, "ChangePower")
+        && change.origin.key == CHANGE_POWER_KEY
     {
         BuffActFrameScope::ActionOrSubscriberFrame
     } else {
