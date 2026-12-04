@@ -68,6 +68,11 @@ pub(super) fn condition_repeat_count(
             managers.map(|managers| super::super::no_action_unit::count(source_uid, managers, pool))
         }
         ParsedConditionKind::ShareDamage => Some(context.damage_shared_count.max(1)),
+        ParsedConditionKind::PerStatusCategoryTypeCount { statuses } => managers.map(|managers| {
+            managers
+                .buff
+                .status_category_type_count(condition_targets, statuses)
+        }),
         ParsedConditionKind::PerTeamBuffStatusTypeCount {
             status_ids,
             divisor,
@@ -80,10 +85,10 @@ pub(super) fn condition_repeat_count(
             .clamp(0, *max_count)
         }),
         ParsedConditionKind::PerFieldAllyStatusTypeCount {
-            status_ids,
+            statuses,
             divisor,
             max_count,
-        } => buff::field_ally_status_type_count(source_uid, status_ids, pool, managers)
+        } => buff::field_ally_status_type_count(source_uid, statuses, pool, managers)
             .map(|count| (count / *divisor).min(*max_count)),
         ParsedConditionKind::PerConduitCounter {
             kind,

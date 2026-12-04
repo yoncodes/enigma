@@ -321,7 +321,7 @@ pub(super) fn per_team_buff_status_type_count(
 
 pub(super) fn field_ally_status_type_count(
     source_uid: i64,
-    status_ids: &[i32],
+    statuses: &[crate::engine::manager::buff::BuffStatus],
     pool: &TargetPool,
     managers: Option<&BattleManagers>,
 ) -> Option<i32> {
@@ -331,11 +331,7 @@ pub(super) fn field_ally_status_type_count(
         .into_iter()
         .map(|ally| ally.uid)
         .collect::<Vec<_>>();
-    Some(
-        managers
-            .buff
-            .authored_status_type_count(&allies, status_ids),
-    )
+    Some(managers.buff.status_category_type_count(&allies, statuses))
 }
 
 pub(super) fn buff_added(

@@ -74,7 +74,7 @@ fn desire_for_blood_counts_distinct_status_types_for_each_modifier() {
     for (buff_ids, eligible) in [
         (&[31090112][..], 0),
         (&[31090112, 31090131][..], 1),
-        (&[31090112, 31090131, 7111, 7111][..], 2),
+        (&[31090112, 31090131, 7111, 7111, 401301][..], 2),
     ] {
         let fight = Fight {
             defender: Some(FightTeam {

@@ -349,10 +349,8 @@ impl BuffManager {
         })
     }
 
-    pub(crate) fn authored_status_type_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
-        self.distinct_buff_types(uids, |definition| {
-            status_ids.contains(&definition.status_id)
-        })
+    pub(crate) fn status_category_type_count(&self, uids: &[i64], statuses: &[BuffStatus]) -> i32 {
+        self.distinct_buff_types(uids, |definition| statuses.contains(&definition.status))
     }
 
     fn distinct_buff_types(&self, uids: &[i64], matches: impl Fn(&BuffDefinition) -> bool) -> i32 {

@@ -549,7 +549,7 @@ pub fn per_field_ally_status_type_count(
     Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
         divisor,
         max_count,
-        status_ids,
+        statuses: status_categories(status_ids)?,
     })
 }
 
@@ -571,14 +571,14 @@ pub fn status_category_type_count(
     _: &str,
     raw_args: &[String],
 ) -> Option<ParsedConditionKind> {
-    let status_ids = parse_buff_ids(raw_args)?;
-    status_ids.iter().all(|status| *status > 0).then_some(
-        ParsedConditionKind::PerTeamBuffStatusTypeCount {
-            status_ids,
-            divisor: 1,
-            max_count: i32::MAX,
-        },
-    )
+    Some(ParsedConditionKind::PerStatusCategoryTypeCount {
+        statuses: status_categories(parse_buff_ids(raw_args)?)?,
+    })
+}
+
+fn status_categories(ids: Vec<i32>) -> Option<Vec<BuffStatus>> {
+    let statuses = ids.into_iter().map(BuffStatus::from_id).collect::<Vec<_>>();
+    (!statuses.contains(&BuffStatus::Unknown)).then_some(statuses)
 }
 
 pub fn per_distinct_status_type_count(

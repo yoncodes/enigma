@@ -499,6 +499,8 @@ fn post_hit_status_ceiling_is_inclusive() {
 
 #[test]
 fn team_status_type_groups_keep_divisor_cap_and_categories() {
+    use crate::engine::manager::buff::BuffStatus;
+
     assert_eq!(
         parse(
             539301,
@@ -506,7 +508,13 @@ fn team_status_type_groups_keep_divisor_cap_and_categories() {
             &["3".into(), "5".into(), "1,3,5,7,14".into()]
         ),
         Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
-            status_ids: vec![1, 3, 5, 7, 14],
+            statuses: vec![
+                BuffStatus::StatsUp,
+                BuffStatus::Counter,
+                BuffStatus::PositiveStatus,
+                BuffStatus::Shield,
+                BuffStatus::Channel,
+            ],
             divisor: 3,
             max_count: 5,
         })

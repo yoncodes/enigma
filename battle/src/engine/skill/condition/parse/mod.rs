@@ -128,13 +128,16 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         threshold: i32,
     },
+    PerStatusCategoryTypeCount {
+        statuses: Vec<crate::engine::manager::buff::BuffStatus>,
+    },
     PerTeamBuffStatusTypeCount {
         status_ids: Vec<i32>,
         divisor: i32,
         max_count: i32,
     },
     PerFieldAllyStatusTypeCount {
-        status_ids: Vec<i32>,
+        statuses: Vec<crate::engine::manager::buff::BuffStatus>,
         divisor: i32,
         max_count: i32,
     },
