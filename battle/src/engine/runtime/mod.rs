@@ -461,11 +461,24 @@ impl BattleRuntime {
     }
 
     pub fn attack_statistics(&self) -> Vec<FightStatistics> {
-        self.fight
+        use crate::engine::fight::rules::ATTACKER_SIDE_UID;
+
+        let attackers = self
+            .fight
             .attacker
             .iter()
             .flat_map(|team| team.entitys.iter().chain(&team.sub_entitys))
-            .filter_map(|entity| entity.uid)
+            .filter_map(|entity| entity.uid);
+        let side_with_history = self.fight_version() == FightVersion::V7
+            && !self
+                .managers
+                .buff
+                .added_history_for_owner(ATTACKER_SIDE_UID)
+                .is_empty()
+            && !attackers.clone().any(|uid| uid == ATTACKER_SIDE_UID);
+
+        attackers
+            .chain(side_with_history.then_some(ATTACKER_SIDE_UID))
             .map(|hero_uid| FightStatistics {
                 hero_uid: Some(hero_uid),
                 harm: Some(self.managers.hp.total_damage_dealt(hero_uid)),

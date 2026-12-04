@@ -493,3 +493,56 @@ fn end_fight_statistics_project_owned_runtime_history() {
     assert_eq!(stats[0].cards[0].use_count, Some(1));
     assert_eq!(stats[0].get_buffs, vec![70015]);
 }
+
+#[test]
+fn v7_end_fight_statistics_include_attacker_side_buff_history() {
+    use crate::engine::{
+        fight::rules::ATTACKER_SIDE_UID,
+        manager::buff::{BuffCommand, BuffGrant},
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    crate::test_support::init_config();
+    for version in [FightVersion::V6, FightVersion::V7] {
+        let mut runtime = runtime(Fight {
+            version: Some(version.as_i32()),
+            ..Default::default()
+        });
+        assert!(runtime.attack_statistics().is_empty());
+
+        let buffs = [116385114, 116385102];
+        for buff_id in buffs {
+            runtime
+                .managers
+                .execute_buff(BuffCommand::Grant(BuffGrant {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(1, "AddBuff"),
+                    },
+                    source_uid: ATTACKER_SIDE_UID,
+                    target_uid: ATTACKER_SIDE_UID,
+                    buff_id,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                }))
+                .unwrap();
+        }
+
+        let stats = runtime.attack_statistics();
+        match version {
+            FightVersion::V6 => assert!(stats.is_empty()),
+            FightVersion::V7 => assert_eq!(
+                stats,
+                [FightStatistics {
+                    hero_uid: Some(ATTACKER_SIDE_UID),
+                    harm: Some(0),
+                    hurt: Some(0),
+                    heal: Some(0),
+                    cards: vec![],
+                    get_buffs: buffs.to_vec(),
+                }]
+            ),
+        }
+    }
+}
