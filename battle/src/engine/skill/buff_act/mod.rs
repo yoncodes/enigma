@@ -342,6 +342,7 @@ pub enum BuffActFrameScope {
     ParentFrame,
     SubscriberFrame,
     ActionFrame,
+    ActionOrSubscriberFrame,
     IndependentEvent,
 }
 

@@ -291,8 +291,11 @@ fn queued_reaction_pass(
                 }),
                 _ => None,
             };
-            let action_frame =
-                scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::ActionFrame;
+            let parent_scope = match scoped.scope {
+                BuffActFrameScope::ActionFrame => action_path,
+                BuffActFrameScope::ActionOrSubscriberFrame => action_path.or(parent_path),
+                _ => parent_path,
+            };
             let independent_event =
                 scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::IndependentEvent;
             let source_uid = match scoped.source {
@@ -324,14 +327,7 @@ fn queued_reaction_pass(
                 skill_execution: None,
                 frame_path: reused_path.map(|path| path.to_vec()),
                 parent_path: (reused_path.is_none() && !independent_event)
-                    .then(|| {
-                        if action_frame {
-                            action_path
-                        } else {
-                            parent_path
-                        }
-                        .map(|path| path.to_vec())
-                    })
+                    .then(|| parent_scope.map(|path| path.to_vec()))
                     .flatten(),
                 frame_group: instance_group
                     .or_else(|| scoped.group_with_siblings.then(|| frame_group.clone())),
