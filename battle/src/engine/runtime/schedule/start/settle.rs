@@ -314,17 +314,6 @@ pub(crate) fn settle_round_start(
     if fight_version == FightVersion::V7 {
         append_round_phase(
             &mut settlement,
-            drain::run_skill_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                ROUND_START_THRESHOLD_SETUP,
-                None,
-                drain::SetupFrameContainer::Standalone,
-            )?,
-        );
-    }
-    if fight_version == FightVersion::V7 {
-        append_round_phase(
-            &mut settlement,
             drain::run_buff_act_setup_schedule_for_owners_in_round_phase(
                 managers,
                 pool,
@@ -405,6 +394,15 @@ pub(crate) fn settle_round_start(
     let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
     append_round_phase(&mut sync_phase, sync_setup);
     let deferred_settlement_setup = if fight_version == FightVersion::V7 {
+        append_round_phase(
+            &mut sync_phase,
+            drain::run_skill_setup_schedule(
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+                ROUND_START_THRESHOLD_SETUP,
+                None,
+                drain::SetupFrameContainer::Standalone,
+            )?,
+        );
         drain::run_skill_setup_schedule(
             drain::BattleAccess::new(managers, pool, catalog, determinism, context),
             ROUND_START_SETTLEMENT_SETUP,
