@@ -6,6 +6,7 @@ use sonettobuf::{
 };
 
 use crate::engine::{
+    diagnostics::{self, TraceArea},
     manager::{
         BattleManagers,
         card::{
@@ -300,6 +301,14 @@ fn plan_cards(
         catalog,
         determinism,
     };
+    let trace = diagnostics::enabled(TraceArea::Auto);
+    if trace {
+        eprintln!(
+            "auto plan round={} action_clock={}",
+            fight.cur_round.unwrap_or(1),
+            round_state.cur_round
+        );
+    }
     loop {
         let choices = queue
             .cards
@@ -428,6 +437,9 @@ fn plan_cards(
             played: queue.cards.played(),
         },
     );
+    if trace {
+        eprintln!("auto planned operations={opers:?}");
+    }
     Ok(Some(CardPlan { opers }))
 }
 
@@ -959,6 +971,23 @@ fn best_candidate(
         )
     };
     let best = candidates.iter().max_by_key(|candidate| rank(candidate));
+    if diagnostics::enabled(TraceArea::Auto) {
+        let pick_number = queue.cards.played().len() + 1;
+        let rank_leader = best.map(|candidate| candidate.card_index + 1);
+        eprintln!(
+            "auto pick={pick_number} ap={} requested_aim={preferred_target:?} rank_leader={rank_leader:?}",
+            queue.normal_ap
+        );
+        for candidate in &candidates {
+            eprintln!(
+                "auto pick={pick_number} hand_slot={} resource_kind={} resource={} rank={:?} {candidate:?}",
+                candidate.card_index + 1,
+                managers.ex_point.kind(candidate.source_uid),
+                managers.ex_point.get(candidate.source_uid),
+                rank(candidate)
+            );
+        }
+    }
     if let Some(pick) = precast
         && best.is_none_or(|candidate| {
             sovereign_waits(candidate) || (!candidate.ultimate && !candidate.free)

@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 /// Selects one independently traceable battle-engine subsystem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TraceArea {
+    Auto,
     Damage,
     Drain,
     Gauge,
@@ -18,6 +19,7 @@ pub enum TraceArea {
 #[derive(Debug, Default)]
 struct TraceFlags {
     all: bool,
+    auto: bool,
     damage: bool,
     drain: bool,
     gauge: bool,
@@ -39,6 +41,7 @@ pub fn enabled(area: TraceArea) -> bool {
     let flags = FLAGS.get_or_init(TraceFlags::from_environment);
     flags.all
         || match area {
+            TraceArea::Auto => flags.auto,
             TraceArea::Damage => flags.damage,
             TraceArea::Drain => flags.drain,
             TraceArea::Gauge => flags.gauge,
@@ -62,6 +65,7 @@ impl TraceFlags {
         for name in value.split(',').map(str::trim) {
             match name.to_ascii_lowercase().as_str() {
                 "all" => flags.all = true,
+                "auto" => flags.auto = true,
                 "damage" => flags.damage = true,
                 "drain" => flags.drain = true,
                 "gauge" => flags.gauge = true,
@@ -94,6 +98,8 @@ mod test {
         assert!(flags.condition);
         assert!(flags.event);
         assert!(!flags.drain);
+        assert!(!flags.auto);
+        assert!(TraceFlags::parse("auto").auto);
         assert!(!flags.all);
     }
 }
