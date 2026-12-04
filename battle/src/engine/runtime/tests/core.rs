@@ -495,6 +495,35 @@ fn end_fight_statistics_project_owned_runtime_history() {
 }
 
 #[test]
+fn v7_end_fight_statistics_include_the_configured_attacker_assist() {
+    let assist = |uid| FightEntityInfo {
+        uid: Some(uid),
+        ..Default::default()
+    };
+    for (version, expected) in [(6, vec![10]), (7, vec![10, -23])] {
+        let runtime = runtime(Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![assist(10)],
+                assist_boss: Some(assist(-23)),
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                assist_boss: Some(assist(-24)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let actors = runtime
+            .attack_statistics()
+            .into_iter()
+            .filter_map(|statistics| statistics.hero_uid)
+            .collect::<Vec<_>>();
+        assert_eq!(actors, expected);
+    }
+}
+
+#[test]
 fn v7_end_fight_statistics_include_attacker_side_buff_history() {
     use crate::engine::{
         fight::rules::ATTACKER_SIDE_UID,

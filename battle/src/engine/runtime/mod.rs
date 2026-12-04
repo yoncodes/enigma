@@ -470,7 +470,17 @@ impl BattleRuntime {
             .iter()
             .flat_map(|team| team.entitys.iter().chain(&team.sub_entitys))
             .filter_map(|entity| entity.uid);
-        let side_with_history = self.fight_version() == FightVersion::V7
+        let version_seven = self.fight_version() == FightVersion::V7;
+        let assist_boss = self
+            .fight
+            .attacker
+            .as_ref()
+            .filter(|_| version_seven)
+            .and_then(|team| team.assist_boss.as_ref()?.uid)
+            .filter(|&uid| {
+                uid != ATTACKER_SIDE_UID && !attackers.clone().any(|actor| actor == uid)
+            });
+        let side_with_history = version_seven
             && !self
                 .managers
                 .buff
@@ -479,6 +489,7 @@ impl BattleRuntime {
             && !attackers.clone().any(|uid| uid == ATTACKER_SIDE_UID);
 
         attackers
+            .chain(assist_boss)
             .chain(side_with_history.then_some(ATTACKER_SIDE_UID))
             .map(|hero_uid| FightStatistics {
                 hero_uid: Some(hero_uid),
