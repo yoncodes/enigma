@@ -346,11 +346,6 @@ pub const fn psychube_requires_synchronization_damage(
     metadata
 }
 
-pub const fn child_buff_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.consequence = ConsequencePolicy::ChildBuffGrant;
-    metadata
-}
-
 pub const fn ally_action_buff_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.consequence = ConsequencePolicy::AllyActionBuffGrant;
     metadata

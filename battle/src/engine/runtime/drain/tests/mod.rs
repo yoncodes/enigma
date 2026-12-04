@@ -90,7 +90,6 @@ fn source_relative_grant_keeps_snapshot_when_selecting_a_uid_lane() {
 
     use crate::engine::skill::condition::registry::ConsequencePolicy;
     for (consequence, relation) in [
-        (ConsequencePolicy::ChildBuffGrant, BuffGrantRelation::Child),
         (
             ConsequencePolicy::NormalBuffGrant,
             BuffGrantRelation::Normal,

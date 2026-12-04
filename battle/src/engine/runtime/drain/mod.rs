@@ -791,7 +791,6 @@ fn attach_relation(
     use crate::engine::skill::condition::registry::ConsequencePolicy;
 
     let relation = match consequence {
-        ConsequencePolicy::ChildBuffGrant => BuffGrantRelation::Child,
         ConsequencePolicy::NormalBuffGrant => BuffGrantRelation::Normal,
         ConsequencePolicy::AllyActionBuffGrant => BuffGrantRelation::AllyAction,
         _ => return command,

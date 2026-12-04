@@ -947,10 +947,10 @@ fn completed_skill_id_uses_the_authored_cast_list_after_hits() {
 }
 
 #[test]
-fn child_buff_allocation_is_owned_by_the_exact_condition_route() {
+fn active_skill_id_grants_use_the_configured_uid_lane() {
     assert_eq!(
         find_key(662208, "ActiveUseSkillId").map(|definition| definition.consequence),
-        Some(ConsequencePolicy::ChildBuffGrant)
+        Some(ConsequencePolicy::Default)
     );
     assert_eq!(
         find_key(502208, "ActiveUseSkill").map(|definition| definition.consequence),
