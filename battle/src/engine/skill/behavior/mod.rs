@@ -42,6 +42,7 @@ mod power_skill_rate;
 pub mod precast;
 pub mod prepare_skill;
 pub(crate) mod queue_rank_by_tag;
+mod queue_rank_next;
 pub mod rate;
 pub mod registry;
 pub mod resource;

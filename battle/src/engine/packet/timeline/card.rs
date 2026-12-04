@@ -174,7 +174,6 @@ pub(super) fn project_card(
         CardChangeKind::CastChannelRecorded
         | CardChangeKind::CastChannelResolved
         | CardChangeKind::CastChannelRemoved => Vec::new(),
-        CardChangeKind::QueuedRankChanged => Vec::new(),
         CardChangeKind::DeckTopRanksChanged => Vec::new(),
         CardChangeKind::HandRankChanged => {
             let entity = changes

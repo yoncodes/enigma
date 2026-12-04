@@ -335,53 +335,6 @@ fn emanation_card_adds_its_configured_lingering_glow() {
 }
 
 #[test]
-fn green_emanation_upgrades_the_configured_number_of_following_cards() {
-    let managers = BattleManagers::default();
-    let pool = crate::engine::skill::target::TargetPool::default();
-    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
-    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
-    let mut target = crate::engine::skill::target::TargetContext {
-        active_card_index: 2,
-        ..Default::default()
-    };
-    let behavior = ParsedBehavior::from_spec(
-        BehaviorSpec::new(60247, "AddCardRankNext"),
-        vec![3, 1],
-        vec!["3".to_owned(), "1".to_owned()],
-    );
-
-    let ops = Handler::emit_ops(
-        BehaviorOpContext {
-            source_uid: 10,
-            source_team: 1,
-            target_uid: 10,
-            active_skill_id: 0,
-            transfer_count: 1,
-            event: None,
-            managers: &managers,
-            pool: &pool,
-            determinism: &mut determinism,
-            modifiers: &mut modifiers,
-            target: &mut target,
-        },
-        &behavior,
-    )
-    .unwrap();
-
-    assert!(matches!(
-        ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Card(
-            CardCommand::RankUpQueued {
-                after_card_index: 2,
-                count: 3,
-                levels: 1,
-                ..
-            }
-        ))]
-    ));
-}
-
-#[test]
 fn creates_heat_scale_from_card_not_cal_size_linked_skill() {
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {

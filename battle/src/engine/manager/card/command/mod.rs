@@ -650,7 +650,6 @@ pub enum CardChangeKind {
     EnergyCleared,
     HandLimitChanged,
     HandLimitCleared,
-    QueuedRankChanged,
     QueuedRanksChanged,
     HandRankChanged,
     DeckTopRanksChanged,

@@ -217,6 +217,25 @@ impl CardManager {
         card_index: i32,
         levels: i32,
     ) -> Result<CardRankChange, CardRankFailure> {
+        self.change_rank(card_index, levels, |played| {
+            played.card.skill_id.unwrap_or(played.skill_id)
+        })
+    }
+
+    pub(crate) fn change_queued_skill_rank(
+        &mut self,
+        card_index: i32,
+        levels: i32,
+    ) -> Result<CardRankChange, CardRankFailure> {
+        self.change_rank(card_index, levels, |played| played.skill_id)
+    }
+
+    fn change_rank(
+        &mut self,
+        card_index: i32,
+        levels: i32,
+        rank_source: impl FnOnce(&PlayedCard) -> i32,
+    ) -> Result<CardRankChange, CardRankFailure> {
         let Some(played_index) = self
             .played
             .iter()
@@ -231,10 +250,7 @@ impl CardManager {
         };
         let catalog = self.deck.catalog();
         let owner_uid = self.played[played_index].card.uid.unwrap_or_default();
-        let original = self.played[played_index]
-            .card
-            .skill_id
-            .unwrap_or(self.played[played_index].skill_id);
+        let original = rank_source(&self.played[played_index]);
         let mut skill_id = original;
         for _ in 0..levels.unsigned_abs() {
             let next = if levels > 0 {
@@ -390,30 +406,5 @@ impl CardManager {
         }
         self.deck = deck;
         Ok(changes)
-    }
-
-    pub fn rank_up_played_after(&mut self, card_index: i32, count: i32, levels: i32) {
-        let indices = self
-            .played
-            .iter()
-            .enumerate()
-            .filter(|(_, played)| played.card_index > card_index)
-            .take(count.max(0) as usize)
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
-        for index in indices {
-            let played = &self.played[index];
-            let owner_uid = played.caster_uid;
-            let mut skill_id = played.skill_id;
-            for _ in 0..levels.max(0) {
-                let Some(next) = self.rank_up.get(&(owner_uid, skill_id)).copied() else {
-                    break;
-                };
-                skill_id = next;
-            }
-            let played = &mut self.played[index];
-            played.rank_change_pending |= played.skill_id != skill_id;
-            played.skill_id = skill_id;
-        }
     }
 }

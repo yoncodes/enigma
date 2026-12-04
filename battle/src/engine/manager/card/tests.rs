@@ -514,24 +514,68 @@ fn queued_rank_up_uses_the_cards_owner_skill_group() {
 }
 
 #[test]
-fn queued_rank_up_changes_only_the_requested_following_cards() {
-    let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
-    cards.rank_up.insert((11, 200), 201);
-    cards.rank_up.insert((12, 300), 301);
-    cards.play_card(0, None, None, None, None).unwrap();
-    cards.play_card(0, None, None, None, None).unwrap();
-    cards.play_card(0, None, None, None, None).unwrap();
+fn queue_preparation_changes_only_the_configured_following_cards() {
+    use crate::engine::skill::{
+        behavior::registry,
+        effect::SkillEffectCatalog,
+        rule::output::{BattleCommand, RuleOp},
+    };
+    crate::test_support::init_config();
+    let emanation = 31340169;
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [emanation], []);
+    let behavior = &catalog.get(emanation).unwrap().slots[0].behavior;
+    let collect = registry::find(behavior)
+        .unwrap()
+        .collect_queue_preparation
+        .unwrap();
+    let ops = collect(1, behavior).unwrap();
+    let [RuleOp::Command(BattleCommand::Card(command))] = ops.as_slice() else {
+        panic!("expected one queued rank command");
+    };
 
-    cards.rank_up_played_after(1, 1, 1);
+    let mut cards = CardManager::new(vec![
+        card(10, emanation),
+        card(11, 31200121),
+        card(12, 300),
+        card(13, 400),
+        card(14, 500),
+    ]);
+    cards.rank_up.extend([
+        ((11, 31200121), 31200122),
+        ((12, 300), 301),
+        ((13, 400), 401),
+        ((14, 500), 501),
+    ]);
+    for chosen_skill_id in [None, Some(31200161), None, None, None] {
+        cards
+            .execute_command(CardCommand::Play(CardPlay {
+                origin: CARD_PLAY_ORIGIN,
+                hand_index: 0,
+                target_uid: None,
+                chosen_skill_id,
+                choice: None,
+                recorded_skill: None,
+            }))
+            .unwrap();
+    }
 
+    let changes = cards.execute_command(command.clone()).unwrap();
+    assert!(matches!(
+        changes.rank_results.as_slice(),
+        [CardRankResult::Failed(failure), CardRankResult::Changed(first), CardRankResult::Changed(second)]
+            if failure.card_index == 2 && failure.requested_delta == 1
+                && first.card_index == 3 && second.card_index == 4
+    ));
     assert_eq!(
         cards
             .played()
             .iter()
             .map(|played| played.skill_id)
             .collect::<Vec<_>>(),
-        vec![100, 201, 300]
+        [emanation, 31200161, 301, 401, 500]
     );
+    assert_eq!(cards.played_skill_counts(11), [(31200161, 1)]);
+    assert_eq!(cards.played_skill_counts(12), [(301, 1)]);
 }
 
 #[test]
