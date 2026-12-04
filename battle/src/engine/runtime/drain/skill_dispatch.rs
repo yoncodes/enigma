@@ -1,8 +1,9 @@
 use crate::engine::{
     entity::attr::AttrId,
+    fight::versions::FightVersion,
     runtime::change::BattleChange,
     skill::{
-        action::{SkillExecutionMode, SkillRequest},
+        action::{SkillExecutionMode, SkillRequest, SkillTrigger},
         condition::registry::ConsequencePolicy,
     },
 };
@@ -76,12 +77,16 @@ pub(super) fn drain_skill(
     }
     let active_cast = matches!(trigger, SkillOpTrigger::Active)
         || matches!(&frame_owner, Some(FrameOwner::BuffAct { .. }));
-    // After terminal commitment, skip active skills that have not
-    // started a frame. Existing-frame continuations may finish settling.
+    // After terminal commitment, only admitted settlement work can start a skill frame.
     if active_cast
         && frame_path.is_none()
-        && managers.terminal_outcome().is_some()
+        && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
+        && !(invocation.trigger == SkillTrigger::RoundEndHeal
+            && managers.fight_version() == FightVersion::V7
+            && outcome
+                .winning_team()
+                .is_some_and(|winner| pool.team_type(invocation.plan.source_uid) == Some(winner)))
     {
         cancel_invocation_progress(managers, state, None, &invocation);
         return Ok(());

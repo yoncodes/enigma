@@ -230,6 +230,7 @@ pub enum SkillTrigger {
     None,
     Inherited,
     AssassinationReward,
+    RoundEndHeal,
     Explicit(i32),
 }
 

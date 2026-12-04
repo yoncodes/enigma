@@ -50,3 +50,68 @@ fn terminal_winner_settles_round_end_moxie_before_the_carrier_expires() {
     assert_eq!(managers.ex_point.get(-1), 1);
     assert_eq!(managers.buff.buff_id_amount(10, 31390152), 0);
 }
+
+#[test]
+fn terminal_winner_releases_configured_round_end_heals() {
+    init_config();
+    let healer = |uid: i64, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(1),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(5_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill: vec![30870161],
+        buffs: vec![BuffInfo {
+            uid: Some(uid.abs() + 100),
+            buff_id: Some(30870131),
+            from_uid: Some(uid),
+            duration: Some(2),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![healer(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![healer(-1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.commit_terminal(BattleOutcome::Victory);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let result = run_finished_attacker_settlement(
+        &mut managers,
+        &TargetPool::from_fight(&fight),
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let heals = result.events.iter().filter_map(|event| match event {
+        BattleEvent::HpHealed {
+            source_uid,
+            target_uid,
+            amount,
+            ..
+        } => Some((*source_uid, *target_uid, *amount)),
+        _ => None,
+    });
+    assert!(heals.eq([(10, 10, 500), (10, 10, 600)]));
+    assert_eq!(managers.hp.current(10), 2_100);
+    assert_eq!(managers.hp.current(-1), 1_000);
+    assert_eq!(managers.terminal_outcome(), Some(BattleOutcome::Victory));
+}
