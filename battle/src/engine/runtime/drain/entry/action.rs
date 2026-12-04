@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::runtime::determinism::ConduitAimSlot;
 
 pub fn run(
@@ -201,7 +202,7 @@ fn run_root_action(
     let source_uid = invocation.plan.source_uid;
     if root_action == RootAction::Round
         && invocation.card_index > 0
-        && current_pool.team_type(source_uid) == Some(2)
+        && Side::Defender.is(current_pool.team_type(source_uid))
     {
         managers
             .outgoing_loss_rate

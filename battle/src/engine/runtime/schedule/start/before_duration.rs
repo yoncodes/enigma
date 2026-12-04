@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 pub(super) fn run_round_start_before_duration(
     battle: BattleAccess<'_>,
@@ -41,7 +42,7 @@ pub(super) fn run_round_start_before_duration(
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
     let fight_version = managers.fight_version();
-    let setup = if team == 2 && fight_version == FightVersion::V7 {
+    let setup = if Side::Defender.is(team) && fight_version == FightVersion::V7 {
         ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7
     } else {
         ROUND_START_BEFORE_DURATION_SETUP
@@ -79,7 +80,7 @@ pub(super) fn run_round_start_before_duration(
             setup_owner_uids.clone()
         };
         if fight_version == FightVersion::V7
-            && team == 1
+            && Side::Attacker.is(team)
             && (stage, priority) == (SetupStage::RoundStart, -1)
         {
             append(
@@ -127,8 +128,8 @@ pub(super) fn run_round_start_before_duration(
     );
     let lane = drain::ReactionLane::BuffActsBeforeSettlement;
     let periodic_defender_settlement = fight_version == FightVersion::V7
-        && team == 2
-        && action_phase_team == Some(2)
+        && Side::Defender.is(team)
+        && Side::Defender.is(action_phase_team)
         && only_periodic_cure(managers, owner_uids, lane);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -217,7 +218,7 @@ fn only_periodic_cure(
             )
     });
     let periodic = |subscriber: &crate::engine::skill::subscriber::BuffActSubscriber| {
-        subscriber.key.definition == buff_act::cure::PERIODIC_KEY
+        subscriber.key.definition == buff_act::registry::PERIODIC_CURE_KEY
             && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
     };
     pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)

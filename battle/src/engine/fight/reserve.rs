@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use sonettobuf::FightEntityInfo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,9 +67,8 @@ impl PromotionBatch {
 
     pub(crate) fn is_regular_defender_entry(&self) -> bool {
         !self.is_empty()
-            && self
-                .promotions
-                .iter()
-                .all(|promotion| promotion.team_type == 2 && promotion.queued_reserve.is_none())
+            && self.promotions.iter().all(|promotion| {
+                Side::Defender.is(promotion.team_type) && promotion.queued_reserve.is_none()
+            })
     }
 }

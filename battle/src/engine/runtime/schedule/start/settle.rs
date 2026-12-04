@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 pub(super) fn round_start_setup_owner_uids(owner_uids: &[i64], team: i32) -> Vec<i64> {
     let mut setup_owner_uids = owner_uids.to_vec();
@@ -99,7 +100,7 @@ pub fn run_before_ai_round_start(
             context,
             &round_start_duration_snapshot,
         )?;
-        let split = team == 2 && managers.fight_version() == FightVersion::V7;
+        let split = Side::Defender.is(team) && managers.fight_version() == FightVersion::V7;
         let late_setup = drain::run_side_round_start_late(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             team,
@@ -125,7 +126,7 @@ pub fn run_before_ai_round_start(
                 )?,
             );
         }
-        if team == 2 && managers.field.get(team).is_some() {
+        if Side::Defender.is(team) && managers.field.get(team).is_some() {
             append(
                 &mut result,
                 drain::run_defender_array_sync(BattleAccess::new(
@@ -432,7 +433,7 @@ pub(crate) fn settle_round_start(
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
     for uid in scheduled_card_cleanup {
-        if managers.entity.team_type(uid) == Some(2)
+        if Side::Defender.is(managers.entity.team_type(uid))
             && !defeated_defenders.contains(&uid)
             && !managers
                 .entity

@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 fn monster_sp_attribute(
     resistance: Option<MonsterResistances>,
@@ -205,7 +206,7 @@ impl BattleManagers {
     pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {
         let fight_version = self.fight_version;
         entities(fight)
-            .filter(|entity| entity.team_type == Some(2))
+            .filter(|entity| Side::Defender.is(entity.team_type))
             .filter(|entity| entity.uid.is_some_and(|uid| self.hp.current(uid) > 0))
             .filter_map(|entity| {
                 let uid = entity.uid?;

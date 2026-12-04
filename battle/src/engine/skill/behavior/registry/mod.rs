@@ -9,8 +9,6 @@ use crate::engine::skill::{
 };
 
 pub type BehaviorPhase = SkillPhase;
-pub(crate) const ADD_BUFF_KEY: DefinitionKey = DefinitionKey::new(1, "AddBuff");
-pub(crate) const ATTR_FIX_KEY: DefinitionKey = DefinitionKey::new(10004, "AttrFix");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FireCountMode {
@@ -601,7 +599,7 @@ pub const fn aggregated_modifier_definition<H: BehaviorHandler>(
 }
 
 macro_rules! behavior_definitions {
-    ($([$opcode:expr] $type_name:literal => $handler:ty, $kind:ident, $phase:ident, $mode:ident $(, @route($route:expr))? $(, $supports:path)?);+ $(;)?) => {
+    ($([$opcode:literal $(as $name:ident)?] $type_name:literal => $handler:ty, $kind:ident, $phase:ident, $mode:ident $(, @route($route:expr))? $(, $supports:path)?);+ $(;)?) => {
         pub const DEFINITIONS: &[BehaviorDefinition] =
             &[$(behavior_definitions!(@maybe_support $mode, $handler, $opcode, $type_name, $kind, $phase $(, @route($route))? $(, $supports)?)),+];
         const RUNTIME_EMITTERS: &[for<'a> fn(
@@ -609,6 +607,7 @@ macro_rules! behavior_definitions {
             &SkillEffectSlot,
             &SkillEffectCatalog,
         ) -> Option<Vec<RuleOp>>] = &[$(<$handler as BehaviorHandler>::emit_runtime_ops),+];
+        $($(pub(crate) const $name: DefinitionKey = DefinitionKey::new($opcode, $type_name);)?)+
     };
     (@maybe_support $mode:ident, $handler:ty, $opcode:expr, $type_name:literal, $kind:ident, $phase:ident, @route($route:expr), $supports:path) => {
         $crate::engine::skill::behavior::registry::with_argument_parser(
@@ -711,8 +710,6 @@ pub(crate) fn emit_runtime_ops(
     RUNTIME_EMITTERS[index](context, slot, catalog)
 }
 
-pub(crate) const CHANGE_POWER_OPCODE: i32 = 50017;
-
 behavior_definitions! {
     [60295] "UnnamedStrengthen" => super::sovereign_enhancement::Handler, SovereignEnhancement, SourceOpening, destination;
     [60296] "UnnamedMoveCard" => super::sovereign_boost::Handler, InitialSovereignBoost, Immediate, destination;
@@ -725,7 +722,7 @@ behavior_definitions! {
     [30002] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [30011] "AbsorbExPoint" => super::resource::Handler, AbsorbExPoint, Immediate, destination, super::resource::supports_ex_point_absorption;
     [20011] "AverageLife" => super::resource::Handler, AverageLife, Immediate, destination, super::resource::supports_average_life;
-    [CHANGE_POWER_OPCODE] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
+    [50017 as CHANGE_POWER_KEY] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
         ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillEffectStarted, phase: Some(SkillPhase::Immediate) },
     ])), super::resource::supports_power_change;
     [50037] "ChangePower" => super::resource::Handler, ChangePower, Immediate, destination;
@@ -740,7 +737,7 @@ behavior_definitions! {
     [60154] "AddRedOrBlueCount" => super::resource::Handler, AddRedOrBlueCount, Immediate, destination, super::resource::supports_red_or_blue_count;
     [60298] "AddMeiLeiErCharge" => super::resource::Handler, AddBuffOwnedCharge, Immediate, destination, super::resource::supports_buff_owned_charge;
     [60305] "ConsumeBuffMeiLeiEr" => super::resource::Handler, ConsumeBuffIntoChargeAndRewards, Immediate, destination, super::resource::supports_consume_buff_into_charge_and_rewards;
-    [60291] "AddDevicePower" => super::resource::Handler, AddConduitPower, Immediate, destination, super::resource::supports_conduit_power;
+    [60291 as ADD_DEVICE_POWER_KEY] "AddDevicePower" => super::resource::Handler, AddConduitPower, Immediate, destination, super::resource::supports_conduit_power;
     [60292] "AddDeviceExPoint" => super::resource::harmonization::Handler, AddConduitExPoint, Immediate, trigger_owned_destination, super::resource::supports_ex_point_gain;
     [60293] "SetDeviceSkillIndex" => super::resource::Handler, SetConduitSkillGroup, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(19210, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) }), super::resource::supports_conduit_skill_group;
     [60294] "StopDeviceSkill" => super::resource::Handler, StopConduitSkill, Immediate, destination, arguments::none;
@@ -795,7 +792,7 @@ behavior_definitions! {
     [60112] "AddTargetBuffByPoison" => super::buff::Handler, AddTargetBuffByPoison, AfterDamage, destination, super::buff::supports_add_target_buff_by_poison;
     [60142] "ConsumePowerAddBuff" => super::buff::Handler, ConsumePowerAddBuff, Immediate, destination, super::buff::supports_consume_power_add_buff;
     [60150] "ConsumePowerAddMultiBuff1" => super::buff::Handler, ConsumePowerAddMultiBuff1, Immediate, destination, super::buff::supports_consume_power_add_multi_buff;
-    [1] "AddBuff" => super::buff::Handler, AddBuff, Immediate, aggregated_modifier, @route(ConditionRouteOverride::ActiveBuffPresence { key: DefinitionKey::new(19210, "HasBuffId"), phase: SkillPhase::AfterHit }), arguments::at_least_one;
+    [1 as ADD_BUFF_KEY] "AddBuff" => super::buff::Handler, AddBuff, Immediate, aggregated_modifier, @route(ConditionRouteOverride::ActiveBuffPresence { key: DefinitionKey::new(19210, "HasBuffId"), phase: SkillPhase::AfterHit }), arguments::at_least_one;
     [2] "AddBuffPowerUse" => super::buff::Handler, AddBuffPowerUse, AfterDamage, aggregated_destination, arguments::at_least_one;
     [1210001] "AddBuff" => super::buff::Handler, AddBuff, AfterDamage, aggregated_destination;
     [1210002] "AddBuff" => super::buff::Handler, AddBuff, AfterDamage, aggregated_destination;
@@ -906,7 +903,7 @@ behavior_definitions! {
     [60206] "CreateAdditionalDamageAddBuff" => super::additional_damage::Handler, CreateAdditionalDamageAddBuff, Immediate, destination;
     [60209] "NuoDiKaDamage" => super::nuo_di_ka::Handler, NuoDiKaDamage, Immediate, destination;
     [60082] "Redirect" => super::damage_target::Handler, ConfiguredDamageTarget, Immediate, destination;
-    [10004] "AttrFix" => super::rate::Handler, AttrFix, Immediate, modifier, super::rate::supports_attr_fix;
+    [10004 as ATTR_FIX_KEY] "AttrFix" => super::rate::Handler, AttrFix, Immediate, modifier, super::rate::supports_attr_fix;
     [10001] "SkillRateUp" => super::rate::Handler, SkillRateUp, Immediate, modifier, arguments::at_least_one;
     [10002] "SkillRateUp1" => super::rate::Handler, SkillRateUp1, Immediate, modifier, super::rate::supports_status_skill_rate;
     [10003] "SkillRateUp2" => super::rate::Handler, SkillRateUp2, Immediate, modifier, super::rate::supports_status_skill_rate;
@@ -949,7 +946,7 @@ behavior_definitions! {
     [60331] "ClearHedoneCounter" => super::hedone::ClearHandler, ClearHedoneCounter, Immediate, destination;
     [60332] "HedoneHurt" => super::hedone::Handler, HedoneHurt, AfterDamage, destination;
     [60333] "HedoneAddCard" => super::hedone_card::Handler, HedoneAddCard, Immediate, destination;
-    [60334] "HedoneAddDevicePower" => super::hedone_device_power::Handler, HedoneAddDevicePower, Immediate, destination;
+    [60334 as HEDONE_ADD_DEVICE_POWER_KEY] "HedoneAddDevicePower" => super::hedone_device_power::Handler, HedoneAddDevicePower, Immediate, destination;
     [60212] "LostAllLifeByAttr" => crate::engine::damage::handler::Handler, LostAllLifeByAttr, Immediate, destination, crate::engine::damage::handler::supports_lost_all_life_by_attr;
     [60216] "DamageRealLostLife" => crate::engine::damage::handler::Handler, DamageRealLostLife, Immediate, destination, crate::engine::damage::handler::supports_damage_real_lost_life;
     [60038] "OriginDamageFromInjuryBankBuff" => super::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination;

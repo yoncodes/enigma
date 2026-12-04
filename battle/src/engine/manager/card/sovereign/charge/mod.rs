@@ -1,6 +1,7 @@
 use super::{
     CardChange, CardCommandError, CardManager, MAX_ENHANCEMENT_LEVEL, SovereignState, state,
 };
+use crate::engine::fight::rules::Side;
 use sonettobuf::{CardInfo, card_data::CardDataKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +80,7 @@ impl CardManager {
         after_card_index: i32,
         team_type: i32,
     ) -> Result<CardChange, CardCommandError> {
-        if owner_uid == 0 || team_type != 1 || after_card_index < 0 {
+        if owner_uid == 0 || !Side::Attacker.is(team_type) || after_card_index < 0 {
             return Err(CardCommandError::InvalidCommand);
         }
         let target = self

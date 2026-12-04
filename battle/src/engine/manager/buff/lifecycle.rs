@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     entity::attr::AttrId,
@@ -428,7 +429,7 @@ impl BuffManager {
         self.buffs
             .iter()
             .filter_map(|active| {
-                if active.team_type != 1 || !owner_uids.contains(&active.owner_uid) {
+                if !Side::Attacker.is(active.team_type) || !owner_uids.contains(&active.owner_uid) {
                     return None;
                 }
 

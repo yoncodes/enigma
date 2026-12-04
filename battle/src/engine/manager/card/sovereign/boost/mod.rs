@@ -1,4 +1,5 @@
 use super::{CardCommandError, CardManager, MAX_ENHANCEMENT_LEVEL, state};
+use crate::engine::fight::rules::Side;
 use crate::engine::manager::card::{CardInitialSovereignBoost, SovereignBoostChange};
 
 const ENHANCEMENTS_PER_POSITION: usize = 2;
@@ -8,7 +9,7 @@ impl CardManager {
         &mut self,
         boost: CardInitialSovereignBoost,
     ) -> Result<SovereignBoostChange, CardCommandError> {
-        if boost.owner_uid == 0 || boost.team_type != 1 || boost.distance != 8 {
+        if boost.owner_uid == 0 || !Side::Attacker.is(boost.team_type) || boost.distance != 8 {
             return Err(CardCommandError::InvalidCommand);
         }
         let card = self
@@ -33,7 +34,7 @@ impl CardManager {
         distance: usize,
         team_type: i32,
     ) -> Result<SovereignBoostChange, CardCommandError> {
-        if owner_uid == 0 || team_type != 1 || distance == 0 {
+        if owner_uid == 0 || !Side::Attacker.is(team_type) || distance == 0 {
             return Err(CardCommandError::InvalidCommand);
         }
         let (index, card) = self

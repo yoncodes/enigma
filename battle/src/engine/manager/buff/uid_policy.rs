@@ -1,4 +1,5 @@
 use super::{BuffDefinition, BuffManager, BuffRoute};
+use crate::engine::fight::rules::Side;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct UidAllocationPlan {
@@ -229,7 +230,7 @@ fn apply_to_allocator(allocator: &mut super::BuffUidAllocator, plan: UidAllocati
 fn allocator_snapshot(manager: &BuffManager, target_uid: i64) -> super::BuffUidAllocator {
     if manager.uses_shared_uid_lane() {
         manager.attacker.clone()
-    } else if manager.team_type(target_uid) == Some(2) {
+    } else if Side::Defender.is(manager.team_type(target_uid)) {
         manager.defender.clone()
     } else {
         manager.attacker.clone()
@@ -244,7 +245,7 @@ pub(super) fn uses_defender_enter_uid_lane(
     definition: &BuffDefinition,
 ) -> bool {
     !manager.uses_shared_uid_lane()
-        && manager.team_type(target_uid) == Some(2)
+        && Side::Defender.is(manager.team_type(target_uid))
         && (source_uid == target_uid && definition.effective_type_id() == 998
             || source_links_add_buff_to_enter(manager, source_uid, buff_id))
 }

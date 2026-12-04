@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use sonettobuf::Fight;
 
 use crate::engine::{
@@ -17,8 +18,8 @@ pub enum BattleOutcome {
 impl BattleOutcome {
     pub const fn winning_team(self) -> Option<i32> {
         match self {
-            Self::Victory => Some(1),
-            Self::Defeat => Some(2),
+            Self::Victory => Some(Side::Attacker.team_type()),
+            Self::Defeat => Some(Side::Defender.team_type()),
             Self::OutOfRounds | Self::Unfinished => None,
         }
     }
@@ -33,7 +34,7 @@ fn team_defeated(team_type: i32, managers: &BattleManagers) -> bool {
         .collect::<Vec<_>>();
     !roster.is_empty()
         && roster.iter().all(|uid| managers.hp.current(*uid) <= 0)
-        && (team_type != 2
+        && (!Side::Defender.is(team_type)
             || roster.iter().all(|uid| {
                 !managers
                     .entity

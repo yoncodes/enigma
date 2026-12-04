@@ -44,7 +44,8 @@ impl BehaviorHandler for Handler {
             && slot.target.raw.is_empty()
             && !slot.target_from_condition
             && matches!(slot.conditions.as_slice(), [condition] if
-                condition.opcode == 52008 && condition.type_name == "None"
+                crate::engine::skill::condition::registry::EX_POINT_CHANGED_KEY
+                    .matches(condition.opcode, &condition.type_name)
                     && condition.raw_args.is_empty())
     }
 

@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use sonettobuf::BuffActInfo;
 
 use crate::engine::{
@@ -206,7 +207,7 @@ fn rule_ops(
 ) -> Result<Vec<RuleOp>, HedoneCardError> {
     if !super::subscriber_is_kind(subscriber, super::registry::BuffActKind::HedoneCard)
         || event.kind() != EventKind::RoundEnd
-        || subscriber.team_type != 1
+        || !Side::Attacker.is(subscriber.team_type)
     {
         return Err(error(subscriber, HedoneCardFailure::InvalidContext));
     }

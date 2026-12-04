@@ -7,6 +7,8 @@ mod resources;
 mod support;
 mod team;
 
+pub(crate) use effects::*;
+
 const GROUPS: &[&[BuffActDefinition]] = &[
     effects::DEFINITIONS,
     combat::DEFINITIONS,

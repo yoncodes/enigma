@@ -2,7 +2,7 @@ use crate::engine::{
     event::kind::EventKind,
     manager::conduit::ConduitPowerChangeKind,
     skill::{
-        action::SkillPhase, behavior::registry, effect::SkillEffectSlot, rule::DefinitionKey,
+        action::SkillPhase, behavior::registry, effect::SkillEffectSlot,
         target::request::SOURCE_TARGET_CODE,
     },
 };
@@ -20,7 +20,7 @@ pub(super) fn conduit_power_args(args: &[i32]) -> Option<(i32, i32, ConduitPower
 }
 
 pub(crate) fn fixed_conduit_gain(slot: &SkillEffectSlot) -> Option<(i32, i32)> {
-    if registry::find(&slot.behavior)?.key != DefinitionKey::new(60291, "AddDevicePower")
+    if registry::find(&slot.behavior)?.key != registry::ADD_DEVICE_POWER_KEY
         || slot.target.code != SOURCE_TARGET_CODE
         || slot.target_from_condition
         || slot.limit != 0
@@ -38,7 +38,7 @@ pub(crate) fn fixed_conduit_gain(slot: &SkillEffectSlot) -> Option<(i32, i32)> {
     let [trigger] = subscriptions.as_slice() else {
         return None;
     };
-    if trigger.definition != DefinitionKey::new(210, "None")
+    if trigger.definition != crate::engine::skill::condition::registry::AFTER_HIT_KEY
         || trigger.event != EventKind::SkillAction
         || trigger.phase != Some(SkillPhase::AfterHit)
     {

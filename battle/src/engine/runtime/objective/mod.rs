@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use std::collections::HashSet;
 
 use super::{BattleRuntime, drain::DrainResult, executor::RuleOutcome};
@@ -34,7 +35,7 @@ impl ObjectiveProgress {
         self.promoted_attacker_casualties.extend(
             promotions
                 .iter()
-                .filter(|promotion| promotion.team_type == 1)
+                .filter(|promotion| Side::Attacker.is(promotion.team_type))
                 .map(|promotion| promotion.defeated_uid),
         );
     }

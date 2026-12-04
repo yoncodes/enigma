@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use anyhow::{Context, Result};
 use sonettobuf::{EnhanceInfoBox, EquipRecord, FightEntityInfo, HeroAttribute, PowerInfo};
 
@@ -338,7 +339,11 @@ impl EntityBuilder {
     }
 
     pub fn player(user_id: i64, team_type: i32) -> FightEntityInfo {
-        let uid = if team_type == 1 { 0 } else { -99999 };
+        let uid = if Side::Attacker.is(team_type) {
+            Side::Attacker.side_uid()
+        } else {
+            Side::Defender.side_uid()
+        };
         let attr = HeroAttribute {
             hp: Some(100),
             attack: Some(0),

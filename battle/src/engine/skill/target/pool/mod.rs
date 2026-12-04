@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use std::collections::{HashMap, HashSet};
 
 use sonettobuf::{Fight, FightEntityInfo, FightTeam};
@@ -560,8 +561,8 @@ impl TargetPool {
 
     pub fn team_type(&self, uid: i64) -> Option<i32> {
         match uid {
-            crate::engine::fight::rules::ATTACKER_SIDE_UID => Some(1),
-            crate::engine::fight::rules::DEFENDER_SIDE_UID => Some(2),
+            crate::engine::fight::rules::ATTACKER_SIDE_UID => Some(Side::Attacker.team_type()),
+            crate::engine::fight::rules::DEFENDER_SIDE_UID => Some(Side::Defender.team_type()),
             _ => self
                 .teams
                 .iter()
@@ -575,16 +576,16 @@ impl TargetPool {
             .iter()
             .filter_map(|&(uid, entity_team)| (entity_team == team).then_some(uid))
             .collect::<Vec<_>>();
-        uids.push(if team == 1 {
-            crate::engine::fight::rules::ATTACKER_SIDE_UID
+        uids.push(if Side::Attacker.is(team) {
+            Side::Attacker.side_uid()
         } else {
-            crate::engine::fight::rules::DEFENDER_SIDE_UID
+            Side::Defender.side_uid()
         });
         uids
     }
 
     pub fn source_is_attacker(&self, source_uid: i64) -> bool {
-        self.team_type(source_uid) == Some(1)
+        Side::Attacker.is(self.team_type(source_uid))
     }
 }
 

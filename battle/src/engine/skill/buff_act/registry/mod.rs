@@ -31,6 +31,8 @@ pub fn has_authored_description(db: &config::GameDB, description_key: &str) -> b
 #[cfg(test)]
 use feature::{BuffActParseError, parse_integer_projection};
 
+pub(crate) use definitions::{ATTR_BY_LOST_HP_KEY, PERIODIC_CURE_KEY};
+
 pub fn definitions() -> impl Iterator<Item = &'static BuffActDefinition> {
     definitions::DEFINITIONS.iter()
 }
@@ -100,13 +102,12 @@ pub fn runtime_marker(key: DefinitionKey) -> Option<RuntimeMarker> {
 }
 
 pub fn runtime_event(act_id: i32, act_type: &str, effect_time: i32) -> Option<EventKind> {
-    if let Some(definition) = find(act_id, act_type) {
-        if !definition.runtime.effect_time_subscription {
-            return None;
-        }
-        if let Some(event) = definition.runtime.event_override {
-            return Some(event);
-        }
+    let definition = find(act_id, act_type)?;
+    if !definition.runtime.effect_time_subscription {
+        return None;
+    }
+    if let Some(event) = definition.runtime.event_override {
+        return Some(event);
     }
     match super::effect_time::classify(effect_time) {
         super::effect_time::BuffActEvent::Runtime(event) => Some(event),

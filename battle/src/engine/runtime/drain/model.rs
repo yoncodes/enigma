@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrainError {
@@ -525,6 +526,6 @@ pub(in crate::engine::runtime) enum DefenderCardCleanupOwner {
 
 impl DefenderCardCleanupOwner {
     pub(super) fn queues_in_drain(self, team_type: i32) -> bool {
-        team_type == 1 || self == Self::DeathAction
+        Side::Attacker.is(team_type) || self == Self::DeathAction
     }
 }

@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use std::{cmp::Reverse, collections::HashSet, fmt};
 
@@ -155,7 +156,9 @@ pub(crate) fn plan(
                 .catalog()
                 .battle_win_target_model(fight.battle_id?)?;
             pool.entities()
-                .find(|entity| entity.model_id == model_id && pool.team_type(entity.uid) == Some(2))
+                .find(|entity| {
+                    entity.model_id == model_id && Side::Defender.is(pool.team_type(entity.uid))
+                })
                 .map(|entity| entity.uid)
         });
     let mut missing_roots: Vec<i32> = managers

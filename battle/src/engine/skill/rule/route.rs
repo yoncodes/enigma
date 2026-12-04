@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::kind::EventKind,
@@ -127,8 +128,8 @@ impl ConditionRoute {
         priority: i32,
         owner: Option<(FightVersion, i32)>,
     ) -> impl Iterator<Item = DefinitionKey> + '_ {
-        let applies_attacker_override =
-            owner.is_some_and(|(version, team)| team == 1 && version == FightVersion::V7);
+        let applies_attacker_override = owner
+            .is_some_and(|(version, team)| Side::Attacker.is(team) && version == FightVersion::V7);
         self.branches.iter().filter_map(move |branch| {
             let Some(ConditionDriver::Setup(setup)) = branch.driver else {
                 return None;

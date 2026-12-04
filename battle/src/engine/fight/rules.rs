@@ -14,6 +14,32 @@ pub fn is_side_uid(uid: i64) -> bool {
     matches!(uid, ATTACKER_SIDE_UID | DEFENDER_SIDE_UID)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Side {
+    Attacker,
+    Defender,
+}
+
+impl Side {
+    pub const fn team_type(self) -> i32 {
+        match self {
+            Self::Attacker => 1,
+            Self::Defender => 2,
+        }
+    }
+
+    pub const fn side_uid(self) -> i64 {
+        match self {
+            Self::Attacker => ATTACKER_SIDE_UID,
+            Self::Defender => DEFENDER_SIDE_UID,
+        }
+    }
+
+    pub fn is(self, team_type: impl Into<Option<i32>>) -> bool {
+        team_type.into() == Some(self.team_type())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdditionRuleType {
     Skill,

@@ -28,7 +28,8 @@ impl BehaviorHandler for Handler {
 
     fn supports_slot(slot: &SkillEffectSlot) -> bool {
         matches!(slot.conditions.as_slice(), [condition]
-            if condition.opcode == 208 && condition.type_name == "None"
+            if crate::engine::skill::condition::registry::AFTER_DAMAGE_KEY
+                .matches(condition.opcode, &condition.type_name)
                 && condition.raw_args.is_empty())
             && slot.condition_target.code == SOURCE_TARGET_CODE
             && slot.condition_target.raw.is_empty()

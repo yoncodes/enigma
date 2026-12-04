@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use std::collections::HashMap;
 
 use sonettobuf::{Fight, FightEntityInfo, HeroAttribute};
@@ -509,7 +510,7 @@ impl EntityManager {
             .chain(reserves.iter().map(|entity| (entity, RosterLane::Reserve)))
         {
             let mut entity = entity.clone();
-            if team_type == 2 {
+            if Side::Defender.is(team_type) {
                 entity
                     .passive_skill
                     .splice(0..0, battle_rules.iter().copied());
