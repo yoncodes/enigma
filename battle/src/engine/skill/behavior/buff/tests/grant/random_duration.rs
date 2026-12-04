@@ -347,7 +347,10 @@ fn add_buff_round_extends_existing_type_family_without_granting_a_new_buff() {
         panic!("expected one duration change");
     };
 
-    assert_eq!(change.selector, BuffSelector::IdOrType(31080131));
+    assert_eq!(
+        change.selector,
+        BuffDurationSelector::Buff(BuffSelector::IdOrType(31080131))
+    );
     assert_eq!(
         change.origin.key,
         crate::engine::skill::rule::DefinitionKey::new(20005, "AddBuffRound")

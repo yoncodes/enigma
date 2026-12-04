@@ -38,11 +38,11 @@ pub use command::{
     BuffAccrueAttackAttribute, BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount,
     BuffBankExPointOverflow, BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand,
     BuffCommandError, BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance,
-    BuffEntryHaloFanout, BuffGrant, BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation,
-    BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector,
-    BuffRemove, BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
-    BuffSetState, BuffSpecialCount, DepletedBuff, DispelOrder, RelatedBuffGrant,
-    SharedAttributeGrant, SourceRelativeBuffGrant,
+    BuffDurationSelector, BuffEntryHaloFanout, BuffGrant, BuffGrantChild, BuffGrantRelation,
+    BuffGrantUidReservation, BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration,
+    BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
+    BuffReplacementParts, BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount,
+    DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant, SourceRelativeBuffGrant,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;

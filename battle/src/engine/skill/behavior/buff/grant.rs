@@ -27,7 +27,6 @@ pub(super) fn grant_command(
         BehaviorKind::AddBuff
             | BehaviorKind::AddBuffPowerUse
             | BehaviorKind::AddBuffRound
-            | BehaviorKind::AddBuffRound2
             | BehaviorKind::AddBuffBySkillBuffAdditions
     )
     .then(|| BuffGrant {

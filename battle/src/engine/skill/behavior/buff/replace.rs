@@ -31,7 +31,7 @@ pub(super) fn change_duration_command(
     Some(BuffCommand::ChangeDuration(BuffChangeDuration {
         origin: super::command_origin(behavior)?,
         target_uid,
-        selector: BuffSelector::IdOrType(*buff_id),
+        selector: BuffDurationSelector::Buff(BuffSelector::IdOrType(*buff_id)),
         delta: *delta,
     }))
 }

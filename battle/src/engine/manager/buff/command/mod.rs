@@ -289,8 +289,14 @@ pub struct BuffAccrueAttackAttribute {
 pub struct BuffChangeDuration {
     pub origin: CommandOrigin,
     pub target_uid: i64,
-    pub selector: BuffSelector,
+    pub selector: BuffDurationSelector,
     pub delta: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffDurationSelector {
+    Buff(BuffSelector),
+    Status(BuffStatus),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

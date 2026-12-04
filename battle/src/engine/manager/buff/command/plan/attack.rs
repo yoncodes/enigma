@@ -447,10 +447,13 @@ impl BuffManager {
             ),
             BuffCommand::ChangeDuration(update) => {
                 let selector_valid = match update.selector {
-                    BuffSelector::IdOrType(value)
-                    | BuffSelector::ExactId(value)
-                    | BuffSelector::TypeId(value) => value > 0,
-                    BuffSelector::Uid(value) => value > 0,
+                    BuffDurationSelector::Buff(
+                        BuffSelector::IdOrType(value)
+                        | BuffSelector::ExactId(value)
+                        | BuffSelector::TypeId(value),
+                    ) => value > 0,
+                    BuffDurationSelector::Buff(BuffSelector::Uid(value)) => value > 0,
+                    BuffDurationSelector::Status(status) => status != BuffStatus::Unknown,
                 };
                 if update.target_uid == 0 || !selector_valid || update.delta == 0 {
                     return Err(BuffCommandError::InvalidDurationChange);
@@ -460,7 +463,15 @@ impl BuffManager {
                     .iter()
                     .filter(|active| {
                         active.owner_uid == update.target_uid
-                            && Self::matches_selector(active, update.selector)
+                            && match update.selector {
+                                BuffDurationSelector::Buff(selector) => {
+                                    Self::matches_selector(active, selector)
+                                }
+                                BuffDurationSelector::Status(status) => active
+                                    .definition
+                                    .as_ref()
+                                    .is_some_and(|definition| definition.status == status),
+                            }
                     })
                     .filter_map(|active| {
                         Some(DurationChangePlan {

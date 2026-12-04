@@ -56,6 +56,38 @@ fn burn_return_keeps_exact_argument_arity() {
 }
 
 #[test]
+fn status_extension_distinguishes_unsupported_and_malformed_arguments() {
+    init_config();
+    let parse = |behavior| {
+        parse_slot(
+            config::configs::get(),
+            RawSlot {
+                behavior,
+                target: "202",
+                condition: "208",
+                condition_target: "202",
+                logic_target: "202",
+                limit: 0,
+                round_limit: 0,
+            },
+        )
+    };
+    assert!(parse("20017#6#1").is_ok());
+    for raw in ["20017#1#1", "20017#6#-1", "20017#6#3"] {
+        assert_eq!(
+            parse(raw),
+            Err(SlotParseError::BehaviorConfig(
+                BehaviorConfigError::Unsupported
+            )),
+            "{raw}"
+        );
+    }
+    for raw in ["20017#6", "20017#6#0", "20017#6##1", "20017#99#1"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
+}
+
+#[test]
 fn reserve_clear_requires_the_defeated_owner_as_both_targets() {
     init_config();
     let db = config::configs::get();

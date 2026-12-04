@@ -6,7 +6,7 @@ pub(super) fn synchronization_cycle_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse
     ) {
         return None;
     }
@@ -96,7 +96,7 @@ pub(super) fn shield_grant_ops(
 
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
@@ -142,7 +142,7 @@ pub(super) fn heat_scale_snapshot_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
@@ -178,7 +178,7 @@ pub(super) fn team_energy_snapshot_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
@@ -217,10 +217,7 @@ pub(super) fn source_relative_attribute_snapshot_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff
-            | BehaviorKind::AddBuffPowerUse
-            | BehaviorKind::AddBuffRound
-            | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
