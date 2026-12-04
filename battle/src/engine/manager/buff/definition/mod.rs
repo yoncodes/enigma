@@ -752,6 +752,12 @@ impl BuffDefinition {
         self.has_include_type(BuffIncludeType::Stacked)
     }
 
+    pub(super) fn has_untimed_stack_cap(&self) -> bool {
+        self.duration == 0
+            && self.has_include_type(BuffIncludeType::Stacked)
+            && self.stack_max_layer() > 0
+    }
+
     pub(super) fn non_attack_duration(&self) -> Option<crate::engine::skill::action::SkillPhase> {
         self.features()
             .iter()

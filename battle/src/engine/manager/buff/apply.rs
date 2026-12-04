@@ -675,7 +675,12 @@ impl BuffManager {
         promoted_uid: Option<i64>,
     ) -> Option<BuffUpdateResult> {
         let (index, next_layer, next_duration) = match plan {
-            LayerRefreshPlan::NoChange => return None,
+            LayerRefreshPlan::NoChange { acquisition } => {
+                if let Some(buff_id) = acquisition {
+                    self.record_acquisition(target_uid, buff_id);
+                }
+                return None;
+            }
             LayerRefreshPlan::Echo { buff_uid } => {
                 let active = self.buffs.iter().find(|active| {
                     active.owner_uid == target_uid && active.buff.uid == Some(buff_uid)
@@ -935,7 +940,7 @@ impl BuffManager {
     }
 
     pub(super) fn allocator_for(&mut self, team_type: i32) -> &mut BuffUidAllocator {
-        if self.shared_uid_lane {
+        if self.uses_shared_uid_lane() {
             &mut self.attacker
         } else if team_type == 2 {
             &mut self.defender

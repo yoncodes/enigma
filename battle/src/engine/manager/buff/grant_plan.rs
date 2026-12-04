@@ -26,7 +26,9 @@ pub(super) enum GrantAction {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LayerRefreshPlan {
-    NoChange,
+    NoChange {
+        acquisition: Option<i32>,
+    },
     Echo {
         buff_uid: i64,
     },
@@ -186,7 +188,7 @@ impl BuffManager {
                 if !seen.insert((emitter_uid, rule, target_uid, fanout_buff_id)) {
                     continue;
                 }
-                let lane = if self.shared_uid_lane {
+                let lane = if self.uses_shared_uid_lane() {
                     0
                 } else {
                     emitter_team
@@ -433,18 +435,18 @@ impl BuffManager {
             .iter()
             .find(|active| policy.matches(active, route))?;
         let current_layer = active.buff.layer.unwrap_or_default();
-        let next_layer = self
-            .grant_layer(
-                route,
-                definition,
-                BuffAddArgs {
-                    layer: current_layer
-                        + definition.raw_layer(args.layer, args.layer_specified, args.count),
-                    layer_specified: true,
-                    count: 0,
-                },
-            )
-            .max(current_layer);
+        let requested_layer =
+            current_layer + definition.raw_layer(args.layer, args.layer_specified, args.count);
+        let capped_layer = self.grant_layer(
+            route,
+            definition,
+            BuffAddArgs {
+                layer: requested_layer,
+                layer_specified: true,
+                count: 0,
+            },
+        );
+        let next_layer = capped_layer.max(current_layer);
         let next_duration = active
             .buff
             .duration
@@ -453,13 +455,18 @@ impl BuffManager {
         let buff_uid = active.buff.uid;
 
         if active.buff.layer == Some(next_layer) && active.buff.duration == Some(next_duration) {
-            return Some(if definition.emits_existing_layer_on_refresh() {
-                buff_uid.map_or(LayerRefreshPlan::NoChange, |buff_uid| {
-                    LayerRefreshPlan::Echo { buff_uid }
-                })
-            } else {
-                LayerRefreshPlan::NoChange
-            });
+            if definition.emits_existing_layer_on_refresh()
+                && let Some(buff_uid) = buff_uid
+            {
+                return Some(LayerRefreshPlan::Echo { buff_uid });
+            }
+            let acquisition = (self.fight_version == super::FightVersion::V7
+                && route.source_uid == route.target_uid
+                && definition.has_untimed_stack_cap()
+                && current_layer == capped_layer
+                && capped_layer < requested_layer)
+                .then_some(route.buff_id);
+            return Some(LayerRefreshPlan::NoChange { acquisition });
         }
 
         Some(buff_uid.map_or(
@@ -487,7 +494,7 @@ impl BuffManager {
         let next_layer = match refresh {
             LayerRefreshPlan::PromoteRestored { next_layer, .. }
             | LayerRefreshPlan::Update { next_layer, .. } => next_layer,
-            LayerRefreshPlan::NoChange | LayerRefreshPlan::Echo { .. } => return false,
+            LayerRefreshPlan::NoChange { .. } | LayerRefreshPlan::Echo { .. } => return false,
         };
         let Some(current_layer) = self
             .buffs

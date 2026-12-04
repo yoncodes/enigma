@@ -40,7 +40,7 @@ impl BuffManager {
             GrantUidMode::Normal => true,
             GrantUidMode::AllyAction => {
                 !super::super::super::ally_action_grant::uses_configured_uid(
-                    self.shared_uid_lane,
+                    self.uses_shared_uid_lane(),
                     request.source_uid,
                     request.target_uid,
                     &definition,
@@ -168,7 +168,7 @@ impl BuffManager {
             self.exclusion_uids(request.target_uid, &policy)
         };
         let stack_layer = self.grant_layer(route, &definition, args);
-        let repeated_stack = !self.shared_uid_lane
+        let repeated_stack = !self.uses_shared_uid_lane()
             && request.occurrences > 1
             && definition.is_stackable_type()
             && stack_layer > 1
@@ -483,7 +483,7 @@ impl BuffManager {
         let halo_refresh = action == GrantAction::RefreshLayer
             && !crate::engine::buff::halo::carriers(self.catalog(), route.buff_id).is_empty();
         let capped_halo_refresh =
-            halo_refresh && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange));
+            halo_refresh && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }));
         let layer_refresh_uid = (matches!(
             layer_refresh,
             Some(LayerRefreshPlan::PromoteRestored { .. })
@@ -493,16 +493,16 @@ impl BuffManager {
         ) && (policy.uid.reserve_on_layer_refresh
             || partially_capped_layer_refresh
             || halo_refresh
-            || (self.shared_uid_lane
+            || (self.uses_shared_uid_lane()
                 && definition.is_stackable_type()
                 && definition.uses_child_uid())))
             || (action == GrantAction::RefreshLayer
-                && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange))
+                && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }))
                 && (halo_refresh
                     || definition.is_stackable_type()
-                        && (self.shared_uid_lane
+                        && (self.uses_shared_uid_lane()
                             || self.transaction_has_stack_progress(route.buff_id))))
-            || (self.shared_uid_lane
+            || (self.uses_shared_uid_lane()
                 && matches!(layer_refresh, Some(LayerRefreshPlan::Echo { .. }))
                 && !self.transaction_has_capped_stack_attempt(route.target_uid, route.buff_id)))
         .then(|| {
@@ -547,7 +547,7 @@ impl BuffManager {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        if self.shared_uid_lane && !fanout_refreshes.is_empty() {
+        if self.uses_shared_uid_lane() && !fanout_refreshes.is_empty() {
             let reservations = super::super::uid_policy::children_after_sequence(
                 self,
                 route.target_uid,
@@ -559,7 +559,7 @@ impl BuffManager {
                 refresh.uid_reservation = Some(reservation);
             }
         }
-        let silent_refresh_uids = if self.shared_uid_lane && capped_halo_refresh {
+        let silent_refresh_uids = if self.uses_shared_uid_lane() && capped_halo_refresh {
             let count = self
                 .buffs
                 .iter()
@@ -592,7 +592,7 @@ impl BuffManager {
                 && policy.uid.reserve_after_first_apply
                 && stack_layer > 0);
         let post_add_normal_uids =
-            if (action == GrantAction::Add || reapplies_provoke) && self.shared_uid_lane {
+            if (action == GrantAction::Add || reapplies_provoke) && self.uses_shared_uid_lane() {
                 super::super::uid_policy::normals_after_sequence(
                     self,
                     route.target_uid,

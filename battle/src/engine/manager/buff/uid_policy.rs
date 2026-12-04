@@ -110,7 +110,7 @@ pub(super) fn counted_refreshes(
     target_uid: i64,
     count: i32,
 ) -> Vec<UidAllocationPlan> {
-    if !manager.shared_uid_lane {
+    if !manager.uses_shared_uid_lane() {
         return Vec::new();
     }
 
@@ -227,7 +227,7 @@ fn apply_to_allocator(allocator: &mut super::BuffUidAllocator, plan: UidAllocati
 }
 
 fn allocator_snapshot(manager: &BuffManager, target_uid: i64) -> super::BuffUidAllocator {
-    if manager.shared_uid_lane {
+    if manager.uses_shared_uid_lane() {
         manager.attacker.clone()
     } else if manager.team_type(target_uid) == Some(2) {
         manager.defender.clone()
@@ -243,7 +243,7 @@ pub(super) fn uses_defender_enter_uid_lane(
     buff_id: i32,
     definition: &BuffDefinition,
 ) -> bool {
-    !manager.shared_uid_lane
+    !manager.uses_shared_uid_lane()
         && manager.team_type(target_uid) == Some(2)
         && (source_uid == target_uid && definition.effective_type_id() == 998
             || source_links_add_buff_to_enter(manager, source_uid, buff_id))

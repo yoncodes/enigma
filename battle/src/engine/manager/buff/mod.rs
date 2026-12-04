@@ -7,6 +7,7 @@ use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam};
 
 use crate::engine::buff::halo;
 use crate::engine::entity::attr::AttrId;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::manager::hp::HpManager;
 
 mod ally_action_grant;
@@ -91,7 +92,7 @@ pub struct BuffManager {
     transition_progress: HashMap<(i64, i32), i32>,
     reserved_grant_uids: HashMap<(i64, i32), VecDeque<i64>>,
     transaction: BuffTransactionState,
-    shared_uid_lane: bool,
+    fight_version: FightVersion,
     attacker: BuffUidAllocator,
     defender: BuffUidAllocator,
 }
@@ -117,7 +118,7 @@ impl Default for BuffManager {
             transition_progress: HashMap::new(),
             reserved_grant_uids: HashMap::new(),
             transaction: BuffTransactionState::default(),
-            shared_uid_lane: false,
+            fight_version: FightVersion::default(),
             attacker: BuffUidAllocator::new(ATTACKER_BUFF_UID_START),
             defender: BuffUidAllocator::new(DEFENDER_BUFF_UID_START),
         }
@@ -167,7 +168,7 @@ impl BuffManager {
     }
 
     pub(super) fn uses_shared_uid_lane(&self) -> bool {
-        self.shared_uid_lane
+        uid::uses_shared_lane(self.fight_version)
     }
 
     fn catalog(&self) -> crate::catalog::BattleCatalog {

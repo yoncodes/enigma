@@ -343,7 +343,7 @@ impl BuffManager {
         self.attr_snapshots.clear();
         (self.mode_career, self.mode_attributes) = rouge2_mode(fight);
         self.transition_progress.clear();
-        self.shared_uid_lane = uid::uses_shared_lane(fight_version);
+        self.fight_version = fight_version;
         self.attacker = BuffUidAllocator::new(uid::attacker_start(fight_version));
         self.defender = BuffUidAllocator::new(DEFENDER_BUFF_UID_START);
 
