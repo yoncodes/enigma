@@ -228,7 +228,15 @@ pub fn run_finished_round_transition(
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
     }
-    (fight_steps, finished_round_cards(managers))
+    let mut snapshot = DrainResult::default();
+    if managers.fight_version() == FightVersion::V7 && outcome == BattleOutcome::Victory {
+        let buffs = managers.buff.layer_halo_sync();
+        if !buffs.is_empty() {
+            push_cue(&mut snapshot.frames, RoundCue::LayerHaloSync { buffs });
+        }
+    }
+    append(&mut snapshot, finished_round_cards(managers));
+    (fight_steps, snapshot)
 }
 
 pub fn finished_round_cards(managers: &BattleManagers) -> DrainResult {
