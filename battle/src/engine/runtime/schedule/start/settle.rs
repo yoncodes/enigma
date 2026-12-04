@@ -84,7 +84,7 @@ pub fn run_before_ai_round_start(
         &owner_uids,
         false,
         wave_entry_condition_uids,
-        action_phase_team.is_some(),
+        action_phase_team,
         &[],
     )?;
     append(&mut result, conditions.result);
@@ -246,7 +246,7 @@ pub(crate) fn settle_round_start(
         &owner_uids,
         true,
         &[],
-        false,
+        None,
         &defender_round_start_owner_uids,
     )?;
     let mut granted_timers = conditions.granted_timers;

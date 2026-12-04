@@ -10,12 +10,17 @@ use crate::engine::{
         hp::{HpCommand, HpHeal, HpHealKind},
     },
     skill::{
-        rule::output::{BattleCommand, RuleOp},
+        rule::{
+            DefinitionKey,
+            output::{BattleCommand, RuleOp},
+        },
         subscriber::BuffActSubscriber,
     },
 };
 
 use super::registry::BuffActKind;
+
+pub(crate) const PERIODIC_KEY: DefinitionKey = DefinitionKey::new(201, "Cure");
 
 pub fn round_start(
     managers: &BattleManagers,

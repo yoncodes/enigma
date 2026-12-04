@@ -6,7 +6,7 @@ pub(super) fn run_round_start_before_duration(
     owner_uids: &[i64],
     split_settlement: bool,
     wave_entry_condition_uids: &[i64],
-    defer_round_start_duration: bool,
+    action_phase_team: Option<i32>,
     opposing_round_start_owner_uids: &[i64],
 ) -> Result<(RoundStartConditions, RoundStartSettlementPlan, DrainResult), DrainError> {
     let BattleAccess {
@@ -125,9 +125,14 @@ pub(super) fn run_round_start_before_duration(
             &setup_owner_uids,
         )?,
     );
+    let lane = drain::ReactionLane::BuffActsBeforeSettlement;
+    let periodic_defender_settlement = fight_version == FightVersion::V7
+        && team == 2
+        && action_phase_team == Some(2)
+        && only_periodic_cure(managers, owner_uids, lane);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
-        drain::ReactionLane::BuffActsBeforeSettlement,
+        lane,
         Some(owner_uids),
     )?;
     if split_settlement {
@@ -141,7 +146,11 @@ pub(super) fn run_round_start_before_duration(
         ));
     }
     let mut round_start_event = begin_round_start_event();
-    append_round_phase(&mut round_start_event, losses);
+    if periodic_defender_settlement {
+        append(&mut result, losses);
+    } else {
+        append_round_phase(&mut round_start_event, losses);
+    }
     append_round_phase(
         &mut round_start_event,
         run_round_start_after_loss_mechanics(
@@ -154,7 +163,7 @@ pub(super) fn run_round_start_before_duration(
             settlement_plan,
         )?,
     );
-    if !defer_round_start_duration {
+    if action_phase_team.is_none() {
         append_round_phase(
             &mut round_start_event,
             run_round_start_durations(
@@ -188,6 +197,30 @@ pub(super) fn run_round_start_before_duration(
         RoundStartSettlementPlan::default(),
         DrainResult::default(),
     ))
+}
+
+fn only_periodic_cure(
+    managers: &BattleManagers,
+    owner_uids: &[i64],
+    lane: drain::ReactionLane,
+) -> bool {
+    let subscribers =
+        crate::engine::skill::subscriber::for_active_buffs(managers, EventKind::RoundStart);
+    let mut pre_settlement = subscribers.iter().filter(|subscriber| {
+        let key = subscriber.key;
+        owner_uids.contains(&subscriber.owner_uid)
+            && lane.accepts_buff_act(
+                key.definition.opcode,
+                key.definition.type_name,
+                Some(subscriber.effect_time),
+                key.timing,
+            )
+    });
+    let periodic = |subscriber: &crate::engine::skill::subscriber::BuffActSubscriber| {
+        subscriber.key.definition == buff_act::cure::PERIODIC_KEY
+            && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
+    };
+    pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)
 }
 
 pub(super) fn run_round_start_loss_mechanics(
