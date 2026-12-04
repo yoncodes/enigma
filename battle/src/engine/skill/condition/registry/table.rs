@@ -14,7 +14,7 @@ condition_definitions! {
     [101] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [102] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
-    [104] "None" => none::round_start, opposing_array_setup(setup_route(SetupStage::RoundStartLate, 0, &[]));
+    [104] "None" => none::round_start, defender_setup_after_power_clear(opposing_array_setup(setup_route(SetupStage::RoundStartLate, 0, &[])));
     [45100] "HeroRoundInterval" => lifecycle::period_then_start, setup_route(SetupStage::RoundStart, -1, &[]);
     [45101] "HeroRoundInterval" => lifecycle::round_start_interval, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [727100] "RoundAfter" => lifecycle::after_round, opening_owner_both_sides(setup_route(SetupStage::RoundStartCondition, 100, &[]));

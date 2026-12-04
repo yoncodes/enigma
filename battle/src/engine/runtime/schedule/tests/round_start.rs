@@ -5,6 +5,7 @@ mod array_sync;
 mod bullet_types;
 mod channels_and_fields;
 mod continue_channel;
+mod defender_late;
 mod riposte;
 mod rule_casts;
 mod side_and_settlement;

@@ -27,6 +27,8 @@ use crate::engine::{
 mod metadata;
 mod psychube_cast;
 
+use metadata::defender_setup_after_power_clear;
+
 pub use metadata::{
     actions_only, after_field_level_skill, after_shared_hit, after_skill, ally_action_buff_grant,
     ally_of_attacked_target_observes, attack_only, attack_target_observes, attacked_skills,
@@ -400,6 +402,7 @@ pub struct ConditionDefinition {
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
     pub(crate) opposing_array_setup: bool,
+    pub(crate) defender_setup_after_power_clear: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     pub(crate) attacker_setup_override: Option<(SetupStage, i32)>,
 }
@@ -434,6 +437,7 @@ pub struct ConditionMetadata {
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
     pub(crate) opposing_array_setup: bool,
+    pub(crate) defender_setup_after_power_clear: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     attacker_setup_override: Option<(SetupStage, i32)>,
 }

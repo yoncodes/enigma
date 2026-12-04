@@ -37,6 +37,7 @@ pub const fn definition(
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
         opposing_array_setup: metadata.opposing_array_setup,
+        defender_setup_after_power_clear: metadata.defender_setup_after_power_clear,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
         attacker_setup_override: metadata.attacker_setup_override,
     }
@@ -72,6 +73,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         opposing_array_setup: false,
+        defender_setup_after_power_clear: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -116,6 +118,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         opposing_array_setup: false,
+        defender_setup_after_power_clear: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -155,6 +158,7 @@ pub const fn setup_route(
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         opposing_array_setup: false,
+        defender_setup_after_power_clear: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -162,6 +166,13 @@ pub const fn setup_route(
 
 pub(super) const fn strict_arguments(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.strict_arguments = true;
+    metadata
+}
+
+pub(super) const fn defender_setup_after_power_clear(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.defender_setup_after_power_clear = true;
     metadata
 }
 

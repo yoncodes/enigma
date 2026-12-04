@@ -144,6 +144,7 @@ fn opposing_array_round_start_runs_for_its_living_field_receivers() {
             }],
             sp_entitys: vec![entity(-2, 2), entity(-4, 2)],
             sub_entitys: vec![entity(-3, 2)],
+            device_area: Some(Default::default()),
             ..Default::default()
         }),
         ..Default::default()
@@ -254,6 +255,27 @@ fn opposing_array_round_start_runs_for_its_living_field_receivers() {
             expected
         );
         if version == 7 && field == Some(1251001) {
+            use crate::engine::manager::conduit::ConduitChange;
+
+            let power_clear = result
+                .outcomes
+                .iter()
+                .position(|outcome| {
+                    matches!(
+                        outcome,
+                        RuleOutcome::Conduit(ConduitChange::PowersReset { team: 2 })
+                    )
+                })
+                .unwrap();
+            let applied_buffs = |outcomes: &[RuleOutcome]| {
+                outcomes
+                    .iter()
+                    .filter(|outcome| matches!(outcome, RuleOutcome::Buff(_)))
+                    .count()
+            };
+            assert_eq!(applied_buffs(&result.outcomes[..power_clear]), 0);
+            assert_eq!(applied_buffs(&result.outcomes[power_clear + 1..]), 3);
+
             let mut skipped = BattleManagers::seeded(&fight);
             skipped.field = managers.field.clone();
             let result = round_start(&mut skipped, None);

@@ -25,10 +25,17 @@ pub(in crate::engine::runtime) enum SetupFrameContainer {
     RoundStartSettlement,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::engine::runtime) enum DefenderRoundStartPart {
+    BeforePowerClear,
+    AfterPowerClear,
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum SetupSkillFilter<'a> {
     All,
     SideRoundStart(i32),
+    DefenderRoundStart(DefenderRoundStartPart),
     ParentOnly,
     ExcludeParent,
     Select(&'a dyn Fn(&SetupSubscriber, &SkillEffectSlot) -> bool),
@@ -38,6 +45,15 @@ impl SetupSkillFilter<'_> {
     fn includes(self, subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
         match self {
             Self::All | Self::SideRoundStart(_) => true,
+            Self::DefenderRoundStart(part) => {
+                let after_power_clear = !is_side_uid(subscriber.owner_uid)
+                    && crate::engine::skill::condition::registry::find_key(
+                        subscriber.key.opcode,
+                        subscriber.key.type_name,
+                    )
+                    .is_some_and(|definition| definition.defender_setup_after_power_clear);
+                after_power_clear == (part == DefenderRoundStartPart::AfterPowerClear)
+            }
             Self::ParentOnly | Self::ExcludeParent => {
                 let setup_parent = crate::engine::skill::behavior::registry::find(&slot.behavior)
                     .is_some_and(|definition| {
@@ -110,13 +126,31 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
     battle: BattleAccess<'_>,
     team: i32,
     owner_uids: &[i64],
+    part: Option<DefenderRoundStartPart>,
 ) -> Result<DrainResult, DrainError> {
-    run_owned_setup_stage(
-        battle,
-        SetupStage::RoundStartLate,
-        0,
-        owner_uids,
-        SetupSkillFilter::SideRoundStart(team),
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    run_skill_then_buff_act_setup_stage_filtered(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        SetupSelection {
+            stage: SetupStage::RoundStartLate,
+            priority: 0,
+            owner_uids: Some(owner_uids),
+            excluded_owner_uids: &[],
+        },
+        false,
+        part.map_or(
+            SetupSkillFilter::SideRoundStart(team),
+            SetupSkillFilter::DefenderRoundStart,
+        ),
+        part != Some(DefenderRoundStartPart::AfterPowerClear),
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
     )
 }
 
@@ -363,6 +397,7 @@ fn append_skill_setup_stage(
     let current_pool = pool.runtime_view(managers);
     let round_start_team = match skill_filter {
         SetupSkillFilter::SideRoundStart(team) => Some(team),
+        SetupSkillFilter::DefenderRoundStart(_) => Some(2),
         _ => None,
     };
     let subscribers = dispatcher::dispatch_compiled_setup(

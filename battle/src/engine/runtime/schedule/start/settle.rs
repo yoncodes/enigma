@@ -99,10 +99,12 @@ pub fn run_before_ai_round_start(
             context,
             &round_start_duration_snapshot,
         )?;
+        let split = team == 2 && managers.fight_version() == FightVersion::V7;
         let late_setup = drain::run_side_round_start_late(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             team,
             &setup_owner_uids,
+            split.then_some(drain::DefenderRoundStartPart::BeforePowerClear),
         )?;
         let mut action_phase = begin_round_phase(RoundPhase::ActionPhaseStart { team });
         append_round_phase(&mut action_phase, duration);
@@ -112,6 +114,17 @@ pub fn run_before_ai_round_start(
             run_action_phase_start(managers, pool, catalog, determinism, context, team)?,
         );
         append(&mut result, action_phase);
+        if split {
+            append(
+                &mut result,
+                drain::run_side_round_start_late(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    team,
+                    &setup_owner_uids,
+                    Some(drain::DefenderRoundStartPart::AfterPowerClear),
+                )?,
+            );
+        }
         if team == 2 && managers.field.get(team).is_some() {
             append(
                 &mut result,
