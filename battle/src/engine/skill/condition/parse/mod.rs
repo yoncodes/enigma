@@ -540,7 +540,7 @@ pub fn parse_conditions(db: &GameDB, raw: &str) -> Vec<ParsedCondition> {
     if groups.is_empty() {
         vec![ParsedCondition::always()]
     } else if groups.len() == 1 {
-        groups.into_iter().next().unwrap()
+        groups.into_iter().next().expect("one condition group")
     } else {
         vec![ParsedCondition {
             opcode: 0,

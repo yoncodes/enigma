@@ -24,7 +24,11 @@ pub fn collect<T>(run: impl FnOnce() -> T) -> serde_json::Result<(T, Vec<String>
     });
     let _reset = Reset;
     let result = run();
-    let records = RECORDS.with_borrow_mut(|records| records.take().unwrap());
+    let records = RECORDS.with_borrow_mut(|records| {
+        records
+            .take()
+            .expect("export records are installed before run")
+    });
     Ok((result, records.into_iter().collect::<Result<_, _>>()?))
 }
 
