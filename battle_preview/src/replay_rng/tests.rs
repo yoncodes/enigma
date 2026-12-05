@@ -805,53 +805,6 @@ fn observed_crits_follow_only_rolled_effects_of_their_own_step_in_order() {
 }
 
 #[test]
-fn shell_moxie_import_preserves_failed_and_successful_deployments() {
-    crate::init_test_config();
-    use sonettobuf::{ActEffect, effect_type_enum::EffectType};
-
-    let shell = |buff_id, target_id, from_uid| ActEffect {
-        effect_type: Some(EffectType::Buffupdate as i32),
-        target_id: Some(target_id),
-        buff: Some(BuffInfo {
-            buff_id: Some(buff_id),
-            from_uid: Some(from_uid),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let round = FightRound {
-        fight_step: vec![FightStep {
-            act_effect: vec![
-                // Retrieval updates the deployed shell before the stock and is not a roll.
-                shell(31090112, -1, 20),
-                shell(31090111, 20, -1),
-                // Deployment updates the stock before the deployed shell and rolls once.
-                shell(31090111, 20, -1),
-                shell(31090112, -1, 20),
-                shell(31090111, 20, -1),
-                shell(31090112, -1, 20),
-                ActEffect {
-                    effect_type: Some(EffectType::Expointchange as i32),
-                    target_id: Some(20),
-                    effect_num: Some(1),
-                    config_effect: Some(0),
-                    ..Default::default()
-                },
-                shell(31090111, 20, -1),
-                shell(31090112, -1, 20),
-            ],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-
-    assert_eq!(
-        shell_moxie_choices(config::configs::get(), &round),
-        vec![false, true, false]
-    );
-}
-
-#[test]
 fn crystal_reuse_import_preserves_failures_before_a_success() {
     crate::init_test_config();
     let parent = |child: Option<(i32, i64)>| FightStep {

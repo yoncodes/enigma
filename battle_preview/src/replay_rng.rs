@@ -19,6 +19,7 @@ mod random_arsenal;
 mod random_buff;
 mod random_grant_target;
 mod refill_conversion;
+mod shell_moxie;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -144,7 +145,7 @@ pub fn seed_action_determinism(
         runtime.seed_conduit_aims(conduit_aim::choices(round));
     }
     runtime.seed_random_skills(random_skill_choices(catalog, round));
-    runtime.seed_shell_moxie_choices(shell_moxie_choices(config::configs::get(), round));
+    runtime.seed_shell_moxie_choices(shell_moxie::choices(config::configs::get(), round));
     runtime.seed_hidden_enemy_moxie(hidden_enemy_moxie(round));
     runtime.seed_crystal_reuse_choices(crystal_reuse_choices(catalog, round));
     runtime.seed_delegated_caster_choices(delegated_ultimate::choices(catalog, round));
@@ -500,56 +501,6 @@ fn hidden_enemy_moxie(round: &FightRound) -> Vec<battle::tooling::replay::Hidden
         }
     }
     grants
-}
-
-fn shell_moxie_choices(game_data: &'static config::GameDB, round: &FightRound) -> Vec<bool> {
-    use sonettobuf::effect_type_enum::EffectType;
-
-    fn visit(game_data: &'static config::GameDB, step: &FightStep, choices: &mut Vec<bool>) {
-        let mut pending: Option<(usize, i64, i32)> = None;
-        let mut previous_shell: Option<(i32, i64)> = None;
-        for effect in &step.act_effect {
-            let current_shell = effect.buff.as_ref().and_then(|buff| {
-                buff.buff_id
-                    .zip(effect.target_id.filter(|uid| *uid != 0))
-                    .zip(buff.from_uid.filter(|uid| *uid != 0))
-                    .filter(|((buff_id, _), _)| {
-                        battle::tooling::shell_process_spec(game_data, *buff_id).is_some()
-                    })
-            });
-            if let Some(((deployed_buff_id, _), source_uid)) = current_shell
-                && let Some((stock_buff_id, stock_owner_uid)) = previous_shell
-                && stock_owner_uid == source_uid
-                && let Some((expected_deployed_buff_id, moxie_delta)) =
-                    battle::tooling::shell_process_spec(game_data, stock_buff_id)
-                && deployed_buff_id == expected_deployed_buff_id
-                && stock_buff_id != deployed_buff_id
-                && moxie_delta != 0
-            {
-                choices.push(false);
-                pending = Some((choices.len() - 1, source_uid, moxie_delta));
-            }
-            if effect.effect_type == Some(EffectType::Expointchange as i32)
-                && effect.config_effect.unwrap_or_default() == 0
-                && let Some((index, source_uid, moxie_delta)) = pending
-                && effect.target_id == Some(source_uid)
-                && effect.effect_num == Some(moxie_delta)
-            {
-                choices[index] = true;
-                pending = None;
-            }
-            if let Some(child) = effect.fight_step.as_ref() {
-                visit(game_data, child, choices);
-            }
-            previous_shell = current_shell.map(|((buff_id, owner_uid), _)| (buff_id, owner_uid));
-        }
-    }
-
-    let mut choices = Vec::new();
-    for step in &round.fight_step {
-        visit(game_data, step, &mut choices);
-    }
-    choices
 }
 
 type HiddenCrit = ((i32, i64), bool);
