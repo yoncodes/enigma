@@ -450,8 +450,8 @@ fn skill_target_choices(
     choices
 }
 
-// Enemy Moxie gains with no modelled source: a lone plain EXPOINTCHANGE step right after the
-// enemy-side SMALLROUNDEND or the round-start CARDDECKNUM.
+// Enemy Moxie gains with no modelled source: a lone plain positive EXPOINTCHANGE step right
+// after the enemy-side SMALLROUNDEND or the round-start CARDDECKNUM.
 fn hidden_enemy_moxie(round: &FightRound) -> Vec<battle::tooling::replay::HiddenEnemyMoxieGrant> {
     use battle::tooling::replay::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
     use sonettobuf::effect_type_enum::EffectType;
@@ -469,7 +469,9 @@ fn hidden_enemy_moxie(round: &FightRound) -> Vec<battle::tooling::replay::Hidden
                 && effect.config_effect.unwrap_or_default() == 0
                 && effect.fight_step.is_none() =>
         {
-            effect.target_id.zip(effect.effect_num)
+            effect
+                .target_id
+                .zip(effect.effect_num.filter(|num| *num > 0))
         }
         _ => None,
     };

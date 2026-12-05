@@ -14,14 +14,16 @@ pub(super) fn run(
     determinism: &mut RoundDeterminism,
     context: TargetContext,
     boundary: HiddenMoxieBoundary,
+    engine_owned: &[i64],
 ) -> Result<DrainResult, DrainError> {
     let mut result = DrainResult::default();
-    let grants = determinism.take_hidden_enemy_moxie(boundary);
-    for (owner_uid, delta) in grants {
-        if !pool
-            .defender_all
-            .iter()
-            .any(|entity| entity.uid == owner_uid)
+    for (owner_uid, delta) in determinism.take_hidden_enemy_moxie(boundary) {
+        // Moxie the engine computes at this point is never replayed, so its errors stay visible.
+        if engine_owned.contains(&owner_uid)
+            || !pool
+                .defender_all
+                .iter()
+                .any(|entity| entity.uid == owner_uid)
         {
             continue;
         }

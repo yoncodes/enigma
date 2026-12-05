@@ -374,6 +374,7 @@ fn run_round_end_transition(
             determinism,
             context,
             crate::engine::runtime::determinism::HiddenMoxieBoundary::Settlement,
+            &[],
         )?,
     );
     append(

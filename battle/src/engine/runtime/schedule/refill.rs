@@ -471,7 +471,7 @@ pub fn run_ai_queue_refresh(
             CardCommand::RefreshAiQueue(CardRefreshAiQueue { origin, cards }),
         ))],
     )?;
-    let composed_owners = result
+    let merged_owners = result
         .outcomes
         .iter()
         .filter_map(|outcome| match outcome {
@@ -479,6 +479,10 @@ pub fn run_ai_queue_refresh(
             _ => None,
         })
         .flatten()
+        .copied()
+        .collect::<Vec<_>>();
+    let composed_owners = merged_owners
+        .iter()
         .copied()
         .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
         .map(|owner_uid| (owner_uid, 1))
@@ -496,6 +500,18 @@ pub fn run_ai_queue_refresh(
             drain::run_command_group(managers, pool, catalog, determinism, context, ops)?,
         );
     }
+    append(
+        &mut result,
+        super::hidden_enemy_moxie::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            crate::engine::runtime::determinism::HiddenMoxieBoundary::Refill,
+            &merged_owners,
+        )?,
+    );
     Ok(result)
 }
 
