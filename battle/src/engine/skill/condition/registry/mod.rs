@@ -25,6 +25,9 @@ use crate::engine::{
 };
 
 mod metadata;
+pub(crate) mod publication;
+
+pub(crate) use publication::PublicationRule;
 mod psychube_cast;
 
 use metadata::defender_setup_after_power_clear;
@@ -49,8 +52,8 @@ use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
     enemy_buff_family_self_grant, moxie_spend_targets, phased_predicate, qualifies_driver,
     reads_psychube_target_at_action_start, released_target_hit, requires_behavior,
-    requires_event_driver, strict_arguments, team_buff_layer_reward, uses_inherited_skill_targets,
-    with_attacker_setup_override,
+    requires_event_driver, strict_arguments, team_buff_layer_reward, timed_array_deployment,
+    uses_inherited_skill_targets, with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 pub(crate) use table::*;
@@ -369,6 +372,7 @@ pub struct ConditionDefinition {
     pub dependencies: &'static [EventKind],
     pub dependency_phase: Option<SkillPhase>,
     pub publication: PublicationPhase,
+    pub(crate) publication_rule: Option<PublicationRule>,
     pub reaction_timing: ReactionTimingPolicy,
     pub reaction_multiplicity: ReactionMultiplicity,
     pub consequence: ConsequencePolicy,
@@ -407,6 +411,7 @@ pub struct ConditionMetadata {
     pub dependencies: &'static [EventKind],
     pub dependency_phase: Option<SkillPhase>,
     pub publication: PublicationPhase,
+    pub(crate) publication_rule: Option<PublicationRule>,
     pub reaction_timing: ReactionTimingPolicy,
     pub reaction_multiplicity: ReactionMultiplicity,
     pub consequence: ConsequencePolicy,

@@ -19,6 +19,7 @@ pub const fn definition(
         dependencies: metadata.dependencies,
         dependency_phase: metadata.dependency_phase,
         publication: metadata.publication,
+        publication_rule: metadata.publication_rule,
         reaction_timing: metadata.reaction_timing,
         reaction_multiplicity: metadata.reaction_multiplicity,
         consequence: metadata.consequence,
@@ -58,6 +59,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         dependencies,
         dependency_phase: None,
         publication: PublicationPhase::AfterPublish,
+        publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
         consequence: ConsequencePolicy::Default,
@@ -106,6 +108,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         dependencies: &[],
         dependency_phase: None,
         publication: PublicationPhase::AfterPublish,
+        publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
         consequence: ConsequencePolicy::Default,
@@ -149,6 +152,7 @@ pub const fn setup_route(
         dependencies,
         dependency_phase: None,
         publication: PublicationPhase::AfterPublish,
+        publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
         consequence: ConsequencePolicy::Default,
@@ -190,6 +194,11 @@ pub(super) const fn defender_setup_after_power_clear(
 
 pub const fn opposing_array_setup(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.opposing_array_setup = true;
+    metadata
+}
+
+pub(super) const fn timed_array_deployment(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.publication_rule = Some(PublicationRule::TimedArrayDeployment);
     metadata
 }
 

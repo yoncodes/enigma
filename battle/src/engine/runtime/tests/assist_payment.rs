@@ -9,6 +9,7 @@ fn selected_assist_skill_spends_energon_after_deploying_its_array() {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
+                passive_skill: vec![1252009],
                 current_hp: Some(1_000),
                 team_type: Some(1),
                 ..Default::default()
@@ -69,6 +70,17 @@ fn selected_assist_skill_spends_energon_after_deploying_its_array() {
         .iter()
         .position(|effect| effect.effect_type == Some(EffectType::Magiccircleadd as i32))
         .expect("array deployed");
+    let reaction = cast
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(1252009))
+        })
+        .expect("timed array talent activated");
+    assert!(reaction < array);
     let debits = cast
         .act_effect
         .iter()

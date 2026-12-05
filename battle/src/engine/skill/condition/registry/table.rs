@@ -412,7 +412,7 @@ condition_definitions! {
     [542212] "InMagicCircleId" => magic_circle::active, strict_arguments(predicate(&[EventKind::AllyAction]));
     [542301] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [542304] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
-    [711039 as ADD_MAGIC_CIRCLE_KEY] "AddMagicCircle" => magic_circle::added, event_trigger(EventKind::FieldChanged, None);
+    [711039 as ADD_MAGIC_CIRCLE_KEY] "AddMagicCircle" => magic_circle::added, timed_array_deployment(event_trigger(EventKind::FieldChanged, None));
     [712040] "RemoveMagicCircle" => magic_circle::removed, event_trigger(EventKind::FieldChanged, None);
     [10] "BuffIdAdd" => buff::buff_added, enemy_buff_family_self_grant(reactivates_on(event_trigger(EventKind::BuffChanged, None), &[EventKind::BuffAdded]));
     [88] "BuffTypeAdd" => buff::buff_type_added, event_trigger(EventKind::BuffAdded, None);

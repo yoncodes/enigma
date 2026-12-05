@@ -371,7 +371,16 @@ pub(crate) fn dispatch_selected_event(
         let released_target_hit = matches!(selection.lane, Some(ReactionLane::Skills))
             && selection.hit_passives_pending
             && matches!(event, BattleEvent::Hit(_));
-        retain_publication(&mut subscribers, publication, released_target_hit);
+        retain_publication(
+            &mut subscribers,
+            publication,
+            released_target_hit,
+            |subscriber| {
+                crate::engine::skill::condition::registry::publication::phase(
+                    subscriber, event, managers, catalog,
+                )
+            },
+        );
     }
     if let Some((owner_uid, skill_id)) = selection.completing_skill
         && subscribers
@@ -441,7 +450,16 @@ pub(crate) fn dispatch_selected_skill_event(
                 && action.mode.completes_action()
         });
     } else {
-        retain_publication(&mut subscribers, selection.publication, false);
+        retain_publication(
+            &mut subscribers,
+            selection.publication,
+            false,
+            |subscriber| {
+                crate::engine::skill::condition::registry::publication::phase(
+                    subscriber, event, managers, catalog,
+                )
+            },
+        );
     }
     retain_reaction_timing(&mut subscribers, selection.timing, event, false, false);
     Ok(dispatch_subscribers(
@@ -827,6 +845,7 @@ fn retain_publication(
     subscribers: &mut subscriber::EventSubscribers,
     publication: crate::engine::event::subscription::PublicationPhase,
     released_target_hit: bool,
+    subscriber_phase: impl Fn(&SkillSubscriber) -> crate::engine::event::subscription::PublicationPhase,
 ) {
     use crate::engine::event::subscription::{PublicationPhase, ReactionTiming};
 
@@ -837,11 +856,11 @@ fn retain_publication(
         match publication {
             PublicationPhase::BeforePublish => {
                 subscriber.key.timing == ReactionTiming::Immediate
-                    && subscriber.key.publication == PublicationPhase::BeforePublish
+                    && subscriber_phase(subscriber) == PublicationPhase::BeforePublish
             }
             PublicationPhase::AfterPublish => {
                 subscriber.key.timing != ReactionTiming::Immediate
-                    || subscriber.key.publication == PublicationPhase::AfterPublish
+                    || subscriber_phase(subscriber) == PublicationPhase::AfterPublish
             }
         }
     });
