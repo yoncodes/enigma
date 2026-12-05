@@ -388,7 +388,9 @@ pub(super) fn entries_for_kind(
             .filter(|row| is_premium_hero_skin(tables, row))
             .filter(|row| !owned_skins.is_some_and(|owned| owned.contains(&row.id)))
             .map(|row| {
-                let raw_name = if row.name_eng.is_empty() {
+                let raw_name = if !row.character_skin.is_empty() {
+                    &row.character_skin
+                } else if row.name_eng.is_empty() {
                     &row.name
                 } else {
                     &row.name_eng
@@ -422,7 +424,8 @@ pub(super) fn entries_for_kind(
 }
 
 pub(super) fn is_premium_hero_skin(tables: &config::GameDB, skin: &config::skin::Skin) -> bool {
-    tables.character.get(skin.character_id).is_some() && skin.skin_level > 0
+    // gainApproach 0 is the default garment and 1 the insight garment.
+    tables.character.get(skin.character_id).is_some() && !matches!(skin.gain_approach, 0 | 1)
 }
 
 fn catalog_entry(
