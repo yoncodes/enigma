@@ -34,6 +34,7 @@ pub const fn definition(
         reaction_frame_source: metadata.reaction_frame_source,
         reaction_frame_target: metadata.reaction_frame_target,
         reaction_frame_scope: metadata.reaction_frame_scope,
+        shows_empty_cast: metadata.shows_empty_cast,
         skill_action_observer: metadata.skill_action_observer,
         skill_action_trigger: metadata.skill_action_trigger,
         attack_modifier_side: metadata.attack_modifier_side,
@@ -74,6 +75,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
+        shows_empty_cast: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
@@ -123,6 +125,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
+        shows_empty_cast: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
@@ -167,6 +170,7 @@ pub const fn setup_route(
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
+        shows_empty_cast: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
@@ -487,6 +491,11 @@ pub const fn in_causing_frame(mut metadata: ConditionMetadata) -> ConditionMetad
 
 pub const fn in_independent_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_scope = ReactionFrameScope::Independent;
+    metadata
+}
+
+pub const fn shows_empty_cast(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.shows_empty_cast = true;
     metadata
 }
 

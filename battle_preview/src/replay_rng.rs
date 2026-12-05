@@ -20,6 +20,7 @@ mod random_buff;
 mod random_grant_target;
 mod refill_conversion;
 mod shell_moxie;
+mod shown_cast_rolls;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -115,7 +116,11 @@ pub fn seed_round_determinism(
     if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
-    runtime.seed_condition_random_choices(conduit_ex_point_rolls::choices(catalog, round, false));
+    runtime.seed_condition_random_choices(
+        conduit_ex_point_rolls::choices(catalog, round, false)
+            .into_iter()
+            .chain(shown_cast_rolls::choices(catalog, round)),
+    );
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
     seed_action_determinism(runtime, catalog, round);
 }

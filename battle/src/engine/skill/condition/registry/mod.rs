@@ -52,8 +52,8 @@ use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
     enemy_buff_family_self_grant, moxie_spend_targets, phased_predicate, qualifies_driver,
     reads_psychube_target_at_action_start, released_target_hit, requires_behavior,
-    requires_event_driver, strict_arguments, team_buff_layer_reward, timed_array_deployment,
-    uses_inherited_skill_targets, with_attacker_setup_override,
+    requires_event_driver, shows_empty_cast, strict_arguments, team_buff_layer_reward,
+    timed_array_deployment, uses_inherited_skill_targets, with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 pub(crate) use table::*;
@@ -387,6 +387,7 @@ pub struct ConditionDefinition {
     pub reaction_frame_source: ReactionFrameSource,
     pub reaction_frame_target: ReactionFrameTarget,
     pub reaction_frame_scope: ReactionFrameScope,
+    pub shows_empty_cast: bool,
     pub skill_action_observer: SkillActionObserver,
     pub skill_action_trigger: SkillActionTriggerPolicy,
     pub attack_modifier_side: Option<AttackModifierSide>,
@@ -426,6 +427,7 @@ pub struct ConditionMetadata {
     pub reaction_frame_source: ReactionFrameSource,
     pub reaction_frame_target: ReactionFrameTarget,
     pub reaction_frame_scope: ReactionFrameScope,
+    pub shows_empty_cast: bool,
     pub skill_action_observer: SkillActionObserver,
     pub skill_action_trigger: SkillActionTriggerPolicy,
     pub attack_modifier_side: Option<AttackModifierSide>,

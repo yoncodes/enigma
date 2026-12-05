@@ -351,6 +351,19 @@ pub(super) fn drain_skill(
         );
         mark_reaction_fired(state, &invocation, slot_index, condition_key);
     }
+    if emission.fired_rules.iter().any(|&(_, condition_key)| {
+        crate::engine::skill::condition::registry::find_key(
+            condition_key.opcode,
+            condition_key.type_name,
+        )
+        .is_some_and(|definition| definition.shows_empty_cast)
+    }) {
+        crate::engine::runtime::record::push_frame_cue(
+            &mut result.frames,
+            &frame_path,
+            crate::engine::runtime::record::RoundCue::CastStep,
+        );
+    }
     set_skill_target(
         &mut result.frames,
         &frame_path,

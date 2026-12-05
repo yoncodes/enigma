@@ -724,6 +724,24 @@ fn opening_battle_tag_threshold_runs_at_battle_start() {
 }
 
 #[test]
+fn queue_battle_tag_reaction_shows_its_cast_in_its_own_frame() {
+    let definition = find_key(10211061, "BattleTagCheck").unwrap();
+
+    assert!(definition.shows_empty_cast);
+    assert_eq!(
+        definition.reaction_frame_scope,
+        ReactionFrameScope::Independent
+    );
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::ActionQueueCommitted,
+            phase: None,
+        }
+    );
+}
+
+#[test]
 fn received_hit_battle_tag_gate_checks_the_attacker_after_the_shared_hit() {
     let definition = find_key(1021209, "BattleTagCheck").unwrap();
 

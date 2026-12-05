@@ -599,8 +599,13 @@ pub(super) fn emit(
                 }
             }
         }
-        if outputs.len() > outputs_before
-            && let Some(condition_key) = condition_key
+        if let Some(condition_key) = condition_key
+            && (outputs.len() > outputs_before
+                || crate::engine::skill::condition::registry::find_key(
+                    condition_key.opcode,
+                    condition_key.type_name,
+                )
+                .is_some_and(|definition| definition.shows_empty_cast))
         {
             fired_rules.push((slot_index, condition_key));
         }

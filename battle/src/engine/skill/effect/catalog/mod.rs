@@ -279,6 +279,29 @@ impl SkillEffectCatalog {
         skills
     }
 
+    pub fn random_shown_cast_skills(&self) -> Vec<(i32, i32)> {
+        let mut skills = self
+            .effects
+            .values()
+            .map(|entry| &entry.parsed)
+            .filter_map(|effect| {
+                effect.slots.iter().find_map(|slot| {
+                    query::find(&slot.conditions, &|condition| {
+                        crate::engine::skill::condition::registry::find_key(
+                            condition.opcode,
+                            &condition.type_name,
+                        )
+                        .is_some_and(|definition| definition.shows_empty_cast)
+                    })?;
+                    query::find(&slot.conditions, &query::is_random)
+                        .map(|random| (effect.skill_id, random.opcode))
+                })
+            })
+            .collect::<Vec<_>>();
+        skills.sort_unstable();
+        skills
+    }
+
     pub fn random_skill_choice_references(&self, skill_id: i32) -> Vec<i32> {
         let Some(effect) = self.get(skill_id) else {
             return Vec::new();

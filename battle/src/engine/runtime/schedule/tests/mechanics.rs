@@ -975,3 +975,72 @@ fn impromptu_owns_its_clear_after_owner_death_across_conduit() {
         })
     }));
 }
+
+#[test]
+fn a_passing_queue_battle_tag_roll_publishes_its_empty_cast() {
+    init_config();
+    for (roll, casts) in [(0, 1), (999, 0)] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3149),
+                    entity_type: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![103335020],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            custom_data: vec![sonettobuf::CustomData {
+                r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+                data: Some(r#"{"career":4,"attrFinalVal":{"101":5,"102":8}}"#.to_owned()),
+            }],
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_condition_random_choices(vec![
+            crate::engine::runtime::determinism::ConditionRandomChoice {
+                skill_id: 103335020,
+                source_uid: 10,
+                opcode: 10221061,
+                roll,
+            },
+        ]);
+
+        let result = run_action_queue_committed(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
+            crate::engine::round::command::PlayerActionQueue {
+                team: 1,
+                emitter_uid: 99998,
+                actions: Vec::new(),
+            },
+            &Default::default(),
+            &[],
+        )
+        .unwrap();
+
+        fn count(step: &sonettobuf::FightStep) -> usize {
+            usize::from(step.act_id == Some(103335020) && step.from_id == Some(10))
+                + step
+                    .act_effect
+                    .iter()
+                    .filter_map(|effect| effect.fight_step.as_ref())
+                    .map(count)
+                    .sum::<usize>()
+        }
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        assert_eq!(steps.iter().map(count).sum::<usize>(), casts, "roll {roll}");
+    }
+}
