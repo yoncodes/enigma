@@ -287,6 +287,43 @@ fn permanent_positive_status_is_retained_until_explicitly_removed() {
 }
 
 #[test]
+fn permanent_buff_without_include_types_is_kept_whatever_its_status() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+
+    let policy = BuffPolicy::for_buff_id(12510021).expect("overflow bank definition");
+    assert_eq!(policy.on_duplicate, DuplicateGrant::KeepExisting);
+
+    let first_uid = manager
+        .add_replacing_excluded(&hp, 10, 10, 12510021, 0)
+        .added
+        .expect("initial grant")
+        .buff
+        .uid;
+    let duplicate = manager.add_replacing_excluded(&hp, 10, 10, 12510021, 0);
+
+    assert!(duplicate.added.is_none());
+    assert!(duplicate.removed.is_empty());
+    assert_eq!(manager.buff_id_uid(10, 12510021), first_uid);
+}
+
+#[test]
+fn self_excluding_permanent_buff_survives_a_regrant() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+
+    let policy = BuffPolicy::for_buff_id(6240517).expect("silent shedding definition");
+    assert_ne!(policy.on_duplicate, DuplicateGrant::KeepExisting);
+
+    manager.add_replacing_excluded(&hp, 10, 10, 6240517, 0);
+    manager.add_replacing_excluded(&hp, 10, 10, 6240517, 0);
+
+    assert_eq!(manager.buff_id_amount(10, 6240517), 1);
+}
+
+#[test]
 fn explicit_replacement_policy_still_replaces_permanent_positive_status() {
     init_config();
     let hp = HpManager::default();

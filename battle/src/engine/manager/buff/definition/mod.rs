@@ -1025,15 +1025,18 @@ impl BuffDefinition {
                 && self.has_include_type(BuffIncludeType::ReplaceExisting))
     }
 
-    pub(super) fn retains_existing_permanent_status(&self) -> bool {
+    pub(super) fn retains_existing_permanent_buff(&self) -> bool {
+        // A self-excluding buff deletes its own copy on grant, so keeping would drop it.
         self.duration == 0
-            && self.status == BuffStatus::PositiveStatus
             && self.include_entries.is_empty()
             && self.stack_transition().is_none()
+            && !self.blocks_status_id(self.status_id)
+            && !self.blocks_type(self.effective_type_id())
     }
 
     pub(super) fn reserves_normal_uid_on_kept_reapply(&self) -> bool {
         (self.stacks_as_copies() && self.capped_separate_copy_limit().is_some())
+            || self.retains_existing_permanent_buff()
             || self
                 .features
                 .iter()

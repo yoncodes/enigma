@@ -177,7 +177,7 @@ impl BuffPolicy {
             DuplicateGrant::KeepExisting
         } else if separate_copies {
             DuplicateGrant::AddSeparateCopy
-        } else if storage == BuffStorage::Single && definition.retains_existing_permanent_status() {
+        } else if storage == BuffStorage::Single && definition.retains_existing_permanent_buff() {
             DuplicateGrant::KeepExisting
         } else if storage == BuffStorage::Single {
             DuplicateGrant::ReplaceExisting
