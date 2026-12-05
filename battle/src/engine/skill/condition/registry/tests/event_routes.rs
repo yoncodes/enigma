@@ -1296,3 +1296,21 @@ fn conduit_group_condition_publishes_its_cast_in_its_own_frame() {
         }
     );
 }
+
+#[test]
+fn attacked_reactions_count_only_skill_hits() {
+    for opcode in [209, 211] {
+        let definition = find_key(opcode, "None").unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Trigger {
+                event: EventKind::TargetAttacked,
+                phase: None,
+            }
+        );
+        assert_eq!(
+            definition.reaction_observer_scope,
+            ReactionObserverScope::EventTarget
+        );
+    }
+}
