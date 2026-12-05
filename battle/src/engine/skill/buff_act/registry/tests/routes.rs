@@ -54,9 +54,9 @@ fn state_carrying_buffs_mark_their_add_only() {
 }
 
 #[test]
-fn reflect_frames_are_owned_by_holder_and_mark_attacker() {
+fn rebound_modes_keep_their_frame_source_and_attacker_marker() {
     let rebound = find(303, "Rebound").unwrap();
-    assert_eq!(rebound.runtime.frame_source, RuntimeFrameSource::Owner);
+    assert_eq!(rebound.runtime.frame_source, RuntimeFrameSource::Applier);
     assert!(rebound.runtime.marker.is_none());
 
     let damage_based = find(743, "ReboundBasedOnDamage").unwrap();
