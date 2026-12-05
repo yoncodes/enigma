@@ -132,13 +132,10 @@ pub(super) fn buff_group_amount(
         return None;
     }
     let count = managers.buff.buff_group_amount(target_uid, *buff_group);
-    if managers.fight_version() == FightVersion::V7
-        && behavior.raw_arity == 4
-        && *raw_attr == AttrId::Attack.id()
-        && matches!((*rate, *buff_group), (300 | 600, 7))
-    {
-        let attack = managers.origin_attribute(source_uid, AttrId::Attack);
-        let base = attribute_scaled_damage(attack, *rate, count);
+    if managers.fight_version() == FightVersion::V7 {
+        let attr = AttrId::from_raw(*raw_attr)?;
+        let attribute = managers.origin_attribute(source_uid, attr);
+        let base = attribute_scaled_damage(attribute, *rate, count);
         let after_crit = if is_crit {
             let multiplier =
                 critical_multiplier(source_uid, target_uid, runtime, attack_attributes)
@@ -151,7 +148,7 @@ pub(super) fn buff_group_amount(
         let amount = scale_permille(after_crit, genesis);
         if diagnostics::enabled(TraceArea::Damage) {
             eprintln!(
-                "genesis behavior={} source={source_uid} target={target_uid} attack={attack} rate={rate} group={buff_group} count={count} base={base} after_crit={after_crit} genesis={genesis} amount={amount}",
+                "genesis behavior={} source={source_uid} target={target_uid} attribute={attribute} rate={rate} group={buff_group} count={count} base={base} after_crit={after_crit} genesis={genesis} amount={amount}",
                 behavior.spec.key.opcode,
             );
         }

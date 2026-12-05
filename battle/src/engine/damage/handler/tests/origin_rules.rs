@@ -144,8 +144,9 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
     };
     for (version, rate, expected) in [
         (FightVersion::V6, 600, 6_948),
-        (FightVersion::V7, 700, 8_106),
+        (FightVersion::V7, 700, 8_108),
         (FightVersion::V7, 600, 6_949),
+        (FightVersion::V7, 1400, 16_216),
     ] {
         fight.version = Some(version.as_i32());
         let managers = BattleManagers::seeded(&fight);
