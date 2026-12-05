@@ -789,7 +789,10 @@ pub(crate) fn execute_rule_op(
                     ));
                 }
                 crate::engine::skill::action::SkillLifecycle::ActionCompleted(action) => {
-                    if action.selected_assist {
+                    if managers
+                        .card
+                        .is_assist_action(action.source_uid, action.card_index)
+                    {
                         managers
                             .card
                             .record_assist_use(action.source_uid, action.skill_id);

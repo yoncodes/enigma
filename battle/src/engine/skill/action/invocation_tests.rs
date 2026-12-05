@@ -9,7 +9,6 @@ fn invocation_keeps_runtime_target_and_action_kind() {
             skill_id: 20,
         },
         card_index: 4,
-        selected_assist: false,
         additional_moxie: 0,
         moxie_spent: 0,
         paid_ultimate: None,

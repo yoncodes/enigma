@@ -155,7 +155,6 @@ pub(crate) fn main_burn_overflow(additions: &[BuffAddition]) -> i32 {
 pub struct ActionEvent {
     pub source_uid: i64,
     pub skill_id: i32,
-    pub(crate) selected_assist: bool,
     pub target_uid: i64,
     pub attack_target_uid: Option<i64>,
     pub(crate) primary_target_uid: Option<i64>,
@@ -245,7 +244,6 @@ pub(crate) struct PaidUltimate {
 pub struct SkillInvocation {
     pub plan: SkillRequest,
     pub card_index: i32,
-    pub(crate) selected_assist: bool,
     pub additional_moxie: i32,
     pub moxie_spent: i32,
     pub(crate) paid_ultimate: Option<PaidUltimate>,
@@ -292,7 +290,6 @@ impl From<SkillRequest> for SkillInvocation {
         Self {
             plan,
             card_index: 0,
-            selected_assist: false,
             additional_moxie: 0,
             moxie_spent: 0,
             paid_ultimate: None,

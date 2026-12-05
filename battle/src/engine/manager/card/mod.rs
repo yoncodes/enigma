@@ -468,6 +468,13 @@ impl CardManager {
         &self.assist_actions
     }
 
+    pub(crate) fn is_assist_action(&self, source_uid: i64, card_index: i32) -> bool {
+        card_index > 0
+            && self.assist_actions.iter().any(|assist| {
+                assist.card_index == card_index && assist.card.uid == Some(source_uid)
+            })
+    }
+
     pub(crate) fn last_action_index(&self) -> i32 {
         self.played
             .iter()

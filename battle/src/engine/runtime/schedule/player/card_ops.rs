@@ -108,7 +108,6 @@ pub(super) fn run_player_card_ops(
             if let Some(target_uid) = target_uid {
                 invocation.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
             }
-            invocation.selected_assist = true;
             let model_id = team
                 .assist_boss
                 .as_ref()

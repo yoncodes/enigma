@@ -527,6 +527,23 @@ fn last_action_index_counts_assist_actions() {
 }
 
 #[test]
+fn is_assist_action_matches_the_queued_assist_index_and_source() {
+    let mut cards = CardManager::new(vec![card(10, 100)]);
+    cards.play_card(0, None, None, None, None).unwrap();
+    let assist = cards.queue_assist_action(CardInfo {
+        uid: Some(-2),
+        skill_id: Some(1251001),
+        ..Default::default()
+    });
+
+    assert!(cards.is_assist_action(-2, assist.card_index));
+    assert!(!cards.is_assist_action(-2, assist.card_index + 1));
+    assert!(!cards.is_assist_action(10, assist.card_index));
+    assert!(!cards.is_assist_action(-2, 1));
+    assert!(!cards.is_assist_action(-2, 0));
+}
+
+#[test]
 fn queued_rank_up_uses_the_cards_owner_skill_group() {
     let mut cards = CardManager::new(vec![card(10, 100), card(10, 100)]);
     cards.rank_up.insert((10, 100), 101);

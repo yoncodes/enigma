@@ -25,7 +25,6 @@ use std::sync::Arc;
 
 pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) modifiers: SkillModifiers,
-    pub(in crate::engine::runtime) selected_assist: bool,
     pub(super) context: TargetContext,
     pub(super) judged_rank: Option<i32>,
     pub(super) primary_target_uid: Option<i64>,
@@ -159,7 +158,6 @@ impl SkillExecution {
             healing_modifiers_collected: false,
             opening_effects_emitted: false,
             immediate_source_death: false,
-            selected_assist: false,
         }
     }
 
@@ -171,7 +169,6 @@ impl SkillExecution {
         context.assist_boss_power_spent = 0;
         Self {
             modifiers,
-            selected_assist: false,
             context,
             judged_rank: None,
             primary_target_uid: None,

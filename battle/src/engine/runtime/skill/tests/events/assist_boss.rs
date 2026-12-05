@@ -25,7 +25,14 @@ fn unselected_assist_completion_does_not_record_a_use() {
     .unwrap();
     assert!(managers.card.played_skill_counts(-2).is_empty());
 
-    action.selected_assist = true;
+    action.card_index = managers
+        .card
+        .queue_assist_action(sonettobuf::CardInfo {
+            uid: Some(-2),
+            skill_id: Some(1251001),
+            ..Default::default()
+        })
+        .card_index;
     execute_test_rule_op(
         &mut managers,
         &mut events,

@@ -335,7 +335,11 @@ pub(super) fn finish(
 
     if publishes_lifecycle && active_phase == Some(SkillPhase::SourceOpening) {
         let source_uid = invocation.plan.source_uid;
-        if execution.selected_assist && managers.assist_cooldown.starts_on_cast(source_uid) {
+        if managers
+            .card
+            .is_assist_action(source_uid, invocation.card_index)
+            && managers.assist_cooldown.starts_on_cast(source_uid)
+        {
             outputs.push(SkillEmissionOp {
                 op: RuleOp::Command(BattleCommand::AssistCooldown(
                     crate::engine::manager::assist_cooldown::AssistCooldownCommand::Start {
@@ -464,7 +468,6 @@ pub(super) fn finish(
                     crate::engine::skill::action::ActionEvent {
                         source_uid: invocation.plan.source_uid,
                         skill_id: invocation.plan.skill_id,
-                        selected_assist: execution.selected_assist,
                         target_uid: match invocation.target {
                             SkillTarget::Explicit(selected)
                                 if !execution.configured_target_replaces(
