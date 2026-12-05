@@ -33,17 +33,18 @@ pub(super) fn consume_ex_point_ops(
     } else {
         context.active_skill_id
     };
+    let base_cost = context.target.action_moxie_cost.unwrap_or_else(|| {
+        context
+            .pool
+            .catalog()
+            .skill_big_skill_point(action_skill_id)
+            .max(0)
+    });
     let additional_moxie = context
         .managers
         .ex_point
         .get(action_source_uid)
-        .saturating_sub(
-            context
-                .pool
-                .catalog()
-                .skill_big_skill_point(action_skill_id)
-                .max(0),
-        )
+        .saturating_sub(base_cost)
         .max(0);
     let first_consumption = context.target.additional_moxie == 0;
     if first_consumption {

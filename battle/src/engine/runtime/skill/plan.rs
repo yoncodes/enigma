@@ -122,6 +122,7 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn new(mut context: TargetContext) -> Self {
         context.action_start_ex_point = None;
+        context.action_moxie_cost = None;
         context.assist_boss_power_spent = 0;
         Self {
             modifiers: SkillModifiers::default(),
@@ -166,6 +167,7 @@ impl SkillExecution {
         modifiers: SkillModifiers,
     ) -> Self {
         context.action_start_ex_point = None;
+        context.action_moxie_cost = None;
         context.assist_boss_power_spent = 0;
         Self {
             modifiers,
@@ -209,11 +211,10 @@ impl SkillExecution {
         context: TargetContext,
         payment: Option<crate::engine::skill::action::ActionPayment>,
     ) -> Self {
-        Self {
-            payment,
-            moxie_spent: 0,
-            ..Self::new(context)
-        }
+        let mut execution = Self::new(context);
+        execution.context.action_moxie_cost = payment.as_ref().map(|payment| payment.spent());
+        execution.payment = payment;
+        execution
     }
 
     pub(super) fn take_payment(&mut self) -> Option<crate::engine::skill::action::ActionPayment> {
