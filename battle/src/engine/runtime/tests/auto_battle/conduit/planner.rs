@@ -9,6 +9,7 @@ fn assist_boss_runtime(power: i32) -> BattleRuntime {
             entitys: vec![team_hero(10, 3149, 1_000, [31490111, 31490121])],
             assist_boss: Some(FightEntityInfo {
                 uid: Some(-100),
+                model_id: Some(1),
                 team_type: Some(1),
                 current_hp: Some(1_000),
                 power_infos: vec![PowerInfo {

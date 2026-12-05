@@ -288,6 +288,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             composed_owners: Vec::new(),
             operation: None,
             queued_use_card: None,
+            assist_action: None,
             rank_results: Vec::new(),
             consumed_indices: Vec::new(),
             expired_indices: Vec::new(),

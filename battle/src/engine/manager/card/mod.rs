@@ -49,7 +49,7 @@ pub use op::CardOpType;
 pub use prepared::{CardPrepareAiSkill, PreparedAiSkill};
 pub use start::hand_size;
 pub use temp::{precast_card, selected_precast_card, temp_card};
-pub use types::{CardPlayChoice, PlayedCard, UniversalCardSkill};
+pub use types::{CardPlayChoice, PlayedCard, QueuedAssistAction, UniversalCardSkill};
 
 use sonettobuf::CardInfo;
 
@@ -69,6 +69,7 @@ pub struct CardManager {
     prepared_ai_skills: Vec<PreparedAiSkill>,
     cleaned_owners: HashSet<i64>,
     played: Vec<PlayedCard>,
+    assist_actions: Vec<QueuedAssistAction>,
     ai_casters: Vec<i64>,
     committed_hand: Vec<CardInfo>,
     restored_anchors: Vec<CardInstanceId>,
@@ -169,6 +170,7 @@ impl CardManager {
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
+            assist_actions: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
             restored_anchors: Vec::new(),
@@ -200,6 +202,7 @@ impl CardManager {
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
+            assist_actions: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
             restored_anchors: Vec::new(),
@@ -342,6 +345,7 @@ impl CardManager {
         self.deck_num = deck_num;
         self.deck_capacity = deck_num;
         self.played.clear();
+        self.assist_actions.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
         self.restored_anchors.clear();
@@ -367,6 +371,7 @@ impl CardManager {
 
     pub(super) fn begin_round(&mut self) {
         self.played.clear();
+        self.assist_actions.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
         self.restored_anchors.clear();
@@ -457,6 +462,28 @@ impl CardManager {
 
     pub fn played(&self) -> &[PlayedCard] {
         &self.played
+    }
+
+    pub fn assist_actions(&self) -> &[QueuedAssistAction] {
+        &self.assist_actions
+    }
+
+    pub(crate) fn last_action_index(&self) -> i32 {
+        self.played
+            .iter()
+            .map(|played| played.card_index)
+            .chain(self.assist_actions.iter().map(|assist| assist.card_index))
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn queue_assist_action(&mut self, card: CardInfo) -> QueuedAssistAction {
+        let action = QueuedAssistAction {
+            card_index: self.last_action_index() + 1,
+            card,
+        };
+        self.assist_actions.push(action.clone());
+        action
     }
 
     pub(crate) fn acted_this_round(&self, owner_uid: i64) -> bool {

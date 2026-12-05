@@ -496,6 +496,37 @@ fn fight_step_card_index_is_play_order_not_hand_slot() {
 }
 
 #[test]
+fn assist_action_takes_the_next_action_index() {
+    let mut cards = CardManager::new(vec![card(10, 100), card(11, 200)]);
+    let assist = cards.queue_assist_action(CardInfo {
+        uid: Some(-1),
+        skill_id: Some(370001001),
+        ..Default::default()
+    });
+    let first = cards.play_card(0, None, None, None, None).unwrap();
+    let second = cards.play_card(0, None, None, None, None).unwrap();
+
+    assert_eq!(assist.card_index, 1);
+    assert_eq!((first.card_index, second.card_index), (2, 3));
+}
+
+#[test]
+fn last_action_index_counts_assist_actions() {
+    let mut cards = CardManager::new(vec![card(10, 100), card(11, 200)]);
+    assert_eq!(cards.last_action_index(), 0);
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    let assist = cards.queue_assist_action(CardInfo {
+        uid: Some(-1),
+        skill_id: Some(370001001),
+        ..Default::default()
+    });
+
+    assert_eq!(cards.last_action_index(), 3);
+    assert_eq!(assist.card_index, 3);
+}
+
+#[test]
 fn queued_rank_up_uses_the_cards_owner_skill_group() {
     let mut cards = CardManager::new(vec![card(10, 100), card(10, 100)]);
     cards.rank_up.insert((10, 100), 101);

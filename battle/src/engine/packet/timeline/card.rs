@@ -69,7 +69,8 @@ pub(super) fn project_card(
         CardChangeKind::Setup
         | CardChangeKind::AiSkillPrepared
         | CardChangeKind::ActionPhaseCompleted
-        | CardChangeKind::PostActionRefillStarted => Vec::new(),
+        | CardChangeKind::PostActionRefillStarted
+        | CardChangeKind::AssistActionQueued => Vec::new(),
         CardChangeKind::AiQueueRefreshed => Vec::new(),
         CardChangeKind::AiQueueSet | CardChangeKind::AiCastRecorded => Vec::new(),
         CardChangeKind::TeamCardsSet => Vec::new(),

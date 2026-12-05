@@ -206,6 +206,9 @@ impl CardPacket {
                 crate::engine::round::command::PlayerQueuedAction::Card(card) => {
                     card.as_ref().clone()
                 }
+                crate::engine::round::command::PlayerQueuedAction::AssistBoss(card) => {
+                    card.as_ref().clone()
+                }
                 crate::engine::round::command::PlayerQueuedAction::Conduit => CardInfo {
                     uid: Some(0),
                     skill_id: Some(0),

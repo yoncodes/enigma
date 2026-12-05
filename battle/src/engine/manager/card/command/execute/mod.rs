@@ -148,6 +148,13 @@ pub(in crate::engine::manager::card) fn execute(
             queue::remove_cast_channel(manager, origin, buff_uid)?
         }
         CardCommand::QueueUseCard(queue) => queue::queue_use_card(manager, queue)?,
+        CardCommand::QueueAssistAction { origin, card } => {
+            let assist_action = Some(manager.queue_assist_action(card));
+            CardChanges {
+                assist_action,
+                ..CardChanges::new(Some(origin), CardChangeKind::AssistActionQueued)
+            }
+        }
     };
     let after = manager.hand().to_vec();
     manager.record_opening_deal_change(
@@ -175,6 +182,7 @@ impl CardChanges {
             composed_owners: Vec::new(),
             operation: None,
             queued_use_card: None,
+            assist_action: None,
             rank_results: Vec::new(),
             consumed_indices: Vec::new(),
             expired_indices: Vec::new(),

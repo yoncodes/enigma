@@ -151,6 +151,36 @@ fn card_energy_change_projects_changed_positions_and_deltas() {
 }
 
 #[test]
+fn use_cards_lists_the_assist_boss_card_in_queue_order() {
+    use crate::engine::round::command::PlayerQueuedAction;
+
+    let effect = CardPacket::use_cards(&[
+        PlayerQueuedAction::Card(Box::new(CardInfo {
+            uid: Some(10),
+            skill_id: Some(100),
+            ..Default::default()
+        })),
+        PlayerQueuedAction::AssistBoss(Box::new(CardInfo {
+            uid: Some(-1),
+            skill_id: Some(370001001),
+            hero_id: Some(1234),
+            ..Default::default()
+        })),
+        PlayerQueuedAction::Card(Box::new(CardInfo {
+            uid: Some(11),
+            skill_id: Some(200),
+            ..Default::default()
+        })),
+    ]);
+
+    let uids: Vec<_> = effect.card_info_list.iter().map(|card| card.uid).collect();
+    assert_eq!(uids, vec![Some(10), Some(-1), Some(11)]);
+    let assist = &effect.card_info_list[1];
+    assert_eq!(assist.uid, Some(-1));
+    assert_eq!(assist.hero_id, Some(1234));
+}
+
+#[test]
 fn card_packets_render_absent_scalar_metadata_as_wire_defaults() {
     let effect = CardPacket::use_cards(&[crate::engine::round::command::PlayerQueuedAction::Card(
         Box::new(CardInfo {

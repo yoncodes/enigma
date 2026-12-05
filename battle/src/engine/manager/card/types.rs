@@ -52,6 +52,12 @@ pub struct PlayedCard {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct QueuedAssistAction {
+    pub card_index: i32,
+    pub card: CardInfo,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct CardPlayChoice {
     pub source: CardInfo,
     pub played: CardInfo,

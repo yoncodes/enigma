@@ -178,14 +178,7 @@ pub fn run_impromptu(
                 }
                 .into();
             if attack_index == 1 {
-                invocation.card_index = managers
-                    .card
-                    .played()
-                    .iter()
-                    .map(|played| played.card_index)
-                    .max()
-                    .unwrap_or_default()
-                    .saturating_add(1);
+                invocation.card_index = managers.card.last_action_index().saturating_add(1);
             }
             invocation.rate_modifier =
                 Some(crate::engine::skill::action::SkillRateModifier::fixed(

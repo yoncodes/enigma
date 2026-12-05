@@ -1052,7 +1052,10 @@ fn queued_move_settles_moxie_in_input_order() {
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![entity(10, vec![100]), entity(20, vec![200, 201])],
-            assist_boss: Some(entity(-100, vec![100])),
+            assist_boss: Some(sonettobuf::FightEntityInfo {
+                model_id: Some(1),
+                ..entity(-100, vec![100])
+            }),
             assist_boss_info: Some(sonettobuf::AssistBossInfo {
                 skills: vec![sonettobuf::AssistBossSkillInfo {
                     skill_id: Some(100),

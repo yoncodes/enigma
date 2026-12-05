@@ -953,6 +953,7 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
             }],
             assist_boss: Some(FightEntityInfo {
                 uid: Some(-100),
+                model_id: Some(1),
                 team_type: Some(1),
                 current_hp: Some(100),
                 power_infos: vec![sonettobuf::PowerInfo {

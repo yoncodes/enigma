@@ -128,7 +128,7 @@ impl CardManager {
         if skill_id == 0 {
             return None;
         }
-        let action_index = self.played.len() as i32 + 1;
+        let action_index = self.last_action_index() + 1;
         let history = self.played_history.entry(caster_uid).or_default();
         let history_index = history.len();
         history.push(skill_id);

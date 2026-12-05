@@ -108,6 +108,44 @@ pub(super) fn run_player_card_ops(
                 invocation.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
             }
             invocation.selected_assist = true;
+            let model_id = team
+                .assist_boss
+                .as_ref()
+                .and_then(|boss| boss.model_id)
+                .ok_or(DrainError::MissingAssistBoss)?;
+            let assist_card = sonettobuf::CardInfo {
+                uid: Some(source_uid),
+                skill_id: Some(skill_id),
+                hero_id: Some(model_id),
+                target_uid,
+                ..Default::default()
+            };
+            let queued = drain::run(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [RuleOp::Command(BattleCommand::Card(
+                    CardCommand::QueueAssistAction {
+                        origin: CARD_PLAY_ORIGIN,
+                        card: assist_card,
+                    },
+                ))],
+            )?;
+            let card_index = queued
+                .outcomes
+                .iter()
+                .find_map(|outcome| match outcome {
+                    RuleOutcome::Card(changes) => changes
+                        .assist_action
+                        .as_ref()
+                        .map(|action| action.card_index),
+                    _ => None,
+                })
+                .ok_or(DrainError::MissingAssistBoss)?;
+            invocation.card_index = card_index;
+            append(&mut result, queued);
             let prelude = (cost > 0)
                 .then(|| {
                     RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
@@ -325,15 +363,31 @@ pub(super) fn run_player_card_ops(
     } else {
         RefillSlots::default()
     };
-    let actions = managers
+    let mut queued_actions = managers
         .card
         .played()
         .iter()
         .map(|played| {
             let mut card = played.card.clone();
             card.skill_id = Some(played.skill_id);
-            crate::engine::round::command::PlayerQueuedAction::Card(Box::new(card))
+            (
+                played.card_index,
+                crate::engine::round::command::PlayerQueuedAction::Card(Box::new(card)),
+            )
         })
+        .chain(managers.card.assist_actions().iter().map(|assist| {
+            (
+                assist.card_index,
+                crate::engine::round::command::PlayerQueuedAction::AssistBoss(Box::new(
+                    assist.card.clone(),
+                )),
+            )
+        }))
+        .collect::<Vec<_>>();
+    queued_actions.sort_by_key(|(card_index, _)| *card_index);
+    let actions = queued_actions
+        .into_iter()
+        .map(|(_, action)| action)
         .collect::<Vec<_>>();
     let committed = if has_submission {
         run_action_queue_committed(
