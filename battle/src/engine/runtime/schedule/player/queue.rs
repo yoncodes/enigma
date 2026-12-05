@@ -50,6 +50,7 @@ pub(in super::super) fn run_action_queue_committed(
                 team,
                 emitter_uid,
                 cards: cards.clone(),
+                action_count,
             },
         )?,
     );

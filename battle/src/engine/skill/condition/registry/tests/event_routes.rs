@@ -735,7 +735,7 @@ fn queue_battle_tag_reaction_shows_its_cast_in_its_own_frame() {
     assert_eq!(
         definition.role,
         ConditionRole::Trigger {
-            event: EventKind::ActionQueueCommitted,
+            event: EventKind::ActionQueueSubmitted,
             phase: None,
         }
     );

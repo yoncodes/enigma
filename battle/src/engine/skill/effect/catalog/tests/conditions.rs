@@ -1,14 +1,14 @@
 use super::*;
 
 #[test]
-fn rouge2_card_copy_listens_for_the_committed_action_queue() {
+fn rouge2_card_copy_listens_for_the_submitted_action_queue() {
     init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let slot = &catalog.get(103335020).unwrap().slots[0];
 
     assert_eq!(
         slot.compiled_subscriptions().unwrap()[0].event,
-        crate::engine::event::kind::EventKind::ActionQueueCommitted
+        crate::engine::event::kind::EventKind::ActionQueueSubmitted
     );
     assert_eq!(slot.behavior.spec.kind, BehaviorKind::UseCardCopy);
 }

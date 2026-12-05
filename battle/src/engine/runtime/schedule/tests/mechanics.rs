@@ -1044,3 +1044,94 @@ fn a_passing_queue_battle_tag_roll_publishes_its_empty_cast() {
         assert_eq!(steps.iter().map(count).sum::<usize>(), casts, "roll {roll}");
     }
 }
+
+#[test]
+fn queue_battle_tag_cast_publishes_before_the_conduit_selection() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3149),
+                    entity_type: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![103335020],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3145),
+                    entity_type: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        custom_data: vec![sonettobuf::CustomData {
+            r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+            data: Some(r#"{"career":4,"attrFinalVal":{"101":5,"102":8}}"#.to_owned()),
+        }],
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_condition_random_choices(vec![
+        crate::engine::runtime::determinism::ConditionRandomChoice {
+            skill_id: 103335020,
+            source_uid: 10,
+            opcode: 10221061,
+            roll: 0,
+        },
+    ]);
+
+    let result = run_action_queue_committed(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        crate::engine::round::command::PlayerActionQueue {
+            team: 1,
+            emitter_uid: 99998,
+            actions: Vec::new(),
+        },
+        &crate::engine::runtime::schedule::player::selection::Selection::from_operations(&[
+            sonettobuf::FightDeviceOper {
+                uid: Some(11),
+                index: Some(1),
+            },
+        ]),
+        &[],
+    )
+    .unwrap();
+
+    fn casts(step: &sonettobuf::FightStep) -> bool {
+        step.act_id == Some(103335020)
+            || step
+                .act_effect
+                .iter()
+                .filter_map(|effect| effect.fight_step.as_ref())
+                .any(casts)
+    }
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let cast = steps.iter().position(casts).unwrap();
+    let selection = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Deviceskillindex as i32)
+            })
+        })
+        .unwrap();
+    assert!(cast < selection, "cast {cast}, selection {selection}");
+}
