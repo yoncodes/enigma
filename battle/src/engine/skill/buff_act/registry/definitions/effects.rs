@@ -35,6 +35,10 @@ buff_act_definitions! {
         supports: buff_act::rouge2_relic_might::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10023, "Rouge2AttrToExRole"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
+    (1058, "Rouge2RevivalCoin") => Rouge2RevivalCoin,
+        effect_time_subscription: false, supports: |args| args.is_empty(), effect_route: (12, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1058, "Rouge2RevivalCoin"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (853 as ATTR_BY_LOST_HP_KEY, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(ATTR_BY_LOST_HP_KEY, &[EffectType::None as i32]));
     (1056, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,

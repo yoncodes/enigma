@@ -59,6 +59,24 @@ fn bendith_grant_markers_come_from_its_two_acts() {
 }
 
 #[test]
+fn revival_token_reports_one_marker_only_on_grant() {
+    use crate::engine::skill::buff_act::{registry, wire::WirePhase};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let definition = BuffDefinition::get(108300001).unwrap();
+    assert_eq!(
+        definition.command_add_wire_markers(),
+        [EffectType::None as i32]
+    );
+    assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
+    assert!(definition.wire_markers(WirePhase::Static).is_empty());
+
+    let feature = registry::resolve_feature(None, "1058").unwrap();
+    assert_eq!(registry::destination_for_feature(None, &feature), None);
+}
+
+#[test]
 fn reserve_cycle_reports_one_marker_only_when_granted() {
     use crate::engine::skill::buff_act::wire::WirePhase;
     use sonettobuf::effect_type_enum::EffectType;
