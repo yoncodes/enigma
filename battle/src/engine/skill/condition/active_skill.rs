@@ -1,11 +1,31 @@
 use crate::engine::skill::condition::parse::{
-    ConditionCompare, ParsedConditionKind, first_i32, parse_i32_list,
+    ActiveUseScope, ConditionCompare, ParsedCondition, ParsedConditionKind, first_i32,
+    parse_i32_list,
 };
 
 pub fn active_use(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::ActiveUseSkill {
         slot: first_i32(args)?,
+        scope: ActiveUseScope::Action,
     })
+}
+
+pub(super) fn bind_tagged_incantation(conditions: &mut [ParsedCondition]) {
+    use super::registry::{CAST_BATTLE_TAG_KEY, IMMEDIATE_ACTIVE_USE_KEY};
+
+    if !conditions.iter().any(|condition| {
+        CAST_BATTLE_TAG_KEY.matches(condition.opcode, &condition.type_name)
+            && matches!(condition.kind, ParsedConditionKind::TargetBattleTag(_))
+    }) {
+        return;
+    }
+    for condition in conditions {
+        if IMMEDIATE_ACTIVE_USE_KEY.matches(condition.opcode, &condition.type_name)
+            && let ParsedConditionKind::ActiveUseSkill { scope, .. } = &mut condition.kind
+        {
+            *scope = ActiveUseScope::Incantation;
+        }
+    }
 }
 
 pub fn active_ally_use(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {

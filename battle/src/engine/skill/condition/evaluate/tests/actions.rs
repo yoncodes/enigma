@@ -406,6 +406,23 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
             crate::engine::skill::action::SkillExecutionMode::Active,
         ));
     }
+    crate::test_support::init_config();
+    let tagged = crate::engine::skill::condition::parse_conditions(
+        crate::test_support::game_data(),
+        "1021203#113&502203#0",
+    );
+    assert!(matches(
+        &tagged[1],
+        10,
+        0,
+        crate::engine::skill::action::SkillExecutionMode::Active,
+    ));
+    assert!(!matches(
+        &tagged[1],
+        10,
+        0,
+        crate::engine::skill::action::SkillExecutionMode::DeviceCard,
+    ));
     assert!(matches(
         &exact_condition(501212, "UseHurtSkill", &[]),
         10,

@@ -32,6 +32,12 @@ pub enum ConduitActivationScope {
     Team,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveUseScope {
+    Action,
+    Incantation,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParsedConditionKind {
     Any(Vec<Vec<ParsedCondition>>),
@@ -349,6 +355,7 @@ pub enum ParsedConditionKind {
     CanUseSkill(Vec<i32>),
     ActiveUseSkill {
         slot: i32,
+        scope: ActiveUseScope,
     },
     ActiveAllyUseSkill {
         slot: i32,
@@ -534,6 +541,10 @@ pub fn parse_conditions(db: &GameDB, raw: &str) -> Vec<ParsedCondition> {
                 .map(|part| parse_condition(db, part))
                 .collect::<Option<Vec<_>>>()
                 .filter(|conditions| !conditions.is_empty())
+                .map(|mut conditions| {
+                    super::active_skill::bind_tagged_incantation(&mut conditions);
+                    conditions
+                })
         })
         .collect::<Option<Vec<_>>>();
 
@@ -643,6 +654,18 @@ pub(super) fn rouge2_attribute_random(
     Some(ParsedConditionKind::Rouge2AttributeRandom {
         multiplier: first_i32(raw_args)?,
     })
+}
+
+pub(super) fn rouge2_cast_attribute_random(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_multiplier] = raw_args else {
+        return None;
+    };
+    let multiplier = parse_i32(raw_multiplier)?;
+    (multiplier == 12).then_some(ParsedConditionKind::Rouge2AttributeRandom { multiplier })
 }
 
 pub(super) fn damage_target_count_kind(

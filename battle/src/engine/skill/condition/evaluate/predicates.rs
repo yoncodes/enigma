@@ -508,8 +508,8 @@ pub(super) fn condition_kind_matches(
             context.active_skill_id != 0 && skill_ids.contains(&context.active_skill_id)
         }
         ParsedConditionKind::CanUseSkill(skill_ids) => actions::can_use_skill(skill_ids, context),
-        ParsedConditionKind::ActiveUseSkill { slot } => {
-            actions::active_use_skill(slot, pool, context)
+        ParsedConditionKind::ActiveUseSkill { slot, scope } => {
+            actions::active_use_skill(slot, *scope, pool, context)
         }
         ParsedConditionKind::ActiveAllyUseSkill { slot }
         | ParsedConditionKind::ActiveUseSkillBySource { slot } => {

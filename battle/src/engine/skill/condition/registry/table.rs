@@ -295,6 +295,8 @@ condition_definitions! {
     [762021] "BattleTagNum" => battle_tag::parse, setup_route(SetupStage::BattleStart, 0, &[]);
     [1021002] "BattleTagCheck" => battle_tag::present, setup_route(SetupStage::EnterFight, 0, &[]);
     [1021101] "BattleTagCheck" => battle_tag::present, predicate(&[]);
+    [1021203 as CAST_BATTLE_TAG_KEY] "BattleTagCheck" => battle_tag::present, predicate(&[]);
+    [1022203] "Rouge2AttrExRand" => parse::rouge2_cast_attribute_random, strict_arguments(predicate(&[]));
     [1022101] "Rouge2AttrExRand" => parse::rouge2_attribute_random, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [10211061] "BattleTagCheck" => battle_tag::present, shows_empty_cast(in_shared_independent_frame(reaction_targets_owner(event_trigger(EventKind::ActionQueueSubmitted, None))));
     [10221061] "Rouge2AttrExRand" => parse::rouge2_attribute_random, predicate(&[]);
@@ -366,7 +368,7 @@ condition_definitions! {
     [502212 as ACTIVE_ALLY_USE_SKILL_KEY] "ActiveUseSkill" => active_skill::active_ally_use, reaction_targets_causing_frame(ally_action_buff_grant(event_trigger(EventKind::AllyAction, None)));
     [502213] "ActiveUseSkill" => active_skill::active_source_use, filters_behavior_targets(reaction_targets_event_source(latest_holder_grant(after_skill(opposing_team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))))));
     [620212] "CurrSkillLevel" => active_skill::judged_rank, event_trigger(EventKind::AllyAction, None);
-    [502203] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [502203 as IMMEDIATE_ACTIVE_USE_KEY] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [502202] "ActiveUseSkill" => active_skill::active_use, incoming_attack_modifier(attack_target_observes(event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate))));
     [502208] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [502210] "ActiveUseSkill" => active_skill::active_use, reaction_targets_causing_frame(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));

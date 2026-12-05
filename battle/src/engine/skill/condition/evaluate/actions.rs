@@ -27,15 +27,23 @@ pub(super) fn can_use_skill(skill_ids: &[i32], context: TargetContext) -> bool {
     context.active_skill_id != 0 && skill_ids.contains(&context.active_skill_id)
 }
 
-pub(super) fn active_use_skill(slot: &i32, pool: &TargetPool, context: TargetContext) -> bool {
+pub(super) fn active_use_skill(
+    slot: &i32,
+    scope: crate::engine::skill::condition::parse::ActiveUseScope,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> bool {
+    use crate::engine::skill::{action::SkillExecutionMode, condition::parse::ActiveUseScope};
+
+    let active = match context.active_skill_mode {
+        SkillExecutionMode::Active | SkillExecutionMode::DirectBig | SkillExecutionMode::Device => {
+            true
+        }
+        SkillExecutionMode::DeviceCard => scope == ActiveUseScope::Action,
+        _ => false,
+    };
     context.direct_skill_body
-        && matches!(
-            context.active_skill_mode,
-            crate::engine::skill::action::SkillExecutionMode::Active
-                | crate::engine::skill::action::SkillExecutionMode::DirectBig
-                | crate::engine::skill::action::SkillExecutionMode::Device
-                | crate::engine::skill::action::SkillExecutionMode::DeviceCard
-        )
+        && active
         && context.extra_skill_kind == 0
         && active_skill_has_real_source(pool, context)
         && (*slot == 0 || context.active_skill_slot == *slot)

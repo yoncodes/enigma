@@ -2,6 +2,7 @@ use super::*;
 
 mod assist_boss;
 mod mane;
+mod relic;
 mod resource;
 
 fn attack_crit_route_catalog(condition_opcode: i32) -> SkillEffectCatalog {
