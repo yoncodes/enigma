@@ -1,6 +1,56 @@
 use super::*;
 
 #[test]
+fn version_seven_enter_fight_commits_assist_passives_before_side_rules() {
+    crate::test_support::init_config();
+    for version in [7, 6] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                assist_boss: Some(FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![103373154],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            custom_data: vec![sonettobuf::CustomData {
+                r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+                data: Some(r#"{"career":4,"attrFinalVal":{"101":5}}"#.to_owned()),
+            }],
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            SetupStage::EnterFight,
+            0,
+        )
+        .unwrap();
+
+        let assist = managers.buff.buff_id_uid(-1, 103373157).unwrap();
+        let dissonance = managers.buff.buff_id_uid(10, 108300002).unwrap();
+        let attributes = managers.buff.buff_id_uid(10, 108300003).unwrap();
+        assert!(dissonance < attributes);
+        assert_eq!(assist < dissonance, version == 7, "version {version}");
+    }
+}
+
+#[test]
 fn enter_fight_preserves_owned_occurrences_and_enforces_slot_limits() {
     use crate::engine::runtime::record::FrameItem;
 
