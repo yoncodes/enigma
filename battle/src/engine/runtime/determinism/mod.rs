@@ -8,9 +8,11 @@ use crate::engine::{
 };
 
 mod conduit_aim;
+mod hidden_enemy_moxie;
 mod paid_card_rank;
 mod random_buff;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
+pub use hidden_enemy_moxie::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
 pub use paid_card_rank::PaidCardRankChoice;
 pub use random_buff::RandomBuffChoice;
 
@@ -114,6 +116,7 @@ pub struct RoundDeterminism {
     random_buff_pools: VecDeque<RandomBuffChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
     paid_card_ranks: VecDeque<PaidCardRankChoice>,
+    hidden_enemy_moxie: Vec<HiddenEnemyMoxieGrant>,
     hand_card_choices: VecDeque<HandCardChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,

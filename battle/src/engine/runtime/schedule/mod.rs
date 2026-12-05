@@ -105,6 +105,7 @@ mod ai;
 mod card_rewards;
 mod duration;
 mod extra_round;
+mod hidden_enemy_moxie;
 mod player;
 mod promotion;
 mod refill;

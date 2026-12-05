@@ -145,6 +145,7 @@ pub fn seed_action_determinism(
     }
     runtime.seed_random_skills(random_skill_choices(catalog, round));
     runtime.seed_shell_moxie_choices(shell_moxie_choices(config::configs::get(), round));
+    runtime.seed_hidden_enemy_moxie(hidden_enemy_moxie(round));
     runtime.seed_crystal_reuse_choices(crystal_reuse_choices(catalog, round));
     runtime.seed_delegated_caster_choices(delegated_ultimate::choices(catalog, round));
     runtime.seed_moxie_reduction_resistance_choices(moxie_reduction_resistance_choices(
@@ -447,6 +448,56 @@ fn skill_target_choices(
     }
     choices.extend(random_grant_target::choices(catalog, round));
     choices
+}
+
+// Enemy Moxie gains with no modelled source: a lone plain EXPOINTCHANGE step right after the
+// enemy-side SMALLROUNDEND or the round-start CARDDECKNUM.
+fn hidden_enemy_moxie(round: &FightRound) -> Vec<battle::tooling::replay::HiddenEnemyMoxieGrant> {
+    use battle::tooling::replay::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let has = |step: &FightStep, kind: EffectType, effect_num: Option<i32>| {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(kind as i32)
+                && effect_num.is_none_or(|num| effect.effect_num == Some(num))
+        })
+    };
+    let plain_grant = |step: &FightStep| match step.act_effect.as_slice() {
+        [effect]
+            if step.act_id.unwrap_or_default() == 0
+                && effect.effect_type == Some(EffectType::Expointchange as i32)
+                && effect.config_effect.unwrap_or_default() == 0
+                && effect.fight_step.is_none() =>
+        {
+            effect.target_id.zip(effect.effect_num)
+        }
+        _ => None,
+    };
+
+    let mut grants = Vec::new();
+    let mut boundary = None;
+    let mut settled = false;
+    for step in &round.fight_step {
+        if let Some(current) = boundary
+            && let Some((owner_uid, delta)) = plain_grant(step)
+        {
+            grants.push(HiddenEnemyMoxieGrant {
+                boundary: current,
+                owner_uid,
+                delta,
+            });
+            continue;
+        }
+        boundary = None;
+        if !settled && has(step, EffectType::Smallroundend, Some(1)) {
+            settled = true;
+            boundary = Some(HiddenMoxieBoundary::Settlement);
+        } else if settled && has(step, EffectType::Carddecknum, None) {
+            boundary = Some(HiddenMoxieBoundary::Refill);
+            settled = false;
+        }
+    }
+    grants
 }
 
 fn shell_moxie_choices(game_data: &'static config::GameDB, round: &FightRound) -> Vec<bool> {

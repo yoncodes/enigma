@@ -392,6 +392,13 @@ impl BattleRuntime {
         self.determinism.replace_hand_rank_choices(choices);
     }
 
+    pub fn seed_hidden_enemy_moxie(
+        &mut self,
+        grants: impl IntoIterator<Item = determinism::HiddenEnemyMoxieGrant>,
+    ) {
+        self.determinism.replace_hidden_enemy_moxie(grants);
+    }
+
     pub fn seed_paid_card_ranks(
         &mut self,
         ranks: impl IntoIterator<Item = determinism::PaidCardRankChoice>,

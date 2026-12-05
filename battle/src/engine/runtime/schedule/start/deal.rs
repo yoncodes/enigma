@@ -127,6 +127,17 @@ pub(crate) fn deal_round_start(
     } else {
         push_cue(&mut fight_steps.frames, deck_count);
     }
+    append(
+        &mut fight_steps,
+        super::super::hidden_enemy_moxie::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            crate::engine::runtime::determinism::HiddenMoxieBoundary::Refill,
+        )?,
+    );
     if finished {
         append(&mut fight_steps, after_round_start);
         append(&mut fight_steps, buff_threshold_setup);

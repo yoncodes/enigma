@@ -367,6 +367,17 @@ fn run_round_end_transition(
     push_cue(&mut result.frames, RoundCue::SmallRoundEnd { team_type: 1 });
     append(
         &mut result,
+        super::hidden_enemy_moxie::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            crate::engine::runtime::determinism::HiddenMoxieBoundary::Settlement,
+        )?,
+    );
+    append(
+        &mut result,
         run_committed_terminal_conduit_roster_refresh(
             managers,
             pool,
