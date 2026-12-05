@@ -32,6 +32,7 @@ macro_rules! buff_type_rules {
 
 buff_type_rules! {
     1000 => BuffTypeRule::SeparateAttributeGrants;
+    2000 => BuffTypeRule::SeparateAttributeGrants;
     /// J ultimate: "does not gain [Burn] stacks from this attack".
     30940191 => BuffTypeRule::Refuse(&[4150001]);
     /// Refuse Absolute Defense.
