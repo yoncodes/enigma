@@ -1279,3 +1279,20 @@ fn enemy_active_use_marks_the_acting_enemy_as_its_latest_holder() {
         ReactionTiming::AfterSkill
     );
 }
+
+#[test]
+fn conduit_group_condition_publishes_its_cast_in_its_own_frame() {
+    let definition = find_key(794107, "DeviceSkillIndex").unwrap();
+
+    assert_eq!(
+        definition.reaction_frame_scope,
+        ReactionFrameScope::Independent
+    );
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::ActionQueueCommitted,
+            phase: None,
+        }
+    );
+}

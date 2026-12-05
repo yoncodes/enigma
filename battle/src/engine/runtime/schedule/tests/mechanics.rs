@@ -1224,3 +1224,71 @@ fn passing_queue_battle_tag_casts_share_one_root_with_a_wrapper_per_caster() {
         vec![vec![10], vec![12]]
     );
 }
+
+#[test]
+fn conduit_group_switch_cast_publishes_in_its_own_wrapped_frame() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3145),
+                entity_type: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![31450141],
+                buffs: vec![BuffInfo {
+                    uid: Some(110),
+                    buff_id: Some(31450121),
+                    from_uid: Some(10),
+                    layer: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    let result = run_action_queue_committed(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        crate::engine::round::command::PlayerActionQueue {
+            team: 1,
+            emitter_uid: 99998,
+            actions: Vec::new(),
+        },
+        &crate::engine::runtime::schedule::player::selection::Selection::from_operations(&[
+            sonettobuf::FightDeviceOper {
+                uid: Some(10),
+                index: Some(1),
+            },
+        ]),
+        &[],
+    )
+    .unwrap();
+
+    fn depth(step: &sonettobuf::FightStep) -> Option<usize> {
+        if step.act_id == Some(31450141) {
+            return Some(0);
+        }
+        step.act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .find_map(depth)
+            .map(|depth| depth + 1)
+    }
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let depths = steps.iter().filter_map(depth).collect::<Vec<_>>();
+    assert_eq!(depths, vec![2], "{steps:#?}");
+}
