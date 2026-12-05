@@ -1,5 +1,11 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+enum LinkedRemoval {
+    CascadeFirst,
+    DirectDispel,
+}
+
 impl BuffManager {
     #[cfg(test)]
     pub(crate) fn set_duration_by_id(
@@ -232,6 +238,19 @@ impl BuffManager {
     }
 
     pub(super) fn remove_at(&mut self, index: usize, config_effect: i32) -> Vec<BuffRemoveResult> {
+        self.remove_with_links(index, config_effect, LinkedRemoval::CascadeFirst)
+    }
+
+    pub(super) fn dispel_at(&mut self, index: usize, config_effect: i32) -> Vec<BuffRemoveResult> {
+        self.remove_with_links(index, config_effect, LinkedRemoval::DirectDispel)
+    }
+
+    fn remove_with_links(
+        &mut self,
+        index: usize,
+        config_effect: i32,
+        order: LinkedRemoval,
+    ) -> Vec<BuffRemoveResult> {
         let active = self.buffs.remove(index);
         let before_amount = count_or_layer_from(&active.buff, active.definition.as_ref());
         let recorded_mode_hp_delta = active
@@ -259,16 +278,17 @@ impl BuffManager {
             replacement.effective = true;
         }
         let owner_uid = active.owner_uid;
-        let linked_ids = active
+        let links = active
             .buff
             .buff_id
             .into_iter()
             .flat_map(|buff_id| halo::carriers(self.catalog(), buff_id))
-            .filter_map(|carrier| carrier.linked_buff_id)
+            .filter_map(|carrier| carrier.linked_buff_id.map(|id| (carrier.kind, id)))
             .collect::<Vec<_>>();
         let mut removed = Vec::new();
+        let mut following = Vec::new();
 
-        for linked_id in linked_ids {
+        for (kind, linked_id) in links {
             let still_owned = self.buffs.iter().any(|candidate| {
                 candidate.owner_uid == owner_uid
                     && candidate
@@ -281,6 +301,10 @@ impl BuffManager {
             if still_owned {
                 continue;
             }
+            let (child_results, child_cause) = match (order, kind) {
+                (LinkedRemoval::DirectDispel, halo::HaloKind::Master) => (&mut following, 0),
+                _ => (&mut removed, config_effect),
+            };
             while let Some(child_index) = self.buffs.iter().position(|candidate| {
                 candidate.buff.buff_id == Some(linked_id)
                     && candidate
@@ -288,7 +312,7 @@ impl BuffManager {
                         .unwrap_or_else(|| candidate.buff.from_uid.unwrap_or(candidate.owner_uid))
                         == owner_uid
             }) {
-                removed.extend(self.remove_at(child_index, config_effect));
+                child_results.extend(self.remove_at(child_index, child_cause));
             }
         }
 
@@ -310,6 +334,7 @@ impl BuffManager {
             fixed_max_hp_delta,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         });
+        removed.extend(following);
         removed
     }
 }

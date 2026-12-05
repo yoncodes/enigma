@@ -352,6 +352,62 @@ fn defeated_only_halo_emitter_removes_seeded_linked_and_same_id_children() {
 }
 
 #[test]
+fn direct_dispel_removes_master_before_linked_children() {
+    crate::test_support::init_config();
+    let entity = |uid, buff_uid, buff_id| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        buffs: vec![BuffInfo {
+            uid: Some(buff_uid),
+            from_uid: Some(10),
+            buff_id: Some(buff_id),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1001, 12510011)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1002, 12510012), entity(-2, 1003, 12510012)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Remove(BuffRemove {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(30009, "Disperse2"),
+                },
+                target_uid: 10,
+                selector: BuffRemoveSelector::ExactId(12510011),
+            }),
+        )
+        .unwrap();
+
+    let receipts = changes
+        .change
+        .removed
+        .iter()
+        .map(|change| (change.buff.uid, change.config_effect))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        receipts,
+        [(Some(1001), 30009), (Some(1002), 0), (Some(1003), 0)]
+    );
+    assert!(!manager.has_buff_id(10, 12510011));
+    assert!(!manager.has_buff_id(-1, 12510012));
+    assert!(!manager.has_buff_id(-2, 12510012));
+}
+
+#[test]
 fn defeated_halo_emitter_removes_opposing_team_children() {
     crate::test_support::init_config();
     let entity = |uid, team_type| FightEntityInfo {

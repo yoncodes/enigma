@@ -1,5 +1,8 @@
 use super::*;
-use crate::engine::event::payload::BuffExpiry;
+use crate::engine::{
+    event::payload::BuffExpiry,
+    skill::{behavior::registry::DIRECT_DISPEL_KEY, rule::RuleDomain},
+};
 
 impl BuffManager {
     /// Applies a validated `BuffPlan` exactly once without re-resolving its policies.
@@ -110,7 +113,13 @@ impl BuffManager {
                             }) else {
                                 return Vec::new();
                             };
-                            let mut removed = self.remove_at(index, plan.config_effect);
+                            let mut removed = if origin.domain == RuleDomain::Behavior
+                                && origin.key == DIRECT_DISPEL_KEY
+                            {
+                                self.dispel_at(index, plan.config_effect)
+                            } else {
+                                self.remove_at(index, plan.config_effect)
+                            };
                             for result in &mut removed {
                                 if plan.duration_expired {
                                     result.expiry = BuffExpiry::Forced;
