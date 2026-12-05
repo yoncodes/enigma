@@ -106,7 +106,7 @@ fn combined_special_count_scales_configured_values_by_transfer_count() {
         &ops[0],
         RuleOp::Command(BattleCommand::Buff(
             crate::engine::manager::buff::BuffCommand::Grant(grant)
-        )) if grant.amount == Some(15)
+        )) if grant.amount == Some(15) && grant.child_uid_reservations == 0
     ));
     assert!(matches!(
         &ops[1],
@@ -114,6 +114,45 @@ fn combined_special_count_scales_configured_values_by_transfer_count() {
             crate::engine::manager::buff::BuffCommand::AddSpecialCount(change)
         )) if change.count == 3
     ));
+}
+
+#[test]
+fn sentinel_marker_grants_only_the_buff_without_special_count_reservations() {
+    init_config();
+    let managers = BattleManagers::default();
+    let pool = TargetPool::default();
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let behavior = ParsedBehavior::new(60205, "AddBuffAndAddSpecialCount", vec![435021, 1, 1, -1]);
+
+    for transfer_count in [1, 3] {
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 123,
+                transfer_count,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+
+        assert_eq!(ops.len(), 1);
+        assert!(matches!(
+            &ops[0],
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::Grant(grant)
+            )) if grant.amount == Some(transfer_count) && grant.child_uid_reservations == 0
+        ));
+    }
 }
 
 #[test]
