@@ -106,6 +106,12 @@ pub(super) fn supports_nested_skill(behavior: &ParsedBehavior) -> bool {
         && matches!(behavior.args.as_slice(), [skill_id] if *skill_id > 0)
 }
 
+// A trailing 0 casts like the one-argument form; the meaning of 1 is still unknown.
+pub(super) fn supports_not_extra_skill(behavior: &ParsedBehavior) -> bool {
+    behavior.raw_args.len() <= 2
+        && matches!(behavior.args.as_slice(), [skill_id] | [skill_id, 0] if *skill_id > 0)
+}
+
 pub(super) fn supports_direct_skill_card(behavior: &ParsedBehavior) -> bool {
     matches!(behavior.args.as_slice(), [skill_id, 0] if *skill_id > 0)
 }
