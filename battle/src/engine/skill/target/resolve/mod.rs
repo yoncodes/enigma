@@ -224,7 +224,9 @@ impl TargetResolver {
                     uids(pool.allies(source_uid))
                 }
             }
-            TargetRule::AssistBoss => pool.assist_boss(source_uid),
+            TargetRule::AssistBoss => {
+                pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID)
+            }
             TargetRule::BossAllies => pool.boss_allies(source_uid),
             TargetRule::MainAllies => uids(pool.main_allies(source_uid)),
             TargetRule::OtherAllies => other_allies(pool, source_uid, context),

@@ -390,6 +390,44 @@ fn target_234_selects_the_sources_allied_assist_boss() {
 }
 
 #[test]
+fn target_234_selects_the_player_assist_boss_for_an_enemy_source() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    assert_eq!(
+        TargetResolver::resolve(
+            &TargetRequest {
+                code: 234,
+                raw: Vec::new(),
+            },
+            104335004,
+            -2,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            Default::default()
+        ),
+        vec![-1]
+    );
+}
+
+#[test]
 fn status_targets_partition_allies_from_configured_buff_status() {
     init_config();
     let fight = Fight {
