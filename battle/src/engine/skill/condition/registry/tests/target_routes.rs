@@ -705,18 +705,16 @@ fn hp_less_round_start_keys_keep_their_distinct_lanes() {
 }
 
 #[test]
-fn per_buff_id_skill_condition_keeps_exact_identity_and_stack_semantics() {
+fn per_buff_id_skill_condition_selects_entry_counting() {
     assert_eq!(
         parse(
             59203,
             "PerBuffId",
             &["109320110".into(), "109320111".into()],
         ),
-        Some(ParsedConditionKind::BuffIdCount {
-            buff_ids: vec![109320110, 109320111],
-            compare: ConditionCompare::GreaterThanOrEqual,
-            threshold: 1,
-        })
+        Some(ParsedConditionKind::PerBuffEntry(vec![
+            109320110, 109320111
+        ]))
     );
     assert_eq!(
         find_key(59203, "PerBuffId").map(|definition| definition.role),

@@ -62,6 +62,7 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         threshold: i32,
     },
+    PerBuffEntry(Vec<i32>),
     BuffIdThreshold {
         buff_ids: Vec<i32>,
         threshold: i32,

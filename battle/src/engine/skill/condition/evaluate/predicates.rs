@@ -75,6 +75,9 @@ pub(super) fn condition_kind_matches(
             compare,
             threshold,
         } => buff::buff_id_count(buff_ids, compare, threshold, condition_targets, managers),
+        ParsedConditionKind::PerBuffEntry(ids) => managers.is_some_and(|managers| {
+            managers.buff.count_matching_entries(condition_targets, ids) > 0
+        }),
         ParsedConditionKind::BuffIdThreshold {
             buff_ids,
             threshold,

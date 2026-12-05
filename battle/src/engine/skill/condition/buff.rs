@@ -295,6 +295,10 @@ pub fn per_buff_id(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditi
     })
 }
 
+pub fn per_buff_entry(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::PerBuffEntry(parse_buff_ids(raw_args)?))
+}
+
 pub fn buff_id_at_least(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::BuffIdThreshold {
         buff_ids: parse_buff_ids(raw_args.get(..1)?)?,

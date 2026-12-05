@@ -193,6 +193,24 @@ impl BuffManager {
             .sum()
     }
 
+    pub(crate) fn count_matching_entries(&self, holders: &[i64], ids: &[i32]) -> i32 {
+        self.buffs
+            .iter()
+            .filter(|active| {
+                active.effective
+                    && holders.contains(&active.owner_uid)
+                    && (ids.contains(&active.type_id)
+                        || active.buff.buff_id.is_some_and(|id| ids.contains(&id)))
+            })
+            .map(|active| match active.definition.as_ref() {
+                Some(definition) if definition.is_layer_type() => {
+                    count_or_layer_from(&active.buff, Some(definition))
+                }
+                _ => 1,
+            })
+            .sum()
+    }
+
     pub fn buff_id_or_type_uid(&self, uid: i64, buff_id_or_type_id: i32) -> Option<i64> {
         self.buffs
             .iter()
