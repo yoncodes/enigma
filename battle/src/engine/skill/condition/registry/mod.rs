@@ -41,9 +41,9 @@ pub use metadata::{
     psychube_after_hit_observers, psychube_requires_synchronization_damage,
     reaction_targets_causing_frame, reaction_targets_event, reaction_targets_event_source,
     reaction_targets_owner, reaction_targets_owner_on_side, reactivates_on, reads_action_start,
-    setup_in_side_frame, setup_route, side_reaction_frame, skip_energy_cards, team_observes,
-    uses_active_skill_target_group, uses_active_skill_targets, uses_event_subject,
-    uses_hit_targets,
+    repeats_per_share_recipient, setup_in_side_frame, setup_route, side_reaction_frame,
+    skip_energy_cards, team_observes, uses_active_skill_target_group, uses_active_skill_targets,
+    uses_event_subject, uses_hit_targets,
 };
 use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
@@ -375,6 +375,7 @@ pub struct ConditionDefinition {
     pub behavior_ownership: BehaviorOwnership,
     pub standalone_behavior: Option<DefinitionKey>,
     pub filters_behavior_targets: bool,
+    pub repeats_per_share_recipient: bool,
     pub behavior_target_order: BehaviorTargetOrder,
     pub behavior_target_source: BehaviorTargetSource,
     pub child_target_source: ChildTargetSource,
@@ -412,6 +413,7 @@ pub struct ConditionMetadata {
     pub behavior_ownership: BehaviorOwnership,
     pub standalone_behavior: Option<DefinitionKey>,
     pub filters_behavior_targets: bool,
+    pub repeats_per_share_recipient: bool,
     pub behavior_target_order: BehaviorTargetOrder,
     pub behavior_target_source: BehaviorTargetSource,
     pub child_target_source: ChildTargetSource,
@@ -471,6 +473,14 @@ pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorT
     })
     .and_then(|condition| find_key(condition.opcode, &condition.type_name))
     .map(|definition| definition.behavior_target_order)
+}
+
+pub fn conditions_repeat_per_share_recipient(conditions: &[ParsedCondition]) -> bool {
+    super::query::find(conditions, &|condition| {
+        find_key(condition.opcode, &condition.type_name)
+            .is_some_and(|definition| definition.repeats_per_share_recipient)
+    })
+    .is_some()
 }
 
 pub fn conditions_use_active_skill_targets(

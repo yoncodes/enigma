@@ -308,6 +308,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
                 recipients: [10, 11, 12]
                     .map(crate::engine::event::payload::ShareRecipient::new)
                     .to_vec(),
+                action_receipts: Vec::new(),
                 amount: 25,
                 share_count: 3,
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,

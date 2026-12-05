@@ -450,6 +450,7 @@ impl HpChanges {
                             crate::engine::event::payload::ShareRecipient::new(share.target_uid)
                         })
                         .collect(),
+                    action_receipts: Vec::new(),
                     amount,
                     share_count,
                     damage_from: self

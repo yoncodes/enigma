@@ -362,6 +362,7 @@ pub enum BattleEvent {
         source_uid: i64,
         target_uid: i64,
         recipients: Vec<ShareRecipient>,
+        action_receipts: Vec<ShareRecipient>,
         amount: i32,
         share_count: i32,
         damage_from: crate::engine::manager::hp::HurtDamageFromType,

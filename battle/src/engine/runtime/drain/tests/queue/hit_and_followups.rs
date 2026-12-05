@@ -43,6 +43,7 @@ fn active_hit_deferral_carries_its_primary_skill_hp_transaction() {
         recipients: [-2, -3, -4]
             .map(crate::engine::event::payload::ShareRecipient::new)
             .to_vec(),
+        action_receipts: Vec::new(),
         amount: 25,
         share_count: 3,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,

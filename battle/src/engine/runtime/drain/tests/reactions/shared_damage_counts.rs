@@ -43,6 +43,7 @@ fn shared_damage_reaction_counts_only_the_recipients_own_shares() {
             source_uid: -1,
             target_uid: 11,
             recipients: [10, 12, 13].map(ShareRecipient::new).to_vec(),
+            action_receipts: Vec::new(),
             amount: 300,
             share_count: 3,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
@@ -99,6 +100,7 @@ fn shared_damage_reaction_counts_only_the_recipients_own_shares() {
             source_uid: -1,
             target_uid: 11,
             recipients: [10, 12, 13].map(ShareRecipient::new).to_vec(),
+            action_receipts: Vec::new(),
             amount: 300,
             share_count: 3,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::SkillEffect,
@@ -121,6 +123,7 @@ fn an_action_counts_each_committed_share_for_the_actual_recipient() {
         source_uid: -1,
         target_uid: 10,
         recipients: uids.iter().copied().map(ShareRecipient::new).collect(),
+        action_receipts: Vec::new(),
         amount: 300,
         share_count: uids.len() as i32,
         damage_from,
@@ -132,7 +135,12 @@ fn an_action_counts_each_committed_share_for_the_actual_recipient() {
     state.record_action_shared_damage(&[1], &[event(SkillEffect, &[10])]);
     for _ in 0..2 {
         state.bind_shared_damage(Some(&[1]), &mut first);
-        let BattleEvent::DamageShared { recipients, .. } = &first[0] else {
+        let BattleEvent::DamageShared {
+            recipients,
+            action_receipts,
+            ..
+        } = &first[0]
+        else {
             panic!("expected a split event");
         };
         assert_eq!(
@@ -142,5 +150,71 @@ fn an_action_counts_each_committed_share_for_the_actual_recipient() {
                 .collect::<Vec<_>>(),
             [3, 1, 2]
         );
+        let mut tally = action_receipts
+            .iter()
+            .map(|receipt| (receipt.uid, receipt.action_count))
+            .collect::<Vec<_>>();
+        tally.sort_unstable();
+        assert_eq!(tally, [(10, 3), (11, 1), (12, 2)]);
     }
+}
+
+#[test]
+fn each_ally_gains_a_layer_per_share_it_received_in_the_action() {
+    crate::test_support::init_config();
+    let entity = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, vec![434111]),
+                entity(11, Vec::new()),
+                entity(12, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let receipt = |uid, action_count| ShareRecipient { uid, action_count };
+
+    run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::DamageShared {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(872, "ShareHurt"),
+            },
+            source_uid: -1,
+            target_uid: 12,
+            recipients: vec![receipt(10, 2), receipt(11, 1)],
+            action_receipts: vec![receipt(10, 2), receipt(11, 1)],
+            amount: 300,
+            share_count: 2,
+            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(managers.buff.buff_id_amount(10, 434121), 2);
+    assert_eq!(managers.buff.buff_id_amount(11, 434121), 1);
+    assert_eq!(managers.buff.buff_id_amount(12, 434121), 1);
 }

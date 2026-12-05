@@ -459,6 +459,18 @@ pub(super) fn emit(
             pool,
             &targets,
         );
+        let action_receipts = match selected_event {
+            Some(crate::engine::event::payload::BattleEvent::DamageShared {
+                action_receipts, ..
+            }) if !action_receipts.is_empty()
+                && crate::engine::skill::condition::registry::conditions_repeat_per_share_recipient(
+                    &conditions,
+                ) =>
+            {
+                Some(action_receipts.as_slice())
+            }
+            _ => None,
+        };
         let outputs_before = outputs.len();
         let target_count = targets.len();
         let target_start = if slot_index == resume_slot {
@@ -474,6 +486,28 @@ pub(super) fn emit(
             if !has_row_damage && target_uid != 0 {
                 execution.primary_target_uid.get_or_insert(target_uid);
             }
+            let fire_count = action_receipts.map_or(fire_count, |receipts| {
+                let mut context = execution.context;
+                context.damage_shared_count = receipts
+                    .iter()
+                    .find(|receipt| receipt.uid == target_uid)
+                    .map_or(0, |receipt| receipt.action_count);
+                (definition.resolve_fire_count)(
+                    behavior::registry::BehaviorFireCountContext {
+                        managers,
+                        source_team,
+                    },
+                    &slot.behavior,
+                    conditions_fire_count(
+                        &conditions,
+                        invocation.plan.source_uid,
+                        &condition_targets,
+                        Some(managers),
+                        pool,
+                        context,
+                    ),
+                )
+            });
             let (emissions, transfer_count) = match definition.fire_count_mode {
                 behavior::registry::FireCountMode::Repeat => (fire_count, 1),
                 behavior::registry::FireCountMode::Transfer => (1, fire_count),

@@ -25,6 +25,7 @@ pub const fn definition(
         behavior_ownership: metadata.behavior_ownership,
         standalone_behavior: metadata.standalone_behavior,
         filters_behavior_targets: metadata.filters_behavior_targets,
+        repeats_per_share_recipient: metadata.repeats_per_share_recipient,
         behavior_target_order: metadata.behavior_target_order,
         behavior_target_source: metadata.behavior_target_source,
         child_target_source: metadata.child_target_source,
@@ -63,6 +64,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
         filters_behavior_targets: false,
+        repeats_per_share_recipient: false,
         behavior_target_order: BehaviorTargetOrder::Resolved,
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
@@ -110,6 +112,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
         filters_behavior_targets: false,
+        repeats_per_share_recipient: false,
         behavior_target_order: BehaviorTargetOrder::Resolved,
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
@@ -152,6 +155,7 @@ pub const fn setup_route(
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
         filters_behavior_targets: false,
+        repeats_per_share_recipient: false,
         behavior_target_order: BehaviorTargetOrder::Resolved,
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
@@ -369,6 +373,11 @@ pub(super) const fn bloodtithe_gain(mut metadata: ConditionMetadata) -> Conditio
 pub(super) const fn team_buff_layer_reward(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.standalone_behavior = Some(DefinitionKey::new(1, "AddBuff"));
     reaction_targets_owner(metadata)
+}
+
+pub const fn repeats_per_share_recipient(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.repeats_per_share_recipient = true;
+    metadata
 }
 
 pub const fn filters_behavior_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
