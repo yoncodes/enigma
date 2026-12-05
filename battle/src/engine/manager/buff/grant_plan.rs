@@ -81,6 +81,18 @@ pub(super) struct PlannedFanoutRefresh {
     pub(super) uid_reservation: Option<UidAllocationPlan>,
 }
 
+fn halo_child_args(kind: HaloKind, layer: i32, count: i32) -> BuffAddArgs {
+    let layer = match kind {
+        HaloKind::Master => 0,
+        HaloKind::Base | HaloKind::Slave | HaloKind::LayerMaster => layer,
+    };
+    BuffAddArgs {
+        layer,
+        count,
+        layer_specified: true,
+    }
+}
+
 impl BuffManager {
     pub(super) fn entry_halo_fanout_plans(
         &self,
@@ -211,11 +223,7 @@ impl BuffManager {
                             emitter_uid,
                             route: BuffRoute::new(source_uid, target_uid, fanout_buff_id),
                             definition: definition.clone(),
-                            args: BuffAddArgs {
-                                layer,
-                                count,
-                                layer_specified: true,
-                            },
+                            args: halo_child_args(carrier.kind, layer, count),
                             duration,
                             rule,
                             source_attack: None,
@@ -571,11 +579,7 @@ impl BuffManager {
                         emitter_uid,
                         route: BuffRoute::new(source_uid, target.uid, fanout_buff_id),
                         definition: definition.clone(),
-                        args: BuffAddArgs {
-                            layer: args.layer,
-                            count: args.count,
-                            layer_specified: true,
-                        },
+                        args: halo_child_args(carrier.kind, args.layer, args.count),
                         duration,
                         rule: crate::engine::skill::rule::DefinitionKey::new(
                             carrier.opcode,
