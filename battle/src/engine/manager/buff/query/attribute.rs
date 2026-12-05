@@ -63,6 +63,11 @@ impl BuffManager {
                                             values, &active.buff, attr_id,
                                         )
                                     }
+                                    Some(BuffActKind::FixAttrAddFrom) => {
+                                        crate::engine::skill::buff_act::fix_attr_add_from::holder_rate(
+                                            values, attr_id,
+                                        )
+                                    }
                                     _ => 0,
                                 }
                             })

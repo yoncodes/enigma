@@ -162,6 +162,7 @@ pub enum BuffActKind {
     ExPointOverflowBank,
     DeviceExPointOverflowBank,
     FictionHp,
+    FixAttrAddFrom,
     FixAttrBySubBuffLayer,
     FixAttrByTeammateInjuryCountNotReset,
     FixAttrTeamEnergy,

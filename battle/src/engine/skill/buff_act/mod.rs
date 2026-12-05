@@ -102,6 +102,7 @@ pub mod ex_point_fix;
 pub mod ex_point_overflow_bank;
 pub mod fantasy;
 pub mod fiction_hp;
+pub(crate) mod fix_attr_add_from;
 pub mod fix_attr_by_sub_buff_layer;
 pub mod fix_attr_by_teammate_injury_count;
 pub mod fix_attr_team_energy;

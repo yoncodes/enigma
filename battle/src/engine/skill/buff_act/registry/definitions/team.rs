@@ -16,6 +16,11 @@ buff_act_definitions! {
         transaction: buff_act::each_change_attr::transaction_rule_ops,
         supports: buff_act::each_change_attr::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(834, "EachChangeAttr"), &[EffectType::None as i32]));
+    (835, "FixAttrAddFrom") => FixAttrAddFrom,
+        effect_time_subscription: false,
+        supports: buff_act::fix_attr_add_from::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(835, "FixAttrAddFrom"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1131, "EachChangeAttrOneWay") => EachChangeAttrOneWay,
         transactions: [EventKind::BuffAdded, EventKind::BuffRemoved],
         publication: BeforePublish, frame: CausingFrame,

@@ -163,14 +163,14 @@ pub(crate) fn persistent_attribute_delta(
         + buff_act::attr_as_halo::team_delta(buffs, hp, &active_features, uid, attr_id)
 }
 
-pub(crate) fn snapshotted_attribute_delta(
+pub(crate) fn flat_feature_attribute_delta(
     buffs: &BuffManager,
-    hp: &HpManager,
+    attributes: &attribute::AttributeManager,
+    features: &[buff::ActiveBuffFeature],
     uid: i64,
     attr_id: crate::engine::entity::attr::AttrId,
 ) -> i32 {
-    buffs
-        .active_features(hp)
+    let snapshots = features
         .iter()
         .filter(|feature| feature.owner_uid == uid)
         .map(|feature| {
@@ -178,7 +178,10 @@ pub(crate) fn snapshotted_attribute_delta(
                 feature, attr_id, buffs,
             )
         })
-        .sum()
+        .sum::<i32>();
+    snapshots.saturating_add(crate::engine::skill::buff_act::fix_attr_add_from::credit(
+        attributes, features, uid, attr_id,
+    ))
 }
 
 pub(crate) struct HpExecution {
@@ -254,8 +257,12 @@ impl BattleManagers {
             AttrId::Attack | AttrId::RealityDef | AttrId::MentalDef | AttrId::CriticalTechnique => {
                 let base = i64::from(self.attribute.base(uid, attr_id));
                 let flat = i64::from(self.buff.fixed_attribute_delta(uid, attr_id))
-                    + i64::from(snapshotted_attribute_delta(
-                        &self.buff, &self.hp, uid, attr_id,
+                    + i64::from(flat_feature_attribute_delta(
+                        &self.buff,
+                        &self.attribute,
+                        &self.buff.active_features(&self.hp),
+                        uid,
+                        attr_id,
                     ));
                 let delta = i64::from(
                     self.attribute.get(uid, attr_id)
@@ -296,7 +303,13 @@ impl BattleManagers {
             })
             .sum::<i32>();
         let flat = self.buff.fixed_attribute_delta(uid, attack)
-            + snapshotted_attribute_delta(&self.buff, &self.hp, uid, attack);
+            + flat_feature_attribute_delta(
+                &self.buff,
+                &self.attribute,
+                &active_features,
+                uid,
+                attack,
+            );
         let rate = 1000
             + self.attribute.get(uid, attack)
             + self.buff.attribute_delta(uid, attack)
