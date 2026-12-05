@@ -1,7 +1,7 @@
 use super::*;
 use sonettobuf::{AssistBossInfo, AssistBossSkillInfo, PowerInfo};
 
-fn assist_boss_runtime(power: i32) -> BattleRuntime {
+fn assist_boss_runtime(power: i32, cooldown: i32) -> BattleRuntime {
     let fight = Fight {
         battle_id: Some(77),
         version: Some(7),
@@ -27,7 +27,8 @@ fn assist_boss_runtime(power: i32) -> BattleRuntime {
                     power_high: Some(5),
                 }],
                 curr_cd: Some(0),
-                round_use_limit: Some(1),
+                cd_cfg: Some(cooldown),
+                round_use_limit: Some(2),
                 ..Default::default()
             }),
             ..Default::default()
@@ -53,7 +54,7 @@ fn assist_boss_runtime(power: i32) -> BattleRuntime {
 
 #[test]
 fn auto_round_uses_a_ready_configured_assist_boss_before_conduit_cards() {
-    let mut runtime = assist_boss_runtime(5);
+    let mut runtime = assist_boss_runtime(5, 4);
 
     let reply = runtime.plan_auto_round(&AutoRoundRequest::default());
 
@@ -71,6 +72,7 @@ fn auto_round_uses_a_ready_configured_assist_boss_before_conduit_cards() {
         continued.opers[0].oper_type,
         Some(CardOpType::PlayCard.id())
     );
+    let assist = reply.opers[0].clone();
     runtime
         .advance_round(BeginRoundRequest {
             opers: reply.opers,
@@ -79,8 +81,18 @@ fn auto_round_uses_a_ready_configured_assist_boss_before_conduit_cards() {
         })
         .unwrap();
     assert_eq!(runtime.managers.eureka.get(-100, 4).current, 0);
+    runtime.managers.eureka.set(-100, 4, 5);
+    assert!(
+        runtime
+            .plan_auto_round(&AutoRoundRequest {
+                opers: vec![assist],
+                ..Default::default()
+            })
+            .opers
+            .is_empty()
+    );
 
-    let unavailable = assist_boss_runtime(4).plan_auto_round(&AutoRoundRequest::default());
+    let unavailable = assist_boss_runtime(4, 0).plan_auto_round(&AutoRoundRequest::default());
     assert!(
         unavailable
             .opers

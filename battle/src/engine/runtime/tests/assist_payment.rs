@@ -32,6 +32,7 @@ fn selected_assist_skill_spends_energon_after_deploying_its_array() {
                     power_low: Some(0),
                     power_high: Some(5),
                 }],
+                cd_cfg: Some(4),
                 ..Default::default()
             }),
             ..Default::default()
@@ -76,6 +77,18 @@ fn selected_assist_skill_spends_energon_after_deploying_its_array() {
         .map(|(index, effect)| (index, effect.target_id, effect.effect_num))
         .collect::<Vec<_>>();
     assert_eq!(debits, vec![(array + 1, Some(-2), Some(-3))]);
+    let cooldowns = |round: &sonettobuf::FightRound| {
+        round
+            .fight_step
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .filter(|effect| effect.effect_type == Some(EffectType::Assistbossskillcd as i32))
+            .map(|effect| effect.effect_num.unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cast.act_effect[array + 2].effect_num, Some(4));
+    assert_eq!(cooldowns(&round), vec![4, 3]);
+    assert_eq!(active.managers.assist_cooldown.remaining(), 3);
     assert_eq!(
         active
             .managers
@@ -84,6 +97,23 @@ fn selected_assist_skill_spends_energon_after_deploying_its_array() {
             .current,
         0
     );
+
+    active
+        .managers
+        .eureka
+        .set(-2, PowerType::AssistBoss.id(), 3);
+    assert!(
+        active
+            .advance_round(request.clone())
+            .unwrap_err()
+            .contains("AssistBossCoolingDown")
+    );
+    assert_eq!(active.managers.assist_cooldown.remaining(), 3);
+    for remaining in [2, 1, 0] {
+        let round = active.advance_round(BeginRoundRequest::default()).unwrap();
+        assert_eq!(cooldowns(&round), vec![remaining]);
+        assert_eq!(active.managers.assist_cooldown.remaining(), remaining);
+    }
 
     let mut underfilled = runtime(fight(2));
     assert!(

@@ -330,6 +330,10 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::BloodPoolMoxie(settlement))
         }
+        RuleOp::Command(BattleCommand::AssistCooldown(command)) => Ok(managers
+            .assist_cooldown
+            .execute(command)
+            .map_or(RuleOutcome::StateChanged, RuleOutcome::AssistCooldown)),
         RuleOp::Command(BattleCommand::Eureka(command)) => {
             let changes = managers.execute_eureka(command)?;
             for event in changes.events() {

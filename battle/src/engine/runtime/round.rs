@@ -762,6 +762,22 @@ impl BattleRuntime {
             drain::settle_fight_tasks(&mut terminal, &mut self.managers, round);
         }
         fight_steps.extend(project_result(terminal, wire)?);
+        if self.managers.assist_cooldown.remaining() > 0 {
+            let cooldown = drain::run_command_group(
+                &mut self.managers,
+                &pool,
+                catalog,
+                &mut self.determinism,
+                context,
+                [crate::engine::skill::rule::output::RuleOp::Command(
+                    crate::engine::skill::rule::output::BattleCommand::AssistCooldown(
+                        crate::engine::manager::assist_cooldown::AssistCooldownCommand::Tick,
+                    ),
+                )],
+            )
+            .map_err(|error| format!("{error:?}"))?;
+            fight_steps.extend(project_result(cooldown, wire)?);
+        }
         let next_round_begin_step = project_result(next_round, wire)?;
 
         self.managers.sync_entities(&mut self.fight);

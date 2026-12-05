@@ -334,6 +334,19 @@ pub(super) fn finish(
         invocation.condition_key.is_none() && !matches!(trigger, SkillOpTrigger::Setup { .. });
 
     if publishes_lifecycle && active_phase == Some(SkillPhase::SourceOpening) {
+        let source_uid = invocation.plan.source_uid;
+        if execution.selected_assist && managers.assist_cooldown.starts_on_cast(source_uid) {
+            outputs.push(SkillEmissionOp {
+                op: RuleOp::Command(BattleCommand::AssistCooldown(
+                    crate::engine::manager::assist_cooldown::AssistCooldownCommand::Start {
+                        source_uid,
+                    },
+                )),
+                owner: behavior::registry::OutputOwner::Skill,
+                consequence: ConsequencePolicy::Default,
+                frame_owner: None,
+            });
+        }
         outputs.push(phase_completed_op(
             invocation,
             managers,

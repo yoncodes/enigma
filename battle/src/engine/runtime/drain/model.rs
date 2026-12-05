@@ -14,6 +14,7 @@ pub enum DrainError {
     BuffActRule(crate::engine::skill::buff_act::BuffActRuleError),
     MissingAssistBoss,
     InvalidAssistBossSkill(i32),
+    AssistBossCoolingDown(i32),
     InsufficientAssistBossPower(i32),
     InsufficientUltimateResource {
         owner_uid: i64,

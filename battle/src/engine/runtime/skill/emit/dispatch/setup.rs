@@ -210,7 +210,11 @@ pub(super) fn prepare<'a>(
             .any(|subscriber| subscriber.key.phase == Some(SkillPhase::SourceOpening));
         Some(match invocation.phase {
             Some(phase) => phase,
-            None if has_source_opening_subscriber
+            None if (execution.selected_assist
+                && managers
+                    .assist_cooldown
+                    .starts_on_cast(invocation.plan.source_uid))
+                || has_source_opening_subscriber
                 || skill_runs_in_phase(
                     &effect.slots,
                     SkillPhase::SourceOpening,

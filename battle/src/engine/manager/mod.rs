@@ -1,4 +1,5 @@
 use crate::engine::fight::versions::FightVersion;
+pub mod assist_cooldown;
 pub mod attribute;
 pub mod battle_rule;
 pub mod buff;
@@ -63,6 +64,7 @@ pub struct BattleManagers {
     catalog_data: Option<crate::catalog::BattleCatalog>,
     fight_version: FightVersion,
     terminal_outcome: Option<crate::engine::round::outcome::BattleOutcome>,
+    pub(crate) assist_cooldown: assist_cooldown::AssistCooldown,
     pub attribute: AttributeManager,
     pub(crate) outgoing_loss_rate:
         crate::engine::skill::buff_act::attr_by_lost_hp::OutgoingEvaluation,
@@ -452,6 +454,9 @@ impl BattleManagers {
             player: player::BattlePlayerManager::seed(catalog, fight),
             ..Self::default()
         };
+        if fight_version == FightVersion::V7 {
+            managers.assist_cooldown = assist_cooldown::AssistCooldown::seed(fight);
+        }
         managers.attribute.seed_with_catalog(catalog, fight);
         managers.emitter.seed(fight);
         managers.battle_rule = battle_rule::BattleRuleManager::seed(catalog, fight);

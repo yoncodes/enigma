@@ -494,14 +494,19 @@ fn assist_boss_operation(
     let team = fight.attacker.as_ref()?;
     let source_uid = team.assist_boss.as_ref()?.uid?;
     let info = team.assist_boss_info.as_ref()?;
-    if info.curr_cd.unwrap_or_default() > 0 {
-        return None;
-    }
     let used = prefix
         .iter()
         .filter_map(RoundCommand::from_oper)
         .filter(|command| matches!(command, RoundCommand::UseAssistBoss { .. }))
         .count() as i32;
+    let available = if managers.fight_version() == FightVersion::V7 {
+        managers.assist_cooldown.can_queue(used > 0)
+    } else {
+        info.curr_cd.unwrap_or_default() <= 0
+    };
+    if !available {
+        return None;
+    }
     if info
         .round_use_limit
         .is_some_and(|limit| limit > 0 && used >= limit)
@@ -592,11 +597,16 @@ fn apply_prefix(
         normal_ap,
         played_owners,
     } = queue;
+    let mut assist_queued = false;
     for oper in opers {
         let Some(command) = RoundCommand::from_oper(oper) else {
             return Ok(false);
         };
         if matches!(command, RoundCommand::UseAssistBoss { .. }) {
+            if !managers.assist_cooldown.can_queue(assist_queued) {
+                return Ok(false);
+            }
+            assist_queued = true;
             continue;
         }
         let mut played = None;

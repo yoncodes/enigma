@@ -37,6 +37,7 @@ pub enum BattleChange {
     Shield(Box<ShieldChanges>),
     ExPoint(ExPointChanges),
     Eureka(EurekaChanges),
+    AssistCooldown(i32),
     Gauge(GaugeChange),
     NuoDiKa(crate::engine::mechanic::nuo_di_ka::NuoDiKaChange),
     Emitter(EmitterChange),

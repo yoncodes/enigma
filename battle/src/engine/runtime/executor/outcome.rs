@@ -34,6 +34,7 @@ pub(crate) enum RuleOutcome {
     BloodPoolMoxie(BloodPoolMoxieSettlement),
     HitMoxieAward(HitMoxieSettlement),
     Eureka(EurekaChanges),
+    AssistCooldown(i32),
     Gauge(GaugeChange),
     RawGaugeContribution,
     RawGaugeBatch(GaugeBatchChanges),
@@ -357,6 +358,7 @@ impl RuleOutcome {
                 .chain(std::iter::once(BattleChange::ExPoint(settlement.change)))
                 .collect(),
             Self::Eureka(change) => vec![BattleChange::Eureka(change.clone())],
+            Self::AssistCooldown(remaining) => vec![BattleChange::AssistCooldown(*remaining)],
             Self::Gauge(change) => vec![BattleChange::Gauge(*change)],
             Self::RawGaugeContribution => Vec::new(),
             Self::RawGaugeBatch(changes) => vec![BattleChange::Gauge(changes.combined)],

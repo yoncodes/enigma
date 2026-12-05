@@ -90,6 +90,7 @@ pub enum BattleCommand {
     ExPoint(ExPointCommand),
     LowestExPoint(LowestExPointChange),
     Eureka(EurekaCommand),
+    AssistCooldown(crate::engine::manager::assist_cooldown::AssistCooldownCommand),
     Gauge(GaugeCommand),
     HedoneCounter(HedoneCounterCommand),
     HedoneCounterClear(HedoneCounterClearCommand),

@@ -63,6 +63,7 @@ pub(super) fn run_player_card_ops(
     let selections = selection::Selection::from_operations(device_operations);
     let mut skills = Vec::new();
     let mut pending_rewards = Vec::new();
+    let mut assist_queued = false;
     for op in ops {
         let skill_count = skills.len();
         if let PlayerCardOp::AssistBoss {
@@ -89,6 +90,10 @@ pub(super) fn run_player_card_ops(
                         .find(|skill| skill.skill_id == Some(skill_id))
                 })
                 .ok_or(DrainError::InvalidAssistBossSkill(skill_id))?;
+            if !managers.assist_cooldown.can_queue(assist_queued) {
+                return Err(DrainError::AssistBossCoolingDown(skill_id));
+            }
+            assist_queued = true;
             let cost = skill.need_power.unwrap_or_default().max(0);
             let power = managers.eureka.get(source_uid, PowerType::AssistBoss.id());
             if power.current < cost {

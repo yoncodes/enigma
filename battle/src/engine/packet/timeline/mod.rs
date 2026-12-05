@@ -424,6 +424,12 @@ fn project_change(
             )]
         }
         BattleChange::Eureka(_) => Vec::new(),
+        BattleChange::AssistCooldown(remaining) => vec![ActEffect {
+            effect_type: Some(sonettobuf::effect_type_enum::EffectType::Assistbossskillcd as i32),
+            effect_num: Some(*remaining),
+            target_id: Some(0),
+            ..Default::default()
+        }],
         BattleChange::Gauge(change) => gauge::project_gauge(change)?,
         BattleChange::Emitter(change) => (!change.enabled_before && change.enabled_after)
             .then(EffectPacket::emitter_create)
