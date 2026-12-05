@@ -153,7 +153,7 @@ fn replacement_field_keeps_owner_and_wire_creator_distinct() {
 }
 
 #[test]
-fn zero_level_replacement_omits_the_optional_wire_level() {
+fn zero_level_replacement_publishes_the_optional_wire_level() {
     let mut fields = FieldManager::default();
     let change = fields
         .execute_command(FieldCommand {
@@ -178,7 +178,7 @@ fn zero_level_replacement_omits_the_optional_wire_level() {
 
     assert_eq!(
         effects[0].magic_circle.as_ref().unwrap().electric_level,
-        None
+        Some(0)
     );
 }
 
