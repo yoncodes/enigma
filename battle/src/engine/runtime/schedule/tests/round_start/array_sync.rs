@@ -2,6 +2,65 @@ use super::*;
 use crate::engine::manager::field::{FieldCommand, FieldDefinition, FieldOperation};
 
 #[test]
+fn four_seasons_redeploys_only_at_the_interval_when_absent() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(100),
+                passive_skill: vec![126100941],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [126100941], []);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    for (round, stage, priority, deployments) in [
+        (1, SetupStage::RoundStart, -1, 0),
+        (5, SetupStage::RoundStartCondition, 100, 0),
+        (5, SetupStage::RoundStart, -1, 1),
+        (10, SetupStage::RoundStart, -1, 0),
+    ] {
+        let result = drain::run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext {
+                current_round: round,
+                ..Default::default()
+            },
+            stage,
+            priority,
+        )
+        .unwrap();
+        assert_eq!(
+            result
+                .events
+                .iter()
+                .filter(|event| matches!(event, BattleEvent::FieldChanged(_)))
+                .count(),
+            deployments,
+            "round {round}, {stage:?}"
+        );
+    }
+
+    let field = managers.field.get(2).unwrap();
+    assert_eq!(field.definition.field_id, 1261001);
+    assert_eq!(field.definition.duration, 4);
+    assert_eq!(field.create_uid, -2);
+    assert!(managers.field.get(1).is_none());
+}
+
+#[test]
 fn defender_array_sync_runs_before_actions_once() {
     init_config();
     let entity = |uid, team| FightEntityInfo {
