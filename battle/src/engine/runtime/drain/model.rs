@@ -111,6 +111,17 @@ impl From<SubscriberError> for DrainError {
     }
 }
 
+#[derive(Clone)]
+pub(super) enum IndependentParent {
+    // Holds the root > wrapper path shared by one reacting skill's ops.
+    PerSkill(Rc<RefCell<Option<FramePath>>>),
+    // Every reacting skill of one dispatch shares the root and gets its own wrapper.
+    SharedRoot {
+        root: Rc<RefCell<Option<FramePath>>>,
+        wrapper: Rc<RefCell<Option<FramePath>>>,
+    },
+}
+
 #[derive(Default)]
 pub struct DrainResult {
     pub outcomes: Vec<RuleOutcome>,
@@ -125,7 +136,7 @@ pub(super) struct QueuedOp<T = RuleOp> {
     pub(super) frame_path: Option<FramePath>,
     pub(super) parent_path: Option<FramePath>,
     pub(super) frame_group: Option<Rc<RefCell<Option<FramePath>>>>,
-    pub(super) independent_parent_group: Option<Rc<RefCell<Option<FramePath>>>>,
+    pub(super) independent_parent_group: Option<IndependentParent>,
     pub(super) frame_owner: Option<FrameOwner>,
     pub(super) subscriber: Option<SubscriberContext>,
     // The reaction step that cast a held skill, recreated when the skill runs.

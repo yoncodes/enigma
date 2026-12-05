@@ -494,6 +494,11 @@ pub const fn in_independent_frame(mut metadata: ConditionMetadata) -> ConditionM
     metadata
 }
 
+pub const fn in_shared_independent_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_scope = ReactionFrameScope::SharedIndependent;
+    metadata
+}
+
 pub const fn shows_empty_cast(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.shows_empty_cast = true;
     metadata

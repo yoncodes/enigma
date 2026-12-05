@@ -61,6 +61,7 @@ fn queued_reaction_pass(
     } = frame;
     let mut skill_groups = HashMap::<(i64, i32, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
+    let shared_independent_root = Rc::new(RefCell::new(None));
     let skills = dispatched
         .skills
         .into_iter()
@@ -172,9 +173,8 @@ fn queued_reaction_pass(
                         .and_then(|path| (path.len() > 1).then(|| path[..path.len() - 1].to_vec()));
                     (None, parent)
                 }
-                crate::engine::skill::condition::registry::ReactionFrameScope::Independent => {
-                    (None, None)
-                }
+                crate::engine::skill::condition::registry::ReactionFrameScope::Independent
+                | crate::engine::skill::condition::registry::ReactionFrameScope::SharedIndependent => (None, None),
                 crate::engine::skill::condition::registry::ReactionFrameScope::Subscriber
                     if reenters_current_skill =>
                 {
@@ -224,14 +224,22 @@ fn queued_reaction_pass(
                 frame_path,
                 parent_path,
                 frame_group,
-                independent_parent_group: (frame_scope
-                    == crate::engine::skill::condition::registry::ReactionFrameScope::Independent)
-                    .then(|| {
+                independent_parent_group: match frame_scope {
+                    crate::engine::skill::condition::registry::ReactionFrameScope::Independent => Some(IndependentParent::PerSkill(
                         independent_skill_groups
                             .entry((subscriber.owner_uid, subscriber.skill_id))
                             .or_default()
-                            .clone()
+                            .clone(),
+                    )),
+                    crate::engine::skill::condition::registry::ReactionFrameScope::SharedIndependent => Some(IndependentParent::SharedRoot {
+                        root: shared_independent_root.clone(),
+                        wrapper: independent_skill_groups
+                            .entry((subscriber.owner_uid, subscriber.skill_id))
+                            .or_default()
+                            .clone(),
                     }),
+                    _ => None,
+                },
                 frame_owner: Some(FrameOwner::Skill {
                     source_uid: frame_source_uid,
                     skill_id: subscriber.skill_id,
@@ -332,7 +340,7 @@ fn queued_reaction_pass(
                 frame_group: instance_group
                     .or_else(|| scoped.group_with_siblings.then(|| frame_group.clone())),
                 independent_parent_group: (independent_event && scoped.group_with_siblings)
-                    .then(|| independent_parent_group.clone()),
+                    .then(|| IndependentParent::PerSkill(independent_parent_group.clone())),
                 frame_owner: Some(if instance_owned {
                     FrameOwner::BuffInstance {
                         owner_uid: subscriber.owner_uid,

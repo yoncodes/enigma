@@ -724,13 +724,13 @@ fn opening_battle_tag_threshold_runs_at_battle_start() {
 }
 
 #[test]
-fn queue_battle_tag_reaction_shows_its_cast_in_its_own_frame() {
+fn queue_battle_tag_reaction_shows_its_cast_under_a_shared_root() {
     let definition = find_key(10211061, "BattleTagCheck").unwrap();
 
     assert!(definition.shows_empty_cast);
     assert_eq!(
         definition.reaction_frame_scope,
-        ReactionFrameScope::Independent
+        ReactionFrameScope::SharedIndependent
     );
     assert_eq!(
         definition.role,

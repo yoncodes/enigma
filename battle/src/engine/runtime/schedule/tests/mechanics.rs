@@ -1135,3 +1135,92 @@ fn queue_battle_tag_cast_publishes_before_the_conduit_selection() {
         .unwrap();
     assert!(cast < selection, "cast {cast}, selection {selection}");
 }
+
+#[test]
+fn passing_queue_battle_tag_casts_share_one_root_with_a_wrapper_per_caster() {
+    init_config();
+    let entity = |uid, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        entity_type: Some(1),
+        team_type: Some(1),
+        current_hp: Some(100),
+        passive_skill: vec![103335020],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 3149), entity(12, 3134)],
+            ..Default::default()
+        }),
+        custom_data: vec![sonettobuf::CustomData {
+            r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+            data: Some(r#"{"career":4,"attrFinalVal":{"101":5,"102":8}}"#.to_owned()),
+        }],
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_condition_random_choices(
+        [10, 12]
+            .map(
+                |source_uid| crate::engine::runtime::determinism::ConditionRandomChoice {
+                    skill_id: 103335020,
+                    source_uid,
+                    opcode: 10221061,
+                    roll: 0,
+                },
+            )
+            .to_vec(),
+    );
+
+    let result = run_action_queue_committed(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        crate::engine::round::command::PlayerActionQueue {
+            team: 1,
+            emitter_uid: 99998,
+            actions: Vec::new(),
+        },
+        &Default::default(),
+        &[],
+    )
+    .unwrap();
+
+    fn children(step: &sonettobuf::FightStep) -> Vec<&sonettobuf::FightStep> {
+        step.act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .collect()
+    }
+    fn casters(step: &sonettobuf::FightStep) -> Vec<i64> {
+        let own = (step.act_id == Some(103335020)).then_some(step.from_id.unwrap_or_default());
+        own.into_iter()
+            .chain(children(step).into_iter().flat_map(casters))
+            .collect()
+    }
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let roots = steps
+        .iter()
+        .filter(|step| !casters(step).is_empty())
+        .collect::<Vec<_>>();
+    assert_eq!(roots.len(), 1, "{steps:#?}");
+    let wrappers = children(roots[0]);
+    assert!(
+        wrappers
+            .iter()
+            .all(|wrapper| wrapper.act_id != Some(103335020))
+    );
+    assert_eq!(
+        wrappers.into_iter().map(casters).collect::<Vec<_>>(),
+        vec![vec![10], vec![12]]
+    );
+}

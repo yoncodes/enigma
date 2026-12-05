@@ -57,8 +57,8 @@ use defeat::settle_defeat;
 pub use entry::*;
 pub(super) use model::{DefenderCardCleanupOwner, attack_has_no_target};
 use model::{
-    DrainBudget, QueuedOp, ReactionBatch, SubscriberContext, SubscriberDeathGroup,
-    assign_subscriber_death_groups, queued_death_event_group_completion,
+    DrainBudget, IndependentParent, QueuedOp, ReactionBatch, SubscriberContext,
+    SubscriberDeathGroup, assign_subscriber_death_groups, queued_death_event_group_completion,
     queued_death_event_group_settlement, queued_death_settlement,
     queued_defeated_entity_halo_cleanup, queued_defeated_owner_card_cleanup,
     queued_terminal_settlement, required_buff_act_definition,
@@ -339,7 +339,32 @@ fn drain_state_queue(
         {
             continue;
         }
-        let parent_path = if let Some(group) = &independent_parent_group {
+        let parent_path = if let Some(IndependentParent::SharedRoot { root, wrapper }) =
+            &independent_parent_group
+        {
+            let existing = wrapper.borrow().clone();
+            let path = existing.unwrap_or_else(|| {
+                let existing_root = root.borrow().clone();
+                let root_path = existing_root.unwrap_or_else(|| {
+                    let path = push_root(
+                        &mut result.frames,
+                        FrameOwner::Command,
+                        frame_trigger(&trigger),
+                    );
+                    *root.borrow_mut() = Some(path.clone());
+                    path
+                });
+                let path = push_child(
+                    &mut result.frames,
+                    &root_path,
+                    FrameOwner::EventRule,
+                    frame_trigger(&trigger),
+                );
+                *wrapper.borrow_mut() = Some(path.clone());
+                path
+            });
+            Some(path)
+        } else if let Some(IndependentParent::PerSkill(group)) = &independent_parent_group {
             let existing = group.borrow().clone();
             let path = existing.unwrap_or_else(|| {
                 let root = push_root(
