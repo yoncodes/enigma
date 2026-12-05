@@ -874,16 +874,31 @@ fn conduit_rate_runs_after_the_attack_start_reactions() {
 }
 
 #[test]
-fn conduit_power_up_uses_its_skill_gate_as_a_source_opening_driver() {
-    let definition = find_key(100031, "TwinsPowerUp").unwrap();
+fn attack_start_damage_precedes_the_casts_energy_consumption() {
+    use crate::engine::skill::{condition::parse_conditions, rule::route::ConditionRoute};
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let phase = |condition, behavior| {
+        let conditions = parse_conditions(db, condition);
+        let route = ConditionRoute::compile_for_behavior(&conditions, &behavior).unwrap();
+        route.branches[0].subscriptions()[0].phase
+    };
 
     assert_eq!(
-        definition.condition_route_override,
-        Some(ConditionRouteOverride::Trigger {
-            key: DefinitionKey::new(203, "None"),
-            event: EventKind::SkillAction,
-            phase: Some(SkillPhase::SourceOpening),
-        })
+        phase("501201", BehaviorSpec::new(30014, "OriginDamage")),
+        Some(SkillPhase::SourceOpening)
+    );
+    assert_eq!(
+        phase("203", BehaviorSpec::new(100031, "TwinsPowerUp")),
+        Some(SkillPhase::Immediate)
+    );
+    assert_eq!(
+        phase(
+            "501201",
+            BehaviorSpec::new(60065, "AttrFixByBurnLayerAndExtraBurnHurt")
+        ),
+        Some(SkillPhase::Immediate)
     );
 }
 
