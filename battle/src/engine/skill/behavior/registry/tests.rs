@@ -866,17 +866,11 @@ fn power_change_uses_its_buff_gate_as_a_pre_effect_driver() {
 }
 
 #[test]
-fn conduit_rate_uses_its_skill_gate_as_a_source_opening_driver() {
+fn conduit_rate_runs_after_the_attack_start_reactions() {
     let definition = find_key(100030, "TwinsUpByCounter").unwrap();
 
-    assert_eq!(
-        definition.condition_route_override,
-        Some(ConditionRouteOverride::Trigger {
-            key: DefinitionKey::new(203, "None"),
-            event: EventKind::SkillAction,
-            phase: Some(SkillPhase::SourceOpening),
-        })
-    );
+    assert_eq!(definition.condition_route_override, None);
+    assert_eq!(definition.phase, SkillPhase::Immediate);
 }
 
 #[test]
