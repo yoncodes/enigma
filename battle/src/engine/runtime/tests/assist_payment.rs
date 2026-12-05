@@ -135,3 +135,88 @@ fn selected_assist_skill_spends_energon_after_deploying_its_array() {
             .contains("InsufficientAssistBossPower")
     );
 }
+
+#[test]
+fn authored_after_hit_assist_cost_is_paid_after_the_opening_buff() {
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(5),
+                current_hp: Some(1_000),
+                team_type: Some(1),
+                power_infos: vec![PowerInfo {
+                    power_id: Some(PowerType::AssistBoss.id()),
+                    num: Some(5),
+                    max: Some(5),
+                }],
+                ..Default::default()
+            }),
+            assist_boss_info: Some(AssistBossInfo {
+                skills: vec![AssistBossSkillInfo {
+                    skill_id: Some(104335012),
+                    need_power: Some(5),
+                    power_low: Some(0),
+                    power_high: Some(5),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1_000),
+                team_type: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut active = runtime(fight);
+    let round = active
+        .advance_round(BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(CardOpType::AssistBoss.id()),
+                param1: Some(104335012),
+                to_id: Some(-2),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+    let cast = round
+        .fight_step
+        .iter()
+        .find(|step| step.act_id == Some(104335012))
+        .expect("assist cast");
+    let effects = cast
+        .act_effect
+        .iter()
+        .filter(|effect| effect.fight_step.is_none())
+        .map(|effect| (effect.effect_type, effect.effect_num))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        effects,
+        vec![
+            (Some(EffectType::Buffadd as i32), Some(104335006)),
+            (Some(EffectType::Powerchange as i32), Some(-5)),
+        ]
+    );
+    assert_eq!(
+        active
+            .managers
+            .eureka
+            .get(-2, PowerType::AssistBoss.id())
+            .current,
+        0
+    );
+}
