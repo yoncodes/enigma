@@ -2,7 +2,7 @@ use battle::tooling::{
     conduit_ex_point_overflow_bank_act, conduit_ex_point_type, replay::ConditionRandomChoice,
     scan::SkillEffectCatalog,
 };
-use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType};
+use sonettobuf::{ActEffect, FightRound, FightStep, effect_type_enum::EffectType};
 
 const PASS: i32 = 0;
 const FAIL: i32 = 999;
@@ -92,38 +92,40 @@ fn granted_uids(step: &FightStep) -> Option<Vec<i64>> {
         .collect()
 }
 
-/// A passing character either gains Harmonization or, already at its cap, only banks it.
 fn granted_uid(child: &FightStep) -> Option<i64> {
     if child.act_id.unwrap_or_default() != 0 || child.from_id.unwrap_or_default() != 0 {
         return None;
     }
-    let mut direct = child
-        .act_effect
-        .iter()
-        .filter(|effect| effect.fight_step.is_none());
-    match (direct.next(), direct.next()) {
-        (Some(gain), None) => (gain.effect_type == Some(EffectType::Expointchange as i32)
-            && gain.effect_num.unwrap_or_default() > 0)
-            .then_some(gain.target_id)
-            .flatten(),
-        (None, None) => banked_uid(child),
-        _ => None,
-    }
+    let mut receipts = child.act_effect.iter().map(receipt_uid);
+    let uid = receipts.next()??;
+    receipts.all(|receipt| receipt == Some(uid)).then_some(uid)
 }
 
-fn banked_uid(child: &FightStep) -> Option<i64> {
-    let mut markers = child
-        .act_effect
-        .iter()
-        .filter_map(|effect| effect.fight_step.as_ref())
-        .flat_map(|step| &step.act_effect);
-    let marker = markers.next()?;
-    (markers.next().is_none()
-        && marker.effect_type == Some(EffectType::Buffactinfoupdate as i32)
+fn receipt_uid(effect: &ActEffect) -> Option<i64> {
+    let Some(bank) = &effect.fight_step else {
+        return (effect.effect_type == Some(EffectType::Expointchange as i32)
+            && effect.effect_num.unwrap_or_default() > 0)
+            .then_some(effect.target_id)
+            .flatten();
+    };
+    bank_receipt_uid(bank)
+}
+
+fn bank_receipt_uid(bank: &FightStep) -> Option<i64> {
+    let [marker] = bank.act_effect.as_slice() else {
+        return None;
+    };
+    let uid = marker.target_id?;
+    if bank.act_id.unwrap_or_default() != 0
+        || bank.from_id != Some(uid)
+        || bank.to_id.is_some_and(|target| target != uid)
+    {
+        return None;
+    }
+    (marker.effect_type == Some(EffectType::Buffactinfoupdate as i32)
         && marker.buff_act_info.as_ref().and_then(|info| info.act_id)
             == Some(conduit_ex_point_overflow_bank_act()))
-    .then_some(marker.target_id)
-    .flatten()
+    .then_some(uid)
 }
 
 #[cfg(test)]

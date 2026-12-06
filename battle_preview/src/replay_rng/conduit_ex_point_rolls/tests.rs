@@ -17,6 +17,23 @@ fn nested(step: FightStep) -> ActEffect {
     }
 }
 
+fn bank_update(uid: i64) -> ActEffect {
+    nested(FightStep {
+        from_id: Some(uid),
+        to_id: Some(uid),
+        act_effect: vec![ActEffect {
+            target_id: Some(uid),
+            effect_type: Some(EffectType::Buffactinfoupdate as i32),
+            buff_act_info: Some(sonettobuf::BuffActInfo {
+                act_id: Some(conduit_ex_point_overflow_bank_act()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+}
+
 fn group(grants: &[(i64, i32)]) -> FightStep {
     FightStep {
         act_effect: grants
@@ -93,19 +110,7 @@ fn each_evaluation_point_passes_only_the_observed_gainers() {
 fn a_capped_character_that_only_banks_still_passed() {
     let mut capped = group(&[(2, 0)]);
     if let Some(child) = capped.act_effect[0].fight_step.as_mut() {
-        child.act_effect = vec![nested(FightStep {
-            from_id: Some(2),
-            act_effect: vec![ActEffect {
-                target_id: Some(2),
-                effect_type: Some(EffectType::Buffactinfoupdate as i32),
-                buff_act_info: Some(sonettobuf::BuffActInfo {
-                    act_id: Some(conduit_ex_point_overflow_bank_act()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }],
-            ..Default::default()
-        })];
+        child.act_effect = vec![bank_update(2)];
     }
     capped.act_effect.extend(group(&[(1, 42)]).act_effect);
     let round = FightRound {
@@ -117,6 +122,42 @@ fn a_capped_character_that_only_banks_still_passed() {
         rolls(&observed_choices(&[(7, 1022101)], &round, true)),
         [(1, PASS), (2, PASS)]
     );
+}
+
+#[test]
+fn several_harmonization_receipts_for_one_holder_keep_the_grant_group() {
+    let grouped = |bank, last_target| FightRound {
+        ex_point_info: vec![holder(1), holder(2)],
+        fight_step: vec![FightStep {
+            act_effect: vec![
+                nested(FightStep {
+                    act_effect: vec![gain(1, 50)],
+                    ..Default::default()
+                }),
+                nested(FightStep {
+                    act_effect: vec![gain(2, 50), bank, gain(last_target, 20)],
+                    ..Default::default()
+                }),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let valid = grouped(bank_update(2), 2);
+    assert_eq!(
+        rolls(&observed_choices(&[(7, 1022101)], &valid, true)),
+        [(1, PASS), (2, PASS)]
+    );
+    assert!(granted_uids(&grouped(bank_update(2), 1).fight_step[0]).is_none());
+    let mut wrong_bank_source = bank_update(2);
+    wrong_bank_source.fight_step.as_mut().unwrap().from_id = Some(1);
+    assert!(granted_uids(&grouped(wrong_bank_source, 2).fight_step[0]).is_none());
+    let mut wrong_bank_target = bank_update(2);
+    wrong_bank_target.fight_step.as_mut().unwrap().to_id = Some(1);
+    assert!(granted_uids(&grouped(wrong_bank_target, 2).fight_step[0]).is_none());
+    let mut skill_frame = bank_update(2);
+    skill_frame.fight_step.as_mut().unwrap().act_id = Some(7);
+    assert!(granted_uids(&grouped(skill_frame, 2).fight_step[0]).is_none());
 }
 
 #[test]
