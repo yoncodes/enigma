@@ -69,6 +69,7 @@ pub(in super::super) fn opening_outcomes(
             if count > 0
                 && let Some(passes) = round_start::passes_from_receipts(
                     round,
+                    &[],
                     index,
                     receipts,
                     entity,
@@ -126,7 +127,11 @@ fn opening_setup_owner(catalog: &SkillEffectCatalog, step: &FightStep) -> Option
     .then_some(source)
 }
 
-pub(super) fn credited_points(receipts: &[&ActEffect], before: &[FightStep]) -> Option<i64> {
+pub(super) fn credited_points(
+    receipts: &[&ActEffect],
+    before: &[FightStep],
+    earlier: &[FightRound],
+) -> Option<i64> {
     let mut points = 0_i64;
     let mut bank = None;
     for effect in receipts {
@@ -141,10 +146,7 @@ pub(super) fn credited_points(receipts: &[&ActEffect], before: &[FightStep]) -> 
         }
     }
     if let Some((key, balance)) = bank {
-        let initial = before
-            .iter()
-            .rev()
-            .find_map(|step| round_start::previous_balance(step, key))?;
+        let initial = round_start::earlier_balance(before, earlier, key)?;
         points += i64::from(balance) - i64::from(initial);
     }
     Some(points)

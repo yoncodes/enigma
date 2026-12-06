@@ -612,3 +612,17 @@ fn each_battle_replays_once_through_its_latest_requested_round() {
     assert!(take_flag(&mut args, "--resync"));
     assert_eq!(args, vec!["a".to_owned()]);
 }
+
+#[test]
+fn a_missing_cloth_reply_drops_the_captured_history_for_good() {
+    let round = |value| FightRound {
+        cur_round: Some(value),
+        ..Default::default()
+    };
+    let mut history = Some(vec![round(1)]);
+    record_captured(&mut history, [Some(round(2))]);
+    assert_eq!(history.as_ref().map(Vec::len), Some(2));
+    record_captured(&mut history, [None, Some(round(3))]);
+    record_captured(&mut history, [Some(round(4))]);
+    assert_eq!(history, None);
+}

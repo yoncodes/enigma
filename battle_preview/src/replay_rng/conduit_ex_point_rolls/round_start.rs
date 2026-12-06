@@ -11,6 +11,7 @@ pub(in super::super) fn round_start_outcomes(
     runtime: &ReplayBattle,
     catalog: &SkillEffectCatalog,
     round: &FightRound,
+    earlier: &[FightRound],
 ) -> Vec<ConditionOutcomes> {
     let mut skills = configured_grants(catalog);
     let (Some(rule), None) = (skills.next(), skills.next()) else {
@@ -27,7 +28,8 @@ pub(in super::super) fn round_start_outcomes(
             if count == 0 {
                 return None;
             }
-            let passes = observed_passes(round, index, &holders, &entity, rule.amount, count)?;
+            let passes =
+                observed_passes(round, earlier, index, &holders, &entity, rule.amount, count)?;
             Some(rule.outcomes(source_uid, passes, count))
         })
         .collect()
@@ -35,6 +37,7 @@ pub(in super::super) fn round_start_outcomes(
 
 pub(super) fn observed_passes(
     round: &FightRound,
+    earlier: &[FightRound],
     index: usize,
     holders: &[i64],
     entity: &sonettobuf::FightEntityInfo,
@@ -53,13 +56,14 @@ pub(super) fn observed_passes(
         }
         let child = effect.fight_step.as_ref()?;
         let receipts = child.act_effect.iter().collect::<Vec<_>>();
-        return passes_from_receipts(round, index, &receipts, entity, amount, count);
+        return passes_from_receipts(round, earlier, index, &receipts, entity, amount, count);
     }
-    passes_from_receipts(round, index, &[], entity, amount, count)
+    passes_from_receipts(round, earlier, index, &[], entity, amount, count)
 }
 
 pub(super) fn passes_from_receipts(
     round: &FightRound,
+    earlier: &[FightRound],
     index: usize,
     receipts: &[&ActEffect],
     entity: &sonettobuf::FightEntityInfo,
@@ -71,9 +75,9 @@ pub(super) fn passes_from_receipts(
     }
     let before = &round.fight_step[..index];
     if count == 1 {
-        return proves_grant(receipts, before, amount).then_some(1);
+        return proves_grant(receipts, before, earlier, amount).then_some(1);
     }
-    let points = owned::credited_points(receipts, before)?;
+    let points = owned::credited_points(receipts, before, earlier)?;
     if points <= 0 {
         return None;
     }
@@ -115,7 +119,12 @@ pub(super) fn observed_group(
         .then_some((index, granted))
 }
 
-fn proves_grant(receipts: &[&ActEffect], before: &[FightStep], amount: i32) -> bool {
+fn proves_grant(
+    receipts: &[&ActEffect],
+    before: &[FightStep],
+    earlier: &[FightRound],
+    amount: i32,
+) -> bool {
     match receipts {
         [receipt] => {
             bank_balance(receipt).is_some_and(|(_, balance)| balance > 0)
@@ -126,10 +135,7 @@ fn proves_grant(receipts: &[&ActEffect], before: &[FightStep], amount: i32) -> b
             else {
                 return false;
             };
-            before
-                .iter()
-                .rev()
-                .find_map(|step| previous_balance(step, instance))
+            earlier_balance(before, earlier, instance)
                 .is_some_and(|previous| balance > previous && balance - previous == amount - gain)
         }
         [first, gain, last] => matches!(
@@ -161,6 +167,27 @@ fn marker_balance(marker: &ActEffect) -> Option<((i64, i64), i32)> {
         return None;
     };
     (*balance >= 0).then_some(((uid, marker.reserve_id?), *balance))
+}
+
+// The latest captured balance of a bank instance: this reply's earlier steps first, then earlier
+// replies, newest first. Instance uids are unique per battle, so a later marker on the same uid
+// proves continuity.
+pub(super) fn earlier_balance(
+    before: &[FightStep],
+    earlier: &[FightRound],
+    instance: (i64, i64),
+) -> Option<i32> {
+    before
+        .iter()
+        .rev()
+        .chain(earlier.iter().rev().flat_map(|round| {
+            round
+                .fight_step
+                .iter()
+                .chain(&round.next_round_begin_step)
+                .rev()
+        }))
+        .find_map(|step| previous_balance(step, instance))
 }
 
 pub(super) fn previous_balance(step: &FightStep, instance: (i64, i64)) -> Option<i32> {

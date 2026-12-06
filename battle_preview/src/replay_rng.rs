@@ -110,6 +110,7 @@ pub fn seed_round_determinism(
     runtime: &mut ReplayBattle,
     catalog: &SkillEffectCatalog,
     round: &FightRound,
+    earlier: &[FightRound],
 ) {
     // The deal after actions draws teamACards2; the round-start refill then draws teamACards1.
     runtime.seed_card_draws(captured_round_draws(round));
@@ -124,7 +125,8 @@ pub fn seed_round_determinism(
     if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
-    let harmonization = conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round);
+    let harmonization =
+        conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
     runtime.seed_condition_random_choices(shown_cast_rolls::choices(catalog, round));
     runtime.seed_card_energy_allocations(card_energy_allocations(round));

@@ -606,8 +606,11 @@ fn replay_rounds(
             }
         }
     }
+    // Captured replies in wire order; dropped once a reply is missing, because a gap could hide
+    // a resource change.
+    let mut captured_history = Some(vec![captured_start_round.clone()]);
     let mut previous_captured_round = captured_start_round;
-    if let Err(error) = replay_cloth_input(
+    match replay_cloth_input(
         &battle.start_cloth,
         &mut runtime,
         resync,
@@ -616,8 +619,11 @@ fn replay_rounds(
         &mut export,
         0,
     ) {
-        run.stopped = Some(format!("cloth before round 1: {error:#}"));
-        return Ok(run);
+        Ok(replies) => record_captured(&mut captured_history, replies),
+        Err(error) => {
+            run.stopped = Some(format!("cloth before round 1: {error:#}"));
+            return Ok(run);
+        }
     }
 
     for round in battle.rounds.iter().filter(|round| round.index <= through) {
@@ -652,7 +658,7 @@ fn replay_rounds(
             )?;
             let (request, captured) = evidence?;
             for (offset, cloth) in round.cloth.iter().enumerate() {
-                replay_cloth_input(
+                let replies = replay_cloth_input(
                     std::slice::from_ref(cloth),
                     &mut runtime,
                     resync,
@@ -661,6 +667,7 @@ fn replay_rounds(
                     &mut export,
                     index,
                 )?;
+                record_captured(&mut captured_history, replies);
                 replay_auto_inputs(
                     round,
                     offset + 1,
@@ -680,7 +687,12 @@ fn replay_rounds(
             }
         };
         report_rule_issues(&captured);
-        seed_round_determinism(&mut runtime, effect_catalog::global(), &captured);
+        seed_round_determinism(
+            &mut runtime,
+            effect_catalog::global(),
+            &captured,
+            captured_history.as_deref().unwrap_or_default(),
+        );
         let result = DamageExport::phase(
             &mut export,
             "round",
@@ -707,6 +719,7 @@ fn replay_rounds(
                 }
             }
         }
+        record_captured(&mut captured_history, [Some(captured.clone())]);
         previous_captured_round = captured;
     }
 
@@ -831,7 +844,8 @@ fn replay_cloth_input(
     outcomes: &mut Vec<ClothOutcome>,
     export: &mut Option<&mut DamageExport>,
     round: i32,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<Option<FightRound>>> {
+    let mut replies = Vec::new();
     for input in inputs {
         let request = cloth_request(&input.request)?;
         let captured = input
@@ -839,6 +853,7 @@ fn replay_cloth_input(
             .as_deref()
             .map(captured_cloth_round)
             .transpose()?;
+        replies.push(captured.clone());
         if let Some(captured) = captured.as_ref() {
             seed_action_determinism(runtime, effect_catalog::global(), captured);
             if let Some(cards) = captured_cloth_redeal(captured) {
@@ -873,11 +888,25 @@ fn replay_cloth_input(
             *resynced |= !changes.is_empty();
         }
     }
-    Ok(())
+    Ok(replies)
+}
+
+fn record_captured(
+    history: &mut Option<Vec<FightRound>>,
+    replies: impl IntoIterator<Item = Option<FightRound>>,
+) {
+    for reply in replies {
+        match (reply, history.as_mut()) {
+            (Some(reply), Some(history)) => history.push(reply),
+            (None, _) => *history = None,
+            (Some(_), None) => {}
+        }
+    }
 }
 
 fn captured_cloth_round(path: &Path) -> anyhow::Result<FightRound> {
     let mut value: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    expand_compressed_fight_steps(&mut value)?;
     normalize_live_json(&mut value);
     let reply: sonettobuf::UseClothSkillReply = serde_json::from_value(value)?;
     reply

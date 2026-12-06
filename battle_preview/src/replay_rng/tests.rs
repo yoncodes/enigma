@@ -688,6 +688,7 @@ fn action_rng_import_does_not_queue_the_cloth_replys_ai_snapshot() {
             ai_use_cards: vec![expected.clone()],
             ..Default::default()
         },
+        &[],
     );
 
     let round = runtime.advance_round(Default::default()).unwrap();
