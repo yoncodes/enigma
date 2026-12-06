@@ -124,14 +124,15 @@ fn periodic_cure_at_full_hp_dispatches_without_an_activation() {
             ..Default::default()
         };
         let managers = BattleManagers::seeded(&fight);
-        let ops = buff_act::try_rule_ops(
-            &managers,
-            &TargetPool::from_fight(&fight),
-            &catalog,
-            &mut determinism,
-            &subscriber,
-            Some(&BattleEvent::RoundStart),
-        )
+        let ops = buff_act::try_rule_ops(buff_act::registry::RuntimeContext {
+            managers: &managers,
+            pool: &TargetPool::from_fight(&fight),
+            catalog: &catalog,
+            determinism: &mut determinism,
+            subscriber: &subscriber,
+            event: Some(&BattleEvent::RoundStart),
+            paid_assist_grants: &[],
+        })
         .unwrap()
         .expect("a valid Cure tick can heal zero");
         assert!(ops.is_empty());

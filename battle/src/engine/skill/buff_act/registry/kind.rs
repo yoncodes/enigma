@@ -85,6 +85,7 @@ pub enum BuffActKind {
     ContinueChannel,
     UseSkillByTarget,
     ChangeRemoveBuffUseSkillParam,
+    ChangeAssistBossSkillCd,
     ContractCastChannel,
     NoneCastChannel,
     ConsumeCurBuffAndAuraAddBuff,

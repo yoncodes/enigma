@@ -25,6 +25,7 @@ pub struct RuntimeContext<'a> {
     pub determinism: &'a mut RoundDeterminism,
     pub subscriber: &'a BuffActSubscriber,
     pub event: Option<&'a BattleEvent>,
+    pub paid_assist_grants: &'a [i64],
 }
 
 pub type RuntimeHandler = for<'a> fn(&mut RuntimeContext<'a>) -> Option<Vec<RuleOp>>;

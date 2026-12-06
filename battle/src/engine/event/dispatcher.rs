@@ -128,6 +128,7 @@ pub(crate) struct DispatchMultiplicity<'a> {
     pub once_per_action: &'a mut std::collections::HashSet<ReactionMultiplicityKey>,
     pub event_batch_id: u64,
     pub action_path: Option<&'a [usize]>,
+    pub paid_assist_grants: &'a [i64],
 }
 
 pub(crate) struct DispatchSkillSelection {
@@ -151,6 +152,7 @@ pub fn dispatch(
         catalog,
         &mut determinism,
         None,
+        &[],
     )
 }
 
@@ -161,6 +163,7 @@ fn outputs(
     catalog: &SkillEffectCatalog,
     determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     event: Option<&BattleEvent>,
+    paid_assist_grants: &[i64],
 ) -> DispatchBatch {
     let skills = subscribers
         .skills
@@ -193,8 +196,15 @@ fn outputs(
         .into_iter()
         .filter(|subscriber| buff_act::subscriber_kind(subscriber).is_some())
         .map(|subscriber| {
-            let output =
-                buff_act::try_rule_ops(managers, pool, catalog, determinism, &subscriber, event);
+            let output = buff_act::try_rule_ops(buff_act::registry::RuntimeContext {
+                managers,
+                pool,
+                catalog,
+                determinism,
+                subscriber: &subscriber,
+                event,
+                paid_assist_grants,
+            });
             (subscriber, output)
         })
         .collect();
@@ -212,6 +222,7 @@ fn output_passes(
     catalog: &SkillEffectCatalog,
     determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     event: &BattleEvent,
+    paid_assist_grants: &[i64],
 ) -> DispatchBatch {
     let passes = ordered_subscriber_passes(subscribers, event);
     let mut passes = passes.into_iter().map(|subscribers| {
@@ -222,6 +233,7 @@ fn output_passes(
             catalog,
             determinism,
             Some(event),
+            paid_assist_grants,
         )
     });
     let mut first = passes.next().unwrap_or_default();
@@ -515,7 +527,15 @@ fn dispatch_subscribers(
                 .collect::<Vec<_>>(),
         );
     }
-    output_passes(subscribers, managers, pool, catalog, determinism, event)
+    output_passes(
+        subscribers,
+        managers,
+        pool,
+        catalog,
+        determinism,
+        event,
+        &[],
+    )
 }
 
 fn dispatch_subscribers_with_multiplicity(
@@ -558,8 +578,17 @@ fn dispatch_subscribers_with_multiplicity(
             }
         }
     });
+    let paid_assist_grants = multiplicity.paid_assist_grants;
     let BattleEvent::Hit(hit) = event else {
-        return output_passes(subscribers, managers, pool, catalog, determinism, event);
+        return output_passes(
+            subscribers,
+            managers,
+            pool,
+            catalog,
+            determinism,
+            event,
+            paid_assist_grants,
+        );
     };
     let claim = |subscriber: &BuffActSubscriber| {
         use buff_act::registry::RuntimeEventMultiplicity;
@@ -589,7 +618,15 @@ fn dispatch_subscribers_with_multiplicity(
                 multiplicity.once_per_batch_target.insert(key)
             }
         });
-    let mut batch = output_passes(subscribers, managers, pool, catalog, determinism, event);
+    let mut batch = output_passes(
+        subscribers,
+        managers,
+        pool,
+        catalog,
+        determinism,
+        event,
+        paid_assist_grants,
+    );
     let claims = &mut multiplicity.once_per_action_target;
     for dispatches in std::iter::once(&mut batch.buff_acts)
         .chain(batch.following.iter_mut().map(|pass| &mut pass.buff_acts))

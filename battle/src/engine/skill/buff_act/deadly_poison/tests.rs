@@ -129,6 +129,7 @@ fn round_end_hags_bane_uses_its_appliers_team_crit_permission() {
             determinism: &mut determinism,
             subscriber: &subscriber,
             event: Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+            paid_assist_grants: &[],
         })
         .unwrap();
         let [

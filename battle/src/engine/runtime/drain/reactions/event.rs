@@ -204,6 +204,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
     let mut state = EventBatchState {
         batch_id: drain_state.next_event_batch_id(),
         field_transfer_owner,
+        paid_assist_grants: drain_state.assist_actions.grants(parent_path).to_vec(),
         ..Default::default()
     };
     let mut unscoped_reactions = super::super::state::ActionReactions::default();
@@ -333,6 +334,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
 struct EventBatchState<'a> {
     batch_id: u64,
     field_transfer_owner: Option<&'a [usize]>,
+    paid_assist_grants: Vec<i64>,
     queued_attack_consumption: bool,
     hit_passives_pending: bool,
     fired_once_per_batch_target:
@@ -471,6 +473,7 @@ fn dispatch_event_batch_inner(
             once_per_action: &mut action_reactions.skills,
             event_batch_id: state.batch_id,
             action_path,
+            paid_assist_grants: &state.paid_assist_grants,
         };
         let dispatched = dispatch_reactions(
             pool,

@@ -18,6 +18,7 @@ pub mod additional_damage;
 pub mod adrenaline_add_card;
 pub mod assassinate_create_additional_damage;
 pub mod assassination;
+pub mod assist_cooldown;
 pub mod attack_skill_rate_up;
 pub mod attr;
 pub mod attr_and_layer_attr;
@@ -377,6 +378,7 @@ pub struct BuffActRuleOp {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffActRuleError {
+    MissingAssistCooldown(i64),
     ChargeSovereignCard(charge_sovereign_card::ChargeError),
     UnlockSovereignCard(unlock_sovereign_card::UnlockError),
     CreateSovereignCard(create_sovereign_card::CreateSovereignCardError),
@@ -538,30 +540,27 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: Option<&BattleEvent>,
 ) -> Option<Vec<BuffActRuleOp>> {
-    try_rule_ops(managers, pool, catalog, determinism, subscriber, event)
-        .ok()
-        .flatten()
-}
-
-pub fn try_rule_ops(
-    managers: &BattleManagers,
-    pool: &crate::engine::skill::target::TargetPool,
-    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-    event: Option<&BattleEvent>,
-) -> Result<Option<Vec<BuffActRuleOp>>, BuffActRuleError> {
-    let Some(definition) = registry::find(subscriber.key.definition.opcode, &subscriber.act_type)
-    else {
-        return Ok(None);
-    };
-    let mut context = registry::RuntimeContext {
+    try_rule_ops(registry::RuntimeContext {
         managers,
         pool,
         catalog,
         determinism,
         subscriber,
         event,
+        paid_assist_grants: &[],
+    })
+    .ok()
+    .flatten()
+}
+
+pub fn try_rule_ops(
+    mut context: registry::RuntimeContext<'_>,
+) -> Result<Option<Vec<BuffActRuleOp>>, BuffActRuleError> {
+    let subscriber = context.subscriber;
+    let event = context.event;
+    let Some(definition) = registry::find(subscriber.key.definition.opcode, &subscriber.act_type)
+    else {
+        return Ok(None);
     };
     let ops = if let Some(handler) = definition.runtime.handler {
         let Some(ops) = handler(&mut context) else {

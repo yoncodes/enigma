@@ -14,6 +14,11 @@ buff_act_definitions! {
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(750, "PowerCantDecr"), &[EffectType::Powercantdecr as i32])
             .with_untagged_grant_marker());
+    (867, "ChangeAssistBossSkillCd") => ChangeAssistBossSkillCd, source: Owner, actor: Team,
+        fallible_scoped_runtime: buff_act::assist_cooldown::rule_ops,
+        supports: buff_act::assist_cooldown::supports,
+        effect_route: (buff_act::effect_time::AFTER_HIT_DURATION, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(867, "ChangeAssistBossSkillCd"), &[]));
     (885, "PowerUnobtainable") => PowerUnobtainable,
         effect_time_subscription: false, supports: |args| matches!(args, [power_id] if *power_id > 0), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(885, "PowerUnobtainable"), &[EffectType::None as i32])

@@ -388,6 +388,14 @@ pub(super) fn drain_skill(
         });
     if completes_action {
         state.open_action(frame_path.clone());
+        let source_uid = invocation.plan.source_uid;
+        if managers
+            .card
+            .is_assist_action(source_uid, invocation.card_index)
+            && state.action_in_progress(&frame_path)
+        {
+            state.assist_actions.begin(frame_path.clone(), source_uid);
+        }
     }
     let mut outputs = defeated_owner_card_cleanups
         .into_iter()

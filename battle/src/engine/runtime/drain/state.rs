@@ -58,6 +58,7 @@ pub(super) struct DrainState {
     open_actions: HashSet<FramePath>,
     completed_actions: HashSet<FramePath>,
     pub(super) shield_counter: super::shield_counter::Tally,
+    pub(super) assist_actions: super::assist_action::Chains,
     action_reactions: HashMap<FramePath, ActionReactions>,
     action_shared_damage: HashMap<FramePath, ShareReceipts>,
     pub(super) status_grants: crate::engine::skill::buff_act::probability_status_grant::Tally,
@@ -439,6 +440,7 @@ impl DrainState {
 
     pub(super) fn cancel_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
         self.shield_counter.close(action_path);
+        self.assist_actions.cancel(action_path);
         let _ = self.status_grants.take(action_path);
         self.open_actions.remove(action_path);
         self.completed_actions.insert(action_path.clone());

@@ -84,6 +84,7 @@ fn only_the_acting_halo_rolls_for_its_adverse_status_applications() {
                 determinism: &mut determinism,
                 subscriber,
                 event: Some(&event),
+                paid_assist_grants: &[],
             })
             .unwrap()
         })

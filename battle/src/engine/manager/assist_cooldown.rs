@@ -3,6 +3,7 @@ use sonettobuf::Fight;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssistCooldownCommand {
     Start { source_uid: i64 },
+    Reduce { source_uid: i64, delta: i32 },
     Tick,
 }
 
@@ -43,6 +44,12 @@ impl AssistCooldown {
             .is_none_or(|state| state.remaining == 0 && (!already_queued || state.duration == 0))
     }
 
+    pub(crate) fn owns(&self, source_uid: i64) -> bool {
+        self.state
+            .as_ref()
+            .is_some_and(|state| state.source_uid == source_uid)
+    }
+
     pub(crate) fn starts_on_cast(&self, source_uid: i64) -> bool {
         self.state
             .as_ref()
@@ -55,7 +62,14 @@ impl AssistCooldown {
             AssistCooldownCommand::Start { source_uid } if source_uid == state.source_uid => {
                 state.duration
             }
-            AssistCooldownCommand::Start { .. } => return None,
+            AssistCooldownCommand::Reduce { source_uid, delta }
+                if source_uid == state.source_uid && delta < 0 =>
+            {
+                state.remaining.saturating_add(delta).max(0)
+            }
+            AssistCooldownCommand::Start { .. } | AssistCooldownCommand::Reduce { .. } => {
+                return None;
+            }
             AssistCooldownCommand::Tick => (state.remaining - 1).max(0),
         };
         if remaining == state.remaining {

@@ -135,6 +135,7 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         ..attack()
     });
     let ops = add_to_target(&mut RuntimeContext {
+        paid_assist_grants: &[],
         managers: &managers,
         catalog: &catalog,
         pool: &pool,
@@ -154,6 +155,7 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         .find(|buff| buff.act_type == "Bullet")
         .unwrap();
     let ops = reaction(&mut RuntimeContext {
+        paid_assist_grants: &[],
         managers: &managers,
         catalog: &catalog,
         pool: &pool,

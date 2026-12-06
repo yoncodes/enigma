@@ -40,14 +40,15 @@ fn continuing_channel_selects_a_cast_from_its_teams_current_field() {
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let pool = TargetPool::from_fight(&sonettobuf::Fight::default());
     let expect_skill = |managers: &BattleManagers, skill_id| {
-        let ops = buff_act::try_rule_ops(
+        let ops = buff_act::try_rule_ops(buff_act::registry::RuntimeContext {
             managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            &subscriber,
-            Some(&BattleEvent::Kind(EventKind::RoundEnd)),
-        )
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut RoundDeterminism::default(),
+            subscriber: &subscriber,
+            event: Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+            paid_assist_grants: &[],
+        })
         .unwrap()
         .unwrap();
         assert!(matches!(
