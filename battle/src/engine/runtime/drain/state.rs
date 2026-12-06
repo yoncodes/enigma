@@ -60,6 +60,7 @@ pub(super) struct DrainState {
     pub(super) shield_counter: super::shield_counter::Tally,
     action_reactions: HashMap<FramePath, ActionReactions>,
     action_shared_damage: HashMap<FramePath, ShareReceipts>,
+    pub(super) status_grants: crate::engine::skill::buff_act::probability_status_grant::Tally,
     action_skill_reaction_frames: HashMap<(FramePath, i64, i32), FramePath>,
     event_batch_reactions: HashMap<u64, HashSet<ActionReactionKey>>,
     next_event_batch_id: u64,
@@ -367,6 +368,7 @@ impl DrainState {
         &mut self,
         action_path: &FramePath,
     ) -> Vec<(Option<FrameOwner>, QueuedOp)> {
+        let _ = self.status_grants.take(action_path);
         self.open_actions.remove(action_path);
         self.completed_actions.insert(action_path.clone());
         self.direct_criticals.remove(action_path);
@@ -437,6 +439,7 @@ impl DrainState {
 
     pub(super) fn cancel_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
         self.shield_counter.close(action_path);
+        let _ = self.status_grants.take(action_path);
         self.open_actions.remove(action_path);
         self.completed_actions.insert(action_path.clone());
         self.injuries.remove(action_path);
@@ -486,6 +489,15 @@ impl DrainState {
     // Only an action that will still complete releases held casts; otherwise they run at once.
     pub(super) fn action_in_progress(&self, action_path: &[usize]) -> bool {
         self.open_actions.contains(action_path)
+    }
+
+    pub(super) fn innermost_open_action(&self, path: &[usize]) -> Option<FramePath> {
+        (1..=path.len())
+            .rev()
+            .map(|depth| &path[..depth])
+            .take_while(|prefix| !self.completed_actions.contains(*prefix))
+            .find(|prefix| self.open_actions.contains(*prefix))
+            .map(<[usize]>::to_vec)
     }
 
     pub(super) fn record_direct_criticals(

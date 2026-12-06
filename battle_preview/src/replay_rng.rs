@@ -26,6 +26,7 @@ mod ritual_echo;
 mod round_end_ultimate;
 mod shell_moxie;
 mod shown_cast_rolls;
+mod status_grant;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -168,6 +169,7 @@ pub fn seed_action_determinism(
     ));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
     runtime.seed_ultimate_repeat_targets(ritual_echo::choices(runtime, catalog, round));
+    runtime.seed_status_grants(status_grant::choices(config::configs::get(), round));
     if runtime.uses_current_round_setup() {
         runtime.seed_conduit_aims(conduit_aim::choices(round));
         runtime.seed_conduit_condition_rolls(conduit_chance::choices(catalog, round));

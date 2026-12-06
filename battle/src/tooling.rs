@@ -31,12 +31,25 @@ pub mod replay {
                 ConduitConditionRoll, CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice,
                 HiddenEnemyMoxieGrant, HiddenMoxieBoundary, MoxieReductionResistanceChoice,
                 PaidCardRankChoice, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
-                SkillTargetChoice, UltimateRepeatTargets,
+                SkillTargetChoice, StatusGrantObservation, UltimateRepeatTargets,
             },
         },
     };
 
     pub use crate::engine::skill::{action::SkillRequest, rule::ConfiguredRuleKey};
+
+    pub fn status_grant_spec(
+        game: &'static config::GameDB,
+        carrier: i32,
+    ) -> Option<(i32, Vec<i32>)> {
+        crate::engine::skill::buff_act::probability_status_grant::replay_spec(game, carrier)
+    }
+
+    pub fn buff_status(game: &'static config::GameDB, buff_id: i32) -> Option<i32> {
+        crate::catalog::BattleCatalog::new(game)
+            .buff_status(buff_id)
+            .map(|status| status as i32)
+    }
 
     pub fn delegates_ultimate(catalog: &super::scan::SkillEffectCatalog, skill_id: i32) -> bool {
         catalog.delegated_ultimate_target(skill_id).is_some()

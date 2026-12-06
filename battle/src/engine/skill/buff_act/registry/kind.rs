@@ -226,6 +226,7 @@ pub enum BuffActKind {
     Poison,
     LockPoison,
     PoisonSettleCanCrit,
+    ProbabilityStatusGrant,
     Provoke,
     RaspberryBigSkill,
     Raspberry,

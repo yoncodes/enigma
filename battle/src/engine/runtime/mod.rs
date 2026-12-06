@@ -425,6 +425,10 @@ impl BattleRuntime {
         self.determinism.replace_shell_moxie_choices(choices);
     }
 
+    pub fn seed_status_grants(&mut self, choices: Vec<determinism::StatusGrantObservation>) {
+        self.determinism.replace_status_grants(choices);
+    }
+
     pub fn seed_ultimate_repeat_targets(
         &mut self,
         choices: Vec<determinism::UltimateRepeatTargets>,

@@ -140,6 +140,10 @@ pub(super) fn drain_command(
 
         if let SkillLifecycle::ActionCompleted(event) = lifecycle {
             event.direct_criticals = state.take_direct_criticals(&frame_path);
+            event.status_applications = state
+                .status_grants
+                .take(&frame_path)
+                .map(std::sync::Arc::new);
         }
         let counts = match lifecycle {
             SkillLifecycle::PhaseCompleted(event) => Some((
@@ -301,6 +305,17 @@ pub(super) fn drain_command(
         }));
     }
 
+    if events.iter().any(|event| {
+        matches!(
+            event,
+            BattleEvent::BuffAdded(_) | BattleEvent::BuffChanged(_)
+        )
+    }) && let Some(path) = state.innermost_open_action(&frame_path)
+    {
+        state
+            .status_grants
+            .record(path, &events, managers.catalog());
+    }
     let action_scope = active_skill_scope_path(&result.frames, &frame_path);
     if let Some(path) = action_scope.as_deref() {
         state.record_action_shared_damage(path, &events);

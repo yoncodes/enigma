@@ -1,6 +1,8 @@
 mod payment;
 pub use payment::ActionPayment;
 
+use std::sync::Arc;
+
 use crate::engine::damage::DamageRateComposition;
 use crate::engine::entity::attr::AttrId;
 use crate::engine::skill::rule::{CommandOrigin, DefinitionKey};
@@ -180,6 +182,8 @@ pub struct ActionEvent {
     pub kill_count: i32,
     pub crit_count: i32,
     pub(crate) direct_criticals: DirectCriticals,
+    pub(crate) status_applications:
+        Option<Arc<Vec<super::buff_act::probability_status_grant::Application>>>,
     pub teammate_injury_count: i32,
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,

@@ -19,6 +19,7 @@ mod shared_damage_and_state;
 mod shared_damage_counts;
 mod shield_duration;
 mod stat_share;
+mod status_grants;
 mod target_and_conduit;
 mod team_buff_layers;
 mod ultimate_attribute;
