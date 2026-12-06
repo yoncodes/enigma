@@ -1107,3 +1107,132 @@ fn finished_round_does_not_promote_reserves_and_still_projects_the_next_round() 
         })
     }));
 }
+
+#[test]
+fn conduit_plays_resolve_before_a_ready_impromptu_incantation() {
+    crate::test_support::init_config();
+    let entity = |uid, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        current_hp: Some(100_000),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut owner = entity(10, 3108);
+    owner.buffs.push(sonettobuf::BuffInfo {
+        uid: Some(20),
+        buff_id: Some(2240000),
+        from_uid: Some(10),
+        ..Default::default()
+    });
+    let emitter_uid = crate::engine::manager::emitter::UID;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![owner, entity(12, 3149), entity(emitter_uid, 0)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1001)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    let features = runtime.managers.buff.active_features(&runtime.managers.hp);
+    let tag = features
+        .iter()
+        .find(|feature| {
+            crate::engine::skill::buff_act::is_kind(
+                feature,
+                crate::engine::skill::buff_act::registry::BuffActKind::EmitterTag,
+            )
+        })
+        .expect("the owner carries the Impromptu tag")
+        .clone();
+    {
+        let enabled = crate::engine::mechanic::impromptu::enable_rule_ops(
+            crate::catalog::impromptu_definition(crate::test_support::game_data()),
+            &runtime.managers.gauge,
+            &features,
+            emitter_uid,
+        )
+        .pop()
+        .expect("the tag enables the emitter");
+        let crate::engine::skill::rule::output::RuleOp::Command(
+            crate::engine::skill::rule::output::BattleCommand::Emitter(command),
+        ) = enabled.emitter
+        else {
+            unreachable!()
+        };
+        runtime.managers.execute_emitter(command);
+        for op in [enabled.team_energy, enabled.inspiration] {
+            let crate::engine::skill::rule::output::RuleOp::Command(
+                crate::engine::skill::rule::output::BattleCommand::Gauge(command),
+            ) = op
+            else {
+                unreachable!()
+            };
+            runtime.managers.execute_gauge(command).unwrap();
+        }
+    }
+    runtime
+        .managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            crate::engine::skill::buff_act::feature_command_origin(&tag).unwrap(),
+            crate::engine::mechanic::impromptu::inspiration_key(emitter_uid),
+            crate::engine::manager::gauge::GaugeOperation::ChangeValue { delta: 6 },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: vec![CardInfo {
+                    uid: Some(12),
+                    skill_id: Some(31446011),
+                    temp_card: Some(false),
+                    card_type: Some(0),
+                    hero_id: Some(3149),
+                    ..Default::default()
+                }],
+                draw_pile: Vec::new(),
+                deck_num: 1,
+            },
+        ))
+        .unwrap();
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard as i32),
+                param1: Some(1),
+                ..Default::default()
+            }],
+            devices_opers: vec![sonettobuf::FightDeviceOper {
+                uid: Some(12),
+                index: Some(1),
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+
+    let first = |kind: sonettobuf::effect_type_enum::EffectType| {
+        round
+            .fight_step
+            .iter()
+            .position(|step| {
+                step.act_effect
+                    .iter()
+                    .any(|effect| effect.effect_type == Some(kind as i32))
+            })
+            .unwrap_or_else(|| panic!("{kind:?} is projected"))
+    };
+    let conduit = first(sonettobuf::effect_type_enum::EffectType::Devicerunning);
+    let impromptu = first(sonettobuf::effect_type_enum::EffectType::Emitterfightnotify);
+    assert!(conduit < impromptu);
+}

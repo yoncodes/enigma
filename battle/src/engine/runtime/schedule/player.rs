@@ -5,7 +5,6 @@ pub(super) mod selection;
 
 pub struct PlayerPhaseResult {
     pub drain: DrainResult,
-    pub card_energy_finalized: bool,
     pub(crate) refill_slots: RefillSlots,
     pub(crate) next_action_index: i32,
 }
@@ -157,7 +156,7 @@ pub fn run_player_phase(
         ..context
     };
     let ops = player_ops_from_commands(commands, determinism);
-    let (mut result, refill_slots, next_action_index) = run_player_card_ops(
+    let (result, refill_slots, next_action_index) = run_player_card_ops(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         ops,
         team,
@@ -165,20 +164,8 @@ pub fn run_player_phase(
         Some(fight),
         device_operations,
     )?;
-    let impromptu = run_impromptu(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        team,
-        emitter_uid,
-    )?;
-    let card_energy_finalized = impromptu.card_energy_finalized;
-    append(&mut result, impromptu.drain);
     Ok(PlayerPhaseResult {
         drain: result,
-        card_energy_finalized,
         refill_slots,
         next_action_index,
     })

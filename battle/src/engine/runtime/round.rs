@@ -195,7 +195,6 @@ impl BattleRuntime {
             crate::engine::manager::emitter::UID,
         )
         .map_err(|error| format!("{error:?}"))?;
-        let card_energy_finalized = player.card_energy_finalized;
         let refill_slots = player.refill_slots;
         let next_action_index = player.next_action_index;
         let player = player.drain;
@@ -227,6 +226,23 @@ impl BattleRuntime {
             )
             .map_err(|error| format!("{error:?}"))?
         };
+        let ended_before_impromptu = battle_ended(&self.fight, &pool, &self.managers);
+        let impromptu = schedule::run_impromptu(
+            &mut self.managers,
+            &pool,
+            catalog,
+            &mut self.determinism,
+            context,
+            1,
+            crate::engine::manager::emitter::UID,
+        )
+        .map_err(|error| format!("{error:?}"))?;
+        let card_energy_finalized = impromptu.card_energy_finalized;
+        let impromptu = impromptu.drain;
+        schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &impromptu);
+        apply_cloth_power(&mut self.managers, &impromptu);
+        let ended_by_impromptu =
+            !ended_before_impromptu && battle_ended(&self.fight, &pool, &self.managers);
         let extra_round_skill = schedule::run_extra_round_skill(
             &self.fight,
             BattleAccess::new(
@@ -245,8 +261,8 @@ impl BattleRuntime {
         self.objectives.record_player_round(
             &commands,
             catalog,
-            [&player, &extra_round_skill],
-            ended_by_player || ended_by_extra_action,
+            [&player, &impromptu, &extra_round_skill],
+            ended_by_player || ended_by_impromptu || ended_by_extra_action,
         );
         let action_phase_end = schedule::run_action_phase_end(
             &mut self.managers,
@@ -288,6 +304,8 @@ impl BattleRuntime {
         let mut fight_steps = project_result(player, wire)?;
         ai_turn.observe(&conduit);
         fight_steps.extend(project_result(conduit, wire)?);
+        ai_turn.observe(&impromptu);
+        fight_steps.extend(project_result(impromptu, wire)?);
         fight_steps.extend(project_result(extra_round_skill, wire)?);
         fight_steps.extend(project_result(action_phase_end, wire)?);
         ai_turn.observe(&card_energy_clear);
