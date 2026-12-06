@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn hit_recipient_condition_preserves_non_modifier_skill_action() {
+    init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [110321207], []);
+    let slot = catalog
+        .get(110321207)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::DisperseForce2)
+        .unwrap();
+
+    assert_eq!(
+        slot.compiled_subscriptions().unwrap()[0].event,
+        crate::engine::event::kind::EventKind::SkillAction
+    );
+}
+
+#[test]
 fn rouge2_card_copy_listens_for_the_submitted_action_queue() {
     init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());

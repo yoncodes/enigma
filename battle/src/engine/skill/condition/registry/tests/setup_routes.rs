@@ -1128,6 +1128,7 @@ fn loop_chain_thresholds_keep_their_three_exact_events() {
 #[test]
 fn incoming_attack_modifier_conditions_keep_their_exact_side() {
     for (opcode, type_name) in [
+        (204, "None"),
         (18202, "HasBuff"),
         (19204, "HasBuffId"),
         (1007204, "FromBuffAndToBuff"),
@@ -1142,6 +1143,10 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
             Some(AttackModifierSide::IncomingTarget)
         );
     }
+    assert_eq!(
+        find_key(202, "None").and_then(|definition| definition.attack_modifier_side),
+        None
+    );
     assert_eq!(
         find_key(33201, "HurtRestraint").and_then(|definition| definition.attack_modifier_side),
         None
