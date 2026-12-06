@@ -21,6 +21,7 @@ mod random_arsenal;
 mod random_buff;
 mod random_grant_target;
 mod refill_conversion;
+mod ritual_echo;
 mod round_end_ultimate;
 mod shell_moxie;
 mod shown_cast_rolls;
@@ -163,6 +164,7 @@ pub fn seed_action_determinism(
         &round.next_round_begin_step,
     ));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
+    runtime.seed_ultimate_repeat_targets(ritual_echo::choices(runtime, catalog, round));
     if runtime.uses_current_round_setup() {
         runtime.seed_conduit_aims(conduit_aim::choices(round));
         runtime.seed_conduit_condition_rolls(conduit_chance::choices(catalog, round));

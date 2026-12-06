@@ -101,6 +101,7 @@ fn managers(eureka: i32) -> BattleManagers {
 
 fn cast(mode: SkillExecutionMode) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
         skill_id: 1,

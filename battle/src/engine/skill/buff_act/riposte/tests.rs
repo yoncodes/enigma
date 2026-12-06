@@ -56,6 +56,7 @@ fn holder_subscriber() -> BuffActSubscriber {
 
 fn attack(attacked_target_uids: Vec<i64>, damage_amount: i32) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 100,

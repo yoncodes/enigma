@@ -181,6 +181,7 @@ fn only_damaging_attacks_on_a_marked_target_consume_lethal_injury_as_they_start(
         raw: "10004#10#1#312401451,31240121".to_owned(),
     };
     let action = |skill_id, rank| crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
         skill_id,
@@ -336,6 +337,7 @@ fn active_field_stack_grants_are_unique_per_target_and_commit_through_buff_manag
     let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31240103, 312401453], []);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 31240103,

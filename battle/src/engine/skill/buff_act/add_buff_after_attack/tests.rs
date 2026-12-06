@@ -31,6 +31,7 @@ fn subscriber() -> BuffActSubscriber {
 
 fn event(source_uid: i64, phase: SkillPhase) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid,
         card_index: 0,
         skill_id: 2_240_001,

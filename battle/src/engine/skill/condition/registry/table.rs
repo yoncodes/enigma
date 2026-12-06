@@ -364,7 +364,7 @@ condition_definitions! {
     [25203] "UseExSkill" => trigger::parse_use_ex_skill_slot, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25204] "UseExSkill" => trigger::parse_use_ex_skill, incoming_attack_modifier(attack_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate))));
     [25208] "UseExSkill" => trigger::parse_use_ex_skill, qualifies_driver(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)), DEVICE_CAST_KEY);
-    [25210] "UseExSkill" => trigger::after_ultimate, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [25210 as AFTER_ULTIMATE_KEY] "UseExSkill" => trigger::after_ultimate, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [564210] "BurnOverflow" => buff::main_burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [564203] "BurnOverflow" => buff::burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25212] "UseExSkill" => trigger::action_ultimate, event_trigger(EventKind::AllyAction, None);
@@ -429,7 +429,7 @@ condition_definitions! {
     [510] "MultiHpXIn" => parse::multi_hp_segment, predicate(&[]);
     [552017] "Random" => parse::random, predicate(&[]);
     [552203] "Random" => parse::random, predicate(&[]);
-    [552210] "Random" => parse::random, predicate(&[]);
+    [552210 as AFTER_HIT_RANDOM_KEY] "Random" => parse::random, predicate(&[]);
     [34201] "UseSkillEffectTag" => active_skill::effect_tags, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [34208] "UseSkillEffectTag" => active_skill::strict_effect_tags, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [34210] "UseSkillEffectTag" => active_skill::effect_tags, qualifies_driver(reaction_targets_causing_frame(cast_psychube(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives))))), DefinitionKey::new(25210, "UseExSkill"));

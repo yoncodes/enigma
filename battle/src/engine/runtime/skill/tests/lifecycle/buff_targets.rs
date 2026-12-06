@@ -72,6 +72,7 @@ fn hit_bound_target_301_add_buff_stays_on_attacked_enemies() {
     invocation.phase = Some(SkillPhase::AfterDamage);
     invocation.mode = SkillExecutionMode::Active;
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 6190237,
@@ -128,6 +129,7 @@ fn hit_bound_self_target_add_buff_stays_on_the_owner() {
     invocation.phase = Some(SkillPhase::AfterDamage);
     invocation.mode = SkillExecutionMode::Active;
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30060117,
@@ -472,6 +474,7 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         })
         .collect();
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30620121,
@@ -562,6 +565,7 @@ fn after_damage_reaction_requires_an_action_for_other_skills() {
     invocation.phase = Some(SkillPhase::AfterDamage);
     invocation.mode = SkillExecutionMode::Active;
     let action = crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30060151,

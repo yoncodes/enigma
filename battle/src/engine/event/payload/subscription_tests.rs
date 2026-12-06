@@ -49,6 +49,7 @@ fn only_primary_skill_damage_publishes_target_attacked() {
 #[test]
 fn skill_cast_uses_the_hit_passives_phase_not_action_completion() {
     let action = crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 1,
         card_index: 0,
         skill_id: 2,

@@ -47,6 +47,7 @@ fn skill_cast_publishes_the_feature_without_owning_carrier_consumption() {
 
 fn attack() -> crate::engine::skill::action::SkillActionEvent {
     crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         target_uid: -1,

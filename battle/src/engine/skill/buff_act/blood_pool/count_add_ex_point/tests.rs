@@ -156,6 +156,7 @@ fn event_does_not_emit_a_marker_before_the_threshold_crosses() {
         ))
         .unwrap();
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 20,
         card_index: 0,
         skill_id: 1,

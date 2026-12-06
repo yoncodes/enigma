@@ -31,7 +31,7 @@ pub mod replay {
                 ConduitConditionRoll, CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice,
                 HiddenEnemyMoxieGrant, HiddenMoxieBoundary, MoxieReductionResistanceChoice,
                 PaidCardRankChoice, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
-                SkillTargetChoice,
+                SkillTargetChoice, UltimateRepeatTargets,
             },
         },
     };

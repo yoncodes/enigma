@@ -13,12 +13,14 @@ mod conduit_chance;
 mod hidden_enemy_moxie;
 mod paid_card_rank;
 mod random_buff;
+mod ultimate_repeat;
 pub use condition_outcomes::ConditionOutcomes;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use conduit_chance::ConduitConditionRoll;
 pub use hidden_enemy_moxie::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
 pub use paid_card_rank::PaidCardRankChoice;
 pub use random_buff::RandomBuffChoice;
+pub use ultimate_repeat::UltimateRepeatTargets;
 
 type StartDeckSeed = (Vec<CardInfo>, Vec<CardInfo>, Vec<CardInfo>, usize);
 
@@ -104,6 +106,7 @@ pub struct RoundDeterminism {
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
+    ultimate_repeat_targets: Vec<UltimateRepeatTargets>,
     condition_outcomes: Vec<ConditionOutcomes>,
     conduit_condition_rolls: Vec<ConduitConditionRoll>,
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,

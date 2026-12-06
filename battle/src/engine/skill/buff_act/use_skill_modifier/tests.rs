@@ -57,6 +57,7 @@ fn subscriber() -> BuffActSubscriber {
 
 fn event(mode: SkillExecutionMode) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 1,

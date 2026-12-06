@@ -371,6 +371,7 @@ fn derived_skill_cast_does_not_require_a_skill_action_phase() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 370_001_002,
@@ -444,6 +445,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         ),
     };
     let mut action = crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 2,
@@ -527,6 +529,7 @@ fn team_skill_observer_sees_allied_nested_actions() {
         ),
     };
     let action = |source_uid| crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid,
         card_index: 0,
         skill_id: 2,
@@ -597,6 +600,7 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
         skill_id: 100,

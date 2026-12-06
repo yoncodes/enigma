@@ -354,6 +354,7 @@ fn limited_attack_target_grant_consumes_one_configured_use() {
         ..Default::default()
     });
     let event = BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 99_998,
         card_index: 0,
         skill_id: 2_240_001,

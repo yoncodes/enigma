@@ -411,6 +411,13 @@ impl BattleRuntime {
         self.determinism.replace_shell_moxie_choices(choices);
     }
 
+    pub fn seed_ultimate_repeat_targets(
+        &mut self,
+        choices: Vec<determinism::UltimateRepeatTargets>,
+    ) {
+        self.determinism.replace_ultimate_repeat_targets(choices);
+    }
+
     /// Seeds observed outcomes of random skill conditions per skill and source, in roll order.
     /// Each round's seeds replace any the previous round left unused.
     pub fn seed_condition_random_choices(

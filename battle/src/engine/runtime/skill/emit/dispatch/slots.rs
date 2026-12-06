@@ -206,7 +206,17 @@ pub(super) fn emit(
         }) {
             continue;
         }
-        let conditions = satisfied_card_enchants(&conditions, &invocation.card_enchants);
+        let ultimate_repeat = behavior::use_skill::ultimate_repeat::UltimateRepeat::from_slot(slot);
+        if ultimate_repeat
+            .as_ref()
+            .is_some_and(|repeat| !repeat.accepts(selected_event))
+        {
+            continue;
+        }
+        let mut conditions = satisfied_card_enchants(&conditions, &invocation.card_enchants);
+        if let Some(repeat) = &ultimate_repeat {
+            conditions.retain(|condition| condition.opcode != repeat.random_opcode());
+        }
         let mut condition_targets = if slot.conditions.is_empty()
             || crate::engine::skill::condition::query::uses_event_payload_only(&conditions)
         {
@@ -471,6 +481,11 @@ pub(super) fn emit(
                     )
                 })
             });
+        }
+        if let Some(repeat) = &ultimate_repeat
+            && let Some(event) = selected_event
+        {
+            targets = repeat.select_targets(invocation.plan, event, targets, determinism);
         }
         if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Once {
             targets.truncate(1);

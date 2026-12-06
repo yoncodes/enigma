@@ -43,6 +43,7 @@ fn ordinary_settlements(
 
 fn action() -> SkillActionEvent {
     SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 1,

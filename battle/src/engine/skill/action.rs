@@ -108,6 +108,7 @@ pub enum SkillLifecycle {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillActionEvent {
+    pub trigger: SkillTrigger,
     pub source_uid: i64,
     pub card_index: i32,
     pub skill_id: i32,
@@ -230,6 +231,7 @@ pub enum SkillTrigger {
     None,
     Inherited,
     AssassinationReward,
+    UltimateRepeat,
     RoundEndHeal,
     Explicit(i32),
 }

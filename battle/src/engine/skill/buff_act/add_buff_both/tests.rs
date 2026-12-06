@@ -55,6 +55,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         raw: "850#300901412#101#30091111".to_owned(),
     };
     let event = BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 1,

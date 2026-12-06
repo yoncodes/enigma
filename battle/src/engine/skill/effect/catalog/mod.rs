@@ -349,6 +349,18 @@ impl SkillEffectCatalog {
         Some((tag, chance.opcode))
     }
 
+    pub fn is_ultimate_repeat(&self, skill_id: i32) -> bool {
+        use crate::engine::skill::behavior::use_skill::ultimate_repeat::UltimateRepeat;
+
+        let Some(effect) = self.get(skill_id) else {
+            return false;
+        };
+        let [slot] = effect.slots.as_slice() else {
+            return false;
+        };
+        self.issues(skill_id).is_empty() && UltimateRepeat::from_slot(slot).is_some()
+    }
+
     pub fn random_shown_cast_skills(&self) -> Vec<(i32, i32)> {
         let mut skills = self
             .effects

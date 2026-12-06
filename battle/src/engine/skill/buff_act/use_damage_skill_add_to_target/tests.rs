@@ -58,6 +58,7 @@ fn carrier_is_consumed_after_the_hit_batch_at_hit_passives() {
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert_damage_rate(100, 1_000);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 100,

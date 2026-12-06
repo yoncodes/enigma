@@ -377,6 +377,7 @@ fn prepared_status_threshold_includes_nonattacks_and_excludes_energy_cards() {
         invocation.phase = Some(SkillPhase::Immediate);
         let event = BattleEvent::SkillEffectsPrepared(Box::new(
             crate::engine::skill::action::SkillActionEvent {
+                trigger: Default::default(),
                 source_uid: 10,
                 card_index: 0,
                 skill_id: 200,

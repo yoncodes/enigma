@@ -130,6 +130,7 @@ fn action(
     mode: SkillExecutionMode,
 ) -> SkillActionEvent {
     SkillActionEvent {
+        trigger: Default::default(),
         source_uid,
         card_index,
         skill_id,

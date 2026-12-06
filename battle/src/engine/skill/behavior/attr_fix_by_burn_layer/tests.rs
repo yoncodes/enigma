@@ -83,6 +83,7 @@ fn current_attack_scales_with_burn_and_resolves_it_without_consuming_stacks() {
     assert_eq!(modifiers.caster_attack_bonus, 49);
 
     let event = BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30940111,

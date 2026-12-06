@@ -48,6 +48,7 @@ fn subscriber() -> BuffActSubscriber {
 
 fn impromptu() -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        trigger: Default::default(),
         source_uid: emitter::UID,
         card_index: 0,
         skill_id: 31411001,

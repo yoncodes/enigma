@@ -63,6 +63,7 @@ fn fixture() -> (BattleManagers, BuffActSubscriber, BattleEvent) {
 
 fn action() -> SkillActionEvent {
     SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
         skill_id: 100,

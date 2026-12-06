@@ -24,6 +24,8 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod ultimate_repeat;
+
 pub(super) struct Handler;
 
 pub(super) mod delegated_ultimate;
@@ -142,7 +144,12 @@ impl BehaviorHandler for Handler {
             let target = direct::aim(&context, slot, catalog, skill_id);
             return Some(vec![direct::cast(&context, skill_id, target)]);
         }
-        Self::emit_ops(context, &slot.behavior)
+        let repeat = ultimate_repeat::UltimateRepeat::from_slot(slot);
+        let mut ops = Self::emit_ops(context, &slot.behavior)?;
+        if let Some(repeat) = repeat {
+            repeat.mark_casts(&mut ops);
+        }
+        Some(ops)
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {

@@ -4,6 +4,7 @@ mod assist_boss;
 mod mane;
 mod relic;
 mod resource;
+mod ultimate_repeat;
 
 fn attack_crit_route_catalog(condition_opcode: i32) -> SkillEffectCatalog {
     let mut slot = SkillEffectSlot::new(
@@ -43,6 +44,7 @@ fn attack_crit_reaction(condition_opcode: i32) -> SkillInvocation {
 
 fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
     BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 100,
