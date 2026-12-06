@@ -45,6 +45,19 @@ pub(super) fn choices(round: &FightRound) -> Vec<ConduitAimChoice> {
     choices
 }
 
+pub(super) fn device_casts(device: &FightStep) -> impl Iterator<Item = &FightStep> {
+    device
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|step| {
+            step.act_type == Some(ActType::Device as i32)
+                && step.from_id == device.from_id
+                && step.card_index == device.card_index
+                && step.act_id.is_some_and(|id| id > 0)
+        })
+}
+
 fn choice(device: &FightStep, slot: ConduitAimSlot) -> Option<ConduitAimChoice> {
     if let [effect] = device.act_effect.as_slice()
         && effect.effect_type == Some(EffectType::Devicerunning as i32)
@@ -56,16 +69,7 @@ fn choice(device: &FightStep, slot: ConduitAimSlot) -> Option<ConduitAimChoice> 
             targets: Vec::new(),
         });
     }
-    let mut casts = device
-        .act_effect
-        .iter()
-        .filter_map(|effect| effect.fight_step.as_ref())
-        .filter(|step| {
-            step.act_type == Some(ActType::Device as i32)
-                && step.from_id == Some(slot.source_uid)
-                && step.card_index == device.card_index
-                && step.act_id.is_some_and(|id| id > 0)
-        });
+    let mut casts = device_casts(device);
     let cast = casts.next()?;
     if casts.next().is_some() {
         return None;

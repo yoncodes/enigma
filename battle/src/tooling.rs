@@ -26,10 +26,10 @@ pub mod replay {
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
-                ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, CrystalReuseChoice,
-                DelegatedCasterChoice, HandRankChoice, HiddenEnemyMoxieGrant, HiddenMoxieBoundary,
-                MoxieReductionResistanceChoice, PaidCardRankChoice, RandomBuffChoice,
-                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
+                CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice, HiddenEnemyMoxieGrant,
+                HiddenMoxieBoundary, MoxieReductionResistanceChoice, PaidCardRankChoice,
+                RandomBuffChoice, RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
             },
         },
     };

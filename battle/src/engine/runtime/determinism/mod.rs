@@ -8,10 +8,12 @@ use crate::engine::{
 };
 
 mod conduit_aim;
+mod conduit_chance;
 mod hidden_enemy_moxie;
 mod paid_card_rank;
 mod random_buff;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
+pub use conduit_chance::ConduitConditionRoll;
 pub use hidden_enemy_moxie::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
 pub use paid_card_rank::PaidCardRankChoice;
 pub use random_buff::RandomBuffChoice;
@@ -100,6 +102,7 @@ pub struct RoundDeterminism {
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
+    conduit_condition_rolls: Vec<ConduitConditionRoll>,
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,
     indirect_heal_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     periodic_origin_crits: HashMap<(i32, i64, i64), bool>,

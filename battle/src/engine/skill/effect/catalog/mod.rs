@@ -279,6 +279,41 @@ impl SkillEffectCatalog {
         skills
     }
 
+    pub fn incantation_chance_grant(&self, skill_id: i32) -> Option<(i32, i32)> {
+        let [slot] = self.get(skill_id)?.slots.as_slice() else {
+            return None;
+        };
+        if !self.issues(skill_id).is_empty()
+            || !slot
+                .compiled_route
+                .as_ref()
+                .is_ok_and(|route| route.branches.len() == 1)
+            || !crate::engine::skill::behavior::is_slot_supported(slot)
+            || slot.behavior.spec.kind != BehaviorKind::AddBuff
+            || slot.target.code != crate::engine::skill::target::request::SOURCE_TARGET_CODE
+            || slot.target_from_condition
+        {
+            return None;
+        }
+        query::find(&slot.conditions, &|condition| {
+            matches!(
+                condition.kind,
+                ParsedConditionKind::ActiveUseSkill {
+                    scope: crate::engine::skill::condition::parse::ActiveUseScope::Incantation,
+                    ..
+                }
+            )
+        })?;
+        let random = query::find(&slot.conditions, &|condition| {
+            matches!(
+                condition.kind,
+                ParsedConditionKind::Rouge2AttributeRandom { .. }
+            )
+        })?;
+        let buff_id = slot.behavior.arg(0).filter(|id| *id > 0)?;
+        Some((random.opcode, buff_id))
+    }
+
     pub fn random_shown_cast_skills(&self) -> Vec<(i32, i32)> {
         let mut skills = self
             .effects

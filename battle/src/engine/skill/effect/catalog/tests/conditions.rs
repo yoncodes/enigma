@@ -424,3 +424,27 @@ fn preparation_index_removes_the_last_supported_observer_on_replacement() {
     catalog.insert(replacement);
     assert!(!catalog.has_preparation_observers());
 }
+
+#[test]
+fn replay_chance_requires_a_tagged_incantation_self_buff() {
+    use crate::engine::skill::{condition::parse_conditions, rule::route::ConditionRoute};
+
+    init_config();
+    let data = config::configs::get();
+    let mut catalog = SkillEffectCatalog::from_roots(data, [103377009, 103377012], []);
+    assert_eq!(
+        catalog.incantation_chance_grant(103377012),
+        Some((1022203, 90011))
+    );
+    assert_eq!(catalog.incantation_chance_grant(103377009), None);
+
+    let mut untagged = catalog.get(103377012).unwrap().clone();
+    let slot = &mut untagged.slots[0];
+    slot.conditions = parse_conditions(data, "502203#0&1022203#12");
+    slot.compiled_route =
+        ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+    assert!(slot.compiled_route.is_ok());
+    catalog.insert(untagged);
+
+    assert_eq!(catalog.incantation_chance_grant(103377012), None);
+}

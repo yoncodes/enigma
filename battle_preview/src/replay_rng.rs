@@ -10,6 +10,7 @@ use battle::tooling::{
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod conduit_aim;
+mod conduit_chance;
 mod conduit_ex_point_rolls;
 mod delegated_ultimate;
 mod opening_buffs;
@@ -148,6 +149,7 @@ pub fn seed_action_determinism(
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
     if runtime.uses_current_round_setup() {
         runtime.seed_conduit_aims(conduit_aim::choices(round));
+        runtime.seed_conduit_condition_rolls(conduit_chance::choices(catalog, round));
     }
     runtime.seed_random_skills(random_skill_choices(catalog, round));
     runtime.seed_shell_moxie_choices(shell_moxie::choices(config::configs::get(), round));

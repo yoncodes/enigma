@@ -283,11 +283,23 @@ pub(super) fn emit(
                     if !deterministic_match {
                         return 0;
                     }
-                    context.condition_random_roll = Some(determinism.condition_random_roll(
+                    let roll = determinism.condition_random_roll(
                         invocation.plan.skill_id,
                         invocation.plan.source_uid,
                         random.opcode,
-                    ));
+                    );
+                    context.condition_random_roll = Some(
+                        selected_event
+                            .and_then(|event| event.skill_action_event())
+                            .and_then(|cast| {
+                                determinism.take_conduit_condition_roll(
+                                    cast,
+                                    invocation.plan,
+                                    random.opcode,
+                                )
+                            })
+                            .unwrap_or(roll),
+                    );
                 }
                 conditions_fire_count(
                     &conditions,
