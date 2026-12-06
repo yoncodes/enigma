@@ -970,6 +970,7 @@ behavior_definitions! {
     [60039] "RealDamageSelfAndAddBuffToTarget" => super::injury_bank::Handler, RealDamageSelfAndAddBuffToTarget, Immediate, destination, super::injury_bank::supports_self_loss;
     [60040] "ClearInjuryBankBuffOriginDamage" => super::injury_bank::Handler, ClearInjuryBankBuffOriginDamage, AfterDamage, destination;
     [20009] "Detonate2" => super::detonate::Handler, Detonate2, AfterDamage, destination;
+    [60073] "SettleDotAndCostDotDuration" => super::periodic::ScheduledHandler, SettleDotAndCostDotDuration, AfterDamage, destination, super::periodic::supports_scheduled;
     [60083] "SettleDotAndCostDotDuration" => super::periodic::Handler, SettleDotAndCostDotDuration, AfterDamage, destination, super::periodic::supports;
     [60118] "SupplyShield" => super::shield::supply::Handler, SupplyShield, Immediate, destination;
     [60183] "SupplyShield2" => super::shield::ChildUidHandler, SupplyShield2, Immediate, destination;
