@@ -12,7 +12,7 @@ condition_definitions! {
     [6] "None" => none::unconditional, setup_route(SetupStage::Unconditional, 0, &[]);
     [5021 as BATTLE_START_KEY] "EnterFight" => lifecycle::battle_start, reactivates_on(setup_route(SetupStage::BattleStart, 0, &[]), &[EventKind::ReserveEntry, EventKind::WaveEntry]);
     [100 as ROUND_START_KEY] "None" => none::round_start, setup_route(SetupStage::RoundStart, -1, &[]);
-    [101] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 101, &[]);
+    [101] "None" => none::round_start, opposing_array_setup(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [102] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
     [104] "None" => none::round_start, defender_setup_after_power_clear(opposing_array_setup(setup_route(SetupStage::RoundStartLate, 0, &[])));

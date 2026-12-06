@@ -104,15 +104,16 @@ pub(super) fn run_round_start_before_duration(
                     effect_time::ROUND_START_ACTOR_DURATION,
                 ))
             .then(|| duration_snapshot(managers, owner_uids));
-        append(
-            &mut result,
-            drain::run_setup_stage_for_owners(
-                BattleAccess::new(managers, pool, catalog, determinism, context),
-                stage,
-                priority,
-                &pending_owner_uids,
-            )?,
-        );
+        let battle = BattleAccess::new(managers, pool, catalog, determinism, context);
+        let entries = if fight_version == FightVersion::V7
+            && action_phase_team == Some(team)
+            && stage == SetupStage::RoundStartCondition
+        {
+            drain::run_side_round_start_condition(battle, team, priority, &pending_owner_uids)?
+        } else {
+            drain::run_setup_stage_for_owners(battle, stage, priority, &pending_owner_uids)?
+        };
+        append(&mut result, entries);
         if let Some(before) = before_conditions {
             condition_timers = granted_timers(managers, owner_uids, &before);
         }

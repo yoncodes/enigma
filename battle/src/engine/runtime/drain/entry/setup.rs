@@ -123,6 +123,21 @@ pub fn run_setup_stage_for_owners(
     run_owned_setup_stage(battle, stage, priority, owner_uids, SetupSkillFilter::All)
 }
 
+pub(in crate::engine::runtime) fn run_side_round_start_condition(
+    battle: BattleAccess<'_>,
+    team: i32,
+    priority: i32,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    run_owned_setup_stage(
+        battle,
+        SetupStage::RoundStartCondition,
+        priority,
+        owner_uids,
+        SetupSkillFilter::SideRoundStart(team),
+    )
+}
+
 pub(in crate::engine::runtime) fn run_side_round_start_late(
     battle: BattleAccess<'_>,
     team: i32,

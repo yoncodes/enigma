@@ -706,7 +706,11 @@ fn collect_setup_stage(
     let opening_entry = stage == SetupStage::EnterFight && version_seven;
     let opposing_array = round_start_team
         .filter(|_| {
-            managers.fight_version() == FightVersion::V7 && stage == SetupStage::RoundStartLate
+            version_seven
+                && matches!(
+                    stage,
+                    SetupStage::RoundStartCondition | SetupStage::RoundStartLate
+                )
         })
         .and_then(|team| magic_circle::opposing_round_start_skills(team, managers));
     let mut skills = Vec::new();

@@ -391,3 +391,80 @@ fn opposing_array_round_start_runs_for_its_living_field_receivers() {
         }
     }
 }
+
+#[test]
+fn poison_array_condition_is_owned_by_living_opposing_entry_lanes() {
+    init_config();
+    let entity = |uid, team, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    let mut fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 100), entity(-2, 2, 0)],
+            sp_entitys: vec![entity(-3, 2, 100)],
+            sub_entitys: vec![entity(-4, 2, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30980151], []);
+    for (version, deployment) in [(7, true), (7, false), (6, true)] {
+        fight.version = Some(version);
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        if deployment {
+            managers
+                .field
+                .execute_command(FieldCommand {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(50019, "AddMagicCircle"),
+                    },
+                    team: 1,
+                    operation: FieldOperation::DeployIfAbsent {
+                        definition: FieldDefinition {
+                            field_id: 22100003,
+                            duration: 2,
+                        },
+                        create_uid: 10,
+                        initial_level: 0,
+                        thresholds: Vec::new(),
+                    },
+                })
+                .unwrap();
+        }
+        let owners = |stage, priority| {
+            crate::engine::skill::subscriber::for_compiled_setup_stage(
+                &pool,
+                &managers,
+                &catalog,
+                stage,
+                priority,
+                Some(2),
+            )
+            .unwrap()
+            .into_iter()
+            .filter_map(|subscriber| {
+                subscriber
+                    .enemy_array_side_uid
+                    .map(|_| subscriber.owner_uid)
+            })
+            .collect::<Vec<_>>()
+        };
+        let expected: &[i64] = if version == 7 && deployment {
+            &[-1, -3]
+        } else {
+            &[]
+        };
+        assert_eq!(owners(SetupStage::RoundStartCondition, 101), expected);
+        assert!(owners(SetupStage::RoundStartLate, 0).is_empty());
+    }
+}
