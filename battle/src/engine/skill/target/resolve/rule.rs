@@ -4,6 +4,7 @@ use super::*;
 pub(super) enum TargetRule {
     Logic,
     Fixed(i64),
+    Emitter,
     EventSource,
     Source,
     AllActiveEntities,
@@ -165,6 +166,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::EnemiesWithMonsterLabel(_) => Some(true),
         TargetRule::Logic
         | TargetRule::Fixed(_)
+        | TargetRule::Emitter
         | TargetRule::EventSource
         | TargetRule::AllActiveEntities
         | TargetRule::Runtime
@@ -178,7 +180,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
 
     Some(match code {
         0 => TargetRule::Logic,
-        6 => TargetRule::Fixed(emitter::UID),
+        6 => TargetRule::Emitter,
         8 => TargetRule::Fixed(crate::engine::fight::rules::ATTACKER_SIDE_UID),
         super::super::request::SOURCE_TARGET_CODE => TargetRule::Source,
         super::super::request::ALLIED_SIDE_TARGET_CODE => TargetRule::AlliedSide,

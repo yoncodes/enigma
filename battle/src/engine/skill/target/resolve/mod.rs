@@ -208,6 +208,10 @@ impl TargetResolver {
                 logic_target(source_uid, skill_id, pool, determinism, managers, context)
             }
             TargetRule::Fixed(uid) => vec![uid],
+            TargetRule::Emitter => managers
+                .filter(|managers| managers.emitter.is_enabled())
+                .map(|_| vec![emitter::UID])
+                .unwrap_or_default(),
             TargetRule::EventSource => event_source(context),
             TargetRule::Source => vec![source_uid],
             TargetRule::AllActiveEntities => {

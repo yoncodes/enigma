@@ -147,6 +147,10 @@ impl EmitterManager {
         }
     }
 
+    pub fn is_enabled(&self) -> bool {
+        self.definition.is_some()
+    }
+
     pub fn enable(&mut self, definition: ImpromptuDefinition) {
         self.definition = Some(definition);
     }
