@@ -75,6 +75,9 @@ pub(super) fn condition_kind_matches(
             compare,
             threshold,
         } => buff::buff_id_count(buff_ids, compare, threshold, condition_targets, managers),
+        ParsedConditionKind::PerEnemyBuffLayers { buff_id, divisor } => managers.is_some_and(|managers| {
+            super::super::team_buff_layers::count(source_uid, *buff_id, *divisor, pool, managers) > 0
+        }),
         ParsedConditionKind::PerBuffEntry(ids) => managers.is_some_and(|managers| {
             managers.buff.count_matching_entries(condition_targets, ids) > 0
         }),

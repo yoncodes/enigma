@@ -4,7 +4,7 @@ use super::{
     act_order, active_skill, battle_tag, buff, card, career, conduit, entity_count, extra, hp,
     indicator, injury, lifecycle, magic_circle, no_action_unit, none,
     parse::{self, ParsedCondition, ParsedConditionKind},
-    player, rank, resource, sovereign_card, target_identity, trigger,
+    player, rank, resource, sovereign_card, target_identity, team_buff_layers, trigger,
 };
 use crate::engine::{
     entity::passive::PassiveSourceKind,

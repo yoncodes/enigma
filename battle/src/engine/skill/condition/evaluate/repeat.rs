@@ -242,6 +242,9 @@ pub(super) fn condition_repeat_count(
                 })
                 .unwrap_or_default(),
         ),
+        ParsedConditionKind::PerEnemyBuffLayers { buff_id, divisor } => managers.map(|managers| {
+            super::super::team_buff_layers::count(source_uid, *buff_id, *divisor, pool, managers)
+        }),
         ParsedConditionKind::PerBuffEntry(ids) => {
             managers.map(|managers| managers.buff.count_matching_entries(condition_targets, ids))
         }
