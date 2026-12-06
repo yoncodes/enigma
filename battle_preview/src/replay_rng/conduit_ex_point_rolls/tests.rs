@@ -12,20 +12,27 @@ fn gain(target: i64, amount: i32) -> ActEffect {
 
 fn nested(step: FightStep) -> ActEffect {
     ActEffect {
+        effect_type: Some(EffectType::Fightstep as i32),
         fight_step: Some(step),
         ..Default::default()
     }
 }
 
 fn bank_update(uid: i64) -> ActEffect {
+    bank_at(uid, 0)
+}
+
+fn bank_at(uid: i64, balance: i32) -> ActEffect {
     nested(FightStep {
         from_id: Some(uid),
         to_id: Some(uid),
         act_effect: vec![ActEffect {
             target_id: Some(uid),
             effect_type: Some(EffectType::Buffactinfoupdate as i32),
+            reserve_id: Some(17),
             buff_act_info: Some(sonettobuf::BuffActInfo {
                 act_id: Some(conduit_ex_point_overflow_bank_act()),
+                param: vec![balance],
                 ..Default::default()
             }),
             ..Default::default()
@@ -75,7 +82,7 @@ fn rolls(choices: &[ConditionRandomChoice]) -> Vec<(i64, i32)> {
 }
 
 #[test]
-fn each_evaluation_point_passes_only_the_observed_gainers() {
+fn opening_choices_keep_the_existing_holder_outcomes() {
     let round = FightRound {
         ex_point_info: vec![holder(1), holder(2)],
         fight_step: vec![
@@ -87,23 +94,13 @@ fn each_evaluation_point_passes_only_the_observed_gainers() {
         ],
         ..Default::default()
     };
-    let choices = observed_choices(&[(7, 1022101)], &round, true);
+    let choices = observed_opening_choices(&[(7, 1022101)], &round);
     assert!(
         choices
             .iter()
             .all(|choice| choice.skill_id == 7 && choice.opcode == 1022101)
     );
-    assert_eq!(
-        rolls(&choices),
-        [
-            (1, PASS),
-            (2, FAIL),
-            (1, FAIL),
-            (2, FAIL),
-            (1, PASS),
-            (2, PASS)
-        ]
-    );
+    assert_eq!(rolls(&choices), [(1, PASS), (2, FAIL)]);
 }
 
 #[test]
@@ -119,7 +116,7 @@ fn a_capped_character_that_only_banks_still_passed() {
         ..Default::default()
     };
     assert_eq!(
-        rolls(&observed_choices(&[(7, 1022101)], &round, true)),
+        rolls(&observed_opening_choices(&[(7, 1022101)], &round)),
         [(1, PASS), (2, PASS)]
     );
 }
@@ -145,7 +142,7 @@ fn several_harmonization_receipts_for_one_holder_keep_the_grant_group() {
     };
     let valid = grouped(bank_update(2), 2);
     assert_eq!(
-        rolls(&observed_choices(&[(7, 1022101)], &valid, true)),
+        rolls(&observed_opening_choices(&[(7, 1022101)], &valid)),
         [(1, PASS), (2, PASS)]
     );
     assert!(granted_uids(&grouped(bank_update(2), 1).fight_step[0]).is_none());
@@ -177,21 +174,227 @@ fn steps_with_a_source_or_other_effects_are_not_roll_groups() {
         ..Default::default()
     };
     assert_eq!(
-        rolls(&observed_choices(&[(7, 1022101)], &round, true)),
+        rolls(&observed_opening_choices(&[(7, 1022101)], &round)),
         [(1, FAIL)]
     );
 }
 
+fn setup(skill: i32, source: i64) -> FightStep {
+    FightStep {
+        act_effect: vec![nested(FightStep {
+            act_id: Some(skill),
+            from_id: Some(source),
+            ..Default::default()
+        })],
+        ..Default::default()
+    }
+}
+
+fn observed_holders(catalog: &SkillEffectCatalog, round: &FightRound, amount: i32) -> Vec<i64> {
+    let Some((index, holders)) = round_start::observed_group(catalog, round) else {
+        return Vec::new();
+    };
+    conduit_holders(round)
+        .into_iter()
+        .filter(|&uid| {
+            let entity = sonettobuf::FightEntityInfo {
+                uid: Some(uid),
+                ..Default::default()
+            };
+            round_start::observed_roll(round, index, &holders, &entity, amount) == Some(PASS)
+        })
+        .collect()
+}
+
 #[test]
-fn a_later_group_does_not_fill_a_round_change_roll() {
-    let round = FightRound {
-        ex_point_info: vec![holder(1)],
-        fight_step: vec![change_round(), FightStep::default(), group(&[(1, 50)])],
+fn round_start_walks_the_configured_prelude_and_imports_positive_holders() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let wave = FightStep {
+        act_effect: vec![ActEffect {
+            effect_type: Some(EffectType::Newchangewave as i32),
+            fight: Some(sonettobuf::Fight {
+                defender: Some(sonettobuf::FightTeam {
+                    entitys: vec![sonettobuf::FightEntityInfo {
+                        uid: Some(-5),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
         ..Default::default()
     };
+    let round = FightRound {
+        ex_point_info: vec![holder(1), holder(2)],
+        fight_step: vec![
+            wave,
+            change_round(),
+            setup(103376002, -5),
+            setup(116320022, -99999),
+            group(&[(1, 50)]),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(observed_holders(&catalog, &round, 50), [1]);
+}
 
+#[test]
+fn unknown_or_ambiguous_round_start_boundaries_leave_rolls_unseeded() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let repeated = FightStep {
+        act_effect: vec![nested(FightStep {
+            act_effect: vec![gain(1, 50), gain(1, 20)],
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    let full_with_bank = FightStep {
+        act_effect: vec![nested(FightStep {
+            act_effect: vec![gain(1, 50), bank_update(1)],
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    for steps in [
+        vec![change_round()],
+        vec![change_round(), FightStep::default(), group(&[(1, 50)])],
+        vec![change_round(), setup(103376002, -5), group(&[(1, 50)])],
+        vec![change_round(), group(&[(1, 25), (1, 25)])],
+        vec![change_round(), repeated],
+        vec![change_round(), full_with_bank],
+        vec![change_round(), group(&[(1, 42)])],
+        vec![change_round(), group(&[(1, 60)])],
+        vec![change_round(), change_round(), group(&[(1, 50)])],
+    ] {
+        let round = FightRound {
+            ex_point_info: vec![holder(1)],
+            fight_step: steps,
+            ..Default::default()
+        };
+        assert!(observed_holders(&catalog, &round, 50).is_empty());
+    }
+}
+
+#[test]
+fn round_start_distinguishes_bank_credit_from_a_refill() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let observe = |previous, receipts| {
+        let marker = bank_at(1, previous)
+            .fight_step
+            .unwrap()
+            .act_effect
+            .remove(0);
+        let round = FightRound {
+            ex_point_info: vec![holder(1)],
+            fight_step: vec![
+                FightStep {
+                    from_id: Some(2),
+                    act_effect: vec![gain(1, 50), marker],
+                    ..Default::default()
+                },
+                change_round(),
+                FightStep {
+                    act_effect: vec![nested(FightStep {
+                        act_effect: receipts,
+                        ..Default::default()
+                    })],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        observed_holders(&catalog, &round, 50)
+    };
+    assert_eq!(observe(0, vec![bank_at(1, 8), gain(1, 42)]), [1]);
+    assert!(observe(50, vec![bank_at(1, 8), gain(1, 42)]).is_empty());
     assert_eq!(
-        rolls(&observed_choices(&[(7, 1022101)], &round, false)),
-        [(1, FAIL)]
+        observe(50, vec![bank_at(1, 9), gain(1, 41), bank_at(1, 50)]),
+        [1]
     );
+    assert!(observe(50, vec![bank_at(1, 9), gain(1, 41), bank_at(1, 9)]).is_empty());
+}
+
+#[test]
+fn an_absent_holder_is_a_miss_only_if_a_gain_would_be_visible() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let entity = sonettobuf::FightEntityInfo {
+        uid: Some(2),
+        ex_point_max: Some(100),
+        ..Default::default()
+    };
+    let observe = |end, late_change| {
+        let round = FightRound {
+            ex_point_info: vec![
+                holder(1),
+                FightExPointInfo {
+                    ex_point: Some(end),
+                    current_hp: Some(500),
+                    ..holder(2)
+                },
+            ],
+            fight_step: vec![
+                change_round(),
+                group(&[(1, 50)]),
+                group(&[(2, late_change)]),
+            ],
+            ..Default::default()
+        };
+        let (index, holders) = round_start::observed_group(&catalog, &round).unwrap();
+        round_start::observed_roll(&round, index, &holders, &entity, 50)
+    };
+    assert_eq!(observe(70, 15), Some(FAIL));
+    assert_eq!(observe(100, 15), None);
+    assert_eq!(observe(70, -30), None);
+}
+
+#[test]
+fn a_full_gauge_can_still_show_a_gain_in_its_active_bank() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let entity = sonettobuf::FightEntityInfo {
+        uid: Some(2),
+        ex_point_max: Some(100),
+        buffs: vec![sonettobuf::BuffInfo {
+            buff_id: Some(31450173),
+            uid: Some(17),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let observe = |before, after| {
+        let round = FightRound {
+            ex_point_info: vec![
+                holder(1),
+                FightExPointInfo {
+                    ex_point: Some(100),
+                    current_hp: Some(500),
+                    ..holder(2)
+                },
+            ],
+            fight_step: vec![
+                FightStep {
+                    act_effect: vec![bank_at(2, before)],
+                    ..Default::default()
+                },
+                change_round(),
+                group(&[(1, 50)]),
+            ],
+            next_round_begin_step: vec![FightStep {
+                act_effect: vec![bank_at(2, after)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let (index, holders) = round_start::observed_group(&catalog, &round).unwrap();
+        round_start::observed_roll(&round, index, &holders, &entity, 50)
+    };
+    assert_eq!(observe(10, 25), Some(FAIL));
+    assert_eq!(observe(50, 50), None);
+    assert_eq!(observe(10, 5), None);
 }

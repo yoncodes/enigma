@@ -38,7 +38,7 @@ pub fn opening_determinism(
             .chain(random_arsenal::choices(&catalog, round)),
     );
     determinism
-        .enqueue_condition_random_choices(conduit_ex_point_rolls::choices(&catalog, round, true));
+        .enqueue_condition_random_choices(conduit_ex_point_rolls::opening_choices(&catalog, round));
     if battle::tooling::replay::uses_current_round_setup(fight.version) {
         determinism
             .enqueue_skill_target_choices(random_grant_target::opening_choices(&catalog, round));
@@ -117,8 +117,9 @@ pub fn seed_round_determinism(
     if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
+    let harmonization = conduit_ex_point_rolls::round_start_choices(runtime, catalog, round);
     runtime.seed_condition_random_choices(
-        conduit_ex_point_rolls::choices(catalog, round, false)
+        harmonization
             .into_iter()
             .chain(shown_cast_rolls::choices(catalog, round)),
     );
