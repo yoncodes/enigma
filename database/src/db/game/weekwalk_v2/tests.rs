@@ -83,15 +83,10 @@ async fn same_season_read_never_repairs_by_deleting_progress() {
 
 #[tokio::test]
 async fn failed_rollover_preserves_progress_and_can_be_retried() {
-    let path =
-        std::env::temp_dir().join(format!("enigma-weekwalk-{}.sqlite", rand::random::<u64>()));
-    let options = sqlx::sqlite::SqliteConnectOptions::new()
-        .filename(&path)
-        .create_if_missing(true);
     let db = sqlx::sqlite::SqlitePoolOptions::new()
         .min_connections(2)
         .max_connections(2)
-        .connect_with(options)
+        .connect("sqlite::memory:?cache=shared")
         .await
         .unwrap();
     init_test_db(&db).await;
@@ -137,5 +132,4 @@ async fn failed_rollover_preserves_progress_and_can_be_retried() {
     assert_eq!(previous.layer_infos.len(), 1);
 
     db.close().await;
-    std::fs::remove_file(path).unwrap();
 }
