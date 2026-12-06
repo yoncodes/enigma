@@ -88,8 +88,13 @@ fn replay_build_metadata(
         };
         if name.ends_with("_HeroInfoListReply.json") {
             saw_roster = true;
-            heroes.clear();
-            apply_hero_roster(&file, &mut heroes)?;
+            let mut roster = HashMap::new();
+            apply_hero_roster(&file, &mut roster)?;
+            // A truncated capture keeps only trailing fields; it must not erase a known
+            // roster, while a new account's first roster really is empty.
+            if !roster.is_empty() {
+                heroes = roster;
+            }
         } else if name.ends_with("_HeroUpdatePush.json") {
             apply_hero_update(&file, &mut heroes)?;
         } else if name.ends_with("_RefreshAssistReply.json") {
@@ -282,10 +287,12 @@ fn closes_opening(command: &str) -> bool {
 }
 
 fn session_files(path: &Path) -> anyhow::Result<Option<Vec<PathBuf>>> {
+    // Mode-folder exports sit beside the decoded timeline, and a raw `common` of .bin
+    // packets is checked before it.
     let Some(common) = path
         .ancestors()
-        .map(|ancestor| ancestor.join("common"))
-        .find(|candidate| candidate.is_dir())
+        .flat_map(|ancestor| [ancestor.join("common"), ancestor.join("decoded/common")])
+        .find(|candidate| has_json_packets(candidate))
     else {
         return Ok(None);
     };
@@ -296,6 +303,14 @@ fn session_files(path: &Path) -> anyhow::Result<Option<Vec<PathBuf>>> {
         .collect::<Vec<_>>();
     files.sort();
     Ok(Some(files))
+}
+
+fn has_json_packets(directory: &Path) -> bool {
+    fs::read_dir(directory).is_ok_and(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+    })
 }
 
 pub(super) fn capture_timeline_through(path: &Path) -> anyhow::Result<Option<Vec<PathBuf>>> {

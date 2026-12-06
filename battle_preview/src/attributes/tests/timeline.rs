@@ -42,6 +42,102 @@ fn capture_timeline_supplies_missing_battle_roster() {
 }
 
 #[test]
+fn mode_folder_exports_skip_raw_packets_for_the_decoded_timeline() {
+    let directory = test_directory("mode-folder-timeline");
+    let raw = directory.join("common");
+    let common = directory.join("decoded/common");
+    let battle = directory.join("Dungeon/decoded/Battle1");
+    fs::create_dir_all(&raw).unwrap();
+    fs::create_dir_all(&common).unwrap();
+    fs::create_dir_all(&battle).unwrap();
+    fs::write(raw.join("capture_000001_HeroInfoListReply.bin"), b"raw").unwrap();
+    fs::write(
+        common.join("capture_000001_HeroInfoListReply.json"),
+        serde_json::to_vec(&HeroInfoListReply {
+            heros: vec![hero(42)],
+            ..Default::default()
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        common.join("capture_000002_StartDungeonReply.json"),
+        b"captured battle",
+    )
+    .unwrap();
+    let battle_path = battle.join("StartDungeonReply.json");
+    fs::write(&battle_path, b"captured battle").unwrap();
+
+    assert_eq!(
+        battle_build_metadata(&battle_path).unwrap()[&42].hero_id,
+        3149
+    );
+    assert_eq!(build_metadata_source(&battle_path).unwrap(), "timeline");
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn roster_reply_without_heroes_keeps_the_previous_roster() {
+    let directory = test_directory("empty-roster");
+    let common = directory.join("decoded/common");
+    let battle = directory.join("decoded/battle1");
+    fs::create_dir_all(&common).unwrap();
+    fs::create_dir_all(&battle).unwrap();
+    fs::write(
+        common.join("capture_000001_HeroInfoListReply.json"),
+        serde_json::to_vec(&HeroInfoListReply {
+            heros: vec![hero(42)],
+            ..Default::default()
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        common.join("capture_000002_HeroInfoListReply.json"),
+        br#"{"touchCountLeft": 5}"#,
+    )
+    .unwrap();
+    let battle_path = battle.join("StartDungeonReply.json");
+    fs::write(&battle_path, b"battle outside the timeline").unwrap();
+
+    assert_eq!(
+        battle_build_metadata(&battle_path).unwrap()[&42].hero_id,
+        3149
+    );
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn new_account_empty_roster_still_takes_hero_updates() {
+    let directory = test_directory("new-account-roster");
+    let common = directory.join("decoded/common");
+    let battle = directory.join("decoded/battle1");
+    fs::create_dir_all(&common).unwrap();
+    fs::create_dir_all(&battle).unwrap();
+    fs::write(
+        common.join("capture_000001_HeroInfoListReply.json"),
+        br#"{"touchCountLeft": 5}"#,
+    )
+    .unwrap();
+    fs::write(
+        common.join("capture_000002_HeroUpdatePush.json"),
+        serde_json::to_vec(&HeroUpdatePush {
+            hero_updates: vec![hero(42)],
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let battle_path = battle.join("StartDungeonReply.json");
+    fs::write(&battle_path, b"battle outside the timeline").unwrap();
+
+    assert_eq!(
+        battle_build_metadata(&battle_path).unwrap()[&42].hero_id,
+        3149
+    );
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn capture_timeline_supplies_selected_assist_build_metadata() {
     crate::init_test_config();
     let directory = test_directory("capture-assist");
