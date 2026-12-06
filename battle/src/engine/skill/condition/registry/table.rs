@@ -330,7 +330,7 @@ condition_definitions! {
     [17] "TeammateDead" => entity_count::teammate_dead, event_trigger(EventKind::EntityDied, None);
     [17012] "TeammateDead" => entity_count::teammate_dead, event_trigger(EventKind::EntityDied, None);
     [86] "EnemyDead" => entity_count::enemy_dead, event_trigger(EventKind::EntityDied, None);
-    [11210] "SingleKillNum" => entity_count::single_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [11210 as SKILL_KILL_COUNT] "SingleKillNum" => entity_count::single_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [99210] "PerKillNum" => entity_count::per_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [992101] "PerKillNum" => entity_count::per_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [8 as ENTITY_DEAD_KEY] "Dead" => lifecycle::entity_dead, condition_target_observes(side_reaction_frame(reaction_targets_event(event_trigger(EventKind::EntityDied, None))));

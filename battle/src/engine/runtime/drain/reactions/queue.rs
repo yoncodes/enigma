@@ -150,7 +150,7 @@ fn queued_reaction_pass(
                 crate::engine::skill::condition::registry::ReactionFrameScope::Causing
             } else {
                 behavior
-                    .and_then(|behavior| behavior.reaction_frame_scope)
+                    .and_then(|behavior| behavior.reaction_scope(subscriber.key.definition))
                     .unwrap_or(definition.reaction_frame_scope)
             };
             let (frame_path, parent_path) = match frame_scope {
