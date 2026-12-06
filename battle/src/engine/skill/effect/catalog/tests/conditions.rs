@@ -448,3 +448,31 @@ fn replay_chance_requires_a_tagged_incantation_self_buff() {
 
     assert_eq!(catalog.incantation_chance_grant(103377012), None);
 }
+
+#[test]
+fn unverified_relic_chance_stays_unsupported_without_breaking_the_route() {
+    use crate::engine::skill::{
+        condition::conditions_match,
+        target::{TargetContext, TargetPool},
+    };
+
+    init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [103336060], []);
+    let slot = &catalog.get(103336060).unwrap().slots[0];
+    assert!(slot.compiled_subscriptions().is_ok());
+
+    let chance = slot
+        .conditions
+        .iter()
+        .find(|condition| condition.opcode == 1022203)
+        .unwrap();
+    assert!(matches!(chance.kind, ParsedConditionKind::Unsupported(_)));
+    assert!(!conditions_match(
+        std::slice::from_ref(chance),
+        0,
+        &[],
+        None,
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+}
