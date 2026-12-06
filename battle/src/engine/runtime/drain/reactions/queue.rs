@@ -513,9 +513,8 @@ pub(in crate::engine::runtime::drain) fn reaction_skill_target(
         }
         ReactionFrameTarget::Counterparty
         | ReactionFrameTarget::OwnerOnSide
-        | ReactionFrameTarget::EnemyBuffFamilySelfGrant => {
-            reaction_counterparty(pool, event, owner_uid)
-        }
+        | ReactionFrameTarget::EnemyBuffFamilySelfGrant
+        | ReactionFrameTarget::SelfOriginDamage => reaction_counterparty(pool, event, owner_uid),
         ReactionFrameTarget::Owner => Some(owner_uid),
         ReactionFrameTarget::OwnerOnMoxieSpend => {
             if event.moxie_spender().is_some() {

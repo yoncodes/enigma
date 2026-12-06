@@ -53,8 +53,8 @@ use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
     enemy_buff_family_self_grant, moxie_spend_targets, per_owned_passive_v7, phased_predicate,
     qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
-    requires_behavior, requires_event_driver, shows_empty_cast, strict_arguments,
-    team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
+    requires_behavior, requires_event_driver, self_origin_damage_targets, shows_empty_cast,
+    strict_arguments, team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
     with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
@@ -190,10 +190,23 @@ pub enum ReactionFrameTarget {
     EventSource,
     CausingFrame,
     EnemyBuffFamilySelfGrant,
+    SelfOriginDamage,
 }
 
 impl ReactionFrameTarget {
     pub(crate) fn for_slot(self, slot: Option<&SkillEffectSlot>) -> Self {
+        if self == Self::SelfOriginDamage {
+            return if slot.is_some_and(|slot| {
+                slot.condition_target.code == SOURCE_TARGET_CODE
+                    && slot.target.code == SOURCE_TARGET_CODE
+                    && crate::engine::skill::behavior::registry::find(&slot.behavior)
+                        .is_some_and(|behavior| behavior.kind == BehaviorKind::OriginDamage)
+            }) {
+                Self::CausingFrame
+            } else {
+                Self::Counterparty
+            };
+        }
         if self != Self::EnemyBuffFamilySelfGrant {
             return self;
         }

@@ -39,3 +39,24 @@ fn enemy_buff_family_observer_targets_the_owner_for_an_authored_self_grant() {
         ReactionFrameTarget::CausingFrame
     );
 }
+
+#[test]
+fn after_damage_self_origin_damage_preserves_the_causing_aim() {
+    crate::test_support::init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [116385681], []);
+    let slot = &catalog.get(116385681).unwrap().slots[0];
+    let target = find_key(502208, "ActiveUseSkill")
+        .unwrap()
+        .reaction_frame_target;
+    assert_eq!(
+        target.for_slot(Some(slot)),
+        ReactionFrameTarget::CausingFrame
+    );
+
+    let mut other_recipient = slot.clone();
+    other_recipient.target.code = ALL_ENEMIES_TARGET_CODE;
+    assert_eq!(
+        target.for_slot(Some(&other_recipient)),
+        ReactionFrameTarget::Counterparty
+    );
+}

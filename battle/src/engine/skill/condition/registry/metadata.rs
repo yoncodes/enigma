@@ -458,6 +458,13 @@ pub(super) const fn enemy_buff_family_self_grant(
     metadata
 }
 
+pub(super) const fn self_origin_damage_targets(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::SelfOriginDamage;
+    metadata
+}
+
 pub const fn reaction_targets_owner_on_side(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnSide;
     metadata
