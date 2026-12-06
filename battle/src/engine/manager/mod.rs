@@ -497,6 +497,9 @@ impl BattleManagers {
         managers.card.seed(fight);
         managers.conduit = ConduitManager::configured(catalog, fight);
         managers.entity = entity::EntityManager::configured(catalog, fight);
+        if fight_version == FightVersion::V7 {
+            managers.entity.seed_defender_entries(fight, &managers.hp);
+        }
         managers.fight_progress.seed(fight);
         managers.fight_task = fight_task::FightTaskManager::seed(catalog, fight)?;
         managers.wave = wave::WaveManager::seed_with_catalog(catalog, fight);

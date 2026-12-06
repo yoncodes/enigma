@@ -351,6 +351,9 @@ fn settle_entry(
     });
     promoted.outcomes.extend(entered.outcomes);
     promoted.events.extend(entered.events);
+    if Side::Defender.is(team_type) && managers.fight_version() == FightVersion::V7 {
+        managers.entity.queue_defender_entry(entering_uid);
+    }
     Ok(promoted)
 }
 

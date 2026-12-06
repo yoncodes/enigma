@@ -1,6 +1,7 @@
 use super::*;
 
 mod cycle_substitution;
+mod defender_activation;
 mod reserve_bloodtithe;
 mod stage_halo;
 

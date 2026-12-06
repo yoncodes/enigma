@@ -363,8 +363,10 @@ pub(crate) fn discover_selected_event(
                     .retain(|subscriber| owners.contains(&subscriber.owner_uid));
             }
         }
-        Ok(subscribers)
-    } else if let Some(owner_uids) = owner_uids {
+        return Ok(subscribers);
+    }
+
+    let mut subscribers = if let Some(owner_uids) = owner_uids {
         subscriber::for_compiled_owner_events(
             pool,
             managers,
@@ -374,7 +376,23 @@ pub(crate) fn discover_selected_event(
         )
     } else {
         subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds())
+    }?;
+    if let BattleEvent::EntityEntered {
+        target_uid,
+        entry: crate::engine::event::payload::EntityEntry::Reserve,
+    } = event
+        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
+        && pool
+            .team_type(*target_uid)
+            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
+    {
+        subscribers.skills.retain(|subscriber| {
+            let key = subscriber.key.definition;
+            !crate::engine::skill::condition::registry::find_key(key.opcode, key.type_name)
+                .is_some_and(|definition| definition.defers_defender_entry())
+        });
     }
+    Ok(subscribers)
 }
 
 pub(crate) fn dispatch_selected_event(
@@ -874,14 +892,7 @@ pub fn dispatch_owner_event(
     event: &BattleEvent,
     owner_uids: &[i64],
 ) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_owner_events(
-        pool,
-        managers,
-        catalog,
-        event.subscription_kinds(),
-        owner_uids,
-    )
-    .map(|subscribers| {
+    discover_selected_event(pool, managers, catalog, event, Some(owner_uids)).map(|subscribers| {
         dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
     })
 }

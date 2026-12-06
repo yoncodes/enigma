@@ -426,6 +426,10 @@ pub struct ConditionDefinition {
 }
 
 impl ConditionDefinition {
+    pub(crate) fn defers_defender_entry(&self) -> bool {
+        self.defender_companion_setup == Some((SetupStage::DefenderEntryActivation, 0))
+    }
+
     pub(crate) fn has_companion_setup(
         &self,
         stage: SetupStage,

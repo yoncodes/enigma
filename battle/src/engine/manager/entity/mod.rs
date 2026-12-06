@@ -11,6 +11,7 @@ use crate::engine::{
     skill::{condition::extra::ExtraSkillKind, rule::CommandOrigin},
 };
 
+mod defender_entry;
 pub mod position;
 mod reserve;
 
@@ -114,6 +115,7 @@ pub struct EntityManager {
     battle_rule_passives: HashMap<i32, Vec<i32>>,
     ultimate_kinds: HashMap<i64, ExtraSkillKind>,
     next_special_uid: i64,
+    pending_defender_entries: Vec<i64>,
 }
 
 impl EntityManager {
@@ -255,6 +257,7 @@ impl EntityManager {
             battle_rule_passives: HashMap::new(),
             ultimate_kinds: HashMap::new(),
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
+            pending_defender_entries: Vec::new(),
         }
     }
 
