@@ -125,8 +125,8 @@ fn snapshots_source_relative_values_and_caps() {
     );
     assert!(ops.iter().any(|(_, op)| matches!(
         op,
-        RuleOp::Command(BattleCommand::Hp(HpCommand::AdjustMax(change)))
-            if change.delta == 1_250
+        RuleOp::Command(BattleCommand::Hp(HpCommand::GrantBorrowedMax { adjustment, .. }))
+            if adjustment.delta == 1_250
     )));
     assert_eq!(managers.origin_attribute(11, AttrId::Attack), 1_250);
 }

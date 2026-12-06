@@ -159,6 +159,13 @@ pub(super) fn project_hp(
                 ));
             }
         }
+        if let Some(source_max_hp) = max_hp.source_max_hp {
+            effects.push(EffectPacket::max_hp_change(
+                changes.source_uid,
+                source_max_hp,
+                0,
+            ));
+        }
     }
     if let Some(HpSegmentAdvance::Snapshot(entity)) = &changes.next_segment {
         effects.push(EffectPacket::multi_hp_change(entity.as_ref().clone()));

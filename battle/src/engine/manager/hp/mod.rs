@@ -282,6 +282,11 @@ pub enum HpCommand {
     GrantShield(ShieldGrant),
     AdjustMax(MaxHpAdjust),
     RestoreMax(MaxHpAdjust),
+    // The HP transaction also captures the lender's displayed Max HP for this grant.
+    GrantBorrowedMax {
+        adjustment: MaxHpAdjust,
+        restore_current: bool,
+    },
     RemoveReplacedMax(MaxHpAdjust),
     AdjustCapacity(MaxHpAdjust),
 }
@@ -313,6 +318,7 @@ pub struct MaxHpChange {
     pub after_current: i32,
     pub after_max: i32,
     pub replaced_removal: bool,
+    pub(crate) source_max_hp: Option<i32>,
 }
 
 /// A hit split by ShareHurt before it landed: the consumed stack and each ally's share.

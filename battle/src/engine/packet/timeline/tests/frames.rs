@@ -127,6 +127,7 @@ fn attr_max_hp_change(
             after_current,
             after_max: 100 + delta,
             replaced_removal: false,
+            source_max_hp: None,
         }),
         hp: None,
         requested_loss: None,

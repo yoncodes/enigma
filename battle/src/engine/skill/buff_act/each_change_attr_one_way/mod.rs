@@ -4,6 +4,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
+        entity::RosterLane,
         hp::{HpCommand, MaxHpAdjust},
     },
     skill::{
@@ -135,7 +136,15 @@ pub fn transaction_rule_ops(
                 target_uid: change.target_uid,
                 delta: value,
             };
-            let command = if change.replaced_fixed_max_hp == Some(value) {
+            let restore_current = change.replaced_fixed_max_hp == Some(value);
+            let command = if change.source_uid != change.target_uid
+                && managers.entity.roster_lane(change.source_uid) == Some(RosterLane::Main)
+            {
+                HpCommand::GrantBorrowedMax {
+                    adjustment,
+                    restore_current,
+                }
+            } else if restore_current {
                 HpCommand::RestoreMax(adjustment)
             } else {
                 HpCommand::AdjustMax(adjustment)

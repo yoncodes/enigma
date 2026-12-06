@@ -159,14 +159,19 @@ impl HpManager {
             }
             HpCommand::AdjustMax(value)
             | HpCommand::RestoreMax(value)
+            | HpCommand::GrantBorrowedMax {
+                adjustment: value, ..
+            }
             | HpCommand::RemoveReplacedMax(value)
             | HpCommand::AdjustCapacity(value) => {
                 let before = self.get(target_uid);
                 let after = match command {
                     HpCommand::AdjustCapacity(_) => self.adjust_capacity(target_uid, value.delta),
-                    HpCommand::RestoreMax(_) => {
-                        self.change_max_snapshot(target_uid, value.delta, 0)
-                    }
+                    HpCommand::RestoreMax(_)
+                    | HpCommand::GrantBorrowedMax {
+                        restore_current: true,
+                        ..
+                    } => self.change_max_snapshot(target_uid, value.delta, 0),
                     _ => self.add_max_snapshot(target_uid, value.delta),
                 };
                 if crate::engine::diagnostics::enabled(
@@ -190,6 +195,9 @@ impl HpManager {
                     after_current: after.current,
                     after_max: after.max,
                     replaced_removal: matches!(command, HpCommand::RemoveReplacedMax(_)),
+                    source_max_hp: (matches!(command, HpCommand::GrantBorrowedMax { .. })
+                        && self.current(source_uid) > 0)
+                        .then(|| self.max(source_uid)),
                 });
             }
         }
@@ -294,7 +302,10 @@ impl HpManager {
                 value.target_uid,
                 value.delta <= 0,
             ),
-            HpCommand::RestoreMax(value) => (
+            HpCommand::RestoreMax(value)
+            | HpCommand::GrantBorrowedMax {
+                adjustment: value, ..
+            } => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,

@@ -499,9 +499,49 @@ fn max_hp_adjustment_mutates_current_and_max_without_hp_loss() {
             after_current: 70,
             after_max: 120,
             replaced_removal: false,
+            source_max_hp: None,
         })
     );
     assert!(changes.events().is_empty());
+}
+
+#[test]
+fn borrowed_max_hp_reports_live_source_without_mutating_it() {
+    for (current, expected_observation) in [(44, Some(140)), (0, None)] {
+        let mut hp = HpManager::default();
+        let source = HpState {
+            current,
+            max: 140,
+            base_max: 100,
+        };
+        hp.states.insert(10, source);
+        hp.states.insert(
+            20,
+            HpState {
+                current: 50,
+                max: 100,
+                base_max: 100,
+            },
+        );
+        let result = hp
+            .execute_command(HpCommand::GrantBorrowedMax {
+                adjustment: MaxHpAdjust {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::BuffAct,
+                        key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+                    },
+                    source_uid: 10,
+                    target_uid: 20,
+                    delta: 8,
+                },
+                restore_current: false,
+            })
+            .unwrap();
+        assert_eq!(hp.get(10), source);
+        let max_hp = result.max_hp.unwrap();
+        assert_eq!(max_hp.source_max_hp, expected_observation);
+        assert_eq!((max_hp.after_current, max_hp.after_max), (58, 108));
+    }
 }
 
 #[test]
