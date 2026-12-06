@@ -653,8 +653,7 @@ fn observed_absorb_hurt_map_layout(
                         }
                         3 if has_string("reduceTeamShareShieldBuffMap")
                             && has_string("reduceShieldBuffMap")
-                            && map.get("consumeFakeHpBuffMap")
-                                == Some(&serde_json::Value::String(String::new())) =>
+                            && has_string("consumeFakeHpBuffMap") =>
                         {
                             AbsorbHurtMapLayout::ThreeMaps
                         }
