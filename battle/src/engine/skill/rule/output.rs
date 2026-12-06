@@ -74,6 +74,7 @@ pub enum BattleCommand {
     MoxieFieldSample(crate::engine::manager::buff::moxie_field::Sample),
     BuffMoveToHolder(crate::engine::manager::buff::BuffGrant),
     Hp(HpCommand),
+    MissingHpHeal(crate::engine::damage::handler::MissingHpHeal),
     HpBatch(Vec<HpCommand>),
     ReboundDamage(crate::engine::skill::buff_act::rebound::ReflectedDamage),
     LinkedDamage(Vec<LinkedHit>),

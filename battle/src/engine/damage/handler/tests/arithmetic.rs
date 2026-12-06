@@ -61,6 +61,79 @@ fn noncritical_heal_remains_owned_by_its_declaring_skill() {
 }
 
 #[test]
+fn repeated_missing_hp_heals_use_the_preceding_settlement() {
+    use crate::engine::{
+        event::bus::EventBus,
+        runtime::{determinism::RoundDeterminism, executor},
+        skill::action::SkillModifiers,
+    };
+
+    crate::test_support::init_config();
+    for (current_hp, expected) in [
+        (7241, &[283, 269, 255, 242, 230][..]),
+        (476, &[621, 590, 560, 532, 506, 481][..]),
+    ] {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(current_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(12905),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut behavior = ParsedBehavior::new(20016, "HealCantCrit", vec![0, 99, 50]);
+        behavior.config_effect = 20016;
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 31260131,
+                transfer_count: i32::try_from(expected.len()).unwrap(),
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+
+        let mut events = EventBus::default();
+        let amounts = ops
+            .into_iter()
+            .map(|op| {
+                let executor::RuleOutcome::Hp(settled) =
+                    executor::execute_test_rule_op(&mut managers, &mut events, op).unwrap()
+                else {
+                    panic!("heal should settle HP");
+                };
+                let hp = settled.changes.hp.unwrap();
+                assert_eq!(hp.config_effect, 20016);
+                hp.delta
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(amounts, expected);
+        assert_eq!(
+            managers.hp.current(10),
+            current_hp + expected.iter().sum::<i32>()
+        );
+    }
+}
+
+#[test]
 fn burn_reduces_ordinary_healing_but_not_full_restores() {
     crate::test_support::init_config();
     let burn_type = crate::catalog::BattleCatalog::new(crate::test_support::game_data())

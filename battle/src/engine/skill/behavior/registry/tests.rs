@@ -545,6 +545,12 @@ fn destination_readiness_belongs_to_the_exact_registry_row() {
 }
 
 #[test]
+fn noncritical_healing_transfers_the_configured_occurrence_count() {
+    let heal = find_key(20016, "HealCantCrit").unwrap();
+    assert_eq!(heal.fire_count_mode, FireCountMode::Transfer);
+}
+
+#[test]
 fn crystal_skill_rate_validates_its_halo_payload() {
     let definition = find_key(60243, "CrystalAddSkillRate").unwrap();
     let valid = ParsedBehavior::new(

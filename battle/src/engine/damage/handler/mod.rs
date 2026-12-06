@@ -34,6 +34,7 @@ pub(crate) use critical::{
     CriticalHealMultiplier, chance as crit_chance, damage_multiplier as crit_damage_multiplier,
     excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,
 };
+pub use heal::MissingHpHeal;
 pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
 pub(crate) use resolve::{
     DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
@@ -198,14 +199,7 @@ impl BehaviorHandler for Handler {
                 });
             }
             (20016, BehaviorKind::HealCantCrit) => {
-                return heal::attribute_amount(
-                    context.source_uid,
-                    context.target_uid,
-                    context.managers,
-                    &context.modifiers.attack_attributes,
-                    behavior,
-                )
-                .map(|amount| heal(amount, HpHealKind::Normal));
+                return heal::noncritical_ops(context, behavior, origin);
             }
             (60232, BehaviorKind::HealByTwoAttr) => {
                 return heal::two_attribute_amount(

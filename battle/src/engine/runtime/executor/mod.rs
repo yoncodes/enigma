@@ -182,6 +182,15 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::Hp(Box::new(execution)))
         }
+        RuleOp::Command(BattleCommand::MissingHpHeal(heal)) => {
+            let Some(execution) = heal.settle(managers)? else {
+                return Ok(RuleOutcome::StateChanged);
+            };
+            for event in execution.events() {
+                events.push(event);
+            }
+            Ok(RuleOutcome::Hp(Box::new(execution)))
+        }
         RuleOp::Command(BattleCommand::ReboundDamage(damage)) => {
             let Some(execution) = damage.settle(managers)? else {
                 return Ok(RuleOutcome::StateChanged);
