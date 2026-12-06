@@ -120,6 +120,29 @@ pub fn run_attacker_round_end(
     Ok(result)
 }
 
+pub fn run_round_end_after_deal(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    let mut owners = pool
+        .attacker_main
+        .iter()
+        .filter(|entity| managers.hp.current(entity.uid) > 0)
+        .map(|entity| entity.uid)
+        .collect::<Vec<_>>();
+    owners.extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
+    owners.push(crate::engine::fight::rules::ATTACKER_SIDE_UID);
+    drain::run_group_event(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::Kind(EventKind::RoundEndAfterDeal),
+        drain::ReactionLane::BuffActs,
+        Some(&owners),
+    )
+}
+
 fn run_card_enchant_round_end(
     managers: &mut BattleManagers,
     pool: &TargetPool,

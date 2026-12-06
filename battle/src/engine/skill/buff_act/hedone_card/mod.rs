@@ -166,7 +166,9 @@ pub fn owner_state(
             feature.owner_uid == owner_uid
                 && super::is_kind(feature, super::registry::BuffActKind::HedoneCard)
         })
-        .filter_map(|feature| super::subscriber_from_feature(feature, EventKind::RoundEnd));
+        .filter_map(|feature| {
+            super::subscriber_from_feature(feature, EventKind::RoundEndAfterDeal)
+        });
     let Some(subscriber) = subscribers.next() else {
         return Ok(None);
     };
@@ -206,7 +208,7 @@ fn rule_ops(
     event: &BattleEvent,
 ) -> Result<Vec<RuleOp>, HedoneCardError> {
     if !super::subscriber_is_kind(subscriber, super::registry::BuffActKind::HedoneCard)
-        || event.kind() != EventKind::RoundEnd
+        || event.kind() != EventKind::RoundEndAfterDeal
         || !Side::Attacker.is(subscriber.team_type)
     {
         return Err(error(subscriber, HedoneCardFailure::InvalidContext));

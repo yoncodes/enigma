@@ -84,7 +84,7 @@ fn fight(buff_id: i32, state: [i32; 3]) -> Fight {
 }
 
 #[test]
-fn round_end_absorbs_normal_energy_through_the_registry() {
+fn round_end_after_deal_absorbs_normal_energy_through_the_registry() {
     crate::test_support::init_config();
     let fight = fight(31560185, [0, 10, 0]);
     let pool = TargetPool::from_fight(&fight);
@@ -113,7 +113,7 @@ fn round_end_absorbs_normal_energy_through_the_registry() {
             &mut RoundDeterminism::default(),
             TargetContext::default(),
         ),
-        BattleEvent::Kind(EventKind::RoundEnd),
+        BattleEvent::Kind(EventKind::RoundEndAfterDeal),
         crate::engine::event::dispatcher::ReactionLane::BuffActs,
         Some(&[-4]),
     )
@@ -218,7 +218,7 @@ fn round_end_absorbs_normal_energy_through_the_registry() {
 }
 
 #[test]
-fn round_end_stops_at_storage_capacity_without_scaling_stored_energy() {
+fn round_end_after_deal_stops_at_storage_capacity_without_scaling_stored_energy() {
     crate::test_support::init_config();
     let fight = fight(31560187, [7, 12, 1]);
     let pool = TargetPool::from_fight(&fight);
@@ -245,7 +245,7 @@ fn round_end_stops_at_storage_capacity_without_scaling_stored_energy() {
             &mut RoundDeterminism::default(),
             TargetContext::default(),
         ),
-        BattleEvent::Kind(EventKind::RoundEnd),
+        BattleEvent::Kind(EventKind::RoundEndAfterDeal),
         crate::engine::event::dispatcher::ReactionLane::BuffActs,
         Some(&[-4]),
     )

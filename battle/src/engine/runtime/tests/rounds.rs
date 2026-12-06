@@ -912,7 +912,7 @@ fn begin_round_projects_the_canonical_hand_after_the_deal_composes() {
 }
 
 #[test]
-fn phase_two_snapshot_precedes_hedone_energy_absorption() {
+fn hedone_absorbs_energy_cards_after_the_round_end_deal() {
     crate::test_support::init_config();
     let fight = Fight {
         version: Some(7),
@@ -955,6 +955,7 @@ fn phase_two_snapshot_precedes_hedone_energy_absorption() {
         ..Default::default()
     };
     let hand = vec![
+        card(31560111),
         card(31446012),
         card(31446022),
         card(31446062),
@@ -983,7 +984,14 @@ fn phase_two_snapshot_precedes_hedone_energy_absorption() {
         .unwrap();
 
     let round = runtime
-        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .build_begin_round_from_schedule(&BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard as i32),
+                param1: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
         .unwrap();
 
     assert_eq!(
@@ -992,10 +1000,35 @@ fn phase_two_snapshot_precedes_hedone_energy_absorption() {
             .iter()
             .filter_map(|card| card.skill_id)
             .collect::<Vec<_>>(),
-        hand.iter()
+        hand[1..]
+            .iter()
             .filter_map(|card| card.skill_id)
             .collect::<Vec<_>>()
     );
+
+    fn contains(
+        step: &sonettobuf::FightStep,
+        effect_type: sonettobuf::effect_type_enum::EffectType,
+    ) -> bool {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(effect_type as i32)
+                || effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|nested| contains(nested, effect_type))
+        })
+    }
+    let position = |effect_type| {
+        round
+            .fight_step
+            .iter()
+            .position(|step| contains(step, effect_type))
+            .expect("round emits the effect")
+    };
+    let absorb = position(sonettobuf::effect_type_enum::EffectType::Cardremove);
+    assert!(position(sonettobuf::effect_type_enum::EffectType::Dealcard2) < absorb);
+    assert!(position(sonettobuf::effect_type_enum::EffectType::Carddecknum) < absorb);
+    assert!(absorb < position(sonettobuf::effect_type_enum::EffectType::Devicepowerclear));
 }
 
 #[test]

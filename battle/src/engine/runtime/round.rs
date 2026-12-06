@@ -452,6 +452,18 @@ impl BattleRuntime {
             Default::default()
         };
         if runs_phase_two {
+            let after_deal = schedule::run_round_end_after_deal(
+                &mut self.managers,
+                &pool,
+                catalog,
+                &mut self.determinism,
+                settlement_context,
+            )
+            .map_err(|error| format!("{error:?}"))?;
+            ai_turn.observe(&after_deal);
+            fight_steps.extend(project_result(after_deal, wire)?);
+        }
+        if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
             let defender_context = crate::engine::skill::target::TargetContext {
                 defender_start_round: (fight_version == FightVersion::V7)

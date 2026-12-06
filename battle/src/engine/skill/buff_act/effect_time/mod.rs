@@ -90,7 +90,7 @@ effect_time_definitions! {
     301 => BuffActEvent::Runtime(EventKind::SmallRoundEnd),
     212 => BuffActEvent::Runtime(EventKind::AllyAction),
     302 => BuffActEvent::Runtime(EventKind::RoundEnd),
-    306 => BuffActEvent::Runtime(EventKind::RoundEnd),
+    306 => BuffActEvent::Runtime(EventKind::RoundEndAfterDeal),
     305 => BuffActEvent::Runtime(EventKind::ExPointOverflow),
     ROUND_END_ENTITY_SETTLEMENT => BuffActEvent::Runtime(EventKind::RoundEndEntitySettlement),
     ROUND_END_FINAL_SETTLEMENT => BuffActEvent::Runtime(EventKind::RoundEndFinalSettlement),
