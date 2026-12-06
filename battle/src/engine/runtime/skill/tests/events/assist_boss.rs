@@ -1,6 +1,72 @@
 use super::*;
 
 #[test]
+fn harmonic_accompaniment_rate_checks_the_assist_boss_talent() {
+    crate::test_support::init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [123100161], [12300022]);
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1_000),
+        ..Default::default()
+    };
+
+    for (has_talent, expected) in [(false, Some(990)), (true, None)] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![entity(10)],
+                assist_boss: Some(FightEntityInfo {
+                    buffs: has_talent
+                        .then(|| BuffInfo {
+                            uid: Some(100),
+                            buff_id: Some(12300022),
+                            from_uid: Some(-2),
+                            duration: Some(1),
+                            ..Default::default()
+                        })
+                        .into_iter()
+                        .collect(),
+                    ..entity(-2)
+                }),
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(20)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 123100161,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        let mut execution = SkillExecution::new(TargetContext::default());
+        emit_ops(
+            invocation,
+            &BattleManagers::seeded(&fight),
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Active,
+        )
+        .unwrap();
+
+        assert_eq!(
+            execution
+                .modifiers
+                .rates
+                .iter()
+                .find(|modifier| modifier.opcode == 10001)
+                .and_then(|modifier| modifier.fixed_value()),
+            expected
+        );
+    }
+}
+
+#[test]
 fn unselected_assist_completion_does_not_record_a_use() {
     use crate::engine::{
         event::bus::EventBus,

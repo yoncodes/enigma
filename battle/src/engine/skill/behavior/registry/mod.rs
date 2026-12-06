@@ -920,7 +920,7 @@ behavior_definitions! {
     [60209] "NuoDiKaDamage" => super::nuo_di_ka::Handler, NuoDiKaDamage, Immediate, destination;
     [60082] "Redirect" => super::damage_target::Handler, ConfiguredDamageTarget, Immediate, destination;
     [10004 as ATTR_FIX_KEY] "AttrFix" => super::rate::Handler, AttrFix, Immediate, modifier, super::rate::supports_attr_fix;
-    [10001] "SkillRateUp" => super::rate::Handler, SkillRateUp, Immediate, modifier, arguments::at_least_one;
+    [10001 as SKILL_RATE_UP_KEY] "SkillRateUp" => super::rate::Handler, SkillRateUp, Immediate, modifier, arguments::at_least_one;
     [10002] "SkillRateUp1" => super::rate::Handler, SkillRateUp1, Immediate, modifier, super::rate::supports_status_skill_rate;
     [10003] "SkillRateUp2" => super::rate::Handler, SkillRateUp2, Immediate, modifier, super::rate::supports_status_skill_rate;
     [60067] "SkillRateUpCardLevel" => super::rate::Handler, SkillRateUpCardLevel, Immediate, modifier, super::rate::supports_card_rank_skill_rate;
