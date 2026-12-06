@@ -375,7 +375,7 @@ impl SkillEffectSlot {
         keys.extend(self.conditions.iter().filter_map(|condition| {
             let definition = registry::find_key(condition.opcode, &condition.type_name)?;
             ((definition.role != registry::ConditionRole::Predicate || needs_companion_setup)
-                && definition.companion_setup.contains(&(stage, priority)))
+                && definition.has_companion_setup(stage, priority, owner))
             .then_some(definition.key)
         }));
         keys.dedup();

@@ -55,7 +55,7 @@ use metadata::{
     qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
     requires_behavior, requires_event_driver, self_origin_damage_targets, shows_empty_cast,
     strict_arguments, team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
-    with_attacker_setup_override,
+    with_attacker_setup_override, with_defender_companion_setup,
 };
 pub use table::DEFINITIONS;
 pub(crate) use table::*;
@@ -415,6 +415,7 @@ pub struct ConditionDefinition {
     pub skill_action_trigger: SkillActionTriggerPolicy,
     pub attack_modifier_side: Option<AttackModifierSide>,
     pub companion_setup: &'static [(SetupStage, i32)],
+    defender_companion_setup: Option<(SetupStage, i32)>,
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
     pub setup_multiplicity: SetupMultiplicity,
@@ -422,6 +423,25 @@ pub struct ConditionDefinition {
     pub(crate) defender_setup_after_power_clear: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     pub(crate) attacker_setup_override: Option<(SetupStage, i32)>,
+}
+
+impl ConditionDefinition {
+    pub(crate) fn has_companion_setup(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        owner: Option<(crate::engine::fight::versions::FightVersion, i32)>,
+    ) -> bool {
+        use crate::engine::fight::{rules::Side, versions::FightVersion};
+
+        if let Some((FightVersion::V7, team)) = owner
+            && Side::Defender.is(team)
+            && let Some(route) = self.defender_companion_setup
+        {
+            return route == (stage, priority);
+        }
+        self.companion_setup.contains(&(stage, priority))
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -456,6 +476,7 @@ pub struct ConditionMetadata {
     pub skill_action_trigger: SkillActionTriggerPolicy,
     pub attack_modifier_side: Option<AttackModifierSide>,
     pub companion_setup: &'static [(SetupStage, i32)],
+    defender_companion_setup: Option<(SetupStage, i32)>,
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
     setup_multiplicity: SetupMultiplicity,

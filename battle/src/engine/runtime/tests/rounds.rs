@@ -433,6 +433,94 @@ fn client_conduit_selection_projects_two_top_level_confirmations_before_actions(
 }
 
 #[test]
+fn defender_enter_battle_cast_settles_after_power_clear_before_ai() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(3043),
+                current_hp: Some(100_000),
+                passive_skill: vec![30430141],
+                skill_group1: vec![30430111],
+                skill_group2: vec![30430121],
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(100_000),
+                    attack: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    fn find_cast(step: &sonettobuf::FightStep, skill: i32) -> Option<&sonettobuf::FightStep> {
+        if step.act_id == Some(skill) {
+            return Some(step);
+        }
+        step.act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .find_map(|child| find_cast(child, skill))
+    }
+    let opening = runtime.start_round(None).unwrap();
+    assert!(
+        opening
+            .fight_step
+            .iter()
+            .all(|step| find_cast(step, 30430141).is_none())
+    );
+    let ai_skill = opening.ai_use_cards[0].skill_id.unwrap();
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+    let steps = &round.fight_step;
+    let cleared = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type == Some(EffectType::Devicepowerclear as i32)
+                    && effect.team_type == Some(2)
+            })
+        })
+        .expect("defender power clear");
+    let (entered, cast) = steps
+        .iter()
+        .enumerate()
+        .find_map(|(index, step)| find_cast(step, 30430141).map(|cast| (index, cast)))
+        .expect("defender entry cast");
+    assert!(cleared < entered);
+    assert!(find_cast(cast, 30430121).is_some());
+    assert!(cast.act_effect.iter().any(|effect| {
+        effect.effect_type == Some(EffectType::Buffadd as i32) && effect.effect_num == Some(722501)
+    }));
+    assert!(
+        steps[entered + 1..]
+            .iter()
+            .any(|step| find_cast(step, ai_skill).is_some())
+    );
+}
+
+#[test]
 fn opening_round_uses_action_point_buffs_applied_during_setup() {
     crate::test_support::init_config();
     let fight = Fight {

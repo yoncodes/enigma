@@ -165,6 +165,15 @@ impl BattleRuntime {
                 .expect("battle runtime was not constructed with a catalog"),
             &self.fight,
         );
+        let opening_defenders = (self.wire.version == FightVersion::V7
+            && self.round_state.defender_starts == 0)
+            .then(|| {
+                pool.field_allies(Side::Defender.side_uid())
+                    .into_iter()
+                    .filter(|entity| !pool.is_assist_boss(entity.uid))
+                    .map(|entity| entity.uid)
+                    .collect::<Vec<_>>()
+            });
         let mut context = crate::engine::skill::target::TargetContext {
             battle_id: self.fight.battle_id.unwrap_or_default(),
             current_round: self.round_state.cur_round,
@@ -504,6 +513,23 @@ impl BattleRuntime {
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&before_ai);
             fight_steps.extend(project_result(before_ai, wire)?);
+            if let Some(opening_owners) = opening_defenders.as_deref()
+                && !wave_defeated_after_attacker_settlement
+            {
+                let entered = schedule::activate_defenders(
+                    BattleAccess::new(
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        defender_context,
+                    ),
+                    opening_owners,
+                )
+                .map_err(|error| format!("{error:?}"))?;
+                ai_turn.observe(&entered);
+                fight_steps.extend(project_result(entered, wire)?);
+            }
             if let Some(choices) = ai_turn.into_choices() {
                 let ai = schedule::run_ai_actions(
                     &self.fight,

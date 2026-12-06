@@ -47,6 +47,7 @@ pub enum SetupStage {
     RoundStartLate,
     RoundTransitionStart,
     EnterBattleStatic,
+    DefenderEntryActivation,
     Unconditional,
     OpeningBuffGate,
     OpeningSync,

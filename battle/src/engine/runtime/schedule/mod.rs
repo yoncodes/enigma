@@ -103,6 +103,7 @@ const ROUND_START_VERSION6_SYNC_SETUP: &[(SetupStage, i32)] =
 
 mod ai;
 mod card_rewards;
+mod defender_entry;
 mod duration;
 mod extra_round;
 mod hidden_enemy_moxie;
@@ -115,6 +116,7 @@ mod sovereign;
 mod start;
 
 use ai::run_ai_preparation;
+pub(super) use defender_entry::activate_defenders;
 use duration::*;
 pub(super) use extra_round::run_extra_round_skill;
 pub(crate) use player::card_skill_is_blocked;

@@ -39,6 +39,7 @@ pub const fn definition(
         skill_action_trigger: metadata.skill_action_trigger,
         attack_modifier_side: metadata.attack_modifier_side,
         companion_setup: metadata.companion_setup,
+        defender_companion_setup: metadata.defender_companion_setup,
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
         setup_multiplicity: metadata.setup_multiplicity,
@@ -81,6 +82,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
         companion_setup: &[],
+        defender_companion_setup: None,
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         setup_multiplicity: SetupMultiplicity::PerSkill,
@@ -132,6 +134,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
         companion_setup: &[],
+        defender_companion_setup: None,
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         setup_multiplicity: SetupMultiplicity::PerSkill,
@@ -178,6 +181,7 @@ pub const fn setup_route(
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
         companion_setup: &[],
+        defender_companion_setup: None,
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         setup_multiplicity: SetupMultiplicity::PerSkill,
@@ -557,6 +561,15 @@ pub const fn companion_setup(
     routes: &'static [(SetupStage, i32)],
 ) -> ConditionMetadata {
     metadata.companion_setup = routes;
+    metadata
+}
+
+pub(super) const fn with_defender_companion_setup(
+    mut metadata: ConditionMetadata,
+    stage: SetupStage,
+    priority: i32,
+) -> ConditionMetadata {
+    metadata.defender_companion_setup = Some((stage, priority));
     metadata
 }
 

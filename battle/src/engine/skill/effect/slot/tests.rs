@@ -258,6 +258,65 @@ fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
 }
 
 #[test]
+fn defender_entry_condition_routes_each_behavior_to_the_same_activation() {
+    use crate::engine::fight::rules::Side;
+
+    for behavior in [
+        ParsedBehavior::new(1, "AddBuff", vec![722501]),
+        ParsedBehavior::new(50010, "DirectUseGroupAndStarSkill", vec![2, 1]),
+    ] {
+        let mut slot = SkillEffectSlot::new(behavior, TargetRequest::self_only());
+        slot.condition_target = slot.target.clone();
+        slot.conditions = vec![ParsedCondition {
+            opcode: 55,
+            type_name: "None".to_owned(),
+            kind: ParsedConditionKind::None(NoneMode::EnterBattle),
+            raw_args: Vec::new(),
+        }];
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        for (version, side, stage) in [
+            (
+                FightVersion::V7,
+                Side::Defender,
+                SetupStage::DefenderEntryActivation,
+            ),
+            (
+                FightVersion::V6,
+                Side::Defender,
+                SetupStage::EnterBattleStatic,
+            ),
+            (
+                FightVersion::V7,
+                Side::Attacker,
+                SetupStage::EnterBattleStatic,
+            ),
+        ] {
+            for candidate in [
+                SetupStage::EnterBattleStatic,
+                SetupStage::DefenderEntryActivation,
+            ] {
+                let keys = slot
+                    .compiled_setup_keys_for_owner(candidate, 0, version, Some(side.team_type()))
+                    .unwrap();
+                if candidate == stage {
+                    assert_eq!(
+                        keys,
+                        [crate::engine::skill::rule::DefinitionKey::new(55, "None")]
+                    );
+                } else {
+                    assert!(keys.is_empty());
+                }
+            }
+        }
+        assert!(
+            slot.compiled_setup_keys(SetupStage::DefenderEntryActivation, 0)
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
 fn predicate_companion_setup_only_drives_slots_without_an_explicit_driver() {
     crate::test_support::init_config();
     let mut predicate_only = SkillEffectSlot::new(
