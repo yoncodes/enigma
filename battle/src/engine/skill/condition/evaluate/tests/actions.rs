@@ -626,7 +626,7 @@ fn use_ex_skill_checks_the_active_skill_payload() {
 }
 
 #[test]
-fn after_ultimate_recognizes_an_active_configured_assist_ultimate() {
+fn ultimate_triggers_recognize_active_configured_assist_ultimates() {
     use crate::engine::skill::action::SkillExecutionMode;
     use sonettobuf::{AssistBossInfo, AssistBossSkillInfo};
 
@@ -656,30 +656,32 @@ fn after_ultimate_recognizes_an_active_configured_assist_ultimate() {
     };
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
-    let condition = exact_condition(25210, "UseExSkill", &[]);
     for (uid, id, mode, expected) in [
         (-2, 12310012, SkillExecutionMode::Active, true),
         (-2, 12310012, SkillExecutionMode::Nested, false),
         (-2, 12310016, SkillExecutionMode::Active, false),
         (10, 12310012, SkillExecutionMode::Active, false),
     ] {
-        assert_eq!(
-            condition_matches(
-                &condition,
-                -2,
-                &[-2],
-                Some(&managers),
-                &pool,
-                TargetContext {
-                    active_skill_id: id,
-                    active_skill_source_uid: uid,
-                    active_skill_mode: mode,
-                    ..Default::default()
-                },
-            ),
-            expected,
-            "assist skill {id} in {mode:?}"
-        );
+        for opcode in [25201, 25210] {
+            let condition = exact_condition(opcode, "UseExSkill", &[]);
+            assert_eq!(
+                condition_matches(
+                    &condition,
+                    -2,
+                    &[-2],
+                    Some(&managers),
+                    &pool,
+                    TargetContext {
+                        active_skill_id: id,
+                        active_skill_source_uid: uid,
+                        active_skill_mode: mode,
+                        ..Default::default()
+                    },
+                ),
+                expected,
+                "condition {opcode}, assist skill {id} in {mode:?}"
+            );
+        }
     }
 }
 
