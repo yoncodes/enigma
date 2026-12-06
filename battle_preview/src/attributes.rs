@@ -17,6 +17,7 @@ mod atomic;
 mod metadata;
 mod request;
 mod rouge2;
+mod story_aid;
 
 pub use atomic::atomic_side_skills;
 pub use metadata::opening_card_push_path;
@@ -100,6 +101,10 @@ pub fn preview_attributes(
             continue;
         }
 
+        if story_aid::configured(fight.battle_id, entity)?.is_some() {
+            continue;
+        }
+
         let hero = metadata.heroes.get(&uid).ok_or_else(|| {
             anyhow::anyhow!("attribute preview missing build metadata uid={uid} hero={model_id}")
         })?;
@@ -151,6 +156,8 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
             .ok_or_else(|| anyhow::anyhow!("attacker is missing uid"))?;
         let built = if let Some((trial, _)) = configured_trial(entity)? {
             trial
+        } else if let Some(aid) = story_aid::configured(fight.battle_id, entity)? {
+            aid
         } else {
             let hero = metadata.heroes.get(&uid).ok_or_else(|| {
                 anyhow::anyhow!("loadout preview missing build metadata uid={uid}")

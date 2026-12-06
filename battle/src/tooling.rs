@@ -5,6 +5,7 @@ pub mod damage {
 }
 
 pub mod entity {
+    pub use crate::dungeon::attacker::build_aid;
     pub use crate::engine::entity::{
         builder::EntityBuilder,
         input::{EquipmentBuildInput, HeroBuildInput},

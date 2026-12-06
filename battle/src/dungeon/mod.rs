@@ -2,7 +2,7 @@ use sonettobuf::{BeginRoundReply, BeginRoundRequest, StartDungeonReply};
 
 use crate::Battle;
 
-mod attacker;
+pub(crate) mod attacker;
 mod start;
 
 pub use crate::engine::entity::input::{EquipmentBuildInput, HeroBuildInput};
