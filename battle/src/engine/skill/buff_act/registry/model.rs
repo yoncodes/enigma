@@ -162,6 +162,7 @@ pub enum OpeningRoundStart {
     #[default]
     Standard,
     BeforeSettlementAt(i32),
+    BeforeSkills,
     LaterRoundsOnly,
 }
 

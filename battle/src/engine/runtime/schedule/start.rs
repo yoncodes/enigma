@@ -196,6 +196,13 @@ pub fn run_start(
                 );
             }
             if fight_version == FightVersion::V7 {
+                let pre_skill_settlement = drain::run_grouped_owner_event(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    BattleEvent::RoundStart,
+                    &owner_uids,
+                    drain::ReactionLane::OpeningBeforeSkills,
+                )?;
+                append_opening_round_phase(&mut settlement, pre_skill_settlement);
                 let skill_setup = drain::run_opening_settlement_skills_in_owner_order(
                     managers,
                     pool,

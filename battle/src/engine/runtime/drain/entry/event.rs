@@ -242,6 +242,7 @@ fn drain_group_event(
             | ReactionLane::BuffActsBeforeSettlement
             | ReactionLane::BuffActsAfterSettlement
             | ReactionLane::OpeningHealthSettlement
+            | ReactionLane::OpeningBeforeSkills
             | ReactionLane::OpeningBuffActsBeforeSettlement => root.clone(),
         };
         let next = drain_group_event_lane(

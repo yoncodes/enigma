@@ -298,6 +298,7 @@ buff_act_definitions! {
             .without_initial_state_marker());
     (1059, "FictionHp") => FictionHp,
         event: EventKind::RoundStart,
+        opening_round_start: OpeningRoundStart::BeforeSkills,
         scoped_runtime: |context| buff_act::fiction_hp::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::fiction_hp::supports,
         hp_loss_state: buff_act::fiction_hp::hp_loss_state_update,

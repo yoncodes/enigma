@@ -46,6 +46,7 @@ pub enum ReactionLane {
     BuffActsBeforeSettlement,
     BuffActsAfterSettlement,
     OpeningHealthSettlement,
+    OpeningBeforeSkills,
     OpeningBuffActsBeforeSettlement,
 }
 
@@ -62,20 +63,27 @@ impl ReactionLane {
             Self::BuffActs => true,
             Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
             Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
-            Self::OpeningHealthSettlement | Self::OpeningBuffActsBeforeSettlement => {
+            Self::OpeningHealthSettlement
+            | Self::OpeningBeforeSkills
+            | Self::OpeningBuffActsBeforeSettlement => {
                 let opening = buff_act::registry::find(opcode, type_name)
                     .map_or(OpeningRoundStart::Standard, |definition| {
                         definition.runtime.opening_round_start
                     });
-                let opening_health = match opening {
-                    OpeningRoundStart::Standard => false,
-                    OpeningRoundStart::BeforeSettlementAt(authored) => {
-                        effect_time == Some(authored)
+                let phase = match opening {
+                    OpeningRoundStart::Standard => Self::OpeningBuffActsBeforeSettlement,
+                    OpeningRoundStart::BeforeSettlementAt(authored)
+                        if effect_time == Some(authored) =>
+                    {
+                        Self::OpeningHealthSettlement
                     }
+                    OpeningRoundStart::BeforeSettlementAt(_) => {
+                        Self::OpeningBuffActsBeforeSettlement
+                    }
+                    OpeningRoundStart::BeforeSkills => Self::OpeningBeforeSkills,
                     OpeningRoundStart::LaterRoundsOnly => return false,
                 };
-                timing != ReactionTiming::AfterSettlement
-                    && opening_health == (self == Self::OpeningHealthSettlement)
+                timing != ReactionTiming::AfterSettlement && self == phase
             }
         }
     }
