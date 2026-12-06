@@ -79,7 +79,7 @@ buff_act_definitions! {
     (609, "ExPointDel") => ExPointDel,
         runtime: |context| buff_act::ex_point_del::rule_ops(context.subscriber),
         supports: buff_act::ex_point_del::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(609, "ExPointDel"), &[]));
-    (804, "DisperseByTag") => DisperseByTag, actor: Team,
+    (804, "DisperseByTag") => DisperseByTag, source: Applier, actor: Team,
         runtime: |context| buff_act::disperse_by_tag::rule_ops(context.subscriber, context.event?),
         supports: buff_act::disperse_by_tag::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(804, "DisperseByTag"), &[]));
     (805, "AddPassiveSkillByLayer") => AddPassiveSkillByLayer,

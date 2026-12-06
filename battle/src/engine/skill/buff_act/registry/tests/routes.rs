@@ -157,6 +157,10 @@ fn targeted_support_dispel_keeps_its_exact_skill_cast_route() {
         runtime_actor_scope(804, "DisperseByTag"),
         RuntimeActorScope::Team
     );
+    assert_eq!(
+        find(804, "DisperseByTag").unwrap().runtime.frame_source,
+        RuntimeFrameSource::Applier
+    );
     assert!(has_destination(804, "DisperseByTag", &[1, 4, 5, 6, 9]));
     assert!(!has_destination(804, "DisperseByTag", &[0, 4, 5, 6, 9]));
 }
