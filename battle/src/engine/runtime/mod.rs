@@ -181,6 +181,20 @@ impl BattleRuntime {
         )
     }
 
+    pub(crate) fn active_skill_slot(&self, source_uid: i64, skill_id: i32, device: bool) -> i32 {
+        let pool = crate::engine::skill::target::TargetPool::from_fight_with_catalog(
+            self.catalog_data
+                .expect("battle runtime was not constructed with a catalog"),
+            &self.fight,
+        );
+        let mode = if device {
+            crate::engine::skill::action::SkillExecutionMode::Device
+        } else {
+            crate::engine::skill::action::SkillExecutionMode::Active
+        };
+        skill::active_skill_slot(&self.managers, &pool, source_uid, skill_id, mode)
+    }
+
     #[cfg(test)]
     pub fn plan_auto_round(
         &self,

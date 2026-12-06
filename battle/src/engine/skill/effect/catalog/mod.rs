@@ -314,6 +314,33 @@ impl SkillEffectCatalog {
         Some((random.opcode, buff_id))
     }
 
+    // (skill, random opcode, mark) for "active non-Ultimate cast, chance to add a mark" reactions.
+    pub fn active_use_chance_marks(&self) -> Vec<(i32, i32, i32)> {
+        let mut marks = self
+            .effects
+            .values()
+            .map(|entry| &entry.parsed)
+            .filter_map(|effect| {
+                effect.slots.iter().find_map(|slot| {
+                    query::find(&slot.conditions, &|condition| {
+                        matches!(
+                            condition.kind,
+                            ParsedConditionKind::ActiveUseSkill { slot: 4, .. }
+                        )
+                    })?;
+                    let random = query::find(&slot.conditions, &query::is_random)?;
+                    if slot.behavior.spec.kind != BehaviorKind::AddBuff {
+                        return None;
+                    }
+                    let buff_id = slot.behavior.arg(0).filter(|id| *id > 0)?;
+                    Some((effect.skill_id, random.opcode, buff_id))
+                })
+            })
+            .collect::<Vec<_>>();
+        marks.sort_unstable();
+        marks
+    }
+
     pub fn round_end_ultimate_chance(&self, skill_id: i32) -> Option<i32> {
         self.round_end_ultimate_check(skill_id)
             .map(|(_, opcode)| opcode)

@@ -470,6 +470,16 @@ fn preparation_index_removes_the_last_supported_observer_on_replacement() {
 }
 
 #[test]
+fn resonance_energy_chance_is_recognized_with_its_mark() {
+    init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [103370088, 103377012], []);
+    let marks = catalog.active_use_chance_marks();
+    assert!(marks.contains(&(103370088, 552203, 103370081)));
+    assert!(!marks.iter().any(|(skill_id, ..)| *skill_id == 103377012));
+}
+
+#[test]
 fn replay_chance_requires_a_tagged_incantation_self_buff() {
     use crate::engine::skill::{condition::parse_conditions, rule::route::ConditionRoute};
 

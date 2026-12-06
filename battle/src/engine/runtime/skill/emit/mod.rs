@@ -104,16 +104,21 @@ pub(super) fn effects_prepared(
     }
 }
 
-fn conduit_action_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
+fn conduit_group_slot(
+    managers: &BattleManagers,
+    source_uid: i64,
+    skill_id: i32,
+    mode: SkillExecutionMode,
+) -> Option<i32> {
     use crate::engine::manager::conduit::ConduitSkillGroup;
 
-    if invocation.mode != SkillExecutionMode::Device {
+    if mode != SkillExecutionMode::Device {
         return None;
     }
     Some(
         match managers
             .conduit
-            .configured_skill_group(invocation.plan.source_uid, invocation.plan.skill_id)?
+            .configured_skill_group(source_uid, skill_id)?
         {
             ConduitSkillGroup::Primary => 1,
             ConduitSkillGroup::Secondary => 2,
@@ -122,14 +127,34 @@ fn conduit_action_slot(invocation: &SkillInvocation, managers: &BattleManagers) 
     )
 }
 
+fn conduit_action_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
+    conduit_group_slot(
+        managers,
+        invocation.plan.source_uid,
+        invocation.plan.skill_id,
+        invocation.mode,
+    )
+}
+
+pub(crate) fn active_skill_slot(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    source_uid: i64,
+    skill_id: i32,
+    mode: SkillExecutionMode,
+) -> i32 {
+    conduit_group_slot(managers, source_uid, skill_id, mode)
+        .unwrap_or_else(|| pool.skill_slot(managers, source_uid, skill_id))
+}
+
 fn action_slot(invocation: &SkillInvocation, managers: &BattleManagers, pool: &TargetPool) -> i32 {
-    conduit_action_slot(invocation, managers).unwrap_or_else(|| {
-        pool.skill_slot(
-            managers,
-            invocation.plan.source_uid,
-            invocation.plan.skill_id,
-        )
-    })
+    active_skill_slot(
+        managers,
+        pool,
+        invocation.plan.source_uid,
+        invocation.plan.skill_id,
+        invocation.mode,
+    )
 }
 
 fn action_event(

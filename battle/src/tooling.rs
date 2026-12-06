@@ -54,6 +54,15 @@ pub mod replay {
         runtime.rolls_auto_ally_aim(skill_id)
     }
 
+    pub fn active_skill_slot(
+        runtime: &ReplayBattle,
+        source_uid: i64,
+        skill_id: i32,
+        device: bool,
+    ) -> i32 {
+        runtime.active_skill_slot(source_uid, skill_id, device)
+    }
+
     pub fn plan_auto_with_observations(
         runtime: &ReplayBattle,
         request: &sonettobuf::AutoRoundRequest,
