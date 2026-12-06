@@ -303,7 +303,7 @@ impl BuffManager {
             .sum()
     }
 
-    pub fn buff_status_count(&self, uid: i64, status_ids: &[i32]) -> i32 {
+    pub fn buff_status_or_include_count(&self, uid: i64, status_ids: &[i32]) -> i32 {
         self.buffs
             .iter()
             .filter(|active| {
@@ -314,6 +314,20 @@ impl BuffManager {
                             .iter()
                             .any(|status_id| definition.matches_type_category(*status_id))
                     })
+            })
+            .count() as i32
+    }
+
+    pub(crate) fn count_status_category(&self, uid: i64, status_ids: &[i32]) -> i32 {
+        self.buffs
+            .iter()
+            .filter(|active| {
+                active.effective
+                    && active.owner_uid == uid
+                    && active
+                        .definition
+                        .as_ref()
+                        .is_some_and(|definition| status_ids.contains(&definition.status_id))
             })
             .count() as i32
     }

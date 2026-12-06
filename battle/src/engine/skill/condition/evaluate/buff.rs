@@ -236,7 +236,7 @@ pub(super) fn buff_status_count(
     managers.is_some_and(|managers| {
         let amount = condition_targets
             .iter()
-            .map(|uid| managers.buff.buff_status_count(*uid, status_ids))
+            .map(|uid| managers.buff.buff_status_or_include_count(*uid, status_ids))
             .sum();
         compare_value(amount, *compare, *threshold)
     })

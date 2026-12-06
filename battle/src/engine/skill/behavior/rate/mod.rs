@@ -599,7 +599,7 @@ fn status_skill_rate(
         return 0;
     };
     buffs
-        .buff_status_count(source_uid, &statuses)
+        .count_status_category(source_uid, &statuses)
         .min(limit)
         .saturating_mul(rate)
 }
