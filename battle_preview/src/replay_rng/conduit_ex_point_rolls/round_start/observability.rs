@@ -115,12 +115,7 @@ fn preserves_observation(step: &FightStep, uid: i64, after_grant: bool) -> bool 
 
 fn permits_gain(buff: &BuffInfo) -> bool {
     features(buff).is_some_and(|mut features| {
-        features.all(|feature| {
-            !matches!(
-                feature.kind,
-                Some(BuffActKind::ExPointCantAdd | BuffActKind::TransferAddExPoint)
-            )
-        })
+        features.all(|feature| feature.kind != Some(BuffActKind::TransferAddExPoint))
     })
 }
 

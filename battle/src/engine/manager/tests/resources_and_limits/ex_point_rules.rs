@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::manager::ex_point::ExPointKind;
 
 #[test]
 fn ex_point_types_use_their_own_default_caps() {
@@ -26,20 +27,25 @@ fn ex_point_types_use_their_own_default_caps() {
 }
 
 #[test]
-fn ex_point_cant_add_blocks_gains_but_allows_spending() {
+fn disconcert_blocks_moxie_gain_and_allows_harmonization() {
     crate::test_support::init_config();
+    let entity = |uid, ex_point_type| FightEntityInfo {
+        uid: Some(uid),
+        ex_point: Some(3),
+        ex_point_type: Some(ex_point_type),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                ex_point: Some(3),
-                current_hp: Some(100),
-                attr: Some(HeroAttribute {
-                    hp: Some(100),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }],
+            entitys: vec![
+                entity(10, ExPointKind::Common.as_wire()),
+                entity(11, ExPointKind::DevicePower.as_wire()),
+            ],
             ..Default::default()
         }),
         ..Default::default()
@@ -49,29 +55,31 @@ fn ex_point_cant_add_blocks_gains_but_allows_spending() {
         domain: RuleDomain::BuffAct,
         key: DefinitionKey::new(603, "ExPointCantAdd"),
     };
-    managers
-        .execute_buff(BuffCommand::Grant(BuffGrant {
-            origin,
-            source_uid: 10,
-            target_uid: 10,
-            buff_id: 31050132,
-            amount: None,
-            occurrences: 1,
-            child_uid_reservations: 0,
-        }))
-        .unwrap();
+    for target_uid in [10, 11] {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: target_uid,
+                target_uid,
+                buff_id: 31050132,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+    }
 
-    let change = |delta| {
+    let change = |target_uid, delta| {
         ExPointCommand::Change(ExPointChange {
             origin,
-            source_uid: 10,
-            target_uid: 10,
+            source_uid: target_uid,
+            target_uid,
             delta,
             config_effect: 0,
             effect_type: 0,
         })
     };
-    let blocked = managers.execute_ex_point(change(2), false).unwrap();
+    let blocked = managers.execute_ex_point(change(10, 2), false).unwrap();
     assert!(matches!(
         blocked,
         ExPointChanges::Value { change, .. }
@@ -80,11 +88,17 @@ fn ex_point_cant_add_blocks_gains_but_allows_spending() {
                 && change.before == 3
                 && change.after == 3
     ));
-    let spent = managers.execute_ex_point(change(-2), false).unwrap();
+    let spent = managers.execute_ex_point(change(10, -2), false).unwrap();
     assert!(matches!(
         spent,
         ExPointChanges::Value { change, .. }
             if change.applied_delta == -2 && change.after == 1
+    ));
+    let harmonization = managers.execute_ex_point(change(11, 2), false).unwrap();
+    assert!(matches!(
+        harmonization,
+        ExPointChanges::Value { change, .. }
+            if change.applied_delta == 2 && change.after == 5
     ));
 }
 

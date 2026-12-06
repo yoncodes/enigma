@@ -135,12 +135,8 @@ impl BattleManagers {
             | ex_point::ExPointCommand::RecordSynchronizationDamage(_)
             | ex_point::ExPointCommand::PublishSynchronizationHit(_) => (None, None),
         };
-        let gain_allowed = gain_target_uid.is_none_or(|target_uid| {
-            !self.buff.has_buff_act_kind(
-                target_uid,
-                crate::engine::skill::buff_act::registry::BuffActKind::ExPointCantAdd,
-            )
-        });
+        let gain_allowed =
+            gain_target_uid.is_none_or(|target_uid| !self.moxie_gain_blocked(target_uid));
         let reduction_allowed = reduction_target_uid.is_none_or(|target_uid| {
             !self.buff.has_buff_act_kind(
                 target_uid,
@@ -149,6 +145,14 @@ impl BattleManagers {
         });
         self.ex_point
             .execute_command(command, gain_allowed, reduction_allowed)
+    }
+
+    pub(crate) fn moxie_gain_blocked(&self, target_uid: i64) -> bool {
+        self.ex_point.kind(target_uid) != ex_point::ExPointKind::DevicePower.as_wire()
+            && self.buff.has_buff_act_kind(
+                target_uid,
+                crate::engine::skill::buff_act::registry::BuffActKind::ExPointCantAdd,
+            )
     }
 
     pub(crate) fn execute_eureka(

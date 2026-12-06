@@ -48,10 +48,7 @@ fn replenishment_rule_ops(
     if stored <= 0
         || !subscriber.owner_alive
         || managers.ex_point.is_full(subscriber.owner_uid)
-        || managers.buff.has_buff_act_kind(
-            subscriber.owner_uid,
-            super::registry::BuffActKind::ExPointCantAdd,
-        )
+        || managers.moxie_gain_blocked(subscriber.owner_uid)
         || managers.buff.has_buff_act_kind(
             subscriber.owner_uid,
             super::registry::BuffActKind::TransferAddExPoint,
