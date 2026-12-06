@@ -639,3 +639,65 @@ fn non_attack_device_resolves_harmonization_before_restraint_expires() {
         .unwrap();
     assert!(resource < removed);
 }
+
+#[test]
+fn conduit_action_publishes_the_configured_skill_slot() {
+    use crate::engine::skill::action::{SkillExecutionMode, SkillLifecycle, SkillPhase};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3149),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    for (skill_id, expected_slot) in [(31490121, 1), (31490141, 2), (31490151, 3)] {
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id,
+            slots: Vec::new(),
+        });
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(SkillInvocation {
+                mode: SkillExecutionMode::Device,
+                ..SkillRequest {
+                    source_uid: 10,
+                    skill_id,
+                }
+                .into()
+            })],
+        )
+        .unwrap();
+        let event = result
+            .outcomes
+            .iter()
+            .find_map(|outcome| {
+                let RuleOutcome::SkillLifecycle(SkillLifecycle::PhaseCompleted(action)) = outcome
+                else {
+                    return None;
+                };
+                (action.skill_id == skill_id && action.phase == SkillPhase::AfterHit)
+                    .then_some(action)
+            })
+            .expect("Device skill completes its active action");
+        assert_eq!(event.skill_slot, expected_slot);
+        assert_eq!(
+            managers.conduit.incantation_cast_slot(event),
+            (expected_slot < 3).then_some(5)
+        );
+    }
+}

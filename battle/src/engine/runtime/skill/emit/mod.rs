@@ -104,16 +104,26 @@ pub(super) fn effects_prepared(
     }
 }
 
-fn conduit_ultimate_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
-    (invocation.mode == SkillExecutionMode::Device
-        && managers
+fn conduit_action_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
+    use crate::engine::manager::conduit::ConduitSkillGroup;
+
+    if invocation.mode != SkillExecutionMode::Device {
+        return None;
+    }
+    Some(
+        match managers
             .conduit
-            .is_unique_skill(invocation.plan.source_uid, invocation.plan.skill_id))
-    .then_some(3)
+            .configured_skill_group(invocation.plan.source_uid, invocation.plan.skill_id)?
+        {
+            ConduitSkillGroup::Primary => 1,
+            ConduitSkillGroup::Secondary => 2,
+            ConduitSkillGroup::Unique => 3,
+        },
+    )
 }
 
 fn action_slot(invocation: &SkillInvocation, managers: &BattleManagers, pool: &TargetPool) -> i32 {
-    conduit_ultimate_slot(invocation, managers).unwrap_or_else(|| {
+    conduit_action_slot(invocation, managers).unwrap_or_else(|| {
         pool.skill_slot(
             managers,
             invocation.plan.source_uid,

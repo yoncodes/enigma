@@ -480,25 +480,36 @@ impl ConduitManager {
     }
 
     pub(crate) fn incantation_cast_slot(&self, action: &SkillActionEvent) -> Option<i32> {
-        if action.mode != SkillExecutionMode::Device {
-            return None;
-        }
-        let device = self
-            .devices()
-            .find(|device| device.uid == action.source_uid)?;
-        [ConduitSkillGroup::Primary, ConduitSkillGroup::Secondary]
-            .into_iter()
-            .filter_map(|group| device.skill_groups.get(group as usize))
-            .flatten()
-            .any(|skill| skill.skill_id == action.skill_id)
-            .then_some(BASIC_INCANTATION_CAST_SLOT)
+        (action.mode == SkillExecutionMode::Device
+            && matches!(
+                self.configured_skill_group(action.source_uid, action.skill_id),
+                Some(ConduitSkillGroup::Primary | ConduitSkillGroup::Secondary)
+            ))
+        .then_some(BASIC_INCANTATION_CAST_SLOT)
+    }
+
+    pub(crate) fn configured_skill_group(
+        &self,
+        source_uid: i64,
+        skill_id: i32,
+    ) -> Option<ConduitSkillGroup> {
+        let device = self.devices().find(|device| device.uid == source_uid)?;
+        [
+            ConduitSkillGroup::Primary,
+            ConduitSkillGroup::Secondary,
+            ConduitSkillGroup::Unique,
+        ]
+        .into_iter()
+        .find(|&group| {
+            device
+                .skill_groups
+                .get(group as usize)
+                .is_some_and(|skills| skills.iter().any(|skill| skill.skill_id == skill_id))
+        })
     }
 
     pub(crate) fn is_unique_skill(&self, source_uid: i64, skill_id: i32) -> bool {
-        self.devices()
-            .find(|device| device.uid == source_uid)
-            .and_then(|device| device.skill_groups.get(ConduitSkillGroup::Unique as usize))
-            .is_some_and(|group| group.iter().any(|skill| skill.skill_id == skill_id))
+        self.configured_skill_group(source_uid, skill_id) == Some(ConduitSkillGroup::Unique)
     }
 
     pub(crate) fn configured_skill(
