@@ -145,7 +145,9 @@ pub fn transaction_rule_ops(
                         ))),
                     ));
                 }
-                if let Some(op) = max_hp_rule_op(&feature, delta) {
+                let settled_delta =
+                    super::attr::settle_mode_hp_change(managers, feature.owner_uid, delta, added);
+                if let Some(op) = max_hp_rule_op(&feature, settled_delta) {
                     output.push((feature.clone(), op));
                 }
             }

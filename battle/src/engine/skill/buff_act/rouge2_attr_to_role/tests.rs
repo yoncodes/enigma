@@ -6,7 +6,7 @@ use crate::engine::{
         bus::EventBus,
         payload::{BattleEvent, BuffChangeEvent},
     },
-    manager::buff::BuffGrant,
+    manager::buff::{BuffGrant, BuffRemove, BuffRemoveSelector},
     runtime::executor::execute_test_rule_op,
     skill::buff_act::{registry, wire::WirePhase},
 };
@@ -265,6 +265,53 @@ fn configured_transaction_emits_one_hp_change_and_five_ordered_markers() {
         RuleOp::BuffFeatureMarker { effect_type, effect_num: 0, buff_act_id: 0, .. }
             if *effect_type == sonettobuf::effect_type_enum::EffectType::None as i32
     )));
+}
+
+#[test]
+fn mode_hp_and_rate_buffs_settle_against_the_same_basis() {
+    crate::test_support::init_config();
+    let mut setup = fight(vec![rouge2(r#"{"attrFinalVal":{"101":3}}"#)], false);
+    let entity = &mut setup.attacker.as_mut().unwrap().entitys[0];
+    entity.current_hp = Some(11_341);
+    entity.attr.as_mut().unwrap().hp = Some(11_341);
+    let mut managers = BattleManagers::seeded(&setup);
+    let mut events = EventBus::default();
+    let grant = |buff_id| {
+        BuffCommand::Grant(BuffGrant {
+            origin: buff_act::feature_command_origin(&feature()).unwrap(),
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let remove_mode_bonus = BuffCommand::Remove(BuffRemove {
+        origin: buff_act::feature_command_origin(&feature()).unwrap(),
+        target_uid: 10,
+        selector: BuffRemoveSelector::ExactId(108_300_003),
+    });
+
+    for (command, expected_max) in [
+        (grant(108_300_003), 11_401),
+        (grant(31_460_121), 12_769),
+        (remove_mode_bonus, 12_701),
+        (grant(108_300_003), 12_769),
+    ] {
+        let change = managers.execute_buff(command).unwrap();
+        for event in change.events() {
+            let ops = transaction_rule_ops(&managers, &event);
+            let rate_ops =
+                crate::engine::skill::buff_act::attr::transaction_rule_ops(&managers, &event);
+            for (_, op) in ops.into_iter().chain(rate_ops) {
+                if matches!(op, RuleOp::Command(_)) {
+                    execute_test_rule_op(&mut managers, &mut events, op).unwrap();
+                }
+            }
+        }
+        assert_eq!(managers.hp.max(10), expected_max);
+    }
 }
 
 #[test]

@@ -37,13 +37,7 @@ fn added_max_hp_rule_op(
     if amount_delta == 0 {
         return None;
     }
-    let after_permille = managers
-        .buff
-        .active_features(&managers.hp)
-        .iter()
-        .filter(|active| active.owner_uid == feature.owner_uid)
-        .filter_map(hp_permille)
-        .sum::<i32>();
+    let after_permille = total_hp_permille(managers, feature.owner_uid, None);
     max_hp_adjustment(managers, feature, amount_delta, after_permille, command)
 }
 
@@ -62,15 +56,7 @@ fn removed_max_hp_rule_op(
         feature.buff_id,
         feature.buff_uid,
     );
-    let after_permille = managers
-        .buff
-        .active_features(&managers.hp)
-        .iter()
-        .filter(|active| {
-            active.owner_uid == feature.owner_uid && Some(active.buff_uid) != replacement_uid
-        })
-        .filter_map(hp_permille)
-        .sum::<i32>();
+    let after_permille = total_hp_permille(managers, feature.owner_uid, replacement_uid);
     let self_replaced = feature.source_uid == feature.owner_uid
         && positive_hp_permille(feature)
         && replacement_uid
@@ -102,7 +88,7 @@ fn max_hp_adjustment(
     }
     let origin = buff_act::feature_command_origin(feature)?;
     let before_permille = after_permille.saturating_sub(permille.saturating_mul(amount_delta));
-    let base_max = managers.hp.base_max(feature.owner_uid);
+    let base_max = mode_adjusted_base_hp(managers, feature.owner_uid);
     let delta = scaled_hp(base_max, after_permille) - scaled_hp(base_max, before_permille);
     (delta != 0).then_some(RuleOp::Command(BattleCommand::Hp(command(MaxHpAdjust {
         origin,
@@ -110,6 +96,46 @@ fn max_hp_adjustment(
         target_uid: feature.owner_uid,
         delta,
     }))))
+}
+
+fn total_hp_permille(
+    managers: &BattleManagers,
+    owner_uid: i64,
+    excluded_buff_uid: Option<i64>,
+) -> i32 {
+    managers
+        .buff
+        .active_features(&managers.hp)
+        .iter()
+        .filter(|feature| {
+            feature.owner_uid == owner_uid && Some(feature.buff_uid) != excluded_buff_uid
+        })
+        .filter_map(hp_permille)
+        .sum()
+}
+
+fn mode_adjusted_base_hp(managers: &BattleManagers, owner_uid: i64) -> i32 {
+    managers.hp.base_max(owner_uid).saturating_add(
+        managers
+            .buff
+            .buff_act_value(owner_uid, BuffActKind::Rouge2AttrToRole),
+    )
+}
+
+pub(super) fn settle_mode_hp_change(
+    managers: &BattleManagers,
+    owner_uid: i64,
+    flat_delta: i32,
+    added: bool,
+) -> i32 {
+    let basis = mode_adjusted_base_hp(managers, owner_uid);
+    let (before, after) = if added {
+        (basis, basis.saturating_add(flat_delta))
+    } else {
+        (basis.saturating_sub(flat_delta), basis)
+    };
+    let permille = total_hp_permille(managers, owner_uid, None);
+    flat_delta.saturating_add(scaled_hp(after, permille) - scaled_hp(before, permille))
 }
 
 pub fn transaction_rule_ops(
