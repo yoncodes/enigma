@@ -210,7 +210,7 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
 }
 
 /// Where attacker builds come from: the capture timeline; the roster files saved
-/// next to the battle; or, lowest confidence, the whole session's rosters and
+/// next to the battle; or, lowest confidence, the battle account's session rosters and
 /// updates (which may include changes made after the battle).
 pub fn build_metadata_source(battle_path: &Path) -> anyhow::Result<&'static str> {
     Ok(resolve_build_metadata(battle_path, None)?.1)

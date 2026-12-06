@@ -54,7 +54,7 @@ pub(super) fn resolve_build_metadata(
             "local",
         ));
     }
-    if let Some(files) = session_files(path)?
+    if let Some(files) = account_session_files(path)?
         && let Some(metadata) = replay_build_metadata(files, selected_assist)?
     {
         return Ok((metadata, "session"));
@@ -88,13 +88,8 @@ fn replay_build_metadata(
         };
         if name.ends_with("_HeroInfoListReply.json") {
             saw_roster = true;
-            let mut roster = HashMap::new();
-            apply_hero_roster(&file, &mut roster)?;
-            // A truncated capture keeps only trailing fields; it must not erase a known
-            // roster, while a new account's first roster really is empty.
-            if !roster.is_empty() {
-                heroes = roster;
-            }
+            heroes.clear();
+            apply_hero_roster(&file, &mut heroes)?;
         } else if name.ends_with("_HeroUpdatePush.json") {
             apply_hero_update(&file, &mut heroes)?;
         } else if name.ends_with("_RefreshAssistReply.json") {
@@ -303,6 +298,110 @@ fn session_files(path: &Path) -> anyhow::Result<Option<Vec<PathBuf>>> {
         .collect::<Vec<_>>();
     files.sort();
     Ok(Some(files))
+}
+
+// A session can hold several accounts' logins; a battle outside the timeline belongs to
+// the latest login of its own account.
+pub(super) fn account_session_files(path: &Path) -> anyhow::Result<Option<Vec<PathBuf>>> {
+    let Some(files) = session_files(path)? else {
+        return Ok(None);
+    };
+    let mut logins = vec![Vec::new()];
+    let mut requested = false;
+    for file in files {
+        let starts = match capture_command(&file).as_deref() {
+            Some("LoginRequest") => {
+                requested = true;
+                true
+            }
+            Some("LoginReply") => !std::mem::take(&mut requested),
+            _ => false,
+        };
+        if starts && !logins.last().expect("current login").is_empty() {
+            logins.push(Vec::new());
+        }
+        logins.last_mut().expect("current login").push(file);
+    }
+    let mut accounts = Vec::with_capacity(logins.len());
+    for login in &logins {
+        accounts.push(login_user_id(login)?);
+    }
+    if accounts.iter().flatten().collect::<HashSet<_>>().len() <= 1 {
+        return Ok(Some(logins.concat()));
+    }
+    // An assist's account can sit beside the player's among the attackers.
+    let user_ids = battle_user_ids(path)?;
+    Ok(logins
+        .into_iter()
+        .zip(accounts)
+        .rev()
+        .find_map(|(login, account)| {
+            account
+                .is_some_and(|account| user_ids.contains(&account))
+                .then_some(login)
+        }))
+}
+
+fn battle_user_ids(path: &Path) -> anyhow::Result<Vec<u64>> {
+    if let Some(user_ids) = fight_user_ids(path)? {
+        return Ok(user_ids);
+    }
+    // Round packets carry no fight; their folder's setup reply names the accounts.
+    let mut fights = Vec::new();
+    if let Some(parent) = path.parent() {
+        for sibling in fs::read_dir(parent)?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|sibling| sibling.extension().is_some_and(|ext| ext == "json"))
+        {
+            if let Some(user_ids) = fight_user_ids(&sibling)?
+                && !fights.contains(&user_ids)
+            {
+                fights.push(user_ids);
+            }
+        }
+    }
+    match fights.as_slice() {
+        [user_ids] => Ok(user_ids.clone()),
+        fights => anyhow::bail!(
+            "{}: battle folder holds {} different attacker teams",
+            path.display(),
+            fights.len()
+        ),
+    }
+}
+
+fn fight_user_ids(path: &Path) -> anyhow::Result<Option<Vec<u64>>> {
+    let value = read_capture_value(path)?;
+    let Some(entities) = value["fight"]["attacker"]["entitys"].as_array() else {
+        return Ok(None);
+    };
+    let mut user_ids = entities
+        .iter()
+        .filter_map(|entity| json_user_id(&entity["userId"]))
+        .filter(|user_id| *user_id > 0)
+        .collect::<Vec<_>>();
+    user_ids.sort_unstable();
+    user_ids.dedup();
+    Ok((!user_ids.is_empty()).then_some(user_ids))
+}
+
+fn json_user_id(value: &serde_json::Value) -> Option<u64> {
+    value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+}
+
+fn login_user_id(login: &[PathBuf]) -> anyhow::Result<Option<u64>> {
+    let Some(reply) = login
+        .iter()
+        .find(|file| capture_command(file).as_deref() == Some("GetPlayerInfoReply"))
+    else {
+        return Ok(None);
+    };
+    Ok(json_user_id(
+        &read_capture_value(reply)?["playerInfo"]["userId"],
+    ))
 }
 
 fn has_json_packets(directory: &Path) -> bool {
