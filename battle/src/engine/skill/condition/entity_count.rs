@@ -73,7 +73,7 @@ pub fn enemies_with_special_at_most(
 
 pub fn teammate_alive(_: i32, _: &str, _: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::EntityCount {
-        scope: EntityCountScope::AliveTeammates,
+        scope: EntityCountScope::LivingFieldTeammate,
         compare: ConditionCompare::GreaterThanOrEqual,
         count: 1,
     })

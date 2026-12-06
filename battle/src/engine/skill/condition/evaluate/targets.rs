@@ -177,7 +177,14 @@ pub(super) fn entity_count_matches(
         EntityCountScope::AliveEnemies | EntityCountScope::AliveEnemiesIncludeSp => {
             alive_count(pool.enemies(source_uid, false))
         }
-        EntityCountScope::AliveTeammates => alive_count(pool.allies(source_uid)),
+        EntityCountScope::LivingFieldTeammate => pool
+            .field_allies(source_uid)
+            .iter()
+            .filter(|ally| {
+                ally.uid != source_uid
+                    && managers.is_none_or(|managers| managers.hp.current(ally.uid) > 0)
+            })
+            .count(),
         EntityCountScope::AliveOtherTeammates => pool
             .allies(source_uid)
             .iter()

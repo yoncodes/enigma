@@ -500,7 +500,7 @@ pub enum TargetIdentityMode {
 pub enum EntityCountScope {
     AliveEnemies,
     AliveEnemiesIncludeSp,
-    AliveTeammates,
+    LivingFieldTeammate,
     AliveOtherTeammates,
     AliveTeammatesNoSp,
     TeamSize,
