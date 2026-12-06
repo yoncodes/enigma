@@ -314,6 +314,30 @@ impl SkillEffectCatalog {
         Some((random.opcode, buff_id))
     }
 
+    pub fn round_end_ultimate_chance(&self, skill_id: i32) -> Option<i32> {
+        use crate::engine::skill::condition::registry::ROUND_END_ROUGE2_CHANCE_KEY;
+
+        let [slot] = self.get(skill_id)?.slots.as_slice() else {
+            return None;
+        };
+        let subscriptions = slot.compiled_subscriptions().ok()?;
+        let [subscription] = subscriptions.as_slice() else {
+            return None;
+        };
+        if !self.issues(skill_id).is_empty()
+            || slot.behavior.spec.kind != BehaviorKind::FreeUltimate
+            || subscription.event != EventKind::RoundEndEntitySettlement
+            || slot.target.code != crate::engine::skill::target::request::SOURCE_TARGET_CODE
+        {
+            return None;
+        }
+        query::find(&slot.conditions, &|condition| {
+            ROUND_END_ROUGE2_CHANCE_KEY.matches(condition.opcode, &condition.type_name)
+                && query::is_random(condition)
+        })
+        .map(|condition| condition.opcode)
+    }
+
     pub fn random_shown_cast_skills(&self) -> Vec<(i32, i32)> {
         let mut skills = self
             .effects

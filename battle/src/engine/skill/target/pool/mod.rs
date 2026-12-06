@@ -71,6 +71,12 @@ pub struct TargetEntity {
     buffs: Vec<TargetBuff>,
 }
 
+impl TargetEntity {
+    pub(crate) fn normal_ultimate(&self) -> Option<i32> {
+        (self.ex_skill > 0).then_some(self.ex_skill)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TargetContext {
     pub battle_id: i32,

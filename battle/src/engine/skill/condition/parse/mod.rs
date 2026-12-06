@@ -438,6 +438,7 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     TargetBattleTag(i32),
+    RoundEndUltimateTag(i32),
     TargetIdentity {
         mode: TargetIdentityMode,
         value: i32,
@@ -667,6 +668,20 @@ pub(super) fn rouge2_cast_attribute_random(
     };
     let multiplier = parse_i32(raw_multiplier)?;
     (multiplier == 12).then_some(ParsedConditionKind::Rouge2AttributeRandom { multiplier })
+}
+
+pub(super) fn rouge2_round_end_attribute_random(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_multiplier] = raw_args else {
+        return None;
+    };
+    let multiplier = parse_i32(raw_multiplier)?;
+    (multiplier == 6).then_some(ParsedConditionKind::Rouge2AttributeRandom {
+        multiplier: multiplier * 2,
+    })
 }
 
 pub(super) fn damage_target_count_kind(

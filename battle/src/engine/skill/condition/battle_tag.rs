@@ -21,6 +21,15 @@ pub fn present(_opcode: i32, _type_name: &str, raw_args: &[String]) -> Option<Pa
     Some(ParsedConditionKind::TargetBattleTag(tag.parse().ok()?))
 }
 
+pub(super) fn round_end_ultimate(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [tag] = raw_args else { return None };
+    Some(ParsedConditionKind::RoundEndUltimateTag(tag.parse().ok()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

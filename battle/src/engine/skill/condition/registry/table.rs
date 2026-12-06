@@ -302,6 +302,8 @@ condition_definitions! {
     [1022203] "Rouge2AttrExRand" => parse::rouge2_cast_attribute_random, predicate(&[]);
     [1022101] "Rouge2AttrExRand" => parse::rouge2_attribute_random, per_owned_passive_v7(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [10211061] "BattleTagCheck" => battle_tag::present, shows_empty_cast(in_shared_independent_frame(reaction_targets_owner(event_trigger(EventKind::ActionQueueSubmitted, None))));
+    [1021303] "BattleTagCheck" => battle_tag::round_end_ultimate, requires_behavior(reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None)), crate::engine::skill::behavior::registry::FREE_ULTIMATE_KEY);
+    [1022303 as ROUND_END_ROUGE2_CHANCE_KEY] "Rouge2AttrExRand" => parse::rouge2_round_end_attribute_random, predicate(&[]);
     [10221061] "Rouge2AttrExRand" => parse::rouge2_attribute_random, predicate(&[]);
     [1021209] "BattleTagCheck" => battle_tag::present, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [762103] "BattleTagNum" => battle_tag::parse, setup_route(SetupStage::RoundStart, 1, &[]);

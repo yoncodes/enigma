@@ -701,6 +701,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::TargetBattleTag(tag_id) => {
             targets::target_battle_tag(tag_id, condition_targets, pool)
         }
+        ParsedConditionKind::RoundEndUltimateTag(tag_id) => {
+            targets::round_end_ultimate_tag(tag_id, condition_targets, pool)
+        }
         ParsedConditionKind::TargetIdentity { mode, value } => {
             targets::target_identity(mode, value, source_uid, condition_targets, pool, context)
         }

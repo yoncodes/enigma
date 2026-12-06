@@ -114,6 +114,17 @@ pub(super) fn target_battle_tag(
         .any(|entity| entity.battle_tags.contains(tag_id))
 }
 
+pub(super) fn round_end_ultimate_tag(
+    tag_id: &i32,
+    condition_targets: &[i64],
+    pool: &TargetPool,
+) -> bool {
+    condition_targets
+        .iter()
+        .filter_map(|uid| pool.entity(*uid))
+        .any(|entity| entity.normal_ultimate().is_some() && entity.battle_tags.contains(tag_id))
+}
+
 pub(super) fn target_identity(
     mode: &TargetIdentityMode,
     value: &i32,

@@ -19,6 +19,32 @@ fn hit_recipient_condition_preserves_non_modifier_skill_action() {
 }
 
 #[test]
+fn round_end_ultimate_uses_its_authored_tag_and_chance() {
+    use crate::engine::event::kind::EventKind;
+
+    init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [103335110, 103335190], []);
+    for (skill_id, tag) in [(103335110, 101), (103335190, 102)] {
+        let slot = &catalog.get(skill_id).unwrap().slots[0];
+        assert_eq!(slot.behavior.spec.kind, BehaviorKind::FreeUltimate);
+        assert_eq!(
+            slot.compiled_subscriptions().unwrap()[0].event,
+            EventKind::RoundEndEntitySettlement
+        );
+        assert!(
+            slot.conditions
+                .iter()
+                .any(|condition| condition.kind == ParsedConditionKind::RoundEndUltimateTag(tag))
+        );
+        assert!(slot.conditions.iter().any(|condition| {
+            condition.kind == ParsedConditionKind::Rouge2AttributeRandom { multiplier: 12 }
+        }));
+        assert_eq!(catalog.round_end_ultimate_chance(skill_id), Some(1022303));
+    }
+}
+
+#[test]
 fn rouge2_card_copy_listens_for_the_submitted_action_queue() {
     init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
