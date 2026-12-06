@@ -133,6 +133,24 @@ fn round_extension_marks_only_its_grant_after_earlier_features() {
 }
 
 #[test]
+fn lasting_blessing_marks_each_supported_round_bonus_on_grant() {
+    crate::test_support::init_config();
+
+    assert_eq!(
+        add_markers(72006),
+        vec![
+            BuffMarker {
+                effect_type: EffectType::Addbuffround as i32,
+            };
+            3
+        ]
+    );
+    assert!(static_markers(72006).is_empty());
+    assert!(refresh_markers(72006).is_empty());
+    assert!(add_markers(620286).is_empty());
+}
+
+#[test]
 fn silence_marks_its_grant_only() {
     crate::test_support::init_config();
 

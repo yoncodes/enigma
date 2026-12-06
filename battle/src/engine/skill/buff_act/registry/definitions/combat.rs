@@ -64,7 +64,9 @@ buff_act_definitions! {
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(603, "ExPointCantAdd"), &[EffectType::Expointcantadd as i32]));
     (604, "BuffRoundAdd") => BuffRoundAdd, effect_time_subscription: false,
         supports: buff_act::buff_round_add::supports, state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(604, "BuffRoundAdd"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(604, "BuffRoundAdd"), &[EffectType::Addbuffround as i32])
+            .with_untagged_grant_marker());
     (608, "BuffRoundAddByBuffTypeId") => BuffRoundAddByBuffTypeId, effect_time_subscription: false,
         supports: buff_act::buff_round_add::supports_type_id, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(608, "BuffRoundAddByBuffTypeId"), &[EffectType::Addbuffroundbytypeid as i32], &[], &[]));
