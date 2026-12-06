@@ -55,7 +55,9 @@ buff_act_definitions! {
     (1077, "ConsumeCurBuffAndAuraAddBuff") => ConsumeCurBuffAndAuraAddBuff,
         runtime: |context| buff_act::consume_and_grant::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::consume_and_grant::supports, references: references_for_feature,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1077, "ConsumeCurBuffAndAuraAddBuff"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1077, "ConsumeCurBuffAndAuraAddBuff"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1078, "ChangeEmitterCardEnergyLimit") => ChangeEmitterCardEnergyLimit, effect_time_subscription: false,
         supports: buff_act::emitter_card_energy_limit::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1078, "ChangeEmitterCardEnergyLimit"), &[EffectType::None as i32]));
