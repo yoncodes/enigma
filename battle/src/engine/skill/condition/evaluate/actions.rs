@@ -46,7 +46,17 @@ pub(super) fn active_use_skill(
         && active
         && context.extra_skill_kind == 0
         && active_skill_has_real_source(pool, context)
-        && (*slot == 0 || context.active_skill_slot == *slot)
+        && active_use_slot_matches(*slot, context.active_skill_slot)
+}
+
+// Arg 4 is "Incantation 1, Incantation 2, or a Conduit skill" (Resonance Energy), i.e. any
+// non-Ultimate slot.
+fn active_use_slot_matches(slot: i32, active_slot: i32) -> bool {
+    match slot {
+        0 => true,
+        4 => matches!(active_slot, 1 | 2),
+        slot => active_slot == slot,
+    }
 }
 
 pub(super) fn active_use_skill_by_source(

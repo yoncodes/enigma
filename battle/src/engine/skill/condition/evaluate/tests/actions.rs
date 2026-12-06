@@ -1131,3 +1131,41 @@ fn divination_attack_type_rejects_nonattacking_mass_actions() {
         );
     }
 }
+
+#[test]
+fn resonance_energy_active_use_matches_non_ultimate_slots_only() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(502203, "ActiveUseSkill", &["4"]);
+    let matches = |active_skill_slot| {
+        condition_matches(
+            &condition,
+            10,
+            &[10],
+            None,
+            &pool,
+            TargetContext {
+                active_skill_source_uid: 10,
+                active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Device,
+                active_skill_slot,
+                direct_skill_body: true,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(1));
+    assert!(matches(2));
+    assert!(!matches(3));
+}
