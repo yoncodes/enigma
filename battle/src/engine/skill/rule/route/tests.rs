@@ -514,6 +514,25 @@ fn entity_count_event_comes_from_its_exact_definition() {
 }
 
 #[test]
+fn round_interval_owns_timing_when_qualified_by_a_living_teammate() {
+    init_config();
+    let db = config::configs::get();
+    for skill_id in [212000242, 1163855126] {
+        let row = db.skill_effect.get(skill_id).unwrap();
+        let expected = Some(ConditionDriver::Setup(ConditionSetup {
+            key: DefinitionKey::new(45102, "HeroRoundInterval"),
+            stage: SetupStage::RoundTransitionStart,
+            priority: 0,
+        }));
+        for raw in [&row.condition1, &row.condition2] {
+            let route =
+                ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+            assert_eq!(route.branches[0].driver, expected);
+        }
+    }
+}
+
+#[test]
 fn common_lifecycle_and_buff_gate_routes_compile_exactly() {
     init_config();
     let setup = ConditionRoute::compile(

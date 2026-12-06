@@ -10,6 +10,7 @@ mod riposte;
 mod rule_casts;
 mod side_and_settlement;
 mod stat_share;
+mod sturdiness;
 mod threshold;
 mod toughness;
 mod version_and_order;
