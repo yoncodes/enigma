@@ -1,16 +1,16 @@
 use crate::engine::{
     fight::{rules::BattleRuleSide, versions::FightVersion},
-    manager::{BattleManagers, buff::BuffStatus, emitter, entity::RosterLane},
+    manager::{BattleManagers, buff::BuffStatus, emitter},
     runtime::determinism::RoundDeterminism,
     skill::target::{
-        BehaviorTargetOrder, TargetContext, TargetEntity, TargetPool,
-        request::{ALL_ENEMIES_TARGET_CODE, TargetRequest},
+        BehaviorTargetOrder, TargetContext, TargetEntity, TargetPool, request::TargetRequest,
     },
 };
 
 mod battle_tag;
 mod burn_priority;
 mod highest_moxie;
+mod mass_enemies;
 mod self_anchor;
 
 pub struct TargetResolver;
@@ -303,6 +303,11 @@ impl TargetResolver {
             TargetRule::RandomEnemyByRng => {
                 random_enemy_by_rng(&pool.field_enemies(source_uid), context, determinism)
             }
+            TargetRule::EnemiesIncludingSpecial
+                if action && managers.is_some_and(|m| m.fight_version() == FightVersion::V7) =>
+            {
+                mass_enemies::targets(pool, source_uid)
+            }
             TargetRule::EnemiesIncludingSpecial => uids(pool.enemies(source_uid, true)),
             TargetRule::PriorityBossEnemy => pool.first_boss_enemy(source_uid),
             TargetRule::LowestHpPercentageEnemy => {
@@ -398,7 +403,7 @@ impl TargetResolver {
         managers: Option<&BattleManagers>,
         context: TargetContext,
     ) -> Vec<i64> {
-        let mut targets = Self::resolve_request(
+        let targets = Self::resolve_request(
             request,
             crate::engine::skill::action::SkillRequest {
                 skill_id,
@@ -410,31 +415,6 @@ impl TargetResolver {
             context,
             true,
         );
-        let selected = context.card_selected_target_uid;
-        if request.code == ALL_ENEMIES_TARGET_CODE
-            && request.raw.is_empty()
-            && context.active_skill_is_attack
-            && targets.len() > 1
-            && !targets.contains(&selected)
-            && let Some(managers) = managers
-            && managers.fight_version() == FightVersion::V7
-            && managers.entity.roster_lane(selected) == Some(RosterLane::Special)
-            && managers.hp.current(selected) > 0
-            && pool
-                .team_type(source_uid)
-                .zip(pool.team_type(selected))
-                .is_some_and(|(source_team, target_team)| source_team != target_team)
-            && pool
-                .entity(selected)
-                .is_some_and(|entity| entity.can_receive_enemy_aim(pool.catalog()))
-            && managers.card.played().iter().any(|card| {
-                card.card_index == context.active_card_index
-                    && card.caster_uid == source_uid
-                    && card.target_uid == Some(selected)
-            })
-        {
-            targets.insert(0, selected);
-        }
         let targets = prioritize_provoked_target(targets, source_uid, pool, context);
         let targets = redirect_taunted_single_target(targets, source_uid, pool, context);
         redirect_mock_taunted_single_target(targets, source_uid, pool, context)

@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE;
 
 #[test]
 fn self_skills_anchor_on_the_first_lineup_ally() {
@@ -283,31 +284,14 @@ fn enemy_side_attacks_put_the_selected_primary_before_the_roster_order() {
 }
 
 #[test]
-fn mass_attack_keeps_a_living_special_enemy_explicitly_aimed_by_the_card() {
-    use crate::engine::manager::card::{CARD_PLAY_ORIGIN, CardCommand, CardPlay, CardSetup};
-
+fn mass_attack_orders_aimable_field_enemies_in_v7() {
     init_config();
-    for (version, submitted, aim, single_target_redirect, expected) in [
-        (FightVersion::V7, -2, -2, false, &[-2, -1, -4][..]),
-        (FightVersion::V7, -1, -2, false, &[-1, -4][..]),
-        (FightVersion::V7, -3, -3, false, &[-1, -4][..]),
-        (FightVersion::V6, -2, -2, false, &[-1, -4][..]),
-        (FightVersion::V7, -2, -2, true, &[-4][..]),
+    for (version, aim, expected) in [
+        (FightVersion::V7, -2, &[-2, -1, -4][..]),
+        (FightVersion::V7, -1, &[-1, -4, -2][..]),
+        (FightVersion::V7, -3, &[-1, -4, -2][..]),
+        (FightVersion::V6, -2, &[-1, -4][..]),
     ] {
-        let mut main_enemies = vec![entity_at(-1, 1)];
-        let mut specials = vec![entity_at(-2, 2)];
-        let mut other = entity_at(-4, 4);
-        if single_target_redirect {
-            other.buffs.push(BuffInfo {
-                uid: Some(20),
-                buff_id: Some(5042),
-                from_uid: Some(-4),
-                ..Default::default()
-            });
-            specials.push(other);
-        } else {
-            main_enemies.push(other);
-        }
         let fight = Fight {
             version: Some(version.as_i32()),
             attacker: Some(FightTeam {
@@ -315,33 +299,16 @@ fn mass_attack_keeps_a_living_special_enemy_explicitly_aimed_by_the_card() {
                 ..Default::default()
             }),
             defender: Some(FightTeam {
-                entitys: main_enemies,
+                entitys: vec![entity_at(-1, 1), entity_at(-4, 4)],
                 sub_entitys: vec![entity_at(-3, 3)],
-                sp_entitys: specials,
+                sp_entitys: vec![entity_at(-2, 2)],
                 ..Default::default()
             }),
             ..Default::default()
         };
-        let mut managers = BattleManagers::seeded(&fight);
-        managers
-            .execute_card(CardCommand::Setup(CardSetup {
-                hand: vec![queued_card(10, 309801311)],
-                draw_pile: Vec::new(),
-                deck_num: 1,
-            }))
-            .unwrap();
-        managers
-            .execute_card(CardCommand::Play(CardPlay {
-                origin: CARD_PLAY_ORIGIN,
-                hand_index: 0,
-                target_uid: Some(submitted),
-                chosen_skill_id: None,
-                choice: None,
-                recorded_skill: None,
-            }))
-            .unwrap();
-
+        let managers = BattleManagers::seeded(&fight);
         let pool = TargetPool::from_fight(&fight);
+
         assert_eq!(
             TargetResolver::resolve_action_targets(
                 &TargetRequest {
