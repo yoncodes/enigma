@@ -426,7 +426,7 @@ pub(super) fn emit(
                     &slot.behavior,
                 )
                 .unwrap_or_else(|| {
-                    TargetResolver::resolve(
+                    let targets = TargetResolver::resolve(
                         &slot.target,
                         invocation.plan.skill_id,
                         invocation.plan.source_uid,
@@ -434,7 +434,20 @@ pub(super) fn emit(
                         determinism,
                         Some(managers),
                         execution.context,
-                    )
+                    );
+                    // Each slot's own random-ally draw uses one seeded choice, as the action draw does in setup.
+                    if slot.target.code != execution.context.logic_target
+                        && crate::engine::skill::target::resolve::is_random_ally_by_rng(
+                            slot.target.code,
+                        )
+                    {
+                        let _ = determinism.take_skill_target_choice(
+                            invocation.plan.skill_id,
+                            invocation.plan.source_uid,
+                            slot.target.code,
+                        );
+                    }
+                    targets
                 })
             };
         let uses_living_hits =

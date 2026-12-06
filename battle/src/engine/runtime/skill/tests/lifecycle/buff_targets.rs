@@ -612,3 +612,62 @@ fn after_damage_reaction_requires_an_action_for_other_skills() {
         assert_eq!(buff_grant_targets(&ops, 119381141).contains(&10), grants);
     }
 }
+
+#[test]
+fn each_random_ally_slot_uses_its_own_seeded_choice_in_order() {
+    crate::test_support::init_config();
+    let ally = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(10_000),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                ally(10, vec![725400122]),
+                ally(11, Vec::new()),
+                ally(12, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![ally(-1, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_skill_target_choices([12, 11, 12].map(|target| {
+        crate::engine::runtime::determinism::SkillTargetChoice {
+            skill_id: 725400122,
+            source_uid: 10,
+            target_code: 106,
+            targets: vec![target],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }
+    }));
+    crate::engine::runtime::drain::run_setup_stage(
+        &mut managers,
+        &pool,
+        crate::engine::skill::effect::catalog::global(),
+        &mut determinism,
+        TargetContext::default(),
+        crate::engine::skill::rule::SetupStage::RoundStart,
+        -1,
+    )
+    .unwrap();
+
+    for (buff_id, holder) in [(72540007, 12), (72540008, 11), (72540009, 12)] {
+        assert!(managers.buff.has_buff_id(holder, buff_id), "{buff_id}");
+    }
+    assert!(
+        determinism
+            .take_skill_target_choice(725400122, 10, 106)
+            .is_none()
+    );
+}

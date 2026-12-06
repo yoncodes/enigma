@@ -20,7 +20,21 @@ pub(super) fn opening_choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
 ) -> Vec<SkillTargetChoice> {
-    collect(catalog, round, opening_grant)
+    let mut observations = BTreeMap::new();
+    for step in &round.fight_step {
+        visit_opening(catalog, step, &mut observations);
+    }
+    observations
+        .into_iter()
+        .filter_map(|((skill_id, source_uid, target_code), targets)| {
+            Some(
+                targets?
+                    .into_iter()
+                    .map(move |target| choice(skill_id, source_uid, target_code, target)),
+            )
+        })
+        .flatten()
+        .collect()
 }
 
 fn collect(
@@ -35,17 +49,21 @@ fn collect(
     observations
         .into_iter()
         .filter_map(|((skill_id, source_uid, target_code), target)| {
-            Some(SkillTargetChoice {
-                skill_id,
-                source_uid,
-                target_code,
-                targets: vec![target?],
-                additional_targets: Vec::new(),
-                crit_targets: Vec::new(),
-                additional_crit_targets: Vec::new(),
-            })
+            Some(choice(skill_id, source_uid, target_code, target?))
         })
         .collect()
+}
+
+fn choice(skill_id: i32, source_uid: i64, target_code: i32, target: i64) -> SkillTargetChoice {
+    SkillTargetChoice {
+        skill_id,
+        source_uid,
+        target_code,
+        targets: vec![target],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }
 }
 
 fn visit(
@@ -70,55 +88,92 @@ fn visit(
     }
 }
 
+fn visit_opening(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+    observations: &mut BTreeMap<CastKey, Option<Vec<i64>>>,
+) {
+    if let Some((key, targets)) = opening_cast(catalog, step) {
+        observations
+            .entry(key)
+            .and_modify(|prior| *prior = None)
+            .or_insert(targets);
+    }
+    for child in step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+    {
+        visit_opening(catalog, child, observations);
+    }
+}
+
 fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, i32)> {
     let [slot] = catalog.get(step.act_id?)?.slots.as_slice() else {
         return None;
     };
     is_random_enemy_by_rng(slot.target.code).then_some(())?;
-    checked_grant(catalog, step, slot)
+    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
+    checked_grant(catalog, step, slot, source_uid)
 }
 
-fn opening_grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, i32)> {
-    let slots = &catalog.get(step.act_id?)?.slots;
-    let mut random_slots = slots
+// Stage rules cast from uid 0. Each random slot grants its own buff, read back in slot order.
+fn opening_cast(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<Vec<i64>>)> {
+    let skill_id = step.act_id?;
+    let slots = &catalog.get(skill_id)?.slots;
+    let random = slots
         .iter()
-        .filter(|slot| is_random_ally_by_rng(slot.target.code));
-    let slot = random_slots.next()?;
-    if random_slots.next().is_some() {
+        .filter(|slot| is_random_ally_by_rng(slot.target.code))
+        .collect::<Vec<_>>();
+    let first = *random.first()?;
+    let target_code = first.target.code;
+    let source_uid = step.from_id.unwrap_or_default();
+    let mut buff_ids = Vec::new();
+    for slot in &random {
+        if slot.target.code != target_code || slot.compiled_route != first.compiled_route {
+            return None;
+        }
+        let [branch] = slot.compiled_route.as_ref().ok()?.branches.as_slice() else {
+            return None;
+        };
+        if !matches!(branch.driver, Some(ConditionDriver::Setup(setup)) if setup.stage == SetupStage::RoundStart)
+        {
+            return None;
+        }
+        let (_, buff_id) = checked_grant(catalog, step, slot, source_uid)?;
+        if buff_ids.contains(&buff_id) {
+            return None;
+        }
+        buff_ids.push(buff_id);
+    }
+    if slots.iter().any(|other| {
+        !random.iter().any(|slot| std::ptr::eq(*slot, other))
+            && (other.condition_target.code == target_code
+                || other.target_from_condition
+                || grant_id(other).is_some_and(|id| buff_ids.contains(&id)))
+    }) {
         return None;
     }
-    let [branch] = slot.compiled_route.as_ref().ok()?.branches.as_slice() else {
-        return None;
-    };
-    if !matches!(branch.driver, Some(ConditionDriver::Setup(setup)) if setup.stage == SetupStage::RoundStart)
-    {
-        return None;
-    }
-    let choice = checked_grant(catalog, step, slot)?;
-    let target_code = slot.target.code;
-    let buff_id = choice.1;
-    slots
+    let targets = buff_ids
         .iter()
-        .all(|other| {
-            std::ptr::eq(other, slot)
-                || (other.compiled_route == slot.compiled_route
-                    && other.condition_target.code != target_code
-                    && !other.target_from_condition
-                    && grant_id(other).is_some_and(|id| id != buff_id))
-        })
-        .then_some(choice)
+        .map(|buff_id| direct_target(step, source_uid, *buff_id))
+        .collect();
+    Some(((skill_id, source_uid, target_code), targets))
 }
 
 fn checked_grant(
     catalog: &SkillEffectCatalog,
     step: &FightStep,
     slot: &SkillEffectSlot,
+    source_uid: i64,
 ) -> Option<(CastKey, i32)> {
     if step.act_type != Some(ActType::Skill as i32) {
         return None;
     }
     let skill_id = step.act_id?;
-    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
     let target = &slot.target;
     let buff_id = grant_id(slot)?;
     (slot
@@ -161,7 +216,8 @@ fn direct_target(step: &FightStep, source_uid: i64, buff_id: i32) -> Option<i64>
         || !matches!(kind, EffectType::Buffadd | EffectType::Buffupdate)
         || change.buff_act_id.unwrap_or_default() != 0
         || change.config_effect.unwrap_or_default() != 0
-        || kind == EffectType::Buffadd && change.buff.as_ref()?.from_uid != Some(source_uid)
+        || kind == EffectType::Buffadd
+            && change.buff.as_ref()?.from_uid.unwrap_or_default() != source_uid
     {
         return None;
     }
