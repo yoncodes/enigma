@@ -88,6 +88,10 @@ pub(crate) fn include_assist_caster(
     }
 }
 
+pub fn device_cast(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    args.is_empty().then_some(ParsedConditionKind::DeviceCast)
+}
+
 pub fn device_hurt_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     args.is_empty()
         .then_some(ParsedConditionKind::UseDeviceSkill)

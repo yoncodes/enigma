@@ -157,13 +157,19 @@ fn conduit_ultimate_compound_counts_only_device_ultimates() {
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
-    let emit = |skill_id| {
+    let emit = |skill_id, mode| {
         let mut invocation: SkillInvocation = SkillRequest {
             source_uid: 10,
             skill_id: 116370013,
         }
         .into();
         invocation.condition_key = Some(DefinitionKey::new(792208, "UseDeviceSkill"));
+        invocation.phase = Some(SkillPhase::AfterDamage);
+        let BattleEvent::SkillAction(mut action) = super::skill_action_event(0, 0) else {
+            unreachable!();
+        };
+        action.skill_id = skill_id;
+        action.mode = mode;
         emit_all_ops(
             invocation,
             &managers,
@@ -171,27 +177,21 @@ fn conduit_ultimate_compound_counts_only_device_ultimates() {
             &catalog,
             &mut RoundDeterminism::default(),
             TargetContext::default(),
-            &SkillOpTrigger::Event(BattleEvent::ConduitActivated(
-                crate::engine::event::payload::ConduitActivatedEvent {
-                    source_uid: 10,
-                    team: 1,
-                    skill_id,
-                    power_id: 1,
-                    activation_cost: 1,
-                    spent: 1,
-                },
-            )),
+            &SkillOpTrigger::Event(BattleEvent::SkillAction(action)),
         )
         .unwrap()
     };
 
-    let ultimate = emit(31440131);
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    let ultimate = emit(31440131, SkillExecutionMode::Device);
     assert!(matches!(
         ultimate.as_slice(),
         [RuleOp::Command(BattleCommand::Indicator(change))]
             if change.indicator_id == 3712 && change.amount == 1
     ));
-    assert!(emit(31440111).is_empty());
+    assert!(emit(31440111, SkillExecutionMode::Device).is_empty());
+    assert!(emit(31440131, SkillExecutionMode::Active).is_empty());
 }
 
 #[test]

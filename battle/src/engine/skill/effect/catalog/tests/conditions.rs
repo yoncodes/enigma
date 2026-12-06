@@ -45,7 +45,7 @@ fn shared_rouge2_battle_tag_does_not_invent_a_round_end_trigger() {
 }
 
 #[test]
-fn device_ultimate_compound_uses_the_activation_driver_in_either_order() {
+fn device_ultimate_compound_uses_the_device_cast_driver_in_either_order() {
     init_config();
 
     for raw in ["25208&792208", "792208&25208"] {
@@ -76,8 +76,8 @@ fn device_ultimate_compound_uses_the_activation_driver_in_either_order() {
             Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(
                 crate::engine::skill::rule::route::ConditionTrigger {
                     key: crate::engine::skill::rule::DefinitionKey::new(792208, "UseDeviceSkill",),
-                    event: crate::engine::event::kind::EventKind::ConduitActivated,
-                    phase: None,
+                    event: crate::engine::event::kind::EventKind::SkillAction,
+                    phase: Some(crate::engine::skill::action::SkillPhase::AfterDamage),
                 },
             ))
         );

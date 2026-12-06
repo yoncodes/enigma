@@ -284,7 +284,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
 }
 
 #[test]
-fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive() {
+fn twins_device_cast_consumes_chirp_signal_through_the_captured_passive() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -312,7 +312,7 @@ fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive()
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
-    let result = run_event(
+    let result = run(
         &mut managers,
         &pool,
         &catalog,
@@ -321,14 +321,14 @@ fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive()
             current_round: 1,
             ..Default::default()
         },
-        BattleEvent::ConduitActivated(crate::engine::event::payload::ConduitActivatedEvent {
-            source_uid: 10,
-            team: 1,
-            skill_id: 31490011,
-            power_id: 1,
-            activation_cost: 10,
-            spent: 10,
-        }),
+        [RuleOp::Skill(SkillInvocation {
+            mode: SkillExecutionMode::Device,
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 31490111,
+            }
+            .into()
+        })],
     )
     .unwrap();
 
@@ -340,13 +340,12 @@ fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive()
         managers.buff.snapshot(11, 111).and_then(|buff| buff.layer),
         Some(1)
     );
-    assert!(result.frames.iter().any(|frame| matches!(
-        frame.owner,
-        FrameOwner::Skill {
-            skill_id: 116385685,
-            ..
-        }
-    )));
+    assert!(
+        result
+            .frames
+            .iter()
+            .any(|frame| frame_contains_skill(frame, 116385685))
+    );
 }
 
 #[test]

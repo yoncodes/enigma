@@ -530,6 +530,7 @@ pub(super) fn condition_kind_matches(
             }
             None => context.active_skill_is_attack && active_skill_has_real_source(pool, context),
         },
+        ParsedConditionKind::DeviceCast => actions::device_cast(source_uid, context),
         ParsedConditionKind::UseDeviceSkill => actions::use_device_skill(pool, context),
         ParsedConditionKind::SpecificSkill { group, rank } => {
             actions::specific_skill(group, rank, source_uid, pool, context)

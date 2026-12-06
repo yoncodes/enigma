@@ -368,6 +368,7 @@ pub enum ParsedConditionKind {
     },
     UseSkillRank(Vec<i32>),
     UseHurtSkill,
+    DeviceCast,
     UseDeviceSkill,
     SpecificSkill {
         group: i32,

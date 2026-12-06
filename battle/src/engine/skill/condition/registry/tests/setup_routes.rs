@@ -594,22 +594,24 @@ fn conduit_cost_uses_its_exact_activation_subscription() {
 }
 
 #[test]
-fn use_device_skill_uses_its_exact_activation_subscription() {
+fn use_device_skill_runs_after_device_cast_damage() {
     assert_eq!(
         parse(792208, "UseDeviceSkill", &[]),
-        Some(ParsedConditionKind::None(NoneMode::Unconditional))
+        Some(ParsedConditionKind::DeviceCast)
     );
     assert_eq!(parse(792208, "UseDeviceSkill", &["1".into()]), None);
     let definition = find_key(792208, "UseDeviceSkill").unwrap();
     assert_eq!(
         definition.role,
         ConditionRole::Trigger {
-            event: EventKind::ConduitActivated,
-            phase: None,
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
         }
     );
-    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
-    assert_eq!(definition.reaction_frame_scope, ReactionFrameScope::Causing);
+    assert_eq!(
+        definition.reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
+    );
     assert!(find_key(792208, "PerDeviceCurrCost").is_none());
 }
 
