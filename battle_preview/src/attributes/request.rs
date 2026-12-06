@@ -100,9 +100,6 @@ pub(super) fn request_metadata(request_path: &Path) -> anyhow::Result<BattleRequ
                 .or_else(|| selection.get("hero_uid"))
                 .ok_or_else(|| anyhow::anyhow!("equipment selection is missing hero uid"))?,
         )?;
-        if hero_uid < 0 {
-            anyhow::bail!("equipment selection has invalid hero uid {hero_uid}");
-        }
         let equip_uids = selection
             .get("equipUid")
             .or_else(|| selection.get("equip_uid"))
@@ -117,6 +114,9 @@ pub(super) fn request_metadata(request_path: &Path) -> anyhow::Result<BattleRequ
             .collect::<anyhow::Result<Vec<_>>>()?;
         if equip_uids.iter().any(|uid| *uid < 0) {
             anyhow::bail!("negative equipment uid selected for hero {hero_uid}");
+        }
+        if hero_uid < 0 && equip_uids != [0] {
+            anyhow::bail!("equipment selection has invalid hero uid {hero_uid}");
         }
         if hero_uid == 0 {
             continue;

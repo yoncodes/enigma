@@ -432,3 +432,57 @@ fn duplicate_request_equipment_rows_fail_loudly() {
     );
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn configured_aid_equipment_requires_one_zero_and_unique_owner() {
+    let directory = test_directory("configured-aid-equipment-rows");
+    let path = directory.join("StartDungeonRequest.json");
+    let write_request = |aid_row| {
+        let request = serde_json::json!({
+            "fightGroup": {
+                "equips": [
+                    { "heroUid": "-1", "equipUid": ["0"] },
+                    aid_row,
+                    { "heroUid": 42, "equipUid": [200] }
+                ]
+            }
+        });
+        fs::write(&path, serde_json::to_vec(&request).unwrap()).unwrap();
+    };
+
+    write_request(serde_json::json!({ "heroUid": "-2", "equipUid": ["0"] }));
+    assert_eq!(
+        request_metadata(&path).unwrap().selected_equips,
+        HashMap::from([(42, 200)])
+    );
+
+    for equipment in [
+        serde_json::json!([]),
+        serde_json::json!([0, 0]),
+        serde_json::json!([200]),
+    ] {
+        write_request(serde_json::json!({ "heroUid": "-2", "equipUid": equipment }));
+        assert!(
+            request_metadata(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("invalid hero uid -2")
+        );
+    }
+    write_request(serde_json::json!({ "heroUid": "-2" }));
+    assert!(
+        request_metadata(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("invalid hero uid -2")
+    );
+
+    write_request(serde_json::json!({ "heroUid": "-1", "equipUid": [0] }));
+    assert!(
+        request_metadata(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate equipment selection for hero -1")
+    );
+    fs::remove_dir_all(directory).unwrap();
+}
