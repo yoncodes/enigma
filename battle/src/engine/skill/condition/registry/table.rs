@@ -476,7 +476,7 @@ condition_definitions! {
     [2203] "LifeMore" => parse::hp_more, predicate(&[]);
     [2210] "LifeMore" => hp::more_than_permille, attack_only(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage));
     [2301] "LifeMore" => parse::hp_more, event_trigger(EventKind::SmallRoundEnd, None);
-    [2304] "LifeMore" => parse::hp_more, predicate(&[EventKind::HpLost]);
+    [2304] "LifeMore" => parse::hp_more, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [744203] "PerHp" => hp::per_hp, predicate(&[EventKind::HpLost]);
     [12203] "LostLifePer" => hp::per_lost_hp, predicate(&[EventKind::HpLost]);
     [623203] "HpLostRatio" => hp::per_lost_hp, predicate(&[EventKind::HpLost]);
