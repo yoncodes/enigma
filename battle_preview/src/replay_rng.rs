@@ -14,6 +14,7 @@ mod conduit_chance;
 mod conduit_ex_point_rolls;
 mod delegated_ultimate;
 mod opening_buffs;
+mod opening_direct_target;
 mod periodic_origin_crit;
 mod power_card_rank;
 mod random_arsenal;
@@ -51,6 +52,8 @@ pub fn opening_determinism(
             &catalog, round,
         ));
     }
+    determinism
+        .enqueue_skill_target_choices(opening_direct_target::choices(&catalog, fight, round));
     determinism.enqueue_hand_rank_choices(opening_hand_rank_choices(game_data, fight, round));
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
     determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));
