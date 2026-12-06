@@ -1,6 +1,65 @@
 use super::*;
 
 #[test]
+fn round_start_harmonization_preserves_each_owned_passive_in_version_seven() {
+    use crate::engine::runtime::determinism::ConditionRandomChoice;
+
+    crate::test_support::init_config();
+    let passive = 103377010;
+    for (version, expected) in [(7, 100), (6, 50)] {
+        let fight = Fight {
+            version: Some(version),
+            custom_data: vec![sonettobuf::CustomData {
+                r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+                data: Some(
+                    r#"{"career":4,"attrFinalVal":{"101":6,"102":16,"103":12,"104":4,"105":11}}"#
+                        .to_owned(),
+                ),
+            }],
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3149),
+                    entity_type: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ex_point_type: Some(4),
+                    ex_point_max: Some(100),
+                    passive_skill: vec![passive, passive],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_condition_random_choices(vec![
+            ConditionRandomChoice {
+                skill_id: passive,
+                source_uid: 10,
+                opcode: 1022101,
+                roll: 0,
+            };
+            2
+        ]);
+        run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            SetupStage::RoundStartCondition,
+            101,
+        )
+        .unwrap();
+        assert_eq!(managers.ex_point.get(10), expected, "version {version}");
+    }
+}
+
+#[test]
 fn version_seven_enter_fight_commits_assist_passives_before_side_rules() {
     crate::test_support::init_config();
     for version in [7, 6] {

@@ -298,7 +298,7 @@ condition_definitions! {
     [1021101] "BattleTagCheck" => battle_tag::present, predicate(&[]);
     [1021203 as CAST_BATTLE_TAG_KEY] "BattleTagCheck" => battle_tag::present, predicate(&[]);
     [1022203] "Rouge2AttrExRand" => parse::rouge2_cast_attribute_random, predicate(&[]);
-    [1022101] "Rouge2AttrExRand" => parse::rouge2_attribute_random, setup_route(SetupStage::RoundStartCondition, 101, &[]);
+    [1022101] "Rouge2AttrExRand" => parse::rouge2_attribute_random, per_owned_passive_v7(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [10211061] "BattleTagCheck" => battle_tag::present, shows_empty_cast(in_shared_independent_frame(reaction_targets_owner(event_trigger(EventKind::ActionQueueSubmitted, None))));
     [10221061] "Rouge2AttrExRand" => parse::rouge2_attribute_random, predicate(&[]);
     [1021209] "BattleTagCheck" => battle_tag::present, after_shared_hit(predicate(&[EventKind::TargetAttacked]));

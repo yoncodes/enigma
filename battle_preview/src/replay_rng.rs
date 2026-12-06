@@ -37,11 +37,19 @@ pub fn opening_determinism(
             .into_iter()
             .chain(random_arsenal::choices(&catalog, round)),
     );
-    determinism
-        .enqueue_condition_random_choices(conduit_ex_point_rolls::opening_choices(&catalog, round));
+    let limit_fight = opening_buffs::before_deal(fight, round);
     if battle::tooling::replay::uses_current_round_setup(fight.version) {
+        determinism.replace_condition_outcomes(conduit_ex_point_rolls::opening_outcomes(
+            &catalog,
+            &limit_fight,
+            round,
+        ));
         determinism
             .enqueue_skill_target_choices(random_grant_target::opening_choices(&catalog, round));
+    } else {
+        determinism.enqueue_condition_random_choices(conduit_ex_point_rolls::opening_choices(
+            &catalog, round,
+        ));
     }
     determinism.enqueue_hand_rank_choices(opening_hand_rank_choices(game_data, fight, round));
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
@@ -59,7 +67,6 @@ pub fn opening_determinism(
         .flat_map(|team| &team.entitys)
         .filter_map(|entity| Some((entity.uid?, entity.ex_skill?)))
         .collect::<std::collections::HashSet<_>>();
-    let limit_fight = opening_buffs::before_deal(fight, round);
     let reserved_ultimate_slots = draws
         .iter()
         .filter(|card| {
@@ -117,12 +124,9 @@ pub fn seed_round_determinism(
     if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
-    let harmonization = conduit_ex_point_rolls::round_start_choices(runtime, catalog, round);
-    runtime.seed_condition_random_choices(
-        harmonization
-            .into_iter()
-            .chain(shown_cast_rolls::choices(catalog, round)),
-    );
+    let harmonization = conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round);
+    runtime.seed_condition_outcomes(harmonization);
+    runtime.seed_condition_random_choices(shown_cast_rolls::choices(catalog, round));
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
     seed_action_determinism(runtime, catalog, round);
 }

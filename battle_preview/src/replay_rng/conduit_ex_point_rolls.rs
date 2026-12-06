@@ -1,11 +1,17 @@
 use battle::tooling::{
-    conduit_ex_point_overflow_bank_act, conduit_ex_point_type, replay::ConditionRandomChoice,
-    scan::SkillEffectCatalog,
+    conduit_ex_point_overflow_bank_act, conduit_ex_point_type,
+    replay::{ConditionOutcomes, ConditionRandomChoice},
+    scan::{
+        SetupStage, SkillEffectCatalog,
+        condition_registry::{SetupMultiplicity, find_key},
+    },
 };
-use sonettobuf::{ActEffect, FightRound, FightStep, effect_type_enum::EffectType};
+use sonettobuf::{ActEffect, FightEntityInfo, FightRound, FightStep, effect_type_enum::EffectType};
 
+mod owned;
 mod round_start;
-pub(super) use round_start::round_start_choices;
+pub(super) use owned::opening_outcomes;
+pub(super) use round_start::round_start_outcomes;
 
 const PASS: i32 = 0;
 const FAIL: i32 = 999;
@@ -15,6 +21,64 @@ pub(super) fn opening_choices(
     round: &FightRound,
 ) -> Vec<ConditionRandomChoice> {
     observed_opening_choices(&catalog.random_self_conduit_ex_point_skills(), round)
+}
+
+struct Grant {
+    skill_id: i32,
+    opcode: i32,
+    amount: i32,
+    multiplicity: SetupMultiplicity,
+}
+
+impl Grant {
+    fn count(&self, entity: &FightEntityInfo, version_seven: bool) -> usize {
+        let count = entity
+            .passive_skill
+            .iter()
+            .filter(|&&id| id == self.skill_id)
+            .count();
+        if version_seven && self.multiplicity == SetupMultiplicity::PerOwnedPassiveV7 {
+            count
+        } else {
+            count.min(1)
+        }
+    }
+
+    fn outcomes(&self, source_uid: i64, passes: usize, count: usize) -> ConditionOutcomes {
+        ConditionOutcomes {
+            skill_id: self.skill_id,
+            source_uid,
+            opcode: self.opcode,
+            passes,
+            misses: count - passes,
+        }
+    }
+}
+
+fn configured_grants(catalog: &SkillEffectCatalog) -> impl Iterator<Item = Grant> {
+    catalog
+        .random_self_conduit_ex_point_skills()
+        .into_iter()
+        .filter_map(|(skill_id, opcode)| {
+            let mut slots = catalog.get(skill_id)?.slots.iter().filter_map(|slot| {
+                let key = slot
+                    .setup_keys(SetupStage::RoundStartCondition, 101)
+                    .into_iter()
+                    .find(|key| key.opcode == opcode)?;
+                let definition = find_key(key.opcode, key.type_name)?;
+                let amount = slot.behavior.arg(0)?;
+                (amount > 0).then_some(Grant {
+                    skill_id,
+                    opcode,
+                    amount,
+                    multiplicity: definition.setup_multiplicity,
+                })
+            });
+            let (Some(grant), None) = (slots.next(), slots.next()) else {
+                return None;
+            };
+            Some(grant)
+        })
 }
 
 fn observed_opening_choices(

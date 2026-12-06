@@ -1,5 +1,5 @@
 use super::*;
-use sonettobuf::{ActEffect, FightExPointInfo};
+use sonettobuf::{ActEffect, Fight, FightExPointInfo};
 
 fn gain(target: i64, amount: i32) -> ActEffect {
     ActEffect {
@@ -201,7 +201,7 @@ fn observed_holders(catalog: &SkillEffectCatalog, round: &FightRound, amount: i3
                 uid: Some(uid),
                 ..Default::default()
             };
-            round_start::observed_roll(round, index, &holders, &entity, amount) == Some(PASS)
+            round_start::observed_passes(round, index, &holders, &entity, amount, 1) == Some(1)
         })
         .collect()
 }
@@ -346,9 +346,9 @@ fn an_absent_holder_is_a_miss_only_if_a_gain_would_be_visible() {
             ..Default::default()
         };
         let (index, holders) = round_start::observed_group(&catalog, &round).unwrap();
-        round_start::observed_roll(&round, index, &holders, &entity, 50)
+        round_start::observed_passes(&round, index, &holders, &entity, 50, 1)
     };
-    assert_eq!(observe(70, 15), Some(FAIL));
+    assert_eq!(observe(70, 15), Some(0));
     assert_eq!(observe(100, 15), None);
     assert_eq!(observe(70, -30), None);
 }
@@ -392,9 +392,88 @@ fn a_full_gauge_can_still_show_a_gain_in_its_active_bank() {
             ..Default::default()
         };
         let (index, holders) = round_start::observed_group(&catalog, &round).unwrap();
-        round_start::observed_roll(&round, index, &holders, &entity, 50)
+        round_start::observed_passes(&round, index, &holders, &entity, 50, 1)
     };
-    assert_eq!(observe(10, 25), Some(FAIL));
+    assert_eq!(observe(10, 25), Some(0));
     assert_eq!(observe(50, 50), None);
     assert_eq!(observe(10, 5), None);
+}
+
+#[test]
+fn opening_imports_counts_without_identifying_roll_ordinals() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                passive_skill: vec![103377010, 103377010],
+                ex_point_max: Some(100),
+                buffs: vec![sonettobuf::BuffInfo {
+                    buff_id: Some(31450173),
+                    uid: Some(17),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let observe = |opening_balance: Option<ActEffect>, last_credit, setup_skill| {
+        let mut receipts = vec![
+            nested(FightStep {
+                act_id: Some(setup_skill),
+                from_id: Some(1),
+                ..Default::default()
+            }),
+            bank_at(1, 20),
+            gain(1, 30),
+        ];
+        receipts.extend(last_credit);
+        let round = FightRound {
+            ex_point_info: vec![FightExPointInfo {
+                ex_point: Some(100),
+                current_hp: Some(500),
+                ..holder(1)
+            }],
+            fight_step: vec![
+                FightStep {
+                    act_effect: opening_balance.into_iter().collect(),
+                    ..Default::default()
+                },
+                FightStep {
+                    act_effect: vec![
+                        nested(FightStep {
+                            act_effect: receipts,
+                            ..Default::default()
+                        }),
+                        nested(FightStep {
+                            act_effect: vec![nested(FightStep {
+                                act_id: Some(725400131),
+                                from_id: Some(2),
+                                ..Default::default()
+                            })],
+                            ..Default::default()
+                        }),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        opening_outcomes(&catalog, &fight, &round)
+            .into_iter()
+            .map(|outcome| (outcome.passes, outcome.misses))
+            .collect::<Vec<_>>()
+    };
+    let initial = Some(bank_at(1, 0));
+    assert_eq!(
+        observe(initial.clone(), Some(bank_at(1, 50)), 725400131),
+        [(2, 0)]
+    );
+    assert_eq!(observe(initial.clone(), None, 725400131), [(1, 1)]);
+    assert!(observe(initial, None, 116320022).is_empty());
+    assert!(observe(None, None, 725400131).is_empty());
 }

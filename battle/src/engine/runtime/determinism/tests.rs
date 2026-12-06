@@ -1,9 +1,37 @@
 use sonettobuf::CardInfo;
+use std::collections::HashSet;
 
 use super::{
-    AiSkillChoice, ConditionRandomChoice, CrystalReuseChoice, MoxieReductionResistanceChoice,
-    RoundDeterminism,
+    AiSkillChoice, ConditionOutcomes, ConditionRandomChoice, CrystalReuseChoice,
+    MoxieReductionResistanceChoice, RoundDeterminism,
 };
+
+#[test]
+fn unordered_condition_observation_preserves_counts_and_randomizes_order() {
+    let mut orders = HashSet::new();
+    for offset in 0..16 {
+        let mut natural = RoundDeterminism::default();
+        for _ in 0..offset {
+            natural.lua_random_index(2);
+        }
+        let mut replay = natural.clone();
+        replay.replace_condition_outcomes(vec![ConditionOutcomes {
+            skill_id: 7,
+            source_uid: 10,
+            opcode: 11,
+            passes: 1,
+            misses: 1,
+        }]);
+        let outcomes = std::array::from_fn(|_| replay.condition_random_roll(7, 10, 11));
+        orders.insert(outcomes);
+        natural.lua_random_index(2);
+        assert_eq!(
+            replay.condition_random_roll(7, 10, 11),
+            natural.condition_random_roll(7, 10, 11)
+        );
+    }
+    assert_eq!(orders, HashSet::from([[0, 999], [999, 0]]));
+}
 
 #[test]
 fn crit_roll_respects_impossible_and_guaranteed_chances() {

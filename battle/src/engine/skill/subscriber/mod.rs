@@ -702,8 +702,8 @@ fn collect_setup_stage(
     if !split_array_sync && stage == SetupStage::DefenderArraySync {
         return Ok(Vec::new());
     }
-    let opening_entry =
-        stage == SetupStage::EnterFight && managers.fight_version() == FightVersion::V7;
+    let version_seven = managers.fight_version() == FightVersion::V7;
+    let opening_entry = stage == SetupStage::EnterFight && version_seven;
     let opposing_array = round_start_team
         .filter(|_| {
             managers.fight_version() == FightVersion::V7 && stage == SetupStage::RoundStartLate
@@ -713,6 +713,8 @@ fn collect_setup_stage(
     for entity in subscriber_entities(pool) {
         let mut sources = if split_array_sync || opening_entry {
             entity_skill_sources(entity, pool, managers)
+        } else if version_seven {
+            setup_skill_owners(entity, pool, managers, catalog, stage, priority)
         } else {
             entity_skill_owners(entity, pool, managers)
         };
@@ -780,7 +782,7 @@ fn collect_setup_stage(
             skill_id,
         })?;
         check_conditions(catalog, skill_id)?;
-        let owned_occurrence = if opening_entry && skill.source == SkillSource::EntityPassive {
+        let owned_occurrence = if version_seven && skill.source == SkillSource::EntityPassive {
             let next = occurrences.entry((owner_uid, skill_id)).or_insert(0);
             let occurrence = *next;
             *next += 1;
@@ -797,11 +799,12 @@ fn collect_setup_stage(
                 {
                     continue;
                 }
-                let occurrence = if key == condition_registry::ENTER_FIGHT_KEY {
-                    owned_occurrence
-                } else {
-                    0
-                };
+                let occurrence =
+                    if key == condition_registry::ENTER_FIGHT_KEY || repeats_owned_setup(key) {
+                        owned_occurrence
+                    } else {
+                        0
+                    };
                 let subscriber = SetupSubscriber {
                     owner_uid,
                     skill_id,
@@ -893,6 +896,36 @@ fn entity_skill_owners(
     let mut seen = std::collections::HashSet::new();
     skills.retain(|skill| seen.insert(skill.identity()));
     skills
+}
+
+fn setup_skill_owners(
+    entity: &TargetEntity,
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    stage: SetupStage,
+    priority: i32,
+) -> Vec<OwnedSkill> {
+    let mut skills = entity_skill_sources(entity, pool, managers);
+    let mut seen = std::collections::HashSet::new();
+    skills.retain(|skill| {
+        seen.insert(skill.identity())
+            || (skill.source == SkillSource::EntityPassive
+                && catalog.get(skill.skill_id).is_some_and(|effect| {
+                    effect.slots.iter().any(|slot| {
+                        slot.setup_keys(stage, priority)
+                            .into_iter()
+                            .any(repeats_owned_setup)
+                    })
+                }))
+    });
+    skills
+}
+
+fn repeats_owned_setup(key: DefinitionKey) -> bool {
+    condition_registry::find_key(key.opcode, key.type_name).is_some_and(|definition| {
+        definition.setup_multiplicity == condition_registry::SetupMultiplicity::PerOwnedPassiveV7
+    })
 }
 
 fn entity_skill_sources(

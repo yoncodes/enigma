@@ -43,7 +43,7 @@ fn bank_has_room(round: &FightRound, index: usize, entity: &FightEntityInfo, uid
             return false;
         };
         let key = (uid, instance);
-        let Some(mut balance) = round.fight_step[..index]
+        let Some(mut balance) = round.fight_step[..=index]
             .iter()
             .rev()
             .find_map(|step| previous_balance(step, key))

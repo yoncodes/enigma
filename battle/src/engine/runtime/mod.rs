@@ -426,6 +426,10 @@ impl BattleRuntime {
         self.determinism.replace_conduit_condition_rolls(rolls);
     }
 
+    pub fn seed_condition_outcomes(&mut self, outcomes: Vec<determinism::ConditionOutcomes>) {
+        self.determinism.replace_condition_outcomes(outcomes);
+    }
+
     pub fn seed_delegated_caster_choices(
         &mut self,
         choices: impl IntoIterator<Item = determinism::DelegatedCasterChoice>,

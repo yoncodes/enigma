@@ -41,6 +41,7 @@ pub const fn definition(
         companion_setup: metadata.companion_setup,
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
+        setup_multiplicity: metadata.setup_multiplicity,
         opposing_array_setup: metadata.opposing_array_setup,
         defender_setup_after_power_clear: metadata.defender_setup_after_power_clear,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
@@ -82,6 +83,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
         defender_setup_after_power_clear: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
@@ -132,6 +134,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
         defender_setup_after_power_clear: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
@@ -177,6 +180,7 @@ pub const fn setup_route(
         companion_setup: &[],
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
         defender_setup_after_power_clear: false,
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
@@ -186,6 +190,11 @@ pub const fn setup_route(
 
 pub(super) const fn strict_arguments(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.strict_arguments = true;
+    metadata
+}
+
+pub(super) const fn per_owned_passive_v7(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.setup_multiplicity = SetupMultiplicity::PerOwnedPassiveV7;
     metadata
 }
 

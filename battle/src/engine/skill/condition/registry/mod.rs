@@ -51,10 +51,11 @@ pub use metadata::{
 };
 use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
-    enemy_buff_family_self_grant, moxie_spend_targets, phased_predicate, qualifies_driver,
-    reads_psychube_target_at_action_start, released_target_hit, requires_behavior,
-    requires_event_driver, shows_empty_cast, strict_arguments, team_buff_layer_reward,
-    timed_array_deployment, uses_inherited_skill_targets, with_attacker_setup_override,
+    enemy_buff_family_self_grant, moxie_spend_targets, per_owned_passive_v7, phased_predicate,
+    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    requires_behavior, requires_event_driver, shows_empty_cast, strict_arguments,
+    team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
+    with_attacker_setup_override,
 };
 pub use table::DEFINITIONS;
 pub(crate) use table::*;
@@ -362,6 +363,12 @@ impl SkillActionTriggerPolicy {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupMultiplicity {
+    PerSkill,
+    PerOwnedPassiveV7,
+}
+
 pub struct ConditionDefinition {
     pub key: DefinitionKey,
     pub parse: Parser,
@@ -397,6 +404,7 @@ pub struct ConditionDefinition {
     pub companion_setup: &'static [(SetupStage, i32)],
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
+    pub setup_multiplicity: SetupMultiplicity,
     pub(crate) opposing_array_setup: bool,
     pub(crate) defender_setup_after_power_clear: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
@@ -437,6 +445,7 @@ pub struct ConditionMetadata {
     pub companion_setup: &'static [(SetupStage, i32)],
     pub reactivation_events: &'static [EventKind],
     pub setup_frame_scope: SetupFrameScope,
+    setup_multiplicity: SetupMultiplicity,
     pub(crate) opposing_array_setup: bool,
     pub(crate) defender_setup_after_power_clear: bool,
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,

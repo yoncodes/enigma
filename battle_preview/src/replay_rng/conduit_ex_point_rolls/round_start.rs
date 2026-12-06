@@ -1,33 +1,19 @@
-use super::{FAIL, PASS, bank_marker_uid, conduit_holders, granted_uids};
+use super::{bank_marker_uid, conduit_holders, configured_grants, granted_uids, owned};
 use battle::tooling::{
-    replay::{ConditionRandomChoice, ReplayBattle},
+    replay::{ConditionOutcomes, ReplayBattle},
     scan::{ConditionDriver, SetupStage, SkillEffectCatalog},
 };
 use sonettobuf::{ActEffect, FightRound, FightStep, FightTeam, effect_type_enum::EffectType};
 
 mod observability;
 
-pub(in super::super) fn round_start_choices(
+pub(in super::super) fn round_start_outcomes(
     runtime: &ReplayBattle,
     catalog: &SkillEffectCatalog,
     round: &FightRound,
-) -> Vec<ConditionRandomChoice> {
-    let mut skills = catalog
-        .random_self_conduit_ex_point_skills()
-        .into_iter()
-        .filter_map(|(skill, opcode)| {
-            let mut slots = catalog.get(skill)?.slots.iter().filter(|slot| {
-                slot.setup_keys(SetupStage::RoundStartCondition, 101)
-                    .iter()
-                    .any(|key| key.opcode == opcode)
-            });
-            let (Some(slot), None) = (slots.next(), slots.next()) else {
-                return None;
-            };
-            let amount = slot.behavior.arg(0)?;
-            (amount > 0).then_some((skill, opcode, amount))
-        });
-    let (Some((skill_id, opcode, amount)), None) = (skills.next(), skills.next()) else {
+) -> Vec<ConditionOutcomes> {
+    let mut skills = configured_grants(catalog);
+    let (Some(rule), None) = (skills.next(), skills.next()) else {
         return Vec::new();
     };
     let Some((index, holders)) = observed_group(catalog, round) else {
@@ -37,27 +23,24 @@ pub(in super::super) fn round_start_choices(
         .into_iter()
         .filter_map(|source_uid| {
             let entity = runtime.entity_info(source_uid)?;
-            if !entity.passive_skill.contains(&skill_id) {
+            let count = rule.count(&entity, runtime.uses_current_round_setup());
+            if count == 0 {
                 return None;
             }
-            let roll = observed_roll(round, index, &holders, &entity, amount)?;
-            Some(ConditionRandomChoice {
-                skill_id,
-                source_uid,
-                opcode,
-                roll,
-            })
+            let passes = observed_passes(round, index, &holders, &entity, rule.amount, count)?;
+            Some(rule.outcomes(source_uid, passes, count))
         })
         .collect()
 }
 
-pub(super) fn observed_roll(
+pub(super) fn observed_passes(
     round: &FightRound,
     index: usize,
     holders: &[i64],
     entity: &sonettobuf::FightEntityInfo,
     amount: i32,
-) -> Option<i32> {
+    count: usize,
+) -> Option<usize> {
     let uid = entity.uid?;
     let mut receipts = round.fight_step[index]
         .act_effect
@@ -65,15 +48,42 @@ pub(super) fn observed_roll(
         .zip(holders)
         .filter(|(_, holder)| **holder == uid);
     if let Some((effect, _)) = receipts.next() {
-        return (receipts.next().is_none()
-            && proves_grant(
-                effect.fight_step.as_ref()?,
-                &round.fight_step[..index],
-                amount,
-            ))
-        .then_some(PASS);
+        if receipts.next().is_some() {
+            return None;
+        }
+        let child = effect.fight_step.as_ref()?;
+        let receipts = child.act_effect.iter().collect::<Vec<_>>();
+        return passes_from_receipts(round, index, &receipts, entity, amount, count);
     }
-    observability::can_exclude_grant(round, index, entity).then_some(FAIL)
+    passes_from_receipts(round, index, &[], entity, amount, count)
+}
+
+pub(super) fn passes_from_receipts(
+    round: &FightRound,
+    index: usize,
+    receipts: &[&ActEffect],
+    entity: &sonettobuf::FightEntityInfo,
+    amount: i32,
+    count: usize,
+) -> Option<usize> {
+    if receipts.is_empty() {
+        return observability::can_exclude_grant(round, index, entity).then_some(0);
+    }
+    let before = &round.fight_step[..index];
+    if count == 1 {
+        return proves_grant(receipts, before, amount).then_some(1);
+    }
+    let points = owned::credited_points(receipts, before)?;
+    if points <= 0 {
+        return None;
+    }
+    let amount = i64::from(amount);
+    let passes = usize::try_from((points - 1) / amount + 1).ok()?;
+    (passes == count
+        || (passes < count
+            && points % amount == 0
+            && observability::can_exclude_grant(round, index, entity)))
+    .then_some(passes)
 }
 
 pub(super) fn observed_group(
@@ -105,8 +115,8 @@ pub(super) fn observed_group(
         .then_some((index, granted))
 }
 
-fn proves_grant(child: &FightStep, before: &[FightStep], amount: i32) -> bool {
-    match child.act_effect.as_slice() {
+fn proves_grant(receipts: &[&ActEffect], before: &[FightStep], amount: i32) -> bool {
+    match receipts {
         [receipt] => {
             bank_balance(receipt).is_some_and(|(_, balance)| balance > 0)
                 || gauge_gain(receipt) == Some(amount)
@@ -132,13 +142,13 @@ fn proves_grant(child: &FightStep, before: &[FightStep], amount: i32) -> bool {
     }
 }
 
-fn gauge_gain(effect: &ActEffect) -> Option<i32> {
+pub(super) fn gauge_gain(effect: &ActEffect) -> Option<i32> {
     (effect.effect_type == Some(EffectType::Expointchange as i32))
         .then_some(effect.effect_num?)
         .filter(|gain| *gain > 0)
 }
 
-fn bank_balance(effect: &ActEffect) -> Option<((i64, i64), i32)> {
+pub(super) fn bank_balance(effect: &ActEffect) -> Option<((i64, i64), i32)> {
     let [marker] = effect.fight_step.as_ref()?.act_effect.as_slice() else {
         return None;
     };
@@ -153,12 +163,26 @@ fn marker_balance(marker: &ActEffect) -> Option<((i64, i64), i32)> {
     (*balance >= 0).then_some(((uid, marker.reserve_id?), *balance))
 }
 
-fn previous_balance(step: &FightStep, instance: (i64, i64)) -> Option<i32> {
+pub(super) fn previous_balance(step: &FightStep, instance: (i64, i64)) -> Option<i32> {
     step.act_effect.iter().rev().find_map(|effect| {
         if let Some((key, balance)) = marker_balance(effect)
             && key == instance
         {
             return Some(balance);
+        }
+        if effect.effect_type == Some(EffectType::Buffadd as i32)
+            && effect.target_id == Some(instance.0)
+            && let Some(buff) = effect
+                .buff
+                .as_ref()
+                .filter(|buff| buff.uid == Some(instance.1))
+            && let Some(info) = buff
+                .act_info
+                .iter()
+                .find(|info| info.act_id == Some(super::conduit_ex_point_overflow_bank_act()))
+            && let [balance] = info.param.as_slice()
+        {
+            return (*balance >= 0).then_some(*balance);
         }
         previous_balance(effect.fight_step.as_ref()?, instance)
     })

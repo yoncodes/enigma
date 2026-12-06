@@ -7,11 +7,13 @@ use crate::engine::{
     skill::action::SkillRequest,
 };
 
+mod condition_outcomes;
 mod conduit_aim;
 mod conduit_chance;
 mod hidden_enemy_moxie;
 mod paid_card_rank;
 mod random_buff;
+pub use condition_outcomes::ConditionOutcomes;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use conduit_chance::ConduitConditionRoll;
 pub use hidden_enemy_moxie::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
@@ -102,6 +104,7 @@ pub struct RoundDeterminism {
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
+    condition_outcomes: Vec<ConditionOutcomes>,
     conduit_condition_rolls: Vec<ConduitConditionRoll>,
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,
     indirect_heal_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
@@ -504,7 +507,8 @@ impl RoundDeterminism {
                 .roll
                 .clamp(0, 999);
         }
-        self.lua_random_index(1000).unwrap_or_default() as i32
+        self.take_condition_outcome(skill_id, source_uid, opcode)
+            .unwrap_or_else(|| self.lua_random_index(1000).unwrap_or_default() as i32)
     }
 
     pub fn roll_permille(&mut self, chance: i32) -> bool {

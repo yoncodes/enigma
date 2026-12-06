@@ -26,10 +26,11 @@ pub mod replay {
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
-                ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
-                CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice, HiddenEnemyMoxieGrant,
-                HiddenMoxieBoundary, MoxieReductionResistanceChoice, PaidCardRankChoice,
-                RandomBuffChoice, RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                ConditionOutcomes, ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot,
+                ConduitConditionRoll, CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice,
+                HiddenEnemyMoxieGrant, HiddenMoxieBoundary, MoxieReductionResistanceChoice,
+                PaidCardRankChoice, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
+                SkillTargetChoice,
             },
         },
     };
@@ -176,7 +177,7 @@ pub mod scan {
     }
 
     pub mod condition_registry {
-        pub use crate::engine::skill::condition::registry::find_key;
+        pub use crate::engine::skill::condition::registry::{SetupMultiplicity, find_key};
     }
 
     pub mod effect_catalog {
