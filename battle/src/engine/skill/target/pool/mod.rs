@@ -126,7 +126,6 @@ pub struct TargetContext {
     pub teammate_injury_count: i32,
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,
-    pub multi_hp_segment: i32,
     pub magic_circle_id: i32,
     pub magic_circle_source_uid: i64,
     pub added_magic_circle_id: i32,

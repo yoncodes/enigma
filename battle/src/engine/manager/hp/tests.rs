@@ -654,6 +654,91 @@ fn set_current_reports_the_new_absolute_hp() {
 }
 
 #[test]
+fn a_lethal_hit_consumes_one_hp_segment_until_the_last_bar() {
+    let mut hp = HpManager::default();
+    let attr = sonettobuf::HeroAttribute {
+        hp: Some(100),
+        multi_hp_idx: Some(0),
+        multi_hp_num: Some(3),
+        ..Default::default()
+    };
+    let mut entity = FightEntityInfo {
+        uid: Some(10),
+        current_hp: Some(30),
+        attr: Some(attr),
+        base_attr: Some(attr),
+        ..Default::default()
+    };
+    hp.register(&entity);
+    let hit = HpDamage {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "Damage"),
+        },
+        source_uid: 1,
+        target_uid: 10,
+        amount: 175,
+        config_effect: -1,
+        effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
+        assassinate: false,
+        ignore_riposte: false,
+        hurt: HurtInfoData {
+            from_uid: 1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 0,
+            skill_id: 0,
+            damage_from: HurtDamageFromType::Skill,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        },
+        leech: None,
+    };
+    let first = hp.execute_command(HpCommand::Damage(hit)).unwrap();
+    assert_eq!(first.applied_damage(), 30);
+    assert!(matches!(
+        first.next_segment,
+        Some(HpSegmentAdvance::Settled)
+    ));
+    assert!(!first.caused_death());
+    assert!(first.death.is_none());
+    hp.sync_entity(&mut entity);
+    assert_eq!(entity.current_hp, Some(100));
+    assert_eq!(entity.attr.unwrap().multi_hp_idx, Some(1));
+    assert_eq!(entity.base_attr.unwrap().multi_hp_idx, Some(1));
+
+    let second = hp
+        .execute_command(HpCommand::OriginDamage(HpLoss {
+            origin: hit.origin,
+            source_uid: hit.source_uid,
+            target_uid: hit.target_uid,
+            amount: hit.amount,
+            config_effect: hit.config_effect,
+            hurt: Some(HurtInfoData {
+                damage_from: HurtDamageFromType::SkillEffect,
+                ..hit.hurt
+            }),
+        }))
+        .unwrap();
+    assert_eq!(second.applied_damage(), 100);
+    assert!(second.next_segment.is_some());
+    assert!(!second.caused_death());
+    hp.sync_entity(&mut entity);
+    assert_eq!(entity.current_hp, Some(100));
+    assert_eq!(entity.attr.unwrap().multi_hp_idx, Some(2));
+
+    let last = hp.execute_command(HpCommand::Damage(hit)).unwrap();
+    assert_eq!(last.applied_damage(), 100);
+    assert!(last.next_segment.is_none());
+    assert!(last.caused_death());
+    assert_eq!(last.death.unwrap().transition().target_uid, 10);
+}
+
+#[test]
 fn kill_bypasses_shield_and_publishes_only_the_death_transition() {
     let mut hp = HpManager::default();
     hp.states.insert(

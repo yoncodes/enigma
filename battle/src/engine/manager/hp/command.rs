@@ -8,6 +8,7 @@ impl HpManager {
         if let Some(attr) = entity.attr.as_mut() {
             attr.hp = Some(state.max);
         }
+        self.sync_segment(uid, entity);
         entity.shield_value = Some(self.shield(uid));
     }
 
@@ -68,6 +69,7 @@ impl HpManager {
             toughness: None,
             kill: None,
             death: None,
+            next_segment: None,
             leech: None,
         };
         match command {
@@ -111,7 +113,7 @@ impl HpManager {
                         .or_default() += changes.applied_damage();
                 }
             }
-            HpCommand::Lose(value) | HpCommand::PayCost(value) => {
+            HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
                 if before > 0 {
                     changes.requested_loss = Some(value.amount);
                     changes.hp =
@@ -192,15 +194,23 @@ impl HpManager {
             }
         }
         let after = self.current(target_uid);
-        let revision = self.revisions.get(&target_uid).copied().unwrap_or_default();
         if before > 0 && after == 0 {
-            changes.death = Some(PendingDeath {
-                transition: DeathTransition {
-                    source_uid,
-                    target_uid,
-                },
-                revision,
-            });
+            let damage = match command {
+                HpCommand::Damage(hit) => hit.hurt.damage_from == HurtDamageFromType::Skill,
+                HpCommand::OriginDamage(_) => true,
+                _ => false,
+            };
+            if damage && self.advance_segment(target_uid) {
+                changes.next_segment = Some(HpSegmentAdvance::Settled);
+            } else {
+                changes.death = Some(PendingDeath {
+                    transition: DeathTransition {
+                        source_uid,
+                        target_uid,
+                    },
+                    revision: self.revisions.get(&target_uid).copied().unwrap_or_default(),
+                });
+            }
         }
 
         let applied_damage = i64::from(changes.applied_damage());
@@ -236,7 +246,7 @@ impl HpManager {
                 value.target_uid,
                 value.amount >= 0,
             ),
-            HpCommand::Lose(value) => (
+            HpCommand::Lose(value) | HpCommand::OriginDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,

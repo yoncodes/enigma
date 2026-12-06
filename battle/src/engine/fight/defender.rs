@@ -203,7 +203,11 @@ impl Defender {
         let stats =
             crate::engine::entity::stats::configured_monster_stats(game_data, monster_id, level)
                 .ok_or_else(|| anyhow::anyhow!("Monster stats {} not found", monster_id))?;
-        let attr = stats.base();
+        let mut attr = stats.base();
+        attr.multi_hp_num = Some(monster_hp_segment_count(
+            game_data.monster_instance.get(skill_template.instance),
+            game_data.monster_template.get(monster.template),
+        ));
         let career = if monster.career == 0 {
             skill_template.career
         } else {
@@ -280,6 +284,17 @@ pub(crate) fn monster_ids(value: &str) -> Vec<i32> {
         .split('#')
         .filter_map(|value| value.parse().ok())
         .collect()
+}
+
+fn monster_hp_segment_count(
+    instance: Option<&config::monster_instance::MonsterInstance>,
+    template: Option<&config::monster_template::MonsterTemplate>,
+) -> i32 {
+    if let Some(instance) = instance.filter(|row| row.multi_hp > 1) {
+        return instance.multi_hp;
+    }
+    let count = template.map_or(0, |row| row.multi_hp.split('#').count() as i32);
+    if count > 1 { count } else { 0 }
 }
 
 fn parse_passives(value: &str) -> Vec<i32> {

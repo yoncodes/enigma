@@ -53,6 +53,7 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
         leech: None,
     })))
     .unwrap();
@@ -121,6 +122,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
         leech: None,
     }));
     let effects = project_change(
@@ -229,6 +231,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             toughness: None,
             kill: None,
             death: None,
+            next_segment: None,
             leech: None,
         })),
         true,
@@ -303,6 +306,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
         leech: None,
     }));
 

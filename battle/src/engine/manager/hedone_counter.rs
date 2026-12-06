@@ -247,7 +247,7 @@ pub(crate) fn damage(
         display_amount: None,
     };
     managers
-        .execute_rule_hp(super::hp::HpCommand::Lose(super::hp::HpLoss {
+        .execute_rule_hp(super::hp::HpCommand::OriginDamage(super::hp::HpLoss {
             origin: command.origin,
             source_uid: command.source_uid,
             target_uid: command.target_uid,

@@ -133,7 +133,9 @@ impl BattleManagers {
 fn target(command: HpCommand) -> i64 {
     match command {
         HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => value.target_uid,
-        HpCommand::Lose(value) | HpCommand::PayCost(value) => value.target_uid,
+        HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
+            value.target_uid
+        }
         HpCommand::Kill(value) => value.target_uid,
         HpCommand::Heal(value) => value.target_uid,
         HpCommand::AdjustMax(value)

@@ -401,6 +401,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                 shield_absorbed: None,
                 shield_granted: None,
                 max_hp: None,
+                next_segment: None,
                 hp: Some(HpChange {
                     target_uid: 10,
                     before: 100,

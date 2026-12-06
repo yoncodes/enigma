@@ -249,7 +249,9 @@ impl BattleManagers {
                     damage.amount = damage.amount.min(cap);
                 }
             }
-            hp::HpCommand::Lose(loss) | hp::HpCommand::PayCost(loss) => {
+            hp::HpCommand::Lose(loss)
+            | hp::HpCommand::OriginDamage(loss)
+            | hp::HpCommand::PayCost(loss) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -318,9 +320,11 @@ impl BattleManagers {
         let mut losses = Vec::new();
         for command in plan.share.iter().flat_map(|share| &share.shares) {
             let changes = hp.commit_validated_command(*command, hp::DamageSettlement::default());
+            hp.validate_segment_loss(&changes)?;
             losses.extend(hp_loss(&changes).map(|(uid, amount)| (uid, amount, None)));
         }
         let changes = plan.commit_damage(&mut hp);
+        hp.validate_segment_loss(&changes)?;
         losses.push((
             changes.target_uid,
             hp_loss(&changes).map_or(0, |(_, amount)| amount),
@@ -461,6 +465,12 @@ impl BattleManagers {
             changes.shield_broken = shield::commit_break(self, shield_break, absorption);
         }
         changes.post_damage_expiry = ripple_expiry.map(|remove| Box::new(self.commit_buff(remove)));
+        if changes.next_segment.is_some() {
+            let entity = self
+                .entity_snapshot(changes.target_uid)
+                .expect("a settled HP segment must have a registered entity");
+            changes.next_segment = Some(hp::HpSegmentAdvance::Snapshot(Box::new(entity)));
+        }
         changes.leech = plan
             .leech
             .as_ref()

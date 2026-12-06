@@ -274,6 +274,7 @@ pub enum HpCommand {
     Damage(HpDamage),
     SettleAccumulatedDamage(HpDamage),
     Lose(HpLoss),
+    OriginDamage(HpLoss),
     PayCost(HpLoss),
     Kill(HpKill),
     Heal(HpHeal),
@@ -327,6 +328,12 @@ pub(crate) enum DamageImmunity {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) enum HpSegmentAdvance {
+    Settled,
+    Snapshot(Box<FightEntityInfo>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct HpChanges {
     pub origin: CommandOrigin,
     pub source_uid: i64,
@@ -348,6 +355,7 @@ pub struct HpChanges {
     pub toughness: Option<super::toughness::ToughnessChange>,
     pub kill: Option<i32>,
     pub death: Option<PendingDeath>,
+    pub(crate) next_segment: Option<HpSegmentAdvance>,
     pub leech: Option<Box<HpChanges>>,
 }
 
@@ -392,8 +400,10 @@ impl HpChanges {
     }
 
     pub fn caused_death(&self) -> bool {
-        self.hp
-            .is_some_and(|change| change.before > 0 && change.after == 0)
+        self.next_segment.is_none()
+            && self
+                .hp
+                .is_some_and(|change| change.before > 0 && change.after == 0)
     }
 
     pub fn applied_damage(&self) -> i32 {
@@ -560,6 +570,10 @@ pub enum HpCommandError {
     InvalidRippleBalance,
     UnsupportedRippleInteraction(i64),
     UnsupportedFoundationInteraction,
+    UnsupportedSegmentLoss {
+        target_uid: i64,
+        origin: CommandOrigin,
+    },
     MissingTarget(i64),
     InvalidTeamSharedState,
     InvalidPersonalShieldState,
@@ -574,6 +588,7 @@ pub struct HpManager {
     revisions: HashMap<i64, u64>,
     action_start: HashMap<(i64, i32), HpState>,
     shields: HashMap<i64, PersonalShield>,
+    segments: HashMap<i64, (i32, i32)>,
     damage_taken: HashMap<i64, i32>,
     skill_damage_taken: HashMap<(i64, i64), i32>,
     total_damage_dealt: HashMap<i64, i64>,

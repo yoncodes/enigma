@@ -3,7 +3,7 @@ use sonettobuf::{ActEffect, fight_hurt_info::ImmunityFromType};
 use crate::engine::{
     fight::versions::{AbsorbHurtMapLayout, FightVersion, FightWireSchema, WireProfile},
     manager::{
-        hp::{DamageImmunity, HpChanges},
+        hp::{DamageImmunity, HpChanges, HpSegmentAdvance},
         shield::ShieldChanges,
     },
     packet::effect::EffectPacket,
@@ -159,6 +159,9 @@ pub(super) fn project_hp(
                 ));
             }
         }
+    }
+    if let Some(HpSegmentAdvance::Snapshot(entity)) = &changes.next_segment {
+        effects.push(EffectPacket::multi_hp_change(entity.as_ref().clone()));
     }
     if let Some(death) = changes.death {
         effects.push(EffectPacket::dead(death.transition().target_uid));

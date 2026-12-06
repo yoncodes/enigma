@@ -1,6 +1,44 @@
 use super::*;
 
 #[test]
+fn multi_hp_phase_two_condition_uses_the_current_segment() {
+    init_config();
+    let condition = exact_condition(510, "MultiHpXIn", &["2"]);
+    for (index, expected) in [(0, 0), (1, 1), (2, 0)] {
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(100),
+                        multi_hp_idx: Some(index),
+                        multi_hp_num: Some(3),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+
+        assert_eq!(
+            conditions_fire_count(
+                std::slice::from_ref(&condition),
+                -1,
+                &[-1],
+                Some(&managers),
+                &TargetPool::from_fight(&fight),
+                TargetContext::default(),
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
 fn other_ally_damage_type_condition_repeats_up_to_its_cap() {
     init_config();
     let fight = Fight {

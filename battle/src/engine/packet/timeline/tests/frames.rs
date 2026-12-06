@@ -1,5 +1,99 @@
 use super::*;
 
+#[test]
+fn depleting_a_nonfinal_segment_projects_damage_then_restored_hp() {
+    use crate::engine::manager::hp::{HpCommand, HpCommandError, HpDamage};
+
+    crate::test_support::init_config();
+    let attr = HeroAttribute {
+        hp: Some(100),
+        multi_hp_idx: Some(0),
+        multi_hp_num: Some(2),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(30),
+                attr: Some(attr),
+                base_attr: Some(attr),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let hit = HpDamage {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "Damage"),
+        },
+        source_uid: 10,
+        target_uid: -1,
+        amount: 70,
+        config_effect: -1,
+        effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
+        assassinate: false,
+        ignore_riposte: false,
+        hurt: HurtInfoData {
+            from_uid: 10,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 0,
+            skill_id: 0,
+            damage_from: HurtDamageFromType::Skill,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Damage as i32,
+            display_amount: None,
+        },
+        leech: None,
+    };
+    for damage_from in [HurtDamageFromType::SkillEffect, HurtDamageFromType::Buff] {
+        let unproven = HpDamage {
+            hurt: HurtInfoData {
+                damage_from,
+                ..hit.hurt
+            },
+            ..hit
+        };
+        assert_eq!(
+            managers.execute_hp(HpCommand::Damage(unproven)),
+            Err(HpCommandError::UnsupportedSegmentLoss {
+                target_uid: -1,
+                origin: hit.origin,
+            })
+        );
+        assert_eq!(managers.hp.current(-1), 30);
+        assert_eq!(managers.hp.segment(-1), Some(1));
+    }
+    let changes = managers.execute_hp(HpCommand::Damage(hit)).unwrap();
+    assert_eq!(changes.applied_damage(), 30);
+    assert!(!changes.caused_death());
+    let effects = project_change_for_test(&BattleChange::Hp(Box::new(changes))).unwrap();
+
+    assert_eq!(effects.len(), 2);
+    assert_eq!(effects[0].effect_type, Some(EffectType::Damage as i32));
+    assert_eq!(
+        effects[1].effect_type,
+        Some(EffectType::Multihpchange as i32)
+    );
+    let entity = effects[1].entity.as_ref().unwrap();
+    assert_eq!(entity.uid, Some(-1));
+    assert_eq!(entity.current_hp, Some(100));
+    for attr in [
+        entity.attr.as_ref().unwrap(),
+        entity.base_attr.as_ref().unwrap(),
+    ] {
+        assert_eq!(attr.multi_hp_idx, Some(1));
+        assert_eq!(attr.multi_hp_num, Some(2));
+    }
+}
+
 fn attr_max_hp_change(
     source_uid: i64,
     target_uid: i64,
@@ -39,6 +133,7 @@ fn attr_max_hp_change(
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
         leech: None,
     }))
 }

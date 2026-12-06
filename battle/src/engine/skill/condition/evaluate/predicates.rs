@@ -475,7 +475,11 @@ pub(super) fn condition_kind_matches(
                 && pool.source_is_attacker(source_uid)
                     != pool.source_is_attacker(context.runtime_target_uid)
         }),
-        ParsedConditionKind::MultiHpSegment(segment) => context.multi_hp_segment == *segment,
+        ParsedConditionKind::MultiHpSegment(segment) => managers.is_some_and(|managers| {
+            condition_targets
+                .iter()
+                .any(|&uid| managers.hp.segment(uid) == Some(*segment))
+        }),
         ParsedConditionKind::TargetCareer(careers) => condition_targets
             .iter()
             .filter_map(|uid| pool.entity(*uid))
