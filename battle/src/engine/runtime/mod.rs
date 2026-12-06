@@ -29,6 +29,7 @@ mod objective;
 pub(crate) mod record;
 mod resync;
 mod round;
+mod round_end_ultimate;
 pub(crate) mod schedule;
 pub mod skill;
 mod start;

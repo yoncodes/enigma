@@ -132,10 +132,11 @@ pub fn seed_round_determinism(
     let harmonization =
         conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
+    let round_end_ultimates = round_end_ultimate::replay_choices(runtime, catalog, round);
     runtime.seed_condition_random_choices(
         shown_cast_rolls::choices(catalog, round)
             .into_iter()
-            .chain(round_end_ultimate::choices(catalog, round)),
+            .chain(round_end_ultimates),
     );
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
     seed_action_determinism(runtime, catalog, round);

@@ -72,6 +72,10 @@ pub struct TargetEntity {
 }
 
 impl TargetEntity {
+    pub(crate) fn has_ultimate_tag(&self, tag: i32) -> bool {
+        self.normal_ultimate().is_some() && self.battle_tags.contains(&tag)
+    }
+
     pub(crate) fn normal_ultimate(&self) -> Option<i32> {
         (self.ex_skill > 0).then_some(self.ex_skill)
     }

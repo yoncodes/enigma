@@ -315,6 +315,11 @@ impl SkillEffectCatalog {
     }
 
     pub fn round_end_ultimate_chance(&self, skill_id: i32) -> Option<i32> {
+        self.round_end_ultimate_check(skill_id)
+            .map(|(_, opcode)| opcode)
+    }
+
+    pub(crate) fn round_end_ultimate_check(&self, skill_id: i32) -> Option<(i32, i32)> {
         use crate::engine::skill::condition::registry::ROUND_END_ROUGE2_CHANCE_KEY;
 
         let [slot] = self.get(skill_id)?.slots.as_slice() else {
@@ -331,11 +336,17 @@ impl SkillEffectCatalog {
         {
             return None;
         }
-        query::find(&slot.conditions, &|condition| {
+        let tag = query::find(&slot.conditions, &|condition| {
+            matches!(condition.kind, ParsedConditionKind::RoundEndUltimateTag(_))
+        })?;
+        let ParsedConditionKind::RoundEndUltimateTag(tag) = tag.kind else {
+            return None;
+        };
+        let chance = query::find(&slot.conditions, &|condition| {
             ROUND_END_ROUGE2_CHANCE_KEY.matches(condition.opcode, &condition.type_name)
                 && query::is_random(condition)
-        })
-        .map(|condition| condition.opcode)
+        })?;
+        Some((tag, chance.opcode))
     }
 
     pub fn random_shown_cast_skills(&self) -> Vec<(i32, i32)> {

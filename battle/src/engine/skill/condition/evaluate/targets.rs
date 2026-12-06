@@ -122,7 +122,7 @@ pub(super) fn round_end_ultimate_tag(
     condition_targets
         .iter()
         .filter_map(|uid| pool.entity(*uid))
-        .any(|entity| entity.normal_ultimate().is_some() && entity.battle_tags.contains(tag_id))
+        .any(|entity| entity.has_ultimate_tag(*tag_id))
 }
 
 pub(super) fn target_identity(
