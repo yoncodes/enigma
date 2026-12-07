@@ -13,7 +13,7 @@ condition_definitions! {
     [5021 as BATTLE_START_KEY] "EnterFight" => lifecycle::battle_start, reactivates_on(setup_route(SetupStage::BattleStart, 0, &[]), &[EventKind::ReserveEntry, EventKind::WaveEntry]);
     [100 as ROUND_START_KEY] "None" => none::round_start, setup_route(SetupStage::RoundStart, -1, &[]);
     [101] "None" => none::round_start, opposing_array_setup(setup_route(SetupStage::RoundStartCondition, 101, &[]));
-    [102] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
+    [102 as ROUND_START_CONDITION_KEY] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
     [104] "None" => none::round_start, defender_setup_after_power_clear(opposing_array_setup(setup_route(SetupStage::RoundStartLate, 0, &[])));
     [45100 as ROUND_INTERVAL_KEY] "HeroRoundInterval" => lifecycle::period_then_start, setup_route(SetupStage::RoundStart, -1, &[]);
@@ -214,7 +214,7 @@ condition_definitions! {
     [630212] "TeammateInjuryCountNotReset" => injury::teammate_count::<true>, event_trigger(EventKind::AllyAction, None);
     [618012] "TeammateAliveOrDyingNumNoSp" => entity_count::teammates_without_special, predicate(&[EventKind::EntityDied]);
     [616012] "TeammateAliveNumNoSp" => entity_count::teammates_without_special, predicate(&[EventKind::EntityDied]);
-    [73102] "TeammateAliveNum" => entity_count::teammates_equal, setup_route(SetupStage::RoundStartCondition, 102, &[]);
+    [73102] "TeammateAliveNum" => entity_count::teammates_equal, qualifies_driver(setup_route(SetupStage::RoundStartCondition, 102, &[]), ROUND_START_CONDITION_KEY);
     [73104] "TeammateAliveNum" => entity_count::teammates_up_to_three, setup_route(SetupStage::RoundStartLate, 0, &[EventKind::EntityDied]);
     [73301] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::RoundEnd, None);
     [73203] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));

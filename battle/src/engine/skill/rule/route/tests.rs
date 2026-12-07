@@ -3,6 +3,20 @@ use crate::engine::skill::condition::parse_conditions;
 use crate::test_support::init_config;
 
 #[test]
+fn living_teammate_count_qualifies_the_explicit_round_start_marker() {
+    init_config();
+    let db = config::configs::get();
+    for (raw, driver) in [
+        ("73102#3&102", DefinitionKey::new(102, "None")),
+        ("73102#3", DefinitionKey::new(73102, "TeammateAliveNum")),
+    ] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver_key(), Some(driver));
+    }
+}
+
+#[test]
 fn completed_effect_tag_route_rejects_malformed_arguments() {
     init_config();
     let db = config::configs::get();

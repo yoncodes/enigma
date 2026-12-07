@@ -9,6 +9,7 @@ mod defender_late;
 mod riposte;
 mod rule_casts;
 mod side_and_settlement;
+mod special_passives;
 mod stat_share;
 mod sturdiness;
 mod threshold;

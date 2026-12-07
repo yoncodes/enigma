@@ -42,7 +42,13 @@ pub(super) fn run_round_start_before_duration(
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
     let fight_version = managers.fight_version();
-    let setup = if Side::Defender.is(team) && fight_version == FightVersion::V7 {
+    let defender_conditions = Side::Defender.is(team) && fight_version == FightVersion::V7;
+    let defender_condition_owners = defender_conditions
+        .then(|| super::super::settlement::defender_round_owner_uids(pool, managers));
+    let condition_owner_uids = defender_condition_owners
+        .as_deref()
+        .unwrap_or(&setup_owner_uids);
+    let setup = if defender_conditions {
         ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7
     } else {
         ROUND_START_BEFORE_DURATION_SETUP
@@ -64,11 +70,11 @@ pub(super) fn run_round_start_before_duration(
                 )?,
             );
         }
-        let pending_owner_uids = if stage == SetupStage::RoundStartCondition && priority == 100 {
-            setup_owner_uids
+        let pending_owner_uids = if stage == SetupStage::RoundStartCondition {
+            condition_owner_uids
                 .iter()
                 .copied()
-                .filter(|uid| !wave_entry_condition_uids.contains(uid))
+                .filter(|uid| priority != 100 || !wave_entry_condition_uids.contains(uid))
                 .collect::<Vec<_>>()
         } else if (stage, priority) == (SetupStage::RoundStart, -1) {
             setup_owner_uids

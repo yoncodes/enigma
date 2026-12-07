@@ -318,19 +318,7 @@ pub fn run_after_ai_round_end(
     Ok(result)
 }
 
-fn run_defender_settlement(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-) -> Result<
-    (
-        DrainResult,
-        Vec<crate::engine::event::payload::BuffChangeEvent>,
-    ),
-    DrainError,
-> {
+pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleManagers) -> Vec<i64> {
     let mut owners = pool
         .defender_main
         .iter()
@@ -349,6 +337,23 @@ fn run_defender_settlement(
     );
     owners.extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
     owners.push(crate::engine::fight::rules::DEFENDER_SIDE_UID);
+    owners
+}
+
+fn run_defender_settlement(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<
+    (
+        DrainResult,
+        Vec<crate::engine::event::payload::BuffChangeEvent>,
+    ),
+    DrainError,
+> {
+    let owners = defender_round_owner_uids(pool, managers);
     let small_round_end = |managers: &mut BattleManagers, determinism: &mut RoundDeterminism| {
         drain::run_grouped_owner_event_lanes(
             BattleAccess::new(managers, pool, catalog, determinism, context),
