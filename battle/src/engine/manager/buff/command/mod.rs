@@ -4,7 +4,7 @@ use sonettobuf::BuffActInfo;
 
 use crate::engine::{
     entity::attr::AttrId,
-    event::payload::BattleEvent,
+    event::payload::{BattleEvent, BuffDepletion},
     manager::hp::HpManager,
     skill::{
         action::SkillPhase,
@@ -489,6 +489,7 @@ pub enum BuffCommand {
 #[derive(Debug, Clone)]
 pub(crate) struct BuffPlan {
     pub origin: CommandOrigin,
+    depletion: Option<BuffDepletion>,
     action: BuffPlanAction,
     array_owner: Option<super::array::ArrayBuffOwner>,
 }

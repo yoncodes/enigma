@@ -2,7 +2,8 @@ use sonettobuf::BuffInfo;
 
 use crate::engine::{
     event::payload::{
-        BattleEvent, BuffChangeEvent, BuffExpiry, BuffRejectedEvent, BuffStateChangeEvent,
+        BattleEvent, BuffChangeEvent, BuffDepletion, BuffExpiry, BuffRejectedEvent,
+        BuffStateChangeEvent,
     },
     skill::rule::DefinitionKey,
 };
@@ -140,7 +141,11 @@ pub struct BuffReplaceResult {
 }
 
 impl BuffReplaceResult {
-    pub(super) fn events(&self, pre_add_refreshes: usize) -> Vec<BattleEvent> {
+    pub(super) fn events(
+        &self,
+        pre_add_refreshes: usize,
+        depletion: Option<BuffDepletion>,
+    ) -> Vec<BattleEvent> {
         fn push_added(
             events: &mut Vec<BattleEvent>,
             applied: &BuffApplyResult,
@@ -168,6 +173,7 @@ impl BuffReplaceResult {
                     .unwrap_or_default(),
                 replaced_fixed_max_hp,
                 replaced_buff_id: None,
+                depleted_by: None,
                 expiry: BuffExpiry::None,
             }));
             for fanout in &applied.fanout {
@@ -203,6 +209,7 @@ impl BuffReplaceResult {
                             .unwrap_or_default(),
                         replaced_fixed_max_hp: None,
                         replaced_buff_id: None,
+                        depleted_by: None,
                         expiry: BuffExpiry::None,
                     },
                 ))
@@ -256,6 +263,7 @@ impl BuffReplaceResult {
                     },
                     replaced_fixed_max_hp: None,
                     replaced_buff_id: None,
+                    depleted_by: if removed.depleted { depletion } else { None },
                     expiry: removed.expiry,
                 })
             })

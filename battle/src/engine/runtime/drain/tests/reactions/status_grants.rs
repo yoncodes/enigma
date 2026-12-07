@@ -24,6 +24,7 @@ fn status_applications_belong_to_the_innermost_unfinished_action() {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: BuffExpiry::None,
         });
         if let Some(action_path) = state.innermost_open_action(path) {

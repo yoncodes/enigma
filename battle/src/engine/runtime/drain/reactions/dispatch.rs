@@ -159,7 +159,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         ) {
             continue;
         }
-        let timing = definition.runtime.reaction_timing;
+        let timing = definition.runtime.timing_for(
+            managers.catalog(),
+            feature.buff_id,
+            feature.values.get(1..).unwrap_or_default(),
+            event.kind(),
+        );
         let publication =
             crate::engine::skill::buff_act::transaction_publication(&feature, &op, event, managers)
                 .ok_or_else(|| DrainError::MissingBuffActDefinition {

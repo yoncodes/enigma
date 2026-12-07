@@ -13,6 +13,11 @@ impl BuffManager {
             BuffCommand::GrantArray { owner, .. } => Some(*owner),
             _ => None,
         };
+        let depletion = match &command {
+            BuffCommand::ConsumeCount(consume) => Some(BuffDepletion::Count(consume.origin)),
+            BuffCommand::ConsumeAttackCharge(_) => Some(BuffDepletion::AttackCharge),
+            _ => None,
+        };
         let (origin, action) = match command {
             BuffCommand::Grant(grant) => (
                 grant.origin,
@@ -635,6 +640,7 @@ impl BuffManager {
         };
         Ok(BuffPlan {
             origin,
+            depletion,
             action,
             array_owner,
         })

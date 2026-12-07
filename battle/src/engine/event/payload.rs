@@ -49,7 +49,14 @@ pub struct BuffChangeEvent {
     pub act_value: i32,
     pub replaced_fixed_max_hp: Option<i32>,
     pub replaced_buff_id: Option<i32>,
+    pub depleted_by: Option<BuffDepletion>,
     pub expiry: BuffExpiry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffDepletion {
+    Count(CommandOrigin),
+    AttackCharge,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -652,6 +659,7 @@ mod tests {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: BuffExpiry::None,
         };
 

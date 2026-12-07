@@ -78,8 +78,11 @@ buff_act_definitions! {
         runtime: |context| Some(buff_act::lost_hp_add_extra_blood_pool_value::rule_ops(context.managers, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1023, "LostHpAddExtraBloodPoolValue"), &[EffectType::None as i32]));
     (1024, "MonitorContinueChannel") => MonitorContinueChannel,
-        events: [EventKind::AllyAction], source: Owner, team: Opposing,
+        events: [EventKind::AllyAction], transactions: [EventKind::BuffRemoved],
+        source: Owner, team: Opposing,
+        timings: [EventKind::BuffRemoved => AfterAction],
         scoped_runtime: |context| buff_act::monitor_continue_channel::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        transaction: buff_act::monitor_continue_channel::depleted_charge_ops,
         supports: |args| args.get(1).is_some_and(|skill_id| *skill_id > 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1024, "MonitorContinueChannel"), &[EffectType::None as i32]));
     (1025, "LifeAttackFixRate") => LifeAttackFixRate,
         effect_time_subscription: false,

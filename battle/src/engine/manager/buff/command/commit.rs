@@ -396,6 +396,7 @@ impl BuffManager {
         }
         self.reconcile_transition_progress();
         changes
+            .with_depletion(plan.depletion)
             .with_pre_add_refreshes(pre_add_refreshes)
             .with_timed_immunity_order(stack_replacement)
     }

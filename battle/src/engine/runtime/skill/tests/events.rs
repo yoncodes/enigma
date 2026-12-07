@@ -911,6 +911,7 @@ fn event_context_does_not_override_a_reactive_skills_own_target_rule() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     });
 

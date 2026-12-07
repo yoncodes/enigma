@@ -8,6 +8,7 @@ mod immunity;
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuffChanges {
     pub origin: CommandOrigin,
+    depletion: Option<BuffDepletion>,
     pub(crate) burn_application: Option<BurnApplication>,
     pub change: BuffReplaceResult,
     pub lifecycle_transitions: Vec<BuffLifecycleTransition>,
@@ -212,6 +213,7 @@ impl BuffChanges {
             lifecycle_transitions: Vec::new(),
             causing_immunity_charge: None,
             pre_add_refreshes: 0,
+            depletion: None,
             fanout,
             pre_add_markers_before_remove,
             refresh_wire,
@@ -268,6 +270,11 @@ impl BuffChanges {
         transitions: Vec<BuffLifecycleTransition>,
     ) -> Self {
         self.lifecycle_transitions = transitions;
+        self
+    }
+
+    pub(super) fn with_depletion(mut self, depletion: Option<BuffDepletion>) -> Self {
+        self.depletion = depletion;
         self
     }
 
@@ -338,12 +345,12 @@ impl BuffChanges {
             return Vec::new();
         }
         let mut events = if self.lifecycle_transitions.is_empty() {
-            self.change.events(self.pre_add_refreshes)
+            self.change.events(self.pre_add_refreshes, self.depletion)
         } else {
             self.lifecycle_transitions
                 .iter()
                 .chain(&self.causing_immunity_charge)
-                .flat_map(|transition| transition.change().events(0))
+                .flat_map(|transition| transition.change().events(0, self.depletion))
                 .collect()
         };
         for fanout in &self.fanout {
@@ -371,7 +378,7 @@ impl BuffChanges {
                         ..Default::default()
                     },
                 ] {
-                    events.extend(change.events(0));
+                    events.extend(change.events(0, None));
                 }
             }
             for added in &fanout.added {
@@ -380,7 +387,7 @@ impl BuffChanges {
                         added: Some(added.clone()),
                         ..Default::default()
                     }
-                    .events(0),
+                    .events(0, None),
                 );
             }
             for refreshed in &fanout.refreshed {
@@ -389,7 +396,7 @@ impl BuffChanges {
                         refreshed: vec![refreshed.update.clone()],
                         ..Default::default()
                     }
-                    .events(0),
+                    .events(0, None),
                 );
             }
         }

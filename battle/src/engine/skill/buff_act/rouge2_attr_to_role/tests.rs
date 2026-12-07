@@ -214,6 +214,7 @@ fn hp_rule_shifts_current_and_max_on_add_and_remove() {
             act_value,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         })
     };
@@ -247,6 +248,7 @@ fn configured_transaction_emits_one_hp_change_and_five_ordered_markers() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     });
     let ops = transaction_rule_ops(&managers, &event);

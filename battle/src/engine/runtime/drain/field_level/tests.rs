@@ -281,6 +281,7 @@ fn earlier_reward_group_finishes_before_the_next_reward() {
                     act_value: 0,
                     replaced_fixed_max_hp: None,
                     replaced_buff_id: None,
+                    depleted_by: None,
                     expiry: BuffExpiry::None,
                 })),
                 skill_execution: None,

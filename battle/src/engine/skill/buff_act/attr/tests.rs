@@ -152,6 +152,7 @@ fn consumed_attribute_stack_does_not_emit_a_refresh_marker() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     });
 
@@ -174,6 +175,7 @@ fn source_snapshot_refresh_owns_its_attribute_marker_decision() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     });
 

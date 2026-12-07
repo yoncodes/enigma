@@ -436,6 +436,7 @@ fn obscurity_break_enters_the_witness_round_on_the_next_round() {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: BuffExpiry::None,
         }],
     )
