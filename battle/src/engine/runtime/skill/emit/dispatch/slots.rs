@@ -1,6 +1,9 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
-use crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE;
+use crate::engine::{
+    event::payload::BattleEvent,
+    skill::target::request::{ALL_ENEMIES_TARGET_CODE, MAIN_ALLIES_TARGET_CODE},
+};
 
 pub(super) fn emit(
     invocation: &SkillInvocation,
@@ -436,7 +439,7 @@ pub(super) fn emit(
                     &slot.behavior,
                 )
                 .unwrap_or_else(|| {
-                    let targets = TargetResolver::resolve(
+                    let mut targets = TargetResolver::resolve(
                         &slot.target,
                         invocation.plan.skill_id,
                         invocation.plan.source_uid,
@@ -445,6 +448,12 @@ pub(super) fn emit(
                         Some(managers),
                         execution.context,
                     );
+                    if !slot.target_from_condition
+                        && slot.target.code == MAIN_ALLIES_TARGET_CODE
+                        && matches!(selected_event, Some(BattleEvent::EntityDied(_)))
+                    {
+                        targets.retain(|uid| managers.hp.current(*uid) > 0);
+                    }
                     // Each slot's own random-ally draw uses one seeded choice, as the action draw does in setup.
                     if slot.target.code != execution.context.logic_target
                         && crate::engine::skill::target::resolve::is_random_ally_by_rng(

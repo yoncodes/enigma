@@ -293,6 +293,51 @@ fn ally_death_reaction_targets_only_the_defeated_ally() {
 }
 
 #[test]
+fn own_death_grants_sturdiness_to_surviving_main_allies() {
+    crate::test_support::init_config();
+
+    let entity = |uid, position, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        position: Some(position),
+        current_hp: Some(100),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![entity(-3, 1, vec![1163855036]), entity(-4, 2, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    managers.hp.lose(-3, 100, 10, None);
+
+    run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::EntityDied(crate::engine::event::payload::EntityDiedEvent {
+            source_uid: 10,
+            target_uid: -3,
+        }),
+    )
+    .unwrap();
+
+    assert_eq!(managers.buff.buff_id_amount(-3, 302), 0);
+    assert_eq!(managers.buff.buff_id_amount(-4, 302), 2);
+}
+
+#[test]
 fn disabled_passives_do_not_react_to_their_owner_death() {
     crate::test_support::init_config();
 
