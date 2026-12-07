@@ -543,3 +543,67 @@ fn entity_with_ex_point_type(uid: i64, ex_point_type: i32) -> FightEntityInfo {
         ..Default::default()
     }
 }
+
+#[test]
+fn moxie_reduction_and_theft_skip_special_resource_holders() {
+    crate::test_support::init_config();
+    let entity = |uid, ex_point_type| FightEntityInfo {
+        ex_point: Some(4),
+        ..entity_with_ex_point_type(uid, ex_point_type)
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(1, 0), entity(2, 3), entity(3, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_with_ex_point_type(-1, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let steal = |from_uid| {
+        ExPointCommand::Transfer(ExPointTransfer {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(30002, "AbsorbExPoint"),
+            },
+            source_uid: -1,
+            from_uid,
+            to_uid: -1,
+            amount: 3,
+            config_effect: 30002,
+            effect_type: 0,
+        })
+    };
+    for uid in [2, 3] {
+        assert!(matches!(
+            managers.execute_ex_point(steal(uid), false).unwrap(),
+            ExPointChanges::Transfer { loss, gain, .. }
+                if loss.applied_delta == 0 && gain.applied_delta == 0
+        ));
+        assert_eq!(managers.ex_point.get(uid), 4);
+    }
+    managers.execute_ex_point(steal(1), false).unwrap();
+    assert_eq!(managers.ex_point.get(1), 1);
+    assert_eq!(managers.ex_point.get(-1), 3);
+
+    let reduce = ExPointCommand::Reduce(ExPointChange {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30001, "DelExPoint"),
+        },
+        source_uid: -1,
+        target_uid: 2,
+        delta: -2,
+        config_effect: 1,
+        effect_type: 0,
+    });
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let changes = managers
+        .execute_ex_point_rolled(reduce, &mut determinism)
+        .unwrap();
+    assert!(changes.events().is_empty());
+    assert_eq!(managers.ex_point.get(2), 4);
+}
