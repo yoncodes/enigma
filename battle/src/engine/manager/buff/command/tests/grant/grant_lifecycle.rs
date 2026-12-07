@@ -593,11 +593,10 @@ fn timed_fixed_hurt_reserves_the_next_normal_uid_after_its_first_add() {
 }
 
 #[test]
-fn permanent_fixed_hurt_does_not_reserve_a_normal_uid() {
+fn fixed_hurt_without_duration_ticks_does_not_reserve_a_normal_uid() {
     crate::test_support::init_config();
-    let mut manager = BuffManager::default();
     let hp = HpManager::default();
-    manager.seed(&Fight {
+    let fight = Fight {
         version: Some(7),
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
@@ -608,7 +607,7 @@ fn permanent_fixed_hurt_does_not_reserve_a_normal_uid() {
             ..Default::default()
         }),
         ..Default::default()
-    });
+    };
     let grant = |buff_id| {
         BuffCommand::Grant(BuffGrant {
             origin: CommandOrigin {
@@ -624,11 +623,15 @@ fn permanent_fixed_hurt_does_not_reserve_a_normal_uid() {
         })
     };
 
-    let fixed = manager.execute(&hp, grant(7_254_036)).unwrap();
-    let following = manager.execute(&hp, grant(5_230_012)).unwrap();
+    for buff_id in [7_254_036, 512_011_202] {
+        let mut manager = BuffManager::default();
+        manager.seed(&fight);
+        let fixed = manager.execute(&hp, grant(buff_id)).unwrap();
+        let following = manager.execute(&hp, grant(5_230_012)).unwrap();
 
-    assert_eq!(fixed.change.added.unwrap().buff.uid, Some(1002));
-    assert_eq!(following.change.added.unwrap().buff.uid, Some(1004));
+        assert_eq!(fixed.change.added.unwrap().buff.uid, Some(1002));
+        assert_eq!(following.change.added.unwrap().buff.uid, Some(1004));
+    }
 }
 
 #[test]

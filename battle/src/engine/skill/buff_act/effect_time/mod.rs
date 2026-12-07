@@ -2,6 +2,7 @@ use crate::engine::event::kind::EventKind;
 use crate::engine::skill::action::SkillPhase;
 use crate::engine::skill::rule::DefinitionKey;
 
+pub(crate) const NO_DURATION_STAGE: i32 = -1;
 pub const ROUND_END_ENTITY_SETTLEMENT: i32 = 303;
 pub const ROUND_END_AFTER_SETTLEMENT: i32 = 304;
 pub const ROUND_END_FINAL_SETTLEMENT: i32 = 307;
@@ -144,7 +145,7 @@ pub fn duration_stages_for_event(event: EventKind) -> impl Iterator<Item = i32> 
 }
 
 pub fn supports_duration_policy(take_stage: i32) -> bool {
-    if take_stage == -1 {
+    if take_stage == NO_DURATION_STAGE {
         return true;
     }
     let Some(definition) = find(take_stage) else {

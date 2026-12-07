@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 use crate::engine::entity::attr::AttrId;
-use crate::engine::skill::buff_act::registry::BuffActKind;
+use crate::engine::skill::buff_act::{effect_time::NO_DURATION_STAGE, registry::BuffActKind};
 
 use super::{BuffStatus, feature::ResolvedBuffFeature};
 
@@ -893,6 +893,7 @@ impl BuffDefinition {
 
     pub(super) fn normal_reservations_after_first_apply(&self) -> i32 {
         (self.duration > 0
+            && self.take_stage != NO_DURATION_STAGE
             && self
                 .features
                 .iter()
