@@ -185,12 +185,19 @@ fn run_card_refill(
         } else {
             Vec::new()
         };
-        let ready_special = if stage == CardRefillStage::AfterActions
-            || (stage == CardRefillStage::RoundStart && needs_normal_card)
-        {
-            crate::engine::mechanic::card::CardMechanic
+        let ready_special = if matches!(
+            stage,
+            CardRefillStage::AfterActions | CardRefillStage::RoundStart
+        ) {
+            let ignores_draw_limit = card_mechanic.round_draw_waiver(managers);
+            card_mechanic
                 .special_team_cards(pool, managers, managers.card.hand())
                 .into_iter()
+                .filter(|candidate| {
+                    stage == CardRefillStage::AfterActions
+                        || needs_normal_card
+                        || ignores_draw_limit(candidate)
+                })
                 .filter(|candidate| {
                     !managers.card.team_cards().iter().any(|existing| {
                         existing.uid == candidate.uid && existing.skill_id == candidate.skill_id
