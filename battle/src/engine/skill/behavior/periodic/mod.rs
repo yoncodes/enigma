@@ -41,7 +41,7 @@ fn loss_op(loss: HpLoss) -> RuleOp {
 }
 
 fn poison_losses(
-    context: BehaviorOpContext<'_>,
+    mut context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
     rounds: i32,
     rate: i32,
@@ -58,30 +58,38 @@ fn poison_losses(
     .collect::<Vec<_>>();
     for _ in 0..rounds {
         for dot in &dots {
-            let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss)))) =
-                buff_act::damage_over_time::damage_rule_op(
-                    context.managers,
-                    context.pool,
-                    context.determinism,
-                    dot,
-                    false,
-                )
-            else {
+            let Some(mut loss) = poison_loss(&mut context, dot, rate) else {
                 continue;
             };
-            loss.amount = loss.amount.saturating_mul(rate) / 1000;
-            if loss.amount <= 0 {
-                continue;
-            }
             loss.origin = origin;
             loss.config_effect = behavior.config_effect;
-            if let Some(hurt) = &mut loss.hurt {
-                hurt.display_amount = Some(loss.amount);
-            }
             losses.push(loss);
         }
     }
     Some(losses)
+}
+
+fn poison_loss(
+    context: &mut BehaviorOpContext<'_>,
+    dot: &subscriber::BuffActSubscriber,
+    rate: i32,
+) -> Option<HpLoss> {
+    let RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss))) =
+        buff_act::damage_over_time::damage_rule_op(
+            context.managers,
+            context.pool,
+            context.determinism,
+            dot,
+            false,
+        )?
+    else {
+        return None;
+    };
+    loss.amount = loss.amount.saturating_mul(rate) / 1000;
+    if let Some(hurt) = &mut loss.hurt {
+        hurt.display_amount = Some(loss.amount);
+    }
+    (loss.amount > 0).then_some(loss)
 }
 
 mod scheduled;

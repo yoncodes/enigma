@@ -217,7 +217,7 @@ fn round_end_hags_bane_rounds_each_layer_after_damage_modifiers() {
         (1385, 2, 3, 1000, 1000, Some(1488), 2260),
         (505, 3, 3, 1000, 1000, None, 831),
     ] {
-        let damage = RoundEndDamage {
+        let damage = PeriodicDamage {
             genesis,
             poison,
             critical,

@@ -14,6 +14,7 @@ use crate::engine::{
         buff::{ActiveBuffFeature, BuffAccumulateActValue, BuffCommand},
         hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
     },
+    runtime::determinism::RoundDeterminism,
     skill::{
         buff_act::{
             self,
@@ -24,17 +25,18 @@ use crate::engine::{
             CommandOrigin,
             output::{BattleCommand, RuleOp},
         },
-        subscriber::active_buffs_for_owners,
+        subscriber::{BuffActSubscriber, active_buffs_for_owners},
+        target::TargetPool,
     },
 };
 
-struct RoundEndDamage {
+struct PeriodicDamage {
     genesis: i32,
     poison: i32,
     critical: Option<i32>,
 }
 
-impl RoundEndDamage {
+impl PeriodicDamage {
     fn amount(&self, input: DeadlyPoisonFormulaInput) -> i32 {
         let base = scale_permille(input.source_attack, input.base_rate);
         let mut formula = DamageFormulaInput::genesis(base, 1_000, self.genesis);
@@ -113,13 +115,40 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
     if !matches!(context.event?, BattleEvent::Kind(EventKind::RoundEnd)) {
         return Some(Vec::new());
     }
-    let managers = context.managers;
+    let critical = periodic_crit(context);
+    periodic_settlement(context.managers, subscriber, critical)
+}
+
+pub(in crate::engine::skill) fn scheduled_settlement(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+) -> Option<Vec<RuleOp>> {
     let source = subscriber.source_uid;
     let target = subscriber.owner_uid;
-    let damage = RoundEndDamage {
+    let critical = (poison_can_crit(managers, pool, source)
+        && determinism.roll_hidden_crit(
+            subscriber.buff_id,
+            source,
+            target,
+            crit_chance(source, target, pool, managers, &[]),
+        ))
+    .then(|| crit_damage_multiplier(source, target, pool, managers));
+    periodic_settlement(managers, subscriber, critical)
+}
+
+fn periodic_settlement(
+    managers: &BattleManagers,
+    subscriber: &BuffActSubscriber,
+    critical: Option<i32>,
+) -> Option<Vec<RuleOp>> {
+    let source = subscriber.source_uid;
+    let target = subscriber.owner_uid;
+    let damage = PeriodicDamage {
         genesis: genesis_multiplier(managers, source, target, GenesisSource::Periodic),
         poison: poison_damage_multiplier(managers, source, target),
-        critical: periodic_crit(context),
+        critical,
     };
     settle(
         managers,
@@ -190,7 +219,7 @@ fn settle(
     feature: &ActiveBuffFeature,
     origin: CommandOrigin,
     times: i32,
-    round_end: Option<RoundEndDamage>,
+    periodic: Option<PeriodicDamage>,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || times < 0 {
         return None;
@@ -211,7 +240,7 @@ fn settle(
             managers,
             feature.source_uid,
         ));
-    let is_crit = round_end
+    let is_crit = periodic
         .as_ref()
         .is_some_and(|damage| damage.critical.is_some());
     let effect = if is_crit {
@@ -229,7 +258,7 @@ fn settle(
             compound_count: compound,
             compound_rate: *compound_permille,
         };
-        let amount = match &round_end {
+        let amount = match &periodic {
             Some(damage) => damage.amount(input),
             None => deadly_poison_damage(input),
         };

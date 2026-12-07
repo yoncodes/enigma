@@ -1,14 +1,19 @@
 use super::{
-    BehaviorHandler, BehaviorKind, BehaviorOpContext, ParsedBehavior, RuleOp, loss_op,
-    poison_losses,
+    BehaviorHandler, BehaviorKind, BehaviorOpContext, ParsedBehavior, RuleOp, loss_op, poison_loss,
 };
 use crate::engine::{
+    event::kind::EventKind,
     manager::{
         buff::{BuffCommand, BuffDurationAdvance},
-        hp::HurtDamageFromType,
+        hp::{HpCommand, HpLoss, HurtDamageFromType},
     },
-    skill::{buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT, rule::output::BattleCommand},
+    skill::{
+        buff_act::{self, effect_time::ROUND_END_ENTITY_SETTLEMENT, registry::BuffActKind},
+        rule::{CommandOrigin, output::BattleCommand},
+        subscriber::active_buffs_for_owners,
+    },
 };
+use sonettobuf::effect_type_enum::EffectType;
 
 pub(in crate::engine::skill::behavior) struct ScheduledHandler;
 
@@ -17,46 +22,78 @@ pub(in crate::engine::skill::behavior) fn supports_scheduled(behavior: &ParsedBe
 }
 
 impl BehaviorHandler for ScheduledHandler {
-    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+    fn emit_ops(
+        mut context: BehaviorOpContext<'_>,
+        behavior: &ParsedBehavior,
+    ) -> Option<Vec<RuleOp>> {
         if behavior.spec.kind != BehaviorKind::SettleDotAndCostDotDuration
             || !supports_scheduled(behavior)
         {
             return None;
         }
-        let [rounds, _, rate] = behavior.args.as_slice() else {
-            return None;
-        };
+        let rate = behavior.arg(2)?;
         let cast = context.active_skill_id;
         let target = context.target_uid;
-        let losses = poison_losses(context, behavior, *rounds, *rate)?;
-        let mut ops = Vec::with_capacity(losses.len() * 2);
-        for mut loss in losses {
-            let advance = loss
-                .hurt
-                .as_mut()
-                .and_then(|hurt| {
-                    let uid = hurt.buff_uid;
-                    hurt.skill_id = cast;
-                    hurt.effect_id = behavior.effect_id;
-                    hurt.damage_from = HurtDamageFromType::SkillEffect;
-                    hurt.buff_act_id = 0;
-                    hurt.buff_uid = 0;
-                    (uid != 0).then_some(uid)
-                })
-                .and_then(|uid| {
-                    BuffDurationAdvance::new(
-                        ROUND_END_ENTITY_SETTLEMENT,
-                        vec![target],
-                        Some(vec![uid]),
-                    )
-                });
-            ops.push(loss_op(loss));
-            if let Some(advance) = advance {
+        let origin = super::super::command_origin(behavior)?;
+        let dots = active_buffs_for_owners(context.managers, EventKind::RoundEnd, &[target]);
+        let mut ops = Vec::new();
+        for dot in dots {
+            match buff_act::subscriber_kind(&dot) {
+                Some(BuffActKind::Poison) => {
+                    let Some(mut loss) = poison_loss(&mut context, &dot, rate) else {
+                        continue;
+                    };
+                    attribute_loss(&mut loss, behavior, origin, cast);
+                    ops.push(loss_op(loss));
+                }
+                Some(BuffActKind::DeadlyPoison) => {
+                    let Some(mut settlement) = buff_act::deadly_poison::scheduled_settlement(
+                        context.managers,
+                        context.pool,
+                        context.determinism,
+                        &dot,
+                    ) else {
+                        continue;
+                    };
+                    for op in &mut settlement {
+                        if let RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) = op {
+                            attribute_loss(loss, behavior, origin, cast);
+                        }
+                    }
+                    ops.extend(settlement);
+                }
+                _ => continue,
+            }
+            if dot.buff_uid != 0
+                && let Some(advance) = BuffDurationAdvance::new(
+                    ROUND_END_ENTITY_SETTLEMENT,
+                    vec![target],
+                    Some(vec![dot.buff_uid]),
+                )
+            {
                 ops.push(RuleOp::Command(BattleCommand::Buff(
                     BuffCommand::AdvanceDuration(advance),
                 )));
             }
         }
         Some(ops)
+    }
+}
+
+fn attribute_loss(loss: &mut HpLoss, behavior: &ParsedBehavior, origin: CommandOrigin, cast: i32) {
+    loss.origin = origin;
+    loss.config_effect = behavior.config_effect;
+    if let Some(hurt) = &mut loss.hurt {
+        hurt.skill_id = cast;
+        hurt.effect_id = behavior.effect_id;
+        hurt.damage_from = HurtDamageFromType::SkillEffect;
+        hurt.buff_act_id = 0;
+        hurt.buff_uid = 0;
+        hurt.hurt_effect_type = if hurt.is_crit {
+            EffectType::Origincrit
+        } else {
+            EffectType::Origindamage
+        } as i32;
+        hurt.display_amount = Some(loss.amount);
     }
 }
