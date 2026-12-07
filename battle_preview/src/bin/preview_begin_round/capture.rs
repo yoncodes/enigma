@@ -5,6 +5,7 @@ use std::{
 };
 
 use battle::tooling::replay::FightWireSchema;
+use battle_preview::capture_timeline_packet;
 
 /// The capture files of one battle, in replay order.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -100,7 +101,6 @@ impl CapturedBattle {
         })
     }
 
-    /// Every battle in a session timeline, read in place from its timestamped packets.
     pub(super) fn from_session(dir: &Path) -> anyhow::Result<Vec<Self>> {
         let mut files = fs::read_dir(dir)?
             .filter_map(Result::ok)
@@ -134,7 +134,6 @@ impl CapturedBattle {
         Ok(battles.into_values().collect())
     }
 
-    /// The session battle and round selected by one timestamped reply.
     fn from_session_reply(path: &Path) -> anyhow::Result<(Self, i32)> {
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
         Self::from_session(parent)?
@@ -157,15 +156,8 @@ impl CapturedRound {
             return false;
         }
         let paths = [&auto.request, &auto.reply, &self.request, &self.reply];
-        let sequence = paths.map(|path| {
-            command(path)?;
-            path.file_stem()?
-                .to_str()?
-                .split('_')
-                .nth(3)?
-                .parse::<u32>()
-                .ok()
-        });
+        let sequence =
+            paths.map(|path| capture_timeline_packet(path).map(|packet| packet.sequence));
         let [Some(start), Some(planned), Some(submitted), Some(finished)] = sequence else {
             return false;
         };
@@ -356,16 +348,8 @@ fn is_start_reply(command: &str) -> bool {
     )
 }
 
-// Timeline packets are named `<date>_<time>_<millis>_<sequence>_<Command>.json`.
 fn command(path: &Path) -> Option<&str> {
-    let stem = path.file_stem()?.to_str()?;
-    let mut parts = stem.splitn(5, '_');
-    let prefix = [parts.next()?, parts.next()?, parts.next()?, parts.next()?];
-    prefix
-        .iter()
-        .all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
-        .then(|| parts.next())
-        .flatten()
+    Some(capture_timeline_packet(path)?.command)
 }
 
 #[cfg(test)]

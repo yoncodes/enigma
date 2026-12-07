@@ -3,10 +3,15 @@ use super::*;
 #[test]
 fn opening_metadata_uses_only_its_timeline_window() {
     let directory = test_directory("opening-timeline");
-    let common = directory.join("common");
-    fs::create_dir(&common).unwrap();
+    assert_opening_metadata_window(&directory.join("common"), "20261107_104702_000_");
+    assert_opening_metadata_window(&directory.join("common2"), "");
+    fs::remove_dir_all(directory).unwrap();
+}
+
+fn assert_opening_metadata_window(timeline: &Path, prefix: &str) {
+    fs::create_dir(timeline).unwrap();
     let write = |index: usize, command: &str, json: &str| {
-        let packet = common.join(format!("20261107_104702_000_{index:06}_{command}.json"));
+        let packet = timeline.join(format!("{prefix}{index:06}_{command}.json"));
         fs::write(&packet, json).unwrap();
         packet
     };
@@ -33,7 +38,6 @@ fn opening_metadata_uses_only_its_timeline_window() {
             .to_string()
             .contains("ambiguous")
     );
-    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

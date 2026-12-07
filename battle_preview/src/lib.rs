@@ -6,6 +6,7 @@ use std::{
 use sonettobuf::StartDungeonRequest;
 
 mod attributes;
+mod capture_timeline;
 mod compression;
 mod normalize;
 mod protocol;
@@ -15,6 +16,7 @@ pub use attributes::{
     StartRequestSource, atomic_side_skills, build_metadata_source, loadout_diffs,
     opening_card_push_path, preview_attributes, rouge2_side_skills,
 };
+pub use capture_timeline::capture_timeline_packet;
 pub use compression::expand_compressed_fight_steps;
 pub use normalize::normalize_live_json;
 pub use protocol::take_wire_schema;

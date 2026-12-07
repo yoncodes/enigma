@@ -10,7 +10,7 @@ use sonettobuf::{
 };
 
 use super::{BuildMetadata, request::SelectedAssist};
-use crate::normalize_live_json;
+use crate::{capture_timeline_packet, normalize_live_json};
 
 pub(super) fn resolve_build_metadata(
     path: &Path,
@@ -284,10 +284,14 @@ fn closes_opening(command: &str) -> bool {
 fn session_files(path: &Path) -> anyhow::Result<Option<Vec<PathBuf>>> {
     // Mode-folder exports sit beside the decoded timeline, and a raw `common` of .bin
     // packets is checked before it.
-    let Some(common) = path
-        .ancestors()
-        .flat_map(|ancestor| [ancestor.join("common"), ancestor.join("decoded/common")])
-        .find(|candidate| has_json_packets(candidate))
+    let Some(common) = capture_timeline_packet(path)
+        .and_then(|_| path.parent())
+        .map(Path::to_path_buf)
+        .or_else(|| {
+            path.ancestors()
+                .flat_map(|ancestor| [ancestor.join("common"), ancestor.join("decoded/common")])
+                .find(|candidate| has_json_packets(candidate))
+        })
     else {
         return Ok(None);
     };
@@ -533,18 +537,12 @@ fn matching_packets(
 }
 
 pub(super) fn capture_command(path: &Path) -> Option<String> {
+    if let Some(packet) = capture_timeline_packet(path) {
+        return Some(packet.command.to_owned());
+    }
     let stem = path.file_stem()?.to_str()?;
     if stem.starts_with("begin_round_") {
         return Some("BeginRoundReply".to_owned());
-    }
-    // Session timeline packets are `<date>_<time>_<millis>_<sequence>_<Command>`.
-    let parts = stem.splitn(5, '_').collect::<Vec<_>>();
-    if let [date, time, millis, sequence, command] = parts.as_slice()
-        && [date, time, millis, sequence]
-            .iter()
-            .all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
-    {
-        return Some((*command).to_owned());
     }
     Some(stem.split('_').next()?.to_owned())
 }

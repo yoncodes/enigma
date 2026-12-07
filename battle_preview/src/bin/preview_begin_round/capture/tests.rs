@@ -1,6 +1,36 @@
 use super::*;
 
 #[test]
+fn numeric_timeline_pairs_a_start_and_submitted_rounds() {
+    let files = [
+        "000101_StartDungeonRequest.json",
+        "000102_StartDungeonReply.json",
+        "000105_AutoRoundRequest.json",
+        "000106_AutoRoundReply.json",
+        "000107_BeginRoundRequest.json",
+        "000108_BeginRoundReply.json",
+        "000114_BeginRoundRequest.json",
+        "000115_BeginRoundReply.json",
+    ]
+    .map(PathBuf::from);
+
+    let battles = split_session(&files);
+    let [battle] = battles.as_slice() else {
+        panic!("expected exactly one battle");
+    };
+    assert_eq!(battle.start, files[1]);
+    assert_eq!(battle.start_request.as_ref(), Some(&files[0]));
+    let [first, second] = battle.rounds.as_slice() else {
+        panic!("expected two rounds");
+    };
+    assert_eq!(first.request, files[4]);
+    assert_eq!(first.reply, files[5]);
+    assert!(first.directly_submitted(&first.autos[0]));
+    assert_eq!(second.request, files[6]);
+    assert_eq!(second.reply, files[7]);
+}
+
+#[test]
 fn session_timeline_splits_battles_and_assigns_cloth_to_the_next_round() {
     let files = [
         "20260927_080404_694_000408_StartDungeonRequest.json",
