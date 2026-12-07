@@ -85,6 +85,70 @@ fn attr_fix_keeps_caster_and_target_penetration_separate() {
 }
 
 #[test]
+fn critical_penetration_follows_the_resolved_modifier_recipient() {
+    crate::test_support::init_config();
+    let passive = 3_170_012;
+    let target_effect = 50_002;
+    let effects =
+        SkillEffectCatalog::from_roots(config::configs::get(), [passive, target_effect], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                passive_skill: vec![passive],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+
+    for (effect, action_crit_count, caster_penetration, target_penetration) in [
+        (passive, 0, 0, None),
+        (passive, 1, 200, None),
+        (target_effect, 1, 0, Some(200)),
+    ] {
+        let mut modifiers = SkillModifiers::default();
+        emit_passive_hit_attributes(
+            &mut modifiers,
+            10,
+            312_451_115,
+            &[effect],
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    hit_source_uid: 10,
+                    hit_target_uid: -1,
+                    action_crit_count,
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+            None,
+        );
+        assert_eq!(modifiers.caster_penetration, caster_penetration);
+        let attack_penetration = modifiers
+            .attack_attributes
+            .iter()
+            .find_map(|&(attr, value)| (attr == AttrId::Penetration).then_some(value));
+        assert_eq!(attack_penetration, target_penetration);
+    }
+}
+
+#[test]
 fn thunderous_applause_modifies_only_single_target_critical_attacks() {
     crate::test_support::init_config();
     let effects = SkillEffectCatalog::from_game_db(config::configs::get());
@@ -613,8 +677,8 @@ fn passive_status_thresholds_query_the_current_hit_target() {
     );
 
     assert_eq!(
-        modifiers.attack_attributes,
-        vec![(AttrId::Penetration, 100), (AttrId::Penetration, 100)]
+        modifiers.primary_attack_attributes(),
+        [(AttrId::Penetration, 200)]
     );
 }
 

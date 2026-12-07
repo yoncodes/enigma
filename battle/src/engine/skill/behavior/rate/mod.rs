@@ -260,7 +260,12 @@ impl BehaviorHandler for Handler {
             (10004, BehaviorKind::AttrFix)
         ) {
             let op = context.operation;
-            attr_fix(op.modifiers, op.active_skill_id, behavior, false);
+            attr_fix(
+                op.modifiers,
+                op.active_skill_id,
+                behavior,
+                context.targets_caster,
+            );
             return true;
         }
         if behavior.spec.kind == BehaviorKind::ConsumeExPointAddAttr

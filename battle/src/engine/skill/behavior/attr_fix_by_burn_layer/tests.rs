@@ -75,6 +75,7 @@ fn current_attack_scales_with_burn_and_resolves_it_without_consuming_stacks() {
                 target: &mut target,
             },
             owner_skill_id: 0,
+            targets_caster: false,
             conditions: &[],
         },
         &behavior,

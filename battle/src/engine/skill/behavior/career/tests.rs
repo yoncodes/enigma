@@ -88,6 +88,7 @@ fn attack_career_is_written_to_the_skill_modifier() {
                 target: &mut target,
             },
             owner_skill_id: 0,
+            targets_caster: false,
             conditions: &[],
         },
         &ParsedBehavior::new(100036, "SkillChangeAttackCareer", vec![1]),
