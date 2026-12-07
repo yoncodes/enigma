@@ -630,6 +630,16 @@ impl SkillEffectCatalog {
                         raw,
                         "malformed buff act arguments in current battle"
                     );
+                } else if definition
+                    .is_some_and(|definition| !definition.supports_carrier(db, buff))
+                {
+                    tracing::warn!(
+                        buff_id,
+                        act_id = act.id,
+                        act_type = %act.r#type,
+                        raw,
+                        "unsupported buff act carrier in current battle"
+                    );
                 } else if crate::engine::skill::buff_act::registry::destination_for_feature(
                     Some(db),
                     &feature,

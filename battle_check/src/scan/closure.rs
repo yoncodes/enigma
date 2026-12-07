@@ -557,6 +557,14 @@ fn scan_buff(
                 report.error(message);
                 continue;
             }
+            if definition.is_some_and(|definition| !definition.supports_carrier(db, buff)) {
+                report.gap(key, "unsupported buff-act carrier");
+                report.error(format!(
+                    "UnsupportedBuffActCarrier path={} > buff {} act={} type={}",
+                    pending.path, pending.id, act.id, act.r#type
+                ));
+                continue;
+            }
             let route = classify_effect_time(act.effect_time);
             let runtime_event =
                 buff_act::registry::runtime_event(act.id, &act.r#type, act.effect_time);

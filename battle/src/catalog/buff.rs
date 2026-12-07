@@ -105,16 +105,22 @@ impl BattleCatalog {
     }
 
     pub(crate) fn buff_expires_after_owner_attack(self, buff_id: i32) -> bool {
-        let Some(buff) = self.game_data.skill_buff.get(buff_id) else {
-            return false;
-        };
+        self.game_data
+            .skill_buff
+            .get(buff_id)
+            .is_some_and(|buff| Self::owner_attack_expiry(self.game_data, buff))
+    }
+
+    pub(crate) fn owner_attack_expiry(
+        game: &config::GameDB,
+        buff: &config::skill_buff::SkillBuff,
+    ) -> bool {
         let type_id = if buff.type_id == 0 {
             buff.id
         } else {
             buff.type_id
         };
-        self.game_data
-            .skill_bufftype
+        game.skill_bufftype
             .get(type_id)
             .is_some_and(|buff_type| buff_type.take_act == "1")
     }

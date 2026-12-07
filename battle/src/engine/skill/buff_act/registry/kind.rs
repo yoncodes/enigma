@@ -169,6 +169,7 @@ pub enum BuffActKind {
     FixAttrTeamEnergy,
     FixAttrTeamEnergyAndBuff,
     FixElectricUpgrade,
+    FixedDamage,
     FixedHurt,
     FoundationCounter,
     HedoneFixAttr,

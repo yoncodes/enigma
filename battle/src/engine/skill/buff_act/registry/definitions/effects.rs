@@ -153,6 +153,14 @@ buff_act_definitions! {
         supports: buff_act::shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(501, "Shield"), &[EffectType::Shield as i32]));
     (511, "FixedHurt") => FixedHurt, effect_time_subscription: false,
         supports: buff_act::fixed_hurt::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(511, "FixedHurt"), &[EffectType::Fixedhurt as i32]));
+    (610, "FixedDamage") => FixedDamage, effect_time_subscription: false,
+        events: [EventKind::AllyAction, EventKind::SkillAction],
+        scoped_runtime: |context| buff_act::fixed_damage::expiry_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::fixed_damage::supports, state_consumer: true,
+        carrier_support: buff_act::fixed_damage::supports_carrier,
+        completion_gap: "only counted Version 7 single-target primary skill hits are captured; uncounted and secondary damage routes remain unverified",
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(610, "FixedDamage"), &[EffectType::Fixeddamage as i32])
+            .with_untagged_grant_marker());
     (503, "AddToTarget") => AddToTarget,
         publications: [
             EventKind::SkillCast => BeforePublish

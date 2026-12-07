@@ -167,14 +167,18 @@ impl BuffDefinition {
         let include_entries = parse_include_entries(include_types);
         let include_types_valid = include_entries.is_ok();
         let mut resolved_features = super::feature::resolve_features_from(Some(game), features);
-        if !crate::engine::skill::buff_act::registry::has_authored_description(game, &row.desc) {
-            for feature in &mut resolved_features {
-                if feature.values.first().is_some_and(|act_id| {
-                    crate::engine::skill::buff_act::registry::find(*act_id, &feature.act_type)
-                        .is_some_and(|definition| definition.description_required)
-                }) {
-                    feature.arguments_supported = false;
+        let has_description =
+            crate::engine::skill::buff_act::registry::has_authored_description(game, &row.desc);
+        for feature in &mut resolved_features {
+            if let Some(definition) = feature.values.first().and_then(|act_id| {
+                crate::engine::skill::buff_act::registry::find(*act_id, &feature.act_type)
+            }) {
+                let carrier_supported = definition.supports_carrier(game, row);
+                if !carrier_supported {
+                    feature.wire = None;
                 }
+                feature.arguments_supported &=
+                    carrier_supported && (!definition.description_required || has_description);
             }
         }
         Self {

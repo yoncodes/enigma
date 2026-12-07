@@ -576,7 +576,12 @@ fn buff_act(
             .skill_buff
             .get(buff_id)
             .is_none_or(|buff| !buff_act_registry::has_authored_description(db, &buff.desc));
-    let destination = if missing_description {
+    let unsupported_carrier = definition.is_some_and(|definition| {
+        db.skill_buff
+            .get(buff_id)
+            .is_some_and(|buff| !definition.supports_carrier(db, buff))
+    });
+    let destination = if missing_description || unsupported_carrier {
         None
     } else {
         buff_act_registry::destination_for_feature(Some(db), &feature)
@@ -584,6 +589,7 @@ fn buff_act(
     let semantic = match definition {
         None => "route missing",
         Some(_) if missing_description => "missing description evidence",
+        Some(_) if unsupported_carrier => "unsupported carrier",
         Some(_) if feature.is_malformed() => "malformed arguments",
         Some(_) if !feature.arguments_supported => "unsupported arguments",
         Some(definition) if destination.is_some() => {
@@ -592,7 +598,7 @@ fn buff_act(
         Some(_) if destination.is_none() => "no semantic owner",
         Some(_) => "supported",
     };
-    let wire = if missing_description {
+    let wire = if missing_description || unsupported_carrier {
         None
     } else {
         feature.wire()

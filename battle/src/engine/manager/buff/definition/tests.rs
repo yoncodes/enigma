@@ -409,6 +409,30 @@ fn foundation_shield_requires_carrier_description_evidence() {
 }
 
 #[test]
+fn fixed_damage_requires_a_counted_owner_attack_carrier() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    for (id, supported) in [(7_253_201, true), (620_231, false), (342_440_210, false)] {
+        let buff = BuffDefinition::get(id).unwrap();
+        let feature = buff
+            .features()
+            .iter()
+            .find(|feature| feature.kind == Some(BuffActKind::FixedDamage))
+            .unwrap();
+        assert_eq!(feature.arguments_supported, supported, "carrier {id}");
+        assert_eq!(
+            feature
+                .wire_markers(WirePhase::Add)
+                .contains(&(EffectType::Fixeddamage as i32)),
+            supported,
+            "carrier {id}"
+        );
+    }
+}
+
+#[test]
 fn foundation_counter_snapshots_its_configured_source_attack_capacity() {
     crate::test_support::init_config();
 

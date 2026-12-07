@@ -68,6 +68,7 @@ pub struct SetupContext<'a> {
 pub type SetupHandler = for<'a> fn(&SetupContext<'a>) -> Option<Vec<RuleOp>>;
 
 pub type SupportsHandler = fn(&[i32]) -> bool;
+pub type CarrierSupport = fn(&config::GameDB, &config::skill_buff::SkillBuff) -> bool;
 pub type RawSupportsHandler = fn(Option<&config::GameDB>, &str) -> bool;
 pub type FeatureParser = fn(&[String]) -> Option<Vec<i32>>;
 pub type FeatureReferences = fn(Option<&config::GameDB>, &ParsedBuffAct) -> RuleReferences;
@@ -282,6 +283,7 @@ pub struct BuffActDefinition {
     pub transaction: BuffActTransactionDefinition,
     pub state: BuffActStateDefinition,
     pub supports: Option<SupportsHandler>,
+    pub carrier_support: Option<CarrierSupport>,
     pub raw_supports: Option<RawSupportsHandler>,
     pub parser: Option<FeatureParser>,
     pub references: FeatureReferences,
@@ -303,6 +305,15 @@ pub enum BuffActDestination {
 }
 
 impl BuffActDefinition {
+    pub fn supports_carrier(
+        &self,
+        game: &config::GameDB,
+        buff: &config::skill_buff::SkillBuff,
+    ) -> bool {
+        self.carrier_support
+            .is_none_or(|supports| supports(game, buff))
+    }
+
     pub(crate) fn accepts_route(&self, effect_time: i32, effect_condition: i32) -> bool {
         self.effect_route
             .is_none_or(|route| route == (effect_time, effect_condition))

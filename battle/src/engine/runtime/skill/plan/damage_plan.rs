@@ -84,6 +84,8 @@ pub(in super::super) fn damage_ops(
         execution,
         rend.as_ref(),
     );
+    let fixed_damage =
+        crate::engine::skill::buff_act::fixed_damage::attack_amount(managers, source_uid, &targets);
     let additional_target_order = execution
         .additional_damage_targets
         .as_ref()
@@ -424,6 +426,11 @@ pub(in super::super) fn damage_ops(
             damage::resolve_attack_command(&attack_plan, damage_runtime, main_origin)
         {
             if let HpCommand::Damage(damage) = &mut resolved.command {
+                if damage.amount > 0
+                    && let Some(amount) = fixed_damage
+                {
+                    damage.amount = amount;
+                }
                 damage.ignore_riposte = target_modifiers.ignore_riposte;
                 resolved_main_damage = Some((*damage, resolved.fraction, resolved.base_rate));
                 if let Some(command) = riposte_damage.as_ref().and_then(|producer| {

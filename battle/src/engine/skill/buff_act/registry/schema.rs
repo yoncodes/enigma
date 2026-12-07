@@ -50,6 +50,7 @@ macro_rules! buff_act_definitions {
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
+            $(, carrier_support: $carrier_support:expr)?
             $(, completion_gap: $completion_gap:literal)?
             $(, wire: ($wire:expr))?
         );*
@@ -116,6 +117,7 @@ macro_rules! buff_act_definitions {
                 references: buff_act_definitions!(@references $($references)?),
                 effect_route: buff_act_definitions!(@effect_route $(($route_time, $route_condition))?),
                 description_required: buff_act_definitions!(@description_required $($description_required)?),
+                carrier_support: buff_act_definitions!(@carrier_support $($carrier_support)?),
                 completion_gap: buff_act_definitions!(@completion_gap $($completion_gap)?),
                 wire: buff_act_definitions!(@wire $($wire)?),
             }),*
@@ -194,6 +196,8 @@ macro_rules! buff_act_definitions {
     (@references) => { empty_references };
     (@description_required $value:expr) => { $value };
     (@description_required) => { false };
+    (@carrier_support $value:expr) => { Some($value) };
+    (@carrier_support) => { None };
     (@completion_gap $gap:literal) => { Some($gap) };
     (@completion_gap) => { None };
     (@attack_replacement $handler:expr) => { Some($handler) };
