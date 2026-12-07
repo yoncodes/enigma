@@ -237,6 +237,62 @@ fn combatant_summon_appends_its_configured_battle_rules() {
 }
 
 #[test]
+fn summon_uses_active_opposing_array_skills() {
+    use crate::engine::manager::field::{FieldCommand, FieldDefinition, FieldOperation};
+
+    let (fight, summon) = summon_fixture();
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(50019, "AddMagicCircle"),
+    };
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 22_100_003,
+                    duration: 2,
+                },
+                create_uid: 1,
+                initial_level: 0,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    let active = managers.execute_entity(summon).unwrap();
+    let uid = active.entity.uid.unwrap();
+    let native = [2307, 523_005_001, 370_003_002, 370_003_012];
+    assert_eq!(managers.entity.passive_skills(uid), Some(native.as_slice()));
+    assert_eq!(
+        active.entity.passive_skill,
+        [2307, 523_005_001, 370_003_002, 370_003_012, 30_980_151]
+    );
+
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::Remove,
+        })
+        .unwrap();
+    let next = managers
+        .execute_entity(EntityCommand {
+            operation: EntityOperation::SummonCombatant {
+                model_id: 900_026_102,
+                position: 2,
+            },
+            ..summon
+        })
+        .unwrap();
+    assert_eq!(next.entity.passive_skill, native);
+}
+
+#[test]
 fn tower_passives_follow_the_defender_roster_into_summons_and_replacements() {
     let (fight, summon) = summon_fixture();
     let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
