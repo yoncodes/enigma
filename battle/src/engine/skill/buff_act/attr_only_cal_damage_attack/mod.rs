@@ -33,6 +33,11 @@ pub fn supports_be_attacked(args: &[i32]) -> bool {
     )
 }
 
+pub(crate) fn settles_on_defeating_hit(opcode: i32, type_name: &str) -> bool {
+    super::registry::kind(opcode, type_name)
+        == Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttacked)
+}
+
 pub fn supports_basic_attacked(args: &[i32]) -> bool {
     matches!(args, [raw_attr, value]
         if matches!(AttrId::from_raw(*raw_attr),

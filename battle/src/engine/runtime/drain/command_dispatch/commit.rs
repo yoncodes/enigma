@@ -37,6 +37,8 @@ pub(super) fn apply(
     } = scope;
     let command = prepare_command(managers, pool, determinism, command);
     let recovery = state.defeats.recovery(&managers.hp, trigger, &command);
+    let defeating_charge =
+        super::super::defeating_hit::ChargeReceipt::for_op(managers, trigger, &command);
 
     let entry_halo_fanout = matches!(
         &command,
@@ -70,6 +72,9 @@ pub(super) fn apply(
     };
     if let Some(recovery) = recovery {
         state.defeats.record_recovery(recovery, &outcome);
+    }
+    if let Some(receipt) = defeating_charge {
+        state.defeating_hit_charges.record(receipt, &outcome);
     }
     let hp_changes = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),

@@ -74,6 +74,7 @@ pub(super) struct DrainState {
     context: TargetContext,
     depth: usize,
     pub(super) defeats: super::defeat::Settlements,
+    pub(super) defeating_hit_charges: super::defeating_hit::ChargeReceipts,
     defender_card_cleanup_owner: DefenderCardCleanupOwner,
 }
 

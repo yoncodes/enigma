@@ -20,5 +20,6 @@ pub(super) use dispatch::terminal_owner_scope;
 pub(super) use dispatch::{ReactionDispatch, dispatch_owner_reactions, dispatch_reactions};
 #[cfg(test)]
 pub(super) use event::dispatch_event_batch;
+pub(super) use event::queued_buff_act_feature_op;
 pub(super) use event::{EventFrame, ReactionAccess, ReactionSelection, dispatch_event_groups};
 pub(super) use queue::{ReactionFrame, queued_reactions};

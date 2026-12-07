@@ -1,9 +1,117 @@
 use crate::engine::{
     event::dispatcher,
-    manager::BattleManagers,
-    runtime::{record::FrameOwner, skill::SkillOpTrigger},
-    skill::{buff_act::registry, rule::output::RuleOp},
+    event::payload::BattleEvent,
+    manager::{
+        BattleManagers,
+        buff::{BuffCommand, BuffSelector},
+        hp::PendingDeath,
+    },
+    runtime::{executor::RuleOutcome, record::FrameOwner, skill::SkillOpTrigger},
+    skill::{
+        buff_act::{attr_only_cal_damage_attack, registry},
+        rule::{
+            RuleDomain,
+            output::{BattleCommand, RuleOp},
+        },
+    },
 };
+
+use super::{DrainError, QueuedOp, reactions::queued_buff_act_feature_op};
+
+#[derive(Clone, Copy)]
+pub(super) struct ChargeReceipt {
+    death: PendingDeath,
+    buff_uid: i64,
+}
+
+impl ChargeReceipt {
+    pub(super) fn for_op(
+        managers: &BattleManagers,
+        trigger: &SkillOpTrigger,
+        op: &RuleOp,
+    ) -> Option<Self> {
+        let RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume))) = op
+        else {
+            return None;
+        };
+        let (SkillOpTrigger::Event(event), BuffSelector::Uid(buff_uid)) =
+            (trigger, consume.selector)
+        else {
+            return None;
+        };
+        let key = consume.origin.key;
+        if consume.origin.domain != RuleDomain::BuffAct
+            || !attr_only_cal_damage_attack::settles_on_defeating_hit(key.opcode, key.type_name)
+        {
+            return None;
+        }
+        let hit = dispatcher::defeating_hit::eligible_hit(managers, event)?;
+        (hit.target_uid == consume.target_uid).then_some(Self {
+            death: hit.defeat?,
+            buff_uid,
+        })
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ChargeReceipts(Vec<ChargeReceipt>);
+
+impl ChargeReceipts {
+    pub(super) fn record(&mut self, receipt: ChargeReceipt, outcome: &RuleOutcome) {
+        let RuleOutcome::Buff(changes) = outcome else {
+            return;
+        };
+        if changes.change.refreshed.iter().any(|refresh| {
+            refresh.after.uid == Some(receipt.buff_uid) && refresh.before != refresh.after
+        }) || changes
+            .change
+            .removed
+            .iter()
+            .any(|removed| removed.buff.uid == Some(receipt.buff_uid))
+        {
+            self.0.push(receipt);
+        }
+    }
+
+    pub(super) fn settled_in(&self, events: &[BattleEvent]) -> Vec<i64> {
+        self.0.iter().filter_map(|receipt| {
+            events.iter().any(|event| matches!(event, BattleEvent::Hit(hit) if hit.defeat == Some(receipt.death)))
+                .then_some(receipt.buff_uid)
+        }).collect()
+    }
+}
+
+pub(super) fn charges(
+    managers: &BattleManagers,
+    events: &[BattleEvent],
+    parent_path: &[usize],
+) -> Result<std::collections::VecDeque<QueuedOp>, DrainError> {
+    let mut charges = std::collections::VecDeque::new();
+    let mut targets = std::collections::HashSet::new();
+    for event in events {
+        let Some(hit) = dispatcher::defeating_hit::eligible_hit(managers, event) else {
+            continue;
+        };
+        if !targets.insert(hit.target_uid) {
+            continue;
+        }
+        for feature in managers
+            .buff
+            .active_features_where(&managers.hp, |act, name, _| {
+                act.is_some_and(|opcode| {
+                    attr_only_cal_damage_attack::settles_on_defeating_hit(opcode, name)
+                })
+            })
+            .into_iter()
+            .filter(|feature| feature.owner_uid == hit.target_uid)
+        {
+            if let Some(op) = attr_only_cal_damage_attack::consume_rule_op(managers, &feature) {
+                charges.push_back(queued_buff_act_feature_op(feature, op, event, parent_path)?);
+            }
+        }
+    }
+    Ok(charges)
+}
 
 pub(super) fn completes_receipt(
     managers: &BattleManagers,
@@ -13,25 +121,41 @@ pub(super) fn completes_receipt(
 ) -> bool {
     let (
         SkillOpTrigger::Event(event),
-        RuleOp::BuffFeatureMarker {
-            target_uid,
-            buff_act_id,
+        Some(FrameOwner::BuffAct {
+            owner_uid,
+            buff_uid,
+            key,
             ..
-        },
-        Some(FrameOwner::BuffAct { owner_uid, key, .. }),
-    ) = (trigger, op, owner)
+        }),
+    ) = (trigger, owner)
     else {
         return false;
     };
     let Some(hit) = dispatcher::defeating_hit::eligible_hit(managers, event) else {
         return false;
     };
-    target_uid == owner_uid
-        && *buff_act_id == key.opcode
-        && hit.target_uid == *owner_uid
-        && registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
-            event
-                .subscription_kinds()
-                .any(|event_kind| event_kind == kind)
-        })
+    if hit.target_uid != *owner_uid {
+        return false;
+    }
+    match op {
+        RuleOp::BuffFeatureMarker {
+            target_uid,
+            buff_act_id,
+            ..
+        } => {
+            target_uid == owner_uid
+                && *buff_act_id == key.opcode
+                && registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
+                    event
+                        .subscription_kinds()
+                        .any(|event_kind| event_kind == kind)
+                })
+        }
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume))) => {
+            consume.origin.key == *key
+                && ChargeReceipt::for_op(managers, trigger, op)
+                    .is_some_and(|receipt| receipt.buff_uid == *buff_uid)
+        }
+        _ => false,
+    }
 }

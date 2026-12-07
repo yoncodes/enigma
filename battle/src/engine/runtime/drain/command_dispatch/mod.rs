@@ -241,6 +241,11 @@ pub(super) fn drain_command(
     // Managers publish semantic events through the bus. Reactions are
     // derived from these committed events, never fired by packet code.
     let mut events = std::iter::from_fn(|| bus.pop()).collect::<Vec<_>>();
+    let defeating_hit_charges = if matches!(outcome, RuleOutcome::HpBatch(_)) {
+        super::defeating_hit::charges(managers, &events, &event_scope)?
+    } else {
+        VecDeque::new()
+    };
     events.retain(|event| {
         !matches!(event, BattleEvent::EntityDied(death)
             if state.defeats.holds_redefeat(death.target_uid))
@@ -500,6 +505,17 @@ pub(super) fn drain_command(
         &events,
         fanout,
     )?;
+    if !defeating_hit_charges.is_empty() {
+        drain_nested_queue(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            defeating_hit_charges,
+            result,
+            state,
+        )?;
+    }
     let was_skill_action_started = matches!(
         &outcome,
         RuleOutcome::SkillActionStarted { .. }

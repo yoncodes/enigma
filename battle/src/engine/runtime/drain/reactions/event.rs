@@ -106,7 +106,7 @@ fn queued_invalid_ultimate_removal(
     })
 }
 
-fn queued_buff_act_feature_op(
+pub(in crate::engine::runtime::drain) fn queued_buff_act_feature_op(
     feature: crate::engine::manager::buff::ActiveBuffFeature,
     op: RuleOp,
     event: &BattleEvent,
@@ -201,10 +201,19 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
     } = selection;
     let mut all_events = event_groups.iter().flatten().cloned().collect::<Vec<_>>();
     drain_state.bind_shared_damage(action_path, &mut all_events);
+    let settled_defeating_charges = if selection.include_attack_consumption
+        && publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish
+        && !matches!(lane, Some(ReactionLane::Skills))
+    {
+        drain_state.defeating_hit_charges.settled_in(&all_events)
+    } else {
+        Vec::new()
+    };
     let mut state = EventBatchState {
         batch_id: drain_state.next_event_batch_id(),
         field_transfer_owner,
         paid_assist_grants: drain_state.assist_actions.grants(parent_path).to_vec(),
+        settled_defeating_charges,
         ..Default::default()
     };
     let mut unscoped_reactions = super::super::state::ActionReactions::default();
@@ -336,6 +345,7 @@ struct EventBatchState<'a> {
     field_transfer_owner: Option<&'a [usize]>,
     paid_assist_grants: Vec<i64>,
     queued_attack_consumption: bool,
+    settled_defeating_charges: Vec<i64>,
     hit_passives_pending: bool,
     fired_once_per_batch_target:
         std::collections::HashSet<crate::engine::event::dispatcher::OncePerTargetKey>,
@@ -448,6 +458,9 @@ fn dispatch_event_batch_inner(
                             .is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
                     )
                 {
+                    if state.settled_defeating_charges.contains(&feature.buff_uid) {
+                        continue;
+                    }
                     reactions.after_publish.push(queued_buff_act_feature_op(
                         feature,
                         op,
