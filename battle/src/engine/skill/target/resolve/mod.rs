@@ -305,10 +305,9 @@ impl TargetResolver {
             } => {
                 allies_before_or_after(pool.allies(source_uid), source_uid, before, include_source)
             }
-            TargetRule::AlliesWithBattleTag => request
-                .raw
-                .first()
-                .map_or_else(Vec::new, |&tag| battle_tag::allies(pool, source_uid, tag)),
+            TargetRule::AlliesWithBattleTag => request.raw.first().map_or_else(Vec::new, |&tag| {
+                battle_tag::allies(pool, source_uid, tag, managers)
+            }),
             TargetRule::AlliesWithMonsterLabel(label) => {
                 entities_with_monster_label(pool.allies(source_uid), label)
             }

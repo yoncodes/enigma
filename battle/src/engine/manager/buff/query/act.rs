@@ -129,6 +129,20 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn has_granted_battle_tag(&self, owner_uid: i64, tag: i32) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == owner_uid
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.features().iter().any(|feature| {
+                        feature.kind == Some(BuffActKind::GainBattleTag)
+                            && feature.arguments_supported
+                            && feature.values.get(1) == Some(&tag)
+                    })
+                })
+        })
+    }
+
     pub(crate) fn blocks_power_gain(&self, owner_uid: i64, power_id: i32) -> bool {
         self.buffs.iter().any(|active| {
             active.effective

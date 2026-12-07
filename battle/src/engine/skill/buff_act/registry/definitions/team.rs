@@ -4,6 +4,11 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (1142, "GainBattleTag") => GainBattleTag,
+        effect_time_subscription: false,
+        supports: |args| matches!(args, [tag] if *tag > 0), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1142, "GainBattleTag"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1083, "AttrAsHalo") => AttrAsHalo,
         effect_time_subscription: false,
         supports: buff_act::attr_as_halo::supports, state_consumer: true, effect_route: (0, 0),

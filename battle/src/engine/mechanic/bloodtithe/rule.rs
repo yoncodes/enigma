@@ -49,7 +49,7 @@ pub fn enable_rule_op(
         .into_iter()
         .any(|uid| {
             pool.entity(uid)
-                .is_some_and(|entity| entity.battle_tags.contains(&BLOODTITHE_BATTLE_TAG))
+                .is_some_and(|entity| entity.has_battle_tag(BLOODTITHE_BATTLE_TAG, Some(managers)))
         })
     {
         return None;

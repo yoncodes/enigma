@@ -191,6 +191,7 @@ pub enum BuffActKind {
     HeatScaleUseSkill,
     HealCritFix,
     HurtToProgress,
+    GainBattleTag,
     Injury,
     InjuryBank,
     InjuryLogback,

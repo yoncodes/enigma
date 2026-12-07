@@ -787,6 +787,11 @@ impl TargetEntity {
         self.model_label == label || self.buffs.iter().any(|buff| buff.has_monster_label(label))
     }
 
+    pub(crate) fn has_battle_tag(&self, tag: i32, managers: Option<&BattleManagers>) -> bool {
+        self.battle_tags.contains(&tag)
+            || managers.is_some_and(|managers| managers.buff.has_granted_battle_tag(self.uid, tag))
+    }
+
     pub fn has_career(&self, career: i32) -> bool {
         self.careers.contains(&career)
     }

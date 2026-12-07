@@ -700,9 +700,9 @@ pub(super) fn condition_kind_matches(
             tag_id,
             compare,
             threshold,
-        } => targets::battle_tag_count(tag_id, compare, threshold, source_uid, pool),
+        } => targets::battle_tag_count(tag_id, compare, threshold, source_uid, managers, pool),
         ParsedConditionKind::TargetBattleTag(tag_id) => {
-            targets::target_battle_tag(tag_id, condition_targets, pool)
+            targets::target_battle_tag(tag_id, condition_targets, managers, pool)
         }
         ParsedConditionKind::RoundEndUltimateTag(tag_id) => {
             targets::round_end_ultimate_tag(tag_id, condition_targets, pool)
