@@ -564,13 +564,6 @@ impl BehaviorHandler for Handler {
                 };
                 let Some(skill_id) =
                     skill_from_group_and_star(context.pool, context.source_uid, *group, *star)
-                        .or_else(|| {
-                            (context.target_uid != context.source_uid)
-                                .then(|| {
-                                    loadout_skill(context.pool, context.source_uid, *group, *star)
-                                })
-                                .flatten()
-                        })
                 else {
                     return Some(Vec::new());
                 };
@@ -970,13 +963,24 @@ fn skill_from_group_and_star(
     star: i32,
 ) -> Option<i32> {
     let source = pool.entity(source_uid)?;
-    let skills = match group {
+    if group == 3 {
+        return (source.ex_skill > 0).then_some(source.ex_skill);
+    }
+    if pool
+        .catalog()
+        .game_data()
+        .monster
+        .get(source.model_id)
+        .is_some()
+    {
+        return loadout_skill(pool, source_uid, group, star);
+    }
+    let configured = match group {
         1 => Skill::get_skill_groups_with_destiny(source.model_id, 0, None).0,
         2 => Skill::get_skill_groups_with_destiny(source.model_id, 0, None).1,
-        3 => return (source.ex_skill > 0).then_some(source.ex_skill),
         _ => return None,
     };
-    skills.get(star.saturating_sub(1) as usize).copied()
+    configured.get(star.saturating_sub(1) as usize).copied()
 }
 
 fn loadout_skill(pool: &TargetPool, source_uid: i64, group: i32, star: i32) -> Option<i32> {

@@ -630,6 +630,84 @@ fn group_skill_keeps_explicit_follow_up_subtype() {
 }
 
 #[test]
+fn monster_group_skill_comes_from_the_loaded_actor() {
+    use crate::engine::{manager::BattleManagers, skill::target::TargetContext};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-6),
+                team_type: Some(2),
+                model_id: Some(900038101),
+                current_hp: Some(100),
+                skill_group2: vec![801750221, 801750222],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    let managers = BattleManagers::seeded(&fight);
+    for (target_uid, rank, skill_id) in [(-6, 1, 801750221), (10, 2, 801750222)] {
+        let behavior = ParsedBehavior::new(50010, "DirectUseGroupAndStarSkill", vec![2, rank]);
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: -6,
+                source_team: 2,
+                target_uid,
+                active_skill_id: 30431,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Skill(invocation)] if invocation.plan.skill_id == skill_id
+                && invocation.target == crate::engine::skill::action::SkillTarget::Explicit(target_uid)
+        ));
+    }
+}
+
+#[test]
+fn hero_group_skill_comes_from_authored_rank() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3063),
+                current_hp: Some(100),
+                skill_group2: vec![801750221, 801750222],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    assert_eq!(skill_from_group_and_star(&pool, 10, 2, 2), Some(30630122));
+}
+
+#[test]
 fn group_three_resolves_the_configured_ultimate() {
     let fight = Fight {
         attacker: Some(FightTeam {
