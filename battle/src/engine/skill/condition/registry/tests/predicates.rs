@@ -201,7 +201,7 @@ fn after_damage_status_absence_keeps_every_configured_category() {
 }
 
 #[test]
-fn control_status_round_start_gate_keeps_its_setup_lane() {
+fn control_status_round_end_gate_fires_at_small_round_end() {
     assert_eq!(
         parse(18301, "HasBuff", &["4".into()]),
         Some(ParsedConditionKind::BuffStatusCount {
@@ -210,12 +210,12 @@ fn control_status_round_start_gate_keeps_its_setup_lane() {
             threshold: 1,
         })
     );
-    let definition = find_key(18301, "HasBuff").unwrap();
+    let definition = find_key(18301, "HasBuff").expect("18301 is registered");
     assert_eq!(
         definition.role,
-        ConditionRole::Setup {
-            stage: SetupStage::RoundStartCondition,
-            priority: 101,
+        ConditionRole::Trigger {
+            event: crate::engine::event::kind::EventKind::SmallRoundEnd,
+            phase: None,
         }
     );
     assert!(definition.filters_behavior_targets);
