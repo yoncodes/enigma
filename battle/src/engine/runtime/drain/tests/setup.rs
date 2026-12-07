@@ -1,5 +1,7 @@
 use super::*;
 
+mod array_entry;
+
 #[test]
 fn round_start_harmonization_preserves_each_owned_passive_in_version_seven() {
     use crate::engine::runtime::determinism::ConditionRandomChoice;
@@ -639,9 +641,10 @@ fn transform_retires_held_casts_from_replaced_passives() {
     ));
 }
 
-fn entry_halo_summon_fixture() -> (TargetPool, BattleManagers, SkillEffectCatalog) {
+fn entry_halo_summon_fixture(version: i32) -> (TargetPool, BattleManagers, SkillEffectCatalog) {
     crate::test_support::init_config();
     let fight = Fight {
+        version: Some(version),
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(-1),
@@ -700,7 +703,7 @@ fn entry_halo_summon() -> SkillInvocation {
 
 #[test]
 fn combatant_entry_runs_its_enter_fight_passives() {
-    let (pool, mut managers, mut catalog) = entry_halo_summon_fixture();
+    let (pool, mut managers, mut catalog) = entry_halo_summon_fixture(6);
     let mut passive = catalog.get(109330114).unwrap().clone();
     let mut opening = SkillEffectSlot::new(
         ParsedBehavior::new(20002, "AddExPoint", vec![2]),
@@ -819,7 +822,7 @@ fn special_entry_runs_its_enter_fight_passives() {
 
 #[test]
 fn entry_halos_share_the_event_rule_that_cast_the_summon() {
-    let (pool, mut managers, catalog) = entry_halo_summon_fixture();
+    let (pool, mut managers, catalog) = entry_halo_summon_fixture(6);
     let trigger = SkillOpTrigger::Event(BattleEvent::Kind(
         crate::engine::event::kind::EventKind::RoundEndEntitySettlement,
     ));
@@ -862,7 +865,7 @@ fn entry_halos_share_the_event_rule_that_cast_the_summon() {
 
 #[test]
 fn entry_halos_stay_in_a_nested_active_skill() {
-    let (pool, mut managers, catalog) = entry_halo_summon_fixture();
+    let (pool, mut managers, catalog) = entry_halo_summon_fixture(6);
     let mut frames = Vec::new();
     let setup = push_root(
         &mut frames,

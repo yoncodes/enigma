@@ -122,6 +122,9 @@ pub enum BattleCommand {
     Conduit(ConduitCommand),
     Contract(ContractCommand),
     Field(FieldCommand),
+    ArrayEntry {
+        target_uid: i64,
+    },
     FightProgress(FightProgressCommand),
     LegacyProgressInit(LegacyProgressInit),
     LegacyProgressAdd(LegacyProgressAdd),

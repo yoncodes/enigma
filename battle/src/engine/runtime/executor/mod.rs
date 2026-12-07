@@ -127,6 +127,19 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::Buff(Box::new(changes)))
         }
+        RuleOp::Command(BattleCommand::ArrayEntry { target_uid }) => {
+            let grants =
+                crate::engine::mechanic::array_lifetime::entry::grants(managers, target_uid);
+            if grants.is_empty() {
+                return Ok(RuleOutcome::StateChanged);
+            }
+            execute_rule_op(
+                managers,
+                events,
+                determinism,
+                RuleOp::Command(BattleCommand::BuffBatch(grants)),
+            )
+        }
         RuleOp::Command(BattleCommand::BuffMoveToHolder(grant)) => execute_rule_op(
             managers,
             events,

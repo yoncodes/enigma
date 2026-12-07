@@ -30,32 +30,42 @@ const ULTIMATE_AVAILABILITY_ORIGIN: CommandOrigin = CommandOrigin {
     key: DefinitionKey::new(0, "UltimateAvailability"),
 };
 
-pub(super) fn queued_entity_entry_halo_fanout(
+pub(super) fn queued_entity_entry_followups(
     event: &BattleEvent,
     entry_scope: Option<&[usize]>,
     parent_path: Option<&[usize]>,
-) -> Option<QueuedOp> {
-    let BattleEvent::EntityEntered { target_uid, .. } = event else {
-        return None;
+) -> Vec<QueuedOp> {
+    use crate::engine::event::payload::EntityEntry;
+
+    let BattleEvent::EntityEntered { target_uid, entry } = event else {
+        return Vec::new();
     };
     let (frame_path, parent_path) = match entry_scope {
-        Some(entry_scope) => (Some(entry_scope.to_vec()), None),
-        None => (None, parent_path.map(<[usize]>::to_vec)),
+        Some(entry_scope) => (Some(entry_scope), None),
+        None => (None, parent_path),
     };
-    Some(QueuedOp {
-        op: RuleOp::Command(BattleCommand::Buff(BuffCommand::FanoutEntryHalos(
-            BuffEntryHaloFanout::new(vec![*target_uid]),
-        ))),
-        trigger: SkillOpTrigger::Event(event.clone()),
-        skill_execution: None,
-        frame_path,
-        parent_path,
-        frame_group: None,
-        independent_parent_group: None,
-        frame_owner: Some(FrameOwner::EventRule),
-        subscriber: None,
-        caster_frame: None,
-    })
+    let halo = BattleCommand::Buff(BuffCommand::FanoutEntryHalos(BuffEntryHaloFanout::new(
+        vec![*target_uid],
+    )));
+    let array = (*entry == EntityEntry::Summoned).then_some(BattleCommand::ArrayEntry {
+        target_uid: *target_uid,
+    });
+    [Some(halo), array]
+        .into_iter()
+        .flatten()
+        .map(|command| QueuedOp {
+            op: RuleOp::Command(command),
+            trigger: SkillOpTrigger::Event(event.clone()),
+            skill_execution: None,
+            frame_path: frame_path.map(<[usize]>::to_vec),
+            parent_path: parent_path.map(<[usize]>::to_vec),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::EventRule),
+            subscriber: None,
+            caster_frame: None,
+        })
+        .collect()
 }
 
 fn queued_invalid_ultimate_removal(

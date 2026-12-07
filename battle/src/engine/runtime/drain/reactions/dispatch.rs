@@ -1,5 +1,5 @@
 use super::{
-    event::{queued_entity_entry_halo_fanout, route_skill_start_settlement},
+    event::{queued_entity_entry_followups, route_skill_start_settlement},
     *,
 };
 use crate::engine::{
@@ -403,11 +403,14 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
                 subscriber: None,
                 caster_frame: None,
             }));
-        if publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish)
-            && let Some(fanout) =
-                queued_entity_entry_halo_fanout(event, entry_halo_scope, parent_path)
-        {
-            reactions.after_publish.push(fanout);
+        if publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish) {
+            reactions
+                .after_publish
+                .extend(queued_entity_entry_followups(
+                    event,
+                    entry_halo_scope,
+                    parent_path,
+                ));
         }
     }
     Ok(reactions)
@@ -551,9 +554,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(
         ReactionFrame::for_event(event),
         None,
     )?;
-    if let Some(fanout) = queued_entity_entry_halo_fanout(event, None, None) {
-        reactions.push(fanout);
-    }
+    reactions.extend(queued_entity_entry_followups(event, None, None));
     assign_subscriber_death_groups(&mut [&mut reactions]);
     Ok(reactions)
 }
