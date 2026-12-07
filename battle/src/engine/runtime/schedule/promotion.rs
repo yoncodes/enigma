@@ -24,7 +24,7 @@ pub(crate) fn sync_cycle_roster(
     }
 }
 
-pub(super) fn run_cycles(
+pub(in crate::engine::runtime) fn run_cycles(
     managers: &mut BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,

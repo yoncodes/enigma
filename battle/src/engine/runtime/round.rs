@@ -226,6 +226,7 @@ impl BattleRuntime {
             )
             .map_err(|error| format!("{error:?}"))?
         };
+        schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &conduit);
         let ended_before_impromptu = battle_ended(&self.fight, &pool, &self.managers);
         let impromptu = schedule::run_impromptu(
             &mut self.managers,

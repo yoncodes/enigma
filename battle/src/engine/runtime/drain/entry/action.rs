@@ -524,6 +524,18 @@ pub fn run_conduit_action(
     result.outcomes.append(&mut completed.outcomes);
     result.events.append(&mut completed.events);
     result.frames = completed.frames;
+    let mut cycles = crate::engine::runtime::schedule::run_cycles(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    )?;
+    for frame in cycles.frames.drain(..) {
+        push_frame_child(&mut result.frames, &root, frame);
+    }
+    result.outcomes.append(&mut cycles.outcomes);
+    result.events.append(&mut cycles.events);
     append_fight_task_update(&mut result, managers);
     Ok(result)
 }
