@@ -313,8 +313,16 @@ impl EntityManager {
                         && hp.current(*uid) <= 0
                 });
                 let uid = self.next_special_uid;
-                let entity = Defender::build_monster(catalog, model_id, uid, position, team_type)
-                    .map_err(|_| EntityCommandError::MissingModel)?;
+                let mut entity =
+                    Defender::build_monster(catalog, model_id, uid, position, team_type)
+                        .map_err(|_| EntityCommandError::MissingModel)?;
+                if let Some(passives) = self.battle_rule_passives.get(&team_type) {
+                    for &skill_id in passives {
+                        if !entity.passive_skill.contains(&skill_id) {
+                            entity.passive_skill.push(skill_id);
+                        }
+                    }
+                }
                 self.next_special_uid -= 1;
                 self.teams.insert(uid, team_type);
                 self.identities.insert(uid, entity.clone());
