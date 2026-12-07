@@ -218,10 +218,10 @@ buff_act_definitions! {
             if *enemy_buff_id > 0 && *ally_target > 0 && *ally_buff_id > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(850, "AddBuffBoth"), &[EffectType::None as i32]));
     (845, "UseCardFixExPoint") => UseCardFixExPoint,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(845, "UseCardFixExPoint"), &[EffectType::Usecardfixexpoint as i32]));
-    (844, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
+    (844 as DEADLY_POISON_KEY, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
         runtime: buff_act::deadly_poison::runtime_rule_ops,
         supports: |args| matches!(args, [base, compound, cap]
-            if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(844, "DeadlyPoison"), &[EffectType::Deadlypoison as i32]));
+            if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DEADLY_POISON_KEY, &[EffectType::Deadlypoison as i32]));
     (759, "UseSkillToEnemy") => UseSkillToEnemy, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(759, "UseSkillToEnemy"), &[EffectType::None as i32]));
     (760, "ControlTeamInjuryCountRound") => ControlTeamInjuryCountRound,
         event: EventKind::HpLost, transactions: [EventKind::BuffAdded],

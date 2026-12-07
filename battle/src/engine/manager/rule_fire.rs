@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::buff_act::registry::DEADLY_POISON_KEY;
 use crate::engine::skill::rule::{ConfiguredRuleKey, DefinitionKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -80,6 +81,7 @@ impl BattleManagers {
     pub(crate) fn begin_reaction_round(&mut self) {
         self.round_rule_fires.clear();
         self.buff_act_fires.clear();
+        self.buff.clear_act_values(DEADLY_POISON_KEY);
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();
         self.hp.begin_round();

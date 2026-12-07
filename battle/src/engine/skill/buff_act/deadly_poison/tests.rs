@@ -81,6 +81,47 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
 }
 
 #[test]
+fn hag_compounding_restarts_without_removing_the_buff() {
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::seeded(&fight());
+    let feature = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .find(|feature| buff_act::is_kind(feature, BuffActKind::DeadlyPoison))
+        .unwrap();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
+    };
+    let settlement = |managers: &BattleManagers| {
+        let ops = settlement_ops(managers, &feature, origin, 1).unwrap();
+        let [
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
+            RuleOp::Command(BattleCommand::Buff(compound)),
+        ] = ops.as_slice()
+        else {
+            panic!("expected one Hag's Bane resolution");
+        };
+        (loss.amount, compound.clone())
+    };
+
+    let (first, compound) = settlement(&managers);
+    assert_eq!(first, 200);
+    managers.execute_buff(compound).unwrap();
+    assert_eq!(settlement(&managers).0, 280);
+
+    managers.begin_reaction_round();
+    assert!(
+        managers
+            .buff
+            .active_for(feature.owner_uid)
+            .any(|buff| buff.uid == Some(feature.buff_uid))
+    );
+    assert_eq!(settlement(&managers).0, 200);
+}
+
+#[test]
 fn round_end_hags_bane_uses_its_appliers_team_crit_permission() {
     crate::test_support::init_config();
     let run = |attacker_has_permission: bool, replay_crit, duplicate| {
