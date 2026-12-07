@@ -248,7 +248,12 @@ pub(super) fn emit(
             None
         };
         let per_target_conditions = behavior_target_order.is_some();
-        let fire_count = if per_target_conditions {
+        let repeats_per_behavior_target =
+            crate::engine::skill::condition::recipient_buff_count::applies(
+                &slot.condition_target,
+                &conditions,
+            );
+        let fire_count = if per_target_conditions || repeats_per_behavior_target {
             1
         } else if PooledMoxie::for_slot(slot, managers.fight_version()).is_some() {
             i32::from(selected_event.is_some_and(|event| {
@@ -554,12 +559,7 @@ pub(super) fn emit(
             if !has_row_damage && target_uid != 0 {
                 execution.primary_target_uid.get_or_insert(target_uid);
             }
-            let fire_count = action_receipts.map_or(fire_count, |receipts| {
-                let mut context = execution.context;
-                context.damage_shared_count = receipts
-                    .iter()
-                    .find(|receipt| receipt.uid == target_uid)
-                    .map_or(0, |receipt| receipt.action_count);
+            let fire_count = if repeats_per_behavior_target {
                 (definition.resolve_fire_count)(
                     behavior::registry::BehaviorFireCountContext {
                         managers,
@@ -569,13 +569,39 @@ pub(super) fn emit(
                     conditions_fire_count(
                         &conditions,
                         invocation.plan.source_uid,
-                        &condition_targets,
+                        std::slice::from_ref(&target_uid),
                         Some(managers),
                         pool,
-                        context,
+                        execution.context,
                     ),
                 )
-            });
+            } else {
+                action_receipts.map_or(fire_count, |receipts| {
+                    let mut context = execution.context;
+                    context.damage_shared_count = receipts
+                        .iter()
+                        .find(|receipt| receipt.uid == target_uid)
+                        .map_or(0, |receipt| receipt.action_count);
+                    (definition.resolve_fire_count)(
+                        behavior::registry::BehaviorFireCountContext {
+                            managers,
+                            source_team,
+                        },
+                        &slot.behavior,
+                        conditions_fire_count(
+                            &conditions,
+                            invocation.plan.source_uid,
+                            &condition_targets,
+                            Some(managers),
+                            pool,
+                            context,
+                        ),
+                    )
+                })
+            };
+            if repeats_per_behavior_target && fire_count <= 0 {
+                continue;
+            }
             let (emissions, transfer_count) = match definition.fire_count_mode {
                 behavior::registry::FireCountMode::Repeat => (fire_count, 1),
                 behavior::registry::FireCountMode::Transfer => (1, fire_count),
