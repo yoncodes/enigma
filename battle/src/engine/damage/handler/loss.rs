@@ -40,7 +40,18 @@ impl BehaviorHandler for GuardHandler {
         if let Some(amount) = death_link::amount(&context, behavior) {
             return emit(&context, behavior, amount, context.target.active_skill_id);
         }
-        let loss = Loss::read(&context, behavior)?;
+        let attribute_owner = match behavior.args.as_slice() {
+            [0, attr, _]
+                if matches!(
+                    AttrId::from_raw(*attr),
+                    Some(AttrId::Attack | AttrId::RealityDef)
+                ) =>
+            {
+                context.source_uid
+            }
+            _ => context.target_uid,
+        };
+        let loss = Loss::read_from(&context, behavior, attribute_owner)?;
         emit(
             &context,
             behavior,
@@ -98,6 +109,9 @@ impl Loss {
                 AttrId::CurrentHp => basis_hp.current,
                 AttrId::Hp => basis_hp.max,
                 AttrId::LostHp => (basis_hp.max - basis_hp.current).max(0),
+                AttrId::Attack | AttrId::RealityDef => {
+                    managers.origin_attribute(attribute_owner, attr)
+                }
                 attr => managers.attribute.get(attribute_owner, attr),
             }
         };
