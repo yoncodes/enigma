@@ -1,0 +1,112 @@
+use crate::engine::{
+    event::payload::{BattleEvent, EntityDiedEvent},
+    manager::hp::{HpCommand, HpManager, PendingDeath},
+    runtime::{executor::RuleOutcome, skill::SkillOpTrigger},
+    skill::{
+        behavior::registry::FATAL_RECOVERY_KEY,
+        condition::registry::ENTITY_DEAD_KEY,
+        rule::{
+            DefinitionKey, RuleDomain,
+            output::{BattleCommand, RuleOp},
+        },
+    },
+};
+
+struct Settlement {
+    pending: Vec<PendingDeath>,
+    recovered: Vec<PendingDeath>,
+}
+
+#[derive(Default)]
+pub(in crate::engine::runtime::drain) struct Settlements(Vec<Settlement>);
+
+impl Settlements {
+    pub(in crate::engine::runtime::drain) fn enter(&mut self, pending: &[PendingDeath]) {
+        self.0.push(Settlement {
+            pending: pending.to_vec(),
+            recovered: Vec::new(),
+        });
+    }
+
+    pub(in crate::engine::runtime::drain) fn leave(&mut self) {
+        self.0.pop();
+    }
+
+    pub(in crate::engine::runtime::drain) fn in_progress(&self) -> bool {
+        !self.0.is_empty()
+    }
+
+    pub(in crate::engine::runtime::drain) fn is_primary(&self, death: PendingDeath) -> bool {
+        self.0
+            .first()
+            .is_none_or(|scope| scope.pending.contains(&death))
+    }
+
+    fn pending(&self, event: &EntityDiedEvent) -> Option<(usize, PendingDeath)> {
+        for (index, scope) in self.0.iter().enumerate().rev() {
+            let mut matches = scope.pending.iter().copied().filter(|death| {
+                let transition = death.transition();
+                transition.source_uid == event.source_uid
+                    && transition.target_uid == event.target_uid
+            });
+            if let Some(death) = matches.next() {
+                return matches.next().is_none().then_some((index, death));
+            }
+        }
+        None
+    }
+
+    pub(in crate::engine::runtime::drain) fn recovery(
+        &self,
+        hp: &HpManager,
+        trigger: &SkillOpTrigger,
+        command: &RuleOp,
+    ) -> Option<(usize, PendingDeath)> {
+        let RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal))) = command else {
+            return None;
+        };
+        let SkillOpTrigger::Event(BattleEvent::EntityDied(event)) = trigger else {
+            return None;
+        };
+        if heal.origin.domain != RuleDomain::Behavior
+            || heal.origin.key != FATAL_RECOVERY_KEY
+            || heal.source_uid != event.target_uid
+            || heal.target_uid != event.target_uid
+        {
+            return None;
+        }
+        self.pending(event)
+            .filter(|&(_, death)| hp.is_current_death(death))
+    }
+
+    pub(in crate::engine::runtime::drain) fn record_recovery(
+        &mut self,
+        (index, death): (usize, PendingDeath),
+        outcome: &RuleOutcome,
+    ) {
+        if let RuleOutcome::Hp(heal) = outcome
+            && heal
+                .changes
+                .hp
+                .is_some_and(|change| change.before == 0 && change.after > 0)
+        {
+            self.0[index].recovered.push(death);
+        }
+    }
+
+    pub(in crate::engine::runtime::drain) fn canceled_reaction(
+        &self,
+        hp: &HpManager,
+        trigger: &SkillOpTrigger,
+        condition: Option<DefinitionKey>,
+    ) -> bool {
+        condition == Some(ENTITY_DEAD_KEY)
+            && matches!(
+                trigger,
+                SkillOpTrigger::Event(BattleEvent::EntityDied(event))
+                    if hp.current(event.target_uid) > 0 && self.pending(event).is_some_and(|(index, death)| {
+                        self.0[index].recovered.contains(&death)
+                    })
+            )
+    }
+}

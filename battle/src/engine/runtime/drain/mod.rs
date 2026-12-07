@@ -715,9 +715,9 @@ fn drain_death_settlement_queue(
         result,
         state,
     } = access;
-    state.enter_death_settlement(deaths);
+    state.defeats.enter(deaths);
     let nested = drain_nested_queue(managers, pool, catalog, determinism, queue, result, state);
-    state.leave_death_settlement();
+    state.defeats.leave();
     nested
 }
 
@@ -751,7 +751,7 @@ fn commit_terminal(
     state: &DrainState,
     events: &mut Vec<BattleEvent>,
 ) {
-    if !state.death_settlement_in_progress()
+    if !state.defeats.in_progress()
         && managers.terminal_outcome().is_none()
         && context.battle_id > 0
         && let Some(outcome) = crate::engine::round::outcome::terminal_outcome_for_battle_id(

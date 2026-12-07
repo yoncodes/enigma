@@ -36,6 +36,7 @@ pub(super) fn apply(
         trigger,
     } = scope;
     let command = prepare_command(managers, pool, determinism, command);
+    let recovery = state.defeats.recovery(&managers.hp, trigger, &command);
 
     let entry_halo_fanout = matches!(
         &command,
@@ -67,6 +68,9 @@ pub(super) fn apply(
         }
         command => execute_rule_op(managers, bus, determinism, command)?,
     };
+    if let Some(recovery) = recovery {
+        state.defeats.record_recovery(recovery, &outcome);
+    }
     let hp_changes = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),
         RuleOutcome::HpBatch(hits) => hits.as_mut_slice(),

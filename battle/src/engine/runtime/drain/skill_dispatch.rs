@@ -92,6 +92,14 @@ pub(super) fn drain_skill(
         return Ok(());
     }
     if skill_execution.is_none()
+        && state
+            .defeats
+            .canceled_reaction(&managers.hp, &trigger, invocation.condition_key)
+    {
+        cancel_invocation_progress(managers, state, None, &invocation);
+        return Ok(());
+    }
+    if skill_execution.is_none()
         && invocation.requires_live_pair
         && (managers.hp.current(invocation.plan.source_uid) <= 0
             || !matches!(

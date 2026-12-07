@@ -375,7 +375,7 @@ fn death_settlement_restores_depth_after_nested_error() {
 
     assert!(matches!(error, DrainError::MissingActiveSkillContext));
     assert_eq!(state.depth(), 0);
-    assert!(!state.death_settlement_in_progress());
+    assert!(!state.defeats.in_progress());
 }
 
 #[test]
