@@ -83,6 +83,10 @@ pub enum ConditionRouteOverride {
     ActiveCompletion(DefinitionKey),
     OwnerFrame(DefinitionKey),
     CausingFrame(DefinitionKey),
+    SubscriberFrame {
+        key: DefinitionKey,
+        target: crate::engine::skill::condition::registry::ReactionFrameTarget,
+    },
     ActiveBuffPresence {
         key: DefinitionKey,
         phase: SkillPhase,
@@ -159,10 +163,31 @@ impl BehaviorDefinition {
     ) -> Option<crate::engine::skill::condition::registry::ReactionFrameScope> {
         use crate::engine::skill::condition::registry::ReactionFrameScope;
 
-        if self.condition_route_override == Some(ConditionRouteOverride::CausingFrame(condition)) {
-            Some(ReactionFrameScope::Causing)
-        } else {
-            self.reaction_frame_scope
+        match self.condition_route_override {
+            Some(ConditionRouteOverride::CausingFrame(key)) if key == condition => {
+                Some(ReactionFrameScope::Causing)
+            }
+            Some(ConditionRouteOverride::SubscriberFrame { key, .. }) if key == condition => {
+                Some(ReactionFrameScope::Subscriber)
+            }
+            _ => self.reaction_frame_scope,
+        }
+    }
+
+    pub(crate) fn reaction_target(
+        &self,
+        condition: DefinitionKey,
+    ) -> Option<crate::engine::skill::condition::registry::ReactionFrameTarget> {
+        use crate::engine::skill::condition::registry::ReactionFrameTarget;
+
+        match self.condition_route_override {
+            Some(ConditionRouteOverride::OwnerFrame(key)) if key == condition => {
+                Some(ReactionFrameTarget::Owner)
+            }
+            Some(ConditionRouteOverride::SubscriberFrame { key, target }) if key == condition => {
+                Some(target)
+            }
+            _ => None,
         }
     }
 }
@@ -898,7 +923,7 @@ behavior_definitions! {
     [60016] "AddIndicator" => super::general::AddIndicatorHandler, AddIndicator, Immediate, destination;
     [60017] "DelIndicator" => super::general::DelIndicatorHandler, DelIndicator, Immediate, destination;
     [60106] "ProgressInit" => super::legacy_progress::InitializeHandler, ProgressInit, Immediate, destination;
-    [60107] "ProgressChange" => super::legacy_progress::ChangeHandler, ProgressChange, Immediate, destination;
+    [60107] "ProgressChange" => super::legacy_progress::ChangeHandler, ProgressChange, Immediate, transfer, @route(ConditionRouteOverride::SubscriberFrame { key: crate::engine::skill::condition::registry::OWNER_CONDUIT_CURRENT_COST_KEY, target: crate::engine::skill::condition::registry::ReactionFrameTarget::CausingFrame });
     [100015] "ProgressInitNew" => super::fight_progress::InitializeHandler, ProgressInitNew, Immediate, destination;
     [100016] "ProgressChangeNew" => super::fight_progress::ChangeHandler, ProgressChangeNew, Immediate, destination;
     [60268] "ChangeScene" => super::scene::Handler, ChangeScene, Immediate, destination;

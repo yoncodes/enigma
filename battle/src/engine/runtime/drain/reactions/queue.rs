@@ -202,14 +202,9 @@ fn queued_reaction_pass(
                     .or_default()
                     .clone()
             });
-            let frame_target = if behavior.is_some_and(|behavior| {
-                behavior.condition_route_override
-                    == Some(ConditionRouteOverride::OwnerFrame(definition.key))
-            }) {
-                crate::engine::skill::condition::registry::ReactionFrameTarget::Owner
-            } else {
-                definition.reaction_frame_target.for_slot(slot)
-            };
+            let frame_target = behavior
+                .and_then(|behavior| behavior.reaction_target(definition.key))
+                .unwrap_or_else(|| definition.reaction_frame_target.for_slot(slot));
             let mut context =
                 SubscriberContext::for_skill(subscriber.owner_uid, subscriber.skill_id);
             context.field_level = super::super::field_level::grant_scope(

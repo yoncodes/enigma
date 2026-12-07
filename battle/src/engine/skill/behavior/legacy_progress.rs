@@ -61,6 +61,12 @@ impl BehaviorHandler for ChangeHandler {
                         .matches(condition.opcode, &condition.type_name)
                         && condition.kind == ParsedConditionKind::EntityDead
                 ) || on_completed_action(&slot.conditions)
+                    || matches!(
+                        slot.conditions.as_slice(),
+                        [condition] if crate::engine::skill::condition::registry::OWNER_CONDUIT_CURRENT_COST_KEY
+                            .matches(condition.opcode, &condition.type_name)
+                            && matches!(condition.kind, ParsedConditionKind::PerConduitCurrentCost { .. })
+                    )
                     || progress::matches(slot)
             }
             Some(Change::Clear) => matches!(
@@ -88,12 +94,13 @@ impl BehaviorHandler for ChangeHandler {
         Self::emit_ops(context, &slot.behavior)
     }
 
-    fn emit_ops(_: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         let origin = super::command_origin(behavior)?;
         let command = match change(behavior)? {
-            Change::Add(amount) => {
-                BattleCommand::LegacyProgressAdd(LegacyProgressAdd { origin, amount })
-            }
+            Change::Add(amount) => BattleCommand::LegacyProgressAdd(LegacyProgressAdd {
+                origin,
+                amount: amount.saturating_mul(context.transfer_count),
+            }),
             Change::Clear => BattleCommand::LegacyProgressClear(LegacyProgressClear { origin }),
         };
         Some(vec![RuleOp::Command(command)])

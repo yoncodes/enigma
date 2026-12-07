@@ -184,3 +184,81 @@ fn legacy_progress_initializes_only_at_opening() {
     assert_eq!(fight.progress, Some(3));
     assert_eq!(fight.progress_max, Some(4));
 }
+
+#[test]
+fn limbo_progress_counts_committed_allied_conduit_energy() {
+    use crate::engine::event::payload::ConduitActivatedEvent;
+
+    let progress_skill = 120380040;
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let ally = |uid| FightEntityInfo {
+        team_type: Some(1),
+        passive_skill: vec![progress_skill],
+        ..entity(uid)
+    };
+    let mut fight = Fight {
+        version: Some(7),
+        battle_id: Some(120384700),
+        attacker: Some(FightTeam {
+            entitys: vec![ally(10), ally(11)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                team_type: Some(2),
+                ..entity(-1)
+            }],
+            ..Default::default()
+        }),
+        progress: Some(74),
+        progress_max: Some(100),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    assert!(catalog.issues(progress_skill).is_empty());
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    for (source_uid, team, cost, expected) in [
+        (10, 1, 1, &[8][..]),
+        (11, 1, 1, &[8][..]),
+        (-1, 2, 1, &[][..]),
+        (10, 1, 0, &[][..]),
+        (10, 1, 3, &[10][..]),
+    ] {
+        let result = drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+            BattleEvent::ConduitActivated(ConduitActivatedEvent {
+                source_uid,
+                team,
+                skill_id: 31490141,
+                power_id: 1,
+                activation_cost: cost,
+                spent: cost,
+            }),
+        )
+        .unwrap();
+        let gains = result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                RuleOutcome::LegacyProgressDelta(change) => Some(change.delta),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gains, expected);
+    }
+    managers.fight_progress.sync_fight(&mut fight);
+    assert_eq!(fight.progress, Some(100));
+}
