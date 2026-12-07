@@ -6,6 +6,7 @@ use crate::engine::{
     manager::{BattleManagers, hp::HpLoss},
     runtime::{determinism::RoundDeterminism, drain, executor::RuleOutcome},
     skill::{
+        action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
         effect::SkillEffectCatalog,
         rule::{CommandOrigin, DefinitionKey, RuleDomain},
         target::{TargetContext, TargetPool},
@@ -13,6 +14,25 @@ use crate::engine::{
 };
 
 fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drain::DrainResult) {
+    let loss = RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30005, "LostLife"),
+        },
+        source_uid: 10,
+        target_uid: -1,
+        amount: 100,
+        config_effect: 30005,
+        hurt: None,
+    })));
+    settle_hit(passives, buffs, loss)
+}
+
+fn settle_hit(
+    passives: Vec<i32>,
+    buffs: Vec<BuffInfo>,
+    hit: RuleOp,
+) -> (BattleManagers, drain::DrainResult) {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -27,7 +47,15 @@ fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drai
     let fight = Fight {
         version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![entity(10)],
+            entitys: vec![FightEntityInfo {
+                skill_group1: vec![31050111],
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                ..entity(10)
+            }],
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -47,17 +75,6 @@ fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drai
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let mut managers = BattleManagers::seeded(&fight);
-    let loss = RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-        origin: CommandOrigin {
-            domain: RuleDomain::Behavior,
-            key: DefinitionKey::new(30005, "LostLife"),
-        },
-        source_uid: 10,
-        target_uid: -1,
-        amount: 100,
-        config_effect: 30005,
-        hurt: None,
-    })));
     let result = drain::run(
         &mut managers,
         &pool,
@@ -67,7 +84,7 @@ fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drai
             current_round: 1,
             ..Default::default()
         },
-        [loss],
+        [hit],
     )
     .unwrap();
 
@@ -76,16 +93,46 @@ fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drai
 
 #[test]
 fn fatal_heal_commits_before_the_pending_defeat() {
-    let (managers, result) = lethal_hit(vec![312001261], Vec::new());
+    let mut attack: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31050111,
+    }
+    .into();
+    attack.mode = SkillExecutionMode::Active;
+    attack.target = SkillTarget::Explicit(-1);
+    let (managers, result) = settle_hit(vec![312001261], Vec::new(), RuleOp::Skill(attack));
     assert_eq!(managers.hp.current(-1), 100);
-    assert!(result.events.iter().any(|event| matches!(
-        event,
-        BattleEvent::HpHealed {
-            source_uid: -1,
-            target_uid: -1,
-            ..
-        }
-    )));
+    let healing = result
+        .events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                BattleEvent::HpHealed {
+                    source_uid: -1,
+                    target_uid: -1,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let counter = result
+        .events
+        .iter()
+        .position(|event| {
+            matches!(event, BattleEvent::Hit(hit)
+            if hit.source_uid == -1 && hit.target_uid == 10 && hit.skill_id == 312001262)
+        })
+        .unwrap();
+    let immunity = result
+        .events
+        .iter()
+        .position(|event| {
+            matches!(event, BattleEvent::BuffAdded(change)
+            if change.target_uid == -1 && change.buff_id == 3120006)
+        })
+        .unwrap();
+    assert!(healing < counter && counter < immunity);
     assert!(managers.hp.current(10) < 100);
 }
 

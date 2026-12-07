@@ -57,7 +57,11 @@ pub(super) fn aim(
     inherited
 }
 
-pub(super) fn cast(context: &BehaviorOpContext<'_>, skill_id: i32, target: i64) -> RuleOp {
+pub(super) fn invocation(
+    context: &BehaviorOpContext<'_>,
+    skill_id: i32,
+    target: i64,
+) -> SkillInvocation {
     let mut invocation: SkillInvocation = SkillRequest {
         source_uid: context.source_uid,
         skill_id,
@@ -66,6 +70,11 @@ pub(super) fn cast(context: &BehaviorOpContext<'_>, skill_id: i32, target: i64) 
     invocation.target = SkillTarget::Explicit(target);
     invocation.mode = SkillExecutionMode::Active;
     invocation.frame_target = Some(target);
+    invocation
+}
+
+pub(super) fn cast(context: &BehaviorOpContext<'_>, skill_id: i32, target: i64) -> RuleOp {
+    let mut invocation = invocation(context, skill_id, target);
     if !matches!(
         context.event,
         Some(BattleEvent::FieldChanged(change)) if change.kind == FieldChangeKind::Replacing
