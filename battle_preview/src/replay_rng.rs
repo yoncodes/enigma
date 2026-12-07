@@ -17,6 +17,7 @@ mod conduit_ex_point_rolls;
 mod delegated_ultimate;
 mod opening_buffs;
 mod opening_direct_target;
+mod opening_enchant;
 mod periodic_origin_crit;
 mod power_card_rank;
 mod previous_card_repeat;
@@ -44,6 +45,7 @@ pub fn opening_determinism(
             .into_iter()
             .chain(random_arsenal::choices(&catalog, round)),
     );
+    determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
     let limit_fight = opening_buffs::before_deal(fight, round);
     if battle::tooling::replay::uses_current_round_setup(fight.version) {
         determinism.replace_condition_outcomes(conduit_ex_point_rolls::opening_outcomes(

@@ -32,9 +32,10 @@ pub mod replay {
             determinism::{
                 BulletCharge, BulletConditionRoll, ConditionOutcomes, ConditionRandomChoice,
                 ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll, CrystalReuseChoice,
-                DelegatedCasterChoice, HandRankChoice, HiddenEnemyMoxieGrant, HiddenMoxieBoundary,
-                MoxieReductionResistanceChoice, PaidCardRankChoice, PreviousCardRepeatRoll,
-                RandomBuffChoice, RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice, HandRankChoice,
+                HiddenEnemyMoxieGrant, HiddenMoxieBoundary, MoxieReductionResistanceChoice,
+                PaidCardRankChoice, PreviousCardRepeatRoll, RandomBuffChoice,
+                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
                 StatusGrantObservation, UltimateRepeatTargets,
             },
         },
@@ -55,6 +56,25 @@ pub mod replay {
         crate::catalog::BattleCatalog::new(game)
             .buff_status(buff_id)
             .map(|status| status as i32)
+    }
+
+    pub fn hand_enchant_args(
+        catalog: &super::scan::SkillEffectCatalog,
+        skill_id: i32,
+    ) -> Option<(i32, i32, usize)> {
+        use crate::engine::skill::behavior::{card, classify::BehaviorKind};
+
+        let mut slots = catalog
+            .get(skill_id)?
+            .slots
+            .iter()
+            .filter(|slot| slot.behavior.spec.kind == BehaviorKind::EnchantHand);
+        let slot = slots.next()?;
+        if slots.next().is_some() || slot.compiled_route.is_err() {
+            return None;
+        }
+        let (enchant, duration, count) = card::enchant_args(&slot.behavior)?;
+        Some((enchant.id(), duration, count))
     }
 
     pub fn delegates_ultimate(catalog: &super::scan::SkillEffectCatalog, skill_id: i32) -> bool {
