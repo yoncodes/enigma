@@ -3,6 +3,57 @@ use sonettobuf::BuffInfo;
 use super::{super::skill_target_choices, *};
 
 #[test]
+fn opening_imports_a_distinct_random_enemy_grant() {
+    use sonettobuf::{ActEffect, Fight, FightEntityInfo, FightTeam};
+
+    crate::init_test_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                passive_skill: vec![118353060],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let cast = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(118353060),
+        from_id: Some(-1),
+        to_id: Some(-1),
+        act_effect: vec![ActEffect {
+            effect_type: Some(EffectType::Buffadd as i32),
+            target_id: Some(14),
+            effect_num: Some(118353061),
+            buff: Some(BuffInfo {
+                buff_id: Some(118353061),
+                from_uid: Some(-1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let choice = |fight_step| {
+        super::super::opening_determinism(
+            config::configs::get(),
+            &fight,
+            &FightRound {
+                fight_step,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .take_skill_target_choice(118353060, -1, 206)
+    };
+    assert_eq!(choice(vec![cast.clone()]).unwrap().targets, [14]);
+    assert!(choice(vec![cast.clone(), cast]).is_none());
+}
+
+#[test]
 fn opening_grant_imports_only_the_unambiguous_random_ally() {
     use sonettobuf::{ActEffect, Fight};
 

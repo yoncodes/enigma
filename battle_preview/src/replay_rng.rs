@@ -49,8 +49,11 @@ pub fn opening_determinism(
             &limit_fight,
             round,
         ));
-        determinism
-            .enqueue_skill_target_choices(random_grant_target::opening_choices(&catalog, round));
+        determinism.enqueue_skill_target_choices(
+            random_grant_target::opening_choices(&catalog, round)
+                .into_iter()
+                .chain(random_grant_target::choices(&catalog, round)),
+        );
     } else {
         determinism.enqueue_condition_random_choices(conduit_ex_point_rolls::opening_choices(
             &catalog, round,
