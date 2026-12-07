@@ -225,6 +225,7 @@ pub enum BuffActKind {
     PowerUnobtainable,
     PaperCircleContinueChannel,
     Poison,
+    RepeatPoison,
     LockPoison,
     PoisonSettleCanCrit,
     ProbabilityStatusGrant,
