@@ -10,6 +10,7 @@ use battle::tooling::{
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod active_use_chance;
+mod bullet_chance;
 mod conduit_aim;
 mod conduit_chance;
 mod conduit_ex_point_rolls;
@@ -138,6 +139,7 @@ pub fn seed_round_determinism(
     let harmonization =
         conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
+    runtime.seed_bullet_condition_rolls(bullet_chance::choices(catalog, round));
     let round_end_ultimates = round_end_ultimate::replay_choices(runtime, catalog, round);
     let active_use_rolls = active_use_chance::choices(runtime, catalog, round);
     runtime.seed_condition_random_choices(

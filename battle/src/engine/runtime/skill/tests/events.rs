@@ -1,6 +1,7 @@
 use super::*;
 
 mod assist_boss;
+mod bullet;
 mod mane;
 mod relic;
 mod resource;

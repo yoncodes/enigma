@@ -445,6 +445,13 @@ impl BattleRuntime {
         self.determinism.replace_condition_random_choices(choices);
     }
 
+    pub fn seed_bullet_condition_rolls(
+        &mut self,
+        rolls: impl IntoIterator<Item = determinism::BulletConditionRoll>,
+    ) {
+        self.determinism.replace_bullet_condition_rolls(rolls);
+    }
+
     pub fn seed_conduit_condition_rolls(
         &mut self,
         rolls: impl IntoIterator<Item = determinism::ConduitConditionRoll>,

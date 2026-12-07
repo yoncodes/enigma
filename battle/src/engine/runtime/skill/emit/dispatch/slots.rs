@@ -303,13 +303,25 @@ pub(super) fn emit(
                     );
                     context.condition_random_roll = Some(
                         selected_event
-                            .and_then(|event| event.skill_action_event())
-                            .and_then(|cast| {
-                                determinism.take_conduit_condition_roll(
-                                    cast,
-                                    invocation.plan,
-                                    random.opcode,
-                                )
+                            .and_then(|event| match event {
+                                BattleEvent::BuffFeatureTriggered(feature) => determinism
+                                    .take_bullet_condition_roll(
+                                        feature,
+                                        invocation.plan,
+                                        random.opcode,
+                                    ),
+                                _ => None,
+                            })
+                            .or_else(|| {
+                                selected_event
+                                    .and_then(|event| event.skill_action_event())
+                                    .and_then(|cast| {
+                                        determinism.take_conduit_condition_roll(
+                                            cast,
+                                            invocation.plan,
+                                            random.opcode,
+                                        )
+                                    })
                             })
                             .unwrap_or(roll),
                     );

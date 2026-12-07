@@ -44,6 +44,7 @@ pub(crate) fn add_to_target(context: &mut RuntimeContext<'_>) -> Option<Vec<Buff
     {
         ops.push(BuffActRuleOp::causing(RuleOp::Publish(
             BattleEvent::BuffFeatureTriggered(BuffFeatureTriggeredEvent {
+                action_skill_id: action.skill_id,
                 owner_uid: subscriber.owner_uid,
                 source_uid: subscriber.source_uid,
                 target_uid: action.target_uid,
@@ -129,6 +130,7 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
         {
             Some(vec![RuleOp::Publish(BattleEvent::BuffFeatureTriggered(
                 BuffFeatureTriggeredEvent {
+                    action_skill_id: action.skill_id,
                     owner_uid: subscriber.owner_uid,
                     source_uid: subscriber.source_uid,
                     target_uid: action.target_uid,
@@ -140,6 +142,29 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
         }
         _ => Some(Vec::new()),
     }
+}
+
+pub fn counted_bullet_act(game: &'static config::GameDB, buff_id: i32) -> Option<i32> {
+    let catalog = crate::catalog::BattleCatalog::new(game);
+    if !catalog.buff_has_effect_count(buff_id) {
+        return None;
+    }
+    let features = catalog.buff_features(buff_id);
+    let mut bullet = None;
+    let mut spends_on_hit = false;
+    for feature in features {
+        let id = *feature.values.first()?;
+        match super::registry::find(id, &feature.act_type)?.kind {
+            BuffActKind::Bullet => {
+                if bullet.replace(id).is_some() {
+                    return None;
+                }
+            }
+            BuffActKind::CreateMaxHpAdditionalDamageAndRemove => spends_on_hit = true,
+            _ => {}
+        }
+    }
+    bullet.filter(|_| spends_on_hit)
 }
 
 #[cfg(test)]

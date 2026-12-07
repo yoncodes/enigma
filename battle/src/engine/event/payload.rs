@@ -96,6 +96,7 @@ pub struct BuffRejectedEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffFeatureTriggeredEvent {
+    pub action_skill_id: i32,
     pub owner_uid: i64,
     pub source_uid: i64,
     pub target_uid: i64,

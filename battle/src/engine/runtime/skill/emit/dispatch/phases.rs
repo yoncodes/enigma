@@ -194,6 +194,7 @@ pub(super) fn finish(
             })?;
             execution.record_triggered_buff_feature(
                 crate::engine::event::payload::BuffFeatureTriggeredEvent {
+                    action_skill_id: invocation.plan.skill_id,
                     owner_uid: feature.owner_uid,
                     source_uid: feature.source_uid,
                     target_uid: feature.owner_uid,

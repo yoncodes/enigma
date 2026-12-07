@@ -7,6 +7,7 @@ use crate::engine::{
     skill::action::SkillRequest,
 };
 
+mod bullet_chance;
 mod condition_outcomes;
 mod conduit_aim;
 mod conduit_chance;
@@ -15,6 +16,7 @@ mod paid_card_rank;
 mod random_buff;
 mod status_grant;
 mod ultimate_repeat;
+pub use bullet_chance::{BulletCharge, BulletConditionRoll};
 pub use condition_outcomes::ConditionOutcomes;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use conduit_chance::ConduitConditionRoll;
@@ -108,6 +110,7 @@ pub struct RoundDeterminism {
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
+    bullet_condition_rolls: Vec<BulletConditionRoll>,
     ultimate_repeat_targets: Vec<UltimateRepeatTargets>,
     status_grants: Vec<StatusGrantObservation>,
     condition_outcomes: Vec<ConditionOutcomes>,

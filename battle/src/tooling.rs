@@ -27,11 +27,12 @@ pub mod replay {
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
-                ConditionOutcomes, ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot,
-                ConduitConditionRoll, CrystalReuseChoice, DelegatedCasterChoice, HandRankChoice,
-                HiddenEnemyMoxieGrant, HiddenMoxieBoundary, MoxieReductionResistanceChoice,
-                PaidCardRankChoice, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
-                SkillTargetChoice, StatusGrantObservation, UltimateRepeatTargets,
+                BulletCharge, BulletConditionRoll, ConditionOutcomes, ConditionRandomChoice,
+                ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll, CrystalReuseChoice,
+                DelegatedCasterChoice, HandRankChoice, HiddenEnemyMoxieGrant, HiddenMoxieBoundary,
+                MoxieReductionResistanceChoice, PaidCardRankChoice, RandomBuffChoice,
+                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                StatusGrantObservation, UltimateRepeatTargets,
             },
         },
     };
@@ -44,6 +45,8 @@ pub mod replay {
     ) -> Option<(i32, Vec<i32>)> {
         crate::engine::skill::buff_act::probability_status_grant::replay_spec(game, carrier)
     }
+
+    pub use crate::engine::skill::buff_act::bullet::counted_bullet_act;
 
     pub fn buff_status(game: &'static config::GameDB, buff_id: i32) -> Option<i32> {
         crate::catalog::BattleCatalog::new(game)
@@ -175,7 +178,7 @@ pub mod scan {
         }
 
         pub mod registry {
-            pub use crate::engine::skill::behavior::registry::find;
+            pub use crate::engine::skill::behavior::{classify::BehaviorKind, registry::find};
         }
     }
 

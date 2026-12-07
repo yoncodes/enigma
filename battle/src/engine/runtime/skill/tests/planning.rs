@@ -437,6 +437,7 @@ fn buff_feature_event_preserves_the_exact_act_identity() {
         &mut context,
         &BattleEvent::BuffFeatureTriggered(
             crate::engine::event::payload::BuffFeatureTriggeredEvent {
+                action_skill_id: 0,
                 owner_uid: 10,
                 source_uid: 11,
                 target_uid: 14,
