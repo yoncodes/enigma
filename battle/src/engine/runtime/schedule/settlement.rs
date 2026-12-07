@@ -337,8 +337,21 @@ fn run_defender_settlement(
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
+    let assist_index = owners.len();
     owners.extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
     owners.push(crate::engine::fight::rules::DEFENDER_SIDE_UID);
+    let mut settlement_owners = owners.clone();
+    settlement_owners.splice(
+        assist_index..assist_index,
+        pool.defender_all
+            .iter()
+            .filter(|entity| {
+                managers.hp.current(entity.uid) > 0
+                    && managers.entity.roster_lane(entity.uid)
+                        == Some(crate::engine::manager::entity::RosterLane::Special)
+            })
+            .map(|entity| entity.uid),
+    );
     let small_round_end = |managers: &mut BattleManagers, determinism: &mut RoundDeterminism| {
         drain::run_grouped_owner_event_lanes(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -358,7 +371,7 @@ fn run_defender_settlement(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::RoundEnd),
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
-            Some(&owners),
+            Some(&settlement_owners),
         )?,
     );
     if !small_first {
@@ -370,7 +383,7 @@ fn run_defender_settlement(
         catalog,
         determinism,
         context,
-        &owners,
+        &settlement_owners,
         SettlementSide::Defender,
     )?;
     let settled_buffs = settlement.settled_buffs;
