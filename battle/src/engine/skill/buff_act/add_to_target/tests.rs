@@ -144,6 +144,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -292,6 +293,7 @@ fn add_to_target_frames_are_owned_by_the_carrier() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

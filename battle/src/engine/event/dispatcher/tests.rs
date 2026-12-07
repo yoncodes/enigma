@@ -170,6 +170,7 @@ fn shared_hit_delay_is_owned_by_the_subscription_timing() {
             typed_attack: None,
             share_count,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -941,6 +942,7 @@ fn committed_hit_discovers_target_attacked_skill_and_be_attacked_buff_act() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

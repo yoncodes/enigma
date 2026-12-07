@@ -3,7 +3,7 @@ use sonettobuf::effect_type_enum::EffectType;
 use crate::engine::{
     damage::{DamageFormulaInput, calculate_genesis, modifiers},
     entity::attr::AttrId,
-    event::payload::BattleEvent,
+    event::payload::{BattleEvent, HitEvent},
     manager::{
         BattleManagers,
         hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
@@ -13,6 +13,10 @@ use crate::engine::{
         subscriber::BuffActSubscriber,
     },
 };
+
+pub(super) fn accepts_defeating_hit(hit: &HitEvent) -> bool {
+    hit.damage_from == HurtDamageFromType::Skill
+}
 
 pub fn rule_ops(
     managers: &BattleManagers,

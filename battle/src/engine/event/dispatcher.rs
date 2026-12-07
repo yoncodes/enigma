@@ -1,3 +1,5 @@
+pub(crate) mod defeating_hit;
+
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent, subscription::ReactionTiming},
     manager::BattleManagers,
@@ -377,6 +379,11 @@ pub(crate) fn discover_selected_event(
     } else {
         subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds())
     }?;
+    if let Some(owners) = owner_uids {
+        subscribers
+            .buff_acts
+            .extend(defeating_hit::excluded_receipts(managers, event, owners));
+    }
     if let BattleEvent::EntityEntered {
         target_uid,
         entry: crate::engine::event::payload::EntityEntry::Reserve,

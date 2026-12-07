@@ -10,6 +10,7 @@ mod model;
 use crate::engine::{
     event::{
         kind::EventKind,
+        payload::HitEvent,
         subscription::{PublicationPhase, ReactionTiming},
     },
     skill::rule::{DefinitionKey, SetupStage, output::RuleOp},
@@ -94,6 +95,13 @@ pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) 
                 .and_then(|definition| definition.runtime.owns_duration)
                 .is_some_and(|owns_duration| owns_duration(take_stage))
         })
+}
+
+pub(crate) fn defeating_hit_receipt(key: DefinitionKey, hit: &HitEvent) -> Option<EventKind> {
+    let receipt = find(key.opcode, key.type_name)?
+        .runtime
+        .defeating_hit_receipt?;
+    (receipt.accepts)(hit).then_some(receipt.subscription)
 }
 
 #[cfg(test)]

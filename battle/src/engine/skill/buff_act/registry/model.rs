@@ -2,7 +2,7 @@ use crate::engine::{
     entity::attr::AttrId,
     event::{
         kind::EventKind,
-        payload::BattleEvent,
+        payload::{BattleEvent, HitEvent},
         subscription::{PublicationPhase, ReactionTiming},
     },
     manager::{BattleManagers, buff::ActiveBuffFeature},
@@ -170,6 +170,12 @@ pub enum OpeningRoundStart {
 type RuntimeTiming = fn(crate::catalog::BattleCatalog, i32, &[i32]) -> Option<ReactionTiming>;
 
 #[derive(Debug, Clone, Copy)]
+pub(super) struct DefeatingHitReceipt {
+    pub(super) subscription: EventKind,
+    pub(super) accepts: fn(&HitEvent) -> bool,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct BuffActRuntimeDefinition {
     pub effect_time_subscription: bool,
     pub event_override: Option<EventKind>,
@@ -187,6 +193,7 @@ pub struct BuffActRuntimeDefinition {
     pub(super) timing_override: Option<RuntimeTiming>,
     pub event_multiplicity: RuntimeEventMultiplicity,
     pub reserves_trigger_child_uid: bool,
+    pub(super) defeating_hit_receipt: Option<DefeatingHitReceipt>,
     pub owns_duration: Option<fn(i32) -> bool>,
     pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,
     pub marker: Option<RuntimeMarker>,

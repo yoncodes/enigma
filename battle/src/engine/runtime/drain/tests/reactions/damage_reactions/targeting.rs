@@ -47,6 +47,7 @@ fn reactive_skill_frame_targets_the_other_team_of_a_hit() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -126,6 +127,7 @@ fn attack_consumption_keeps_first_hit_entity_order() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -188,6 +190,7 @@ fn attack_consumption_waits_for_hit_reactions() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

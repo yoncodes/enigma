@@ -77,6 +77,7 @@ fn shared_damage_reaction_counts_only_the_recipients_own_shares() {
             typed_attack: None,
             share_count: 3,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         }),

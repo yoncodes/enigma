@@ -225,6 +225,7 @@ fn stock_shell_deploys_after_a_skill_effect_hit_but_not_after_buff_damage() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         });
@@ -266,6 +267,7 @@ fn deployed_shell_retrieves_after_a_skill_effect_hit_but_not_after_buff_damage()
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: true,
             ignore_riposte: false,
         });

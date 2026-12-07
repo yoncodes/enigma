@@ -119,6 +119,7 @@ pub struct HitEvent {
     pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub share_count: i32,
     pub received_share_count: i32,
+    pub defeat: Option<crate::engine::manager::hp::PendingDeath>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
 }

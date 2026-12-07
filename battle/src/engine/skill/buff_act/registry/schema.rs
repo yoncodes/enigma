@@ -25,6 +25,7 @@ macro_rules! buff_act_definitions {
             $(, opening_round_start: $opening_round_start:expr)?
             $(, multiplicity: $multiplicity:ident)?
             $(, trigger_child_uid: $trigger_child_uid:expr)?
+            $(, defeating_hit_receipt: $receipt_event:expr => $defeating_hit_receipt:expr)?
             $(, owns_duration: $owns_duration:expr)?
             $(, non_attack_duration: ($duration_stage:expr, $duration_phase:ident))?
             $(, stat_read: $stat_read:ident)?
@@ -76,6 +77,7 @@ macro_rules! buff_act_definitions {
                     opening_round_start: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
                     event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
+                    defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
                     owns_duration: buff_act_definitions!(@owns_duration $($owns_duration)?),
                     non_attack_duration: buff_act_definitions!(@non_attack_duration $($duration_stage => $duration_phase)?),
                     marker: buff_act_definitions!(@runtime_marker $($marker_position($marker_target $(, $marker_effect_type)?))?),
@@ -152,6 +154,10 @@ macro_rules! buff_act_definitions {
     (@multiplicity) => { RuntimeEventMultiplicity::EveryEvent };
     (@trigger_child_uid $value:expr) => { $value };
     (@trigger_child_uid) => { false };
+    (@defeating_hit_receipt $event:expr => $accepts:expr) => {
+        Some(DefeatingHitReceipt { subscription: $event, accepts: $accepts })
+    };
+    (@defeating_hit_receipt) => { None };
     (@non_attack_duration $stage:expr => $phase:ident) => {
         Some(($stage, crate::engine::skill::action::SkillPhase::$phase))
     };

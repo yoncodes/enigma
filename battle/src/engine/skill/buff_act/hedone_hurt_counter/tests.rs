@@ -105,6 +105,7 @@ fn hit(source_uid: i64, damage: i32) -> BattleEvent {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     })

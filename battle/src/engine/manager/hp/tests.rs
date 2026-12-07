@@ -129,6 +129,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 typed_attack: None,
                 share_count: 0,
                 received_share_count: 0,
+                defeat: changes.death,
                 assassinate: false,
                 ignore_riposte: true,
             }),
@@ -259,6 +260,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })]

@@ -3,6 +3,7 @@ use super::*;
 mod action_reactions;
 mod buff_reentry;
 mod completion;
+mod defeating_hit;
 mod design_revision;
 mod field_selected_casts;
 mod free_ultimate;

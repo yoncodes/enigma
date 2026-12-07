@@ -56,6 +56,7 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -177,6 +178,7 @@ fn hurt_skill_reactions_are_once_per_attacked_owner_per_action() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -298,6 +300,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
                 typed_attack: None,
                 share_count: 3,
                 received_share_count: 0,
+                defeat: None,
                 assassinate: false,
                 ignore_riposte: false,
             }),

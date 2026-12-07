@@ -39,6 +39,7 @@ mod command_dispatch;
 mod command_prepare;
 mod convert_and_use;
 mod defeat;
+mod defeating_hit;
 mod entry;
 mod field_level;
 mod fight_tasks;
@@ -272,7 +273,7 @@ fn drain_state_queue(
         skill_execution,
         frame_path,
         parent_path,
-        frame_group,
+        mut frame_group,
         independent_parent_group,
         frame_owner,
         subscriber,
@@ -338,7 +339,10 @@ fn drain_state_queue(
                         .is_some_and(|team| team != winning_team)
                 })
         {
-            continue;
+            if !defeating_hit::completes_receipt(managers, &trigger, &op, frame_owner.as_ref()) {
+                continue;
+            }
+            frame_group = None;
         }
         let parent_path = if let Some(IndependentParent::SharedRoot { root, wrapper }) =
             &independent_parent_group

@@ -112,6 +112,7 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(931, "CycleToSub"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
     (721, "DotNoLimit") => DotNoLimit,
+        defeating_hit_receipt: EventKind::BeAttacked => buff_act::dot_no_limit::accepts_defeating_hit,
         scoped_runtime: |context| buff_act::dot_no_limit::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(721, "DotNoLimit"), &[EffectType::Dot as i32]));
     (743, "ReboundBasedOnDamage") => ReboundBasedOnDamage, source: Owner,
