@@ -86,3 +86,60 @@ fn living_special_defender_settles_poison_while_reserve_waits() {
         Some(1)
     );
 }
+
+#[test]
+fn living_special_defender_runs_its_small_round_end_summon() {
+    use crate::engine::event::payload::EntityEntry;
+
+    init_config();
+    let defender = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(1_000),
+        position: Some(position),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(9000261),
+        defender: Some(FightTeam {
+            entitys: vec![defender(-3, 1), defender(-4, 2), defender(-5, 3)],
+            sp_entitys: vec![FightEntityInfo {
+                passive_skill: vec![523004901],
+                ..defender(-7, 0)
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let result = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    let [target_uid] = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::EntityEntered {
+                target_uid,
+                entry: EntityEntry::Summoned,
+            } => Some(*target_uid),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("one combat position is open");
+    assert_eq!(managers.entity.model_id(target_uid), Some(900026102));
+}
