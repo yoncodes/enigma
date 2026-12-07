@@ -710,7 +710,7 @@ fn drain_death_settlement_queue(
     queue: VecDeque<QueuedOp>,
 
     deaths: &[crate::engine::manager::hp::PendingDeath],
-) -> Result<(), DrainError> {
+) -> Result<Vec<crate::engine::manager::hp::PendingDeath>, DrainError> {
     let DrainAccess {
         managers,
         pool,
@@ -721,8 +721,8 @@ fn drain_death_settlement_queue(
     } = access;
     state.defeats.enter(deaths);
     let nested = drain_nested_queue(managers, pool, catalog, determinism, queue, result, state);
-    state.defeats.leave();
-    nested
+    let redefeated = state.defeats.leave();
+    nested.map(|()| redefeated)
 }
 
 fn drain_defeated_entity_halo_cleanup(

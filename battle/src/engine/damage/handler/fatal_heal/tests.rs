@@ -4,7 +4,13 @@ use super::*;
 use crate::engine::{
     event::payload::BattleEvent,
     manager::{BattleManagers, hp::HpLoss},
-    runtime::{determinism::RoundDeterminism, drain, executor::RuleOutcome},
+    runtime::{
+        change::BattleChange,
+        determinism::RoundDeterminism,
+        drain,
+        executor::RuleOutcome,
+        record::{FrameItem, SemanticFrame},
+    },
     skill::{
         action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
         effect::SkillEffectCatalog,
@@ -14,7 +20,11 @@ use crate::engine::{
 };
 
 fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drain::DrainResult) {
-    let loss = RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
+    settle_hit(passives, buffs, lethal_loss())
+}
+
+fn lethal_loss() -> RuleOp {
+    RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
         origin: CommandOrigin {
             domain: RuleDomain::Behavior,
             key: DefinitionKey::new(30005, "LostLife"),
@@ -24,11 +34,19 @@ fn lethal_hit(passives: Vec<i32>, buffs: Vec<BuffInfo>) -> (BattleManagers, drai
         amount: 100,
         config_effect: 30005,
         hurt: None,
-    })));
-    settle_hit(passives, buffs, loss)
+    })))
 }
 
 fn settle_hit(
+    passives: Vec<i32>,
+    buffs: Vec<BuffInfo>,
+    hit: RuleOp,
+) -> (BattleManagers, drain::DrainResult) {
+    settle_hit_with(Vec::new(), passives, buffs, hit)
+}
+
+fn settle_hit_with(
+    attacker_buffs: Vec<BuffInfo>,
     passives: Vec<i32>,
     buffs: Vec<BuffInfo>,
     hit: RuleOp,
@@ -49,6 +67,7 @@ fn settle_hit(
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 skill_group1: vec![31050111],
+                buffs: attacker_buffs,
                 attr: Some(HeroAttribute {
                     hp: Some(100),
                     attack: Some(1000),
@@ -165,5 +184,66 @@ fn a_revive_buff_preserves_queued_dead_reactions() {
             .outcomes
             .iter()
             .any(|outcome| matches!(outcome, RuleOutcome::ReservesCleared(_)))
+    );
+}
+
+#[test]
+fn a_redefeat_during_the_recovery_settles_with_the_original_defeat() {
+    let riposte = BuffInfo {
+        uid: Some(30),
+        buff_id: Some(2292031),
+        from_uid: Some(10),
+        ..Default::default()
+    };
+    let (managers, result) =
+        settle_hit_with(vec![riposte], vec![312001261], Vec::new(), lethal_loss());
+    assert_eq!(managers.hp.current(-1), 0);
+    let position = |found: &dyn Fn(&BattleEvent) -> bool| {
+        result
+            .events
+            .iter()
+            .position(found)
+            .expect("event published")
+    };
+    let counter = position(&|event| {
+        matches!(event, BattleEvent::Hit(hit)
+        if hit.source_uid == -1 && hit.skill_id == 312001262)
+    });
+    let immunity = position(&|event| {
+        matches!(event, BattleEvent::BuffAdded(change)
+        if change.target_uid == -1 && change.buff_id == 3120006)
+    });
+    let count =
+        |found: &dyn Fn(&BattleEvent) -> bool| result.events.iter().filter(|e| found(e)).count();
+    assert_eq!(
+        count(&|event| matches!(event, BattleEvent::EntityDied(death) if death.target_uid == -1)),
+        1
+    );
+    assert_eq!(
+        count(&|event| matches!(event, BattleEvent::BuffAdded(change)
+        if change.target_uid == -1 && change.buff_id == 3120006)),
+        1
+    );
+    assert!(counter < immunity);
+    fn deaths_of(frame: &SemanticFrame, uid: i64) -> usize {
+        frame
+            .items
+            .iter()
+            .map(|item| match item {
+                FrameItem::Change(change) => {
+                    usize::from(matches!(change.as_ref(), BattleChange::Death(death) if death.target_uid == uid))
+                }
+                FrameItem::Child(child) => deaths_of(child, uid),
+                FrameItem::Cue(_) => 0,
+            })
+            .sum()
+    }
+    assert_eq!(
+        result
+            .frames
+            .iter()
+            .map(|frame| deaths_of(frame, -1))
+            .sum::<usize>(),
+        1
     );
 }

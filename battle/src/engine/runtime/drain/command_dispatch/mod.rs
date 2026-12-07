@@ -241,6 +241,10 @@ pub(super) fn drain_command(
     // Managers publish semantic events through the bus. Reactions are
     // derived from these committed events, never fired by packet code.
     let mut events = std::iter::from_fn(|| bus.pop()).collect::<Vec<_>>();
+    events.retain(|event| {
+        !matches!(event, BattleEvent::EntityDied(death)
+            if state.defeats.holds_redefeat(death.target_uid))
+    });
     state.assist_actions.record_grants(&frame_path, &events);
     let team_layer_settlements = managers.buff.settle_team_buff_layers(&events, catalog);
     let mut event_groups = match &outcome {
@@ -466,7 +470,8 @@ pub(super) fn drain_command(
         (event_groups, Vec::new(), None)
     };
     let pending_deaths = outcome.take_deaths();
-    let pending_deaths = direct_defeats.unwrap_or(pending_deaths);
+    let mut pending_deaths = direct_defeats.unwrap_or(pending_deaths);
+    state.defeats.absorb_redefeats(&mut pending_deaths);
     let death_groups = active_action_scope.is_some().then(|| {
         pending_deaths
             .iter()

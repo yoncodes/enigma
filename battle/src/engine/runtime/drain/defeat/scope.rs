@@ -15,6 +15,7 @@ use crate::engine::{
 struct Settlement {
     pending: Vec<PendingDeath>,
     recovered: Vec<PendingDeath>,
+    redefeated: Vec<PendingDeath>,
 }
 
 #[derive(Default)]
@@ -25,11 +26,43 @@ impl Settlements {
         self.0.push(Settlement {
             pending: pending.to_vec(),
             recovered: Vec::new(),
+            redefeated: Vec::new(),
         });
     }
 
-    pub(in crate::engine::runtime::drain) fn leave(&mut self) {
-        self.0.pop();
+    pub(in crate::engine::runtime::drain) fn leave(&mut self) -> Vec<PendingDeath> {
+        self.0
+            .pop()
+            .map(|scope| scope.redefeated)
+            .unwrap_or_default()
+    }
+
+    fn recovering(&self, target_uid: i64) -> Option<usize> {
+        self.0.iter().rposition(|scope| {
+            scope
+                .recovered
+                .iter()
+                .any(|death| death.transition().target_uid == target_uid)
+        })
+    }
+
+    // A subject defeated again while its recovered defeat is still settling
+    // stays with that settlement instead of starting a second defeat.
+    pub(in crate::engine::runtime::drain) fn holds_redefeat(&self, target_uid: i64) -> bool {
+        self.recovering(target_uid).is_some()
+    }
+
+    pub(in crate::engine::runtime::drain) fn absorb_redefeats(
+        &mut self,
+        deaths: &mut Vec<PendingDeath>,
+    ) {
+        deaths.retain(|&death| {
+            let Some(index) = self.recovering(death.transition().target_uid) else {
+                return true;
+            };
+            self.0[index].redefeated.push(death);
+            false
+        });
     }
 
     pub(in crate::engine::runtime::drain) fn in_progress(&self) -> bool {
