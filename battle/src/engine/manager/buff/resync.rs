@@ -23,25 +23,8 @@ impl BuffManager {
                 .buffs
                 .iter()
                 .filter(|active| {
-                    active.owner_uid == target_uid
-                        && active.buff.uid != Some(buff_uid)
-                        && match policy.match_existing {
-                            ExistingBuffMatch::SameId => active.buff.buff_id == Some(buff_id),
-                            ExistingBuffMatch::SameIdAndDuration => {
-                                active.buff.buff_id == Some(buff_id)
-                                    && active.buff.duration == buff.duration
-                            }
-                            ExistingBuffMatch::SharedTypeFamily => {
-                                active.type_id == policy.effective_type_id
-                                    && active
-                                        .definition
-                                        .as_ref()
-                                        .is_some_and(BuffDefinition::matches_type_family)
-                            }
-                            ExistingBuffMatch::SameType => {
-                                active.type_id == policy.effective_type_id
-                            }
-                        }
+                    active.buff.uid != Some(buff_uid)
+                        && policy.matches_existing(active, target_uid, buff_id, buff.duration)
                 })
                 .filter_map(|active| active.buff.uid)
                 .collect::<Vec<_>>();

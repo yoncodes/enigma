@@ -440,6 +440,83 @@ fn replace_rank_type_rule_replaces_only_the_held_rank_of_its_type() {
 }
 
 #[test]
+fn critical_rate_rank_replaces_timed_grants_on_the_holder() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.add_replacing_excluded(&hp, 10, 10, 117371063, 0);
+    manager.add_replacing_excluded(&hp, 11, 20, 30630112, 0);
+    let mut previous = manager
+        .add_replacing_excluded(&hp, 11, 10, 30630112, 0)
+        .added
+        .unwrap()
+        .buff;
+
+    for (source, buff_id) in [(12, 400702), (11, 30630112), (12, 30950151)] {
+        let change = manager.add_replacing_excluded(&hp, source, 10, buff_id, 0);
+        assert_eq!(change.removed.len(), 1);
+        assert_eq!(change.removed[0].buff.uid, previous.uid);
+        assert!(manager.snapshot(10, previous.uid.unwrap()).is_none());
+        let added = change.added.unwrap().buff;
+        assert_eq!(added.buff_id, Some(buff_id));
+        assert_eq!(added.from_uid, Some(source));
+        assert_ne!(added.uid, previous.uid);
+        previous = added;
+    }
+
+    assert!(manager.has_buff_id(10, 117371063));
+    assert!(manager.has_buff_id(20, 30630112));
+}
+
+#[test]
+fn include_type_four_replaces_a_timed_damage_reduction_rank() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let previous = manager
+        .add_replacing_excluded(&hp, 11, 10, 400402, 0)
+        .added
+        .unwrap()
+        .buff;
+
+    let replacement = manager.add_replacing_excluded(&hp, 12, 10, 500304, 0);
+
+    assert_eq!(replacement.removed.len(), 1);
+    assert_eq!(replacement.removed[0].buff.uid, previous.uid);
+    let added = replacement.added.unwrap().buff;
+    assert_eq!(added.buff_id, Some(500304));
+    assert_eq!(added.duration, Some(1));
+    assert_ne!(added.uid, previous.uid);
+}
+
+#[test]
+fn include_type_four_rank_keeps_a_counted_buff_of_the_same_type() {
+    init_config();
+    let counted = 63013521;
+    let timed = 600801;
+    let counted_policy = BuffPolicy::for_buff_id(counted).unwrap();
+    let timed_policy = BuffPolicy::for_buff_id(timed).unwrap();
+    assert_eq!(
+        counted_policy.effective_type_id,
+        timed_policy.effective_type_id
+    );
+    assert_eq!(counted_policy.storage, BuffStorage::Counted);
+    assert_eq!(
+        timed_policy.match_existing,
+        ExistingBuffMatch::SameTimedType
+    );
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.add_replacing_excluded(&hp, 10, 10, counted, 0);
+    let addition = manager.add_replacing_excluded(&hp, 10, 10, timed, 0);
+
+    assert!(addition.removed.is_empty());
+    assert!(manager.has_buff_id(10, counted));
+    assert!(manager.has_buff_id(10, timed));
+}
+
+#[test]
 fn include_type_four_regrant_replaces_the_held_copy_from_any_source() {
     init_config();
     let hp = HpManager::default();

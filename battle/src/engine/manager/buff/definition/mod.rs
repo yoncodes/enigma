@@ -11,7 +11,7 @@ enum BuffIncludeType {
     ReplaceExisting = 1,
     ExistingRefresh = 2,
     OwnUid = 3,
-    /// A timed re-grant of a held buff ID replaces that copy with a new UID, whatever its source.
+    /// A timed grant replaces an existing timed rank of the same type, regardless of source.
     ReplaceTimedCopy = 4,
     PermanentMechanicCarrier = 5,
     SharedTypeFamily = 6,
@@ -955,6 +955,10 @@ impl BuffDefinition {
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
                 && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy))
+    }
+
+    pub(super) fn replaces_timed_rank(&self) -> bool {
+        self.duration > 0 && self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
     }
 
     fn reapplies_consumable_charge(&self) -> bool {

@@ -19,6 +19,7 @@ pub enum ExistingBuffMatch {
     SameIdAndDuration,
     SharedTypeFamily,
     SameType,
+    SameTimedType,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,21 +150,15 @@ impl BuffPolicy {
         let keep_existing_type_family = definition.keeps_existing_type_family();
         let type_family_match = shared_type_replacement || keep_existing_type_family;
         let separate_copies = !type_family_match && definition.reapplies_as_new();
-        let storage = if definition.uses_stack_layer() {
-            BuffStorage::Layered
-        } else if definition.uses_typed_count() {
-            BuffStorage::Counted
-        } else if separate_copies {
-            BuffStorage::SeparateCopies
-        } else {
-            BuffStorage::Single
-        };
+        let storage = Self::storage_for(definition, separate_copies);
         let match_existing = if type_family_match {
             ExistingBuffMatch::SharedTypeFamily
         } else if storage == BuffStorage::Single
             && super::type_rule::replaces_rank(definition.effective_type_id())
         {
             ExistingBuffMatch::SameType
+        } else if storage == BuffStorage::Single && definition.replaces_timed_rank() {
+            ExistingBuffMatch::SameTimedType
         } else if storage == BuffStorage::SeparateCopies
             || (storage == BuffStorage::Layered
                 && definition.duration > 0
@@ -243,12 +238,38 @@ impl BuffPolicy {
     }
 
     pub(super) fn matches(&self, active: &super::ActiveBuff, route: BuffRoute) -> bool {
-        active.owner_uid == route.target_uid
+        self.matches_existing(
+            active,
+            route.target_uid,
+            route.buff_id,
+            Some(self.lifetime.duration),
+        )
+    }
+
+    fn storage_for(definition: &BuffDefinition, separate_copies: bool) -> BuffStorage {
+        if definition.uses_stack_layer() {
+            BuffStorage::Layered
+        } else if definition.uses_typed_count() {
+            BuffStorage::Counted
+        } else if separate_copies {
+            BuffStorage::SeparateCopies
+        } else {
+            BuffStorage::Single
+        }
+    }
+
+    pub(super) fn matches_existing(
+        &self,
+        active: &super::ActiveBuff,
+        target_uid: i64,
+        buff_id: i32,
+        duration: Option<i32>,
+    ) -> bool {
+        active.owner_uid == target_uid
             && match self.match_existing {
-                ExistingBuffMatch::SameId => active.buff.buff_id == Some(route.buff_id),
+                ExistingBuffMatch::SameId => active.buff.buff_id == Some(buff_id),
                 ExistingBuffMatch::SameIdAndDuration => {
-                    active.buff.buff_id == Some(route.buff_id)
-                        && active.buff.duration == Some(self.lifetime.duration)
+                    active.buff.buff_id == Some(buff_id) && active.buff.duration == duration
                 }
                 ExistingBuffMatch::SharedTypeFamily => {
                     active.type_id == self.effective_type_id
@@ -258,6 +279,17 @@ impl BuffPolicy {
                             .is_some_and(BuffDefinition::matches_type_family)
                 }
                 ExistingBuffMatch::SameType => active.type_id == self.effective_type_id,
+                ExistingBuffMatch::SameTimedType => {
+                    active.buff.buff_id == Some(buff_id)
+                        || active.type_id == self.effective_type_id
+                            && duration.is_some_and(|duration| duration > 0)
+                            && active.buff.duration.is_some_and(|duration| duration > 0)
+                            && active.definition.as_ref().is_some_and(|definition| {
+                                definition.replaces_timed_rank()
+                                    && Self::storage_for(definition, definition.reapplies_as_new())
+                                        == BuffStorage::Single
+                            })
+                }
             }
     }
 }
