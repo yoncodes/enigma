@@ -3,7 +3,7 @@ use super::*;
 use crate::engine::{
     fight::versions::FightVersion,
     manager::BattleManagers,
-    skill::{effect::catalog::SkillEffectTag, target::TargetContext},
+    skill::{action::SkillRequest, effect::catalog::SkillEffectTag, target::TargetContext},
 };
 use crate::engine::{
     runtime::determinism::RoundDeterminism,
@@ -12,7 +12,7 @@ use crate::engine::{
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 
 #[test]
-fn mass_action_admits_only_living_aimable_special_enemies() {
+fn mass_action_and_behavior_admit_only_living_aimable_special_enemies() {
     crate::test_support::init_config();
     let entity = |uid, position, hp| FightEntityInfo {
         uid: Some(uid),
@@ -51,11 +51,12 @@ fn mass_action_admits_only_living_aimable_special_enemies() {
         let protected = fight.defender.as_ref().unwrap().sp_entitys.last().unwrap();
         managers.buff.register_entity(protected, 2);
         let pool = TargetPool::from_fight(fight).runtime_view(&managers);
-        TargetResolver::resolve_action_targets(
-            &TargetRequest {
-                code: ALL_ENEMIES_TARGET_CODE,
-                raw: Vec::new(),
-            },
+        let request = TargetRequest {
+            code: ALL_ENEMIES_TARGET_CODE,
+            raw: Vec::new(),
+        };
+        let action = TargetResolver::resolve_action_targets(
+            &request,
             309801211,
             10,
             &pool,
@@ -66,7 +67,20 @@ fn mass_action_admits_only_living_aimable_special_enemies() {
                 card_selected_target_uid: -1,
                 ..Default::default()
             },
-        )
+        );
+        let behavior = TargetResolver::resolve_behavior_target(
+            &request,
+            SkillRequest {
+                source_uid: 10,
+                skill_id: 30800161,
+            },
+            &pool,
+            &mut RoundDeterminism::default(),
+            &managers,
+            TargetContext::default(),
+        );
+        assert_eq!(behavior, action);
+        action
     };
     assert_eq!(resolve(&fight, SkillEffectTag::Debuff as i32), [-1, -2, -3]);
     assert_eq!(

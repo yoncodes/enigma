@@ -451,13 +451,12 @@ pub(super) fn emit(
                     &slot.behavior,
                 )
                 .unwrap_or_else(|| {
-                    let mut targets = TargetResolver::resolve(
+                    let mut targets = TargetResolver::resolve_behavior_target(
                         &slot.target,
-                        invocation.plan.skill_id,
-                        invocation.plan.source_uid,
+                        invocation.plan,
                         pool,
                         determinism,
-                        Some(managers),
+                        managers,
                         execution.context,
                     );
                     if !slot.target_from_condition

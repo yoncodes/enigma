@@ -2,8 +2,12 @@ use crate::engine::{
     fight::{rules::BattleRuleSide, versions::FightVersion},
     manager::{BattleManagers, buff::BuffStatus, emitter},
     runtime::determinism::RoundDeterminism,
-    skill::target::{
-        BehaviorTargetOrder, TargetContext, TargetEntity, TargetPool, request::TargetRequest,
+    skill::{
+        action::SkillRequest,
+        target::{
+            BehaviorTargetOrder, TargetContext, TargetEntity, TargetPool,
+            request::{ALL_ENEMIES_TARGET_CODE, TargetRequest},
+        },
     },
 };
 
@@ -126,6 +130,26 @@ impl TargetResolver {
             managers,
             context,
             false,
+        )
+    }
+
+    pub(crate) fn resolve_behavior_target(
+        request: &TargetRequest,
+        actor: SkillRequest,
+        pool: &TargetPool,
+        determinism: &mut RoundDeterminism,
+        managers: &BattleManagers,
+        context: TargetContext,
+    ) -> Vec<i64> {
+        let use_action_rule = request.code == ALL_ENEMIES_TARGET_CODE && request.raw.is_empty();
+        Self::resolve_request(
+            request,
+            actor,
+            pool,
+            determinism,
+            Some(managers),
+            context,
+            use_action_rule,
         )
     }
 
