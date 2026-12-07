@@ -98,6 +98,17 @@ pub struct ConfiguredBattleRule {
     pub rule_type: AdditionRuleType,
 }
 
+pub(crate) fn roster_passives(
+    rules: &[ConfiguredBattleRule],
+    side: Side,
+) -> impl Iterator<Item = i32> + '_ {
+    rules.iter().filter_map(move |rule| {
+        (rule.rule_type != AdditionRuleType::FightSkill
+            && rule.side.owner_uids().contains(&side.side_uid()))
+        .then_some(rule.skill_id)
+    })
+}
+
 #[cfg(test)]
 pub fn configured(fight: &Fight) -> Vec<ConfiguredBattleRule> {
     crate::catalog::BattleCatalog::try_global()

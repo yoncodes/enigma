@@ -1,4 +1,4 @@
-use crate::engine::fight::rules::Side;
+use crate::engine::fight::rules::{Side, roster_passives};
 use std::collections::HashMap;
 
 use sonettobuf::{Fight, FightEntityInfo, HeroAttribute};
@@ -125,40 +125,47 @@ impl EntityManager {
             fight,
             catalog.defender_reservation_count(fight),
         );
-        let mut battle_rule_passives = HashMap::<i32, Vec<i32>>::new();
-        for rule in catalog.battle_rules(fight).into_iter().filter(|rule| {
-            rule.rule_type != crate::engine::fight::rules::AdditionRuleType::FightSkill
-        }) {
-            let teams = match rule.side {
-                crate::engine::fight::rules::BattleRuleSide::Attacker => &[1][..],
-                crate::engine::fight::rules::BattleRuleSide::Defender => &[2][..],
-                crate::engine::fight::rules::BattleRuleSide::Both => &[1, 2][..],
-            };
-            for team in teams {
-                battle_rule_passives
-                    .entry(*team)
-                    .or_default()
-                    .push(rule.skill_id);
+        let rules = catalog.battle_rules(fight);
+        for side in [Side::Attacker, Side::Defender] {
+            manager
+                .battle_rule_passives
+                .insert(side.team_type(), roster_passives(&rules, side).collect());
+            manager.mark_battle_rule_sources(side);
+        }
+        manager
+    }
+
+    pub(crate) fn extend_battle_rule_passives(&mut self, side: Side, passives: Vec<i32>) {
+        let configured = self
+            .battle_rule_passives
+            .entry(side.team_type())
+            .or_default();
+        for skill_id in passives {
+            if !configured.contains(&skill_id) {
+                configured.push(skill_id);
             }
         }
-        manager.battle_rule_passives = battle_rule_passives;
-        for (&uid, entity) in &manager.identities {
-            let team = manager.teams.get(&uid).copied().unwrap_or_default();
-            for skill_id in manager
-                .battle_rule_passives
-                .get(&team)
-                .into_iter()
-                .flatten()
-                .filter(|skill_id| entity.passive_skill.contains(skill_id))
+        self.mark_battle_rule_sources(side);
+    }
+
+    fn mark_battle_rule_sources(&mut self, side: Side) {
+        let Some(passives) = self.battle_rule_passives.get(&side.team_type()) else {
+            return;
+        };
+        for (&uid, entity) in &self.identities {
+            if !side.is(self.teams.get(&uid).copied()) {
+                continue;
+            }
+            for skill_id in passives
+                .iter()
+                .filter(|id| entity.passive_skill.contains(id))
             {
-                manager
-                    .passive_sources
+                self.passive_sources
                     .entry(uid)
                     .or_default()
                     .insert(*skill_id, PassiveSourceKind::BattleRule);
             }
         }
-        manager
     }
 
     pub fn seed_with_game_data(game_data: &config::GameDB, fight: &Fight) -> Self {

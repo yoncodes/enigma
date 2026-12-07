@@ -574,6 +574,23 @@ impl BattleRuntime {
         self.managers.battle_rule.extend_owned_skills(skills);
     }
 
+    pub fn extend_tower_rules(&mut self, rules: crate::tower::ExtraRules) {
+        self.extend_battle_rule_skills(rules.side_skills);
+        if !rules.defender_passives.is_empty() {
+            self.catalog_data
+                .expect("battle runtime was not constructed with a catalog")
+                .extend_skill_roots(
+                    &mut self.catalog,
+                    rules.defender_passives.iter().copied(),
+                    std::iter::empty(),
+                );
+            self.managers.entity.extend_battle_rule_passives(
+                crate::engine::fight::rules::Side::Defender,
+                rules.defender_passives,
+            );
+        }
+    }
+
     /// Seeds managers and the exact skill catalog from a fight.
     pub fn new(
         catalog: BattleCatalog,

@@ -155,8 +155,9 @@ fn generate_reply(
             .cloned()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "capture has no round"))?,
     )?;
-    let tower_rule_skills = tower_plan_id(path)
-        .map(|plan_id| battle::tooling::system_plan_rule_skills(db, &fight, plan_id))
+    let tower_rules = tower_plan_id(path)
+        .map(|plan_id| battle::tooling::system_plan_rules(db, &fight, plan_id))
+        .transpose()?
         .unwrap_or_default();
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, path)?;
     let atomic_rule_skills = atomic_side_skills(db, &fight, path)?;
@@ -175,12 +176,8 @@ fn generate_reply(
         },
     )
     .map_err(io::Error::other)?;
-    runtime.extend_battle_rule_skills(
-        tower_rule_skills
-            .into_iter()
-            .chain(rouge2_rule_skills)
-            .chain(atomic_rule_skills),
-    );
+    runtime.extend_tower_rules(tower_rules);
+    runtime.extend_battle_rule_skills(rouge2_rule_skills.into_iter().chain(atomic_rule_skills));
     runtime
         .start_round(Some(determinism))
         .map_err(io::Error::other)?;

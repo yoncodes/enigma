@@ -45,7 +45,10 @@ fn start_preserves_runtime_setup_order() {
             player_level: 0,
             ex_attributes: Vec::new(),
             sp_attributes: Vec::new(),
-            battle_rule_skills: vec![rule_skill],
+            tower_rules: crate::tower::ExtraRules {
+                side_skills: vec![rule_skill],
+                ..Default::default()
+            },
         },
         seed,
     )

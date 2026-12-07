@@ -27,7 +27,7 @@ impl Battle {
             player_level,
             ex_attributes,
             sp_attributes,
-            battle_rule_skills,
+            tower_rules,
         } = built;
         let mut runtime = BattleRuntime::new(
             catalog,
@@ -39,7 +39,7 @@ impl Battle {
                 wire_schema: FightWireSchema::V3_9,
             },
         )?;
-        runtime.extend_battle_rule_skills(battle_rule_skills);
+        runtime.extend_tower_rules(tower_rules);
         runtime.start_round(Some(RoundDeterminism::with_seed(seed)))?;
         Ok(Self { runtime })
     }

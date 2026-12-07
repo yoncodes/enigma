@@ -35,7 +35,7 @@ fn boss_five_setup_is_derived_from_the_captured_config_chain() {
         },
         ex_attributes: vec![],
         sp_attributes: vec![],
-        battle_rule_skills: vec![],
+        tower_rules: Default::default(),
     };
 
     fight::apply_assist_boss(tables, 401_299_742, 5, 10, &talents, &mut built).unwrap();
@@ -64,6 +64,8 @@ fn tower_extra_rules_keep_virtual_and_entity_ownership_separate() {
     let mut built = BuiltFight {
         player_level: 0,
         fight: Fight {
+            battle_id: Some(9_000_261),
+            episode_id: Some(90_002_601),
             attacker: Some(FightTeam {
                 entitys: (1..=4)
                     .map(|uid| FightEntityInfo {
@@ -78,6 +80,12 @@ fn tower_extra_rules_keep_virtual_and_entity_ownership_separate() {
                 entitys: vec![FightEntityInfo {
                     uid: Some(-2),
                     current_hp: Some(100),
+                    passive_skill: vec![370_003_002, 370_003_012, 2307, 523_005_001],
+                    ..Default::default()
+                }],
+                sp_entitys: vec![FightEntityInfo {
+                    uid: Some(-7),
+                    passive_skill: vec![523_004_901, 523_004_902, 370_003_002, 370_003_012],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -86,17 +94,24 @@ fn tower_extra_rules_keep_virtual_and_entity_ownership_separate() {
         },
         ex_attributes: vec![],
         sp_attributes: vec![],
-        battle_rule_skills: vec![],
+        tower_rules: Default::default(),
     };
 
     fight::apply_assist_boss(tables, 1, 1, 5, &[101], &mut built).unwrap();
 
     assert_eq!(
-        built.battle_rule_skills,
+        built.tower_rules.side_skills,
         vec![crate::engine::fight::rules::OwnedBattleSkill {
             owner_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
             skill_id: 370002010,
         }]
+    );
+    assert_eq!(built.tower_rules.defender_passives, [370001020]);
+    let replay = fight::system_plan_rules(tables, &built.fight, 101).unwrap();
+    assert_eq!(replay.side_skills, built.tower_rules.side_skills);
+    assert_eq!(
+        replay.defender_passives,
+        built.tower_rules.defender_passives
     );
     assert!(
         !built
@@ -108,9 +123,39 @@ fn tower_extra_rules_keep_virtual_and_entity_ownership_separate() {
             .passive_skill
             .contains(&370002010)
     );
-    assert!(
-        built.fight.defender.unwrap().entitys[0]
-            .passive_skill
-            .contains(&370001020)
+    let defender = built.fight.defender.unwrap();
+    assert_eq!(
+        defender.entitys[0].passive_skill,
+        [370_003_002, 370_003_012, 370_001_020, 2307, 523_005_001],
     );
+    assert_eq!(
+        defender.sp_entitys[0].passive_skill,
+        [
+            523_004_901,
+            523_004_902,
+            370_003_002,
+            370_003_012,
+            370_001_020
+        ],
+    );
+}
+
+#[test]
+fn extra_rules_preserve_config_order_and_reject_malformed_values() {
+    use super::{ExtraRules, TowerRuleError};
+
+    let rules = ExtraRules::parse(["", "2#9|1#7|2#10|2#9|1#7"].into_iter()).unwrap();
+    assert_eq!(rules.defender_passives, [9, 10]);
+    assert_eq!(rules.side_skills.len(), 1);
+    assert_eq!(rules.side_skills[0].skill_id, 7);
+    for raw in ["2", "2#bad", "bad#9"] {
+        assert!(matches!(
+            ExtraRules::parse([raw].into_iter()),
+            Err(TowerRuleError::Malformed(value)) if value == raw
+        ));
+    }
+    assert!(matches!(
+        ExtraRules::parse(["3#9"].into_iter()),
+        Err(TowerRuleError::UnsupportedKind(3))
+    ));
 }

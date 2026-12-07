@@ -283,12 +283,12 @@ pub fn ultimate_ignores_limit(
         .ultimate_ignores_limit(&managers, owner_uid, skill_id))
 }
 
-pub fn system_plan_rule_skills(
+pub fn system_plan_rules(
     tables: &config::GameDB,
     fight: &sonettobuf::Fight,
     plan_id: i32,
-) -> Vec<replay::OwnedBattleSkill> {
-    crate::tower::system_plan_rule_skills(tables, fight, plan_id)
+) -> Result<crate::tower::ExtraRules, crate::tower::TowerRuleError> {
+    crate::tower::system_plan_rules(tables, fight, plan_id)
 }
 
 pub fn configured_conduit_skill_ids(

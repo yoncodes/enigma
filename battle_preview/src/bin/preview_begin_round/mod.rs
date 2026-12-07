@@ -544,11 +544,12 @@ fn replay_rounds(
         &battle.metadata,
         StartRequestSource::Captured(battle.start_request.as_deref()),
     )?;
-    let tower_rule_skills = battle
+    let tower_rules = battle
         .start_request
         .as_deref()
         .and_then(tower_plan_id_from_request)
-        .map(|plan_id| battle::tooling::system_plan_rule_skills(db, &fight, plan_id))
+        .map(|plan_id| battle::tooling::system_plan_rules(db, &fight, plan_id))
+        .transpose()?
         .unwrap_or_default();
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, &battle.start)?;
     let atomic_rule_skills = atomic_side_skills(db, &fight, &battle.start)?;
@@ -569,12 +570,8 @@ fn replay_rounds(
     runtime
         .inherit_absorb_hurt_map_layout(&captured_start_round)
         .map_err(anyhow::Error::msg)?;
-    runtime.extend_battle_rule_skills(
-        tower_rule_skills
-            .into_iter()
-            .chain(rouge2_rule_skills)
-            .chain(atomic_rule_skills),
-    );
+    runtime.extend_tower_rules(tower_rules);
+    runtime.extend_battle_rule_skills(rouge2_rule_skills.into_iter().chain(atomic_rule_skills));
     let start_round = DamageExport::phase(
         &mut export,
         "opening",
