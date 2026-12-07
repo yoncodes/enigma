@@ -3,6 +3,7 @@ use super::*;
 mod assist_boss;
 mod bullet;
 mod mane;
+mod previous_card_repeat;
 mod relic;
 mod resource;
 mod ultimate_repeat;

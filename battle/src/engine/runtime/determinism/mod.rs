@@ -13,6 +13,7 @@ mod conduit_aim;
 mod conduit_chance;
 mod hidden_enemy_moxie;
 mod paid_card_rank;
+mod previous_card_repeat;
 mod random_buff;
 mod status_grant;
 mod ultimate_repeat;
@@ -22,6 +23,7 @@ pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use conduit_chance::ConduitConditionRoll;
 pub use hidden_enemy_moxie::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
 pub use paid_card_rank::PaidCardRankChoice;
+pub use previous_card_repeat::PreviousCardRepeatRoll;
 pub use random_buff::RandomBuffChoice;
 pub use status_grant::StatusGrantObservation;
 pub use ultimate_repeat::UltimateRepeatTargets;
@@ -115,6 +117,7 @@ pub struct RoundDeterminism {
     status_grants: Vec<StatusGrantObservation>,
     condition_outcomes: Vec<ConditionOutcomes>,
     conduit_condition_rolls: Vec<ConduitConditionRoll>,
+    previous_card_repeat_rolls: Vec<PreviousCardRepeatRoll>,
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,
     indirect_heal_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     periodic_origin_crits: HashMap<(i32, i64, i64), bool>,

@@ -316,11 +316,19 @@ pub(super) fn emit(
                                 selected_event
                                     .and_then(|event| event.skill_action_event())
                                     .and_then(|cast| {
-                                        determinism.take_conduit_condition_roll(
-                                            cast,
-                                            invocation.plan,
-                                            random.opcode,
-                                        )
+                                        determinism
+                                            .take_conduit_condition_roll(
+                                                cast,
+                                                invocation.plan,
+                                                random.opcode,
+                                            )
+                                            .or_else(|| {
+                                                determinism.take_previous_card_repeat_roll(
+                                                    cast,
+                                                    invocation.plan,
+                                                    random.opcode,
+                                                )
+                                            })
                                     })
                             })
                             .unwrap_or(roll),

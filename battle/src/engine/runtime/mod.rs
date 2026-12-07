@@ -459,6 +459,13 @@ impl BattleRuntime {
         self.determinism.replace_conduit_condition_rolls(rolls);
     }
 
+    pub fn seed_previous_card_repeat_rolls(
+        &mut self,
+        rolls: impl IntoIterator<Item = determinism::PreviousCardRepeatRoll>,
+    ) {
+        self.determinism.replace_previous_card_repeat_rolls(rolls);
+    }
+
     pub fn seed_condition_outcomes(&mut self, outcomes: Vec<determinism::ConditionOutcomes>) {
         self.determinism.replace_condition_outcomes(outcomes);
     }
@@ -499,6 +506,10 @@ impl BattleRuntime {
 
     pub fn entity_info(&self, uid: i64) -> Option<sonettobuf::FightEntityInfo> {
         self.managers.entity_snapshot(uid)
+    }
+
+    pub(crate) fn loaded_passive_skills(&self, uid: i64) -> &[i32] {
+        self.managers.entity.passive_skills(uid).unwrap_or_default()
     }
 
     pub fn indicator_total(

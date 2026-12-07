@@ -1,5 +1,7 @@
 //! Explicit diagnostic surface for Battle Preview and BattleCheck.
 
+mod previous_card_repeat;
+
 pub mod damage {
     pub use crate::engine::damage::export::collect;
 }
@@ -14,6 +16,7 @@ pub mod entity {
 }
 
 pub mod replay {
+    pub use super::previous_card_repeat::{authored_skill_rank, previous_card_repeat_rule};
     pub use crate::catalog::atomic::atomic_passive_skills;
     pub use crate::catalog::rouge2::side_buff_skills as rouge2_side_buff_skills;
     pub use crate::engine::auto_battle::ally_aim::ObservedAllyAim;
@@ -30,8 +33,8 @@ pub mod replay {
                 BulletCharge, BulletConditionRoll, ConditionOutcomes, ConditionRandomChoice,
                 ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll, CrystalReuseChoice,
                 DelegatedCasterChoice, HandRankChoice, HiddenEnemyMoxieGrant, HiddenMoxieBoundary,
-                MoxieReductionResistanceChoice, PaidCardRankChoice, RandomBuffChoice,
-                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                MoxieReductionResistanceChoice, PaidCardRankChoice, PreviousCardRepeatRoll,
+                RandomBuffChoice, RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
                 StatusGrantObservation, UltimateRepeatTargets,
             },
         },
@@ -77,6 +80,10 @@ pub mod replay {
         device: bool,
     ) -> i32 {
         runtime.active_skill_slot(source_uid, skill_id, device)
+    }
+
+    pub fn loaded_passive_skills(runtime: &ReplayBattle, uid: i64) -> &[i32] {
+        runtime.loaded_passive_skills(uid)
     }
 
     pub fn plan_auto_with_observations(

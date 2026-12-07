@@ -19,6 +19,7 @@ mod opening_buffs;
 mod opening_direct_target;
 mod periodic_origin_crit;
 mod power_card_rank;
+mod previous_card_repeat;
 mod random_arsenal;
 mod random_buff;
 mod random_grant_target;
@@ -140,6 +141,10 @@ pub fn seed_round_determinism(
         conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
     runtime.seed_bullet_condition_rolls(bullet_chance::choices(catalog, round));
+    if runtime.uses_current_round_setup() {
+        let previous_card_repeats = previous_card_repeat::choices(runtime, catalog, round);
+        runtime.seed_previous_card_repeat_rolls(previous_card_repeats);
+    }
     let round_end_ultimates = round_end_ultimate::replay_choices(runtime, catalog, round);
     let active_use_rolls = active_use_chance::choices(runtime, catalog, round);
     runtime.seed_condition_random_choices(
