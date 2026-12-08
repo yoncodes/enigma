@@ -135,11 +135,10 @@ fn static_status_predicate_keeps_its_exact_source_side_route() {
     assert_eq!(definition.attack_modifier_side, None);
     assert_eq!(
         parse(18201, "HasBuff", &["1".into(), "5".into()]),
-        Some(ParsedConditionKind::BuffStatusCount {
-            status_ids: vec![1, 5],
-            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
-            threshold: 1,
-        })
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            crate::engine::manager::buff::BuffStatus::StatsUp,
+            crate::engine::manager::buff::BuffStatus::PositiveStatus,
+        ]))
     );
     assert!(find_key(18201, "HasBuffId").is_none());
 }

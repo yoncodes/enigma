@@ -750,3 +750,52 @@ fn poison_group_presence_is_evaluated_per_target() {
         TargetContext::default(),
     ));
 }
+
+#[test]
+fn has_buff_checks_primary_status_instead_of_the_include_policy() {
+    init_config();
+    let buff = |uid, buff_id| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        duration: Some(2),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(crate::engine::fight::versions::FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    buffs: vec![buff(1, 120380010)],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    buffs: vec![buff(2, 120380010), buff(3, 3120001)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let negative = exact_condition(18201, "HasBuff", &["6"]);
+    let matches = |uid| {
+        condition_matches(
+            &negative,
+            -1,
+            &[uid],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+
+    assert!(!matches(10));
+    assert!(matches(11));
+}
