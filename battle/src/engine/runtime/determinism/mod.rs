@@ -8,6 +8,7 @@ use crate::engine::{
 };
 
 mod bullet_chance;
+mod catapult;
 mod condition_outcomes;
 mod conduit_aim;
 mod conduit_chance;
@@ -19,6 +20,7 @@ mod random_buff;
 mod status_grant;
 mod ultimate_repeat;
 pub use bullet_chance::{BulletCharge, BulletConditionRoll};
+pub use catapult::CatapultChoice;
 pub use condition_outcomes::ConditionOutcomes;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use conduit_chance::ConduitConditionRoll;
@@ -134,6 +136,7 @@ pub struct RoundDeterminism {
     scripted_random_skills: HashSet<i32>,
     random_buff_choices: VecDeque<i32>,
     random_buff_pools: VecDeque<RandomBuffChoice>,
+    catapult_choices: Vec<CatapultChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
     paid_card_ranks: VecDeque<PaidCardRankChoice>,
     hidden_enemy_moxie: Vec<HiddenEnemyMoxieGrant>,

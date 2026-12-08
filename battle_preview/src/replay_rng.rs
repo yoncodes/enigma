@@ -11,6 +11,7 @@ use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod active_use_chance;
 mod bullet_chance;
+mod catapult;
 mod conduit_aim;
 mod conduit_chance;
 mod conduit_ex_point_rolls;
@@ -169,6 +170,7 @@ pub fn seed_action_determinism(
     round: &FightRound,
 ) {
     runtime.seed_spellbox_draws(&round.team_a_cards2);
+    runtime.seed_catapult_choices(catapult::choices(catalog, round));
     runtime.seed_random_buff_pools(
         random_buff::choices(catalog, round)
             .into_iter()

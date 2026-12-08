@@ -1,7 +1,6 @@
 use crate::engine::{
     manager::buff::{
-        BuffAmount, BuffChildUidReservation, BuffCommand, BuffGrant, BuffGrantChild, BuffRemove,
-        BuffRemoveSelector, BuffSetAmount,
+        BuffAmount, BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSetAmount,
     },
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
@@ -12,6 +11,8 @@ use crate::engine::{
         },
     },
 };
+
+pub(crate) mod catapult;
 
 pub(super) struct Handler;
 
@@ -25,7 +26,7 @@ impl BehaviorHandler for Handler {
         behavior: &ParsedBehavior,
     ) -> Option<Vec<RuleOp>> {
         match behavior.spec.kind {
-            BehaviorKind::CatapultBuff => catapult_ops(&mut context, behavior),
+            BehaviorKind::CatapultBuff => catapult::emit(&mut context, behavior),
             BehaviorKind::PoisonConvertToTargetBuff
             | BehaviorKind::PoisonConvertToPowerfulPoisonBuff => {
                 convert_poison_ops(&context, behavior)
@@ -195,74 +196,6 @@ fn consume_poison_op(
             amount: BuffAmount::Layer(available - consumed),
         })))
     }
-}
-
-fn catapult_ops(
-    context: &mut BehaviorOpContext<'_>,
-    behavior: &ParsedBehavior,
-) -> Option<Vec<RuleOp>> {
-    let [
-        reserved_children,
-        duration,
-        hop_count,
-        buff_id,
-        hop_instances,
-        initial_instances,
-    ] = behavior.args.as_slice()
-    else {
-        return None;
-    };
-    if *reserved_children <= 0
-        || *duration <= 0
-        || *initial_instances <= 0
-        || *buff_id <= 0
-        || *hop_instances <= 0
-        || *hop_count < 0
-    {
-        return None;
-    }
-    let origin = super::command_origin(behavior)?;
-    let mut current = context.target_uid;
-    let mut deliveries = vec![(current, *initial_instances)];
-    for _ in 0..*hop_count {
-        let candidates = context
-            .pool
-            .enemies(context.source_uid, false)
-            .iter()
-            .filter(|entity| entity.uid != current && context.managers.hp.current(entity.uid) > 0)
-            .map(|entity| entity.uid)
-            .collect::<Vec<_>>();
-        let Some(index) = context.determinism.lua_random_index(candidates.len()) else {
-            break;
-        };
-        current = candidates[index];
-        deliveries.push((current, *hop_instances));
-    }
-
-    let mut ops = Vec::new();
-    for (target_uid, instances) in deliveries {
-        ops.push(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::ReserveChildUids(BuffChildUidReservation {
-                origin,
-                target_uid,
-                count: *reserved_children,
-            }),
-        )));
-        ops.extend((0..instances).map(|_| {
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
-                BuffGrantChild {
-                    origin,
-                    source_uid: context.source_uid,
-                    target_uid,
-                    buff_id: *buff_id,
-                    amount: None,
-                    params: None,
-                    act_info: None,
-                },
-            )))
-        }));
-    }
-    Some(ops)
 }
 
 #[cfg(test)]

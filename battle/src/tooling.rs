@@ -23,6 +23,7 @@ pub mod replay {
     pub use crate::engine::auto_battle::observed_card::{
         ObservedCardPick, ObservedQueuedCard, same_play,
     };
+    pub use crate::engine::skill::behavior::poison::catapult::CatapultSpec;
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
         fight::versions::FightWireSchema,
@@ -34,12 +35,12 @@ pub mod replay {
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
-                BulletCharge, BulletConditionRoll, ConditionOutcomes, ConditionRandomChoice,
-                ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll, CrystalReuseChoice,
-                DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice, HandRankChoice,
-                HiddenEnemyMoxieGrant, HiddenMoxieBoundary, MoxieReductionResistanceChoice,
-                PaidCardRankChoice, PreviousCardRepeatRoll, RandomBuffChoice,
-                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                BulletCharge, BulletConditionRoll, CatapultChoice, ConditionOutcomes,
+                ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
+                CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
+                HandRankChoice, HiddenEnemyMoxieGrant, HiddenMoxieBoundary,
+                MoxieReductionResistanceChoice, PaidCardRankChoice, PreviousCardRepeatRoll,
+                RandomBuffChoice, RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
                 StatusGrantObservation, UltimateRepeatTargets,
             },
         },

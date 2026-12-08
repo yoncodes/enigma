@@ -382,6 +382,10 @@ impl BattleRuntime {
         self.determinism.replace_random_buff_pools(choices);
     }
 
+    pub fn seed_catapult_choices(&mut self, choices: Vec<determinism::CatapultChoice>) {
+        self.determinism.replace_catapult_choices(choices);
+    }
+
     pub fn seed_refill_conversion_choices(
         &mut self,
         choices: impl IntoIterator<Item = determinism::RefillConversionChoice>,
