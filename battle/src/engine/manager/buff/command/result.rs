@@ -97,7 +97,13 @@ impl BuffChanges {
         origin: CommandOrigin,
         change: BuffReplaceResult,
     ) -> Self {
-        Self::without_refresh_echo(catalog, origin, change)
+        // Setting the amount of an existing instance is not a reapplication, so no refresh markers follow it.
+        let mut changes = Self::without_refresh_echo(catalog, origin, change);
+        changes
+            .refresh_wire
+            .iter_mut()
+            .for_each(|wire| wire.markers.clear());
+        changes
     }
 
     pub(super) fn without_refresh_echo(

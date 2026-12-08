@@ -4,6 +4,13 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (808, "AttrByLayer") => AttrByLayer,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::attr_by_layer::rule_ops,
+        supports: buff_act::attr_by_layer::supports,
+        parser: buff_act::attr_by_layer::parse,
+        effect_route: (209, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(808, "AttrByLayer"), &[EffectType::Attr as i32]));
     (1037, "BeAttackAccrualFixAttr") => BeAttackAttributeAccrual,
         source: Applier, timing: AfterHitPassives,
         scoped_runtime: buff_act::be_attack_attribute_accrual::rule_ops,

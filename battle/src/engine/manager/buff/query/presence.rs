@@ -237,6 +237,16 @@ impl BuffManager {
             .unwrap_or_default()
     }
 
+    pub fn granted_stack_limit(&self, source_uid: i64, target_uid: i64, buff_id: i32) -> i32 {
+        self.try_catalog()
+            .or_else(crate::catalog::BattleCatalog::try_global)
+            .and_then(|catalog| BuffDefinition::configured(catalog.game_data(), buff_id))
+            .map(|definition| {
+                self.grant_stack_limit(BuffRoute::new(source_uid, target_uid, buff_id), &definition)
+            })
+            .unwrap_or_default()
+    }
+
     pub fn grant_overflow(
         &self,
         source_uid: i64,

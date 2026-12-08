@@ -26,6 +26,7 @@ pub(crate) mod attr_as_halo;
 pub mod attr_by_damage_type;
 pub mod attr_by_heat_scale;
 pub mod attr_by_hero_id;
+pub(crate) mod attr_by_layer;
 pub mod attr_by_lost_hp;
 pub mod attr_by_shield;
 pub mod attr_by_skill_target_count;

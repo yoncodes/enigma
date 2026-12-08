@@ -31,6 +31,7 @@ pub enum BuffActKind {
     AttrAndLayerAttr,
     AttrAsHalo,
     AttrByDamageType,
+    AttrByLayer,
     AttackSkillRateUp,
     UseBigSkillLike3Rank,
     AttrByHeroId,
