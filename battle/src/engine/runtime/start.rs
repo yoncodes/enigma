@@ -19,7 +19,7 @@ fn run_start_schedule(
     fight: &Fight,
     managers: &mut BattleManagers,
     catalog: &SkillEffectCatalog,
-    cards: CardSetup,
+    cards: schedule::OpeningSource,
     determinism: &mut RoundDeterminism,
     hand_size: usize,
     wire: WireProfile,
@@ -85,7 +85,7 @@ impl BattleRuntime {
 
     fn build_start_schedule(
         &mut self,
-        cards: CardSetup,
+        cards: impl Into<schedule::OpeningSource>,
     ) -> Result<(Vec<FightStep>, Vec<CardInfo>), String> {
         let hand_size =
             crate::engine::manager::card::start::hand_size(&self.fight, self.wire.version);
@@ -93,7 +93,7 @@ impl BattleRuntime {
             &self.fight,
             &mut self.managers,
             &self.catalog,
-            cards,
+            cards.into(),
             &mut self.determinism,
             hand_size,
             self.wire,
@@ -161,7 +161,7 @@ impl BattleRuntime {
             .iter()
             .filter(|card| !card.temp_card.unwrap_or_default())
             .count();
-        let (opening_deal, preserve_refill_floor) = if let Some(configured) =
+        let (opening_deal, configured_deal) = if let Some(configured) =
             crate::engine::manager::card::start::opening_deal(
                 self.managers.catalog(),
                 &self.fight,
@@ -206,17 +206,23 @@ impl BattleRuntime {
                 cards: ai_deck,
             }))
             .map_err(|error| format!("{error:?}"))?;
-        let (steps, mut visible_cards) = self.build_start_schedule(CardSetup {
+        let setup = CardSetup {
             hand: opening_deal,
             draw_pile,
             deck_num,
-        })?;
-        if preserve_refill_floor {
+        };
+        let opening = if configured_deal {
+            schedule::OpeningSource::Configured(setup)
+        } else {
+            schedule::OpeningSource::Standard(setup)
+        };
+        let (steps, mut visible_cards) = self.build_start_schedule(opening)?;
+        if configured_deal {
             self.managers
                 .execute_card(CardCommand::PreserveRefillFloor)
                 .map_err(|error| format!("{error:?}"))?;
         }
-        if preserve_refill_floor
+        if configured_deal
             || self
                 .managers
                 .catalog()

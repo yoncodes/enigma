@@ -76,7 +76,7 @@ pub(crate) struct RoundStart {
 pub fn run_start(
     battle_catalog: crate::catalog::BattleCatalog,
     battle: BattleAccess<'_>,
-    card_setup: CardSetup,
+    card_setup: impl Into<OpeningSource>,
     hand_size: usize,
 ) -> Result<(DrainResult, Vec<sonettobuf::CardInfo>), DrainError> {
     let BattleAccess {
@@ -107,7 +107,7 @@ pub fn run_start(
             )?,
         );
     }
-    let mut card_setup = Some(card_setup);
+    let mut card_setup = Some(card_setup.into());
     let mut dealt_cards = None;
     let mut opening_hand_limit = None;
     let mut opening_draws = Vec::new();
@@ -344,9 +344,13 @@ pub fn run_start(
             continue;
         }
         if stage == SetupStage::CardSetup {
-            let mut setup = card_setup
+            let (mut setup, configured) = match card_setup
                 .take()
-                .expect("start schedule has one CardSetup stage");
+                .expect("start schedule has one CardSetup stage")
+            {
+                OpeningSource::Standard(setup) => (setup, false),
+                OpeningSource::Configured(setup) => (setup, true),
+            };
             let card_mechanic = crate::engine::mechanic::card::CardMechanic;
             let opening_ultimate_cards = opening_ultimate_cards
                 .take()
@@ -374,26 +378,28 @@ pub fn run_start(
                 pool.entity(card.uid.unwrap_or_default())
                     .is_none_or(|entity| !card_mechanic.is_ultimate(managers, card, entity))
             });
-            let ultimate_slots = opening_dealt_ultimates
-                .iter()
-                .filter(|card| card_mechanic.counts_toward_hand_limit(card, managers, pool))
-                .count();
-            let seeded_normal_limit = hand_size.saturating_sub(ultimate_slots);
-            let mut normal_cards = 0;
-            setup.hand.retain(|card| {
-                if !card_mechanic.counts_toward_hand_limit(card, managers, pool) {
-                    return true;
-                }
-                normal_cards += 1;
-                if normal_cards <= seeded_normal_limit {
-                    true
-                } else {
-                    if normal_cards > raw_hand_size {
-                        opening_draws.push(card.clone());
+            if !configured {
+                let ultimate_slots = opening_dealt_ultimates
+                    .iter()
+                    .filter(|card| card_mechanic.counts_toward_hand_limit(card, managers, pool))
+                    .count();
+                let seeded_normal_limit = hand_size.saturating_sub(ultimate_slots);
+                let mut normal_cards = 0;
+                setup.hand.retain(|card| {
+                    if !card_mechanic.counts_toward_hand_limit(card, managers, pool) {
+                        return true;
                     }
-                    false
-                }
-            });
+                    normal_cards += 1;
+                    if normal_cards <= seeded_normal_limit {
+                        true
+                    } else {
+                        if normal_cards > raw_hand_size {
+                            opening_draws.push(card.clone());
+                        }
+                        false
+                    }
+                });
+            }
             setup.hand.splice(0..0, opening_dealt_ultimates);
             let free_deal_count = setup
                 .hand
@@ -433,6 +439,15 @@ pub fn run_start(
                     BattleAccess::new(managers, pool, catalog, determinism, context),
                     supplemental,
                 )?;
+                if configured {
+                    let count = card_mechanic.refill_hand_len(managers, pool);
+                    if count > hand_size {
+                        return Err(DrainError::ConfiguredOpeningHandTooLarge {
+                            count,
+                            limit: hand_size,
+                        });
+                    }
+                }
                 dealt_cards = Some(cards);
                 append(&mut result, deal);
             } else {
@@ -822,7 +837,7 @@ use before_duration::run_round_start_damage_heal_settlement;
 use before_duration::run_round_start_loss_mechanics;
 use before_duration::run_round_start_skill_mechanics;
 pub(crate) use deal::deal_round_start;
-pub use deal::{finished_round_cards, run_finished_round_transition};
+pub use deal::{OpeningSource, finished_round_cards, run_finished_round_transition};
 use settle::round_start_setup_owner_uids;
 pub use settle::run_before_ai_round_start;
 #[cfg(test)]

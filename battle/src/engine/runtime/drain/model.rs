@@ -31,6 +31,10 @@ pub enum DrainError {
     MissingActiveSkillContext,
     MissingRoundEndPaymentFrame,
     MissingDelegatedPaymentCast,
+    ConfiguredOpeningHandTooLarge {
+        count: usize,
+        limit: usize,
+    },
     MissingReactionSide(i64),
     MissingCardStateTeam(i64),
 }

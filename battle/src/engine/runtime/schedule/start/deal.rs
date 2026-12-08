@@ -5,6 +5,17 @@ use crate::engine::{
 };
 use sonettobuf::CardInfo;
 
+pub enum OpeningSource {
+    Standard(CardSetup),
+    Configured(CardSetup),
+}
+
+impl From<CardSetup> for OpeningSource {
+    fn from(setup: CardSetup) -> Self {
+        Self::Standard(setup)
+    }
+}
+
 pub(super) fn v7_opening_ultimates(
     managers: &BattleManagers,
     pool: &TargetPool,

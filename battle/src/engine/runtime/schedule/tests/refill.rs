@@ -1,6 +1,7 @@
 use super::*;
 
 mod carryover;
+mod configured_deal;
 mod conversion;
 mod opening_deal;
 mod opening_refill;
