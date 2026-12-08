@@ -84,7 +84,9 @@ pub fn advanced(
     let Some(command) = heal_command(managers, subscriber, subscriber.key.definition.opcode) else {
         return Some(Vec::new());
     };
-    let mut ops = vec![RuleOp::Command(BattleCommand::Hp(command))];
+    let mut ops = (0..subscriber.amount.max(1))
+        .map(|_| RuleOp::Command(BattleCommand::Hp(command)))
+        .collect::<Vec<_>>();
     if attacked {
         let take_stage = managers
             .buff

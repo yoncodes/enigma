@@ -184,7 +184,7 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         buff_id: 30091111,
         team_type: 1,
         owner_alive: true,
-        amount: 1,
+        amount: 2,
         key: SubscriptionKey::new(
             EventKind::BeAttacked,
             DefinitionKey::new(849, "AdvancedCure"),
@@ -228,6 +228,13 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
                     target_uid: 20,
                     ..
                 }))),
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+                    amount: 2_000,
+                    config_effect: 849,
+                    source_uid: 10,
+                    target_uid: 20,
+                    ..
+                }))),
                 RuleOp::Command(BattleCommand::Buff(BuffCommand::AdvanceDuration(
                     BuffDurationAdvance {
                         take_stage: 103,
@@ -238,6 +245,16 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
             ] if buff_uids.as_deref() == Some([30].as_slice())
         )
     ));
+
+    let periodic = advanced(&managers, &subscriber, &BattleEvent::RoundStart).unwrap();
+    assert_eq!(periodic.len(), 2);
+    assert!(periodic.iter().all(|op| matches!(
+        op,
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+            amount: 2_000,
+            ..
+        })))
+    )));
 
     let mut inactive = subscriber.clone();
     inactive.owner_uid = 10;
