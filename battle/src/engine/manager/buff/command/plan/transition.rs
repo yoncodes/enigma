@@ -445,10 +445,9 @@ impl BuffManager {
                     layer
                 } else {
                     layer.filter(|_| {
-                        active
-                            .definition
-                            .as_ref()
-                            .is_some_and(BuffDefinition::clears_layer_on_depletion)
+                        active.definition.as_ref().is_some_and(|definition| {
+                            definition.clears_layer_on_depletion(active.buff.layer)
+                        })
                     })
                 },
                 count,

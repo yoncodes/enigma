@@ -811,9 +811,10 @@ impl BuffDefinition {
         self.has_include_type(BuffIncludeType::Layer)
     }
 
-    pub(super) fn clears_layer_on_depletion(&self) -> bool {
+    pub(super) fn clears_layer_on_depletion(&self, before_layer: Option<i32>) -> bool {
         self.is_layer_type()
-            || (!self.is_no_show
+            || (before_layer != Some(1)
+                && !self.is_no_show
                 && self.cannot_remove
                 && self.has_include_type(BuffIncludeType::Stacked)
                 && self.stack_max_layer() > 0)
