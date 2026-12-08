@@ -212,6 +212,8 @@ fn dead_slot(behavior: ParsedBehavior) -> SkillEffectSlot {
 
 fn death_reaction_result(heal: bool) -> (BattleManagers, DrainResult) {
     crate::test_support::init_config();
+    let mut target = entity(-1, 30111005, 1, vec![300]);
+    target.ex_point_max = Some(5);
     let fight = Fight {
         battle_id: Some(301110),
         attacker: Some(FightTeam {
@@ -219,7 +221,7 @@ fn death_reaction_result(heal: bool) -> (BattleManagers, DrainResult) {
             ..Default::default()
         }),
         defender: Some(FightTeam {
-            entitys: vec![entity(-1, 30111005, 1, vec![300])],
+            entitys: vec![target],
             ..Default::default()
         }),
         ..Default::default()
@@ -852,6 +854,7 @@ fn terminal_commit_keeps_winner_reactions_and_completes_the_current_action() {
         model_id: Some(model_id),
         current_hp: Some(hp),
         ex_point: Some(0),
+        ex_point_max: Some(5),
         passive_skill,
         attr: Some(HeroAttribute {
             hp: Some(hp),

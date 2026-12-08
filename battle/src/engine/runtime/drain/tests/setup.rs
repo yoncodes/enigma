@@ -487,28 +487,13 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    let mut slot = SkillEffectSlot::new(
-        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
-        TargetRequest::self_only(),
-    );
-    slot.conditions = vec![ParsedCondition {
-        opcode: 5,
-        type_name: "EnterFight".to_owned(),
-        kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
-        raw_args: Vec::new(),
-    }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let transformed =
         crate::engine::fight::defender::Defender::test_monster(30111005, -1, 1, 2).unwrap();
-    let mut catalog = SkillEffectCatalog::from_roots(
+    let catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         transformed.passive_skill,
         std::iter::empty(),
     );
-    catalog.insert(ParsedSkillEffect {
-        skill_id: 530000741,
-        slots: vec![slot],
-    });
 
     let result = run(
         &mut managers,
@@ -533,7 +518,7 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
     )
     .unwrap();
 
-    assert_eq!(managers.ex_point.get(-1), 1);
+    assert!(managers.buff.has_buff_id(-1, 530000417));
     assert!(result.events.contains(&BattleEvent::EntityTransformed {
         target_uid: -1,
         entry: crate::engine::event::payload::TransformEntry::Sibling,
@@ -562,7 +547,10 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
         .unwrap();
     let reactivated_index = changes
         .iter()
-        .position(|change| matches!(change, BattleChange::ExPoint(_)))
+        .position(|change| {
+            matches!(change, BattleChange::Buff(buff) if buff.change.added.as_ref()
+                .is_some_and(|grant| grant.buff.buff_id == Some(530000417)))
+        })
         .unwrap();
     assert!(transform_index < reactivated_index);
 }

@@ -336,6 +336,7 @@ impl CardMechanic {
         managers
             .ex_point
             .base_maximum(entity.uid)
+            .filter(|&maximum| maximum > 0)
             .unwrap_or_else(|| ExPointKind::Common.default_max())
             .saturating_add(self.ultimate_cost_offset(managers, entity.uid))
             .max(0)

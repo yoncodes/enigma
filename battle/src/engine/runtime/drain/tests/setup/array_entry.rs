@@ -137,7 +137,7 @@ fn nested_combatant_summons_settle_each_entrant_after_the_cast() {
             TargetRequest::self_only(),
         ),
         SkillEffectSlot::new(
-            ParsedBehavior::new(20002, "AddExPoint", vec![1]),
+            ParsedBehavior::new(1, "AddBuff", vec![401301]),
             TargetRequest::self_only(),
         ),
     ]);
@@ -216,7 +216,6 @@ fn nested_combatant_summons_settle_each_entrant_after_the_cast() {
         .events
         .iter()
         .filter_map(|event| match event {
-            BattleEvent::ExPointChanged(change) if change.target_uid == -1 => Some((-1, 0)),
             BattleEvent::EntityEntered { target_uid, .. } => Some((*target_uid, 0)),
             BattleEvent::BuffAdded(change) => Some((change.target_uid, change.buff_id)),
             _ => None,
@@ -225,7 +224,7 @@ fn nested_combatant_summons_settle_each_entrant_after_the_cast() {
     assert_eq!(
         settlements,
         [
-            (-1, 0),
+            (-1, 401301),
             (-2, 0),
             (-2, 109320106),
             (-2, 109330114),

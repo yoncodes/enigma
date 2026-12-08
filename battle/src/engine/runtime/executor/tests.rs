@@ -730,6 +730,7 @@ fn moxie_reduction_resistance_keeps_the_resource_unchanged() {
                 model_id: Some(103370111),
                 current_hp: Some(100),
                 ex_point: Some(3),
+                ex_point_max: Some(5),
                 ..Default::default()
             }],
             ..Default::default()

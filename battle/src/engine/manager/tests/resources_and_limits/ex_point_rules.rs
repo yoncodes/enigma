@@ -457,6 +457,7 @@ fn moxie_reduction_immunity_precedes_resistance() {
                 uid: Some(-1),
                 model_id: Some(103370111),
                 ex_point: Some(3),
+                ex_point_max: Some(5),
                 current_hp: Some(100),
                 ..Default::default()
             }],
