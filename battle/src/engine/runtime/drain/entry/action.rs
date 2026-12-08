@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::fight::rules::Side;
+use crate::engine::fight::{rules::Side, versions::FightVersion};
 use crate::engine::runtime::determinism::ConduitAimSlot;
 
 pub fn run(
@@ -166,10 +166,11 @@ enum RootAction {
 }
 
 impl RootAction {
-    fn defender_cleanup(self) -> DefenderCardCleanupOwner {
-        match self {
-            Self::Standalone => DefenderCardCleanupOwner::DeathAction,
-            Self::Round => DefenderCardCleanupOwner::ScheduledRoundPhase,
+    fn defender_cleanup(self, immediate_defender_cleanup: bool) -> DefenderCardCleanupOwner {
+        if self == Self::Standalone || immediate_defender_cleanup {
+            DefenderCardCleanupOwner::DeathAction
+        } else {
+            DefenderCardCleanupOwner::ScheduledRoundPhase
         }
     }
 }
@@ -200,10 +201,12 @@ fn run_root_action(
         return Ok(DrainResult::default());
     }
     let source_uid = invocation.plan.source_uid;
-    if root_action == RootAction::Round
+    let defender_card_action = root_action == RootAction::Round
         && invocation.card_index > 0
-        && Side::Defender.is(current_pool.team_type(source_uid))
-    {
+        && Side::Defender.is(current_pool.team_type(source_uid));
+    let cleanup_owner = root_action
+        .defender_cleanup(defender_card_action && managers.fight_version() == FightVersion::V7);
+    if defender_card_action {
         managers
             .outgoing_loss_rate
             .begin(source_uid, &managers.buff, &managers.hp);
@@ -251,7 +254,7 @@ fn run_root_action(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
-        root_action.defender_cleanup(),
+        cleanup_owner,
     )?;
     append_fight_task_update(&mut result, managers);
     Ok(result)
