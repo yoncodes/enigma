@@ -67,7 +67,7 @@ fn bullet_chance_imports_only_unique_witnessed_reactions() {
         ..Default::default()
     };
     let charge_keys = |round: &FightRound| {
-        choices(&catalog, round, true)
+        choices(&catalog, round, true, |_| None)
             .into_iter()
             .map(|choice| {
                 (
@@ -143,14 +143,14 @@ fn repeated_bullet_spends_distinguish_observable_misses_from_capped_rewards() {
         ..Default::default()
     };
     let rolls = |round: &FightRound| {
-        choices(&catalog, round, true)
+        choices(&catalog, round, true, |_| None)
             .iter()
             .map(|choice| (choice.remaining_count, choice.reaction.roll))
             .collect::<Vec<_>>()
     };
 
     assert_eq!(rolls(&round), [(Some(2), 0), (Some(1), 999)]);
-    assert!(choices(&catalog, &round, false).is_empty());
+    assert!(choices(&catalog, &round, false, |_| None).is_empty());
     round.fight_step[1] = attack_at(1, 20, 21, false);
     assert_eq!(rolls(&round), [(Some(2), 0)]);
     round.fight_step[1] = attack_at(1, 11, 21, false);
@@ -161,4 +161,70 @@ fn repeated_bullet_spends_distinguish_observable_misses_from_capped_rewards() {
     round.fight_step[1] = attack_at(1, 11, 21, false);
     round.ex_point_info.clear();
     assert_eq!(rolls(&round), [(Some(2), 0)]);
+}
+
+#[test]
+fn imports_missed_bullet_moxie_only_with_a_witness_and_room() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], []);
+    let attack_at = |skill, count, grant| {
+        let mut step = attack(skill, -1, grant);
+        let bullet = step.act_effect[0].fight_step.as_mut().unwrap().act_effect[0]
+            .buff
+            .as_mut()
+            .unwrap();
+        bullet.uid = Some(54);
+        bullet.count = Some(count);
+        step
+    };
+    let mut round = FightRound {
+        is_finish: Some(false),
+        fight_step: vec![
+            attack_at(31260111, 5, false),
+            attack_at(31260171, 4, true),
+            attack_at(31260171, 1, false),
+        ],
+        next_round_begin_step: vec![FightStep::default()],
+        ex_point_info: vec![FightExPointInfo {
+            uid: Some(10),
+            ex_point: Some(3),
+            current_hp: Some(100),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let rolls = |round: &FightRound, max, version_7| {
+        choices(&catalog, round, version_7, |_| Some(max))
+            .iter()
+            .map(|choice| (choice.remaining_count, choice.reaction.roll))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        rolls(&round, 5, true),
+        [(Some(4), 0), (Some(5), 999), (Some(1), 999)]
+    );
+    assert_eq!(rolls(&round, 3, true), [(Some(4), 0)]);
+    assert!(rolls(&round, 5, false).is_empty());
+
+    let other_reaction = attack(31260171, -1, true).act_effect.pop().unwrap();
+    round.fight_step[2].act_effect.push(ActEffect {
+        fight_step: Some(FightStep {
+            act_effect: vec![other_reaction],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(rolls(&round, 5, true), [(Some(4), 0), (Some(5), 999)]);
+    round.fight_step[2].act_effect.pop();
+
+    round.fight_step[2].act_effect.push(ActEffect {
+        effect_type: Some(EffectType::Expointchange as i32),
+        target_id: Some(10),
+        effect_num: Some(-1),
+        ..Default::default()
+    });
+    assert_eq!(rolls(&round, 5, true), [(Some(4), 0)]);
+    round.fight_step[1] = attack_at(31260171, 4, false);
+    assert!(rolls(&round, 5, true).is_empty());
 }

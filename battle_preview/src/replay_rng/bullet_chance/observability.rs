@@ -13,6 +13,8 @@ use sonettobuf::{
 
 use super::{Occurrence, children, has_reward};
 
+pub(super) mod moxie;
+
 pub(super) fn can_exclude_reward(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
@@ -30,17 +32,7 @@ pub(super) fn can_exclude_reward(
     if includes_step(root, &is_reaction) {
         return false;
     }
-    let mut points = round
-        .ex_point_info
-        .iter()
-        .filter(|state| state.uid == Some(owner));
-    let Some(state) = points.next().filter(|_| points.next().is_none()) else {
-        return false;
-    };
-    let Some(points) = state.ex_point.filter(|_| {
-        state.ex_point_type.unwrap_or_default() == ExPointKind::Common.as_wire()
-            && state.current_hp.is_some_and(|hp| hp > 0)
-    }) else {
+    let Some(points) = closing_moxie(round, owner) else {
         return false;
     };
     if round.fight_step[missed.root_index..]
@@ -71,27 +63,43 @@ pub(super) fn can_exclude_reward(
 
 fn layered_reward(slot: &SkillEffectSlot, act_id: i32, opcode: i32, points: i32) -> Option<i32> {
     if slot.behavior.spec.kind != BehaviorKind::AddBuff
-        || slot.target.code != SOURCE_TARGET_CODE
-        || slot.condition_target.code != SOURCE_TARGET_CODE
-        || slot.compiled_route.is_err()
-        || slot.target_from_condition
-        || slot.limit > 0
-        || slot.round_limit > 0
-        || slot.conditions.len() != 3
-        || !slot.conditions.iter().any(|condition| {
-            matches!(condition.kind, ParsedConditionKind::BuffFeatureTriggered { act_id: id } if id == act_id)
-        })
+        || !self_bullet_reward(slot, act_id, opcode)
         || !slot.conditions.iter().any(|condition| {
             matches!(condition.kind, ParsedConditionKind::ExPoint { compare: ConditionCompare::GreaterThanOrEqual, threshold } if points >= threshold)
-        })
-        || !slot.conditions.iter().any(|condition| {
-            condition.opcode == opcode
-                && matches!(condition.kind, ParsedConditionKind::Random { threshold } if (1..1000).contains(&threshold))
         })
     {
         return None;
     }
     slot.behavior.arg(0)
+}
+
+fn closing_moxie(round: &FightRound, owner: i64) -> Option<i32> {
+    let mut points = round
+        .ex_point_info
+        .iter()
+        .filter(|state| state.uid == Some(owner));
+    let state = points.next().filter(|_| points.next().is_none())?;
+    state.ex_point.filter(|_| {
+        state.ex_point_type.unwrap_or_default() == ExPointKind::Common.as_wire()
+            && state.current_hp.is_some_and(|hp| hp > 0)
+    })
+}
+
+fn self_bullet_reward(slot: &SkillEffectSlot, act_id: i32, opcode: i32) -> bool {
+    slot.target.code == SOURCE_TARGET_CODE
+        && slot.condition_target.code == SOURCE_TARGET_CODE
+        && slot.compiled_route.is_ok()
+        && !slot.target_from_condition
+        && slot.limit <= 0
+        && slot.round_limit <= 0
+        && slot.conditions.len() == 3
+        && slot.conditions.iter().any(|condition| {
+            matches!(condition.kind, ParsedConditionKind::BuffFeatureTriggered { act_id: id } if id == act_id)
+        })
+        && slot.conditions.iter().any(|condition| {
+            condition.opcode == opcode
+                && matches!(condition.kind, ParsedConditionKind::Random { threshold } if (1..1000).contains(&threshold))
+        })
 }
 
 fn observed_layer_room(parent: &FightStep, owner: i64, buff_id: i32) -> bool {

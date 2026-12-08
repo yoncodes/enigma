@@ -27,19 +27,30 @@ pub(super) fn choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
     import_repeated: bool,
+    moxie_max: impl Fn(i64) -> Option<i32>,
 ) -> Vec<BulletConditionRoll> {
     let mut observed = BTreeMap::new();
     for (root_index, step) in round.fight_step.iter().enumerate() {
         visit(catalog, step, root_index, &mut observed);
     }
     let mut rolls = Vec::new();
-    for occurrences in observed.into_values() {
+    for occurrences in observed.values() {
         match occurrences.as_slice() {
             [only] => rolls.extend(only.rolls.iter().copied()),
             repeated if import_repeated => {
                 rolls.extend(repeated_rolls(catalog, round, repeated));
             }
             _ => {}
+        }
+    }
+    if import_repeated {
+        for missed in observability::moxie::misses(catalog, round, &observed, moxie_max) {
+            if !rolls.iter().any(|attributed| {
+                attributed.charge == missed.charge
+                    && attributed.remaining_count == missed.remaining_count
+            }) {
+                rolls.push(missed);
+            }
         }
     }
     rolls
@@ -82,18 +93,11 @@ fn visit<'a>(
     }
 }
 
-fn repeated_rolls(
-    catalog: &SkillEffectCatalog,
-    round: &FightRound,
-    occurrences: &[Occurrence<'_>],
-) -> Vec<BulletConditionRoll> {
-    let Some(spends) = occurrences
+fn ordered_spends(occurrences: &[Occurrence<'_>]) -> Option<Vec<(i64, i32)>> {
+    let spends = occurrences
         .iter()
         .map(|occurrence| occurrence.charge.remaining)
-        .collect::<Option<Vec<_>>>()
-    else {
-        return Vec::new();
-    };
+        .collect::<Option<Vec<_>>>()?;
     if occurrences
         .iter()
         .any(|occurrence| occurrence.rolls.len() > 1)
@@ -104,9 +108,19 @@ fn repeated_rolls(
             earlier_uid == later_uid && earlier_count > later_count
         })
     {
-        return Vec::new();
+        return None;
     }
+    Some(spends)
+}
 
+fn repeated_rolls(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    occurrences: &[Occurrence<'_>],
+) -> Vec<BulletConditionRoll> {
+    let Some(spends) = ordered_spends(occurrences) else {
+        return Vec::new();
+    };
     let mut result = Vec::new();
     let mut last_pass = None;
     for (occurrence, (_, remaining_count)) in occurrences.iter().zip(spends) {

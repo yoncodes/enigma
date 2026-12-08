@@ -508,6 +508,10 @@ impl BattleRuntime {
         self.managers.entity_snapshot(uid)
     }
 
+    pub fn ex_point_maximum(&self, uid: i64) -> Option<i32> {
+        self.managers.ex_point.maximum(uid)
+    }
+
     pub(crate) fn loaded_passive_skills(&self, uid: i64) -> &[i32] {
         self.managers.entity.passive_skills(uid).unwrap_or_default()
     }
