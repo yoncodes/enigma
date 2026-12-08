@@ -1,4 +1,9 @@
 use super::*;
+use crate::engine::{
+    fight::versions::FightVersion,
+    manager::buff::attribute_amount,
+    skill::buff_act::{injury_bank, registry::BuffActKind},
+};
 
 impl BuffManager {
     pub(super) fn plan_grant_with_source_attack(
@@ -628,7 +633,28 @@ impl BuffManager {
         let grant_values = self.plan_grant_values(&definition, route.source_uid);
         let initial_act_info =
             definition.initial_planned_act_info(inputs.source_attack, &grant_values);
-        let initial_params = self.plan_grant_params(&definition, route.source_uid);
+        let initial_params = self
+            .plan_grant_params(&definition, route.source_uid)
+            .or_else(|| {
+                if self.fight_version != FightVersion::V7
+                    || !matches!(action, GrantAction::Add | GrantAction::ReplaceExisting)
+                {
+                    return None;
+                }
+                let feature = definition.features().iter().find(|feature| {
+                    feature.arguments_supported && feature.kind == Some(BuffActKind::InjuryBank)
+                })?;
+                let (&act_id, args_for_act) = feature.values.split_first()?;
+                let amount = attribute_amount(
+                    &sonettobuf::BuffInfo {
+                        layer: Some(stack_layer),
+                        count: Some(definition.count(args.count)),
+                        ..Default::default()
+                    },
+                    Some(&definition),
+                );
+                injury_bank::initial_params(act_id, args_for_act, hp.max(route.target_uid), amount)
+            });
         let transition_progress = (policy.storage == BuffStorage::Single
             && !force_instance
             && BuffManager::tracks_single_transition(&definition)

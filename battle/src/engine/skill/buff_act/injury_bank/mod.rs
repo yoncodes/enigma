@@ -2,6 +2,7 @@ use crate::engine::{
     damage::{scale_permille, scale_permille_stacks},
     entity::attr::AttrId,
     event::payload::BattleEvent,
+    fight::versions::FightVersion,
     manager::{
         BattleManagers,
         buff::{
@@ -11,7 +12,7 @@ use crate::engine::{
         hp::{HpCommand, HpHeal, HpHealKind, HpLoss, HurtDamageFromType, HurtInfoData},
     },
     skill::{
-        buff_act::{self, registry::BuffActKind},
+        buff_act::{self, BuffActRuleOp, registry::BuffActKind},
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
         target::TargetPool,
@@ -24,33 +25,40 @@ pub struct InjuryBankState {
     pub cap: i32,
 }
 
-#[cfg(test)]
-pub fn rule_op(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Option<RuleOp> {
-    if !buff_act::subscriber_is_kind(subscriber, BuffActKind::InjuryBank) {
-        return None;
-    }
-    let [raw_attr_id, permille, ..] = subscriber.args.as_slice() else {
+pub(crate) fn initial_params(
+    act_id: i32,
+    args: &[i32],
+    max_hp: i32,
+    amount: i32,
+) -> Option<String> {
+    let [raw_attr_id, permille, ..] = args else {
         return None;
     };
     if AttrId::from_raw(*raw_attr_id) != Some(AttrId::Hp) {
         return None;
     }
-    let cap = scale_permille_stacks(
+    let capacity = scale_permille_stacks(max_hp, *permille, amount).max(0);
+    Some(format!("{act_id}#0#{capacity}"))
+}
+
+#[cfg(test)]
+pub fn rule_op(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Option<RuleOp> {
+    if !buff_act::subscriber_is_kind(subscriber, BuffActKind::InjuryBank) {
+        return None;
+    }
+    let params = initial_params(
+        subscriber.key.definition.opcode,
+        &subscriber.args,
         managers.hp.max(subscriber.owner_uid),
-        *permille,
         subscriber.amount,
-    );
+    )?;
     Some(RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(
         BuffSetState {
             ex_info: None,
             origin: buff_act::command_origin(subscriber)?,
             target_uid: subscriber.owner_uid,
             buff_uid: subscriber.buff_uid,
-            params: Some(format!(
-                "{}#0#{}",
-                subscriber.key.definition.opcode,
-                cap.max(0)
-            )),
+            params: Some(params),
             act_info: None,
         },
     ))))
@@ -60,24 +68,20 @@ pub fn grant_rule_op(managers: &BattleManagers, feature: &ActiveBuffFeature) -> 
     if !buff_act::is_kind(feature, BuffActKind::InjuryBank) {
         return None;
     }
-    let [_, raw_attr_id, permille, ..] = feature.values.as_slice() else {
-        return None;
-    };
-    if AttrId::from_raw(*raw_attr_id) != Some(AttrId::Hp) {
-        return None;
-    }
-    let cap = scale_permille_stacks(
+    let (&act_id, args) = feature.values.split_first()?;
+    let params = initial_params(
+        act_id,
+        args,
         managers.hp.max(feature.owner_uid),
-        *permille,
         feature.amount,
-    );
+    )?;
     Some(RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(
         BuffSetState {
             ex_info: None,
             origin: buff_act::feature_command_origin(feature)?,
             target_uid: feature.owner_uid,
             buff_uid: feature.buff_uid,
-            params: Some(format!("{}#0#{}", feature.act_id()?, cap.max(0))),
+            params: Some(params),
             act_info: None,
         },
     ))))
@@ -87,10 +91,46 @@ pub fn grant_transaction_rule_ops(
     managers: &BattleManagers,
     event: &BattleEvent,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    if managers.fight_version() == FightVersion::V7 {
+        return Vec::new();
+    }
     super::changed_features(managers, event, BuffActKind::InjuryBank)
         .into_iter()
         .filter_map(|(feature, _)| grant_rule_op(managers, &feature).map(|op| (feature, op)))
         .collect()
+}
+
+pub fn scoped_rule_ops(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<BuffActRuleOp>> {
+    if let BattleEvent::BuffAdded(change) = event {
+        if managers.fight_version() != FightVersion::V7
+            || change.target_uid != subscriber.owner_uid
+            || change.buff_uid != subscriber.buff_uid
+        {
+            return Some(Vec::new());
+        }
+        let params = managers
+            .buff
+            .snapshot(subscriber.owner_uid, subscriber.buff_uid)?
+            .act_common_params?;
+        let snapshot = BuffSetState {
+            origin: buff_act::command_origin(subscriber)?,
+            target_uid: subscriber.owner_uid,
+            buff_uid: subscriber.buff_uid,
+            ex_info: None,
+            params: Some(params),
+            act_info: None,
+        };
+        return Some(vec![BuffActRuleOp::grouped_event(RuleOp::Command(
+            BattleCommand::Buff(BuffCommand::SetStateSnapshot(snapshot)),
+        ))]);
+    }
+    runtime_rule_ops(managers, pool, subscriber, event)
+        .map(|ops| ops.into_iter().map(BuffActRuleOp::subscriber).collect())
 }
 
 pub fn runtime_rule_ops(

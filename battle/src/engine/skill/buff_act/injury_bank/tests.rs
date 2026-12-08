@@ -9,6 +9,128 @@ use crate::engine::{
 };
 
 #[test]
+fn injury_bank_grant_publishes_the_initialized_holder_snapshot() {
+    use crate::engine::{
+        fight::versions::{FightVersion, WireProfile},
+        runtime::{determinism::RoundDeterminism, drain},
+        skill::{effect::SkillEffectCatalog, target::TargetContext},
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let entity = |uid, max_hp, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        attr: Some(HeroAttribute {
+            hp: Some(max_hp),
+            ..Default::default()
+        }),
+        current_hp: Some(current_hp),
+        ..Default::default()
+    };
+    for (buff_id, max_hp, capacity) in [(30800141, 17_449, 3_489), (30800143, 20_452, 6_135)] {
+        let version = FightVersion::V7;
+        let fight = Fight {
+            version: Some(version.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        buffs: vec![BuffInfo {
+                            uid: Some(50),
+                            buff_id: Some(buff_id),
+                            from_uid: Some(10),
+                            act_common_params: Some("770#77#800".to_owned()),
+                            ..Default::default()
+                        }],
+                        ..entity(10, 4_000, 4_000)
+                    },
+                    entity(20, max_hp, 10_000),
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let origin = CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: crate::engine::skill::behavior::registry::ADD_BUFF_KEY,
+        };
+        let result = drain::run(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+                BuffGrant {
+                    origin,
+                    source_uid: 10,
+                    target_uid: 20,
+                    buff_id,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                },
+            )))],
+        )
+        .unwrap();
+        let steps = crate::engine::packet::timeline::project(
+            &result.frames,
+            WireProfile {
+                version,
+                absorb: version.default_absorb_layout(),
+                schema: Default::default(),
+            },
+        )
+        .unwrap();
+        let mut effects = Vec::new();
+        crate::test_support::effects(&steps, &mut effects);
+        assert!(!effects.iter().any(|effect| {
+            effect.target_id == Some(10)
+                && effect.effect_type == Some(EffectType::Storageinjury as i32)
+        }));
+        let published = effects
+            .iter()
+            .filter_map(|effect| {
+                let kind = EffectType::try_from(effect.effect_type?).ok()?;
+                (effect.target_id == Some(20)
+                    && matches!(
+                        kind,
+                        EffectType::Buffadd | EffectType::Buffupdate | EffectType::Storageinjury
+                    ))
+                .then_some((
+                    kind,
+                    effect
+                        .buff
+                        .as_ref()
+                        .and_then(|buff| buff.act_common_params.as_deref()),
+                ))
+            })
+            .collect::<Vec<_>>();
+        let params = format!("770#0#{capacity}");
+        assert_eq!(
+            published.first(),
+            Some(&(EffectType::Buffadd, Some(params.as_str())))
+        );
+        assert_eq!(
+            published,
+            [
+                (EffectType::Buffadd, Some(params.as_str())),
+                (EffectType::Storageinjury, None),
+                (EffectType::Storageinjury, Some(params.as_str())),
+            ]
+        );
+        assert_eq!(
+            state(&managers, 20),
+            Some(InjuryBankState {
+                current: 0,
+                cap: capacity,
+            })
+        );
+    }
+}
+
+#[test]
 fn injury_bank_cap_is_a_buff_command_not_private_scanner_state() {
     crate::test_support::init_config();
     let fight = Fight {
