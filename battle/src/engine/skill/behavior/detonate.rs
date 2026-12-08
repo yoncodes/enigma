@@ -117,12 +117,19 @@ impl BehaviorHandler for Handler {
             effects.push(RuleOp::Command(BattleCommand::Hp(command)));
         }
         if consume {
+            let version = context.managers.fight_version();
             effects.extend(consumed.into_iter().map(|buff_uid| {
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
+                let remove = BuffRemove {
                     origin,
                     target_uid: context.target_uid,
                     selector: BuffRemoveSelector::Uid(buff_uid),
-                })))
+                };
+                let command = if version == FightVersion::V7 {
+                    BuffCommand::RemoveDetonated(remove)
+                } else {
+                    BuffCommand::Remove(remove)
+                };
+                RuleOp::Command(BattleCommand::Buff(command))
             }));
         }
         Some(effects)
