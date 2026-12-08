@@ -10,6 +10,7 @@ mod configured_targets;
 mod critical_action;
 mod damage_reactions;
 mod death_reactions;
+mod delegated_aim;
 mod limits_and_outcomes;
 mod modifiers_and_contracts;
 mod overflow_power_add_buff;

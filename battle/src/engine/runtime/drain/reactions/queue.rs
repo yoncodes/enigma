@@ -521,5 +521,19 @@ pub(in crate::engine::runtime::drain) fn reaction_skill_target(
         ReactionFrameTarget::EventTarget => event.target_uid(),
         ReactionFrameTarget::EventSource => event.source_uid(),
         ReactionFrameTarget::CausingFrame => current_skill_target.or_else(|| event.target_uid()),
+        ReactionFrameTarget::DelegatedAnchor => current_skill_target
+            .filter(|_| is_delegated_self_action(event))
+            .or_else(|| reaction_counterparty(pool, event, owner_uid)),
     }
+}
+
+fn is_delegated_self_action(event: &BattleEvent) -> bool {
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    let (mode, source_uid, target_uid) = match event {
+        BattleEvent::SkillAction(action) => (action.mode, action.source_uid, action.target_uid),
+        BattleEvent::AllyAction(action) => (action.mode, action.source_uid, action.target_uid),
+        _ => return false,
+    };
+    mode == SkillExecutionMode::DirectBig && source_uid == target_uid
 }

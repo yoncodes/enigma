@@ -504,6 +504,13 @@ pub const fn reaction_targets_causing_frame(mut metadata: ConditionMetadata) -> 
     metadata
 }
 
+pub(super) const fn reaction_targets_delegated_anchor(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::DelegatedAnchor;
+    metadata
+}
+
 pub const fn in_causing_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_scope = ReactionFrameScope::Causing;
     metadata

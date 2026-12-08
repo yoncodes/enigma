@@ -35,7 +35,7 @@ condition_definitions! {
     [203 as SKILL_ACTION_START_KEY] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [201 as SOURCE_OPENING_KEY] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
     [205] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [208 as AFTER_DAMAGE_KEY] "None" => none::skill_action_after_damage, actions_only(uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage))));
+    [208 as AFTER_DAMAGE_KEY] "None" => none::skill_action_after_damage, reaction_targets_delegated_anchor(actions_only(uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)))));
     [210 as AFTER_HIT_KEY] "None" => none::skill_action_after_hit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [202, 206, 207, 2011, 2082, 900, 901, 905, 908, 910, 930, 1041] "None" => none::skill_action, event_trigger(EventKind::SkillAction, None);
     [204] "None" => none::skill_action, incoming_attack_modifier(event_trigger(EventKind::SkillAction, None));
@@ -367,11 +367,11 @@ condition_definitions! {
     [25203] "UseExSkill" => trigger::parse_use_ex_skill_slot, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25204] "UseExSkill" => trigger::incoming_ultimate, incoming_attack_modifier(attack_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate))));
     [25208] "UseExSkill" => trigger::parse_use_ex_skill, qualifies_driver(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)), DEVICE_CAST_KEY);
-    [25210 as AFTER_ULTIMATE_KEY] "UseExSkill" => trigger::after_ultimate, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [25210 as AFTER_ULTIMATE_KEY] "UseExSkill" => trigger::after_ultimate, reaction_targets_delegated_anchor(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [564210] "BurnOverflow" => buff::main_burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [564203] "BurnOverflow" => buff::burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25212] "UseExSkill" => trigger::action_ultimate, event_trigger(EventKind::AllyAction, None);
-    [720212] "TeammateUseExSkill" => trigger::parse_teammate_use_ex_skill, event_trigger(EventKind::AllyAction, None);
+    [720212] "TeammateUseExSkill" => trigger::parse_teammate_use_ex_skill, reaction_targets_delegated_anchor(event_trigger(EventKind::AllyAction, None));
     [737212] "IsEffectEntity" => target_identity::active_skill_source, predicate(&[]);
     [502212 as ACTIVE_ALLY_USE_SKILL_KEY] "ActiveUseSkill" => active_skill::active_ally_use, reaction_targets_causing_frame(ally_action_buff_grant(event_trigger(EventKind::AllyAction, None)));
     [502213] "ActiveUseSkill" => active_skill::active_source_use, filters_behavior_targets(reaction_targets_event_source(latest_holder_grant(after_skill(opposing_team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))))));

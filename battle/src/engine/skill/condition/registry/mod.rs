@@ -30,7 +30,7 @@ pub(crate) mod publication;
 pub(crate) use publication::PublicationRule;
 mod psychube_cast;
 
-use metadata::defender_setup_after_power_clear;
+use metadata::{defender_setup_after_power_clear, reaction_targets_delegated_anchor};
 
 pub use metadata::{
     actions_only, after_field_level_skill, after_shared_hit, after_skill, ally_action_buff_grant,
@@ -189,6 +189,7 @@ pub enum ReactionFrameTarget {
     EventTarget,
     EventSource,
     CausingFrame,
+    DelegatedAnchor,
     EnemyBuffFamilySelfGrant,
     SelfOriginDamage,
 }
