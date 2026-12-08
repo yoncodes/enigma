@@ -91,6 +91,7 @@ pub enum FrameOwner {
 pub enum RoundPhase {
     ActionPhaseStart { team: i32 },
     ActionPhaseEnd { team: i32 },
+    OpeningDeal,
     CardRefill,
     DealtCardConversion,
     RoundStartEvent,

@@ -420,68 +420,76 @@ pub fn run_start(
                     )))],
                 )?,
             );
-            if !supplemental.is_empty() {
-                append(
-                    &mut result,
-                    drain::run(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
-                        [RuleOp::Command(BattleCommand::Card(
-                            CardCommand::DealOpening(
-                                crate::engine::manager::card::CardOpeningDraw {
-                                    origin: CommandOrigin {
-                                        domain: RuleDomain::Lifecycle,
-                                        key: DefinitionKey::new(0, "OpeningDraw"),
+            let supplemental = (!supplemental.is_empty()).then_some(
+                crate::engine::manager::card::CardOpeningDraw {
+                    origin: super::refill::OPENING_DRAW_ORIGIN,
+                    cards: supplemental,
+                    normal_deck_draws,
+                },
+            );
+            if fight_version == FightVersion::V7 {
+                push_cue(&mut result.frames, RoundCue::EnterFightDeal);
+                let (deal, cards) = super::refill::settle_opening_deal(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    supplemental,
+                )?;
+                dealt_cards = Some(cards);
+                append(&mut result, deal);
+            } else {
+                if let Some(draw) = supplemental {
+                    append(
+                        &mut result,
+                        drain::run(
+                            managers,
+                            pool,
+                            catalog,
+                            determinism,
+                            context,
+                            [RuleOp::Command(BattleCommand::Card(
+                                CardCommand::DealOpening(draw),
+                            ))],
+                        )?,
+                    );
+                }
+                if !opening_team_cards.is_empty() {
+                    append(
+                        &mut result,
+                        drain::run(
+                            managers,
+                            pool,
+                            catalog,
+                            determinism,
+                            context,
+                            [RuleOp::Command(BattleCommand::Card(
+                                CardCommand::SetTeamCards(
+                                    crate::engine::manager::card::CardSetTeamCards {
+                                        origin: CommandOrigin {
+                                            domain: RuleDomain::Lifecycle,
+                                            key: DefinitionKey::new(0, "OpeningTeamCards"),
+                                        },
+                                        cards: opening_team_cards,
                                     },
-                                    cards: supplemental,
-                                    normal_deck_draws,
-                                },
-                            ),
-                        ))],
-                    )?,
-                );
-            }
-            if !opening_team_cards.is_empty() {
-                append(
-                    &mut result,
-                    drain::run(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
-                        [RuleOp::Command(BattleCommand::Card(
-                            CardCommand::SetTeamCards(
-                                crate::engine::manager::card::CardSetTeamCards {
-                                    origin: CommandOrigin {
-                                        domain: RuleDomain::Lifecycle,
-                                        key: DefinitionKey::new(0, "OpeningTeamCards"),
-                                    },
-                                    cards: opening_team_cards,
-                                },
-                            ),
-                        ))],
-                    )?,
-                );
-            }
-            managers.card.begin_opening_deal(fight_version);
-            dealt_cards = Some(managers.card.hand().to_vec());
-            push_cue(&mut result.frames, RoundCue::EnterFightDeal);
-            let mut deck_counts = Vec::new();
-            if initial_deck_num > 0 {
+                                ),
+                            ))],
+                        )?,
+                    );
+                }
+                managers.card.begin_opening_deal(fight_version);
+                dealt_cards = Some(managers.card.hand().to_vec());
+                push_cue(&mut result.frames, RoundCue::EnterFightDeal);
+                let mut deck_counts = Vec::new();
+                if initial_deck_num > 0 {
+                    deck_counts.push(RoundCue::DeckCount {
+                        count: initial_deck_num,
+                        team_type: 1,
+                    });
+                }
                 deck_counts.push(RoundCue::DeckCount {
-                    count: initial_deck_num,
+                    count: managers.card.deck_num(),
                     team_type: 1,
                 });
+                push_cues(&mut result.frames, deck_counts);
             }
-            deck_counts.push(RoundCue::DeckCount {
-                count: managers.card.deck_num(),
-                team_type: 1,
-            });
-            push_cues(&mut result.frames, deck_counts);
         }
         let before_conditions = (fight_version == FightVersion::V7
             && (stage, priority)

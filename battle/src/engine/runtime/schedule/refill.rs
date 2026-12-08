@@ -1,8 +1,10 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
 mod conversion;
+mod opening;
 mod post_action;
 
+pub(super) use opening::{OPENING_DRAW_ORIGIN, settle_opening_deal};
 pub(crate) use post_action::RefillSlots;
 pub use post_action::run_post_action_refill;
 

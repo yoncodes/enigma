@@ -52,7 +52,7 @@ impl OpeningDeal {
                     self.record(card);
                 }
             }
-            CardChangeKind::Drawn | CardChangeKind::Refilled => {
+            CardChangeKind::OpeningDrawn | CardChangeKind::Drawn | CardChangeKind::Refilled => {
                 for card in drawn {
                     self.record(card);
                 }
