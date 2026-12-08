@@ -3,6 +3,7 @@ use crate::engine::skill::target::TargetContext;
 
 use crate::engine::{
     entity::attr::AttrId,
+    fight::versions::FightVersion,
     manager::{
         BattleManagers,
         buff::{BuffCommand, BuffGrantChild, array::ArrayBuffOwner},
@@ -82,6 +83,13 @@ pub fn deploy_rule_ops(
         };
         RuleOp::Command(BattleCommand::Buff(command))
     };
+    let opposing_field;
+    let enemies = if managers.fight_version() == FightVersion::V7 {
+        opposing_field = pool.field_enemies(source_uid);
+        opposing_field.as_slice()
+    } else {
+        pool.enemies(source_uid, true)
+    };
     let grants = pool
         .allies(source_uid)
         .iter()
@@ -91,7 +99,7 @@ pub fn deploy_rule_ops(
                 .iter()
                 .map(move |buff_id| (entity.uid, *buff_id))
         })
-        .chain(pool.enemies(source_uid, true).iter().flat_map(|entity| {
+        .chain(enemies.iter().flat_map(|entity| {
             definition
                 .enemy_buffs
                 .iter()

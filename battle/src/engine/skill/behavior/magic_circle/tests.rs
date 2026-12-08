@@ -1,5 +1,7 @@
 use super::*;
 
+mod opposing_field;
+
 #[test]
 fn configured_circle_exposes_its_start_phase_skill() {
     crate::test_support::init_config();
@@ -247,6 +249,7 @@ fn removing_blood_domain_withdraws_its_linked_grants() {
 #[test]
 fn timed_array_casts_its_exit_on_expiry_and_replacement() {
     use crate::engine::{
+        manager::buff::BuffRemoveSelector,
         runtime::{
             drain,
             record::{FrameItem, FrameOwner},
@@ -343,7 +346,15 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
         )
     };
     let exit = replacement.iter().position(is_end_cast).unwrap();
-    assert_eq!(exit, 2);
+    let locks = [-1, -2, -3].map(|uid| (uid, managers.buff.buff_id_uid(uid, 30980131).unwrap()));
+    assert_eq!(exit, locks.len() + 1);
+    for (op, (uid, buff_uid)) in replacement[..exit - 1].iter().zip(locks) {
+        assert!(matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove)))
+                if remove.target_uid == uid && remove.selector == BuffRemoveSelector::Uid(buff_uid)
+        ));
+    }
     assert!(matches!(
         replacement[exit - 1],
         RuleOp::Command(BattleCommand::Field(FieldCommand {
@@ -351,12 +362,7 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
             ..
         }))
     ));
-    assert!(matches!(
-        replacement.first(),
-        Some(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::RemoveAfterTrigger(_)
-        )))
-    ));
+
     assert!(is_retire(&replacement[exit + 1]));
 
     assert!(managers.buff.has_buff_id(-2, 31040005));
@@ -394,7 +400,9 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
                 && matches!(cast.owner, FrameOwner::Skill { source_uid: 10, skill_id: 30980152, .. })
     )));
     assert!(managers.field.get(1).is_none());
-    assert!(!managers.buff.has_buff_id(-1, 30980131));
+    for (uid, buff_uid) in locks {
+        assert!(managers.buff.snapshot(uid, buff_uid).is_none());
+    }
     assert!(!managers.buff.has_buff_id(-2, 31040005));
     assert!(managers.buff.has_buff_id(-3, 31040005));
 
@@ -410,7 +418,9 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
     run(&mut managers, replacement);
 
     assert_eq!(managers.field.get(1).unwrap().definition.field_id, 10006);
-    assert!(!managers.buff.has_buff_id(-1, 30980131));
+    for (uid, buff_uid) in locks {
+        assert!(managers.buff.snapshot(uid, buff_uid).is_none());
+    }
     assert!(!managers.buff.has_buff_id(-2, 31040005));
     assert!(managers.buff.has_buff_id(-3, 31040005));
     assert!(managers.buff.has_buff_id(10, 31020117));
