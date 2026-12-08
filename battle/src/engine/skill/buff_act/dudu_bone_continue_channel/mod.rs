@@ -86,7 +86,7 @@ pub fn rule_ops(
     let stacks = if completed_rounds == 0 {
         channel.first_stacks
     } else {
-        spent / 2
+        spent / 2 + spent % 2
     };
 
     let mut ops = Vec::new();

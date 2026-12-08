@@ -15,11 +15,12 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
         team_type: Some(team_type),
         current_hp: Some(1_000),
         ex_point: Some(ex_point),
+        ex_point_max: Some(7),
         ..Default::default()
     };
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![entity(10, 1, 5)],
+            entitys: vec![entity(10, 1, 7)],
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -45,7 +46,7 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
     for op in first {
         execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
     }
-    assert_eq!(managers.ex_point.get(10), 5);
+    assert_eq!(managers.ex_point.get(10), 7);
     assert_eq!(
         managers
             .buff
@@ -61,7 +62,7 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
     for op in second {
         execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
     }
-    assert_eq!(managers.ex_point.get(10), 1);
+    assert_eq!(managers.ex_point.get(10), 3);
     assert_eq!(
         managers
             .buff
@@ -78,6 +79,7 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
         ending.as_slice(),
         [
             RuleOp::Command(BattleCommand::ExPoint(_)),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(_))),
             RuleOp::Skill(SkillInvocation {
                 plan: SkillRequest {
                     skill_id: 310401311,
@@ -85,6 +87,20 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
                 },
                 ..
             }),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(_)))
+        ]
+    ));
+    for op in ending.into_iter().take(2) {
+        execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
+    }
+    assert_eq!(managers.ex_point.get(10), 0);
+    assert_eq!(managers.buff.buff_id_amount(-1, 31040013), 5);
+
+    let empty = rule_ops(&managers, &pool, &subscriber, &event).unwrap();
+    assert!(matches!(
+        empty.as_slice(),
+        [
+            RuleOp::Skill(_),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(_)))
         ]
     ));
