@@ -84,6 +84,7 @@ fn current_attack_scales_with_burn_and_resolves_it_without_consuming_stacks() {
     assert_eq!(modifiers.caster_attack_bonus, 49);
 
     let event = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
@@ -110,7 +111,7 @@ fn current_attack_scales_with_burn_and_resolves_it_without_consuming_stacks() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
     let ops = Handler::emit_ops(
         BehaviorOpContext {

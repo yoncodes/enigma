@@ -56,6 +56,7 @@ fn holder_subscriber() -> BuffActSubscriber {
 
 fn attack(attacked_target_uids: Vec<i64>, damage_amount: i32) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
@@ -82,7 +83,7 @@ fn attack(attacked_target_uids: Vec<i64>, damage_amount: i32) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }
 

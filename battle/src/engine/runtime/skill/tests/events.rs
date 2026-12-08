@@ -46,6 +46,7 @@ fn attack_crit_reaction(condition_opcode: i32) -> SkillInvocation {
 
 fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
     BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
@@ -72,7 +73,7 @@ fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }
 

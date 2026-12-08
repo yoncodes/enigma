@@ -111,6 +111,7 @@ pub(super) fn apply_event_context(
         context.active_skill_source_uid = action.source_uid;
         context.active_skill_slot = action.skill_slot;
         context.active_skill_is_attack = action.is_attack;
+        context.active_attack_afflatus = action.attack_afflatus;
         context.active_skill_rank = action.rank;
         context.active_skill_type = action.skill_type;
         context.damage_target_count_kind = action.skill_type;

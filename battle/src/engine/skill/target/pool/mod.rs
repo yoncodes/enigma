@@ -5,7 +5,7 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
 use crate::engine::{
     manager::{BattleManagers, entity::RosterLane},
-    skill::action::{DirectCriticals, SkillExecutionMode},
+    skill::action::{AttackAfflatus, DirectCriticals, SkillExecutionMode},
 };
 
 mod buff;
@@ -103,6 +103,7 @@ pub struct TargetContext {
     pub active_skill_slot: i32,
     pub action_order: i32,
     pub active_skill_is_attack: bool,
+    pub(crate) active_attack_afflatus: AttackAfflatus,
     pub active_skill_rank: i32,
     pub(crate) judged_skill_rank: Option<i32>,
     pub active_skill_type: i32,

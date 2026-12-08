@@ -227,6 +227,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
         &mut RoundDeterminism::default(),
         TargetContext::default(),
         BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
             trigger: Default::default(),
             source_uid: 10,
             card_index: 0,
@@ -253,7 +254,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
             teammate_injury_count_not_reset: 0,
             team_injury_count_round: 0,
             card_enchants: Vec::new(),
-            buff_additions: Vec::new(),
+            buff_additions: Default::default(),
         }),
     )
     .unwrap();
@@ -550,6 +551,7 @@ fn contract_psychube_buffs_the_owner_then_the_selected_bound_ally() {
         &mut RoundDeterminism::default(),
         TargetContext::default(),
         BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
             trigger: Default::default(),
             source_uid: 10,
             card_index: 0,
@@ -576,7 +578,7 @@ fn contract_psychube_buffs_the_owner_then_the_selected_bound_ally() {
             teammate_injury_count_not_reset: 0,
             team_injury_count_round: 0,
             card_enchants: Vec::new(),
-            buff_additions: Vec::new(),
+            buff_additions: Default::default(),
         }),
     )
     .unwrap();

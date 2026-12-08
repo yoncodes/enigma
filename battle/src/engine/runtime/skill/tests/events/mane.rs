@@ -377,6 +377,7 @@ fn prepared_status_threshold_includes_nonattacks_and_excludes_energy_cards() {
         invocation.phase = Some(SkillPhase::Immediate);
         let event = BattleEvent::SkillEffectsPrepared(Box::new(
             crate::engine::skill::action::SkillActionEvent {
+                attack_afflatus: Default::default(),
                 trigger: Default::default(),
                 source_uid: 10,
                 card_index: 0,
@@ -403,7 +404,7 @@ fn prepared_status_threshold_includes_nonattacks_and_excludes_energy_cards() {
                 teammate_injury_count_not_reset: 0,
                 team_injury_count_round: 0,
                 card_enchants: Vec::new(),
-                buff_additions: Vec::new(),
+                buff_additions: Default::default(),
             },
         ));
         emit_all_ops(

@@ -133,6 +133,7 @@ fn reduces_cooldown_after_the_assist_and_its_chain_admits_extra_actions() {
 
 fn phase(source_uid: i64, card_index: i32) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid,
         card_index,
@@ -159,6 +160,6 @@ fn phase(source_uid: i64, card_index: i32) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }

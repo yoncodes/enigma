@@ -96,6 +96,7 @@ fn queued_reactions_preserve_dispatch_pass_order() {
     };
     let started = BattleEvent::SkillEffectStarted(
         crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
             trigger: Default::default(),
             source_uid: 10,
             card_index: 0,
@@ -122,7 +123,7 @@ fn queued_reactions_preserve_dispatch_pass_order() {
             teammate_injury_count_not_reset: 0,
             team_injury_count_round: 0,
             card_enchants: Vec::new(),
-            buff_additions: Vec::new(),
+            buff_additions: Default::default(),
         }
         .into(),
     );

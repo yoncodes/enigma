@@ -303,6 +303,34 @@ fn received_hit_afflatus_conditions_only_match_the_hit_owner() {
         11,
         -2
     ));
+
+    for (action_source_uid, hit_source_uid, hit_career_restraint, expected) in [
+        (11, 11, None, true),
+        (10, 11, None, false),
+        (11, 11, Some(false), false),
+    ] {
+        assert_eq!(
+            conditions_match(
+                &[exact_condition(33204, "HurtRestraint", &[])],
+                -1,
+                &[-1],
+                None,
+                &pool,
+                TargetContext {
+                    hit_source_uid,
+                    hit_target_uid: -1,
+                    hit_career_restraint,
+                    active_skill_source_uid: action_source_uid,
+                    active_attack_afflatus: crate::engine::skill::action::AttackAfflatus {
+                        primary: std::num::NonZeroI32::new(2),
+                        additional: std::num::NonZeroI32::new(1),
+                    },
+                    ..Default::default()
+                },
+            ),
+            expected
+        );
+    }
 }
 
 #[test]

@@ -411,7 +411,7 @@ impl SkillExecution {
         event.teammate_injury_count = self.teammate_injury_count;
         event.teammate_injury_count_not_reset = self.teammate_injury_count;
         event.team_injury_count_round = self.team_injury_count_round;
-        event.buff_additions.clone_from(&self.buff_additions);
+        event.buff_additions = self.buff_additions.as_slice().into();
     }
 
     pub(super) fn take_additional_damage(&mut self) -> Vec<LinkedHit> {

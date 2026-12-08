@@ -50,6 +50,7 @@ fn only_primary_skill_damage_publishes_target_attacked() {
 #[test]
 fn skill_cast_uses_the_hit_passives_phase_not_action_completion() {
     let action = crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: 1,
         card_index: 0,
@@ -76,7 +77,7 @@ fn skill_cast_uses_the_hit_passives_phase_not_action_completion() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     };
 
     assert_eq!(

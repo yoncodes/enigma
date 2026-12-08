@@ -1,9 +1,12 @@
+use std::num::NonZeroI32;
+
 use crate::engine::{
     manager::BattleManagers,
     runtime::record::FrameOwner,
     skill::{
         action::{
-            SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle, SkillPhase,
+            AttackAfflatus, SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle,
+            SkillPhase,
         },
         behavior::registry::OutputOwner,
         condition::registry::ConsequencePolicy,
@@ -166,6 +169,13 @@ fn action_event(
     phase: SkillPhase,
 ) -> SkillActionEvent {
     SkillActionEvent {
+        attack_afflatus: AttackAfflatus {
+            primary: execution.modifiers.attack_career.and_then(NonZeroI32::new),
+            additional: execution
+                .modifiers
+                .additional_attack_career
+                .and_then(NonZeroI32::new),
+        },
         trigger: invocation.trigger,
         source_uid: invocation.plan.source_uid,
         card_index: invocation.card_index,
@@ -195,7 +205,7 @@ fn action_event(
         teammate_injury_count_not_reset: execution.teammate_injury_count,
         team_injury_count_round: execution.team_injury_count_round,
         card_enchants: invocation.card_enchants.clone(),
-        buff_additions: execution.buff_additions.clone(),
+        buff_additions: execution.buff_additions.as_slice().into(),
     }
 }
 

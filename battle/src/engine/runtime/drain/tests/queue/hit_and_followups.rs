@@ -308,6 +308,7 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
             RuleOp::SkillLifecycle(
                 crate::engine::skill::action::SkillLifecycle::PhaseCompleted(
                     crate::engine::skill::action::SkillActionEvent {
+                        attack_afflatus: Default::default(),
                         trigger: Default::default(),
                         source_uid: 10,
                         card_index: 0,
@@ -334,7 +335,7 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
                         teammate_injury_count_not_reset: 0,
                         team_injury_count_round: 0,
                         card_enchants: Vec::new(),
-                        buff_additions: Vec::new(),
+                        buff_additions: Default::default(),
                     },
                 ),
             ),

@@ -29,8 +29,8 @@ mod might;
 mod origin;
 mod resolve;
 
+pub(crate) use affinity::restrains_target_either;
 use affinity::{critical_technique_bonus, regular_multiplier};
-pub(crate) use affinity::{restrains_target, restrains_target_either};
 pub(crate) use critical::{
     CriticalHealMultiplier, chance as crit_chance, damage_multiplier as crit_damage_multiplier,
     excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,

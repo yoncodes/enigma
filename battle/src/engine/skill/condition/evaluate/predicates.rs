@@ -649,10 +649,16 @@ pub(super) fn condition_kind_matches(
                         .filter(|feature| feature.owner_uid == attacker.uid)
                         .any(crate::engine::skill::buff_act::forces_career_restraint)
                 });
+                let afflatus = if attacker_uid == context.active_skill_source_uid {
+                    context.active_attack_afflatus
+                } else {
+                    Default::default()
+                };
                 forces_restraint
-                    || crate::engine::damage::handler::restrains_target(
+                    || crate::engine::damage::handler::restrains_target_either(
                         pool.catalog(),
-                        attacker.career,
+                        afflatus.primary.map_or(attacker.career, |career| career.get()),
+                        afflatus.additional.map(|career| career.get()),
                         defender,
                     )
             });

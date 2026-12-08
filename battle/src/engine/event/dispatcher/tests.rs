@@ -372,6 +372,7 @@ fn derived_skill_cast_does_not_require_a_skill_action_phase() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
@@ -398,7 +399,7 @@ fn derived_skill_cast_does_not_require_a_skill_action_phase() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     let dispatched = dispatch_event(
@@ -446,6 +447,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         ),
     };
     let mut action = crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
@@ -472,7 +474,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     };
 
     assert!(skill_subscriber_observes_action(
@@ -530,6 +532,7 @@ fn team_skill_observer_sees_allied_nested_actions() {
         ),
     };
     let action = |source_uid| crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid,
         card_index: 0,
@@ -556,7 +559,7 @@ fn team_skill_observer_sees_allied_nested_actions() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     };
 
     assert!(skill_subscriber_observes_action(
@@ -601,6 +604,7 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
@@ -627,7 +631,7 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 1,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     let dispatched = dispatch_event(

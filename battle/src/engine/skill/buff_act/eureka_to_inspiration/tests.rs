@@ -101,6 +101,7 @@ fn managers(eureka: i32) -> BattleManagers {
 
 fn cast(mode: SkillExecutionMode) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
         trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
@@ -127,7 +128,7 @@ fn cast(mode: SkillExecutionMode) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }
 

@@ -1,7 +1,7 @@
 mod payment;
 pub use payment::ActionPayment;
 
-use std::sync::Arc;
+use std::{num::NonZeroI32, sync::Arc};
 
 use crate::engine::damage::DamageRateComposition;
 use crate::engine::entity::attr::AttrId;
@@ -108,8 +108,15 @@ pub enum SkillLifecycle {
     ActionCompleted(ActionEvent),
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AttackAfflatus {
+    pub primary: Option<NonZeroI32>,
+    pub additional: Option<NonZeroI32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillActionEvent {
+    pub attack_afflatus: AttackAfflatus,
     pub trigger: SkillTrigger,
     pub source_uid: i64,
     pub card_index: i32,
@@ -136,7 +143,7 @@ pub struct SkillActionEvent {
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,
     pub card_enchants: Vec<i32>,
-    pub buff_additions: Vec<BuffAddition>,
+    pub buff_additions: Box<[BuffAddition]>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
