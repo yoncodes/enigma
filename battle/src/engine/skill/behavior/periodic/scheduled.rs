@@ -47,7 +47,7 @@ impl BehaviorHandler for ScheduledHandler {
                     ops.push(loss_op(loss));
                 }
                 Some(BuffActKind::DeadlyPoison) => {
-                    let Some(mut settlement) = buff_act::deadly_poison::scheduled_settlement(
+                    let Some(mut settlement) = buff_act::deadly_poison::triggered_settlement(
                         context.managers,
                         context.pool,
                         context.determinism,

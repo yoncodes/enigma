@@ -1,5 +1,8 @@
+use sonettobuf::effect_type_enum::EffectType;
+
 use crate::engine::{
     event::kind::EventKind,
+    fight::versions::FightVersion,
     manager::{
         buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
         hp::HpCommand,
@@ -34,26 +37,49 @@ impl BehaviorHandler for Handler {
         let mut effects = Vec::new();
         let mut consumed = Vec::new();
         for feature in features {
-            let Some(subscriber) = buff_act::subscriber_from_feature(feature, EventKind::RoundEnd)
-            else {
+            let Some(kind) = buff_act::feature_kind(&feature) else {
                 continue;
             };
-            let Some(kind) = buff_act::subscriber_kind(&subscriber) else {
-                continue;
-            };
-            if !matches!(
+            if kind == BuffActKind::DeadlyPoison {
+                let version = context.managers.fight_version();
+                if !include_poison || !consume || version != FightVersion::V7 {
+                    tracing::warn!(
+                        skill_id = context.active_skill_id,
+                        opcode = origin.key.opcode,
+                        buff_id = feature.buff_id,
+                        ?version,
+                        include_poison,
+                        consume,
+                        "unsupported Deadly Poison detonation route"
+                    );
+                    continue;
+                }
+            } else if !matches!(
                 kind,
                 BuffActKind::Cure | BuffActKind::AdvancedCure | BuffActKind::Poison
             ) {
                 continue;
             }
-            if !consumed.contains(&subscriber.buff_uid) {
-                consumed.push(subscriber.buff_uid);
-            }
+            let buff_uid = feature.buff_uid;
+            let Some(subscriber) = buff_act::subscriber_from_feature(feature, EventKind::RoundEnd)
+            else {
+                continue;
+            };
             let command = match kind {
-                BuffActKind::Cure | BuffActKind::AdvancedCure => {
-                    buff_act::cure::heal_command(context.managers, &subscriber, 20009)
-                }
+                BuffActKind::DeadlyPoison => buff_act::deadly_poison::triggered_settlement(
+                    context.managers,
+                    context.pool,
+                    context.determinism,
+                    &subscriber,
+                )
+                .and_then(|ops| {
+                    ops.into_iter().find_map(|op| {
+                        let RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) = op else {
+                            return None;
+                        };
+                        Some(HpCommand::Lose(loss))
+                    })
+                }),
                 BuffActKind::Poison => buff_act::damage_over_time::damage_rule_op(
                     context.managers,
                     context.pool,
@@ -61,17 +87,22 @@ impl BehaviorHandler for Handler {
                     &subscriber,
                     consume,
                 )
-                .and_then(|op| match op {
-                    RuleOp::Command(BattleCommand::Hp(command)) => Some(command),
-                    _ => None,
+                .and_then(|op| {
+                    let RuleOp::Command(BattleCommand::Hp(command)) = op else {
+                        return None;
+                    };
+                    Some(command)
                 }),
-                _ => None,
+                _ => buff_act::cure::heal_command(context.managers, &subscriber, origin.key.opcode),
             };
+            if !consumed.contains(&buff_uid) {
+                consumed.push(buff_uid);
+            }
             let duration = if consume && !matches!(kind, BuffActKind::Poison) {
                 context
                     .managers
                     .buff
-                    .snapshot(subscriber.owner_uid, subscriber.buff_uid)
+                    .snapshot(context.target_uid, buff_uid)
                     .and_then(|buff| buff.duration)
                     .unwrap_or(1)
                     .max(1)
@@ -106,15 +137,20 @@ fn scaled(
     match command {
         HpCommand::Heal(mut heal) => {
             heal.amount = heal.amount.saturating_mul(rate) / 1000;
-            heal.config_effect = 20009;
+            heal.config_effect = origin.key.opcode;
             heal.origin = origin;
             (heal.amount > 0).then_some(HpCommand::Heal(heal))
         }
         HpCommand::Lose(mut loss) => {
             loss.amount = loss.amount.saturating_mul(rate) / 1000;
-            loss.config_effect = 20009;
+            loss.config_effect = origin.key.opcode;
             loss.origin = origin;
             if let Some(hurt) = &mut loss.hurt {
+                hurt.hurt_effect_type = if hurt.is_crit {
+                    EffectType::Origincrit
+                } else {
+                    EffectType::Origindamage
+                } as i32;
                 hurt.display_amount = Some(loss.amount);
             }
             (loss.amount > 0).then_some(HpCommand::Lose(loss))

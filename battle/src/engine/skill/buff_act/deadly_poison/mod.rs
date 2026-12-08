@@ -119,7 +119,7 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
     periodic_settlement(context.managers, subscriber, critical)
 }
 
-pub(in crate::engine::skill) fn scheduled_settlement(
+pub(in crate::engine::skill) fn triggered_settlement(
     managers: &BattleManagers,
     pool: &TargetPool,
     determinism: &mut RoundDeterminism,

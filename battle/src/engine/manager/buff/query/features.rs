@@ -103,9 +103,10 @@ impl BuffManager {
                 .filter(move |feature| {
                     selected
                         || (include_poison
-                            && crate::engine::skill::buff_act::is_kind(
-                                feature,
-                                crate::engine::skill::buff_act::registry::BuffActKind::Poison,
+                            && matches!(
+                                crate::engine::skill::buff_act::feature_kind(feature),
+                                Some(crate::engine::skill::buff_act::registry::BuffActKind::Poison
+                                    | crate::engine::skill::buff_act::registry::BuffActKind::DeadlyPoison)
                             ))
                 })
             })
