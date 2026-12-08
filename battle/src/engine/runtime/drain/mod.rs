@@ -52,6 +52,7 @@ mod share_receipts;
 mod shield_counter;
 mod skill_dispatch;
 mod state;
+mod summon_entry;
 
 pub(crate) use access::BattleAccess;
 use command_dispatch::drain_command;
@@ -421,6 +422,10 @@ fn drain_state_queue(
                 }
                 result.outcomes.append(&mut promoted.outcomes);
                 result.events.append(&mut promoted.events);
+            }
+            RuleOp::CompleteCombatantSummons(entrants) => {
+                let cast = frame_path.expect("summon completion keeps its cast frame");
+                summon_entry::release(queue, &cast, entrants);
             }
             RuleOp::DeathEventGroupComplete(group) => {
                 let parent_path = parent_path

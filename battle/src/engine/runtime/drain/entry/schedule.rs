@@ -38,6 +38,9 @@ pub fn run_command_group_as(
         .map(|op| {
             let (frame_path, parent_path) = match op {
                 RuleOp::Skill(_) => (None, Some(root.clone())),
+                RuleOp::CompleteCombatantSummons(_) => {
+                    unreachable!("summon completion requires an executing skill")
+                }
                 RuleOp::Command(_)
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)

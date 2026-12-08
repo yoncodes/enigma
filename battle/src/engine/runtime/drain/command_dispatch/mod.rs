@@ -92,6 +92,7 @@ pub(super) fn drain_command(
     )
     .then(|| frame_owner.clone())
     .flatten();
+    let summon_followups = super::summon_entry::followup_scope(&command, parent_path.as_deref());
     let frame_path = if deferred_followup_owner.is_some() {
         frame_path.or(parent_path).unwrap_or_else(|| {
             push_root(
@@ -197,7 +198,8 @@ pub(super) fn drain_command(
         payment.settle(&outcome, queue, &frame_path, &trigger, subscriber.as_ref())?;
     }
     let event_scope = event_scope_path(&result.frames, &frame_path);
-    let entry_halo_scope = entity_entry_halo_scope_path(&result.frames, &frame_path);
+    let entry_halo_scope = summon_followups
+        .unwrap_or_else(|| entity_entry_halo_scope_path(&result.frames, &frame_path));
     let fanout = match &outcome {
         RuleOutcome::Buff(changes) => changes.fanout.clone(),
         _ => Vec::new(),
@@ -241,6 +243,7 @@ pub(super) fn drain_command(
     // Managers publish semantic events through the bus. Reactions are
     // derived from these committed events, never fired by packet code.
     let mut events = std::iter::from_fn(|| bus.pop()).collect::<Vec<_>>();
+    super::summon_entry::hold(queue, &frame_path, &outcome, &mut events);
     let defeating_hit_charges = if matches!(outcome, RuleOutcome::HpBatch(_)) {
         super::defeating_hit::charges(managers, &events, &event_scope)?
     } else {

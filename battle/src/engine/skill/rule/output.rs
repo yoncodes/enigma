@@ -176,6 +176,7 @@ pub enum RuleOp {
         origin: crate::engine::skill::rule::CommandOrigin,
     },
     ImmediateReservePromotion,
+    CompleteCombatantSummons(Vec<i64>),
     DeathSettlement(crate::engine::manager::hp::PendingDeath),
     DeathEventGroupComplete(DeathEventGroup),
     SubscriberGroupComplete,

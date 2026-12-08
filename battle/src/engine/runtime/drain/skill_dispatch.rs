@@ -417,6 +417,7 @@ pub(super) fn drain_skill(
             )
         })
         .collect::<Vec<_>>();
+    let mut summons_combatants = false;
     for emission in emission.ops {
         let skill::SkillEmissionOp {
             op,
@@ -425,6 +426,7 @@ pub(super) fn drain_skill(
             frame_owner,
         } = emission;
         let op = attach_buff_grant_relation(op, consequence);
+        summons_combatants |= summon_entry::spawns_combatant(&op);
         if let RuleOp::SkillLifecycle(
             crate::engine::skill::action::SkillLifecycle::ActionCompleted(event),
         ) = &op
@@ -558,6 +560,9 @@ pub(super) fn drain_skill(
             subscriber: subscriber.clone(),
             caster_frame: None,
         });
+    }
+    if summons_combatants && managers.fight_version() == FightVersion::V7 && frame_path.len() > 1 {
+        outputs.extend(summon_entry::completion(queue, &frame_path));
     }
     prepend(queue, outputs);
 

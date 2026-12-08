@@ -108,6 +108,9 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::PublishedEvent)
         }
         RuleOp::DeathSettlement(death) => Ok(RuleOutcome::DeathSettlement(death)),
+        RuleOp::CompleteCombatantSummons(_) => {
+            unreachable!("combatant summon completion is owned by the runtime drain")
+        }
         RuleOp::DeathEventGroupComplete(_) => {
             unreachable!("death event group completion is owned by the runtime drain")
         }
