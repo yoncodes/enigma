@@ -12,7 +12,9 @@ pub use action::*;
 pub use buff_act::*;
 pub(crate) use electric_setup::OpeningFields;
 pub use event::*;
-pub(crate) use round_start_card::opening_duration as opening_round_start_card_duration;
+pub(crate) use round_start_card::{
+    opening_duration as opening_round_start_card_duration, run as run_round_start_card_event,
+};
 pub use schedule::*;
 pub use setup::*;
 

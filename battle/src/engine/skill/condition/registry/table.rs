@@ -1,4 +1,7 @@
 use super::*;
+use crate::engine::skill::behavior::registry::{
+    ADD_BUFF_KEY, ADD_DEVICE_POWER_KEY, SET_DEVICE_SKILL_INDEX_KEY,
+};
 
 condition_definitions! {
     [789208] "Rank" => rank::minimum, predicate(&[]);
@@ -77,7 +80,7 @@ condition_definitions! {
     [18302] "HasBuff" => buff::first_status_present, event_trigger(EventKind::RoundEnd, None);
     [18304] "HasBuff" => buff::primary_status_present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [19104] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::BuffSync, 0, &[]));
-    [19105] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::AfterRoundStart, 0, &[]));
+    [19105] "HasBuffId" => buff::buff_present, late_round_start_card(filters_behavior_targets(setup_route(SetupStage::AfterRoundStart, 0, &[])), &[ADD_DEVICE_POWER_KEY]);
     [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19107] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::ActionQueueCommitted, None));
     [19021] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
@@ -261,7 +264,7 @@ condition_definitions! {
     [786203] "PerDeviceCounter" => conduit::counter, predicate(&[EventKind::ConduitActivated]);
     [786303] "PerDeviceCounter" => conduit::counter, event_trigger(EventKind::RoundEnd, None);
     [787103] "DeviceExPoint" => conduit::ex_point, setup_route(SetupStage::RoundStart, 1, &[]);
-    [787105] "DeviceExPoint" => conduit::ex_point, setup_route(SetupStage::AfterRoundStart, 0, &[]);
+    [787105] "DeviceExPoint" => conduit::ex_point, late_round_start_card(setup_route(SetupStage::AfterRoundStart, 0, &[]), &[ADD_BUFF_KEY, SET_DEVICE_SKILL_INDEX_KEY]);
     [794103] "DeviceSkillIndex" => conduit::selected_group, setup_route(SetupStage::RoundStart, 1, &[]);
     [794107] "DeviceSkillIndex" => conduit::selected_group, in_independent_frame(event_trigger(EventKind::ActionQueueCommitted, None));
     [794210] "DeviceSkillIndex" => conduit::selected_group, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));

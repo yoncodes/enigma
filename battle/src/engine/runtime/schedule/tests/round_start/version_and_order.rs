@@ -933,6 +933,7 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
                     ..Default::default()
                 })
                 .collect(),
+            device_area: Some(Default::default()),
             ..Default::default()
         }),
         ..Default::default()
@@ -949,10 +950,35 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
         raw_args: Vec::new(),
     }];
     slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    let mut after_start = SkillEffectSlot::new(
+        ParsedBehavior::new(20002, "AddExPoint", vec![1]),
+        TargetRequest::self_only(),
+    );
+    after_start.conditions = vec![ParsedCondition {
+        opcode: 105,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::AfterRoundStart),
+        raw_args: Vec::new(),
+    }];
+    after_start.compiled_route =
+        ConditionRoute::compile(&after_start.conditions, Default::default());
+    let mut power = SkillEffectSlot::new(
+        ParsedBehavior::new(60291, "AddDevicePower", vec![1, 1]),
+        TargetRequest::self_only(),
+    );
+    let raw_args = vec!["31390132".to_owned()];
+    power.conditions = vec![ParsedCondition {
+        opcode: 19105,
+        type_name: "HasBuffId".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(19105, "HasBuffId", &raw_args)
+            .unwrap(),
+        raw_args,
+    }];
+    power.compiled_route = ConditionRoute::compile(&power.conditions, Default::default());
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
-        slots: vec![slot],
+        slots: vec![slot, after_start, power],
     });
     let mut managers = BattleManagers::seeded(&fight);
 
@@ -990,6 +1016,19 @@ fn round_start_card_event_advances_buffs_added_late_in_round_start() {
         expiry_groups,
         vec![vec![(10, 30810116)], vec![(10, 31390132), (20, 31390132)]]
     );
+    use sonettobuf::effect_type_enum::EffectType;
+    let setup = &steps[1].act_effect;
+    assert_eq!(setup.len(), 1);
+    let reaction = &steps[2].act_effect;
+    assert_eq!(
+        reaction
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::Buffdel as i32, EffectType::Fightstep as i32],
+    );
+    assert_eq!(managers.ex_point.get(10), 1);
+    assert_eq!(managers.conduit.power(1, 1), 1);
     let round_start_card = next_round
         .events
         .iter()

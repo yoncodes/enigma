@@ -46,6 +46,7 @@ pub const fn definition(
         setup_multiplicity: metadata.setup_multiplicity,
         opposing_array_setup: metadata.opposing_array_setup,
         defender_setup_after_power_clear: metadata.defender_setup_after_power_clear,
+        round_start_card_behaviors: metadata.round_start_card_behaviors,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
         attacker_setup_override: metadata.attacker_setup_override,
     }
@@ -90,6 +91,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
         defender_setup_after_power_clear: false,
+        round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -143,6 +145,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
         defender_setup_after_power_clear: false,
+        round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -191,6 +194,7 @@ pub const fn setup_route(
         setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
         defender_setup_after_power_clear: false,
+        round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -612,6 +616,14 @@ pub const fn setup_in_side_frame(mut metadata: ConditionMetadata) -> ConditionMe
 
 pub const fn opening_owner_both_sides(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.opening_owner_eligibility = OpeningOwnerEligibility::BothSides;
+    metadata
+}
+
+pub(super) const fn late_round_start_card(
+    mut metadata: ConditionMetadata,
+    behaviors: &'static [DefinitionKey],
+) -> ConditionMetadata {
+    metadata.round_start_card_behaviors = behaviors;
     metadata
 }
 

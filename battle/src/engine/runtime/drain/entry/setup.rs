@@ -260,6 +260,66 @@ impl SetupStageState {
     }
 }
 
+const AFTER_ROUND_START: SetupSelection<'static> = SetupSelection {
+    stage: SetupStage::AfterRoundStart,
+    priority: 0,
+    owner_uids: None,
+    excluded_owner_uids: &[],
+};
+
+pub(crate) fn run_after_round_start_before_deal(
+    battle: BattleAccess<'_>,
+) -> Result<DrainResult, DrainError> {
+    let filter =
+        if battle.managers.fight_version() == crate::engine::fight::versions::FightVersion::V7 {
+            SetupSkillFilter::Select(&before_round_start_card)
+        } else {
+            SetupSkillFilter::All
+        };
+    run_skill_then_buff_act_setup_stage_filtered(
+        battle,
+        AFTER_ROUND_START,
+        false,
+        filter,
+        true,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+pub(super) fn run_after_round_start_at(
+    battle: BattleAccess<'_>,
+    result: DrainResult,
+    root: &FramePath,
+) -> Result<DrainResult, DrainError> {
+    let mut state = SetupStageState {
+        result,
+        side_paths: vec![(SetupSide::Attacker, root.clone())],
+    };
+    append_skill_setup_stage(
+        battle,
+        AFTER_ROUND_START,
+        false,
+        SetupSkillFilter::Select(&in_round_start_card),
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut state,
+    )?;
+    Ok(state.result)
+}
+
+fn in_round_start_card(subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
+    crate::engine::skill::condition::registry::find_key(
+        subscriber.key.opcode,
+        subscriber.key.type_name,
+    )
+    .is_some_and(|definition| definition.runs_after_card_reactions(&slot.behavior.spec.key))
+}
+
+fn before_round_start_card(subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
+    !in_round_start_card(subscriber, slot)
+}
+
 pub(super) fn run_skill_then_buff_act_setup_stage_filtered(
     battle: BattleAccess<'_>,
     selection: SetupSelection<'_>,

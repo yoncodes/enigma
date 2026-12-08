@@ -54,10 +54,11 @@ pub use metadata::{
 };
 use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
-    enemy_buff_family_self_grant, group_reaction_v7, moxie_spend_targets, per_owned_passive_v7,
-    phased_predicate, qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
-    requires_behavior, requires_event_driver, self_origin_damage_targets, shows_empty_cast,
-    strict_arguments, team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
+    enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card, moxie_spend_targets,
+    per_owned_passive_v7, phased_predicate, qualifies_driver,
+    reads_psychube_target_at_action_start, released_target_hit, requires_behavior,
+    requires_event_driver, self_origin_damage_targets, shows_empty_cast, strict_arguments,
+    team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
     with_attacker_setup_override, with_defender_companion_setup,
 };
 pub use table::DEFINITIONS;
@@ -429,11 +430,21 @@ pub struct ConditionDefinition {
     pub setup_multiplicity: SetupMultiplicity,
     pub(crate) opposing_array_setup: bool,
     pub(crate) defender_setup_after_power_clear: bool,
+    round_start_card_behaviors: &'static [DefinitionKey],
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     pub(crate) attacker_setup_override: Option<(SetupStage, i32)>,
 }
 
 impl ConditionDefinition {
+    pub(crate) fn runs_after_card_reactions(
+        &self,
+        behavior: &crate::engine::skill::behavior::classify::BehaviorKey,
+    ) -> bool {
+        self.round_start_card_behaviors
+            .iter()
+            .any(|key| key.matches(behavior.opcode, &behavior.type_name))
+    }
+
     pub(crate) fn defers_defender_entry(&self) -> bool {
         self.defender_companion_setup == Some((SetupStage::DefenderEntryActivation, 0))
     }
@@ -495,6 +506,7 @@ pub struct ConditionMetadata {
     setup_multiplicity: SetupMultiplicity,
     pub(crate) opposing_array_setup: bool,
     pub(crate) defender_setup_after_power_clear: bool,
+    round_start_card_behaviors: &'static [DefinitionKey],
     pub(crate) opening_owner_eligibility: OpeningOwnerEligibility,
     attacker_setup_override: Option<(SetupStage, i32)>,
 }
