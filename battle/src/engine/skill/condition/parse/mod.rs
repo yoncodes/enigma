@@ -385,6 +385,7 @@ pub enum ParsedConditionKind {
     UseExSkill {
         slot: i32,
     },
+    IncomingUltimate,
     ActionUltimate,
     AfterUltimate,
     TeammateUseExSkill,

@@ -167,7 +167,7 @@ pub(super) fn action_ultimate(
         || active_assist_ultimate(context.active_skill_source_uid, managers, pool, context)
 }
 
-pub(super) fn after_ultimate(
+pub(super) fn cast_ultimate(
     source_uid: i64,
     managers: Option<&BattleManagers>,
     pool: &TargetPool,
@@ -175,8 +175,8 @@ pub(super) fn after_ultimate(
 ) -> bool {
     use crate::engine::skill::action::SkillExecutionMode;
 
-    let caster_uid = action_owner(source_uid, context);
     if context.active_skill_mode == SkillExecutionMode::Device {
+        let caster_uid = action_owner(source_uid, context);
         managers.is_some_and(|managers| {
             managers
                 .conduit
@@ -184,8 +184,17 @@ pub(super) fn after_ultimate(
         })
     } else {
         card_ultimate(source_uid, pool, managers, context)
-            || active_assist_ultimate(caster_uid, managers, pool, context)
     }
+}
+
+pub(super) fn after_ultimate(
+    source_uid: i64,
+    managers: Option<&BattleManagers>,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> bool {
+    cast_ultimate(source_uid, managers, pool, context)
+        || active_assist_ultimate(action_owner(source_uid, context), managers, pool, context)
 }
 
 fn active_assist_ultimate(

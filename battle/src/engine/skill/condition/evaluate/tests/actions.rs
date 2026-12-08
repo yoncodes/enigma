@@ -1,5 +1,7 @@
 use super::*;
 
+mod incoming_ultimate;
+
 #[test]
 fn card_anchor_conditions_read_the_committed_hand_order() {
     init_config();
