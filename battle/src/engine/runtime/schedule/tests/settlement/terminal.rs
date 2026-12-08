@@ -115,3 +115,70 @@ fn terminal_winner_releases_configured_round_end_heals() {
     assert_eq!(managers.hp.current(-1), 1_000);
     assert_eq!(managers.terminal_outcome(), Some(BattleOutcome::Victory));
 }
+
+#[test]
+fn terminal_v7_winner_completes_the_allied_round_skill() {
+    init_config();
+    let unit = |uid: i64, team_type, has_carrier: bool| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        ex_point: Some(4),
+        passive_skill: vec![31570141],
+        buffs: has_carrier
+            .then_some(BuffInfo {
+                uid: Some(uid.abs() + 100),
+                buff_id: Some(31570007),
+                from_uid: Some(uid),
+                duration: Some(3),
+                ..Default::default()
+            })
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+    for (version, reward) in [(7, 1), (6, 0)] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![unit(10, 1, true), unit(11, 1, false)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![unit(-1, 2, true)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        assert!(managers.commit_terminal(BattleOutcome::Victory));
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let result = run_finished_attacker_settlement(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            result
+                .events
+                .iter()
+                .filter(|event| event.kind() == EventKind::SmallRoundEnd)
+                .count(),
+            1
+        );
+        assert_eq!(managers.ex_point.get(10), 4 + reward);
+        assert_eq!(managers.buff.buff_id_amount(10, 31570003), 2 * reward);
+        for uid in [11, -1] {
+            assert_eq!(managers.ex_point.get(uid), 4);
+            assert_eq!(managers.buff.buff_id_amount(uid, 31570003), 0);
+        }
+        assert_eq!(managers.terminal_outcome(), Some(BattleOutcome::Victory));
+    }
+}

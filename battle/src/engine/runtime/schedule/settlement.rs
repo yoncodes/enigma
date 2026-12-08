@@ -214,12 +214,23 @@ pub fn run_finished_attacker_settlement(
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
-    let mut result = drain::run_group_event(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        BattleEvent::Kind(EventKind::SmallRoundEnd),
-        drain::ReactionLane::BuffActs,
-        Some(&owners),
-    )?;
+    let version = managers.fight_version();
+    let access = BattleAccess::new(managers, pool, catalog, determinism, context);
+    let small_round_end = BattleEvent::Kind(EventKind::SmallRoundEnd);
+    let mut result = match version {
+        FightVersion::V7 => drain::run_grouped_owner_event_lanes(
+            access,
+            small_round_end,
+            &owners,
+            &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+        )?,
+        _ => drain::run_group_event(
+            access,
+            small_round_end,
+            drain::ReactionLane::BuffActs,
+            Some(&owners),
+        )?,
+    };
     append(
         &mut result,
         run_duration_advances_for_event(
