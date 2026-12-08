@@ -23,9 +23,8 @@ pub(in super::super) fn settle_opening_deal(
     let mut dealt = managers.card.hand().to_vec();
     let mut result = begin_round_phase(RoundPhase::OpeningDeal);
 
-    settle_adjacent_cards(
+    settle_opening_pairs(
         BattleAccess::new(managers, pool, catalog, determinism, context),
-        OPENING_DRAW_ORIGIN,
         &mut result,
     )?;
     let initial_count = managers.card.deck_num();
@@ -51,9 +50,8 @@ pub(in super::super) fn settle_opening_deal(
             ))],
         )?;
         append_round_phase(&mut result, draw_result);
-        settle_adjacent_cards(
+        settle_opening_pairs(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            OPENING_DRAW_ORIGIN,
             &mut result,
         )?;
     }
@@ -64,4 +62,56 @@ pub(in super::super) fn settle_opening_deal(
             team_type: 1,
         }));
     Ok((result, dealt))
+}
+
+fn settle_opening_pairs(
+    battle: BattleAccess<'_>,
+    result: &mut DrainResult,
+) -> Result<(), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    loop {
+        let composition = drain::run(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            [RuleOp::Command(BattleCommand::Card(
+                CardCommand::ComposeOpeningPair {
+                    origin: OPENING_DRAW_ORIGIN,
+                },
+            ))],
+        )?;
+        let owner = composition
+            .outcomes
+            .iter()
+            .find_map(|outcome| match outcome {
+                RuleOutcome::Card(changes) => changes.composed_owners.first().copied(),
+                _ => None,
+            });
+        let Some(owner) = owner else {
+            return Ok(());
+        };
+        if managers.ex_point.gains_composition_ex_point(owner) {
+            append_round_phase(
+                result,
+                run_card_composition_rewards(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    OPENING_DRAW_ORIGIN,
+                    [(owner, 1)],
+                )?,
+            );
+        }
+        append_round_phase(result, composition);
+    }
 }

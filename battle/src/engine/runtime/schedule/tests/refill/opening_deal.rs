@@ -9,18 +9,19 @@ use crate::engine::{
 #[test]
 fn opening_deal_settles_each_hand_before_counting_the_deck() {
     init_config();
+    let hero = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        ex_skill: Some(900),
+        skill_group1: vec![100, 101, 102],
+        skill_group2: vec![200, 201],
+        ..Default::default()
+    };
     let fight = Fight {
         version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                team_type: Some(1),
-                current_hp: Some(100),
-                ex_skill: Some(900),
-                skill_group1: vec![100, 101],
-                skill_group2: vec![200, 201],
-                ..Default::default()
-            }],
+            entitys: vec![hero(10), hero(11)],
             ..Default::default()
         }),
         ..Default::default()
@@ -35,33 +36,58 @@ fn opening_deal_settles_each_hand_before_counting_the_deck() {
         skill_id: Some(200),
         ..card.clone()
     };
+    let teammate = CardInfo {
+        uid: Some(11),
+        ..card.clone()
+    };
     let point = (EffectType::Expointchange, 1);
     let compose = (EffectType::Cardscompose, 0);
     let count = |value| (EffectType::Carddecknum, value);
-    for (hand, draw_pile, events, moxie) in [
+    for (hand, draw_pile, events, moxie_owners) in [
         (
             vec![card.clone(), card.clone()],
             vec![],
             vec![point, compose, count(9), count(9)],
-            1,
+            vec![10],
+        ),
+        (
+            vec![card.clone(), card.clone(), teammate.clone(), teammate],
+            vec![],
+            vec![point, compose, point, compose, count(9), count(9)],
+            vec![10, 11],
+        ),
+        (
+            vec![card.clone(); 4],
+            vec![],
+            vec![
+                point,
+                compose,
+                point,
+                compose,
+                point,
+                compose,
+                count(9),
+                count(9),
+            ],
+            vec![10, 10, 10],
         ),
         (
             vec![card.clone()],
             vec![card.clone()],
             vec![count(9), point, compose, count(8)],
-            1,
+            vec![10],
         ),
         (
             vec![card.clone(), card.clone()],
             vec![other.clone()],
             vec![point, compose, count(9), count(8)],
-            1,
+            vec![10],
         ),
         (
             vec![card.clone(), other.clone()],
             vec![],
             vec![count(9), count(9)],
-            0,
+            vec![],
         ),
     ] {
         let mut managers = BattleManagers::seeded(&fight);
@@ -113,6 +139,13 @@ fn opening_deal_settles_each_hand_before_counting_the_deck() {
             })
             .collect::<Vec<_>>();
         assert_eq!(effects, events);
+        let rewarded = projected
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .filter(|effect| effect.effect_type == Some(EffectType::Expointchange as i32))
+            .filter_map(|effect| effect.target_id)
+            .collect::<Vec<_>>();
+        assert_eq!(rewarded, moxie_owners);
         assert!(dealt_cards.starts_with(&opening_cards));
         assert!(
             managers
@@ -121,6 +154,9 @@ fn opening_deal_settles_each_hand_before_counting_the_deck() {
                 .unwrap()
                 .starts_with(&opening_cards)
         );
-        assert_eq!(managers.ex_point.get(10), moxie);
+        for uid in [10, 11] {
+            let rewards = moxie_owners.iter().filter(|&&owner| uid == owner).count();
+            assert_eq!(managers.ex_point.get(uid), i32::try_from(rewards).unwrap());
+        }
     }
 }

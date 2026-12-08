@@ -549,6 +549,9 @@ pub enum CardCommand {
     ComposeAdjacent {
         origin: CommandOrigin,
     },
+    ComposeOpeningPair {
+        origin: CommandOrigin,
+    },
     AllocateEnergy(CardEnergyAllocation),
     ChangeBasicEnergy(CardEnergyChange),
     ClearEnergy {

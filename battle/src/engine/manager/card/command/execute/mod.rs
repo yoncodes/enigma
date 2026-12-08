@@ -109,6 +109,7 @@ pub(in crate::engine::manager::card) fn execute(
         }
         CardCommand::InvalidatePlayed(invalid) => queue::invalidate_played(manager, invalid)?,
         CardCommand::ComposeAdjacent { origin } => hand::compose_adjacent(manager, origin),
+        CardCommand::ComposeOpeningPair { origin } => hand::compose_opening_pair(manager, origin),
         CardCommand::AllocateEnergy(allocation) => energy::allocate_energy(manager, allocation)?,
         CardCommand::ChangeBasicEnergy(change) => energy::change_basic_energy(manager, change)?,
         CardCommand::ClearEnergy { origin } => energy::clear_energy(manager, origin),

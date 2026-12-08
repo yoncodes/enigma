@@ -289,6 +289,17 @@ pub(super) fn compose_adjacent(manager: &mut CardManager, origin: CommandOrigin)
     }
 }
 
+pub(super) fn compose_opening_pair(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+) -> CardChanges {
+    let owner = manager.deck.compose_opening_pair(&manager.rank_up);
+    CardChanges {
+        composed_owners: owner.into_iter().collect(),
+        ..CardChanges::new(Some(origin), CardChangeKind::Composed)
+    }
+}
+
 pub(super) fn change_hand_limit(
     manager: &mut CardManager,
     change: CardHandLimitChange,
