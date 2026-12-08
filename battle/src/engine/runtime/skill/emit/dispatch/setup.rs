@@ -73,7 +73,8 @@ pub(super) fn prepare<'a>(
             crate::engine::skill::buff_act::rank_judgment::rank(managers, invocation.plan)
         });
     }
-    if (invocation.condition_key.is_some() || invocation.condition_slot.is_some())
+    if (invocation.condition_key.is_some()
+        || invocation.condition_slots != crate::engine::skill::action::ConditionSlots::All)
         && matches!(trigger, SkillOpTrigger::Active)
     {
         return Err(SkillOpError::MissingTriggerContext(

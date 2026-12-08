@@ -24,7 +24,7 @@ fn failed_once_per_action_condition_remains_eligible_until_it_fires() {
     }
     .into();
     invocation.condition_key = Some(condition_key);
-    invocation.condition_slot = Some(1);
+    invocation.condition_slots = Some(1).into();
     invocation.reaction_batch_id = Some(0);
     invocation.reaction_action_path = Some(vec![0]);
     let mut state = DrainState::new(TargetContext::default());

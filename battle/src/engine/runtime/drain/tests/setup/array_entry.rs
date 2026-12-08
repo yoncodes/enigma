@@ -239,3 +239,81 @@ fn nested_combatant_summons_settle_each_entrant_after_the_cast() {
         ]
     );
 }
+
+#[test]
+fn round_end_transmission_summons_both_combatants_in_one_cast() {
+    use crate::engine::{
+        fight::rules::OwnedBattleSkill,
+        runtime::record::{FrameItem, SemanticFrame},
+    };
+
+    fn child(item: &FrameItem) -> Option<&SemanticFrame> {
+        match item {
+            FrameItem::Child(frame) => Some(frame),
+            _ => None,
+        }
+    }
+
+    let (pool, mut managers, mut catalog) = entry_halo_summon_fixture(7);
+    let skill_id = 116330031;
+    let configured = SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], []);
+    let mut effect = configured.get(skill_id).unwrap().clone();
+    let mut other_event = SkillEffectSlot::new(
+        ParsedBehavior::new(20002, "AddExPoint", vec![1]),
+        TargetRequest::self_only(),
+    );
+    let opcode = 301;
+    let kind = crate::engine::skill::condition::registry::parse(opcode, "None", &[]).unwrap();
+    other_event.conditions.push(ParsedCondition {
+        opcode,
+        type_name: "None".to_owned(),
+        kind,
+        raw_args: Vec::new(),
+    });
+    other_event.compiled_route =
+        ConditionRoute::compile(&other_event.conditions, Default::default());
+    effect.slots.insert(1, other_event);
+    catalog.insert(effect);
+    managers.battle_rule.extend_owned_skills([OwnedBattleSkill {
+        owner_uid: -1,
+        skill_id,
+    }]);
+
+    let result = run_settlement_tail(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &[-1],
+        [],
+    )
+    .unwrap();
+
+    let spawns: Vec<Vec<_>> = result
+        .frames
+        .iter()
+        .flat_map(|root| root.items.iter().filter_map(child))
+        .flat_map(|wrapper| wrapper.items.iter().filter_map(child))
+        .filter(
+            |cast| matches!(cast.owner, FrameOwner::Skill { skill_id: id, .. } if id == skill_id),
+        )
+        .map(|cast| {
+            cast.items
+                .iter()
+                .filter_map(|item| match item {
+                    FrameItem::Change(change) => match change.as_ref() {
+                        BattleChange::Entity(change) => change.entity.uid,
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(spawns, [vec![-2, -3]]);
+    assert!(!result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::ExPointChanged(change) if change.target_uid == -1
+    )));
+}

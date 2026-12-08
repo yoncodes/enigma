@@ -259,7 +259,7 @@ fn earlier_reward_group_finishes_before_the_next_reward() {
                 730004,
                 "AccAddBuffCountByBuffTypeIdAllEffect",
             )),
-            condition_slot: Some(0),
+            condition_slots: Some(0).into(),
             ..SkillRequest {
                 source_uid: 10,
                 skill_id: 31350164,

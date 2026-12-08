@@ -38,7 +38,7 @@ fn ultimate_repeat_rolls_for_destinations_once_per_independent_cast() {
         skill_id: echo,
     });
     invocation.condition_key = Some(DefinitionKey::new(25210, "UseExSkill"));
-    invocation.condition_slot = Some(0);
+    invocation.condition_slots = Some(0).into();
     invocation.phase = Some(SkillPhase::AfterHit);
     let BattleEvent::SkillAction(mut action) = super::skill_action_event(0, 0) else {
         unreachable!();

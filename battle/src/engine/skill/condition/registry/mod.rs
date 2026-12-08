@@ -51,8 +51,8 @@ pub use metadata::{
 };
 use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
-    enemy_buff_family_self_grant, moxie_spend_targets, per_owned_passive_v7, phased_predicate,
-    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    enemy_buff_family_self_grant, group_reaction_v7, moxie_spend_targets, per_owned_passive_v7,
+    phased_predicate, qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
     requires_behavior, requires_event_driver, self_origin_damage_targets, shows_empty_cast,
     strict_arguments, team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
     with_attacker_setup_override, with_defender_companion_setup,
@@ -399,6 +399,7 @@ pub struct ConditionDefinition {
     pub(crate) publication_rule: Option<PublicationRule>,
     pub reaction_timing: ReactionTimingPolicy,
     pub reaction_multiplicity: ReactionMultiplicity,
+    pub(crate) grouped_reaction_v7: Option<BehaviorKind>,
     pub consequence: ConsequencePolicy,
     pub behavior_ownership: BehaviorOwnership,
     pub standalone_behavior: Option<DefinitionKey>,
@@ -464,6 +465,7 @@ pub struct ConditionMetadata {
     pub(crate) publication_rule: Option<PublicationRule>,
     pub reaction_timing: ReactionTimingPolicy,
     pub reaction_multiplicity: ReactionMultiplicity,
+    grouped_reaction_v7: Option<BehaviorKind>,
     pub consequence: ConsequencePolicy,
     pub behavior_ownership: BehaviorOwnership,
     pub standalone_behavior: Option<DefinitionKey>,

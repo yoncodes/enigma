@@ -182,7 +182,7 @@ fn assert_setup_layer_halo_fanout(grouped: bool) {
         side
     };
     let mut invocation = grant();
-    invocation.condition_slot = Some(0);
+    invocation.condition_slots = Some(0).into();
     invocation.condition_key = Some(crate::engine::skill::rule::DefinitionKey::new(103, "None"));
     let mut queue = VecDeque::from([QueuedOp {
         op: RuleOp::Skill(invocation),

@@ -425,7 +425,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
             ) => Some((
                 queued.trigger,
                 invocation.condition_key,
-                invocation.condition_slot,
+                invocation.condition_slots.single(),
                 invocation.reaction_batch_id,
             )),
             _ => None,

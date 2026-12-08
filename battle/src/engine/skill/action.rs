@@ -263,7 +263,7 @@ pub struct SkillInvocation {
     pub condition_key: Option<DefinitionKey>,
     pub(crate) passive_source: crate::engine::entity::passive::PassiveSourceKind,
     pub(crate) reaction_multiplicity_key: Option<DefinitionKey>,
-    pub condition_slot: Option<usize>,
+    pub condition_slots: ConditionSlots,
     pub(crate) reaction_batch_id: Option<u64>,
     pub(crate) reaction_occurrence: i32,
     pub(crate) reaction_action_path: Option<Vec<usize>>,
@@ -290,6 +290,44 @@ pub struct SkillInvocation {
     pub(crate) round_cap: Option<BuffActRoundCap>,
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub enum ConditionSlots {
+    #[default]
+    All,
+    One(usize),
+    Sequence(Vec<usize>),
+}
+
+impl ConditionSlots {
+    pub(crate) fn includes(&self, index: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::One(selected) => *selected == index,
+            Self::Sequence(selected) => selected.contains(&index),
+        }
+    }
+
+    pub(crate) fn settles_before_next(&self, index: usize) -> bool {
+        matches!(
+            self,
+            Self::Sequence(selected) if selected.last().is_some_and(|&last| index < last)
+        )
+    }
+
+    pub(crate) fn single(&self) -> Option<usize> {
+        match self {
+            Self::One(index) => Some(*index),
+            _ => None,
+        }
+    }
+}
+
+impl From<Option<usize>> for ConditionSlots {
+    fn from(slot: Option<usize>) -> Self {
+        slot.map_or(Self::All, Self::One)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BuffActRoundCap {
     pub owner_uid: i64,
@@ -309,7 +347,7 @@ impl From<SkillRequest> for SkillInvocation {
             condition_key: None,
             passive_source: Default::default(),
             reaction_multiplicity_key: None,
-            condition_slot: None,
+            condition_slots: ConditionSlots::All,
             reaction_batch_id: None,
             reaction_occurrence: 0,
             reaction_action_path: None,

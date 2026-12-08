@@ -52,7 +52,7 @@ condition_definitions! {
     [215] "None" => none::shell_retrieve, reaction_targets_causing_frame(event_trigger(EventKind::ShellRetrieved, None));
     [301] "None" => none::small_round_end, event_trigger(EventKind::SmallRoundEnd, None);
     [302 as ROUND_END_KEY] "None" => none::round_end, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
-    [305] "None" => none::round_end_after_settlement, in_independent_frame(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None));
+    [305] "None" => none::round_end_after_settlement, group_reaction_v7(BehaviorKind::Summon, in_independent_frame(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None)));
     [306] "None" => none::round_end, event_trigger(EventKind::RoundEnd, None);
     [98306] "IndicatorNum" => indicator::at_least, event_trigger(EventKind::RoundEnd, None);
     [303] "None" => none::round_end_entity_settlement, reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None));

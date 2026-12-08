@@ -187,7 +187,7 @@ fn reaction_already_fired(
     let key = (
         invocation.plan.source_uid,
         invocation.plan.skill_id,
-        invocation.condition_slot,
+        invocation.condition_slots.single(),
         condition_key,
     );
     match definition.reaction_multiplicity {

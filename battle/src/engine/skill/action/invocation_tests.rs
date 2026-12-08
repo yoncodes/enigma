@@ -15,7 +15,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         condition_key: Some(DefinitionKey::new(30, "TestCondition")),
         passive_source: Default::default(),
         reaction_multiplicity_key: None,
-        condition_slot: Some(2),
+        condition_slots: ConditionSlots::One(2),
         reaction_batch_id: None,
         reaction_occurrence: 0,
         reaction_action_path: None,
@@ -44,7 +44,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         Some(DefinitionKey::new(30, "TestCondition"))
     );
     assert_eq!(invocation.card_index, 4);
-    assert_eq!(invocation.condition_slot, Some(2));
+    assert_eq!(invocation.condition_slots, ConditionSlots::One(2));
     assert_eq!(invocation.phase, Some(SkillPhase::AfterDamage));
     assert_eq!(invocation.extra_skill_kind.unwrap().id(), 2);
     assert_eq!(invocation.trigger, SkillTrigger::Explicit(30));

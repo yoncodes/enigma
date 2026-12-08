@@ -1,4 +1,5 @@
 pub(crate) mod defeating_hit;
+mod skill_invocations;
 
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent, subscription::ReactionTiming},
@@ -167,32 +168,7 @@ fn outputs(
     event: Option<&BattleEvent>,
     paid_assist_grants: &[i64],
 ) -> DispatchBatch {
-    let skills = subscribers
-        .skills
-        .into_iter()
-        .flat_map(|subscriber| {
-            let occurrences =
-                subscriber::stack_cast::occurrences(&subscriber, managers, catalog, event);
-            let plan = SkillRequest {
-                source_uid: subscriber.owner_uid,
-                skill_id: subscriber.skill_id,
-            };
-            (0..occurrences.unwrap_or(1)).map(move |index| {
-                let output = RuleOp::Skill(SkillInvocation {
-                    plan,
-                    condition_key: Some(subscriber.key.definition),
-                    reaction_multiplicity_key: Some(subscriber.key.multiplicity_policy),
-                    condition_slot: subscriber.slot_index,
-                    reaction_occurrence: index + i32::from(occurrences.is_some()),
-                    phase: subscriber.key.phase,
-                    target: crate::engine::skill::action::SkillTarget::Inherited,
-                    card_enchants: event.and_then(current_card_enchants).unwrap_or_default(),
-                    ..plan.into()
-                });
-                (subscriber, output)
-            })
-        })
-        .collect();
+    let skills = skill_invocations::outputs(subscribers.skills, managers, catalog, event);
     let buff_acts = subscribers
         .buff_acts
         .into_iter()
@@ -308,16 +284,6 @@ fn ordered_subscriber_passes(
             ]
         }
         _ => vec![subscribers],
-    }
-}
-
-fn current_card_enchants(event: &BattleEvent) -> Option<Vec<i32>> {
-    match event.skill_action_event() {
-        Some(action) => Some(action.card_enchants.clone()),
-        None => match event {
-            BattleEvent::AllyAction(action) => Some(action.card_enchants.clone()),
-            _ => None,
-        },
     }
 }
 
@@ -1048,7 +1014,7 @@ fn compiled_setup_outputs(subscribers: Vec<SetupSubscriber>) -> Vec<(SetupSubscr
                 RuleOp::Skill(SkillInvocation {
                     plan,
                     condition_key: Some(subscriber.key),
-                    condition_slot: Some(subscriber.slot_index),
+                    condition_slots: Some(subscriber.slot_index).into(),
                     passive_source: subscriber.passive_source,
                     ..plan.into()
                 }),
@@ -1069,7 +1035,7 @@ fn setup_outputs(subscribers: Vec<SetupSubscriber>) -> Vec<(SetupSubscriber, Rul
             let output = RuleOp::Skill(SkillInvocation {
                 plan,
                 condition_key: Some(subscriber.key),
-                condition_slot: Some(subscriber.slot_index),
+                condition_slots: Some(subscriber.slot_index).into(),
                 passive_source: subscriber.passive_source,
                 ..plan.into()
             });

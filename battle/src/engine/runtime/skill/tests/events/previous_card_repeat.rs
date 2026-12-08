@@ -35,7 +35,7 @@ fn ranked_active_repeat_uses_only_its_observed_roll_after_drawing() {
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [reaction.skill_id], []);
     let mut invocation = SkillInvocation::from(reaction);
-    invocation.condition_slot = Some(0);
+    invocation.condition_slots = Some(0).into();
     invocation.condition_key = Some(DefinitionKey::new(552402, "Random"));
     invocation.phase = Some(SkillPhase::AfterHit);
     let BattleEvent::SkillAction(mut cast) = super::skill_action_event(0, 0) else {

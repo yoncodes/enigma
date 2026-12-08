@@ -39,10 +39,7 @@ pub(super) fn emit(
         {
             continue;
         }
-        if invocation
-            .condition_slot
-            .is_some_and(|selected| selected != slot_index)
-        {
+        if !invocation.condition_slots.includes(slot_index) {
             continue;
         }
         let definition = behavior::registry::find(&slot.behavior).ok_or_else(|| {
@@ -704,17 +701,20 @@ pub(super) fn emit(
         {
             fired_rules.push((slot_index, condition_key));
         }
-        // The game runs a skill's slots in order, so a later condition in this phase sees what
-        // this slot changed: let those changes commit before checking it.
-        if let Some(phase) = active_phase
-            && outputs.len() > outputs_before
-            && later_condition_runs_in_phase(
+        if outputs.len() == outputs_before {
+            continue;
+        }
+        let observes_committed_slot = match active_phase {
+            Some(phase) => later_condition_runs_in_phase(
                 &effect.slots[slot_index + 1..],
                 phase,
                 invocation.plan.skill_id,
-            )?
-        {
-            if execution.action_start_managers.is_none()
+            )?,
+            None => false,
+        };
+        if invocation.condition_slots.settles_before_next(slot_index) || observes_committed_slot {
+            if let Some(phase) = active_phase
+                && execution.action_start_managers.is_none()
                 && later_attack_modifier_runs_in_phase(
                     &effect.slots[slot_index + 1..],
                     phase,
@@ -725,7 +725,7 @@ pub(super) fn emit(
             }
             execution.resume_slot = slot_index + 1;
             let mut continuation = invocation.clone();
-            continuation.phase = Some(phase);
+            continuation.phase = active_phase.or(invocation.phase);
             continuation.additional_moxie = execution.context.additional_moxie;
             return Ok(ControlFlow::Break(SkillEmission {
                 ops: outputs,

@@ -22,6 +22,7 @@ pub const fn definition(
         publication_rule: metadata.publication_rule,
         reaction_timing: metadata.reaction_timing,
         reaction_multiplicity: metadata.reaction_multiplicity,
+        grouped_reaction_v7: metadata.grouped_reaction_v7,
         consequence: metadata.consequence,
         behavior_ownership: metadata.behavior_ownership,
         standalone_behavior: metadata.standalone_behavior,
@@ -65,6 +66,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        grouped_reaction_v7: None,
         consequence: ConsequencePolicy::Default,
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
@@ -117,6 +119,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        grouped_reaction_v7: None,
         consequence: ConsequencePolicy::Default,
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
@@ -164,6 +167,7 @@ pub const fn setup_route(
         publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        grouped_reaction_v7: None,
         consequence: ConsequencePolicy::Default,
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
@@ -199,6 +203,14 @@ pub(super) const fn strict_arguments(mut metadata: ConditionMetadata) -> Conditi
 
 pub(super) const fn per_owned_passive_v7(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.setup_multiplicity = SetupMultiplicity::PerOwnedPassiveV7;
+    metadata
+}
+
+pub(super) const fn group_reaction_v7(
+    behavior: BehaviorKind,
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.grouped_reaction_v7 = Some(behavior);
     metadata
 }
 
