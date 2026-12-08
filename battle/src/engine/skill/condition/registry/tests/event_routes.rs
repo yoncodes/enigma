@@ -330,7 +330,7 @@ fn round_incantation_rank_count_keeps_its_exact_post_settlement_route() {
 }
 
 #[test]
-fn team_career_thresholds_keep_their_exact_post_settlement_routes() {
+fn team_career_thresholds_keep_their_exact_owner_settlement_routes() {
     for (opcode, type_name, compare, threshold) in [
         (
             562304,
@@ -357,7 +357,7 @@ fn team_career_thresholds_keep_their_exact_post_settlement_routes() {
         assert_eq!(
             definition.role,
             ConditionRole::Trigger {
-                event: EventKind::RoundEndAfterSettlement,
+                event: EventKind::RoundEndAfterOwnerSettlement,
                 phase: None,
             }
         );
