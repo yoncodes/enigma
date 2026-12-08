@@ -231,10 +231,11 @@ impl BuffManager {
             .chain(self.buffs.iter().filter_map(|active| {
                 (active.owner_uid == target_uid
                     && active.definition.as_ref().is_some_and(|resident| {
-                        policy
-                            .exclusions
-                            .remove_statuses_on_grant
-                            .contains(&resident.status_id)
+                        !resident.cannot_remove
+                            && policy
+                                .exclusions
+                                .remove_statuses_on_grant
+                                .contains(&resident.status_id)
                     }))
                 .then_some(active.buff.uid.unwrap_or_default())
             }))

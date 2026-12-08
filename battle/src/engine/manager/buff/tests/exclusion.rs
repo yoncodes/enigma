@@ -495,3 +495,37 @@ fn resident_exclusion_rejects_a_buff_of_the_excluded_type() {
     assert_eq!(result.rejected.unwrap().blocker_buff_id(), 2295023);
     assert!(!manager.has_buff_id(10, 2295013));
 }
+
+#[test]
+fn a_status_exclusion_grant_keeps_a_resident_that_cannot_be_removed() {
+    init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                buffs: vec![BuffInfo {
+                    uid: Some(100001),
+                    buff_id: Some(229103),
+                    from_uid: Some(10),
+                    duration: Some(3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    // Immunity excludes statuses 2, 4 and 6; Eyes Caught is status 6 but cannot be removed.
+    let result = manager.add_replacing_excluded(&HpManager::default(), -1, -1, 3120006, 0);
+
+    assert!(result.rejected.is_none());
+    assert!(result.removed.is_empty());
+    assert_eq!(result.added.unwrap().buff.buff_id, Some(3120006));
+    assert!(manager.has_buff_id(-1, 229103));
+    assert!(manager.has_buff_id(-1, 3120006));
+}
