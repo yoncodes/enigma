@@ -5,7 +5,7 @@ use crate::engine::{
     event::kind::EventKind,
     manager::{
         buff::{BuffCommand, BuffDurationAdvance},
-        hp::{HpCommand, HpLoss, HurtDamageFromType},
+        hp::{HpCommand, HpLoss},
     },
     skill::{
         buff_act::{self, effect_time::ROUND_END_ENTITY_SETTLEMENT, registry::BuffActKind},
@@ -84,11 +84,7 @@ fn attribute_loss(loss: &mut HpLoss, behavior: &ParsedBehavior, origin: CommandO
     loss.origin = origin;
     loss.config_effect = behavior.config_effect;
     if let Some(hurt) = &mut loss.hurt {
-        hurt.skill_id = cast;
-        hurt.effect_id = behavior.effect_id;
-        hurt.damage_from = HurtDamageFromType::SkillEffect;
-        hurt.buff_act_id = 0;
-        hurt.buff_uid = 0;
+        hurt.credit_skill_effect(cast, behavior.effect_id);
         hurt.hurt_effect_type = if hurt.is_crit {
             EffectType::Origincrit
         } else {

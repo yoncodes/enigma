@@ -44,6 +44,16 @@ pub struct HurtInfoData {
     pub display_amount: Option<i32>,
 }
 
+impl HurtInfoData {
+    pub(crate) fn credit_skill_effect(&mut self, skill_id: i32, effect_id: i32) {
+        self.skill_id = skill_id;
+        self.effect_id = effect_id;
+        self.damage_from = HurtDamageFromType::SkillEffect;
+        self.buff_act_id = 0;
+        self.buff_uid = 0;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HpChange {
     pub target_uid: i64,

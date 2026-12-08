@@ -11,6 +11,7 @@ use crate::engine::{manager::BattleManagers, runtime::determinism::RoundDetermin
 fn detonate_resolves_and_removes_the_hags_bane_instance() {
     use crate::engine::event::payload::BuffExpiry;
     use crate::engine::manager::buff::{BuffAccumulateActValue, BuffGrant};
+    use crate::engine::manager::hp::HurtDamageFromType;
     use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
     crate::test_support::init_config();
     let fight = Fight {
@@ -81,13 +82,15 @@ fn detonate_resolves_and_removes_the_hags_bane_instance() {
         .buff
         .uid
         .unwrap();
+    let skill_id = 30_980_152;
+    let effect_id = 30_980_153;
     let emit = |consume| {
         Handler::emit_ops(
             BehaviorOpContext {
                 source_uid: 11,
                 source_team: 1,
                 target_uid: -7,
-                active_skill_id: 30_980_152,
+                active_skill_id: skill_id,
                 transfer_count: 1,
                 event: None,
                 managers: &managers,
@@ -96,14 +99,20 @@ fn detonate_resolves_and_removes_the_hags_bane_instance() {
                 modifiers: &mut Default::default(),
                 target: &mut TargetContext::default(),
             },
-            &ParsedBehavior::new(20009, "Detonate2", vec![0, 1, consume, 1000]),
+            &ParsedBehavior {
+                effect_id,
+                ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, consume, 1000])
+            },
         )
         .unwrap()
     };
 
     assert!(matches!(
         emit(0).as_slice(),
-        [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))] if loss.amount > 0
+        [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))]
+            if loss.amount > 0 && loss.hurt.is_some_and(|hurt|
+                hurt.damage_from == HurtDamageFromType::Buff && hurt.buff_uid == poison_uid
+            )
     ));
 
     let ops = emit(1);
@@ -126,6 +135,13 @@ fn detonate_resolves_and_removes_the_hags_bane_instance() {
             .is_some_and(|hit| hit.hurt_effect_type == EffectType::Origindamage as i32)
     );
     assert!(poison.amount > 0);
+    for loss in [deadly, poison] {
+        let hurt = loss.hurt.unwrap();
+        assert_eq!(hurt.damage_from, HurtDamageFromType::SkillEffect);
+        assert_eq!((hurt.skill_id, hurt.effect_id), (skill_id, effect_id));
+        assert_eq!((hurt.buff_act_id, hurt.buff_uid), (0, 0));
+        assert_eq!((loss.source_uid, hurt.from_uid), (10, 10));
+    }
     for (command, uid) in [(remove_deadly, 20), (remove_poison, poison_uid)] {
         let changes = managers.execute_buff(command.clone()).unwrap();
         let [removed] = changes.change.removed.as_slice() else {

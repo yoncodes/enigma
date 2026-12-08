@@ -22,6 +22,8 @@ impl BehaviorHandler for Handler {
         let selectors = behavior.arg_list(0)?;
         let include_poison = behavior.arg(1)? != 0;
         let consume = behavior.arg(2)? != 0;
+        let version = context.managers.fight_version();
+        let consuming_poison = include_poison && consume && version == FightVersion::V7;
         let rate = behavior.arg(3)?;
         if rate <= 0 {
             return Some(Vec::new());
@@ -41,8 +43,7 @@ impl BehaviorHandler for Handler {
                 continue;
             };
             if kind == BuffActKind::DeadlyPoison {
-                let version = context.managers.fight_version();
-                if !include_poison || !consume || version != FightVersion::V7 {
+                if !consuming_poison {
                     tracing::warn!(
                         skill_id = context.active_skill_id,
                         opcode = origin.key.opcode,
@@ -109,15 +110,20 @@ impl BehaviorHandler for Handler {
             } else {
                 1
             };
-            let Some(command) =
+            let Some(mut command) =
                 command.and_then(|command| scaled(command, origin, rate.saturating_mul(duration)))
             else {
                 continue;
             };
+            if consuming_poison
+                && let HpCommand::Lose(loss) = &mut command
+                && let Some(hurt) = &mut loss.hurt
+            {
+                hurt.credit_skill_effect(context.active_skill_id, behavior.effect_id);
+            }
             effects.push(RuleOp::Command(BattleCommand::Hp(command)));
         }
         if consume {
-            let version = context.managers.fight_version();
             effects.extend(consumed.into_iter().map(|buff_uid| {
                 let remove = BuffRemove {
                     origin,
