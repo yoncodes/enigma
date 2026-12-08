@@ -10,7 +10,8 @@ use battle_preview::{
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, loadout_diffs, normalize_live_json, opening_card_push_path,
     opening_determinism, preview_attributes, preview_output_text,
-    render_json_with_capture_conventions, rouge2_side_skills, take_wire_schema, tower_plan_id,
+    render_json_with_capture_conventions, reply_output_path, rouge2_side_skills, take_output_dir,
+    take_wire_schema, tower_plan_id,
 };
 use sonettobuf::{CardInfoPush, Fight, FightRound, StartDungeonReply};
 
@@ -24,13 +25,12 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn run() -> anyhow::Result<()> {
-    let db = init_config()?;
-
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
     let input_root = root.join("battles");
-    let output_root = root.join("battles_gen");
     let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let output_root = take_output_dir(&mut args, root.join("battles_gen"))?;
     let wire_schema = take_wire_schema(&mut args)?;
+    let db = init_config()?;
     let inputs = start_inputs(&input_root, args)?;
     let mut outputs = HashSet::new();
 
@@ -225,14 +225,7 @@ fn output_path(
     input: &Path,
     outputs: &mut HashSet<String>,
 ) -> anyhow::Result<PathBuf> {
-    let canonical_input = fs::canonicalize(input)?;
-    let relative = fs::canonicalize(input_root)
-        .ok()
-        .and_then(|root| canonical_input.strip_prefix(root).ok().map(PathBuf::from));
-    let output = match relative {
-        Some(path) => output_root.join(path),
-        None => battle_preview::external_output_path(output_root, &canonical_input),
-    };
+    let output = reply_output_path(input_root, output_root, input)?;
     let collision_key = if cfg!(windows) {
         output.to_string_lossy().to_lowercase()
     } else {

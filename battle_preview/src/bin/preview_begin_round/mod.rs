@@ -13,9 +13,9 @@ use battle_preview::{
     StartRequestSource, array_len_diff_lines, atomic_side_skills, begin_round_inputs,
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, normalize_live_json, opening_determinism, preview_attributes,
-    preview_output_text, render_json_with_capture_conventions, rouge2_side_skills,
-    seed_action_determinism, seed_round_determinism, take_wire_schema, tower_plan_id_from_request,
-    value_at_diff_path,
+    preview_output_text, render_json_with_capture_conventions, reply_output_path,
+    rouge2_side_skills, seed_action_determinism, seed_round_determinism, take_output_dir,
+    take_wire_schema, terminal_output_path, tower_plan_id_from_request, value_at_diff_path,
 };
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundReply, BeginRoundRequest, Fight, FightRound,
@@ -43,13 +43,12 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn run() -> anyhow::Result<()> {
-    let db = init_config()?;
-
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
     let input_root = root.join("battles");
-    let output_root = root.join("battles_gen");
     let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let output_root = take_output_dir(&mut args, root.join("battles_gen"))?;
     let wire_schema = take_wire_schema(&mut args)?;
+    let db = init_config()?;
     let mut damage_export = DamageExport::from_args(&mut args)?;
     let end_fight = end_fight::from_args(&mut args)?;
     let resync = take_flag(&mut args, "--resync");
@@ -191,8 +190,7 @@ fn run() -> anyhow::Result<()> {
                 .terminal
                 .as_ref()
                 .context("replay did not finish the selected round")?;
-            let output =
-                output_path(&input_root, &output_root, capture)?.with_extension("comparison.json");
+            let output = terminal_output_path(&input_root, &output_root, capture)?;
             end_fight::report(capture, &output, terminal)?;
         }
     }
@@ -244,7 +242,7 @@ fn report_auto_input(
             .join("observed-auto-cards")
             .join(pick.to_string())
     });
-    let output = output_path(
+    let output = reply_output_path(
         input_root,
         assisted_root.as_deref().unwrap_or(output_root),
         input,
@@ -316,7 +314,7 @@ fn report_cloth_input(
     if !matches && let Some(path) = first_diff_path(&generated_compare, &original_compare, "") {
         eprintln!("  first cloth diff: {path}");
     }
-    let output = output_path(input_root, output_root, input)?;
+    let output = reply_output_path(input_root, output_root, input)?;
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -416,7 +414,7 @@ fn report_input(
             eprintln!("    {line}");
         }
     }
-    let output = output_path(input_root, output_root, input)?;
+    let output = reply_output_path(input_root, output_root, input)?;
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -1090,17 +1088,6 @@ fn round_indices(path: &Path, through: i32) -> anyhow::Result<Vec<i32>> {
         .collect::<Vec<_>>();
     indices.sort_unstable();
     Ok(indices)
-}
-
-fn output_path(input_root: &Path, output_root: &Path, input: &Path) -> anyhow::Result<PathBuf> {
-    let input = fs::canonicalize(input)?;
-    let relative = fs::canonicalize(input_root)
-        .ok()
-        .and_then(|root| input.strip_prefix(root).ok().map(PathBuf::from));
-    Ok(match relative {
-        Some(path) => output_root.join(path),
-        None => battle_preview::external_output_path(output_root, &input),
-    })
 }
 
 #[cfg(test)]

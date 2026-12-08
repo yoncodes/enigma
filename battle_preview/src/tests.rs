@@ -1,6 +1,65 @@
 use serde_json::json;
 
 #[test]
+fn output_directory_override_keeps_other_arguments() {
+    use std::path::{PathBuf, absolute};
+
+    let default = PathBuf::from("fixtures/battles_gen");
+    let capture = "Battle1";
+    let directory = "local preview replies";
+    let mut args = [
+        capture,
+        "--output-dir",
+        directory,
+        "--wire-schema",
+        "legacy",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert_eq!(
+        super::take_output_dir(&mut args, default.clone()).unwrap(),
+        absolute(directory).unwrap()
+    );
+    assert_eq!(args, [capture, "--wire-schema", "legacy"]);
+    assert_eq!(
+        super::take_output_dir(&mut args, default.clone()).unwrap(),
+        default
+    );
+    for invalid in [
+        &["--output-dir"][..],
+        &["--output-dir", ""],
+        &["--output-dir", "--resync"],
+        &["--output-dir", "first", "--output-dir", "second"],
+    ] {
+        let mut args = invalid.iter().map(|arg| (*arg).to_owned()).collect();
+        assert!(super::take_output_dir(&mut args, default.clone()).is_err());
+    }
+}
+
+#[test]
+fn reply_output_path_rejects_a_capture_as_its_destination() {
+    use std::path::Path;
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let capture = root.join("Cargo.toml");
+    let output = root.join("fixtures/battles_gen");
+    assert_eq!(
+        super::reply_output_path(root, &output, &capture).unwrap(),
+        output.join("Cargo.toml")
+    );
+    assert!(
+        super::reply_output_path(root, root, &capture)
+            .unwrap_err()
+            .to_string()
+            .contains("would overwrite capture")
+    );
+    assert_eq!(
+        super::terminal_output_path(root, root, &capture).unwrap(),
+        root.join("Cargo.comparison.json")
+    );
+}
+
+#[test]
 fn archive_wire_schema_is_selected_explicitly() {
     use battle::tooling::replay::FightWireSchema;
 
