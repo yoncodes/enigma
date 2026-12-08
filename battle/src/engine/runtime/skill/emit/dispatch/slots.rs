@@ -314,6 +314,7 @@ pub(super) fn emit(
                                         feature,
                                         invocation.plan,
                                         random.opcode,
+                                        managers,
                                     ),
                                 _ => None,
                             })

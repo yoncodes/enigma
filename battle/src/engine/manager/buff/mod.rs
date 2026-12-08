@@ -60,6 +60,13 @@ pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, Existi
 pub use status::BuffStatus;
 use uid::{ATTACKER_BUFF_UID_START, BuffUidAllocator, DEFENDER_BUFF_UID_START};
 
+pub fn configured_buff_layer_limit(buff_id: i32) -> Option<i32> {
+    let definition = BuffDefinition::get(buff_id)?;
+    let limit = definition.stack_max_layer();
+    (limit > 0 && !definition.shares_timed_stack_cap() && !definition.trims_timed_stack_cap())
+        .then_some(limit)
+}
+
 #[cfg(test)]
 pub(crate) fn wire_markers(
     buff_id: i32,

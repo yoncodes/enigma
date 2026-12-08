@@ -142,7 +142,11 @@ pub fn seed_round_determinism(
     let harmonization =
         conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
-    runtime.seed_bullet_condition_rolls(bullet_chance::choices(catalog, round));
+    runtime.seed_bullet_condition_rolls(bullet_chance::choices(
+        catalog,
+        round,
+        runtime.uses_current_round_setup(),
+    ));
     if runtime.uses_current_round_setup() {
         let previous_card_repeats = previous_card_repeat::choices(runtime, catalog, round);
         runtime.seed_previous_card_repeat_rolls(previous_card_repeats);

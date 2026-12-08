@@ -26,7 +26,11 @@ pub mod replay {
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
         fight::versions::FightWireSchema,
-        manager::card::{CardOpType, CardSetup, RefilledCardSource},
+        manager::{
+            buff::configured_buff_layer_limit,
+            card::{CardOpType, CardSetup, RefilledCardSource},
+            ex_point::ExPointKind,
+        },
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
@@ -134,7 +138,10 @@ pub mod scan {
         entity::{destiny::Destiny, passive::Passive},
         manager::buff::BuffPolicy,
         skill::{
-            condition::{ConditionTiming, ParsedCondition, ParsedConditionKind, parse_conditions},
+            condition::{
+                ConditionCompare, ConditionTiming, ParsedCondition, ParsedConditionKind,
+                parse_conditions,
+            },
             effect::{
                 ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot,
                 catalog::RuleIssueReason,
@@ -143,7 +150,7 @@ pub mod scan {
                 SetupStage,
                 route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
             },
-            target::{TargetRequest, is_supported_target},
+            target::{TargetRequest, is_supported_target, request::SOURCE_TARGET_CODE},
         },
     };
 

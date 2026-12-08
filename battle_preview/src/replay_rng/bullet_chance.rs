@@ -8,48 +8,128 @@ use battle::tooling::{
 };
 use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType, fight_step::ActType};
 
+mod observability;
+
+#[derive(Clone, Copy)]
+struct ChargeObservation {
+    key: BulletCharge,
+    remaining: Option<(i64, i32)>,
+}
+
+struct Occurrence<'a> {
+    charge: ChargeObservation,
+    parent: &'a FightStep,
+    root_index: usize,
+    rolls: Vec<BulletConditionRoll>,
+}
+
 pub(super) fn choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
+    import_repeated: bool,
 ) -> Vec<BulletConditionRoll> {
     let mut observed = BTreeMap::new();
-    for step in &round.fight_step {
-        visit(catalog, step, &mut observed);
+    for (root_index, step) in round.fight_step.iter().enumerate() {
+        visit(catalog, step, root_index, &mut observed);
     }
-    observed.into_values().flatten().flatten().collect()
+    let mut rolls = Vec::new();
+    for occurrences in observed.into_values() {
+        match occurrences.as_slice() {
+            [only] => rolls.extend(only.rolls.iter().copied()),
+            repeated if import_repeated => {
+                rolls.extend(repeated_rolls(catalog, round, repeated));
+            }
+            _ => {}
+        }
+    }
+    rolls
 }
 
-fn visit(
-    catalog: &SkillEffectCatalog,
-    step: &FightStep,
-    observed: &mut BTreeMap<BulletCharge, Option<Vec<BulletConditionRoll>>>,
-) {
-    let children = step
-        .act_effect
+fn children(step: &FightStep) -> impl Iterator<Item = &FightStep> + Clone {
+    step.act_effect
         .iter()
-        .filter_map(|effect| effect.fight_step.as_ref());
-    let charges = children
-        .clone()
-        .filter_map(|child| observed_charge(step, child))
-        .collect::<Vec<_>>();
-    for &charge in &charges {
-        let rolls = (charges.len() == 1).then(|| {
-            children
-                .clone()
-                .filter_map(|child| observed_roll(catalog, child, charge))
-                .collect()
-        });
-        observed
-            .entry(charge)
-            .and_modify(|earlier| *earlier = None)
-            .or_insert(rolls);
-    }
-    for child in children {
-        visit(catalog, child, observed);
+        .filter_map(|effect| effect.fight_step.as_ref())
+}
+
+fn visit<'a>(
+    catalog: &SkillEffectCatalog,
+    step: &'a FightStep,
+    root_index: usize,
+    observed: &mut BTreeMap<BulletCharge, Vec<Occurrence<'a>>>,
+) {
+    let single_charge = children(step)
+        .filter(|child| observed_charge(step, child).is_some())
+        .count()
+        == 1;
+    for child in children(step) {
+        if let Some(mut charge) = observed_charge(step, child) {
+            let rolls = if single_charge {
+                children(step)
+                    .filter_map(|child| observed_roll(catalog, child, charge.key))
+                    .collect()
+            } else {
+                charge.remaining = None;
+                Vec::new()
+            };
+            observed.entry(charge.key).or_default().push(Occurrence {
+                charge,
+                parent: step,
+                root_index,
+                rolls,
+            });
+        }
+        visit(catalog, child, root_index, observed);
     }
 }
 
-fn observed_charge(parent: &FightStep, child: &FightStep) -> Option<BulletCharge> {
+fn repeated_rolls(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    occurrences: &[Occurrence<'_>],
+) -> Vec<BulletConditionRoll> {
+    let Some(spends) = occurrences
+        .iter()
+        .map(|occurrence| occurrence.charge.remaining)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Vec::new();
+    };
+    if occurrences
+        .iter()
+        .any(|occurrence| occurrence.rolls.len() > 1)
+        || !spends.windows(2).all(|both| {
+            let [(earlier_uid, earlier_count), (later_uid, later_count)] = both else {
+                return false;
+            };
+            earlier_uid == later_uid && earlier_count > later_count
+        })
+    {
+        return Vec::new();
+    }
+
+    let mut result = Vec::new();
+    let mut last_pass = None;
+    for (occurrence, (_, remaining_count)) in occurrences.iter().zip(spends) {
+        if let Some(pass) = occurrence.rolls.first() {
+            last_pass = Some((occurrence, pass.reaction));
+            result.push(BulletConditionRoll {
+                remaining_count: Some(remaining_count),
+                ..*pass
+            });
+        } else if let Some((earlier, pass)) = last_pass
+            && observability::can_exclude_reward(catalog, round, earlier, occurrence, pass)
+        {
+            result.push(BulletConditionRoll {
+                charge: occurrence.charge.key,
+                remaining_count: Some(remaining_count),
+                reaction: ConditionRandomChoice { roll: 999, ..pass },
+            });
+        }
+    }
+    result
+}
+
+fn observed_charge(parent: &FightStep, child: &FightStep) -> Option<ChargeObservation> {
     if parent.act_type != Some(ActType::Skill as i32)
         || child.act_type != Some(ActType::Effect as i32)
     {
@@ -79,12 +159,19 @@ fn observed_charge(parent: &FightStep, child: &FightStep) -> Option<BulletCharge
     {
         return None;
     }
-    Some(BulletCharge {
-        action_skill_id,
-        owner_uid,
-        target_uid,
-        buff_id,
-        act_id,
+    let remaining = (change.effect_type == Some(EffectType::Buffupdate as i32))
+        .then_some(buff.uid.zip(buff.count))
+        .flatten()
+        .filter(|&(uid, count)| uid > 0 && count > 0);
+    Some(ChargeObservation {
+        key: BulletCharge {
+            action_skill_id,
+            owner_uid,
+            target_uid,
+            buff_id,
+            act_id,
+        },
+        remaining,
     })
 }
 
@@ -120,6 +207,7 @@ fn observed_roll(
     }
     Some(BulletConditionRoll {
         charge,
+        remaining_count: None,
         reaction: ConditionRandomChoice {
             skill_id,
             source_uid: charge.owner_uid,
