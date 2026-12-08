@@ -328,6 +328,11 @@ pub const fn attacked_skills(mut metadata: ConditionMetadata) -> ConditionMetada
     metadata
 }
 
+pub(super) const fn received_target_count(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::ReceivedTargetCount;
+    metadata
+}
+
 pub const fn hp_thresholds(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::HpThresholds);
     metadata

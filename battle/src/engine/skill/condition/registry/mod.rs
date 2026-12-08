@@ -29,8 +29,11 @@ pub(crate) mod publication;
 
 pub(crate) use publication::PublicationRule;
 mod psychube_cast;
+mod received_target_count;
 
-use metadata::{defender_setup_after_power_clear, reaction_targets_delegated_anchor};
+use metadata::{
+    defender_setup_after_power_clear, reaction_targets_delegated_anchor, received_target_count,
+};
 
 pub use metadata::{
     actions_only, after_field_level_skill, after_shared_hit, after_skill, ally_action_buff_grant,
@@ -299,6 +302,7 @@ pub enum ReactionTimingPolicy {
     Fixed(ReactionTiming),
     AfterFieldLevelSkill,
     CastPsychube,
+    ReceivedTargetCount,
     ByPassiveSource {
         psychube: ReactionTiming,
         battle_rule: ReactionTiming,
@@ -312,6 +316,7 @@ impl ReactionTimingPolicy {
             Self::Fixed(timing) => timing,
             Self::AfterFieldLevelSkill => ReactionTiming::Immediate,
             Self::CastPsychube => ReactionTiming::AfterSkill,
+            Self::ReceivedTargetCount => ReactionTiming::AfterSharedHit,
             Self::ByPassiveSource {
                 psychube,
                 battle_rule,
@@ -332,6 +337,7 @@ impl ReactionTimingPolicy {
     ) -> ReactionTiming {
         match self {
             Self::CastPsychube => psychube_cast::resolve(source, slot, condition),
+            Self::ReceivedTargetCount => received_target_count::resolve(slot),
             _ => self.resolve(source),
         }
     }
