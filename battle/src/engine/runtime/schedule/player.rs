@@ -7,6 +7,7 @@ pub struct PlayerPhaseResult {
     pub drain: DrainResult,
     pub(crate) refill_slots: RefillSlots,
     pub(crate) next_action_index: i32,
+    pub(crate) canceled_plays: Vec<i32>,
 }
 
 /// Allocates configured card energy before the owning action phase begins.
@@ -133,7 +134,7 @@ pub fn run_player_commands(
         None,
         &[],
     )
-    .map(|(drain, ..)| drain)
+    .map(|result| result.drain)
 }
 
 pub fn run_player_phase(
@@ -156,19 +157,14 @@ pub fn run_player_phase(
         ..context
     };
     let ops = player_ops_from_commands(commands, determinism);
-    let (result, refill_slots, next_action_index) = run_player_card_ops(
+    run_player_card_ops(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         ops,
         team,
         emitter_uid,
         Some(fight),
         device_operations,
-    )?;
-    Ok(PlayerPhaseResult {
-        drain: result,
-        refill_slots,
-        next_action_index,
-    })
+    )
 }
 
 #[allow(clippy::large_enum_variant)]

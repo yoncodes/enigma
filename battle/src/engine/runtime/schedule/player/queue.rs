@@ -116,7 +116,7 @@ pub fn run_player_action_queue(
         None,
         &[],
     )
-    .map(|(drain, ..)| drain)
+    .map(|result| result.drain)
 }
 
 pub(super) fn player_ops_from_commands(

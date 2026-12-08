@@ -6,6 +6,95 @@ use crate::engine::skill::{
 };
 
 #[test]
+fn terminal_player_queue_credits_only_executed_card_uses() {
+    use crate::engine::{
+        manager::card::{CardCommand, CardOpType},
+        skill::effect::ParsedSkillEffect,
+    };
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(1),
+        current_hp: Some(100),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let skills = [9_900_101, 9_900_102, 9_900_103, 9_900_104];
+    for (version, expected) in [(7, 27), (6, 31)] {
+        let mut runtime = runtime(Fight {
+            cur_round: Some(1),
+            version: Some(version),
+            attacker: Some(FightTeam {
+                cloth_id: Some(1),
+                entitys: vec![entity(10, 1)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        runtime.catalog.insert(ParsedSkillEffect {
+            skill_id: skills[0],
+            slots: vec![SkillEffectSlot::new(
+                ParsedBehavior::new(60015, "Kill", Vec::new()),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            )],
+        });
+        runtime.managers.player.set_power(20);
+        runtime
+            .managers
+            .execute_card(CardCommand::Setup(CardSetup {
+                hand: skills
+                    .iter()
+                    .map(|skill_id| CardInfo {
+                        uid: Some(10),
+                        skill_id: Some(*skill_id),
+                        ..Default::default()
+                    })
+                    .collect(),
+                draw_pile: Vec::new(),
+                deck_num: 0,
+            }))
+            .unwrap();
+        let play = BeginRoundOper {
+            oper_type: Some(CardOpType::PlayCard.id()),
+            param1: Some(1),
+            to_id: Some(-1),
+            ..Default::default()
+        };
+        let round = runtime
+            .build_begin_round_from_schedule(&BeginRoundRequest {
+                opers: vec![
+                    play.clone(),
+                    play,
+                    BeginRoundOper {
+                        oper_type: Some(CardOpType::MoveCard.id()),
+                        param1: Some(1),
+                        param2: Some(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            })
+            .unwrap();
+
+        assert_eq!(round.is_finish, Some(true));
+        assert_eq!(runtime.managers.player.power(), expected, "V{version}");
+        assert_eq!(round.power, Some(expected), "V{version}");
+    }
+}
+
+#[test]
 fn energy_density_increases_the_cloth_cap_at_battle_start() {
     use crate::catalog::atomic::atomic_passive_skills;
     use crate::engine::fight::rules::ATTACKER_SIDE_UID;

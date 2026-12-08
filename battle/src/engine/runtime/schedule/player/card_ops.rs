@@ -51,7 +51,7 @@ pub(super) fn run_player_card_ops(
     emitter_uid: i64,
     fight: Option<&sonettobuf::Fight>,
     device_operations: &[sonettobuf::FightDeviceOper],
-) -> Result<(DrainResult, RefillSlots, i32), DrainError> {
+) -> Result<PlayerPhaseResult, DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -431,7 +431,12 @@ pub(super) fn run_player_card_ops(
     }));
     append(&mut result, committed);
     if !has_submission && skills.is_empty() {
-        return Ok((result, refill_slots, 1));
+        return Ok(PlayerPhaseResult {
+            drain: result,
+            refill_slots,
+            next_action_index: 1,
+            canceled_plays: Vec::new(),
+        });
     }
     let reserved_slots = (skills.len() + usize::from(!selections.is_empty())) as i32;
     let next_action_index = managers
@@ -478,7 +483,16 @@ pub(super) fn run_player_card_ops(
         if fight
             .is_some_and(|fight| crate::engine::round::outcome::battle_ended(fight, pool, managers))
         {
-            return Ok((result, refill_slots, next_action_index));
+            return Ok(PlayerPhaseResult {
+                drain: result,
+                refill_slots,
+                next_action_index,
+                canceled_plays: std::iter::once(queued)
+                    .chain(skills)
+                    .filter(|action| action.source == PlayerActionSource::Card)
+                    .map(|action| action.skill.card_index)
+                    .collect(),
+            });
         }
         let current_pool = pool
             .roster_changed(managers)
@@ -669,7 +683,12 @@ pub(super) fn run_player_card_ops(
             )?,
         );
     }
-    Ok((result, refill_slots, next_action_index))
+    Ok(PlayerPhaseResult {
+        drain: result,
+        refill_slots,
+        next_action_index,
+        canceled_plays: Vec::new(),
+    })
 }
 
 pub(in super::super) fn card_play_resource_delta(

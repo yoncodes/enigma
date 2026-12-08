@@ -180,7 +180,12 @@ impl BattleRuntime {
 
         let device_operations = &request.devices_opers;
 
-        let player = schedule::run_player_phase(
+        let schedule::PlayerPhaseResult {
+            drain: player,
+            refill_slots,
+            next_action_index,
+            canceled_plays,
+        } = schedule::run_player_phase(
             &self.fight,
             BattleAccess::new(
                 &mut self.managers,
@@ -195,12 +200,13 @@ impl BattleRuntime {
             crate::engine::manager::emitter::UID,
         )
         .map_err(|error| format!("{error:?}"))?;
-        let refill_slots = player.refill_slots;
-        let next_action_index = player.next_action_index;
-        let player = player.drain;
         schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &player);
         let ended_by_player = battle_ended(&self.fight, &pool, &self.managers);
-        apply_cloth_power(&mut self.managers, &player);
+        let canceled_plays = match fight_version {
+            FightVersion::V7 => canceled_plays.as_slice(),
+            FightVersion::V6 => &[],
+        };
+        apply_cloth_power(&mut self.managers, &player, canceled_plays);
         let conduit_context = selected_enemy_target(&commands, &pool)
             .map(
                 |runtime_target_uid| crate::engine::skill::target::TargetContext {
@@ -241,7 +247,7 @@ impl BattleRuntime {
         let card_energy_finalized = impromptu.card_energy_finalized;
         let impromptu = impromptu.drain;
         schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &impromptu);
-        apply_cloth_power(&mut self.managers, &impromptu);
+        apply_cloth_power(&mut self.managers, &impromptu, &[]);
         let ended_by_impromptu =
             !ended_before_impromptu && battle_ended(&self.fight, &pool, &self.managers);
         let extra_round_skill = schedule::run_extra_round_skill(
@@ -461,7 +467,7 @@ impl BattleRuntime {
                 1,
             )
             .map_err(|error| format!("{error:?}"))?;
-            apply_cloth_power(&mut self.managers, &refill);
+            apply_cloth_power(&mut self.managers, &refill, &[]);
             ai_turn.observe(&refill);
             fight_steps.extend(project_result(refill, wire)?);
         }
@@ -950,12 +956,16 @@ pub(crate) fn selected_enemy_target(
 pub(super) fn apply_cloth_power(
     managers: &mut crate::engine::manager::BattleManagers,
     result: &drain::DrainResult,
+    canceled_plays: &[i32],
 ) {
     for outcome in &result.outcomes {
         if let executor::RuleOutcome::Card(changes) = outcome {
-            let device = changes.played.as_ref().is_some_and(|played| {
-                crate::engine::mechanic::card::CardMechanic.is_device_card(managers, &played.card)
-            });
+            let device = match &changes.played {
+                Some(played) if canceled_plays.contains(&played.card_index) => continue,
+                Some(played) => crate::engine::mechanic::card::CardMechanic
+                    .is_device_card(managers, &played.card),
+                None => false,
+            };
             let composed = eligible_composition_count(managers, &changes.composed_owners);
             managers
                 .player

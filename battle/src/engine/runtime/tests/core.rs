@@ -311,6 +311,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             outcomes: vec![played(1, 31446011)],
             ..Default::default()
         },
+        &[],
     );
     assert_eq!(managers.player.power(), 19);
 
@@ -328,6 +329,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             ],
             ..Default::default()
         },
+        &[],
     );
     assert_eq!(managers.player.power(), 23);
 
@@ -343,6 +345,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             )],
             ..Default::default()
         },
+        &[],
     );
     assert_eq!(managers.player.power(), 15);
 
@@ -361,6 +364,7 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
             outcomes: vec![played(1, 100), played(2, 31446011)],
             ..Default::default()
         },
+        &[],
     );
     assert_eq!(device_managers.player.power(), 20);
 }
