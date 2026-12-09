@@ -3,10 +3,9 @@ use crate::engine::{
     manager::hp::{HpCommand, HpManager, PendingDeath},
     runtime::{executor::RuleOutcome, skill::SkillOpTrigger},
     skill::{
-        behavior::registry::FATAL_RECOVERY_KEY,
         condition::registry::ENTITY_DEAD_KEY,
         rule::{
-            DefinitionKey, RuleDomain,
+            DefinitionKey,
             output::{BattleCommand, RuleOp},
         },
     },
@@ -107,11 +106,7 @@ impl Settlements {
         let SkillOpTrigger::Event(BattleEvent::EntityDied(event)) = trigger else {
             return None;
         };
-        if heal.origin.domain != RuleDomain::Behavior
-            || heal.origin.key != FATAL_RECOVERY_KEY
-            || heal.source_uid != event.target_uid
-            || heal.target_uid != event.target_uid
-        {
+        if heal.target_uid != event.target_uid {
             return None;
         }
         self.pending(event)
@@ -149,3 +144,6 @@ impl Settlements {
             )
     }
 }
+
+#[cfg(test)]
+mod tests;
