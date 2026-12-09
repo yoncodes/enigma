@@ -273,7 +273,9 @@ buff_act_definitions! {
         supports: |args| matches!(args, [raw_attr, cap, skill, threshold, heal, store]
             if crate::engine::entity::attr::AttrId::from_raw(*raw_attr)
                 == Some(crate::engine::entity::attr::AttrId::Hp)
-                && *cap > 0 && *skill > 0 && *threshold > 0 && *heal > 0 && *store > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(770, "InjuryBank"), &[EffectType::Storageinjury as i32]));
+                && *cap > 0 && *skill > 0 && *threshold > 0 && *heal > 0 && *store > 0),
+        initial_common_params: "0", grant_params: InjuryBankCapacity,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(770, "InjuryBank"), &[EffectType::Storageinjury as i32]));
     (771, "MasterHalo") => MasterHalo, references: references_for_feature, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(771, "MasterHalo"), &[EffectType::Masterhalo as i32]));
     (704, "HaloBase") => HaloBase, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(704, "HaloBase"), &[EffectType::Halobase as i32]).with_unchanged_refresh());
     (772, "SlaveHalo") => SlaveHalo, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(772, "SlaveHalo"), &[EffectType::Slavehalo as i32]));
@@ -309,7 +311,7 @@ buff_act_definitions! {
     (806, "ExPointOverflowBank") => ExPointOverflowBank,
         events: [EventKind::ExPointChanged, EventKind::PostActionRefill],
         scoped_runtime: |context| buff_act::ex_point_overflow_bank::rule_ops(context.managers, context.subscriber, context.event?),
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(806, "ExPointOverflowBank"), &[EffectType::Expointoverflowbank as i32]));
+        supports: |_| true, initial_common_params: "0", wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(806, "ExPointOverflowBank"), &[EffectType::Expointoverflowbank as i32]));
     (1149, "DeviceExPointOverflowBank") => DeviceExPointOverflowBank,
         events: [EventKind::ExPointChanged, EventKind::PostActionRefill],
         publications: [EventKind::ExPointOverflow => BeforePublish],
@@ -338,7 +340,7 @@ buff_act_definitions! {
     (10001, "AdrenalineAddCard") => AdrenalineAddCard,
         runtime: |context| buff_act::adrenaline_add_card::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::adrenaline_add_card::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(10001, "AdrenalineAddCard"), &[EffectType::None as i32]));
-    (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
+    (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, initial_common_params: "1,0,0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
     (10002, "AttrByHeroId") => AttrByHeroId, effect_time_subscription: false,
         supports: |args| matches!(args, [raw_attr, _, model_ids @ ..]
             if crate::engine::entity::attr::AttrId::from_raw(*raw_attr).is_some()
@@ -371,7 +373,7 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true, card_block: Forbid, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(406, "Forbid"), &[EffectType::Forbid as i32]));
     (407, "Seal") => Seal, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, card_block: Ultimate, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(407, "Seal"), &[EffectType::Seal as i32]));
-    (10005, "Provoke") => Provoke, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10005, "Provoke"), &[EffectType::None as i32]));
+    (10005, "Provoke") => Provoke, effect_time_subscription: false, state_consumer: true, reapply_uid_reservations: 1, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10005, "Provoke"), &[EffectType::None as i32]));
     (10003, "AssassinateCreateAdditionalDamage") => AssassinateCreateAdditionalDamage,
         supports: buff_act::assassinate_create_additional_damage::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(10003, "AssassinateCreateAdditionalDamage"), &[EffectType::None as i32]));

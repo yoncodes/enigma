@@ -50,6 +50,10 @@ macro_rules! buff_act_definitions {
             $(, card_block: $card_block:ident)?
             $(, blocks_passive_rules: $blocks_passive_rules:expr)?
             $(, blocks_ex_skill_gain: $blocks_ex_skill_gain:expr)?
+            $(, reapply_uid_reservations: $reapply_uid_reservations:literal)?
+            $(, timed_apply_uid_reservations: $timed_apply_uid_reservations:literal)?
+            $(, initial_common_params: $initial_common_params:literal)?
+            $(, grant_params: $grant_params:ident)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
@@ -115,6 +119,10 @@ macro_rules! buff_act_definitions {
                     card_block: buff_act_definitions!(@card_block $($card_block)?),
                     blocks_passive_rules: buff_act_definitions!(@flag $($blocks_passive_rules)?),
                     blocks_ex_skill_gain: buff_act_definitions!(@flag $($blocks_ex_skill_gain)?),
+                    reapply_uid_reservations: buff_act_definitions!(@count $($reapply_uid_reservations)?),
+                    timed_apply_uid_reservations: buff_act_definitions!(@count $($timed_apply_uid_reservations)?),
+                    initial_common_params: buff_act_definitions!(@some $($initial_common_params)?),
+                    grant_params: buff_act_definitions!(@grant_params $($grant_params)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
                 },
                 supports: buff_act_definitions!(@supports $($supports)?),
@@ -222,6 +230,12 @@ macro_rules! buff_act_definitions {
     (@card_block) => { None };
     (@flag $value:expr) => { $value };
     (@flag) => { false };
+    (@count $value:literal) => { $value };
+    (@count) => { 0 };
+    (@some $value:literal) => { Some($value) };
+    (@some) => { None };
+    (@grant_params $value:ident) => { Some(GrantParams::$value) };
+    (@grant_params) => { None };
     (@effect_route ($time:expr, $condition:expr)) => { Some(($time, $condition)) };
     (@effect_route) => { None };
     (@initial_state $rule:ident) => { Some(BuffActInitialStateRule::$rule) };

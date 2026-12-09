@@ -2,7 +2,7 @@ use super::*;
 use crate::engine::{
     fight::versions::FightVersion,
     manager::buff::attribute_amount,
-    skill::buff_act::{injury_bank, registry::BuffActKind},
+    skill::buff_act::{injury_bank, registry::GrantParams},
 };
 
 impl BuffManager {
@@ -233,10 +233,16 @@ impl BuffManager {
                 action
             }
         };
-        let reapplies_provoke = action == GrantAction::ReplaceExisting
-            && definition.features().iter().any(|feature| {
-                feature.kind == Some(crate::engine::skill::buff_act::registry::BuffActKind::Provoke)
-            });
+        let reapply_uid_reservations = if action == GrantAction::ReplaceExisting {
+            definition
+                .features()
+                .iter()
+                .map(|feature| feature.reapply_uid_reservations)
+                .max()
+                .unwrap_or_default()
+        } else {
+            0
+        };
         let capacity_eviction_uids = if matches!(action, GrantAction::Add) {
             let (limit, mut uids) = if let Some(capacity) = policy.shared_group_capacity {
                 (
@@ -584,27 +590,23 @@ impl BuffManager {
             || (action == GrantAction::Add
                 && policy.uid.reserve_after_first_apply
                 && stack_layer > 0);
-        let post_add_normal_uids =
-            if (action == GrantAction::Add || reapplies_provoke) && self.uses_shared_uid_lane() {
-                super::super::uid_policy::normals_after_sequence(
-                    self,
-                    route.target_uid,
-                    pre_add_uids
-                        .iter()
-                        .copied()
-                        .chain(uid)
-                        .chain(fanout.iter().map(|plan| plan.uid))
-                        .chain(refresh_uids.iter().copied()),
-                    policy.uid.normal_reservations_after_first_apply
-                        + if reapplies_provoke {
-                            PROVOKE_REAPPLY_UID_RESERVATIONS
-                        } else {
-                            0
-                        },
-                )
-            } else {
-                Vec::new()
-            };
+        let post_add_normal_uids = if (action == GrantAction::Add || reapply_uid_reservations > 0)
+            && self.uses_shared_uid_lane()
+        {
+            super::super::uid_policy::normals_after_sequence(
+                self,
+                route.target_uid,
+                pre_add_uids
+                    .iter()
+                    .copied()
+                    .chain(uid)
+                    .chain(fanout.iter().map(|plan| plan.uid))
+                    .chain(refresh_uids.iter().copied()),
+                policy.uid.normal_reservations_after_first_apply + reapply_uid_reservations,
+            )
+        } else {
+            Vec::new()
+        };
         let mut post_add_uids = post_add_normal_uids;
         if reserve_after_add {
             let child_uids = super::super::uid_policy::children_after_sequence(
@@ -642,7 +644,8 @@ impl BuffManager {
                     return None;
                 }
                 let feature = definition.features().iter().find(|feature| {
-                    feature.arguments_supported && feature.kind == Some(BuffActKind::InjuryBank)
+                    feature.arguments_supported
+                        && feature.grant_params == Some(GrantParams::InjuryBankCapacity)
                 })?;
                 let (&act_id, args_for_act) = feature.values.split_first()?;
                 let amount = attribute_amount(

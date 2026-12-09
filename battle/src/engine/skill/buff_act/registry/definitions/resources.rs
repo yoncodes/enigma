@@ -154,13 +154,13 @@ buff_act_definitions! {
         supports: buff_act::crit_rate_alter_by_other_buff::supports, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1030, "CritRateAlterByOtherBuff"), &[EffectType::None as i32]));
     (1003, "SpecialCountContinueChannelBuff") => SpecialCountContinueChannelBuff,
         runtime: |context| Some(buff_act::special_count_continue_channel::rule_ops(context.managers, context.subscriber)),
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1003, "SpecialCountContinueChannelBuff"), &[EffectType::None as i32]));
+        supports: |_| true, initial_common_params: "0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1003, "SpecialCountContinueChannelBuff"), &[EffectType::None as i32]));
     (1002, "SpecialCountCastChannel") => SpecialCountCastChannel,
         scoped_runtime: |context| buff_act::special_count_cast_channel::scoped_rule_ops(context.subscriber, context.event?, context.catalog),
         supports: |args| matches!(args, [skill_id, ..] if *skill_id > 0),
         references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[]));
-    (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount;
+    (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount, initial_common_params: "0";
     (1031, "ConsumeBuffAddBuffContinueChannel") => ConsumeBuffAddBuffContinueChannel,
         runtime: |context| buff_act::consume_buff_add_buff_continue_channel::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::consume_buff_add_buff_continue_channel::supports,

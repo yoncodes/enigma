@@ -219,3 +219,35 @@ fn passive_and_ex_skill_blocking_are_declared_by_their_own_acts() {
         [DefinitionKey::new(722, "CantGetExskill")]
     );
 }
+
+#[test]
+fn grant_policies_are_declared_by_their_own_acts() {
+    let declared = |field: fn(&BuffActDefinition) -> bool| {
+        let mut opcodes = definitions()
+            .filter(|definition| field(definition))
+            .map(|definition| definition.key.opcode)
+            .collect::<Vec<_>>();
+        opcodes.sort_unstable();
+        opcodes
+    };
+    assert_eq!(
+        declared(|definition| definition.state.reapply_uid_reservations == 1),
+        [10005]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.timed_apply_uid_reservations == 1),
+        [511]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.grant_params.is_some()),
+        [770]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.initial_common_params == Some("0")),
+        [770, 806, 1003, 1004]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.initial_common_params == Some("1,0,0")),
+        [10000]
+    );
+}

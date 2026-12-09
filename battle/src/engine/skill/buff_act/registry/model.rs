@@ -253,7 +253,16 @@ pub struct BuffActStateDefinition {
     pub card_block: Option<CardBlock>,
     pub blocks_passive_rules: bool,
     pub blocks_ex_skill_gain: bool,
+    pub reapply_uid_reservations: i32,
+    pub timed_apply_uid_reservations: i32,
+    pub initial_common_params: Option<&'static str>,
+    pub grant_params: Option<GrantParams>,
     pub initial: Option<BuffActInitialStateRule>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantParams {
+    InjuryBankCapacity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

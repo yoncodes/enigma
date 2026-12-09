@@ -152,7 +152,7 @@ buff_act_definitions! {
     (501, "Shield") => Shield, effect_time_subscription: false,
         supports: buff_act::shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(501, "Shield"), &[EffectType::Shield as i32]));
     (511, "FixedHurt") => FixedHurt, effect_time_subscription: false,
-        supports: buff_act::fixed_hurt::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(511, "FixedHurt"), &[EffectType::Fixedhurt as i32]));
+        supports: buff_act::fixed_hurt::supports, state_consumer: true, timed_apply_uid_reservations: 1, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(511, "FixedHurt"), &[EffectType::Fixedhurt as i32]));
     (610, "FixedDamage") => FixedDamage, effect_time_subscription: false,
         events: [EventKind::AllyAction, EventKind::SkillAction],
         scoped_runtime: |context| buff_act::fixed_damage::expiry_ops(context.managers, context.subscriber, context.event?),

@@ -1,7 +1,5 @@
 use super::*;
 
-const PROVOKE_REAPPLY_UID_RESERVATIONS: i32 = 1;
-
 impl BuffManager {
     #[cfg(test)]
     pub(super) fn plan(

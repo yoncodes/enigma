@@ -897,13 +897,14 @@ impl BuffDefinition {
     }
 
     pub(super) fn normal_reservations_after_first_apply(&self) -> i32 {
-        (self.duration > 0
-            && self.take_stage != NO_DURATION_STAGE
-            && self
-                .features
-                .iter()
-                .any(|feature| feature.kind == Some(BuffActKind::FixedHurt)))
-        .into()
+        if self.duration <= 0 || self.take_stage == NO_DURATION_STAGE {
+            return 0;
+        }
+        self.features
+            .iter()
+            .map(|feature| feature.timed_apply_uid_reservations)
+            .max()
+            .unwrap_or_default()
     }
 
     pub(super) fn uses_child_uid(&self) -> bool {
@@ -1224,18 +1225,10 @@ fn initial_act_common_params(game: &config::GameDB, features: &str) -> String {
         .filter_map(|raw| raw.split('#').next()?.trim().parse::<i32>().ok())
         .find_map(|act_id| {
             let act = game.buff_act.get(act_id)?;
-            match crate::engine::skill::buff_act::registry::kind(act_id, &act.r#type)? {
-                crate::engine::skill::buff_act::registry::BuffActKind::EzioBigSkill => {
-                    Some(format!("{act_id}#1,0,0"))
-                }
-                crate::engine::skill::buff_act::registry::BuffActKind::InjuryBank
-                | crate::engine::skill::buff_act::registry::BuffActKind::ExPointOverflowBank
-                | crate::engine::skill::buff_act::registry::BuffActKind::AddAttrBySpecialCount
-                | crate::engine::skill::buff_act::registry::BuffActKind::SpecialCountContinueChannelBuff => {
-                    Some(format!("{act_id}#0"))
-                }
-                _ => None,
-            }
+            let params = crate::engine::skill::buff_act::registry::find(act_id, &act.r#type)?
+                .state
+                .initial_common_params?;
+            Some(format!("{act_id}#{params}"))
         })
         .unwrap_or_default()
 }
