@@ -13,7 +13,6 @@ mod condition_outcomes;
 mod conduit_aim;
 mod conduit_chance;
 mod hand_enchant;
-mod hidden_enemy_moxie;
 mod paid_card_rank;
 mod previous_card_repeat;
 mod random_buff;
@@ -25,7 +24,6 @@ pub use condition_outcomes::ConditionOutcomes;
 pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
 pub use conduit_chance::ConduitConditionRoll;
 pub use hand_enchant::{HandEnchantCard, HandEnchantChoice};
-pub use hidden_enemy_moxie::{HiddenEnemyMoxieGrant, HiddenMoxieBoundary};
 pub use paid_card_rank::PaidCardRankChoice;
 pub use previous_card_repeat::PreviousCardRepeatRoll;
 pub use random_buff::RandomBuffChoice;
@@ -139,7 +137,6 @@ pub struct RoundDeterminism {
     catapult_choices: Vec<CatapultChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
     paid_card_ranks: VecDeque<PaidCardRankChoice>,
-    hidden_enemy_moxie: Vec<HiddenEnemyMoxieGrant>,
     hand_card_choices: VecDeque<HandCardChoice>,
     hand_enchant_choices: Vec<HandEnchantChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,

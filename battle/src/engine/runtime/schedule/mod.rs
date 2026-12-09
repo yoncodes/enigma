@@ -106,7 +106,6 @@ mod card_rewards;
 mod defender_entry;
 mod duration;
 mod extra_round;
-mod hidden_enemy_moxie;
 mod player;
 mod promotion;
 mod refill;

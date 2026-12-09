@@ -38,10 +38,9 @@ pub mod replay {
                 BulletCharge, BulletConditionRoll, CatapultChoice, ConditionOutcomes,
                 ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
                 CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
-                HandRankChoice, HiddenEnemyMoxieGrant, HiddenMoxieBoundary,
-                MoxieReductionResistanceChoice, PaidCardRankChoice, PreviousCardRepeatRoll,
-                RandomBuffChoice, RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
-                StatusGrantObservation, UltimateRepeatTargets,
+                HandRankChoice, MoxieReductionResistanceChoice, PaidCardRankChoice,
+                PreviousCardRepeatRoll, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
+                SkillTargetChoice, StatusGrantObservation, UltimateRepeatTargets,
             },
         },
     };

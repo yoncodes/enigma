@@ -509,18 +509,6 @@ pub fn run_ai_queue_refresh(
             drain::run_command_group(managers, pool, catalog, determinism, context, ops)?,
         );
     }
-    append(
-        &mut result,
-        super::hidden_enemy_moxie::run(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            crate::engine::runtime::determinism::HiddenMoxieBoundary::Refill,
-            &merged_owners,
-        )?,
-    );
     Ok(result)
 }
 
