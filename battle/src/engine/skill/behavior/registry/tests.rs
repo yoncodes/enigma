@@ -1230,3 +1230,12 @@ fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
         ]
     );
 }
+
+#[test]
+fn only_bloodlust_replaces_the_generic_leech() {
+    let replacing = definitions()
+        .filter(|definition| definition.replaces_generic_leech)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(replacing, [DefinitionKey::new(20010, "Bloodlust")]);
+}

@@ -145,6 +145,7 @@ pub struct BehaviorDefinition {
     pub death_settlement: DeathSettlement,
     pub references: fn(&ParsedBehavior) -> RuleReferences,
     pub heals: bool,
+    pub replaces_generic_leech: bool,
     pub after_hit_consequence: Option<crate::engine::skill::condition::registry::ConsequencePolicy>,
     pub card_play_role: CardPlayRole,
     pub condition_route_override: Option<ConditionRouteOverride>,
@@ -313,6 +314,7 @@ pub const fn definition<H: BehaviorHandler>(
         death_settlement: DeathSettlement::ActionBoundary,
         references: H::references,
         heals: false,
+        replaces_generic_leech: false,
         after_hit_consequence: None,
         card_play_role: CardPlayRole::Action,
         condition_route_override: None,
@@ -344,6 +346,7 @@ pub enum BehaviorFlag {
     Heals,
     AfterHitCast,
     AfterHitCastCleanup,
+    ReplacesGenericLeech,
 }
 
 pub const fn with_flags(
@@ -354,6 +357,7 @@ pub const fn with_flags(
     while index < flags.len() {
         match flags[index] {
             BehaviorFlag::Heals => definition.heals = true,
+            BehaviorFlag::ReplacesGenericLeech => definition.replaces_generic_leech = true,
             BehaviorFlag::AfterHitCast => {
                 definition.after_hit_consequence =
                     Some(crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast)
@@ -1014,7 +1018,7 @@ behavior_definitions! {
     [60232] "HealByTwoAttr" => crate::engine::damage::handler::Handler, HealByTwoAttr, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_two_attr_heal;
     [60179] "HealOrAddBuffByHp" => super::heal_or_buff::Handler, HealOrAddBuffByHp, AfterDamage, destination, @flags[Heals], super::heal_or_buff::supports;
     [60309] "FakeHpToHeal" => super::fake_hp::Handler, FakeHpToHeal, AfterDamage, once_destination, @flags[Heals];
-    [20010] "Bloodlust" => crate::engine::damage::handler::Handler, Bloodlust, AfterDamage, destination, crate::engine::damage::handler::supports_bloodlust;
+    [20010] "Bloodlust" => crate::engine::damage::handler::Handler, Bloodlust, AfterDamage, destination, @flags[ReplacesGenericLeech], crate::engine::damage::handler::supports_bloodlust;
     [30005] "LostLife" => crate::engine::damage::handler::loss::GuardHandler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
     [30006] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, immediate_death_destination, crate::engine::damage::handler::loss::supports;
     [30018] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;

@@ -42,10 +42,10 @@ pub(in super::super) fn damage_ops(
 ) -> Result<DamageOps, super::super::SkillOpError> {
     let source_uid = invocation.plan.source_uid;
     let skill_id = invocation.plan.skill_id;
-    let skill_bloodlust = catalog.get(effect_skill_id).is_some_and(|effect| {
+    let replaces_generic_leech = catalog.get(effect_skill_id).is_some_and(|effect| {
         effect.slots.iter().any(|slot| {
-            slot.behavior.spec.kind
-                == crate::engine::skill::behavior::classify::BehaviorKind::Bloodlust
+            crate::engine::skill::behavior::registry::find(&slot.behavior)
+                .is_some_and(|definition| definition.replaces_generic_leech)
         })
     });
     let riposte_damage = RiposteDamage::for_action(
@@ -450,7 +450,7 @@ pub(in super::super) fn damage_ops(
                 }
             }
             crit_count += i32::from(is_crit);
-            if !skill_bloodlust && let HpCommand::Damage(damage) = &mut resolved.command {
+            if !replaces_generic_leech && let HpCommand::Damage(damage) = &mut resolved.command {
                 let attack_rate = attack_attributes
                     .iter()
                     .filter(|(attr, _)| *attr == crate::engine::entity::attr::AttrId::LeechRate)
