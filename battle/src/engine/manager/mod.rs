@@ -4,6 +4,7 @@ pub mod attribute;
 pub mod battle_rule;
 pub mod buff;
 pub mod card;
+pub(crate) mod cloth_skill;
 pub mod conduit;
 mod configured_rule_progress;
 pub mod contract;
@@ -71,6 +72,7 @@ pub struct BattleManagers {
     pub battle_rule: battle_rule::BattleRuleManager,
     pub(crate) buff: BuffManager,
     pub card: CardManager,
+    pub(crate) cloth_skill: cloth_skill::ClothSkillManager,
     pub conduit: ConduitManager,
     pub contract: contract::ContractManager,
     pub emitter: EmitterManager,
@@ -498,6 +500,7 @@ impl BattleManagers {
         crate::engine::skill::buff_act::each_change_attr::seed(&mut managers);
         managers.card.set_catalog(catalog);
         managers.card.seed(fight);
+        managers.cloth_skill = cloth_skill::ClothSkillManager::seed(fight);
         managers.conduit = ConduitManager::configured(catalog, fight);
         managers.entity = entity::EntityManager::configured(catalog, fight);
         if fight_version == FightVersion::V7 {

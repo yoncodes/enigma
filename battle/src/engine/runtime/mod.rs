@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use sonettobuf::{
     CardInfo, Fight, FightRound, FightStatistics, HeroExAttribute, HeroSpAttribute,
     RedealCardInfoPush, UseCardStatistics,
@@ -53,7 +51,6 @@ pub struct BattleRuntime {
     pending_redeal: Option<RedealCardInfoPush>,
     // These owners already ran RoundStartCondition/100 while entering the wave.
     wave_entry_condition_uids: Vec<i64>,
-    cloth_skill_uses: HashMap<i32, usize>,
     cloth_redealt: bool,
     objectives: objective::ObjectiveProgress,
 }
@@ -673,7 +670,6 @@ impl BattleRuntime {
             determinism,
             pending_redeal: None,
             wave_entry_condition_uids: Vec::new(),
-            cloth_skill_uses: HashMap::new(),
             cloth_redealt: false,
             objectives: Default::default(),
         })

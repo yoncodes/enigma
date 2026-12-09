@@ -69,20 +69,13 @@ impl BattleRuntime {
             ClothSkillType::ClothSkill => {
                 let source_uid = request.from_id.unwrap_or_default();
                 let skill_id = request.skill_id?;
-                let use_count = self.cloth_skill_uses.get(&skill_id).copied().unwrap_or(0);
+                let use_count = self.managers.cloth_skill.ready_uses(skill_id)?;
                 let cloth_id = self.fight.attacker.as_ref()?.cloth_id;
                 let (cost, next_cost, cooldown) = self
                     .catalog_data
                     .expect("battle runtime was not constructed with a catalog")
                     .cloth_skill_terms(cloth_id, skill_id, use_count)?;
-                let skill_info = self
-                    .fight
-                    .attacker
-                    .as_ref()?
-                    .skill_infos
-                    .iter()
-                    .find(|skill| skill.skill_id == Some(skill_id))?;
-                if skill_info.cd.unwrap_or_default() > 0 || self.managers.player.power() < cost {
+                if self.managers.player.power() < cost {
                     return None;
                 }
                 let pool = crate::engine::skill::target::TargetPool::from_fight_with_catalog(
@@ -128,18 +121,13 @@ impl BattleRuntime {
                 .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
                 .ok()?;
                 self.managers.player.pay(cost)?;
-                *self.cloth_skill_uses.entry(skill_id).or_default() += 1;
+                self.managers
+                    .cloth_skill
+                    .record_use(skill_id, next_cost, cooldown);
                 self.objectives.record_tuning_use();
                 if let Some(attacker) = self.fight.attacker.as_mut() {
                     attacker.power = Some(self.managers.player.power());
-                    if let Some(skill) = attacker
-                        .skill_infos
-                        .iter_mut()
-                        .find(|skill| skill.skill_id == Some(skill_id))
-                    {
-                        skill.need_power = Some(next_cost);
-                        skill.cd = Some(cooldown);
-                    }
+                    self.managers.cloth_skill.project(&mut attacker.skill_infos);
                 }
                 let redeal = result.outcomes.iter().find_map(|outcome| {
                     let executor::RuleOutcome::Card(changes) = outcome else {

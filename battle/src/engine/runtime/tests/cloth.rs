@@ -203,7 +203,7 @@ fn tuning_removes_the_first_non_ultimate_and_grants_capped_moxie() {
     assert_eq!(runtime.managers.player.power(), 61);
     assert_eq!(runtime.managers.card.hand(), cards);
     assert_eq!(runtime.fight.attacker.as_ref().unwrap().skill_infos, terms);
-    assert!(runtime.cloth_skill_uses.is_empty());
+    assert_eq!(runtime.managers.cloth_skill.uses(30010502), 0);
 
     for (power, expected) in [(61, 71), (99, 99)] {
         use sonettobuf::effect_type_enum::EffectType;
@@ -292,7 +292,7 @@ fn tuning_adds_each_precast_and_settles_composition_before_the_next() {
     let hand = runtime.managers.card.hand().to_vec();
     assert!(runtime.use_cloth_skill(request(11)).is_none());
     assert_eq!(runtime.managers.player.power(), 99);
-    assert!(runtime.cloth_skill_uses.is_empty());
+    assert_eq!(runtime.managers.cloth_skill.uses(30010501), 0);
     assert_eq!(runtime.fight.attacker.as_ref().unwrap().skill_infos, terms);
     assert_eq!(runtime.managers.card.hand(), hand);
     let reply = runtime.use_cloth_skill(request(10)).unwrap();

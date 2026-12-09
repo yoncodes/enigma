@@ -116,10 +116,9 @@ impl BattleRuntime {
         let action_round = self.round_state.begin_round();
         self.cloth_redealt = false;
         self.fight.cur_round = Some(self.round_state.cur_round);
+        self.managers.cloth_skill.begin_round();
         if let Some(attacker) = self.fight.attacker.as_mut() {
-            for skill in &mut attacker.skill_infos {
-                skill.cd = Some(skill.cd.unwrap_or_default().saturating_sub(1).max(0));
-            }
+            self.managers.cloth_skill.project(&mut attacker.skill_infos);
         }
         // Next-round start mechanics ran at the end of the preceding command and already own
         // this round's reaction quotas. Reset the remaining per-action manager state here.
