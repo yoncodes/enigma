@@ -377,7 +377,7 @@ impl CardManager {
         self.restored_anchors.clear();
         self.refilled.clear();
         self.clear_action_phase();
-        self.clear_opening_deal();
+        self.close_opening_deal();
         self.queued_use_cards.clear();
         for card_id in std::mem::take(&mut self.pending_temporary) {
             if !self.expiring_temporary.contains(&card_id) {

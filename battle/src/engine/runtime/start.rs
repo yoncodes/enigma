@@ -286,10 +286,7 @@ impl BattleRuntime {
                 .cloned()
                 .collect()
         } else {
-            self.round
-                .as_ref()
-                .map(|round| round.team_a_cards1.clone())
-                .unwrap_or_else(|| cards.clone())
+            cards.clone()
         };
         for card in &mut deal_cards {
             card.energy = Some(0);
