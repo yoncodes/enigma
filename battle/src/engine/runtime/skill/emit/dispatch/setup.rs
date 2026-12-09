@@ -405,15 +405,7 @@ pub(super) fn prepare<'a>(
         });
     }
     let has_healing = effect.slots.iter().any(|slot| {
-        matches!(
-            slot.behavior.spec.kind,
-            BehaviorKind::Heal
-                | BehaviorKind::HealCantCrit
-                | BehaviorKind::HealByTwoAttr
-                | BehaviorKind::HealOrAddBuffByHp
-                | BehaviorKind::FakeHpToHeal
-                | BehaviorKind::NuoDiKaDamage
-        )
+        behavior::registry::find(&slot.behavior).is_some_and(|definition| definition.heals)
     });
     if (active_phase == Some(SkillPhase::Immediate) || matches!(trigger, SkillOpTrigger::Event(_)))
         && has_healing

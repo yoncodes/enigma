@@ -1196,3 +1196,37 @@ fn add_buff_duration_uses_the_normal_per_target_owner() {
         TargetEmissionMode::Each
     );
 }
+
+#[test]
+fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
+    let mut heals = definitions()
+        .filter(|definition| definition.heals)
+        .map(|definition| definition.key.opcode)
+        .collect::<Vec<_>>();
+    heals.sort_unstable();
+    assert_eq!(
+        heals,
+        [20001, 20016, 20018, 60179, 60209, 60232, 60309, 90001]
+    );
+    let mut consequences = definitions()
+        .filter_map(|definition| {
+            definition
+                .after_hit_consequence
+                .map(|policy| (definition.key.opcode, policy))
+        })
+        .collect::<Vec<_>>();
+    consequences.sort_unstable_by_key(|(opcode, _)| *opcode);
+    assert_eq!(
+        consequences,
+        [
+            (
+                50008,
+                crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast
+            ),
+            (
+                60010,
+                crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCastCleanup
+            ),
+        ]
+    );
+}

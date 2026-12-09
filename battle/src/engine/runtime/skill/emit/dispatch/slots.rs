@@ -368,7 +368,7 @@ pub(super) fn emit(
             continue;
         }
         let consequence =
-            if let Some(consequence) = followup_consequence(slot, active_phase, definition.kind) {
+            if let Some(consequence) = followup_consequence(slot, active_phase, definition) {
                 consequence
             } else {
                 consequence_policy(
@@ -757,11 +757,9 @@ fn later_condition_runs_in_phase(
 fn followup_consequence(
     slot: &SkillEffectSlot,
     phase: Option<SkillPhase>,
-    kind: crate::engine::skill::behavior::classify::BehaviorKind,
+    definition: &crate::engine::skill::behavior::registry::BehaviorDefinition,
 ) -> Option<ConsequencePolicy> {
-    use crate::engine::skill::{
-        behavior::classify::BehaviorKind, condition::registry::AFTER_ATTACK_KEY,
-    };
+    use crate::engine::skill::condition::registry::AFTER_ATTACK_KEY;
 
     let [condition] = slot.conditions.as_slice() else {
         return None;
@@ -772,11 +770,7 @@ fn followup_consequence(
     {
         return None;
     }
-    match kind {
-        BehaviorKind::DirectUseSkill => Some(ConsequencePolicy::AfterHitCast),
-        BehaviorKind::DisperseForce2 => Some(ConsequencePolicy::AfterHitCastCleanup),
-        _ => None,
-    }
+    definition.after_hit_consequence
 }
 
 fn consequence_policy(
