@@ -64,7 +64,7 @@ impl BuffManager {
             };
             let before = active.buff.clone();
             let value = special_count_value(active.buff.act_common_params.as_deref()) + count;
-            active.buff.act_common_params = Some(format!("1003#{value}"));
+            active.buff.act_common_params = Some(format!("{}#{value}", special_count_act_id()));
             changed.push(BuffUpdateResult {
                 source_uid: before.from_uid.unwrap_or_default(),
                 target_uid: owner_uid,
@@ -343,8 +343,22 @@ pub(super) fn special_count_value(raw: Option<&str>) -> i32 {
     let Some((act_id, value)) = raw.and_then(|raw| raw.split_once('#')) else {
         return 0;
     };
-    if act_id.trim() != "1003" {
+    if act_id.trim().parse() != Ok(special_count_act_id()) {
         return 0;
     }
-    value.trim().parse().unwrap_or_default()
+    value
+        .trim()
+        .parse()
+        .expect("special count params hold an integer count")
+}
+
+fn special_count_act_id() -> i32 {
+    crate::engine::skill::buff_act::registry::definitions()
+        .find(|definition| {
+            definition.kind
+                == crate::engine::skill::buff_act::registry::BuffActKind::SpecialCountContinueChannelBuff
+        })
+        .expect("the special count act is registered")
+        .key
+        .opcode
 }
