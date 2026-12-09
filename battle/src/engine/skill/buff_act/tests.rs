@@ -175,10 +175,7 @@ fn buff_act_type_can_own_its_runtime_event() {
         registry::runtime_event(731, "CastChannel", 0),
         Some(EventKind::RoundStart)
     );
-    assert_eq!(
-        registry::runtime_event(770, "InjuryBank", 0),
-        Some(EventKind::HpLost)
-    );
+    assert_eq!(registry::runtime_event(770, "InjuryBank", 0), None);
     assert_eq!(registry::runtime_event(719, "PowerMaxAdd", 103), None);
     assert_eq!(
         registry::runtime_event(503, "AddToTarget", 209),

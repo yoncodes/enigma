@@ -5,7 +5,10 @@ use crate::engine::{
     event::{bus::EventBus, kind::EventKind, subscription::SubscriptionKey},
     manager::buff::BuffGrant,
     runtime::executor::execute_test_rule_op,
-    skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    skill::{
+        rule::{CommandOrigin, DefinitionKey, RuleDomain},
+        target::TargetPool,
+    },
 };
 
 #[test]
@@ -228,61 +231,20 @@ fn stored_injury_crossing_a_threshold_heals_each_living_ally() {
         ..Default::default()
     };
     let managers = BattleManagers::seeded(&fight);
-    let pool = TargetPool::from_fight(&fight);
-    let subscriber = BuffActSubscriber {
-        owner_uid: 10,
-        source_uid: 10,
-        buff_uid: 20,
-        buff_id: 30800141,
-        team_type: 1,
-        owner_alive: true,
-        amount: 1,
-        key: SubscriptionKey::new(
-            EventKind::HpLost,
-            crate::engine::skill::rule::DefinitionKey::new(770, "InjuryBank"),
-        ),
-        act_type: "InjuryBank".to_owned(),
-        effect_time: 0,
-        effect_condition: 0,
-        args: vec![101, 200, 30800161, 30, 100, 100],
-        raw: "770#101#200#30800161#30#100#100".to_owned(),
-    };
-    let event = BattleEvent::HpLost {
-        origin: crate::engine::skill::rule::CommandOrigin {
-            domain: crate::engine::skill::rule::RuleDomain::Behavior,
-            key: crate::engine::skill::rule::DefinitionKey::new(1, "Damage"),
-        },
-        source_uid: -1,
-        skill_id: 1,
-        target_uid: 10,
-        amount: 100,
-        requested_loss: None,
-        damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
-        buff_uid: None,
-    };
-
-    let ops = runtime_rule_ops(&managers, &pool, &subscriber, &event).unwrap();
-
+    let gain = damage::plan(&managers, 10, 100).unwrap().unwrap();
     assert!(matches!(
-        ops.as_slice(),
-        [
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(BuffSetState {
-                params: Some(params),
-                ..
-            }))),
-            RuleOp::BuffFeatureMarker { effect_num: 10, .. },
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
-                target_uid: 10,
-                amount: 100,
-                ..
-            }))),
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
-                target_uid: 11,
-                amount: 100,
-                ..
-            })))
-        ] if params == "770#30#200"
+        gain.update,
+        BuffCommand::SetState(BuffSetState { params: Some(params), .. })
+            if params == "770#30#200"
     ));
+    assert_eq!(gain.marker.effect_num, 10);
+    assert_eq!(
+        gain.heals
+            .iter()
+            .map(|heal| (heal.target_uid, heal.amount))
+            .collect::<Vec<_>>(),
+        [(10, 100), (11, 100)]
+    );
 }
 
 #[test]

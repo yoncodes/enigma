@@ -129,7 +129,7 @@ pub(crate) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         return Some(Vec::new());
     }
     let rule = Rule::parse(&subscriber.args)?;
-    let amount = rule.amount(heal.amount, heal.cast.map(HealCast::skill_id));
+    let amount = rule.amount(heal.amount, heal.cast.and_then(HealCast::skill_id));
     if amount <= 0 {
         return Some(Vec::new());
     }

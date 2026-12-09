@@ -445,9 +445,7 @@ pub(in super::super) fn damage_ops(
                 }) {
                     additional_damage_commands.push(LinkedHit {
                         target_uid,
-                        commands: crate::engine::skill::buff_act::absorb_hurt::route(
-                            managers, pool, command,
-                        ),
+                        commands: vec![command],
                     });
                 }
             }
@@ -466,11 +464,7 @@ pub(in super::super) fn damage_ops(
                 ))
                 .filter(|leech| leech.rate > 0 && leech.efficacy > 0);
             }
-            damage_commands.extend(crate::engine::skill::buff_act::absorb_hurt::route(
-                managers,
-                pool,
-                resolved.command,
-            ));
+            damage_commands.push(resolved.command);
         }
         for (_, additional, uses_extra_lane, origin) in &additional {
             if additional.requires_assassination && !assassination.assassinate {
@@ -656,9 +650,7 @@ pub(in super::super) fn damage_ops(
                 }
                 additional_damage_commands.push(LinkedHit {
                     target_uid,
-                    commands: crate::engine::skill::buff_act::absorb_hurt::route(
-                        managers, pool, command,
-                    ),
+                    commands: vec![command],
                 });
             }
         }

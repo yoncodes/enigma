@@ -20,6 +20,20 @@ pub(in crate::engine::manager) fn resolved_heal(command: HpCommand) -> Option<Re
 }
 
 impl HpExecution {
+    pub(crate) fn parts(&self) -> impl Iterator<Item = &Self> {
+        self.redirected.as_deref().into_iter().chain([self])
+    }
+
+    pub(crate) fn take_deaths(&mut self) -> Vec<super::PendingDeath> {
+        let mut deaths = self
+            .redirected
+            .iter_mut()
+            .flat_map(|hit| hit.changes.take_deaths_with_shares())
+            .collect::<Vec<_>>();
+        deaths.extend(self.changes.take_deaths_with_shares());
+        deaths
+    }
+
     pub(crate) fn critical_heal(&self) -> bool {
         self.changes.hp.is_some()
             && self
@@ -29,7 +43,17 @@ impl HpExecution {
     }
 
     pub(crate) fn events(&self) -> Vec<BattleEvent> {
-        let mut events = self.changes.events();
+        let mut events: Vec<_> = self
+            .redirected
+            .iter()
+            .flat_map(|hit| hit.events())
+            .chain(
+                self.injury_bank
+                    .iter()
+                    .flat_map(|settlement| settlement.events()),
+            )
+            .collect();
+        events.extend(self.changes.events());
         if let Some(heal) = &self.resolved_heal {
             events.push(BattleEvent::HealResolved(HealResolvedEvent {
                 source_uid: self.changes.source_uid,

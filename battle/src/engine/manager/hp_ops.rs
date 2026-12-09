@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) mod injury_bank;
+
 pub(super) struct HpPlan {
     command: hp::HpCommand,
     fake_hp: Option<crate::engine::skill::buff_act::lost_hp_to_fake_hp::DamagePlan>,
@@ -11,6 +13,7 @@ pub(super) struct HpPlan {
     foundation_counter: Option<FoundationCounterPlan>,
     ripple: ripple::Preparation,
     hp_loss_state: Vec<HpLossStatePlan>,
+    injury_bank: Vec<injury_bank::Plan>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
 }
 
@@ -70,32 +73,42 @@ impl BattleManagers {
         &mut self,
         command: hp::HpCommand,
     ) -> Result<hp::HpChanges, hp::HpCommandError> {
-        self.execute_hp_commit_with_target_count(command, 1)
-            .map(|commit| commit.changes)
+        let plan = self.prepare_hp_commit(command, 1)?;
+        if !plan.injury_bank.is_empty() {
+            return Err(hp::HpCommandError::MissingInjuryBankOutcome);
+        }
+        Ok(self.commit_hp(plan).changes)
     }
 
     pub(crate) fn execute_rule_hp(
         &mut self,
         command: hp::HpCommand,
     ) -> Result<HpExecution, hp::HpCommandError> {
-        let commit = self.execute_hp_commit_with_target_count(command, 1)?;
+        let plan = self.prepare_hp_commit(command, 1)?;
+        let commit = self.commit_hp(plan);
+        Ok(self.finish_hp_execution(commit))
+    }
+
+    pub(super) fn finish_hp_execution(&mut self, commit: HpCommit) -> HpExecution {
         let indicator = self
             .record_damage_indicator(commit.changes.target_uid, commit.changes.applied_damage());
-        Ok(HpExecution {
+        HpExecution {
+            redirected: None,
             changes: commit.changes,
             resolved_heal: commit.resolved_heal,
+            injury_bank: commit.injury_bank,
             before_hp_markers: commit.before_hp_markers,
             after_hp_markers: commit.after_hp_markers,
             shield_counter_credits: commit.shield_counter_credits,
             indicator,
-        })
+        }
     }
 
-    fn execute_hp_commit_with_target_count(
-        &mut self,
+    fn prepare_hp_commit(
+        &self,
         command: hp::HpCommand,
         target_count: usize,
-    ) -> Result<HpCommit, hp::HpCommandError> {
+    ) -> Result<HpPlan, hp::HpCommandError> {
         let mut plan = self.plan_hp(
             command,
             target_count,
@@ -105,7 +118,7 @@ impl BattleManagers {
         )?;
         let mut staged = self.clone();
         staged.prepare_damage_state(&mut plan)?;
-        Ok(self.commit_hp(plan))
+        Ok(plan)
     }
 
     pub(super) fn plan_hp(
@@ -308,6 +321,7 @@ impl BattleManagers {
             foundation_counter,
             ripple,
             hp_loss_state: Vec::new(),
+            injury_bank: Vec::new(),
             shield_counter_credits: Vec::new(),
         })
     }
@@ -316,15 +330,16 @@ impl BattleManagers {
         &mut self,
         plan: &mut HpPlan,
     ) -> Result<(), hp::HpCommandError> {
-        let mut hp = self.hp.clone();
-        let mut losses = Vec::new();
-        for command in plan.share.iter().flat_map(|share| &share.shares) {
-            let changes = hp.commit_validated_command(*command, hp::DamageSettlement::default());
-            hp.validate_segment_loss(&changes)?;
-            losses.extend(hp_loss(&changes).map(|(uid, amount)| (uid, amount, None)));
-        }
-        let changes = plan.commit_damage(&mut hp);
-        hp.validate_segment_loss(&changes)?;
+        let injury_bank::Projection {
+            shares,
+            changes,
+            banks,
+        } = injury_bank::settle(self, plan)?;
+        plan.injury_bank = banks;
+        let mut losses: Vec<_> = shares
+            .into_iter()
+            .map(|(uid, amount)| (uid, amount, None))
+            .collect();
         losses.push((
             changes.target_uid,
             hp_loss(&changes).map_or(0, |(_, amount)| amount),
@@ -354,6 +369,9 @@ impl BattleManagers {
     }
 
     pub(super) fn commit_hp_preview(&mut self, plan: &HpPlan) {
+        for bank in &plan.injury_bank {
+            bank.project_heals(&mut self.hp);
+        }
         if let Some(state) = &plan.foundation_counter {
             self.commit_buff(state.buff.clone());
         }
@@ -397,6 +415,11 @@ impl BattleManagers {
                 before_hp_markers.push(state.marker);
             }
         }
+        let injury_bank = plan
+            .injury_bank
+            .into_iter()
+            .map(|bank| bank.commit(self))
+            .collect();
         let shared_hurt = plan.share.map(|share| {
             let consumed = self.commit_buff(share.consume);
             let shares = share
@@ -484,6 +507,7 @@ impl BattleManagers {
         HpCommit {
             changes,
             resolved_heal: hp::healing::resolved_heal(command),
+            injury_bank,
             shield_counter_credits: plan.shield_counter_credits,
             before_hp_markers,
             after_hp_markers,

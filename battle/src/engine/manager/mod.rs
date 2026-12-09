@@ -185,8 +185,10 @@ pub(crate) fn flat_feature_attribute_delta(
 }
 
 pub(crate) struct HpExecution {
+    pub(crate) redirected: Option<Box<HpExecution>>,
     pub changes: hp::HpChanges,
     pub(super) resolved_heal: Option<hp::healing::ResolvedHeal>,
+    pub(crate) injury_bank: Vec<hp_ops::injury_bank::Settlement>,
     pub before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
@@ -196,6 +198,7 @@ pub(crate) struct HpExecution {
 struct HpCommit {
     changes: hp::HpChanges,
     resolved_heal: Option<hp::healing::ResolvedHeal>,
+    injury_bank: Vec<hp_ops::injury_bank::Settlement>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,

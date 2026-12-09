@@ -164,12 +164,14 @@ pub struct HealResolvedEvent {
 pub enum HealCast {
     Direct(i32),
     Reaction(i32),
+    Passive,
 }
 
 impl HealCast {
-    pub fn skill_id(self) -> i32 {
+    pub fn skill_id(self) -> Option<i32> {
         match self {
-            Self::Direct(skill_id) | Self::Reaction(skill_id) => skill_id,
+            Self::Direct(skill_id) | Self::Reaction(skill_id) => Some(skill_id),
+            Self::Passive => None,
         }
     }
 }

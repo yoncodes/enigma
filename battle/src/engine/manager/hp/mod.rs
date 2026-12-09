@@ -596,6 +596,8 @@ pub enum HpCommandError {
     InvalidPersonalShieldState,
     InvalidShareHurtState,
     InvalidHpLossState,
+    InjuryBankDidNotConverge,
+    MissingInjuryBankOutcome,
 }
 
 #[derive(Debug, Clone, Default)]

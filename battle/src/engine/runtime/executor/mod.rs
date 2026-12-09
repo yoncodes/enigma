@@ -187,16 +187,15 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::BuffBatch(changes))
         }
         RuleOp::Command(BattleCommand::Hp(command)) => {
-            let command = crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                &managers.buff,
-                &managers.hp,
-                command,
-            );
-            let execution = managers.execute_rule_hp(command)?;
-            for event in execution.events() {
+            let mut hits = managers.execute_rule_hp_batch(vec![command])?;
+            let mut hit = hits
+                .pop()
+                .expect("a single HP command commits one primary result");
+            hit.redirected = hits.pop().map(Box::new);
+            for event in hit.events() {
                 events.push(event);
             }
-            Ok(RuleOutcome::Hp(Box::new(execution)))
+            Ok(RuleOutcome::Hp(Box::new(hit)))
         }
         RuleOp::Command(BattleCommand::MissingHpHeal(heal)) => {
             let Some(execution) = heal.settle(managers)? else {
@@ -217,16 +216,6 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::Hp(Box::new(execution)))
         }
         RuleOp::Command(BattleCommand::HpBatch(commands)) => {
-            let commands = commands
-                .into_iter()
-                .map(|command| {
-                    crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                        &managers.buff,
-                        &managers.hp,
-                        command,
-                    )
-                })
-                .collect();
             let batch = managers.execute_rule_hp_batch(commands)?;
             for execution in &batch {
                 for event in execution.events() {
@@ -235,16 +224,7 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::HpBatch(batch))
         }
-        RuleOp::Command(BattleCommand::LinkedDamage(mut hits)) => {
-            for hit in &mut hits {
-                for command in &mut hit.commands {
-                    *command = crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                        &managers.buff,
-                        &managers.hp,
-                        *command,
-                    );
-                }
-            }
+        RuleOp::Command(BattleCommand::LinkedDamage(hits)) => {
             let batch = managers.execute_linked_damage(hits)?;
             for execution in &batch {
                 for event in execution.events() {
