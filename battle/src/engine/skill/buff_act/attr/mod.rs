@@ -37,7 +37,11 @@ fn added_max_hp_rule_op(
     if amount_delta == 0 {
         return None;
     }
-    let after_permille = total_hp_permille(managers, feature.owner_uid, None);
+    let after_permille = total_hp_permille(
+        &managers.buff.active_features(&managers.hp),
+        feature.owner_uid,
+        None,
+    );
     max_hp_adjustment(managers, feature, amount_delta, after_permille, command)
 }
 
@@ -56,7 +60,11 @@ fn removed_max_hp_rule_op(
         feature.buff_id,
         feature.buff_uid,
     );
-    let after_permille = total_hp_permille(managers, feature.owner_uid, replacement_uid);
+    let after_permille = total_hp_permille(
+        &managers.buff.active_features(&managers.hp),
+        feature.owner_uid,
+        replacement_uid,
+    );
     let self_replaced = feature.source_uid == feature.owner_uid
         && positive_hp_permille(feature)
         && replacement_uid
@@ -98,14 +106,12 @@ fn max_hp_adjustment(
     }))))
 }
 
-fn total_hp_permille(
-    managers: &BattleManagers,
+pub(super) fn total_hp_permille(
+    features: &[ActiveBuffFeature],
     owner_uid: i64,
     excluded_buff_uid: Option<i64>,
 ) -> i32 {
-    managers
-        .buff
-        .active_features(&managers.hp)
+    features
         .iter()
         .filter(|feature| {
             feature.owner_uid == owner_uid && Some(feature.buff_uid) != excluded_buff_uid
@@ -134,7 +140,11 @@ pub(super) fn settle_mode_hp_change(
     } else {
         (basis.saturating_sub(flat_delta), basis)
     };
-    let permille = total_hp_permille(managers, owner_uid, None);
+    let permille = total_hp_permille(
+        &managers.buff.active_features(&managers.hp),
+        owner_uid,
+        None,
+    );
     flat_delta.saturating_add(scaled_hp(after, permille) - scaled_hp(before, permille))
 }
 
