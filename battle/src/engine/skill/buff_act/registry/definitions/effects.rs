@@ -46,7 +46,7 @@ buff_act_definitions! {
     (201 as PERIODIC_CURE_KEY, "Cure") => Cure,
         opening_round_start: OpeningRoundStart::LaterRoundsOnly,
         runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
-        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
+        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), settles_outside_round_start_frame: true, wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_round_end_dot, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(202, "Dot"), &[EffectType::Dot as i32]));

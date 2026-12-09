@@ -54,6 +54,7 @@ macro_rules! buff_act_definitions {
             $(, timed_apply_uid_reservations: $timed_apply_uid_reservations:literal)?
             $(, initial_common_params: $initial_common_params:literal)?
             $(, grant_params: $grant_params:ident)?
+            $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
@@ -123,6 +124,7 @@ macro_rules! buff_act_definitions {
                     timed_apply_uid_reservations: buff_act_definitions!(@count $($timed_apply_uid_reservations)?),
                     initial_common_params: buff_act_definitions!(@some $($initial_common_params)?),
                     grant_params: buff_act_definitions!(@grant_params $($grant_params)?),
+                    settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
                 },
                 supports: buff_act_definitions!(@supports $($supports)?),

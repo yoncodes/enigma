@@ -257,6 +257,7 @@ pub struct BuffActStateDefinition {
     pub timed_apply_uid_reservations: i32,
     pub initial_common_params: Option<&'static str>,
     pub grant_params: Option<GrantParams>,
+    pub settles_outside_round_start_frame: bool,
     pub initial: Option<BuffActInitialStateRule>,
 }
 
