@@ -249,10 +249,7 @@ pub(super) fn drain_command(
     } else {
         VecDeque::new()
     };
-    events.retain(|event| {
-        !matches!(event, BattleEvent::EntityDied(death)
-            if state.defeats.holds_redefeat(death.target_uid))
-    });
+    state.defeats.hold_redefeat_events(&mut events);
     state.assist_actions.record_grants(&frame_path, &events);
     let team_layer_settlements = managers.buff.settle_team_buff_layers(&events, catalog);
     let mut event_groups = match &outcome {

@@ -33,6 +33,7 @@ pub(super) fn completion(queue: &mut VecDeque<QueuedOp>, cast: &[usize]) -> Opti
     })
 }
 
+// A cast's summon entries publish at its CompleteCombatantSummons step, after the cast settles.
 pub(super) fn hold(
     queue: &mut VecDeque<QueuedOp>,
     cast: &[usize],

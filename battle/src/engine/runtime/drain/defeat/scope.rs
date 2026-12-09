@@ -48,8 +48,14 @@ impl Settlements {
 
     // A subject defeated again while its recovered defeat is still settling
     // stays with that settlement instead of starting a second defeat.
-    pub(in crate::engine::runtime::drain) fn holds_redefeat(&self, target_uid: i64) -> bool {
-        self.recovering(target_uid).is_some()
+    pub(in crate::engine::runtime::drain) fn hold_redefeat_events(
+        &self,
+        events: &mut Vec<BattleEvent>,
+    ) {
+        events.retain(|event| {
+            !matches!(event, BattleEvent::EntityDied(death)
+                if self.recovering(death.target_uid).is_some())
+        });
     }
 
     pub(in crate::engine::runtime::drain) fn absorb_redefeats(
