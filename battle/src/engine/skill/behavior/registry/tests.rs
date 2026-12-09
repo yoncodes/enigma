@@ -1258,6 +1258,15 @@ fn equal_threshold_limit_sharing_is_declared_on_its_life_less_conditions() {
 }
 
 #[test]
+fn only_the_magic_circle_condition_opens_a_field_level_grant() {
+    let opening = crate::engine::skill::condition::registry::definitions()
+        .filter(|definition| definition.opens_field_level_grant)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(opening, [DefinitionKey::new(711039, "AddMagicCircle")]);
+}
+
+#[test]
 fn only_add_ex_point_defers_its_self_overflow_storage() {
     let deferring = definitions()
         .filter(|definition| definition.defers_self_overflow_storage)

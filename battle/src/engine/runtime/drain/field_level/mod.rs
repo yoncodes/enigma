@@ -5,7 +5,7 @@ use crate::engine::{
     manager::field::FieldChangeKind,
     runtime::skill::SkillOpTrigger,
     skill::{
-        condition::registry::{ADD_MAGIC_CIRCLE_KEY, ReactionTimingPolicy, find_key},
+        condition::registry::{ReactionTimingPolicy, find_key},
         rule::{DefinitionKey, output::RuleOp},
     },
 };
@@ -37,7 +37,7 @@ pub(super) fn grant_scope(
         return None;
     };
     let owner = owner?;
-    (key == ADD_MAGIC_CIRCLE_KEY
+    (find_key(key.opcode, key.type_name).is_some_and(|rule| rule.opens_field_level_grant)
         && change.kind == FieldChangeKind::Level
         && change.after_level > change.before_level)
         .then(|| Scope::PendingGrant {
