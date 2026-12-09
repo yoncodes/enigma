@@ -6,7 +6,6 @@ use crate::engine::skill::rule::{CommandOrigin, RuleDomain};
 mod battle_tag;
 pub(crate) mod rouge2;
 
-const BURN_BUFF_FIGHT_CONST: i32 = 29;
 const CONTRACT_OWNER_BUFF_MAP: i32 = 30;
 const CONTRACT_BOUND_BUFF_MAP: i32 = 31;
 const MECHANIC_TUTORIAL_EPISODE_TYPE: i32 = 37;

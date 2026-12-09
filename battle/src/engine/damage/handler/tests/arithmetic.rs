@@ -136,9 +136,7 @@ fn repeated_missing_hp_heals_use_the_preceding_settlement() {
 #[test]
 fn burn_reduces_ordinary_healing_but_not_full_restores() {
     crate::test_support::init_config();
-    let burn_type = crate::catalog::BattleCatalog::new(crate::test_support::game_data())
-        .burn_buff_type_id()
-        .expect("FightConst 29 defines Burn");
+    let burn_type = 4150001;
     let fight = sonettobuf::Fight {
         attacker: Some(sonettobuf::FightTeam {
             entitys: vec![sonettobuf::FightEntityInfo {
@@ -352,4 +350,59 @@ fn missing_hp_healing_uses_the_configured_base_bucket_and_cap() {
     assert_eq!(super::heal::modified(1_000, 10, 12, &managers, &[]), 1_800);
     // Lower tier: +10% base and +5% per 10% missing HP.
     assert_eq!(super::heal::modified(1_000, 10, 13, &managers, &[]), 1_350);
+}
+
+fn healing_taken_fight(buff_ids: &[i32]) -> Fight {
+    Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                buffs: buff_ids
+                    .iter()
+                    .zip(20..)
+                    .map(|(&buff_id, uid)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(uid),
+                        duration: Some(0),
+                        count: Some(1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn scorch_reduces_healing_taken_like_burn_without_stacking() {
+    crate::test_support::init_config();
+    for buff_ids in [&[119391012][..], &[4150001, 119391012]] {
+        let managers =
+            crate::engine::manager::BattleManagers::seeded(&healing_taken_fight(buff_ids));
+        assert_eq!(
+            super::heal::modified(1_000, 10, -1, &managers, &[]),
+            850,
+            "{buff_ids:?}"
+        );
+    }
 }

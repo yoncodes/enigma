@@ -17,8 +17,6 @@ use crate::engine::{
     },
 };
 
-const BURN_HEALING_TAKEN: i32 = -150;
-
 pub(super) fn is_full_restore(behavior: &ParsedBehavior) -> bool {
     matches!(
         behavior.args.as_slice(),
@@ -180,20 +178,24 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
             )
         })
         .sum::<i32>()
-        + managers
-            .catalog()
-            .burn_buff_type_id()
-            .filter(|type_id| {
-                managers
-                    .buff
-                    .has_active_buff_id_or_type(target_uid, *type_id)
-            })
-            .map_or(0, |_| BURN_HEALING_TAKEN);
+        - burn_healing_taken_reduction(target_uid, managers);
     let healing_taken = healing_taken.saturating_sub(injury);
     (
         1000_i32.saturating_add(healing_done).max(0),
         1000_i32.saturating_add(healing_taken).max(0),
     )
+}
+
+// Burn's first argument is its Healing Taken reduction, which does not stack.
+fn burn_healing_taken_reduction(target_uid: i64, managers: &BattleManagers) -> i32 {
+    managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .filter(|feature| feature.owner_uid == target_uid && is_kind(feature, BuffActKind::Burn))
+        .filter_map(|feature| feature.values.get(1).copied())
+        .max()
+        .unwrap_or_default()
 }
 
 fn injury_rate(target_uid: i64, managers: &BattleManagers) -> i32 {

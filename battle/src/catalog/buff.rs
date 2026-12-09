@@ -179,15 +179,6 @@ impl BattleCatalog {
             .unwrap_or_default()
     }
 
-    pub(crate) fn burn_buff_type_id(self) -> Option<i32> {
-        self.game_data
-            .fight_const
-            .get(BURN_BUFF_FIGHT_CONST)?
-            .value
-            .parse()
-            .ok()
-    }
-
     pub(crate) fn buff_status(
         self,
         buff_id: i32,
