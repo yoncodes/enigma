@@ -9,25 +9,19 @@ pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
 }
 
 pub fn configured_extra_kind(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_extra_kind(skill_id))
-        .unwrap_or_default()
+    crate::catalog::BattleCatalog::global().skill_extra_kind(skill_id)
 }
 
 pub fn configured_big_skill_point(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_big_skill_point(skill_id))
-        .unwrap_or_default()
+    crate::catalog::BattleCatalog::global().skill_big_skill_point(skill_id)
 }
 
 pub fn configured_is_big_skill(skill_id: i32) -> bool {
-    crate::catalog::BattleCatalog::try_global()
-        .is_some_and(|catalog| catalog.skill_is_big(skill_id))
+    crate::catalog::BattleCatalog::global().skill_is_big(skill_id)
 }
 
 pub fn configured_is_attack(skill_id: i32) -> bool {
-    crate::catalog::BattleCatalog::try_global()
-        .is_some_and(|catalog| catalog.skill_is_attack(skill_id))
+    crate::catalog::BattleCatalog::global().skill_is_attack(skill_id)
 }
 
 pub(super) fn rule_issue(db: &GameDB, effect_id: i32, slot: u8, raw: &str) -> RuleIssue {
