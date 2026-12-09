@@ -782,7 +782,9 @@ fn alternative_life_less_threshold(slot: &SkillEffectSlot) -> Option<i32> {
     let [condition] = slot.conditions.as_slice() else {
         return None;
     };
-    if condition.type_name != "LifeLess" || !matches!(condition.opcode, 1104 | 1209 | 1304) {
+    if !crate::engine::skill::condition::registry::find_key(condition.opcode, &condition.type_name)
+        .is_some_and(|definition| definition.shares_limit_with_equal_threshold)
+    {
         return None;
     }
     match condition.kind {

@@ -1239,3 +1239,20 @@ fn only_bloodlust_replaces_the_generic_leech() {
         .collect::<Vec<_>>();
     assert_eq!(replacing, [DefinitionKey::new(20010, "Bloodlust")]);
 }
+
+#[test]
+fn equal_threshold_limit_sharing_is_declared_on_its_life_less_conditions() {
+    let mut sharing = crate::engine::skill::condition::registry::definitions()
+        .filter(|definition| definition.shares_limit_with_equal_threshold)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    sharing.sort_unstable_by_key(|key| key.opcode);
+    assert_eq!(
+        sharing,
+        [
+            DefinitionKey::new(1104, "LifeLess"),
+            DefinitionKey::new(1209, "LifeLess"),
+            DefinitionKey::new(1304, "LifeLess"),
+        ]
+    );
+}

@@ -471,12 +471,12 @@ condition_definitions! {
     [1201] "LifeLess" => parse::hp_less, predicate(&[]);
     [1101] "LifeLess" => parse::hp_less_permille, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [1103] "LifeLess" => parse::hp_less, setup_route(SetupStage::RoundStart, 1, &[]);
-    [1104] "LifeLess" => parse::hp_less, setup_route(SetupStage::RoundStartLate, 0, &[]);
+    [1104] "LifeLess" => parse::hp_less, shares_limit_with_equal_threshold(setup_route(SetupStage::RoundStartLate, 0, &[]));
     [1105] "LifeLess" => parse::hp_less, setup_route(SetupStage::AfterRoundStart, 0, &[]);
     [1203] "LifeLess" => parse::hp_less, predicate(&[]);
     [1204] "LifeLess" => parse::hp_less, incoming_attack_modifier(predicate(&[]));
-    [1304] "LifeLess" => parse::hp_less, event_target_observes(hp_thresholds(once_per_action(predicate(&[EventKind::HpLost]))));
-    [1209] "LifeLess" => parse::hp_less, event_target_observes(hp_thresholds(once_per_action(predicate(&[EventKind::HpLost]))));
+    [1304] "LifeLess" => parse::hp_less, shares_limit_with_equal_threshold(event_target_observes(hp_thresholds(once_per_action(predicate(&[EventKind::HpLost])))));
+    [1209] "LifeLess" => parse::hp_less, shares_limit_with_equal_threshold(event_target_observes(hp_thresholds(once_per_action(predicate(&[EventKind::HpLost])))));
     [2104] "LifeMore" => parse::hp_more, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [2203] "LifeMore" => parse::hp_more, predicate(&[]);
     [2210] "LifeMore" => hp::more_than_permille, attack_only(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage));
