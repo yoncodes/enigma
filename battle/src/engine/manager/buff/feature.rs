@@ -16,6 +16,8 @@ pub(super) struct ResolvedBuffFeature {
     pub stat_read_timing: crate::engine::skill::buff_act::registry::StatReadTiming,
     pub initial_state: Option<crate::engine::skill::buff_act::registry::BuffActInitialStateRule>,
     pub card_block: Option<crate::engine::skill::buff_act::registry::CardBlock>,
+    pub blocks_passive_rules: bool,
+    pub blocks_ex_skill_gain: bool,
     pub wire: Option<&'static BuffActWireDefinition>,
 }
 
@@ -341,6 +343,14 @@ pub(super) fn resolve_features_from(
                     .as_ref()
                     .and_then(|feature| feature.definition)
                     .and_then(|definition| definition.state.card_block),
+                blocks_passive_rules: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .is_some_and(|definition| definition.state.blocks_passive_rules),
+                blocks_ex_skill_gain: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .is_some_and(|definition| definition.state.blocks_ex_skill_gain),
                 wire: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)

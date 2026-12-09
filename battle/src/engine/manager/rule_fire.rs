@@ -16,10 +16,7 @@ impl From<DefinitionKey> for ProgressRule {
 
 impl BattleManagers {
     pub(crate) fn passives_disabled(&self, owner_uid: i64) -> bool {
-        self.buff.has_buff_act_kind(
-            owner_uid,
-            crate::engine::skill::buff_act::registry::BuffActKind::PassiveSkillInvalid,
-        )
+        self.buff.blocks_passive_rules(owner_uid)
     }
 
     pub(crate) fn can_fire_rule(

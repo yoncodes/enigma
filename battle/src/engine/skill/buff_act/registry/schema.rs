@@ -48,6 +48,8 @@ macro_rules! buff_act_definitions {
             $(, reserve_promotion: $reserve_event:path => $reserve_promotion:expr)?
             $(, state_consumer: $state_consumer:expr)?
             $(, card_block: $card_block:ident)?
+            $(, blocks_passive_rules: $blocks_passive_rules:expr)?
+            $(, blocks_ex_skill_gain: $blocks_ex_skill_gain:expr)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
@@ -111,6 +113,8 @@ macro_rules! buff_act_definitions {
                     reserve_promotion: buff_act_definitions!(@reserve_promotion $($reserve_event => $reserve_promotion)?),
                     consumer: buff_act_definitions!(@state_consumer $($state_consumer)?),
                     card_block: buff_act_definitions!(@card_block $($card_block)?),
+                    blocks_passive_rules: buff_act_definitions!(@flag $($blocks_passive_rules)?),
+                    blocks_ex_skill_gain: buff_act_definitions!(@flag $($blocks_ex_skill_gain)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
                 },
                 supports: buff_act_definitions!(@supports $($supports)?),
@@ -216,6 +220,8 @@ macro_rules! buff_act_definitions {
     (@state_consumer) => { false };
     (@card_block $rule:ident) => { Some(CardBlock::$rule) };
     (@card_block) => { None };
+    (@flag $value:expr) => { $value };
+    (@flag) => { false };
     (@effect_route ($time:expr, $condition:expr)) => { Some(($time, $condition)) };
     (@effect_route) => { None };
     (@initial_state $rule:ident) => { Some(BuffActInitialStateRule::$rule) };

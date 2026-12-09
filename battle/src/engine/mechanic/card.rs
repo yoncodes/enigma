@@ -381,10 +381,7 @@ impl CardMechanic {
         required_cost: impl FnOnce(ExPointKind) -> i32,
     ) -> bool {
         if let Some(power) = self.boss_ultimate_power(managers, entity.uid) {
-            return power.is_full()
-                && !managers
-                    .buff
-                    .has_buff_act_kind(entity.uid, BuffActKind::CantGetExskill);
+            return power.is_full() && !managers.buff.blocks_ex_skill_gain(entity.uid);
         }
         let kind = ExPointKind::from_wire(managers.ex_point.kind(entity.uid));
         let required = required_cost(kind);
@@ -393,10 +390,7 @@ impl CardMechanic {
         } else {
             managers.ex_point.is_full(entity.uid)
         };
-        resource_ready
-            && !managers
-                .buff
-                .has_buff_act_kind(entity.uid, BuffActKind::CantGetExskill)
+        resource_ready && !managers.buff.blocks_ex_skill_gain(entity.uid)
     }
 
     pub fn is_ultimate(

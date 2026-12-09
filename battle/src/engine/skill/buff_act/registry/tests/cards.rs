@@ -201,3 +201,21 @@ fn card_blocking_is_declared_only_by_the_control_acts() {
     assert!(CardBlock::Ultimate.blocks(0, true));
     assert!(!CardBlock::Ultimate.blocks(0, false));
 }
+
+#[test]
+fn passive_and_ex_skill_blocking_are_declared_by_their_own_acts() {
+    let declared = |flag: fn(&BuffActDefinition) -> bool| {
+        definitions()
+            .filter(|definition| flag(definition))
+            .map(|definition| definition.key)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        declared(|definition| definition.state.blocks_passive_rules),
+        [DefinitionKey::new(706, "PassiveSkillInvalid")]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.blocks_ex_skill_gain),
+        [DefinitionKey::new(722, "CantGetExskill")]
+    );
+}

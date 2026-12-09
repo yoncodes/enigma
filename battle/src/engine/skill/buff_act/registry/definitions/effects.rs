@@ -133,7 +133,7 @@ buff_act_definitions! {
     (401, "Dizzy") => Dizzy, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(401, "Dizzy"), &[EffectType::Dizzy as i32]));
     (706, "PassiveSkillInvalid") => PassiveSkillInvalid, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, blocks_passive_rules: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         supports: |args| args.is_empty(), state_consumer: true, card_block: Every,

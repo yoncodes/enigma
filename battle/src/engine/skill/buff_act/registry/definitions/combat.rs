@@ -97,7 +97,7 @@ buff_act_definitions! {
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(805, "AddPassiveSkillByLayer"), &[]));
     (722, "CantGetExskill") => CantGetExskill,
-        effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(722, "CantGetExskill"), &[EffectType::Cantgetexskill as i32]));
+        effect_time_subscription: false, supports: |_| true, state_consumer: true, blocks_ex_skill_gain: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(722, "CantGetExskill"), &[EffectType::Cantgetexskill as i32]));
     (709, "BuffAddAct") => BuffAddAct, effect_time_subscription: false,
         supports: buff_act::add_action_point::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(709, "BuffAddAct"), &[EffectType::Buffaddact as i32]));
     (716, "InjuryAbsorb") => InjuryAbsorb, effect_time_subscription: false,

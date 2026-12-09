@@ -251,6 +251,8 @@ pub struct BuffActStateDefinition {
     pub(crate) reserve_promotion: Option<ReservePromotionRoute>,
     pub consumer: bool,
     pub card_block: Option<CardBlock>,
+    pub blocks_passive_rules: bool,
+    pub blocks_ex_skill_gain: bool,
     pub initial: Option<BuffActInitialStateRule>,
 }
 
