@@ -2,7 +2,6 @@ use std::iter::Peekable;
 
 use crate::engine::{
     event::payload::BattleEvent,
-    fight::versions::FightVersion,
     manager::BattleManagers,
     skill::{
         action::{ConditionSlots, SkillInvocation, SkillRequest, SkillTarget},
@@ -23,12 +22,7 @@ pub(super) fn outputs(
     let mut outputs = Vec::with_capacity(subscribers.len());
     let mut subscribers = subscribers.into_iter().peekable();
     while let Some(subscriber) = subscribers.next() {
-        let slots = condition_slots(
-            subscriber,
-            &mut subscribers,
-            managers.fight_version(),
-            catalog,
-        );
+        let slots = condition_slots(subscriber, &mut subscribers, catalog);
         let occurrences = stack_cast::occurrences(&subscriber, managers, catalog, event);
         let plan = SkillRequest {
             source_uid: subscriber.owner_uid,
@@ -57,7 +51,6 @@ pub(super) fn outputs(
 fn condition_slots(
     subscriber: SkillSubscriber,
     remaining: &mut Peekable<impl Iterator<Item = SkillSubscriber>>,
-    version: FightVersion,
     catalog: &SkillEffectCatalog,
 ) -> ConditionSlots {
     let one = subscriber.slot_index.into();
@@ -69,8 +62,7 @@ fn condition_slots(
             && next.skill_id == subscriber.skill_id
             && next.key == subscriber.key
     };
-    if version != FightVersion::V7
-        || subscriber.key.multiplicity_policy != subscriber.key.definition
+    if subscriber.key.multiplicity_policy != subscriber.key.definition
         || !remaining.peek().is_some_and(same_subscription)
     {
         return one;

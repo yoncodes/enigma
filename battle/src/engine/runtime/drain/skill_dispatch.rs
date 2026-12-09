@@ -83,7 +83,6 @@ pub(super) fn drain_skill(
         && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
         && !(invocation.trigger == SkillTrigger::RoundEndHeal
-            && managers.fight_version() == FightVersion::V7
             && outcome
                 .winning_team()
                 .is_some_and(|winner| pool.team_type(invocation.plan.source_uid) == Some(winner)))

@@ -50,8 +50,7 @@ impl BattleManagers {
         if matches!(
             changes.operation,
             entity::EntityOperation::SummonCombatant { .. }
-        ) && self.fight_version() == FightVersion::V7
-            && let Some(team) = changes.entity.team_type
+        ) && let Some(team) = changes.entity.team_type
             && let Some((_, _, skills)) = magic_circle::opposing_round_start_skills(team, self)
         {
             for skill_id in skills {
