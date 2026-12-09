@@ -8,7 +8,7 @@ use crate::engine::{
     },
     runtime::{executor::RuleOutcome, record::FrameOwner, skill::SkillOpTrigger},
     skill::{
-        buff_act::{attr_only_cal_damage_attack, registry},
+        buff_act::registry,
         rule::{
             RuleDomain,
             output::{BattleCommand, RuleOp},
@@ -41,7 +41,7 @@ impl ChargeReceipt {
         };
         let key = consume.origin.key;
         if consume.origin.domain != RuleDomain::BuffAct
-            || !attr_only_cal_damage_attack::settles_on_defeating_hit(key.opcode, key.type_name)
+            || registry::defeating_hit_charge(key.opcode, key.type_name).is_none()
         {
             return None;
         }
@@ -98,14 +98,16 @@ pub(super) fn charges(
         for feature in managers
             .buff
             .active_features_where(&managers.hp, |act, name, _| {
-                act.is_some_and(|opcode| {
-                    attr_only_cal_damage_attack::settles_on_defeating_hit(opcode, name)
-                })
+                act.is_some_and(|opcode| registry::defeating_hit_charge(opcode, name).is_some())
             })
             .into_iter()
             .filter(|feature| feature.owner_uid == hit.target_uid)
         {
-            if let Some(op) = attr_only_cal_damage_attack::consume_rule_op(managers, &feature) {
+            let charge = feature
+                .act_id()
+                .and_then(|opcode| registry::defeating_hit_charge(opcode, &feature.act_type))
+                .expect("filtered features declare a defeating-hit charge");
+            if let Some(op) = charge(managers, &feature) {
                 charges.push_back(queued_buff_act_feature_op(feature, op, event, parent_path)?);
             }
         }

@@ -55,6 +55,7 @@ macro_rules! buff_act_definitions {
             $(, initial_common_params: $initial_common_params:literal)?
             $(, grant_params: $grant_params:ident)?
             $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
+            $(, defeating_hit_charge: $defeating_hit_charge:expr)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
@@ -125,6 +126,7 @@ macro_rules! buff_act_definitions {
                     initial_common_params: buff_act_definitions!(@some $($initial_common_params)?),
                     grant_params: buff_act_definitions!(@grant_params $($grant_params)?),
                     settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
+                    defeating_hit_charge: buff_act_definitions!(@some_fn $($defeating_hit_charge)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
                 },
                 supports: buff_act_definitions!(@supports $($supports)?),
@@ -236,6 +238,8 @@ macro_rules! buff_act_definitions {
     (@count) => { 0 };
     (@some $value:literal) => { Some($value) };
     (@some) => { None };
+    (@some_fn $value:expr) => { Some($value) };
+    (@some_fn) => { None };
     (@grant_params $value:ident) => { Some(GrantParams::$value) };
     (@grant_params) => { None };
     (@effect_route ($time:expr, $condition:expr)) => { Some(($time, $condition)) };

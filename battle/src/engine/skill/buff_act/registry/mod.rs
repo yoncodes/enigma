@@ -211,6 +211,10 @@ pub fn destination(
     })
 }
 
+pub(crate) fn defeating_hit_charge(opcode: i32, type_name: &str) -> Option<DefeatingHitCharge> {
+    find(opcode, type_name)?.state.defeating_hit_charge
+}
+
 #[cfg(test)]
 pub fn has_destination(opcode: i32, type_name: &str, args: &[i32]) -> bool {
     destination(None, opcode, type_name, args, None).is_some()

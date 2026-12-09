@@ -68,6 +68,8 @@ pub struct SetupContext<'a> {
 pub type SetupHandler = for<'a> fn(&SetupContext<'a>) -> Option<Vec<RuleOp>>;
 
 pub type SupportsHandler = fn(&[i32]) -> bool;
+
+pub type DefeatingHitCharge = fn(&BattleManagers, &ActiveBuffFeature) -> Option<RuleOp>;
 pub type CarrierSupport = fn(&config::GameDB, &config::skill_buff::SkillBuff) -> bool;
 pub type RawSupportsHandler = fn(Option<&config::GameDB>, &str) -> bool;
 pub type FeatureParser = fn(&[String]) -> Option<Vec<i32>>;
@@ -258,6 +260,7 @@ pub struct BuffActStateDefinition {
     pub initial_common_params: Option<&'static str>,
     pub grant_params: Option<GrantParams>,
     pub settles_outside_round_start_frame: bool,
+    pub(crate) defeating_hit_charge: Option<DefeatingHitCharge>,
     pub initial: Option<BuffActInitialStateRule>,
 }
 

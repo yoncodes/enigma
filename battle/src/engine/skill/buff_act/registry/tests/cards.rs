@@ -263,3 +263,18 @@ fn only_periodic_cure_settles_outside_the_round_start_frame() {
         [crate::engine::skill::rule::DefinitionKey::new(201, "Cure")]
     );
 }
+
+#[test]
+fn only_be_attacked_attr_calculation_charges_on_a_defeating_hit() {
+    let charging = crate::engine::skill::buff_act::registry::definitions()
+        .filter(|definition| definition.state.defeating_hit_charge.is_some())
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        charging,
+        [crate::engine::skill::rule::DefinitionKey::new(
+            112,
+            "AttrOnlyCalDamageBeAttacked"
+        )]
+    );
+}
