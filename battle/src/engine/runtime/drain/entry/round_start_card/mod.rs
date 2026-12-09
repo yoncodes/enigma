@@ -4,7 +4,6 @@ use super::{
     *,
 };
 use crate::engine::{
-    fight::versions::FightVersion,
     manager::buff::BuffDurationAdvance,
     skill::buff_act::effect_time::{
         ROUND_START_CARD_REACTION_DURATION, ROUND_START_CARD_SETTLED_DURATION,
@@ -37,25 +36,23 @@ pub(crate) fn run(
         &root,
         DefenderCardCleanupOwner::DeathAction,
     )?;
-    if managers.fight_version() == FightVersion::V7 {
-        if let Some(advance) = reaction.take() {
-            let next = drain_duration_at(
-                BattleAccess::new(managers, pool, catalog, determinism, context),
-                &event,
-                advance,
-                root.clone(),
-                std::mem::take(&mut result.frames),
-            )?;
-            result.outcomes.extend(next.outcomes);
-            result.events.extend(next.events);
-            result.frames = next.frames;
-        }
-        result = run_after_round_start_at(
+    if let Some(advance) = reaction.take() {
+        let next = drain_duration_at(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            result,
-            &root,
+            &event,
+            advance,
+            root.clone(),
+            std::mem::take(&mut result.frames),
         )?;
+        result.outcomes.extend(next.outcomes);
+        result.events.extend(next.events);
+        result.frames = next.frames;
     }
+    result = run_after_round_start_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        result,
+        &root,
+    )?;
     result.events.insert(0, event.clone());
     let duration = run_event_durations(
         BattleAccess::new(managers, pool, catalog, determinism, context),

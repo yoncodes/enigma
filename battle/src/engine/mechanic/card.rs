@@ -312,9 +312,6 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> Vec<CardInfo> {
-        if managers.fight_version() != FightVersion::V7 {
-            return Vec::new();
-        }
         let current_pool = pool.runtime_view(managers);
         let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(
             &current_pool.attacker_main,

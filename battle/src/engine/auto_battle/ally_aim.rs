@@ -1,5 +1,4 @@
 use crate::engine::{
-    fight::versions::FightVersion,
     runtime::determinism::RoundDeterminism,
     skill::{effect::SkillEffectCatalog, target::resolve::uses_ally_aim_roll},
 };
@@ -15,8 +14,8 @@ pub struct ObservedAllyAim {
     pub aim_uid: i64,
 }
 
-pub(crate) fn uses_roll(version: FightVersion, catalog: &SkillEffectCatalog, skill: i32) -> bool {
-    version == FightVersion::V7 && uses_ally_aim_roll(catalog.logic_request(skill))
+pub(crate) fn uses_roll(catalog: &SkillEffectCatalog, skill: i32) -> bool {
+    uses_ally_aim_roll(catalog.logic_request(skill))
 }
 
 pub(super) fn pick(
@@ -35,7 +34,7 @@ pub(super) fn pick(
     } = context;
     let source = candidate.source_uid;
     let skill = candidate.skill_id;
-    if !uses_roll(managers.fight_version(), catalog, skill) {
+    if !uses_roll(catalog, skill) {
         return None;
     }
 

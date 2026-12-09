@@ -385,9 +385,8 @@ impl BattleRuntime {
         } else {
             self.managers.promote_reserves(&mut self.fight)
         };
-        let defender_reserve_entry = fight_version == FightVersion::V7
-            && !ended_after_attacker_settlement
-            && promotions.is_regular_defender_entry();
+        let defender_reserve_entry =
+            !ended_after_attacker_settlement && promotions.is_regular_defender_entry();
         self.objectives.record_promotions(promotions.promotions());
         if !promotions.is_empty() {
             self.managers.sync_roster(&self.fight);
@@ -490,8 +489,7 @@ impl BattleRuntime {
         if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
             let defender_context = crate::engine::skill::target::TargetContext {
-                defender_start_round: (fight_version == FightVersion::V7)
-                    .then(|| self.round_state.start_defender_round()),
+                defender_start_round: Some(self.round_state.start_defender_round()),
                 ..context
             };
             let before_ai = schedule::run_before_ai_round_start(
@@ -504,13 +502,12 @@ impl BattleRuntime {
                 ),
                 Side::Attacker.team_type(),
                 &wave_entry_condition_uids,
-                (fight_version == FightVersion::V7 && !wave_defeated_after_attacker_settlement)
-                    .then_some(Side::Defender.team_type()),
+                (!wave_defeated_after_attacker_settlement).then_some(Side::Defender.team_type()),
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&before_ai);
             fight_steps.extend(project_result(before_ai, wire)?);
-            if fight_version == FightVersion::V7 && !wave_defeated_after_attacker_settlement {
+            if !wave_defeated_after_attacker_settlement {
                 let entered = schedule::activate_defenders(BattleAccess::new(
                     &mut self.managers,
                     &pool,
@@ -640,12 +637,7 @@ impl BattleRuntime {
                     &wave_entering_uids,
                 )
                 .map_err(|error| format!("{error:?}"))?;
-                let expiry_events = if fight_version == FightVersion::V7 {
-                    started.steps.events.as_slice()
-                } else {
-                    &[]
-                };
-                let next_deal_limit = round_start_refill.after_expiry(expiry_events);
+                let next_deal_limit = round_start_refill.after_expiry(&started.steps.events);
                 schedule::sync_cycle_roster(
                     &mut self.fight,
                     &mut self.managers,
@@ -655,8 +647,7 @@ impl BattleRuntime {
                 if !wave_entering_uids.is_empty() {
                     self.wave_entry_condition_uids = wave_entering_uids;
                 }
-                if fight_version != FightVersion::V7
-                    || !self.managers.wave.has_next_wave()
+                if !self.managers.wave.has_next_wave()
                     || !should_advance_wave(&self.fight, &pool, &self.managers)
                 {
                     break Some((started, next_deal_limit));

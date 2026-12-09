@@ -56,18 +56,6 @@ impl RoundStartSettlementPlan {
     }
 }
 
-fn append_opening_settlement(
-    settlement: &mut DrainResult,
-    next: DrainResult,
-    fight_version: FightVersion,
-) {
-    if fight_version == FightVersion::V7 {
-        append_opening_round_phase(settlement, next);
-    } else {
-        append_round_phase(settlement, next);
-    }
-}
-
 pub(crate) struct RoundStart {
     pub(crate) steps: DrainResult,
     owner_uids: Vec<i64>,
@@ -132,7 +120,7 @@ pub fn run_start(
             .extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     }
     for (stage, priority) in START.iter().copied() {
-        if fight_version == FightVersion::V7 && (stage, priority) == (SetupStage::RoundStart, -1) {
+        if (stage, priority) == (SetupStage::RoundStart, -1) {
             append(
                 &mut result,
                 opening_fields.deploy(
@@ -172,7 +160,7 @@ pub fn run_start(
             );
             opening_duration_captured = true;
         }
-        if fight_version == FightVersion::V7 && stage == SetupStage::RoundStart && priority == 1 {
+        if stage == SetupStage::RoundStart && priority == 1 {
             opening_settlement = Some(begin_round_phase(RoundPhase::RoundStartSettlement));
         }
         if stage == SetupStage::BuffGate {
@@ -235,11 +223,7 @@ pub fn run_start(
                 &[(SetupStage::OpeningBuffGate, priority)],
                 Some(&owner_uids),
             )?;
-            if fight_version == FightVersion::V7 {
-                append_opening_round_phase(&mut settlement, opening_buff_gate);
-            } else {
-                append_round_phase(&mut settlement, opening_buff_gate);
-            }
+            append_opening_round_phase(&mut settlement, opening_buff_gate);
             if fight_version == FightVersion::V7 {
                 append(
                     &mut result,
@@ -295,7 +279,7 @@ pub fn run_start(
                     append(&mut result, capacity_sync);
 
                     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-                    append_opening_settlement(
+                    append_opening_round_phase(
                         &mut settlement,
                         run_round_start_skill_mechanics(
                             managers,
@@ -305,7 +289,6 @@ pub fn run_start(
                             context,
                             &owner_uids,
                         )?,
-                        fight_version,
                     );
                     append(&mut result, settlement);
                 }
@@ -355,12 +338,8 @@ pub fn run_start(
             let opening_ultimate_cards = opening_ultimate_cards
                 .take()
                 .expect("opening schedule includes BattleStart");
-            let opening_ultimate_cards = match fight_version {
-                FightVersion::V7 => {
-                    deal::v7_opening_ultimates(managers, pool, &opening_ultimate_cards)
-                }
-                FightVersion::V6 => opening_ultimate_cards,
-            };
+            let opening_ultimate_cards =
+                deal::v7_opening_ultimates(managers, pool, &opening_ultimate_cards);
             let (opening_team_cards, opening_dealt_ultimates): (Vec<_>, Vec<_>) =
                 opening_ultimate_cards.into_iter().partition(|card| {
                     fight_version != FightVersion::V7
@@ -506,12 +485,11 @@ pub fn run_start(
                 push_cues(&mut result.frames, deck_counts);
             }
         }
-        let before_conditions = (fight_version == FightVersion::V7
-            && (stage, priority)
-                == (
-                    SetupStage::RoundStartCondition,
-                    effect_time::ROUND_START_ACTOR_DURATION,
-                ))
+        let before_conditions = ((stage, priority)
+            == (
+                SetupStage::RoundStartCondition,
+                effect_time::ROUND_START_ACTOR_DURATION,
+            ))
             .then(|| duration_snapshot(managers, &owner_uids));
         let stage_result = if matches!(
             stage,
@@ -566,7 +544,7 @@ pub fn run_start(
         if stage == SetupStage::RoundStart && priority == 2 {
             let settlement = opening_settlement
                 .get_or_insert_with(|| begin_round_phase(RoundPhase::RoundStartSettlement));
-            append_opening_settlement(settlement, stage_result, fight_version);
+            append_opening_round_phase(settlement, stage_result);
         } else if fight_version == FightVersion::V7
             && stage == SetupStage::RoundStart
             && priority == 1
@@ -647,7 +625,7 @@ pub fn run_start(
             let settlement = opening_settlement
                 .as_mut()
                 .expect("opening round has a settlement phase");
-            append_opening_settlement(settlement, losses, fight_version);
+            append_opening_round_phase(settlement, losses);
             if settlement_plan.capacity_groups.is_empty() {
                 let after_loss = run_round_start_after_loss_mechanics(
                     managers,
@@ -658,7 +636,7 @@ pub fn run_start(
                     &owner_uids,
                     settlement_plan,
                 )?;
-                append_opening_settlement(settlement, after_loss, fight_version);
+                append_opening_round_phase(settlement, after_loss);
             } else {
                 append(
                     &mut result,
@@ -681,7 +659,7 @@ pub fn run_start(
                 append(&mut result, capacity_sync);
 
                 let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-                append_opening_settlement(
+                append_opening_round_phase(
                     &mut settlement,
                     run_round_start_skill_mechanics(
                         managers,
@@ -691,7 +669,6 @@ pub fn run_start(
                         context,
                         &owner_uids,
                     )?,
-                    fight_version,
                 );
                 opening_settlement = Some(settlement);
             }
@@ -709,7 +686,7 @@ pub fn run_start(
             draws: opening_draws,
         },
     )?;
-    let dealt_slots = if opening_hand_limit.skill_slots != 0 && fight_version == FightVersion::V7 {
+    let dealt_slots = if opening_hand_limit.skill_slots != 0 {
         opening_hand_limit.dealt_skill_slots(
             crate::engine::mechanic::card::CardMechanic.refill_hand_len(managers, pool),
             0,
@@ -725,16 +702,8 @@ pub fn run_start(
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
-    let reaction_duration = if fight_version == FightVersion::V7 {
-        drain::opening_round_start_card_duration(managers, &owner_uids)
-    } else {
-        None
-    };
-    let card_duration = if fight_version == FightVersion::V7 {
-        buff_act::add_sp_temp_card::opening_duration(managers, &owner_uids)
-    } else {
-        None
-    };
+    let reaction_duration = drain::opening_round_start_card_duration(managers, &owner_uids);
+    let card_duration = buff_act::add_sp_temp_card::opening_duration(managers, &owner_uids);
     append(
         &mut result,
         drain::run_group_event(

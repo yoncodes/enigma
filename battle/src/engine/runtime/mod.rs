@@ -171,11 +171,7 @@ impl BattleRuntime {
     }
 
     pub(crate) fn rolls_auto_ally_aim(&self, skill_id: i32) -> bool {
-        crate::engine::auto_battle::ally_aim::uses_roll(
-            self.fight_version(),
-            &self.catalog,
-            skill_id,
-        )
+        crate::engine::auto_battle::ally_aim::uses_roll(&self.catalog, skill_id)
     }
 
     pub(crate) fn active_skill_slot(&self, source_uid: i64, skill_id: i32, device: bool) -> i32 {

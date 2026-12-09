@@ -1,6 +1,5 @@
 use crate::engine::{
     event::{payload::BattleEvent, subscription::PublicationPhase},
-    fight::versions::FightVersion,
     manager::{BattleManagers, field::FieldChangeKind},
     skill::{
         condition::ParsedConditionKind, effect::SkillEffectCatalog, subscriber::SkillSubscriber,
@@ -26,8 +25,7 @@ pub(crate) fn phase(
         .and_then(|definition| definition.publication_rule);
     match rule {
         Some(PublicationRule::TimedArrayDeployment)
-            if managers.fight_version() == FightVersion::V7
-                && change.kind == FieldChangeKind::Deployed
+            if change.kind == FieldChangeKind::Deployed
                 && managers.catalog().uses_array_duration(change.field_id)
                 && subscriber.slot_index.is_some_and(|index| {
                     catalog

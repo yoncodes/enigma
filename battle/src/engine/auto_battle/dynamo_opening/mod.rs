@@ -1,4 +1,3 @@
-use crate::engine::fight::versions::FightVersion;
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::{
@@ -23,8 +22,8 @@ pub(super) enum Order {
 }
 
 impl Order {
-    pub(super) fn new(fight: &Fight, fight_version: FightVersion, ordinary_queue: bool) -> Self {
-        if ordinary_queue && opens(fight, fight_version) {
+    pub(super) fn new(fight: &Fight, ordinary_queue: bool) -> Self {
+        if ordinary_queue && opens(fight) {
             Self::Pending
         } else {
             Self::Inactive
@@ -80,8 +79,8 @@ fn ordinary(card: &CardInfo) -> bool {
     !card.temp_card.unwrap_or_default() && card.energy.unwrap_or_default() == 0
 }
 
-pub(super) fn opens(fight: &Fight, fight_version: FightVersion) -> bool {
-    fight_version == FightVersion::V7 && fight.cur_round == Some(1)
+pub(super) fn opens(fight: &Fight) -> bool {
+    fight.cur_round == Some(1)
 }
 
 fn channel(skill_id: i32, catalog: &SkillEffectCatalog) -> bool {

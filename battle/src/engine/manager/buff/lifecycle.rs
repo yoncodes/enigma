@@ -545,11 +545,7 @@ impl BuffManager {
             .collect()
     }
 
-    pub(crate) fn settling_expiries(
-        &self,
-        take_stage: i32,
-        fight_version: FightVersion,
-    ) -> HashSet<(i64, i64)> {
+    pub(crate) fn settling_expiries(&self, take_stage: i32) -> HashSet<(i64, i64)> {
         use crate::engine::skill::buff_act::registry;
         self.buffs
             .iter()
@@ -570,7 +566,6 @@ impl BuffManager {
                                 &feature.values,
                                 &feature.act_type,
                                 take_stage,
-                                fight_version,
                             )
                             .is_some()
                     })

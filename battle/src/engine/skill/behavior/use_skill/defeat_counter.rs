@@ -1,6 +1,5 @@
 use crate::engine::{
     event::payload::BattleEvent,
-    fight::versions::FightVersion,
     skill::{
         action::SkillStart,
         behavior::BehaviorOpContext,
@@ -22,8 +21,7 @@ pub(super) fn cast(
     let [condition] = slot.conditions.as_slice() else {
         return None;
     };
-    if context.managers.fight_version() != FightVersion::V7
-        || !OWNER_DEATH_EVENT_KEY.matches(condition.opcode, &condition.type_name)
+    if !OWNER_DEATH_EVENT_KEY.matches(condition.opcode, &condition.type_name)
         || !matches!(context.event, Some(BattleEvent::EntityDied(event)) if event.target_uid == context.source_uid)
         || slot.target_from_condition
         || slot.condition_target.code != SOURCE_TARGET_CODE

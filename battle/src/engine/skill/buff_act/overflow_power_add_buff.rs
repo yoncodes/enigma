@@ -1,7 +1,6 @@
 use super::{BuffActFrameOwner, BuffActFrameScope, BuffActRuleOp, registry::RuntimeContext};
 use crate::engine::{
     event::payload::BattleEvent,
-    fight::versions::FightVersion,
     manager::{
         buff::{BuffCommand, BuffGrant},
         eureka::EUREKA_RESOURCE_ID,
@@ -35,8 +34,7 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         return None;
     };
     let origin = super::command_origin(subscriber)?;
-    let scope = if context.managers.fight_version() == FightVersion::V7
-        && change.applied_delta == 0
+    let scope = if change.applied_delta == 0
         && change.source_uid == subscriber.owner_uid
         && change.origin.domain == RuleDomain::Behavior
         && change.origin.key == CHANGE_POWER_KEY

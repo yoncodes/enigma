@@ -172,14 +172,8 @@ fn run_card_refill(
         &mut result,
     )?;
     let card_mechanic = crate::engine::mechanic::card::CardMechanic;
-    let fight_version = managers.fight_version();
     loop {
-        let needs_normal_card = match stage {
-            CardRefillStage::Opening if fight_version != FightVersion::V7 => {
-                managers.card.hand().len() < hand_size
-            }
-            _ => card_mechanic.refill_hand_len(managers, pool) < hand_size,
-        };
+        let needs_normal_card = card_mechanic.refill_hand_len(managers, pool) < hand_size;
         let ready_normal = if stage == CardRefillStage::Opening {
             Vec::new()
         } else if needs_normal_card {

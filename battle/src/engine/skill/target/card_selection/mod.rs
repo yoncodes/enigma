@@ -1,5 +1,5 @@
 use crate::engine::{
-    fight::{rules::ATTACKER_SIDE_UID, versions::FightVersion},
+    fight::rules::ATTACKER_SIDE_UID,
     manager::BattleManagers,
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -91,7 +91,7 @@ impl CardSelectionResolver {
             source_uid,
         } = actor;
         if source_uid == ATTACKER_SIDE_UID
-            && managers.is_some_and(|managers| managers.fight_version() == FightVersion::V7)
+            && managers.is_some()
             && catalog.delegated_ultimate_target(skill_id) == Some(request)
         {
             return pool

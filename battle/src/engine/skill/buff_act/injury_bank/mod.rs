@@ -4,7 +4,6 @@ use crate::engine::{
     damage::{scale_permille, scale_permille_stacks},
     entity::attr::AttrId,
     event::payload::BattleEvent,
-    fight::versions::FightVersion,
     manager::{
         BattleManagers,
         buff::{
@@ -65,42 +64,6 @@ pub fn rule_op(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Opt
     ))))
 }
 
-pub fn grant_rule_op(managers: &BattleManagers, feature: &ActiveBuffFeature) -> Option<RuleOp> {
-    if !buff_act::is_kind(feature, BuffActKind::InjuryBank) {
-        return None;
-    }
-    let (&act_id, args) = feature.values.split_first()?;
-    let params = initial_params(
-        act_id,
-        args,
-        managers.hp.max(feature.owner_uid),
-        feature.amount,
-    )?;
-    Some(RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(
-        BuffSetState {
-            ex_info: None,
-            origin: buff_act::feature_command_origin(feature)?,
-            target_uid: feature.owner_uid,
-            buff_uid: feature.buff_uid,
-            params: Some(params),
-            act_info: None,
-        },
-    ))))
-}
-
-pub fn grant_transaction_rule_ops(
-    managers: &BattleManagers,
-    event: &BattleEvent,
-) -> Vec<(ActiveBuffFeature, RuleOp)> {
-    if managers.fight_version() == FightVersion::V7 {
-        return Vec::new();
-    }
-    super::changed_features(managers, event, BuffActKind::InjuryBank)
-        .into_iter()
-        .filter_map(|(feature, _)| grant_rule_op(managers, &feature).map(|op| (feature, op)))
-        .collect()
-}
-
 pub fn scoped_rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
@@ -109,10 +72,7 @@ pub fn scoped_rule_ops(
     let BattleEvent::BuffAdded(change) = event else {
         return Some(Vec::new());
     };
-    if managers.fight_version() != FightVersion::V7
-        || change.target_uid != subscriber.owner_uid
-        || change.buff_uid != subscriber.buff_uid
-    {
+    if change.target_uid != subscriber.owner_uid || change.buff_uid != subscriber.buff_uid {
         return Some(Vec::new());
     }
     let params = managers

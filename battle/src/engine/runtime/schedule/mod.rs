@@ -98,9 +98,6 @@ const HAND_LIMIT_CLEANUP_ORIGIN: CommandOrigin = CommandOrigin {
     key: DefinitionKey::new(0, "RoundHandLimitCleanup"),
 };
 
-const ROUND_START_VERSION6_SYNC_SETUP: &[(SetupStage, i32)] =
-    &[(SetupStage::RoundStart, 4), (SetupStage::BuffSync, 0)];
-
 mod ai;
 mod card_rewards;
 mod defender_entry;

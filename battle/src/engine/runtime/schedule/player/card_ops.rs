@@ -115,10 +115,9 @@ pub(super) fn run_player_card_ops(
                 .ok_or(DrainError::MissingAssistBoss)?;
             invocation.card_index = card_index;
             append(&mut result, queued);
-            let skill_pays = managers.fight_version() == FightVersion::V7
-                && crate::engine::skill::behavior::resource::assist_payment::spends_all(
-                    catalog, skill_id, power.max,
-                );
+            let skill_pays = crate::engine::skill::behavior::resource::assist_payment::spends_all(
+                catalog, skill_id, power.max,
+            );
             let prelude = (cost > 0 && !skill_pays)
                 .then(|| {
                     RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {

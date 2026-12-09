@@ -41,8 +41,7 @@ pub(super) fn run_round_start_before_duration(
         })
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
-    let fight_version = managers.fight_version();
-    let defender_conditions = Side::Defender.is(team) && fight_version == FightVersion::V7;
+    let defender_conditions = Side::Defender.is(team);
     let defender_condition_owners = defender_conditions
         .then(|| super::super::settlement::defender_round_owner_uids(pool, managers));
     let condition_owner_uids = defender_condition_owners
@@ -85,10 +84,7 @@ pub(super) fn run_round_start_before_duration(
         } else {
             setup_owner_uids.clone()
         };
-        if fight_version == FightVersion::V7
-            && Side::Attacker.is(team)
-            && (stage, priority) == (SetupStage::RoundStart, -1)
-        {
+        if Side::Attacker.is(team) && (stage, priority) == (SetupStage::RoundStart, -1) {
             append(
                 &mut result,
                 run_round_start_side_clock(
@@ -102,8 +98,7 @@ pub(super) fn run_round_start_before_duration(
             );
             continue;
         }
-        let before_conditions = (fight_version == FightVersion::V7
-            && split_settlement
+        let before_conditions = (split_settlement
             && (stage, priority)
                 == (
                     SetupStage::RoundStartCondition,
@@ -111,9 +106,7 @@ pub(super) fn run_round_start_before_duration(
                 ))
             .then(|| duration_snapshot(managers, owner_uids));
         let battle = BattleAccess::new(managers, pool, catalog, determinism, context);
-        let entries = if fight_version == FightVersion::V7
-            && action_phase_team == Some(team)
-            && stage == SetupStage::RoundStartCondition
+        let entries = if action_phase_team == Some(team) && stage == SetupStage::RoundStartCondition
         {
             drain::run_side_round_start_condition(battle, team, priority, &pending_owner_uids)?
         } else {
@@ -134,8 +127,7 @@ pub(super) fn run_round_start_before_duration(
         )?,
     );
     let lane = drain::ReactionLane::BuffActsBeforeSettlement;
-    let periodic_defender_settlement = fight_version == FightVersion::V7
-        && Side::Defender.is(team)
+    let periodic_defender_settlement = Side::Defender.is(team)
         && Side::Defender.is(action_phase_team)
         && only_periodic_cure(managers, owner_uids, lane);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(

@@ -1,4 +1,3 @@
-use crate::engine::fight::versions::FightVersion;
 use sonettobuf::Fight;
 
 use super::*;
@@ -32,7 +31,6 @@ impl RefillSlots {
     pub(crate) fn capture(managers: &BattleManagers, pool: &TargetPool) -> Self {
         let card_mechanic = CardMechanic;
         let ignores_draw_limit = card_mechanic.round_draw_waiver(managers);
-        let fight_version = managers.fight_version();
         let exempt_ultimate =
             |card| card_mechanic.entity_ultimate_ignores_limit(managers, pool, card);
         let committed =
@@ -46,7 +44,7 @@ impl RefillSlots {
                     .filter(|card| {
                         !(card.temp_card.unwrap_or_default()
                             || ignores_draw_limit(card)
-                            || (fight_version == FightVersion::V7 && exempt_ultimate(card)))
+                            || exempt_ultimate(card))
                     })
                     .count()
             };
@@ -88,12 +86,7 @@ impl RefillSlots {
     ) -> PostActionRefillPlan {
         let deal_limit = limit.current(fight, managers);
         let eligible_hand_len = CardMechanic.refill_hand_len(managers, pool);
-        let is_v7 = managers.fight_version() == FightVersion::V7;
-        let old_slots = if is_v7 {
-            managers.card.dealt_hand_limit_bonus()
-        } else {
-            0
-        };
+        let old_slots = managers.card.dealt_hand_limit_bonus();
         let reduced_by_buff = limit.is_reduced_by_buff();
         let replaces_played = !managers.card.played().is_empty();
         let paid_replacements = self.replacements(managers);
@@ -115,7 +108,7 @@ impl RefillSlots {
             }
         };
         let target = replacement_target(deal_limit.hand_size, deal_limit.skill_slots);
-        let ordinary_hand_size = (is_v7 && deal_limit.skill_slots != 0).then(|| {
+        let ordinary_hand_size = (deal_limit.skill_slots != 0).then(|| {
             let base = deal_limit.hand_size - deal_limit.skill_slots;
             let ordinary_target = if reduced_by_buff {
                 base

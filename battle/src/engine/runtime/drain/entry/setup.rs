@@ -270,12 +270,7 @@ const AFTER_ROUND_START: SetupSelection<'static> = SetupSelection {
 pub(crate) fn run_after_round_start_before_deal(
     battle: BattleAccess<'_>,
 ) -> Result<DrainResult, DrainError> {
-    let filter =
-        if battle.managers.fight_version() == crate::engine::fight::versions::FightVersion::V7 {
-            SetupSkillFilter::Select(&before_round_start_card)
-        } else {
-            SetupSkillFilter::All
-        };
+    let filter = SetupSkillFilter::Select(&before_round_start_card);
     run_skill_then_buff_act_setup_stage_filtered(
         battle,
         AFTER_ROUND_START,

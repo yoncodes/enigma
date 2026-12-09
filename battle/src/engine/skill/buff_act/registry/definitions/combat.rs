@@ -267,9 +267,7 @@ buff_act_definitions! {
     (769, "AbsorbHurt") => AbsorbHurt, effect_time_subscription: false, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(769, "AbsorbHurt"), &[EffectType::Absorbhurt as i32]));
     (770, "InjuryBank") => InjuryBank, events: [EventKind::BuffAdded],
-        transactions: [EventKind::BuffAdded],
         scoped_runtime: |context| buff_act::injury_bank::scoped_rule_ops(context.managers, context.subscriber, context.event?),
-        transaction: buff_act::injury_bank::grant_transaction_rule_ops,
         supports: |args| matches!(args, [raw_attr, cap, skill, threshold, heal, store]
             if crate::engine::entity::attr::AttrId::from_raw(*raw_attr)
                 == Some(crate::engine::entity::attr::AttrId::Hp)

@@ -1,6 +1,5 @@
 use super::*;
 use crate::engine::{
-    fight::versions::FightVersion,
     manager::buff::attribute_amount,
     skill::buff_act::{injury_bank, registry::GrantParams},
 };
@@ -638,9 +637,7 @@ impl BuffManager {
         let initial_params = self
             .plan_grant_params(&definition, route.source_uid)
             .or_else(|| {
-                if self.fight_version != FightVersion::V7
-                    || !matches!(action, GrantAction::Add | GrantAction::ReplaceExisting)
-                {
+                if !matches!(action, GrantAction::Add | GrantAction::ReplaceExisting) {
                     return None;
                 }
                 let feature = definition.features().iter().find(|feature| {

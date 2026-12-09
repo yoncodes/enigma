@@ -112,9 +112,7 @@ pub(super) fn run_round_start_duration(
 
 fn expiry_ops(managers: &BattleManagers, snapshot: &[(i64, i64)]) -> Option<Vec<RuleOp>> {
     let take_stage = effect_time::ROUND_START_DURATION;
-    let settlements = managers
-        .buff
-        .settling_expiries(take_stage, managers.fight_version());
+    let settlements = managers.buff.settling_expiries(take_stage);
     if !snapshot.iter().any(|timer| settlements.contains(timer)) {
         return None;
     }

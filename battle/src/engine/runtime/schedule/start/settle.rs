@@ -228,19 +228,14 @@ pub(crate) fn settle_round_start(
             run_wave_entry_setup(managers, pool, catalog, determinism, context, entering_uids)?,
         );
     }
-    let defender_round_start_owner_uids = if fight_version == FightVersion::V7 {
-        let mut defender_owner_uids = pool
-            .defender_main
-            .iter()
-            .filter(|entity| managers.hp.current(entity.uid) > 0)
-            .map(|entity| entity.uid)
-            .collect::<Vec<_>>();
-        defender_owner_uids
-            .extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
-        round_start_setup_owner_uids(&defender_owner_uids, 2)
-    } else {
-        Vec::new()
-    };
+    let mut defender_owner_uids = pool
+        .defender_main
+        .iter()
+        .filter(|entity| managers.hp.current(entity.uid) > 0)
+        .map(|entity| entity.uid)
+        .collect::<Vec<_>>();
+    defender_owner_uids.extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
+    let defender_round_start_owner_uids = round_start_setup_owner_uids(&defender_owner_uids, 2);
     let (conditions, settlement_plan, mut split_losses) = run_round_start_before_duration(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         1,
@@ -251,18 +246,16 @@ pub(crate) fn settle_round_start(
         &defender_round_start_owner_uids,
     )?;
     let mut granted_timers = conditions.granted_timers;
-    if fight_version == FightVersion::V7 {
-        granted_timers.extend(timer_grants(&split_losses));
-        if !entering_uids.is_empty() {
-            promotion::settle_reaction_cycles(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                &mut split_losses,
-            )?;
-        }
+    granted_timers.extend(timer_grants(&split_losses));
+    if !entering_uids.is_empty() {
+        promotion::settle_reaction_cycles(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            &mut split_losses,
+        )?;
     }
     append(&mut fight_steps, conditions.result);
     append(&mut fight_steps, split_losses);
@@ -276,9 +269,7 @@ pub(crate) fn settle_round_start(
         2,
         &owner_uids,
     )?;
-    if fight_version == FightVersion::V7 {
-        granted_timers.extend(timer_grants(&buff_setup));
-    }
+    granted_timers.extend(timer_grants(&buff_setup));
     append_round_phase(&mut settlement, buff_setup);
     append_round_phase(
         &mut settlement,
@@ -317,38 +308,21 @@ pub(crate) fn settle_round_start(
     let event_setup = drain::run_round_start_event_setup(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &setup_owner_uids,
-        ROUND_START_EVENT_SETUP,
-        fight_version,
     )?;
-    let mut scheduled_card_cleanup = Vec::new();
-    if fight_version == FightVersion::V7 {
-        scheduled_card_cleanup.extend(settled_death_uids(&event_setup));
-    }
+    let mut scheduled_card_cleanup = settled_death_uids(&event_setup).collect::<Vec<_>>();
     append_round_phase(&mut settlement, event_setup);
-    if fight_version == FightVersion::V7 {
-        append_round_phase(
-            &mut settlement,
-            drain::run_buff_act_setup_schedule_for_owners_in_round_phase(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                ROUND_START_SETTLEMENT_SETUP,
-                &setup_owner_uids,
-            )?,
-        );
-    }
-    if fight_version != FightVersion::V7 {
-        append_round_phase(
-            &mut settlement,
-            drain::run_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                ROUND_START_SETTLEMENT_SETUP,
-                drain::SetupScope::default(),
-            )?,
-        );
-    }
+    append_round_phase(
+        &mut settlement,
+        drain::run_buff_act_setup_schedule_for_owners_in_round_phase(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            ROUND_START_SETTLEMENT_SETUP,
+            &setup_owner_uids,
+        )?,
+    );
     let after_reaction_duration = if fight_version == FightVersion::V7 {
         append_round_phase(
             &mut settlement,
@@ -368,64 +342,32 @@ pub(crate) fn settle_round_start(
     } else {
         DrainResult::default()
     };
-    let (sync_setup, late_setup) = if fight_version == FightVersion::V7 {
-        (
-            drain::run_round_sync_setup_in_owner_order(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                &setup_owner_uids,
-            )?,
-            DrainResult::default(),
-        )
-    } else {
-        (
-            drain::run_setup_schedule_in_owner_order_round_phase(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                ROUND_START_VERSION6_SYNC_SETUP,
-                &setup_owner_uids,
-            )?,
-            drain::run_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                &[(SetupStage::RoundStartLate, 0)],
-                drain::SetupScope {
-                    owner_uids: Some(&setup_owner_uids),
-                    frame_container: drain::SetupFrameContainer::RoundPhase,
-                    cleanup_owner: drain::DefenderCardCleanupOwner::ScheduledRoundPhase,
-                },
-            )?,
-        )
-    };
-    if fight_version == FightVersion::V7 {
-        scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
-    }
+    let sync_setup = drain::run_round_sync_setup_in_owner_order(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        &setup_owner_uids,
+    )?;
+    scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
     let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
     append_round_phase(&mut sync_phase, sync_setup);
-    let deferred_settlement_setup = if fight_version == FightVersion::V7 {
-        append_round_phase(
-            &mut sync_phase,
-            drain::run_skill_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                ROUND_START_THRESHOLD_SETUP,
-                None,
-                drain::SetupFrameContainer::Standalone,
-            )?,
-        );
+    append_round_phase(
+        &mut sync_phase,
         drain::run_skill_setup_schedule(
             drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-            ROUND_START_SETTLEMENT_SETUP,
+            ROUND_START_THRESHOLD_SETUP,
             None,
             drain::SetupFrameContainer::Standalone,
-        )?
-    } else {
-        DrainResult::default()
-    };
+        )?,
+    );
+    let deferred_settlement_setup = drain::run_skill_setup_schedule(
+        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+        ROUND_START_SETTLEMENT_SETUP,
+        None,
+        drain::SetupFrameContainer::Standalone,
+    )?;
     let mut defeated_defenders = pool
         .defender_all
         .iter()
@@ -450,19 +392,11 @@ pub(crate) fn settle_round_start(
         context,
         defeated_defenders,
     )?;
-    if fight_version == FightVersion::V7 {
-        append_round_phase(&mut sync_phase, late_setup);
-        append(&mut fight_steps, settlement);
-        append(&mut fight_steps, after_reaction_duration);
-        append(&mut fight_steps, sync_phase);
-        append(&mut fight_steps, deferred_settlement_setup);
-        append(&mut fight_steps, card_cleanup);
-    } else {
-        append(&mut fight_steps, settlement);
-        append(&mut fight_steps, sync_phase);
-        append(&mut fight_steps, late_setup);
-        append(&mut fight_steps, card_cleanup);
-    }
+    append(&mut fight_steps, settlement);
+    append(&mut fight_steps, after_reaction_duration);
+    append(&mut fight_steps, sync_phase);
+    append(&mut fight_steps, deferred_settlement_setup);
+    append(&mut fight_steps, card_cleanup);
     Ok(RoundStart {
         steps: fight_steps,
         owner_uids,

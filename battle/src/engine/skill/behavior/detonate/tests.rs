@@ -1,6 +1,7 @@
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::skill::{
     behavior::classify::BehaviorSpec,
     target::{TargetContext, TargetPool},

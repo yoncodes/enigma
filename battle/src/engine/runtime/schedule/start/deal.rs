@@ -65,7 +65,7 @@ pub(crate) fn deal_round_start(
         determinism,
         context,
     ))?;
-    let tracks_borrowed = limit.skill_slots != 0 && setup_layout == FightVersion::V7;
+    let tracks_borrowed = limit.skill_slots != 0;
     let ordinary = tracks_borrowed.then(|| limit.borrowed.ordinary_before_deal(managers, pool));
     // Captured hands place the round-start refill ahead of cards generated at round start.
     let refill_start = managers.card.refilled().len();
@@ -93,18 +93,14 @@ pub(crate) fn deal_round_start(
     let mut next_round_begin_steps = DrainResult::default();
     push_cue(&mut next_round_begin_steps.frames, RoundCue::DealCard1);
     let mut dealt_cards = managers.card.refilled()[refill_start..].to_vec();
-    let buff_threshold_setup = if setup_layout == FightVersion::V7 {
-        drain::run_round_start_buff_setup(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            ROUND_START_THRESHOLD_SETUP,
-        )?
-    } else {
-        DrainResult::default()
-    };
+    let buff_threshold_setup = drain::run_round_start_buff_setup(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        ROUND_START_THRESHOLD_SETUP,
+    )?;
     let round_start_cards = drain::run_round_start_card_event(
         managers,
         pool,
@@ -229,16 +225,15 @@ pub fn run_finished_round_transition(
     round: i32,
 ) -> (DrainResult, DrainResult) {
     let mut fight_steps = DrainResult::default();
-    let advance = match (managers.fight_version(), outcome) {
-        (FightVersion::V6, _) => Some(0),
-        (FightVersion::V7, BattleOutcome::OutOfRounds) => Some(round),
-        (FightVersion::V7, _) => None,
+    let advance = match outcome {
+        BattleOutcome::OutOfRounds => Some(round),
+        _ => None,
     };
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
     }
     let mut snapshot = DrainResult::default();
-    if managers.fight_version() == FightVersion::V7 && outcome == BattleOutcome::Victory {
+    if outcome == BattleOutcome::Victory {
         let buffs = managers.buff.layer_halo_sync();
         if !buffs.is_empty() {
             push_cue(&mut snapshot.frames, RoundCue::LayerHaloSync { buffs });

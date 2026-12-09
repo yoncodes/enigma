@@ -1,6 +1,5 @@
 use super::*;
 use crate::engine::fight::rules::Side;
-use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     fight::reserve::{Promotion, PromotionBatch},
     mechanic::reserve_cycle::{self, Window},
@@ -80,12 +79,7 @@ fn settle_cycles(
     context: TargetContext,
     window: Window<'_>,
 ) -> Result<DrainResult, DrainError> {
-    if managers.fight_version() != FightVersion::V7
-        || crate::engine::round::outcome::battle_ended_for_battle_id(
-            context.battle_id,
-            pool,
-            managers,
-        )
+    if crate::engine::round::outcome::battle_ended_for_battle_id(context.battle_id, pool, managers)
     {
         return Ok(DrainResult::default());
     }
@@ -351,7 +345,7 @@ fn settle_entry(
     });
     promoted.outcomes.extend(entered.outcomes);
     promoted.events.extend(entered.events);
-    if Side::Defender.is(team_type) && managers.fight_version() == FightVersion::V7 {
+    if Side::Defender.is(team_type) {
         managers.entity.queue_defender_entry(entering_uid);
     }
     Ok(promoted)

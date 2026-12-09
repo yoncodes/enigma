@@ -1,5 +1,3 @@
-use crate::engine::fight::versions::FightVersion;
-
 use super::super::reactions::terminal_owner_scope;
 use super::*;
 
@@ -211,35 +209,6 @@ pub fn run_buff_act_setup_schedule_in_opening_round_phase(
     )
 }
 
-pub fn run_setup_schedule_in_owner_order_round_phase(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    schedule: &[(SetupStage, i32)],
-    owner_uids: &[i64],
-) -> Result<DrainResult, DrainError> {
-    let mut result = DrainResult::default();
-    for &(stage, priority) in schedule {
-        for owner_uid in owner_uids {
-            let owner_result = run_setup_schedule(
-                BattleAccess::new(managers, pool, catalog, determinism, context),
-                &[(stage, priority)],
-                SetupScope {
-                    owner_uids: Some(std::slice::from_ref(owner_uid)),
-                    frame_container: SetupFrameContainer::RoundPhase,
-                    cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
-                },
-            )?;
-            result.outcomes.extend(owner_result.outcomes);
-            result.events.extend(owner_result.events);
-            result.frames.extend(owner_result.frames);
-        }
-    }
-    Ok(result)
-}
-
 pub fn run_opening_sync_setup_in_owner_order(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -376,21 +345,8 @@ fn run_sync_setup_in_owner_order(
 pub(crate) fn run_round_start_event_setup(
     battle: BattleAccess<'_>,
     owner_uids: &[i64],
-    event_schedule: &[(SetupStage, i32)],
-    version: FightVersion,
 ) -> Result<DrainResult, DrainError> {
-    match version {
-        FightVersion::V6 => run_setup_schedule_in_owner_order_round_phase(
-            battle.managers,
-            battle.pool,
-            battle.catalog,
-            battle.determinism,
-            battle.context,
-            event_schedule,
-            owner_uids,
-        ),
-        FightVersion::V7 => run_owner_events_then_transitions(battle, owner_uids),
-    }
+    run_owner_events_then_transitions(battle, owner_uids)
 }
 
 fn run_owner_events_then_transitions(

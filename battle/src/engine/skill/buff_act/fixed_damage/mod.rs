@@ -1,7 +1,6 @@
 use crate::catalog::BattleCatalog;
 use crate::engine::{
-    event::payload::BattleEvent, fight::versions::FightVersion, manager::BattleManagers,
-    skill::subscriber::BuffActSubscriber,
+    event::payload::BattleEvent, manager::BattleManagers, skill::subscriber::BuffActSubscriber,
 };
 
 use super::{BuffActRuleOp, is_kind, owner_attack_expiry, registry::BuffActKind};
@@ -22,8 +21,7 @@ pub(crate) fn attack_amount(
     source_uid: i64,
     targets: &[i64],
 ) -> Option<i32> {
-    if managers.fight_version() != FightVersion::V7
-        || !matches!(targets, [_])
+    if !matches!(targets, [_])
         || !managers
             .buff
             .has_buff_act_kind(source_uid, BuffActKind::FixedDamage)
@@ -49,9 +47,6 @@ pub(super) fn expiry_ops(
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<BuffActRuleOp>> {
-    if managers.fight_version() != FightVersion::V7 {
-        return Some(Vec::new());
-    }
     owner_attack_expiry::rule_ops(managers, subscriber, event)
 }
 
