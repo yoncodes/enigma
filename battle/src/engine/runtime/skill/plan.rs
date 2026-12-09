@@ -480,7 +480,7 @@ pub(super) struct DamageOps {
     pub(super) additional_damage: Vec<LinkedHit>,
     pub(super) after_damage: Vec<RuleOp>,
     pub(super) main_target: Option<i64>,
-    pub(super) avoided: Vec<ActiveBuffFeature>,
+    pub(super) avoided: Vec<(ActiveBuffFeature, Vec<RuleOp>)>,
 }
 pub(super) struct AdditionalDamageActivation {
     pub(super) additional: LinkedDamagePlan,

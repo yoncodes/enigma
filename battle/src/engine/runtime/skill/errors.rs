@@ -29,6 +29,7 @@ pub enum SkillOpError {
         skill_id: i32,
         key: DefinitionKey,
     },
+    MissingAdditionalDamageBuff(i32),
     UnsupportedAssassinationReactionCardinality {
         skill_id: i32,
         buff_id: i32,

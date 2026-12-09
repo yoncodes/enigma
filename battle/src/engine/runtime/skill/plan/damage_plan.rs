@@ -151,7 +151,13 @@ pub(in super::super) fn damage_ops(
                 source_damage_type,
             )
         {
-            avoided.push(feature);
+            let markers =
+                crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(&feature)
+                    .ok_or_else(|| super::super::SkillOpError::UnregisteredBuffAct {
+                        opcode: feature.act_id().unwrap_or_default(),
+                        type_name: feature.act_type.clone(),
+                    })?;
+            avoided.push((feature, markers));
             if main_target == Some(target_uid) {
                 damage_commands.push(damage::resolve_avoided_attack_command(
                     source_uid,
