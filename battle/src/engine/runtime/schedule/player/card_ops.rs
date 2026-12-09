@@ -6,42 +6,11 @@ pub(crate) fn card_skill_is_blocked(
     owner_uid: i64,
     skill_id: i32,
 ) -> bool {
-    let effect_tag = catalog.effect_tag(skill_id);
-    let is_big_skill = catalog.is_big_skill(skill_id);
-    managers
-        .buff
-        .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Sleep)
-        || managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Dizzy)
-        || managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Petrified)
-        || managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Frozen)
-        || (managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Forbid)
-            && buff_act::forbid::blocks(effect_tag, is_big_skill))
-        || (managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Disarm)
-            && buff_act::disarm::blocks(effect_tag, is_big_skill))
-        || (managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::Seal)
-            && is_big_skill)
-        || managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::CastChannel)
-        || managers.buff.has_buff_act_kind(
-            owner_uid,
-            buff_act::registry::BuffActKind::ContractCastChannel,
-        )
-        || managers
-            .buff
-            .has_buff_act_kind(owner_uid, buff_act::registry::BuffActKind::NoneCastChannel)
+    managers.buff.blocks_card(
+        owner_uid,
+        catalog.effect_tag(skill_id),
+        catalog.is_big_skill(skill_id),
+    )
 }
 
 pub(super) fn run_player_card_ops(

@@ -129,6 +129,21 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn blocks_card(&self, owner_uid: i64, effect_tag: i32, is_big_skill: bool) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == owner_uid
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.features().iter().any(|feature| {
+                        feature.arguments_supported
+                            && feature
+                                .card_block
+                                .is_some_and(|rule| rule.blocks(effect_tag, is_big_skill))
+                    })
+                })
+        })
+    }
+
     pub(crate) fn has_granted_battle_tag(&self, owner_uid: i64, tag: i32) -> bool {
         self.buffs.iter().any(|active| {
             active.effective

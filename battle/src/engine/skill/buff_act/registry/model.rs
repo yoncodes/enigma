@@ -250,7 +250,31 @@ pub struct BuffActStateDefinition {
     pub(crate) riposte_damage: Option<(i32, i32)>,
     pub(crate) reserve_promotion: Option<ReservePromotionRoute>,
     pub consumer: bool,
+    pub card_block: Option<CardBlock>,
     pub initial: Option<BuffActInitialStateRule>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardBlock {
+    Every,
+    Ultimate,
+    Forbid,
+    Disarm,
+}
+
+impl CardBlock {
+    pub fn blocks(self, effect_tag: i32, is_big_skill: bool) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Ultimate => is_big_skill,
+            Self::Forbid => {
+                crate::engine::skill::buff_act::forbid::blocks(effect_tag, is_big_skill)
+            }
+            Self::Disarm => {
+                crate::engine::skill::buff_act::disarm::blocks(effect_tag, is_big_skill)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

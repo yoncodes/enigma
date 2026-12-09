@@ -139,7 +139,7 @@ buff_act_definitions! {
     (731, "CastChannel") => CastChannel,
         event: EventKind::RoundStart,
         scoped_runtime: |context| buff_act::cast_channel::scoped_rule_ops(context.subscriber, context.event?),
-        supports: buff_act::cast_channel::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(731, "CastChannel"), &[]));
+        supports: buff_act::cast_channel::supports, references: references_for_feature, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(731, "CastChannel"), &[]));
     (1093, "ContinueChannel") => ContinueChannel,
         event: EventKind::RoundStart, scoped_runtime: buff_act::continue_channel::rule_ops,
         supports: buff_act::continue_channel::supports, references: references_for_feature, effect_route: (103, 0),
@@ -366,11 +366,11 @@ buff_act_definitions! {
     (858, "LockBurn") => LockBurn, effect_time_subscription: false,
         supports: |args| matches!(args, [buff_id] if *buff_id > 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(858, "LockBurn"), &[EffectType::Lockburn as i32]));
     (405, "Disarm") => Disarm, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(405, "Disarm"), &[EffectType::Disarm as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Disarm, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(405, "Disarm"), &[EffectType::Disarm as i32]));
     (406, "Forbid") => Forbid, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(406, "Forbid"), &[EffectType::Forbid as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Forbid, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(406, "Forbid"), &[EffectType::Forbid as i32]));
     (407, "Seal") => Seal, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(407, "Seal"), &[EffectType::Seal as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Ultimate, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(407, "Seal"), &[EffectType::Seal as i32]));
     (10005, "Provoke") => Provoke, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10005, "Provoke"), &[EffectType::None as i32]));
     (10003, "AssassinateCreateAdditionalDamage") => AssassinateCreateAdditionalDamage,
         supports: buff_act::assassinate_create_additional_damage::supports, state_consumer: true,

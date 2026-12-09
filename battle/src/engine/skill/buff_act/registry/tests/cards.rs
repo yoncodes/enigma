@@ -171,3 +171,33 @@ fn hedone_card_marks_only_its_add() {
             .is_empty()
     );
 }
+
+#[test]
+fn card_blocking_is_declared_only_by_the_control_acts() {
+    let mut blocking: Vec<_> = definitions()
+        .filter_map(|definition| {
+            definition
+                .state
+                .card_block
+                .map(|rule| (definition.key.opcode, rule))
+        })
+        .collect();
+    blocking.sort_unstable_by_key(|(opcode, _)| *opcode);
+    assert_eq!(
+        blocking,
+        [
+            (401, CardBlock::Every),
+            (402, CardBlock::Every),
+            (403, CardBlock::Every),
+            (404, CardBlock::Every),
+            (405, CardBlock::Disarm),
+            (406, CardBlock::Forbid),
+            (407, CardBlock::Ultimate),
+            (731, CardBlock::Every),
+            (836, CardBlock::Every),
+            (837, CardBlock::Every),
+        ]
+    );
+    assert!(CardBlock::Ultimate.blocks(0, true));
+    assert!(!CardBlock::Ultimate.blocks(0, false));
+}

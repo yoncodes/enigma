@@ -47,6 +47,7 @@ macro_rules! buff_act_definitions {
             $(, riposte_damage: ($riposte_time:expr, $riposte_condition:expr))?
             $(, reserve_promotion: $reserve_event:path => $reserve_promotion:expr)?
             $(, state_consumer: $state_consumer:expr)?
+            $(, card_block: $card_block:ident)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
@@ -109,6 +110,7 @@ macro_rules! buff_act_definitions {
                     riposte_damage: buff_act_definitions!(@riposte_damage $(($riposte_time, $riposte_condition))?),
                     reserve_promotion: buff_act_definitions!(@reserve_promotion $($reserve_event => $reserve_promotion)?),
                     consumer: buff_act_definitions!(@state_consumer $($state_consumer)?),
+                    card_block: buff_act_definitions!(@card_block $($card_block)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
                 },
                 supports: buff_act_definitions!(@supports $($supports)?),
@@ -212,6 +214,8 @@ macro_rules! buff_act_definitions {
     (@reserve_promotion) => { None };
     (@state_consumer $value:expr) => { $value };
     (@state_consumer) => { false };
+    (@card_block $rule:ident) => { Some(CardBlock::$rule) };
+    (@card_block) => { None };
     (@effect_route ($time:expr, $condition:expr)) => { Some(($time, $condition)) };
     (@effect_route) => { None };
     (@initial_state $rule:ident) => { Some(BuffActInitialStateRule::$rule) };

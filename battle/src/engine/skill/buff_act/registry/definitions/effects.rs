@@ -131,12 +131,12 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(307, "ExPointFix"), &[])
             .without_initial_state_marker());
     (401, "Dizzy") => Dizzy, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(401, "Dizzy"), &[EffectType::Dizzy as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(401, "Dizzy"), &[EffectType::Dizzy as i32]));
     (706, "PassiveSkillInvalid") => PassiveSkillInvalid, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
-        supports: |args| args.is_empty(), state_consumer: true,
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(402, "Petrified"), &[]));
     (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
@@ -144,10 +144,10 @@ buff_act_definitions! {
             .with_untagged_grant_marker());
     (403, "Sleep") => Sleep, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::sleep::rule_ops(context.subscriber, context.event?),
-        supports: |args| args.is_empty(), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(403, "Sleep"), &[EffectType::Sleep as i32]));
+        supports: |args| args.is_empty(), card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(403, "Sleep"), &[EffectType::Sleep as i32]));
     (404, "Frozen") => Frozen, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::frozen::rule_ops(context.catalog, context.subscriber, context.event?),
-        supports: |args| args.is_empty(), state_consumer: true,
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(404, "Frozen"), &[EffectType::Frozen as i32]));
     (501, "Shield") => Shield, effect_time_subscription: false,
         supports: buff_act::shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(501, "Shield"), &[EffectType::Shield as i32]));
