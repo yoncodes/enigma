@@ -1060,7 +1060,7 @@ fn observed_redeal_uses_the_live_rank_projection_for_upgraded_draws() {
     let mut draws = manager
         .observed_redeal_draws(&[rank_three, other], &basics)
         .unwrap();
-    start::preserve_basic_coverage(&basics, &mut draws);
+    draw::cover_basics(&basics, &mut draws);
     assert_eq!(draws.as_slice(), basics.as_slice());
     let rank_three = card(10, 31340113);
     let other = card(10, 31340121);

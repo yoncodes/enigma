@@ -169,17 +169,19 @@ impl BattleRuntime {
             )? {
             (configured, true)
         } else {
-            let mut drawn = self.determinism.draw_cards(
-                &available_player_cards(self.managers.catalog(), &self.fight),
-                opening_hand_size,
-            );
-            if !used_capture {
-                crate::engine::manager::card::start::preserve_generated_basic_coverage(
+            let basics = if used_capture {
+                Vec::new()
+            } else {
+                crate::engine::manager::card::start::generated_deal_basics(
                     &self.fight,
                     self.wire.version,
-                    &mut drawn,
-                );
-            }
+                )
+            };
+            let drawn = self.determinism.deal_cards(
+                &available_player_cards(self.managers.catalog(), &self.fight),
+                &basics,
+                opening_hand_size,
+            );
             if drawn.len() == opening_hand_size {
                 (drawn, false)
             } else {

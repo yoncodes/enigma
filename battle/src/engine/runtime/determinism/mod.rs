@@ -211,6 +211,17 @@ impl RoundDeterminism {
             .collect()
     }
 
+    pub fn deal_cards(
+        &mut self,
+        candidates: &[CardInfo],
+        basics: &[CardInfo],
+        count: usize,
+    ) -> Vec<CardInfo> {
+        let mut cards = self.draw_cards(candidates, count);
+        crate::engine::manager::card::draw::cover_basics(basics, &mut cards);
+        cards
+    }
+
     pub(crate) fn take_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
         let queued = self.card_draws.pop_front()?;
         candidates

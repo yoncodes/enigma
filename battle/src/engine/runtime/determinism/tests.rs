@@ -269,6 +269,22 @@ fn card_draws_are_seeded_but_preview_can_supply_the_decision() {
 }
 
 #[test]
+fn a_deal_with_room_for_every_basic_shows_each_one() {
+    let card = |skill_id| CardInfo {
+        uid: Some(7),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let candidates = vec![card(1), card(2)];
+    let mut determinism = RoundDeterminism::with_seed(7);
+    determinism.enqueue_card_draws(vec![card(1), card(1), card(1)]);
+
+    let dealt = determinism.deal_cards(&candidates, &candidates, 3);
+    assert_eq!(dealt, vec![card(1), card(1), card(2)]);
+    assert_eq!(determinism.deal_cards(&candidates, &candidates, 1).len(), 1);
+}
+
+#[test]
 fn refill_conversion_uses_the_roll_only_for_the_observed_source_card() {
     use super::RefillConversionChoice;
     use crate::engine::manager::card::RefilledCardSource;
