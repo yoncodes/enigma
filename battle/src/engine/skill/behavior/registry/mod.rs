@@ -146,6 +146,7 @@ pub struct BehaviorDefinition {
     pub references: fn(&ParsedBehavior) -> RuleReferences,
     pub heals: bool,
     pub replaces_generic_leech: bool,
+    pub defers_self_overflow_storage: bool,
     pub after_hit_consequence: Option<crate::engine::skill::condition::registry::ConsequencePolicy>,
     pub card_play_role: CardPlayRole,
     pub condition_route_override: Option<ConditionRouteOverride>,
@@ -315,6 +316,7 @@ pub const fn definition<H: BehaviorHandler>(
         references: H::references,
         heals: false,
         replaces_generic_leech: false,
+        defers_self_overflow_storage: false,
         after_hit_consequence: None,
         card_play_role: CardPlayRole::Action,
         condition_route_override: None,
@@ -347,6 +349,7 @@ pub enum BehaviorFlag {
     AfterHitCast,
     AfterHitCastCleanup,
     ReplacesGenericLeech,
+    DefersSelfOverflowStorage,
 }
 
 pub const fn with_flags(
@@ -358,6 +361,9 @@ pub const fn with_flags(
         match flags[index] {
             BehaviorFlag::Heals => definition.heals = true,
             BehaviorFlag::ReplacesGenericLeech => definition.replaces_generic_leech = true,
+            BehaviorFlag::DefersSelfOverflowStorage => {
+                definition.defers_self_overflow_storage = true
+            }
             BehaviorFlag::AfterHitCast => {
                 definition.after_hit_consequence =
                     Some(crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast)
@@ -793,7 +799,7 @@ pub(crate) fn emit_runtime_ops(
 behavior_definitions! {
     [60295] "UnnamedStrengthen" => super::sovereign_enhancement::Handler, SovereignEnhancement, SourceOpening, destination;
     [60296] "UnnamedMoveCard" => super::sovereign_boost::Handler, InitialSovereignBoost, Immediate, destination;
-    [20002] "AddExPoint" => super::resource::Handler, AddExPoint, AfterDamage, aggregated_destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(726304, "BloodPoolValue"), event: EventKind::RoundEndAfterOwnerSettlement, phase: None }), arguments::at_least_one;
+    [20002] "AddExPoint" => super::resource::Handler, AddExPoint, AfterDamage, aggregated_destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(726304, "BloodPoolValue"), event: EventKind::RoundEndAfterOwnerSettlement, phase: None }), @flags[DefersSelfOverflowStorage], arguments::at_least_one;
     [100004] "AddAdrenalineExPoint" => super::resource::Handler, AddAdrenalineExPoint, AfterDamage, destination, super::resource::supports_ex_point_gain;
     [100014] "EzioAddSynchronization" => super::resource::Handler, AddSynchronization, AfterDamage, destination, @route(ConditionRouteOverride::CausingFrame(SKILL_KILL_COUNT)), super::resource::supports_ex_point_gain;
     [30001] "DelExPoint" => super::resource::Handler, DelExPoint, AfterDamage, destination, super::resource::supports_ex_point_loss;

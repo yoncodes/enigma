@@ -10,7 +10,7 @@ use crate::engine::{
     },
     skill::action::SkillPhase,
     skill::rule::{
-        DefinitionKey, RuleDomain,
+        RuleDomain,
         output::{BattleCommand, RuleOp},
     },
 };
@@ -88,10 +88,12 @@ fn self_storage(command: &RuleOp, trigger: &SkillOpTrigger) -> Option<i64> {
     let SkillOpTrigger::Event(BattleEvent::ExPointOverflow(change)) = trigger else {
         return None;
     };
-    if storage.origin.domain != RuleDomain::BuffAct
-        || storage.origin.key != DefinitionKey::new(806, "ExPointOverflowBank")
-        || change.origin.domain != RuleDomain::Behavior
-        || change.origin.key != DefinitionKey::new(20002, "AddExPoint")
+    if change.origin.domain != RuleDomain::Behavior
+        || !crate::engine::skill::behavior::registry::find_key(
+            change.origin.key.opcode,
+            change.origin.key.type_name,
+        )
+        .is_some_and(|definition| definition.defers_self_overflow_storage)
         || change.source_uid != storage.target_uid
         || change.target_uid != storage.target_uid
         || change.applied_delta != 0

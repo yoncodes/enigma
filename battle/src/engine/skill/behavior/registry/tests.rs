@@ -1256,3 +1256,12 @@ fn equal_threshold_limit_sharing_is_declared_on_its_life_less_conditions() {
         ]
     );
 }
+
+#[test]
+fn only_add_ex_point_defers_its_self_overflow_storage() {
+    let deferring = definitions()
+        .filter(|definition| definition.defers_self_overflow_storage)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(deferring, [DefinitionKey::new(20002, "AddExPoint")]);
+}
