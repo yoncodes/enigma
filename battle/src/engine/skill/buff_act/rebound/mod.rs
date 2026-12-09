@@ -31,7 +31,6 @@ impl ReflectedDamage {
             managers.hp.validate_command(command)?;
             return Ok(None);
         }
-        let command = super::fixed_hurt::resolve_command(&managers.buff, &managers.hp, command);
         managers.execute_rule_hp(command).map(Some)
     }
 }

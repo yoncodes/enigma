@@ -94,9 +94,10 @@ fn origin_damage_routes_exact_max_hp_basis_through_the_behavior_registry() {
             ..
         })
     ));
+    // Correct Position fixes damage taken at 1 on every HP path.
     let changes = managers.execute_hp(*command).unwrap();
-    assert_eq!(changes.damage.unwrap().amount, 400);
-    assert_eq!(managers.hp.current(-1), 600);
+    assert_eq!(changes.damage.unwrap().amount, 1);
+    assert_eq!(managers.hp.current(-1), 999);
 }
 
 #[test]

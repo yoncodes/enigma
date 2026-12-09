@@ -111,9 +111,6 @@ impl BattleManagers {
                 let redirected =
                     crate::engine::skill::buff_act::absorb_hurt::route(&staged, &mut command);
                 for command in redirected.into_iter().chain([command]) {
-                    let command = crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                        &self.buff, &self.hp, command,
-                    );
                     let mut plan = staged.plan_hp(
                         command,
                         target_count,

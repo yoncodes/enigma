@@ -123,12 +123,14 @@ impl BattleManagers {
 
     pub(super) fn plan_hp(
         &self,
-        mut command: hp::HpCommand,
+        command: hp::HpCommand,
         target_count: usize,
         hp: &HpManager,
         shared_values: &mut HashMap<i64, i32>,
         share_spent: &mut HashMap<i64, i32>,
     ) -> Result<HpPlan, hp::HpCommandError> {
+        let mut command =
+            crate::engine::skill::buff_act::fixed_hurt::resolve_command(&self.buff, hp, command);
         let ripple = ripple::prepare(
             self,
             hp,
