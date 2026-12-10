@@ -108,6 +108,20 @@ fn rank_passives_reach_owned_heroes_once() {
     );
 }
 
+#[test]
+fn ui_filtered_passives_come_with_their_insight_level() {
+    init_config();
+    let game = crate::test_support::game_data();
+    let at = |rank| {
+        Passive::ranked(game, 3066, rank, 0, None, None)
+            .into_iter()
+            .map(|passive| passive.skill_id)
+            .collect::<Vec<_>>()
+    };
+    assert!(!at(1).contains(&30660191));
+    assert!(at(2).contains(&30660191));
+}
+
 fn destiny_build_skills(hero_id: i32, destiny_stone: i32, destiny_rank: i32) -> Vec<i32> {
     Passive::for_build(
         crate::test_support::game_data(),

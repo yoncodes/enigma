@@ -311,7 +311,15 @@ impl Passive {
             .skill_passive_level
             .iter()
             .filter(|row| row.hero_id == hero_id && row.skill_passive != 0)
-            .map(|row| (row.skill_level, row.skill_group, row.skill_passive))
+            .flat_map(|row| {
+                // uiFilterSkill passives come with the row; the client only hides them.
+                let hidden = row
+                    .ui_filter_skill
+                    .split('|')
+                    .filter_map(|skill_id| skill_id.trim().parse().ok())
+                    .map(|skill_id| (row.skill_level, 0, skill_id));
+                std::iter::once((row.skill_level, row.skill_group, row.skill_passive)).chain(hidden)
+            })
             .collect::<Vec<_>>();
         rows.sort_by_key(|(level, _, _)| if *level == 0 { i32::MAX } else { *level });
         rows.into_iter().map(|(level, group, skill_id)| {
