@@ -82,3 +82,59 @@ fn selected_level_replaces_active_skills_and_ultimate_cumulatively() {
         )
     );
 }
+
+fn euphoria_loadout(hero_id: i32, stone: i32, ex_skill_level: i32) -> (Vec<i32>, Vec<i32>, i32) {
+    let game = crate::test_support::game_data();
+    let hero = crate::engine::entity::input::HeroBuildInput {
+        hero_id,
+        rank: 3,
+        ex_skill_level,
+        destiny_stone: stone,
+        destiny_rank: 4,
+        ..Default::default()
+    };
+    let destiny = crate::engine::entity::destiny::Destiny::exchanges(game, stone, 4);
+    Skill::loadout(game, &hero, destiny.as_ref())
+}
+
+#[test]
+fn ex_level_exchange_facets_take_the_portrait_row_kit() {
+    init_config();
+    assert_eq!(
+        euphoria_loadout(3053, 305301, 4),
+        (
+            vec![30530167, 30530168, 30530169],
+            vec![30530174, 30530175, 30530176],
+            30530183,
+        )
+    );
+    assert_eq!(
+        euphoria_loadout(3007, 300701, 3),
+        (
+            vec![30072211, 30072212, 30072213],
+            vec![30070221, 30070222, 30070223],
+            30073231,
+        )
+    );
+}
+
+#[test]
+fn ex_level_exchange_facets_keep_the_facet_kit_without_portraits() {
+    init_config();
+    assert_eq!(
+        euphoria_loadout(3053, 305301, 0),
+        (
+            vec![30530161, 30530162, 30530163],
+            vec![30530171, 30530172, 30530173],
+            30530181,
+        )
+    );
+    assert_eq!(
+        euphoria_loadout(3081, 308101, 0),
+        (
+            vec![30810481, 30810482, 30810483],
+            vec![30810226, 30810227, 30810228],
+            30810331,
+        )
+    );
+}

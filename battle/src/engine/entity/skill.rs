@@ -44,8 +44,7 @@ impl Skill {
                 configured_skill_ids(game, &gear.skill_group2),
             )
         } else {
-            let (group1, group2, _) =
-                Self::active_skills(game, hero.hero_id, hero.rank, hero.ex_skill_level);
+            let (group1, group2, _) = Self::portrait_kit(game, hero);
             (group1, group2)
         };
         if let Some(map) = destiny {
@@ -68,14 +67,36 @@ impl Skill {
         let ex = game
             .equipped_gear(hero.hero_id, &hero.extra_str, hero.ex_skill_level)
             .map(|gear| gear.skill_ex)
-            .unwrap_or_else(|| {
-                Self::active_skills(game, hero.hero_id, hero.rank, hero.ex_skill_level).2
-            });
+            .unwrap_or_else(|| Self::portrait_kit(game, hero).2);
         let ex = destiny.and_then(|map| map.get(&ex).copied()).unwrap_or(ex);
         talent_exchange(
             ex,
             &game.talent_exchanges(hero.hero_id, &hero.extra_str, hero.ex_skill_level),
         )
+    }
+
+    // At an ex_level_exchange facet the Portrait row replaces the skill_ex_level upgrades.
+    fn portrait_kit(game: &config::GameDB, hero: &HeroBuildInput) -> (Vec<i32>, Vec<i32>, i32) {
+        let Some(row) = Destiny::ex_level_kit(
+            game,
+            hero.destiny_stone,
+            hero.destiny_rank,
+            hero.ex_skill_level,
+        ) else {
+            return Self::active_skills(game, hero.hero_id, hero.rank, hero.ex_skill_level);
+        };
+        let (mut group1, mut group2, mut ex_skill) =
+            Self::active_skills(game, hero.hero_id, hero.rank, 0);
+        if !row.skill_group1.trim().is_empty() {
+            group1 = configured_skill_ids(game, &row.skill_group1);
+        }
+        if !row.skill_group2.trim().is_empty() {
+            group2 = configured_skill_ids(game, &row.skill_group2);
+        }
+        if row.skill_ex != 0 {
+            ex_skill = row.skill_ex;
+        }
+        (group1, group2, ex_skill)
     }
 
     pub fn get_skill_groups_with_destiny(

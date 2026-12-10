@@ -87,13 +87,7 @@ impl Destiny {
         rank: i32,
         ex_level: i32,
     ) -> Vec<HashMap<i32, i32>> {
-        let enabled = game.character_destiny_facets.iter().any(|row| {
-            facets_id > 0
-                && row.facets_id == facets_id
-                && row.level == rank
-                && row.ex_level_exchange
-        });
-        if !enabled {
+        if !Self::ex_level_exchange(game, facets_id, rank) {
             return Vec::new();
         }
         let mut rows = game
@@ -109,6 +103,30 @@ impl Destiny {
                 exchanges
             })
             .collect()
+    }
+
+    // The row for the exact Portrait level restates the active kit at that level.
+    pub(super) fn ex_level_kit(
+        game: &config::GameDB,
+        facets_id: i32,
+        rank: i32,
+        ex_level: i32,
+    ) -> Option<&config::destiny_facets_ex_level::DestinyFacetsExLevel> {
+        if !Self::ex_level_exchange(game, facets_id, rank) {
+            return None;
+        }
+        game.destiny_facets_ex_level
+            .iter()
+            .find(|row| row.hero_id == facets_id && row.skill_level == ex_level)
+    }
+
+    fn ex_level_exchange(game: &config::GameDB, facets_id: i32, rank: i32) -> bool {
+        game.character_destiny_facets.iter().any(|row| {
+            facets_id > 0
+                && row.facets_id == facets_id
+                && row.level == rank
+                && row.ex_level_exchange
+        })
     }
 
     pub fn unique_skill_point(game: &config::GameDB, facets_id: i32, rank: i32) -> Option<&str> {
