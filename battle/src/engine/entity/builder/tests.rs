@@ -40,7 +40,11 @@ fn owned_insight_upgrade_replaces_the_lower_passive_in_place() {
         )
         .build()
         .unwrap();
-        assert_eq!(entity.passive_skill, [passive, 30390142], "rank {rank}");
+        assert_eq!(
+            entity.passive_skill,
+            [passive, 30390142, 303901441],
+            "rank {rank}"
+        );
     }
 }
 

@@ -59,3 +59,49 @@ fn owned_insight_roots_are_filtered_before_portrait_upgrades() {
         }
     }
 }
+
+fn destiny_build_skills(hero_id: i32, destiny_stone: i32, destiny_rank: i32) -> Vec<i32> {
+    Passive::for_build(
+        crate::test_support::game_data(),
+        &HeroBuildInput {
+            hero_id,
+            rank: 3,
+            level: 1,
+            destiny_stone,
+            destiny_rank,
+            ..Default::default()
+        },
+        &[],
+        None,
+    )
+    .into_iter()
+    .map(|passive| passive.skill_id)
+    .collect()
+}
+
+#[test]
+fn marcus_euphoria_levels_add_their_unlinked_passives() {
+    init_config();
+    let at = |rank| destiny_build_skills(3065, 306501, rank);
+    assert!(!at(2).contains(&30650202));
+    assert!(at(3).contains(&30650202) && !at(3).contains(&30650203));
+    assert!(at(4).contains(&30650202) && at(4).contains(&30650203));
+}
+
+#[test]
+fn mercuria_euphoria_two_adds_the_round_start_rank_passive() {
+    init_config();
+    assert!(!destiny_build_skills(3095, 309501, 1).contains(&309501511));
+    assert!(destiny_build_skills(3095, 309501, 2).contains(&309501511));
+    assert!(
+        Passive::configured(
+            crate::test_support::game_data(),
+            3095,
+            None,
+            Some((309501, 2))
+        )
+        .iter()
+        .any(|passive| passive.skill_id == 309501511
+            && passive.source.kind == PassiveSourceKind::Destiny)
+    );
+}

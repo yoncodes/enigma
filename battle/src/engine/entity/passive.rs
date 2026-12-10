@@ -74,6 +74,11 @@ impl Passive {
             hero.destiny_rank,
             hero.destiny_stone,
         );
+        passives.extend(Self::destiny_level_passives(
+            game,
+            hero.destiny_stone,
+            hero.destiny_rank,
+        ));
         if let Some(gear) = game.equipped_gear(hero.hero_id, &hero.extra_str, hero.ex_skill_level) {
             if !gear.exchange_skills.trim().is_empty() {
                 tracing::warn!(
@@ -180,6 +185,11 @@ impl Passive {
             destiny_rank,
             destiny_stone,
         );
+        passives.extend(Self::destiny_level_passives(
+            game,
+            destiny_stone,
+            destiny_rank,
+        ));
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
@@ -238,10 +248,31 @@ impl Passive {
             destiny_rank,
             destiny_stone,
         );
+        passives.extend(Self::destiny_level_passives(
+            game,
+            destiny_stone,
+            destiny_rank,
+        ));
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
         passives
+    }
+
+    fn destiny_level_passives(
+        game: &config::GameDB,
+        destiny_stone: i32,
+        destiny_rank: i32,
+    ) -> impl Iterator<Item = PassiveSkill> + use<> {
+        game.destiny_level_passives(destiny_stone, destiny_rank)
+            .map(move |skill_id| PassiveSkill {
+                skill_id,
+                source: PassiveSource {
+                    kind: PassiveSourceKind::Destiny,
+                    rank: destiny_rank,
+                    source_id: destiny_stone,
+                },
+            })
     }
 
     fn at_rank(game: &config::GameDB, hero_id: i32, rank: i32) -> Vec<PassiveSkill> {
