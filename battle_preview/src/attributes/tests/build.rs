@@ -113,14 +113,27 @@ fn loadout_diffs_report_fields_that_differ_from_the_rebuilt_entity() {
     entity.skill_group2 = built.skill_group2.clone();
     entity.ex_skill = built.ex_skill;
     entity.ex_point_type = built.ex_point_type;
+    entity.passive_skill = built.passive_skill.iter().rev().copied().collect();
     let path = directory.join("StartDungeonReply.json");
 
-    assert!(loadout_diffs(&fight, &path).unwrap().is_empty());
-
-    fight.attacker.as_mut().unwrap().entitys[0].ex_skill = Some(1);
     let diffs = loadout_diffs(&fight, &path).unwrap();
-    assert_eq!(diffs.len(), 1);
-    assert!(diffs[0].contains("exSkill"));
+    assert!(diffs.fields.is_empty() && diffs.extra_passives.is_empty());
+    assert!(diffs.live_only_passives.is_empty());
+
+    let entity = &mut fight.attacker.as_mut().unwrap().entitys[0];
+    entity.ex_skill = Some(1);
+    entity.passive_skill.push(1);
+    let diffs = loadout_diffs(&fight, &path).unwrap();
+    assert_eq!(diffs.fields.len(), 1);
+    assert!(diffs.fields[0].contains("exSkill"));
+    assert!(diffs.extra_passives.is_empty());
+    assert_eq!(diffs.live_only_passives.len(), 1);
+
+    let entity = &mut fight.attacker.as_mut().unwrap().entitys[0];
+    let removed = entity.passive_skill.remove(0);
+    let diffs = loadout_diffs(&fight, &path).unwrap();
+    assert_eq!(diffs.extra_passives.len(), 1);
+    assert!(diffs.extra_passives[0].contains(&removed.to_string()));
     fs::remove_dir_all(directory).unwrap();
 }
 

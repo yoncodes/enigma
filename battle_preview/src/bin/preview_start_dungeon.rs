@@ -6,7 +6,7 @@ use std::{
 
 use battle::tooling::replay::{FightWireSchema, ReplayBattle};
 use battle_preview::{
-    StartRequestSource, array_len_diff_lines, atomic_side_skills, battle_inputs,
+    LoadoutDiffs, StartRequestSource, array_len_diff_lines, atomic_side_skills, battle_inputs,
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, loadout_diffs, normalize_live_json, opening_card_push_path,
     opening_determinism, preview_attributes, preview_output_text,
@@ -43,8 +43,14 @@ fn run() -> anyhow::Result<()> {
         expand_compressed_fight_steps(&mut decoded)?;
         normalize_live_json(&mut decoded);
         let (generated, cards, loadout) = generate_reply(db, &input, &decoded, wire_schema)?;
-        for diff in &loadout {
+        for diff in &loadout.fields {
             eprintln!("  loadout diff: {diff}");
+        }
+        for diff in &loadout.extra_passives {
+            eprintln!("  passive diff: {diff}");
+        }
+        for note in &loadout.live_only_passives {
+            eprintln!("  passive note: {note}");
         }
         let generated_value = serde_json::to_value(&generated)?;
         let output_value = render_json_with_capture_conventions(&generated_value, captured);
@@ -77,12 +83,21 @@ fn run() -> anyhow::Result<()> {
             preview_output_text(&output_value, &original, original_text)?,
         )?;
         println!(
-            "{} fight={} round={} cards={} loadout={} build={}",
+            "{} fight={} round={} cards={} loadout={} passives={} build={}",
             output.display(),
             if fight_matches { "MATCH" } else { "DIFF" },
             if round_matches { "MATCH" } else { "DIFF" },
             card_matches.map_or("N/A", |matches| if matches { "MATCH" } else { "DIFF" }),
-            if loadout.is_empty() { "MATCH" } else { "DIFF" },
+            if loadout.fields.is_empty() {
+                "MATCH"
+            } else {
+                "DIFF"
+            },
+            if loadout.extra_passives.is_empty() {
+                "MATCH"
+            } else {
+                "DIFF"
+            },
             build_metadata_source(&input)?,
         );
     }
@@ -141,7 +156,7 @@ fn generate_reply(
     path: &Path,
     value: &serde_json::Value,
     wire_schema: FightWireSchema,
-) -> anyhow::Result<(StartDungeonReply, CardInfoPush, Vec<String>)> {
+) -> anyhow::Result<(StartDungeonReply, CardInfoPush, LoadoutDiffs)> {
     let fight = value.get("fight").cloned().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,

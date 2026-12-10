@@ -62,17 +62,7 @@ pub fn preview_attributes(
         .unwrap_or_default();
     let metadata = resolve_build_metadata(battle_path, request.selected_assist)?.0;
     let battle_balance = request_battle_balance(fight, request.is_balance)?;
-    let needs_captured_equipment = fight.attacker.iter().any(|team| {
-        team.entitys
-            .iter()
-            .chain(&team.sub_entitys)
-            .any(|entity| entity.equips.is_empty() && entity.equip_uid.is_some_and(|uid| uid > 0))
-    });
-    let captured_equipment = if needs_captured_equipment {
-        captured_equipment_metadata(battle_path)?
-    } else {
-        HashMap::new()
-    };
+    let captured_equipment = needed_captured_equipment(fight, battle_path)?;
     let mut ex_attributes = Vec::new();
     let mut sp_attributes = Vec::new();
 
@@ -139,13 +129,41 @@ pub fn preview_attributes(
     Ok((ex_attributes, sp_attributes))
 }
 
+// The inventory is read only when an attacker names an equip uid without carrying the equip.
+fn needed_captured_equipment(
+    fight: &Fight,
+    battle_path: &Path,
+) -> anyhow::Result<HashMap<i64, sonettobuf::Equip>> {
+    let needed = fight.attacker.iter().any(|team| {
+        team.entitys
+            .iter()
+            .chain(&team.sub_entitys)
+            .any(|entity| entity.equips.is_empty() && entity.equip_uid.is_some_and(|uid| uid > 0))
+    });
+    if needed {
+        captured_equipment_metadata(battle_path)
+    } else {
+        Ok(HashMap::new())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct LoadoutDiffs {
+    pub fields: Vec<String>,
+    // Live also carries mode and stage passives the hero builder never owns, so only a built
+    // passive live lacks is a mismatch; live-only passives are listed for review.
+    pub extra_passives: Vec<String>,
+    pub live_only_passives: Vec<String>,
+}
+
 /// Rebuilds each captured attacker from its build inputs and lists where the
 /// engine's loadout differs from the captured one.
-pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<String>> {
+pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<LoadoutDiffs> {
     let request = battle_request_metadata(battle_path)?;
     let metadata = resolve_build_metadata(battle_path, request.selected_assist)?.0;
     let battle_balance = request_battle_balance(fight, request.is_balance)?;
-    let mut diffs = Vec::new();
+    let captured_equipment = needed_captured_equipment(fight, battle_path)?;
+    let mut diffs = LoadoutDiffs::default();
     let teams = fight
         .attacker
         .iter()
@@ -164,17 +182,52 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
             })?;
             let build =
                 preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
+            let equips = validated_equipment_loadout(
+                entity,
+                hero,
+                request.selected_equips.get(&uid).copied(),
+                entity
+                    .equip_uid
+                    .and_then(|equip_uid| captured_equipment.get(&equip_uid)),
+            )
+            .map_err(|()| {
+                anyhow::anyhow!("loadout preview has invalid equipment metadata uid={uid}")
+            })?;
             let mut builder = EntityBuilder::new(
                 build.clone(),
                 entity.position.unwrap_or_default(),
                 entity.team_type.unwrap_or_default(),
-            );
+            )
+            .with_equips(equips);
             // Balance rewrites rank, which picks the kit and resource type.
             if let Some(balance) = battle_balance {
                 builder = builder.with_balance(balance, balance.stats_for(&build, &[]));
             }
             builder.build()?
         };
+        let hero_id = entity.model_id.unwrap_or_default();
+        let without = |skills: &[i32], removed: &[i32]| {
+            let mut left = skills.to_vec();
+            for skill_id in removed {
+                if let Some(index) = left.iter().position(|id| id == skill_id) {
+                    left.swap_remove(index);
+                }
+            }
+            left.sort_unstable();
+            left
+        };
+        let extra = without(&built.passive_skill, &entity.passive_skill);
+        if !extra.is_empty() {
+            diffs
+                .extra_passives
+                .push(format!("uid={uid} hero={hero_id} built-only={extra:?}"));
+        }
+        let live_only = without(&entity.passive_skill, &built.passive_skill);
+        if !live_only.is_empty() {
+            diffs
+                .live_only_passives
+                .push(format!("uid={uid} hero={hero_id} live-only={live_only:?}"));
+        }
         let fields = [
             (
                 "skillGroup1",
@@ -199,9 +252,8 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
         ];
         for (field, built, captured) in fields {
             if built != captured {
-                diffs.push(format!(
-                    "uid={uid} hero={} {field} built={built} captured={captured}",
-                    entity.model_id.unwrap_or_default()
+                diffs.fields.push(format!(
+                    "uid={uid} hero={hero_id} {field} built={built} captured={captured}"
                 ));
             }
         }
