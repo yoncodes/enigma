@@ -340,14 +340,21 @@ impl Passive {
     ) {
         let ex_map = Self::build_ex_map(game, hero_id, ex_level);
         for passive in passives {
-            if let Some(&overridden) = destiny.and_then(|map| map.get(&passive.skill_id)) {
+            let upgraded = ex_map.get(&passive.skill_id);
+            // A facet exchanges the Portrait-upgraded passive when it lists one for it.
+            let exchanged = destiny.and_then(|map| {
+                upgraded
+                    .and_then(|upgraded| map.get(upgraded))
+                    .or_else(|| map.get(&passive.skill_id))
+            });
+            if let Some(&overridden) = exchanged {
                 passive.skill_id = overridden;
                 passive.source = PassiveSource {
                     kind: PassiveSourceKind::Destiny,
                     rank: destiny_rank,
                     source_id: destiny_stone,
                 };
-            } else if let Some(&upgraded) = ex_map.get(&passive.skill_id) {
+            } else if let Some(&upgraded) = upgraded {
                 passive.skill_id = upgraded;
             }
         }

@@ -60,6 +60,23 @@ fn owned_insight_roots_are_filtered_before_portrait_upgrades() {
     }
 }
 
+#[test]
+fn euphoria_exchanges_the_portrait_upgraded_passive() {
+    init_config();
+    let skills = Passive::loadout(
+        crate::test_support::game_data(),
+        3094,
+        2,
+        None,
+        Some((309401, 1)),
+    )
+    .into_iter()
+    .map(|passive| passive.skill_id)
+    .collect::<Vec<_>>();
+    assert!(skills.contains(&30941142));
+    assert!(!skills.contains(&30941141));
+}
+
 fn destiny_build_skills(hero_id: i32, destiny_stone: i32, destiny_rank: i32) -> Vec<i32> {
     Passive::for_build(
         crate::test_support::game_data(),
