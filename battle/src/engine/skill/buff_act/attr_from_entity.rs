@@ -29,6 +29,7 @@ fn delta_from_values(
     let source_attr = AttrId::from_raw(*source_attr)?;
     let target_attr = AttrId::from_raw(*target_attr)?;
     let source = match source_attr {
+        // Live Healing Done heals match percentage-scaled Max HP; DMG Bonus controls match base Max HP.
         AttrId::Hp if target_attr == AttrId::HealingDone => scale_permille(
             hp.base_max(owner_uid),
             1000_i32.saturating_add(super::attr::total_hp_permille(features, owner_uid, None)),
