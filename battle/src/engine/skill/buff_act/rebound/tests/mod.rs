@@ -88,7 +88,10 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -228,7 +231,10 @@ fn ignored_rebound_emits_no_reflected_damage() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -298,7 +304,10 @@ fn damage_based_rebound_uses_damage_taken_and_consumes_trigger_count() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from: HurtDamageFromType::Skill,
+            typed_attack: None,
             share_count: 0,
+            received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })

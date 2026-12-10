@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 pub(super) fn run_round_start_before_duration(
     battle: BattleAccess<'_>,
@@ -6,7 +7,7 @@ pub(super) fn run_round_start_before_duration(
     owner_uids: &[i64],
     split_settlement: bool,
     wave_entry_condition_uids: &[i64],
-    defer_round_start_duration: bool,
+    action_phase_team: Option<i32>,
     opposing_round_start_owner_uids: &[i64],
 ) -> Result<(RoundStartConditions, RoundStartSettlementPlan, DrainResult), DrainError> {
     let BattleAccess {
@@ -40,8 +41,13 @@ pub(super) fn run_round_start_before_duration(
         })
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
-    let fight_version = managers.fight_version();
-    let setup = if team == 2 && fight_version == FightVersion::V7 {
+    let defender_conditions = Side::Defender.is(team);
+    let defender_condition_owners = defender_conditions
+        .then(|| super::super::settlement::defender_round_owner_uids(pool, managers));
+    let condition_owner_uids = defender_condition_owners
+        .as_deref()
+        .unwrap_or(&setup_owner_uids);
+    let setup = if defender_conditions {
         ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7
     } else {
         ROUND_START_BEFORE_DURATION_SETUP
@@ -63,11 +69,11 @@ pub(super) fn run_round_start_before_duration(
                 )?,
             );
         }
-        let pending_owner_uids = if stage == SetupStage::RoundStartCondition && priority == 100 {
-            setup_owner_uids
+        let pending_owner_uids = if stage == SetupStage::RoundStartCondition {
+            condition_owner_uids
                 .iter()
                 .copied()
-                .filter(|uid| !wave_entry_condition_uids.contains(uid))
+                .filter(|uid| priority != 100 || !wave_entry_condition_uids.contains(uid))
                 .collect::<Vec<_>>()
         } else if (stage, priority) == (SetupStage::RoundStart, -1) {
             setup_owner_uids
@@ -78,10 +84,7 @@ pub(super) fn run_round_start_before_duration(
         } else {
             setup_owner_uids.clone()
         };
-        if fight_version == FightVersion::V7
-            && team == 1
-            && (stage, priority) == (SetupStage::RoundStart, -1)
-        {
+        if Side::Attacker.is(team) && (stage, priority) == (SetupStage::RoundStart, -1) {
             append(
                 &mut result,
                 run_round_start_side_clock(
@@ -95,23 +98,21 @@ pub(super) fn run_round_start_before_duration(
             );
             continue;
         }
-        let before_conditions = (fight_version == FightVersion::V7
-            && split_settlement
+        let before_conditions = (split_settlement
             && (stage, priority)
                 == (
                     SetupStage::RoundStartCondition,
                     effect_time::ROUND_START_ACTOR_DURATION,
                 ))
             .then(|| duration_snapshot(managers, owner_uids));
-        append(
-            &mut result,
-            drain::run_setup_stage_for_owners(
-                BattleAccess::new(managers, pool, catalog, determinism, context),
-                stage,
-                priority,
-                &pending_owner_uids,
-            )?,
-        );
+        let battle = BattleAccess::new(managers, pool, catalog, determinism, context);
+        let entries = if action_phase_team == Some(team) && stage == SetupStage::RoundStartCondition
+        {
+            drain::run_side_round_start_condition(battle, team, priority, &pending_owner_uids)?
+        } else {
+            drain::run_setup_stage_for_owners(battle, stage, priority, &pending_owner_uids)?
+        };
+        append(&mut result, entries);
         if let Some(before) = before_conditions {
             condition_timers = granted_timers(managers, owner_uids, &before);
         }
@@ -125,12 +126,13 @@ pub(super) fn run_round_start_before_duration(
             &setup_owner_uids,
         )?,
     );
+    let lane = drain::ReactionLane::BuffActsBeforeSettlement;
+    let periodic_defender_settlement = Side::Defender.is(team)
+        && Side::Defender.is(action_phase_team)
+        && only_periodic_cure(managers, owner_uids, lane);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        lane,
         Some(owner_uids),
     )?;
     if split_settlement {
@@ -144,7 +146,11 @@ pub(super) fn run_round_start_before_duration(
         ));
     }
     let mut round_start_event = begin_round_start_event();
-    append_round_phase(&mut round_start_event, losses);
+    if periodic_defender_settlement {
+        append(&mut result, losses);
+    } else {
+        append_round_phase(&mut round_start_event, losses);
+    }
     append_round_phase(
         &mut round_start_event,
         run_round_start_after_loss_mechanics(
@@ -157,7 +163,7 @@ pub(super) fn run_round_start_before_duration(
             settlement_plan,
         )?,
     );
-    if !defer_round_start_duration {
+    if action_phase_team.is_none() {
         append_round_phase(
             &mut round_start_event,
             run_round_start_durations(
@@ -193,31 +199,54 @@ pub(super) fn run_round_start_before_duration(
     ))
 }
 
+fn only_periodic_cure(
+    managers: &BattleManagers,
+    owner_uids: &[i64],
+    lane: drain::ReactionLane,
+) -> bool {
+    let subscribers =
+        crate::engine::skill::subscriber::for_active_buffs(managers, EventKind::RoundStart);
+    let mut pre_settlement = subscribers.iter().filter(|subscriber| {
+        let key = subscriber.key;
+        owner_uids.contains(&subscriber.owner_uid)
+            && lane.accepts_buff_act(
+                key.definition.opcode,
+                key.definition.type_name,
+                Some(subscriber.effect_time),
+                key.timing,
+            )
+    });
+    let periodic = |subscriber: &crate::engine::skill::subscriber::BuffActSubscriber| {
+        buff_act::registry::find(
+            subscriber.key.definition.opcode,
+            subscriber.key.definition.type_name,
+        )
+        .is_some_and(|definition| definition.state.settles_outside_round_start_frame)
+            && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
+    };
+    pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)
+}
+
 pub(super) fn run_round_start_loss_mechanics(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
+    lane: drain::ReactionLane,
     buff_owner_uids: Option<&[i64]>,
 ) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
-    let active_features = managers
-        .buff
-        .active_features(&managers.hp)
-        .into_iter()
-        .collect::<Vec<_>>();
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let mut active_features = managers.buff.active_features(&managers.hp);
     let result = drain::run_group_event(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::RoundStart,
-        drain::ReactionLane::BuffActsBeforeSettlement,
+        lane,
         buff_owner_uids,
     )?;
     let loss_by_instance = raspberry_losses(&result);
-    let capacity_groups = crate::engine::mechanic::shadow_cloak::capacity_rule_groups(
-        managers,
-        &active_features,
-        &loss_by_instance,
-    )?;
     let buff_owner_uids = buff_owner_uids.map_or_else(
         || {
             active_features
@@ -232,6 +261,27 @@ pub(super) fn run_round_start_loss_mechanics(
         },
         <[i64]>::to_vec,
     );
+    if matches!(
+        lane,
+        drain::ReactionLane::OpeningHealthSettlement
+            | drain::ReactionLane::OpeningBuffActsBeforeSettlement
+    ) {
+        active_features.retain(|feature| {
+            feature.act_id().is_some_and(|opcode| {
+                lane.accepts_buff_act(
+                    opcode,
+                    &feature.act_type,
+                    Some(feature.effect_time),
+                    crate::engine::event::subscription::ReactionTiming::Immediate,
+                )
+            })
+        });
+    }
+    let capacity_groups = crate::engine::mechanic::shadow_cloak::capacity_rule_groups(
+        managers,
+        &active_features,
+        &loss_by_instance,
+    )?;
     Ok((
         result,
         RoundStartSettlementPlan::new(capacity_groups, buff_owner_uids),

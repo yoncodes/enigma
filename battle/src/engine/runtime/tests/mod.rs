@@ -5,6 +5,7 @@ use sonettobuf::{
 };
 
 mod absorb_layout;
+mod assist_payment;
 mod auto_battle;
 mod cards;
 mod cloth;

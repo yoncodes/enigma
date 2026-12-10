@@ -4,8 +4,72 @@ use crate::engine::{
         card::CardSetTeamCards,
         ex_point::{ExPointChange, ExPointCommand},
     },
+    mechanic::card::DealLimit,
     runtime::schedule::start::{deal_round_start, settle_round_start},
 };
+
+#[test]
+fn round_start_deals_a_ready_draw_exempt_ultimate_into_a_full_hand() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3120),
+                current_hp: Some(100),
+                ex_point: Some(5),
+                ex_skill: Some(31200133),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(31200146),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let card = |skill_id| CardInfo {
+        uid: Some(10),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let spare = card(31200114);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![card(312001215)],
+            draw_pile: vec![spare.clone()],
+            deck_num: 1,
+        }))
+        .unwrap();
+
+    run_round_start_refill(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        1,
+        1,
+    )
+    .unwrap();
+
+    let skills = |cards: &[CardInfo]| {
+        cards
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(skills(managers.card.hand()), [312001215, 31200133]);
+    assert_eq!(skills(managers.card.refilled()), [31200133]);
+    assert_eq!(managers.card.draw_pile(), &[spare]);
+    assert_eq!(managers.card.deck_num(), 1);
+}
 
 #[test]
 fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
@@ -116,7 +180,10 @@ fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
         &mut determinism,
         context,
         started,
-        2,
+        DealLimit {
+            hand_size: 2,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert!(managers.card.team_cards().is_empty());
@@ -186,7 +253,10 @@ fn action_completion_carries_an_unplayed_draw_exempt_ultimate() {
         &mut determinism,
         context,
         started,
-        2,
+        DealLimit {
+            hand_size: 2,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_eq!(before, [existing.clone(), drawn.clone()]);

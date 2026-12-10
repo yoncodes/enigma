@@ -1,6 +1,10 @@
 use sonettobuf::effect_type_enum::EffectType;
 
+#[cfg(test)]
+mod tests;
+
 use crate::engine::{
+    event::payload::BattleEvent,
     manager::{
         buff::{BuffCommand, BuffGrant, BuffSetState},
         hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
@@ -9,7 +13,7 @@ use crate::engine::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
         rule::{
-            RuleReferences,
+            CommandOrigin, RuleReferences,
             output::{BattleCommand, RuleOp},
         },
     },
@@ -21,27 +25,15 @@ impl BehaviorHandler for Handler {
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         let origin = super::command_origin(behavior)?;
         match behavior.spec.kind {
-            BehaviorKind::OriginDamageFromInjuryBankBuff => {
-                let [permille] = behavior.args.as_slice() else {
-                    return None;
-                };
-                if *permille <= 0 {
-                    return None;
-                }
-                let amount = crate::engine::skill::buff_act::injury_bank::state(
-                    context.managers,
-                    context.source_uid,
-                )
-                .map(|state| state.current * *permille / 1000)
-                .unwrap_or_default();
-                if amount <= 0 {
-                    return Some(Vec::new());
-                }
-                Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                    HpLoss {
+            BehaviorKind::OriginDamageFromInjuryBankBuff => damage(context, behavior, origin),
+            BehaviorKind::RealDamageSelfAndAddBuffToTarget => {
+                let (loss_permille, buff_id) = self_loss_args(behavior)?;
+                let amount = context.managers.hp.max(context.source_uid) * loss_permille / 1000;
+                Some(vec![
+                    RuleOp::Command(BattleCommand::Hp(HpCommand::PayCost(HpLoss {
                         origin,
                         source_uid: context.source_uid,
-                        target_uid: context.target_uid,
+                        target_uid: context.source_uid,
                         amount,
                         config_effect: behavior.config_effect,
                         hurt: Some(HurtInfoData {
@@ -57,31 +49,12 @@ impl BehaviorHandler for Handler {
                             hurt_effect_type: EffectType::Origindamage as i32,
                             display_amount: None,
                         }),
-                    },
-                )))])
-            }
-            BehaviorKind::RealDamageSelfAndAddBuffToTarget => {
-                let [loss_permille, buff_id] = behavior.args.as_slice() else {
-                    return None;
-                };
-                if *loss_permille <= 0 || *buff_id <= 0 {
-                    return None;
-                }
-                let amount = context.managers.hp.max(context.source_uid) * *loss_permille / 1000;
-                Some(vec![
-                    RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-                        origin,
-                        source_uid: context.source_uid,
-                        target_uid: context.source_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        hurt: None,
                     }))),
                     RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                         origin,
                         source_uid: context.source_uid,
                         target_uid: context.target_uid,
-                        buff_id: *buff_id,
+                        buff_id,
                         amount: None,
                         occurrences: 1,
                         child_uid_reservations: 0,
@@ -162,4 +135,77 @@ impl BehaviorHandler for Handler {
             summons: Vec::new(),
         }
     }
+}
+
+pub(super) struct ReceivedHealDamage;
+
+impl BehaviorHandler for ReceivedHealDamage {
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        if !matches!(
+            context.event,
+            Some(BattleEvent::HpHealed { target_uid, .. }) if *target_uid == context.source_uid
+        ) {
+            return Some(Vec::new());
+        }
+        damage(context, behavior, super::command_origin(behavior)?)
+    }
+}
+
+fn self_loss_args(behavior: &ParsedBehavior) -> Option<(i32, i32)> {
+    if behavior.raw_arity != 2 {
+        return None;
+    }
+    let loss_permille = behavior.arg(0)?;
+    let buff_id = behavior.arg(1)?;
+    (loss_permille > 0 && buff_id > 0).then_some((loss_permille, buff_id))
+}
+
+pub(super) fn supports_self_loss(behavior: &ParsedBehavior) -> bool {
+    self_loss_args(behavior).is_some()
+}
+
+pub(super) fn supports_damage(behavior: &ParsedBehavior) -> bool {
+    matches!(behavior.args.as_slice(), [rate] if *rate > 0)
+}
+
+fn damage(
+    context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+    origin: CommandOrigin,
+) -> Option<Vec<RuleOp>> {
+    let [permille] = behavior.args.as_slice() else {
+        return None;
+    };
+    if *permille <= 0 {
+        return None;
+    }
+    let amount =
+        crate::engine::skill::buff_act::injury_bank::state(context.managers, context.source_uid)
+            .map(|state| state.current * *permille / 1000)
+            .unwrap_or_default();
+    if amount <= 0 {
+        return Some(Vec::new());
+    }
+    Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
+        HpLoss {
+            origin,
+            source_uid: context.source_uid,
+            target_uid: context.target_uid,
+            amount,
+            config_effect: behavior.config_effect,
+            hurt: Some(HurtInfoData {
+                from_uid: context.source_uid,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: context.active_skill_id,
+                skill_id: context.active_skill_id,
+                damage_from: HurtDamageFromType::SkillEffect,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Origindamage as i32,
+                display_amount: None,
+            }),
+        },
+    )))])
 }

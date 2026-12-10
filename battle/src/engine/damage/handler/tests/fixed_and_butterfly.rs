@@ -118,6 +118,7 @@ fn butterfly_damage_uses_allied_round_skill_damage_and_capped_lingering_glow() {
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -133,6 +134,7 @@ fn butterfly_damage_uses_allied_round_skill_damage_and_capped_lingering_glow() {
                 hurt_effect_type: EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         })
     };
     managers.execute_hp(skill_damage(1, 1_000)).unwrap();

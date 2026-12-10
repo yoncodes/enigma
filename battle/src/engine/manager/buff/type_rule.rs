@@ -1,9 +1,19 @@
+use super::BuffDefinition;
+use crate::engine::skill::buff_act::registry::BuffActKind;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BuffTypeRule {
     /// Rejects grants of these buff types while held.
     Refuse(&'static [i32]),
     /// A grant replaces a held buff of the same type, whichever rank it is.
     ReplaceRank,
+    SeparateAttributeGrants,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SingleGrantRule {
+    MissingPrecast,
+    Attribute,
 }
 
 macro_rules! buff_type_rules {
@@ -21,6 +31,8 @@ macro_rules! buff_type_rules {
 }
 
 buff_type_rules! {
+    1000 => BuffTypeRule::SeparateAttributeGrants;
+    2000 => BuffTypeRule::SeparateAttributeGrants;
     /// J ultimate: "does not gain [Burn] stacks from this attack".
     30940191 => BuffTypeRule::Refuse(&[4150001]);
     /// Refuse Absolute Defense.
@@ -41,6 +53,24 @@ pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
 
 pub(super) fn replaces_rank(type_id: i32) -> bool {
     rule(type_id) == Some(BuffTypeRule::ReplaceRank)
+}
+
+pub(super) fn single_grant_rule(definition: &BuffDefinition) -> Option<SingleGrantRule> {
+    let features = definition.features();
+    if features.iter().any(|feature| {
+        feature.kind == Some(BuffActKind::AddCardByNoCard) && feature.arguments_supported
+    }) {
+        return Some(SingleGrantRule::MissingPrecast);
+    }
+
+    (rule(definition.effective_type_id()) == Some(BuffTypeRule::SeparateAttributeGrants)
+        && !features.is_empty()
+        && features.iter().all(|feature| {
+            feature.kind == Some(BuffActKind::Attr)
+                && feature.effect_time == 0
+                && feature.arguments_supported
+        }))
+    .then_some(SingleGrantRule::Attribute)
 }
 
 #[cfg(test)]

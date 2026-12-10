@@ -1,6 +1,7 @@
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 use super::*;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::skill::{
     behavior::classify::BehaviorSpec,
     target::{TargetContext, TargetPool},
@@ -8,9 +9,157 @@ use crate::engine::skill::{
 use crate::engine::{manager::BattleManagers, runtime::determinism::RoundDeterminism};
 
 #[test]
+fn detonate_resolves_and_removes_the_hags_bane_instance() {
+    use crate::engine::event::payload::BuffExpiry;
+    use crate::engine::manager::buff::{BuffAccumulateActValue, BuffGrant};
+    use crate::engine::manager::hp::HurtDamageFromType;
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(820),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-7),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(31_040_001),
+                    from_uid: Some(10),
+                    layer: Some(3),
+                    duration: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_buff(BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(844, "DeadlyPoison"),
+            },
+            target_uid: -7,
+            buff_uid: 20,
+            act_id: 844,
+            delta: 2,
+        }))
+        .unwrap();
+    let poison_uid = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: -7,
+            buff_id: 31_040_005,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    let skill_id = 30_980_152;
+    let effect_id = 30_980_153;
+    let emit = |consume| {
+        Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 11,
+                source_team: 1,
+                target_uid: -7,
+                active_skill_id: skill_id,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &TargetPool::from_fight(&fight),
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut Default::default(),
+                target: &mut TargetContext::default(),
+            },
+            &ParsedBehavior {
+                effect_id,
+                ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, consume, 1000])
+            },
+        )
+        .unwrap()
+    };
+
+    assert!(matches!(
+        emit(0).as_slice(),
+        [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))]
+            if loss.amount > 0 && loss.hurt.is_some_and(|hurt|
+                hurt.damage_from == HurtDamageFromType::Buff && hurt.buff_uid == poison_uid
+            )
+    ));
+
+    let ops = emit(1);
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(deadly))),
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(poison))),
+        RuleOp::Command(BattleCommand::Buff(remove_deadly)),
+        RuleOp::Command(BattleCommand::Buff(remove_poison)),
+    ] = ops.as_slice()
+    else {
+        panic!("expected both losses before either removal");
+    };
+    assert_eq!(
+        (deadly.amount, deadly.source_uid, deadly.config_effect),
+        (1926, 10, 20009)
+    );
+    assert!(
+        deadly
+            .hurt
+            .is_some_and(|hit| hit.hurt_effect_type == EffectType::Origindamage as i32)
+    );
+    assert!(poison.amount > 0);
+    for loss in [deadly, poison] {
+        let hurt = loss.hurt.unwrap();
+        assert_eq!(hurt.damage_from, HurtDamageFromType::SkillEffect);
+        assert_eq!((hurt.skill_id, hurt.effect_id), (skill_id, effect_id));
+        assert_eq!((hurt.buff_act_id, hurt.buff_uid), (0, 0));
+        assert_eq!((loss.source_uid, hurt.from_uid), (10, 10));
+    }
+    for (command, uid) in [(remove_deadly, 20), (remove_poison, poison_uid)] {
+        let changes = managers.execute_buff(command.clone()).unwrap();
+        let [removed] = changes.change.removed.as_slice() else {
+            panic!("expected one consumed instance");
+        };
+        assert_eq!(removed.buff.uid, Some(uid));
+        assert_eq!(removed.buff.duration, Some(0));
+        assert_eq!(removed.config_effect, 0);
+        assert_eq!(removed.expiry, BuffExpiry::None);
+    }
+}
+
+#[test]
 fn detonate_resolves_selected_cure_then_consumes_its_instance() {
     crate::test_support::init_config();
-    let managers = BattleManagers::seeded(&Fight {
+    let mut managers = BattleManagers::seeded(&Fight {
+        version: Some(FightVersion::V7.as_i32()),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -61,14 +210,19 @@ fn detonate_resolves_selected_cure_then_consumes_its_instance() {
     )
     .unwrap();
 
-    assert!(matches!(
-        ops.as_slice(),
-        [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal))),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-                selector: BuffRemoveSelector::Uid(20),
-                ..
-            })))
-        ] if heal.amount == 1_000 && heal.config_effect == 20009
-    ));
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal))),
+        RuleOp::Command(BattleCommand::Buff(remove)),
+    ] = ops.as_slice()
+    else {
+        panic!("expected Cure settlement before removal");
+    };
+    assert_eq!((heal.amount, heal.config_effect), (1_000, 20009));
+    let changes = managers.execute_buff(remove.clone()).unwrap();
+    let [removed] = changes.change.removed.as_slice() else {
+        panic!("expected the consumed Cure instance");
+    };
+    assert_eq!(removed.buff.uid, Some(20));
+    assert_eq!(removed.buff.duration, Some(0));
+    assert_eq!(removed.config_effect, 0);
 }

@@ -1,6 +1,59 @@
 use super::*;
 
 impl BuffManager {
+    pub(super) fn plan_accrue_attack_attribute(
+        &self,
+        update: BuffAccrueAttackAttribute,
+    ) -> Result<AccumulateCappedActStatePlan, BuffCommandError> {
+        if update.target_uid == 0
+            || update.buff_uid <= 0
+            || update.act_id <= 0
+            || update.step >= 0
+            || update.minimum > update.step
+        {
+            return Err(BuffCommandError::InvalidSetState);
+        }
+        let buff = self
+            .snapshot(update.target_uid, update.buff_uid)
+            .ok_or(BuffCommandError::InvalidSetState)?;
+        let mut act_info = buff.act_info;
+        let mut matching = act_info
+            .iter_mut()
+            .filter(|info| info.act_id == Some(update.act_id));
+        let info = matching.next().ok_or(BuffCommandError::InvalidSetState)?;
+        if matching.next().is_some() || !info.param.is_empty() {
+            return Err(BuffCommandError::InvalidSetState);
+        }
+        let current = info
+            .str_param
+            .as_deref()
+            .and_then(|raw| raw.parse::<i32>().ok())
+            .filter(|value| (update.minimum..=0).contains(value))
+            .ok_or(BuffCommandError::InvalidSetState)?;
+        let next = current.saturating_add(update.step).max(update.minimum);
+        let str_param = Some(next.to_string());
+        let marker = (next != current).then(|| BuffActInfoMarkerResult {
+            target_uid: update.target_uid,
+            buff_uid: update.buff_uid,
+            act_id: update.act_id,
+            params: Vec::new(),
+            str_param: str_param.clone(),
+            team_type: 0,
+        });
+        info.str_param = str_param;
+        Ok(AccumulateCappedActStatePlan {
+            state: SetStatePlan {
+                target_uid: update.target_uid,
+                buff_uid: update.buff_uid,
+                ex_info: None,
+                params: None,
+                act_info: Some(act_info),
+                exists: true,
+            },
+            marker,
+        })
+    }
+
     pub(super) fn plan_set_amount(
         &self,
         update: BuffSetAmount,

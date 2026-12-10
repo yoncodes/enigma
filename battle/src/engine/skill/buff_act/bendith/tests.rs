@@ -69,6 +69,7 @@ fn retained_mapping_adds_and_removes_as_exact_inverse_commands() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     };
     let command = |event| {

@@ -10,11 +10,13 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
         origin,
         source_uid: 1,
         target_uid: 10,
+        damage_immunity: None,
         publishes_hit: true,
         damage: Some(DamageRecord {
             amount: 40,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -51,6 +53,8 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
+        leech: None,
     })))
     .unwrap();
 
@@ -72,11 +76,13 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         origin,
         source_uid: 1,
         target_uid: 10,
+        damage_immunity: None,
         publishes_hit: true,
         damage: Some(DamageRecord {
             amount: 40,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -116,6 +122,8 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
+        leech: None,
     }));
     let effects = project_change(
         &change,
@@ -123,6 +131,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -149,6 +158,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::TwoMaps,
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -174,11 +184,13 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             origin,
             source_uid: 1,
             target_uid: 10,
+            damage_immunity: None,
             publishes_hit: true,
             damage: Some(DamageRecord {
                 amount: 418,
                 config_effect: -1,
                 effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {
@@ -219,11 +231,14 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
             toughness: None,
             kill: None,
             death: None,
+            next_segment: None,
+            leech: None,
         })),
         true,
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -251,6 +266,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         },
         source_uid: 1,
         target_uid: 10,
+        damage_immunity: None,
         publishes_hit: true,
         damage: None,
         fake_hp_consumed: None,
@@ -290,6 +306,8 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         toughness: None,
         kill: None,
         death: None,
+        next_segment: None,
+        leech: None,
     }));
 
     let v6 = project_change_with_reduce_hp(&change, FightVersion::V6.writes_reduce_hp()).unwrap();
@@ -304,6 +322,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         WireProfile {
             version: FightVersion::V6,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -313,6 +332,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -346,6 +366,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::TwoMaps,
+            ..WireProfile::default()
         },
     )
     .unwrap();
@@ -388,11 +409,14 @@ fn shield_transaction_projects_only_changed_carrier_and_shield_values() {
         source_uid: 10,
         target_uid: 10,
         buff_id: 31170002,
+        attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
         amount_attr: crate::engine::entity::attr::AttrId::Attack,
         amount_rate: 1_500,
         multiplier_bonus: None,
-        max_attr: crate::engine::entity::attr::AttrId::Attack,
-        max_rate: 6_500,
+        cap: crate::engine::manager::shield::ShieldCap::Attribute {
+            attr: crate::engine::entity::attr::AttrId::Attack,
+            rate: 6_500,
+        },
         scope: crate::engine::manager::shield::ShieldScope::Entity,
         carrier_uid: crate::engine::manager::shield::ShieldCarrierUid::Definition,
         carrier_duration: crate::engine::manager::shield::ShieldCarrierDuration::Refresh,
@@ -460,11 +484,14 @@ fn team_shared_shield_projects_buff_state_then_stack_updates() {
         source_uid: 10,
         target_uid: 10,
         buff_id: 31430144,
+        attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
         amount_attr: crate::engine::entity::attr::AttrId::Attack,
         amount_rate: 2_800,
         multiplier_bonus: None,
-        max_attr: crate::engine::entity::attr::AttrId::Attack,
-        max_rate: 12_500,
+        cap: crate::engine::manager::shield::ShieldCap::Attribute {
+            attr: crate::engine::entity::attr::AttrId::Attack,
+            rate: 12_500,
+        },
         scope: crate::engine::manager::shield::ShieldScope::TeamShared,
         carrier_uid: crate::engine::manager::shield::ShieldCarrierUid::Definition,
         carrier_duration: crate::engine::manager::shield::ShieldCarrierDuration::Refresh,
@@ -558,6 +585,7 @@ fn depleted_team_shared_shield_projects_its_committed_removal() {
                 amount: 120,
                 config_effect: -1,
                 effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {
@@ -573,6 +601,7 @@ fn depleted_team_shared_shield_projects_its_committed_removal() {
                     hurt_effect_type: EffectType::Damage as i32,
                     display_amount: None,
                 },
+                leech: None,
             },
         ))
         .unwrap();

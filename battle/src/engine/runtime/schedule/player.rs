@@ -5,9 +5,9 @@ pub(super) mod selection;
 
 pub struct PlayerPhaseResult {
     pub drain: DrainResult,
-    pub card_energy_finalized: bool,
     pub(crate) refill_slots: RefillSlots,
     pub(crate) next_action_index: i32,
+    pub(crate) canceled_plays: Vec<i32>,
 }
 
 /// Allocates configured card energy before the owning action phase begins.
@@ -134,7 +134,7 @@ pub fn run_player_commands(
         None,
         &[],
     )
-    .map(|(drain, ..)| drain)
+    .map(|result| result.drain)
 }
 
 pub fn run_player_phase(
@@ -157,31 +157,14 @@ pub fn run_player_phase(
         ..context
     };
     let ops = player_ops_from_commands(commands, determinism);
-    let (mut result, refill_slots, next_action_index) = run_player_card_ops(
+    run_player_card_ops(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         ops,
         team,
         emitter_uid,
         Some(fight),
         device_operations,
-    )?;
-    let impromptu = run_impromptu(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        team,
-        emitter_uid,
-    )?;
-    let card_energy_finalized = impromptu.card_energy_finalized;
-    append(&mut result, impromptu.drain);
-    Ok(PlayerPhaseResult {
-        drain: result,
-        card_energy_finalized,
-        refill_slots,
-        next_action_index,
-    })
+    )
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -211,7 +194,7 @@ enum PlayerActionSource {
     AssistBoss,
 }
 
-struct QueuedPlayerAction {
+pub(super) struct QueuedPlayerAction {
     skill: crate::engine::skill::action::SkillInvocation,
     source: PlayerActionSource,
     grants_ex_point: bool,
@@ -418,6 +401,5 @@ pub(super) use card_ops::run_card_composition_rewards;
 use card_ops::run_player_card_ops;
 pub use conduit::run_conduit_phase;
 use queue::player_ops_from_commands;
-use queue::queue_preparation_ops;
 pub(super) use queue::run_action_queue_committed;
 pub use queue::run_player_action_queue;

@@ -7,12 +7,11 @@ use crate::engine::{
     runtime::determinism::RoundDeterminism,
     skill::{
         action::SkillRequest,
+        buff_act::add_action_point,
         effect::SkillEffectCatalog,
         target::{TargetContext, TargetPool},
     },
 };
-
-use super::power::ClothPower;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoundCardSnapshotPolicy {
@@ -32,7 +31,6 @@ pub struct RoundState {
     pub move_num: i32,
     pub is_finish: bool,
     pub cur_round: i32,
-    pub power: i32,
     pub hero_sp_attributes: Vec<FightHeroSpAttributeInfo>,
     pub last_change_hero_uid: Option<i64>,
     pub(crate) extra_rounds: VecDeque<SkillRequest>,
@@ -40,22 +38,12 @@ pub struct RoundState {
 }
 
 impl RoundState {
-    #[cfg(test)]
-    pub fn start(game_data: &config::GameDB, fight: &Fight) -> Self {
-        Self::from_power(fight, ClothPower::initial(game_data, fight))
-    }
-
-    pub(crate) fn seeded(catalog: crate::catalog::BattleCatalog, fight: &Fight) -> Self {
-        Self::from_power(fight, ClothPower::seeded(catalog, fight))
-    }
-
-    fn from_power(fight: &Fight, power: i32) -> Self {
+    pub(crate) fn start(fight: &Fight) -> Self {
         Self {
             act_point: attacker_main_count(fight),
             move_num: 0,
             is_finish: fight.is_finish.unwrap_or(false),
             cur_round: fight.cur_round.unwrap_or(1),
-            power,
             last_change_hero_uid: fight.last_change_hero_uid,
             ..Default::default()
         }
@@ -112,7 +100,7 @@ pub fn next_action_points(
                 .count() as i32
         })
         .unwrap_or(3);
-    let buff_bonus = super::modifier::active_buff_action_bonus(managers, 1);
+    let buff_bonus = add_action_point::team_bonus(managers, 1);
     let rule_bonus =
         super::modifier::action_point_bonus(pool, managers, catalog, determinism, context);
 
@@ -120,15 +108,12 @@ pub fn next_action_points(
 }
 
 pub fn next_round_shell(
-    fight: &Fight,
-    state: &RoundState,
+    mut round: FightRound,
     card_snapshots: RoundCardSnapshotPolicy,
     current_hand: &[CardInfo],
     current_team_cards: &[CardInfo],
     phase_two_cards: Option<(&[CardInfo], &[CardInfo])>,
-    ai_queue: &[CardInfo],
 ) -> FightRound {
-    let mut round = continuation_round_shell(fight, state, ai_queue);
     round.before_cards1 = if card_snapshots == RoundCardSnapshotPolicy::All {
         round_before_cards1(current_hand)
     } else {
@@ -153,6 +138,7 @@ pub fn continuation_round_shell(
     fight: &Fight,
     state: &RoundState,
     ai_queue: &[CardInfo],
+    power: i32,
 ) -> FightRound {
     let attacker = fight.attacker.as_ref();
     FightRound {
@@ -160,7 +146,7 @@ pub fn continuation_round_shell(
         is_finish: Some(state.is_finish),
         move_num: Some(state.move_num),
         ai_use_cards: ai_queue.to_vec(),
-        power: Some(state.power),
+        power: Some(power),
         skill_infos: attacker
             .map(|team| team.skill_infos.clone())
             .unwrap_or_default(),

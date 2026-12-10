@@ -171,7 +171,7 @@ fn lingering_glow_value_change_is_a_parent_owned_destination() {
 }
 
 #[test]
-fn ordinary_blood_pool_value_keeps_its_unscaled_parent_owned_points() {
+fn ordinary_blood_pool_value_keeps_its_unscaled_points() {
     let behavior = ParsedBehavior::from_spec(
         BehaviorSpec::new(60191, "BloodPoolValueChange"),
         vec![20],
@@ -213,7 +213,12 @@ fn lingering_glow_value_change_without_gauge_emits_no_operation() {
 }
 
 #[test]
-fn blood_pool_value_change_with_bloodtithe_gauge_emits_configured_delta() {
+fn blood_pool_gain_keeps_the_configured_delta_and_owns_the_active_cast() {
+    use crate::engine::{
+        event::kind::EventKind,
+        skill::behavior::registry::{OutputOwner, find},
+    };
+
     let mut managers = BattleManagers::default();
     let behavior = ParsedBehavior::from_spec(
         BehaviorSpec::new(60191, "BloodPoolValueChange"),
@@ -236,4 +241,20 @@ fn blood_pool_value_change_with_bloodtithe_gauge_emits_configured_delta() {
             if command.key == key
                 && command.operation == GaugeOperation::ChangeValue { delta: 4 }
     ));
+
+    let definition = find(&behavior).unwrap();
+    let owner = (definition.output_owner_for)(&behavior, &ops[0], 0).unwrap();
+    assert_eq!(owner.resolve(None, false), OutputOwner::Skill);
+    assert_eq!(
+        owner.resolve(Some(EventKind::SkillAction), false),
+        OutputOwner::Parent
+    );
+    assert_eq!(owner.resolve(None, true), OutputOwner::Parent);
+
+    let spend = shared_pool_value_change_ops(&managers, vec![-4]);
+    assert!(matches!(
+        spend.as_slice(),
+        [RuleOp::Command(BattleCommand::Gauge(_))]
+    ));
+    assert_eq!((definition.output_owner_for)(&behavior, &spend[0], 0), None);
 }

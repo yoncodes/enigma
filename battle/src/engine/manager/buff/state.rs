@@ -69,6 +69,11 @@ impl BuffManager {
         *self.act_values.entry((buff_uid, act_id)).or_default() += delta;
     }
 
+    pub(crate) fn clear_act_values(&mut self, key: crate::engine::skill::rule::DefinitionKey) {
+        self.act_values
+            .retain(|(_, act_id), _| *act_id != key.opcode);
+    }
+
     pub(super) fn plan_grant_values(
         &self,
         definition: &BuffDefinition,
@@ -221,7 +226,9 @@ impl BuffManager {
                     *act_id, args, source_uid, self,
                 )
             }
-            (Some(BuffActKind::AttrFixFromInjuryBank), [_attr_id, injury_rate, base, ..]) => {
+            (Some(BuffActKind::AttrFixFromInjuryBank), [_attr_id, injury_rate, base])
+                if feature.arguments_supported =>
+            {
                 let injury = self.injury_bank_value(source_uid)?;
                 Some(format!(
                     "{act_id}#{}",

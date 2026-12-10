@@ -1,16 +1,6 @@
 use super::*;
 
 #[test]
-fn normalizes_burn_buff_type() {
-    crate::test_support::init_config();
-
-    assert_eq!(
-        BattleCatalog::new(crate::test_support::game_data()).burn_buff_type_id(),
-        Some(4_150_001)
-    );
-}
-
-#[test]
 fn normalizes_target_counts() {
     crate::test_support::init_config();
     let catalog = BattleCatalog::new(crate::test_support::game_data());
@@ -200,6 +190,8 @@ fn normalizes_magic_circle_attributes_and_thresholds() {
             enemy_buffs: Vec::new(),
             linked_buffs: Vec::new(),
             self_skills: Vec::new(),
+            enemy_skills: Vec::new(),
+            end_skills: Vec::new(),
         })
     );
     assert_eq!(

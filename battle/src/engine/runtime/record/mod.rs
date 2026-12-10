@@ -47,6 +47,10 @@ pub enum FrameOwner {
         buff_uid: i64,
         buff_id: i32,
     },
+    BuffReward {
+        owner_uid: i64,
+        buff_id: i32,
+    },
     BuffRule {
         emitter_uid: i64,
         carrier_buff_uid: i64,
@@ -87,6 +91,7 @@ pub enum FrameOwner {
 pub enum RoundPhase {
     ActionPhaseStart { team: i32 },
     ActionPhaseEnd { team: i32 },
+    OpeningDeal,
     CardRefill,
     DealtCardConversion,
     RoundStartEvent,
@@ -102,6 +107,7 @@ pub enum RoundPhase {
     EntityBuffCleanup,
     EntityCardCleanup,
     EntityEntrySetup,
+    DefenderReserveEntry,
     ReserveCycle,
 }
 
@@ -120,7 +126,7 @@ pub enum FrameTrigger {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RoundCue {
-    // A skill cast by another skill keeps its step even when it changes nothing.
+    // A committed cast can have a step even when it changes nothing.
     CastStep,
     EnterFightDeal,
     ClearUniversalCard,
@@ -258,6 +264,7 @@ pub(crate) fn event_scope_path(frames: &[SemanticFrame], path: &[usize]) -> Fram
         frame.owner,
         FrameOwner::BuffAct { .. }
             | FrameOwner::BuffInstance { .. }
+            | FrameOwner::BuffReward { .. }
             | FrameOwner::ElectricFieldDuration
     ) && path.len() > 1
     {

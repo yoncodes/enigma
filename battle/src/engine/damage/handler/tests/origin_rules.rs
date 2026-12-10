@@ -94,15 +94,16 @@ fn origin_damage_routes_exact_max_hp_basis_through_the_behavior_registry() {
             ..
         })
     ));
+    // Correct Position fixes damage taken at 1 on every HP path.
     let changes = managers.execute_hp(*command).unwrap();
-    assert_eq!(changes.damage.unwrap().amount, 400);
-    assert_eq!(managers.hp.current(-1), 600);
+    assert_eq!(changes.damage.unwrap().amount, 1);
+    assert_eq!(managers.hp.current(-1), 999);
 }
 
 #[test]
 fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
     crate::test_support::init_config();
-    let mut source = entity(10, 1, 1, 1000, 100);
+    let mut source = entity(10, 1, 1, 2_340, 100);
     source.buffs = vec![BuffInfo {
         buff_id: Some(30980152),
         uid: Some(1),
@@ -131,7 +132,7 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
             ..Default::default()
         },
     ];
-    let fight = Fight {
+    let mut fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![source],
             ..Default::default()
@@ -142,32 +143,58 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
-    let pool = TargetPool::from_fight(&fight);
-    let behavior = ParsedBehavior::from_spec(
-        BehaviorSpec::new(60127, "OriginDamageByAttrAndBuffGroupSize"),
-        vec![1, AttrId::Attack as i32, 700, 7],
-        Vec::new(),
-    );
+    for (version, rate, expected) in [
+        (FightVersion::V6, 600, 6_948),
+        (FightVersion::V7, 700, 8_108),
+        (FightVersion::V7, 600, 6_949),
+        (FightVersion::V7, 1400, 16_216),
+    ] {
+        fight.version = Some(version.as_i32());
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let behavior = ParsedBehavior::new(
+            60127,
+            "OriginDamageByAttrAndBuffGroupSize",
+            vec![1, AttrId::Attack.id(), rate, 7],
+        );
 
-    assert_eq!(managers.buff.buff_group_amount(-1, 7), 3);
-    assert_eq!(
-        origin::buff_group_amount(
-            10,
-            -1,
-            origin::OriginRuntime {
-                managers: &managers,
-                pool: &pool,
-                skill_id: 0,
-                performs_extra_action: false,
-            },
-            &[],
-            false,
-            &behavior,
-        ),
-        Some(3465)
-    );
+        assert_eq!(managers.buff.buff_group_amount(-1, 7), 3);
+        assert_eq!(
+            origin::buff_group_amount(
+                10,
+                -1,
+                origin::OriginRuntime {
+                    managers: &managers,
+                    pool: &pool,
+                    skill_id: 0,
+                    performs_extra_action: false,
+                },
+                &[],
+                false,
+                &behavior,
+            ),
+            Some(expected)
+        );
+    }
 }
+
+#[test]
+fn buff_group_damage_registry_validates_the_authored_argument_shape() {
+    let behavior = |args| ParsedBehavior::new(60127, "OriginDamageByAttrAndBuffGroupSize", args);
+    let attack = AttrId::Attack.id();
+    let normal = behavior(vec![1, attack, 300, 7]);
+    let supports = crate::engine::skill::behavior::registry::find(&normal)
+        .and_then(|definition| definition.supports)
+        .expect("expected an argument validator for buff group damage");
+
+    assert!(supports(&normal));
+    assert!(supports(&behavior(vec![1, attack, 700, 7])));
+    assert!(!supports(&behavior(vec![1, attack, 300, 0])));
+    let mut malformed = normal;
+    malformed.raw_arity += 1;
+    assert!(!supports(&malformed));
+}
+
 #[test]
 fn team_attribute_origin_damage_sums_each_main_allys_current_missing_hp() {
     init_config();
@@ -432,6 +459,79 @@ fn direct_damage_rounds_the_attack_only_bonus_separately() {
     assert!(matches!(
         command,
         HpCommand::Damage(HpDamage { amount: 1_592, .. })
+    ));
+}
+
+#[test]
+fn direct_damage_rounds_the_cast_local_attack_bonus_separately() {
+    init_config();
+    let mut source = entity(10, 1, 1, 1_799, 0);
+    source.buffs = vec![BuffInfo {
+        uid: Some(1),
+        buff_id: Some(101),
+        from_uid: Some(10),
+        ..Default::default()
+    }];
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![source],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 0, 542)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let command = resolve_attack_command(
+        &AttackPlan {
+            source_uid: 10,
+            target_uid: -1,
+            skill_id: 1,
+            rate: 1_000,
+            rate_terms: Vec::new(),
+            attack_bonus: 0,
+            attack_attributes: vec![(AttrId::Attack, 300)],
+            career_ratio_bonus: 0,
+            attack_career: None,
+            additional_attack_career: None,
+            force_career_restraint: false,
+            critical_multiplier_remainder: 0,
+            is_conduit: false,
+            is_crit: false,
+            assassinate: false,
+            main_target: true,
+            extra_skill_kind: 0,
+            performs_extra_action: false,
+            additional_enabled: false,
+            additional_is_crit: None,
+        },
+        DamageRuntime {
+            fight_version: FightVersion::V7,
+            pool: &pool,
+            attributes: &managers.attribute,
+            buffs: &managers.buff,
+            target_buffs: &managers.buff,
+            hp: &managers.hp,
+            fields: None,
+            emitter: None,
+            team_inspiration: 0,
+        },
+        CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Skill,
+            key: crate::engine::skill::rule::DefinitionKey::new(1, "SkillDamage"),
+        },
+    )
+    .map(|resolved| resolved.command)
+    .unwrap();
+
+    // trunc(1799 * 1050 / 1000) + trunc(1799 * 300 / 1000) - 542
+    assert!(matches!(
+        command,
+        HpCommand::Damage(HpDamage { amount: 1_885, .. })
     ));
 }
 

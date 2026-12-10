@@ -103,6 +103,46 @@ fn nautika_uses_rank_replaced_faith_cap() {
 }
 
 #[test]
+fn configured_zero_moxie_stays_disabled_until_the_form_changes() {
+    crate::test_support::init_config();
+    let game_data = crate::test_support::game_data();
+    let mut manager = ExPointManager::default();
+    let mut entity = FightEntityInfo {
+        uid: Some(-1),
+        model_id: Some(119392080),
+        ex_point_max: Some(0),
+        ..Default::default()
+    };
+    manager.register_with_game_data(game_data, &entity);
+    assert_eq!(manager.maximum(-1), Some(0));
+    let change = manager.add(-1, -1, 1, 20002);
+    assert_eq!(
+        (change.applied_delta, change.after, change.overflow),
+        (0, 0, 0)
+    );
+    assert!(!manager.is_full(-1));
+
+    entity.model_id = Some(119392090);
+    entity.ex_point_max = Some(5);
+    manager.register_with_game_data(game_data, &entity);
+    assert_eq!(manager.maximum(-1), Some(5));
+    let change = manager.add(-1, -1, 1, 20002);
+    assert_eq!(
+        (change.applied_delta, change.after, change.overflow),
+        (1, 1, 0)
+    );
+
+    manager.register_with_game_data(
+        game_data,
+        &FightEntityInfo {
+            uid: Some(-2),
+            ..Default::default()
+        },
+    );
+    assert_eq!(manager.maximum(-2), Some(5));
+}
+
+#[test]
 fn synchronization_lifecycle_is_owned_by_the_resource_manager() {
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -159,6 +199,7 @@ fn synchronization_lifecycle_is_owned_by_the_resource_manager() {
             amount: damage,
             config_effect: 100002,
             effect_kind: DamageEffectKind::Critical,
+            typed_attack: None,
             assassinate: true,
             ignore_riposte: false,
             hurt: HurtInfoData {

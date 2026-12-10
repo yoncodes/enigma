@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     manager::{
@@ -64,7 +65,7 @@ pub fn scoped_rule_ops(
         })
     };
     if !super::subscriber_is_kind(subscriber, BuffActKind::SovereignCardGeneration)
-        || subscriber.team_type != 1
+        || !Side::Attacker.is(subscriber.team_type)
         || context.managers.entity.team_type(subscriber.owner_uid) != Some(subscriber.team_type)
         || !matches!(
             context.event,

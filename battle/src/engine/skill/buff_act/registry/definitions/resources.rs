@@ -4,9 +4,24 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (749, "OverflowPowerAddBuff") => OverflowPowerAddBuff,
+        effect_time_subscription: false, events: [EventKind::EurekaChanged],
+        scoped_runtime: buff_act::overflow_power_add_buff::rule_ops,
+        supports: buff_act::overflow_power_add_buff::supports, references: references_for_feature, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(749, "OverflowPowerAddBuff"), &[EffectType::Overflowpoweraddbuff as i32])
+            .with_untagged_grant_marker());
     (750, "PowerCantDecr") => PowerCantDecr,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(750, "PowerCantDecr"), &[EffectType::Powercantdecr as i32])
+            .with_untagged_grant_marker());
+    (867, "ChangeAssistBossSkillCd") => ChangeAssistBossSkillCd, source: Owner, actor: Team,
+        fallible_scoped_runtime: buff_act::assist_cooldown::rule_ops,
+        supports: buff_act::assist_cooldown::supports,
+        effect_route: (buff_act::effect_time::AFTER_HIT_DURATION, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(867, "ChangeAssistBossSkillCd"), &[]));
+    (885, "PowerUnobtainable") => PowerUnobtainable,
+        effect_time_subscription: false, supports: |args| matches!(args, [power_id] if *power_id > 0), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(885, "PowerUnobtainable"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
     (951, "CardNotCalSize") => CardNotCalSize,
         supports: |args| !args.is_empty() && args.iter().all(|skill_id| *skill_id > 0), references: references_for_feature, state_consumer: true,
@@ -15,7 +30,7 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1137, "EntityExSkillNotCalSize"), &[EffectType::None as i32]));
     (953, "BloodPoolTag") => BloodPoolTag,
-        events: [EventKind::HpLost, EventKind::GaugeChanged],
+        events: [EventKind::HpLost, EventKind::GaugeChanged, EventKind::DefenderReservePromoted],
         setup: [BattleStart(0), Unconditional(0), RoundStart(-1)], independent_setup: [BattleStart(0, 1), Unconditional(0, 0), RoundStart(-1, 0)],
         publications: [EventKind::GaugeChanged => BeforePublish],
         frame: CausingFrame,
@@ -63,8 +78,11 @@ buff_act_definitions! {
         runtime: |context| Some(buff_act::lost_hp_add_extra_blood_pool_value::rule_ops(context.managers, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1023, "LostHpAddExtraBloodPoolValue"), &[EffectType::None as i32]));
     (1024, "MonitorContinueChannel") => MonitorContinueChannel,
-        events: [EventKind::AllyAction], source: Owner, team: Opposing,
+        events: [EventKind::AllyAction], transactions: [EventKind::BuffRemoved],
+        source: Owner, team: Opposing,
+        timings: [EventKind::BuffRemoved => AfterAction],
         scoped_runtime: |context| buff_act::monitor_continue_channel::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        transaction: buff_act::monitor_continue_channel::depleted_charge_ops,
         supports: |args| args.get(1).is_some_and(|skill_id| *skill_id > 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1024, "MonitorContinueChannel"), &[EffectType::None as i32]));
     (1025, "LifeAttackFixRate") => LifeAttackFixRate,
         effect_time_subscription: false,
@@ -136,13 +154,13 @@ buff_act_definitions! {
         supports: buff_act::crit_rate_alter_by_other_buff::supports, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1030, "CritRateAlterByOtherBuff"), &[EffectType::None as i32]));
     (1003, "SpecialCountContinueChannelBuff") => SpecialCountContinueChannelBuff,
         runtime: |context| Some(buff_act::special_count_continue_channel::rule_ops(context.managers, context.subscriber)),
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1003, "SpecialCountContinueChannelBuff"), &[EffectType::None as i32]));
+        supports: |_| true, initial_common_params: "0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1003, "SpecialCountContinueChannelBuff"), &[EffectType::None as i32]));
     (1002, "SpecialCountCastChannel") => SpecialCountCastChannel,
         scoped_runtime: |context| buff_act::special_count_cast_channel::scoped_rule_ops(context.subscriber, context.event?, context.catalog),
         supports: |args| matches!(args, [skill_id, ..] if *skill_id > 0),
         references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[]));
-    (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount;
+    (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount, initial_common_params: "0";
     (1031, "ConsumeBuffAddBuffContinueChannel") => ConsumeBuffAddBuffContinueChannel,
         runtime: |context| buff_act::consume_buff_add_buff_continue_channel::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::consume_buff_add_buff_continue_channel::supports,
@@ -155,7 +173,7 @@ buff_act_definitions! {
         supports: buff_act::fix_electric_upgrade::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1032, "FixElectricUpgrade"), &[EffectType::None as i32]));
     (1033, "TransferEnergyBuff") => TransferEnergyBuff,
-        effect_time_subscription: false, events: [EventKind::ExPointOverflow],
+        effect_time_subscription: false, events: [EventKind::ExPointOverflow, EventKind::FieldTransferred],
         scoped_runtime: |context| buff_act::transfer_energy_buff::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: buff_act::transfer_energy_buff::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1033, "TransferEnergyBuff"), &[EffectType::None as i32]));
     (1034, "AddBuffToEnter") => AddBuffToEnter,
@@ -179,6 +197,7 @@ buff_act_definitions! {
     (1041, "RaspberryBigSkill") => RaspberryBigSkill,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1041, "RaspberryBigSkill"), &[EffectType::None as i32]));
     (1042, "Raspberry") => Raspberry, events: [EventKind::BuffRemoved],
+        opening_round_start: OpeningRoundStart::BeforeSettlementAt(buff_act::effect_time::ROUND_START_DURATION),
         runtime: |context| buff_act::raspberry::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, parser: buff_act::raspberry::parse_feature,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1042, "Raspberry"), &[EffectType::None as i32]).with_max_hp(1, 1042));

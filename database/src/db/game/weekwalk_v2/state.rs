@@ -1,5 +1,7 @@
-use anyhow::{Result, bail};
+use anyhow::Result;
 use sqlx::SqlitePool;
+
+use super::settlement::PreviousSettlement;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WeekwalkV2BattleSeed {
@@ -24,6 +26,7 @@ pub struct WeekwalkV2Seed {
     pub end_time: i64,
     pub pop_rule: bool,
     pub layers: Vec<WeekwalkV2LayerSeed>,
+    pub previous_time_id: Option<i32>,
     pub previous_layer_ids: Vec<i32>,
 }
 
@@ -31,23 +34,19 @@ pub async fn ensure_weekwalk_v2_state(
     pool: &SqlitePool,
     user_id: i64,
     seed: &WeekwalkV2Seed,
-) -> Result<()> {
+) -> Result<bool> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let current: Option<i32> =
         sqlx::query_scalar("SELECT time_id FROM user_weekwalk_v2_info WHERE user_id = ?")
             .bind(user_id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *tx)
             .await?;
-    if let Some(current) = current {
-        if current == seed.time_id {
-            return Ok(());
-        }
-        bail!(
-            "Weekwalk v2 rollover from time {current} to {} requires settlement",
-            seed.time_id
-        );
+    if let Some(current) = current.filter(|current| *current >= seed.time_id) {
+        tx.commit().await?;
+        return Ok(current == seed.time_id);
     }
 
-    let mut tx = pool.begin().await?;
+    let settlement = PreviousSettlement::load(&mut tx, user_id, seed, current).await?;
     for table in [
         "user_weekwalk_v2_snapshot_skills",
         "user_weekwalk_v2_snapshots",
@@ -119,27 +118,9 @@ pub async fn ensure_weekwalk_v2_state(
         }
     }
 
-    sqlx::query(
-        "INSERT INTO user_weekwalk_v2_prev_settle
-         (user_id, max_layer_id, max_battle_id, max_battle_index, show)
-         VALUES (?, 0, 0, 0, 0)",
-    )
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
-    for layer_id in &seed.previous_layer_ids {
-        sqlx::query(
-            "INSERT INTO user_weekwalk_v2_prev_settle_layers
-             (user_id, layer_id, platinum_cup_num) VALUES (?, ?, 0)",
-        )
-        .bind(user_id)
-        .bind(layer_id)
-        .execute(&mut *tx)
-        .await?;
-    }
-
+    settlement.insert(&mut tx, user_id).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn mark_layer_finished_shown(

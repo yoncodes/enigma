@@ -1,4 +1,4 @@
-use super::nested_casts::attack_with_passives;
+use super::nested_casts::{attack_with_passives, attack_with_passives_on};
 use super::*;
 
 #[test]
@@ -985,4 +985,64 @@ fn hit_damage_reactions_follow_semantic_settlement_phases() {
             434111, 109320108, 31090112,
         ]
     );
+}
+
+fn combustion_steps(
+    defender_hp: i32,
+    attacker_passives: Vec<i32>,
+    ally_passives: Vec<i32>,
+) -> Vec<sonettobuf::FightStep> {
+    crate::test_support::init_config();
+    let result = attack_with_passives_on(
+        defender_hp,
+        attacker_passives,
+        ally_passives,
+        SkillEffectCatalog::from_roots(config::configs::get(), [108280046], [])
+            .get(108280046)
+            .cloned()
+            .into_iter()
+            .collect(),
+        None,
+    );
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .into_iter()
+        .find(|step| step.act_id == Some(31090111))
+        .expect("the attack projects a step");
+    attack
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.clone())
+        .filter(|step| step.act_id == Some(108280046))
+        .collect()
+}
+
+#[test]
+fn combustion_adds_genesis_damage_after_its_owner_attacks() {
+    let steps = combustion_steps(100_000, vec![108280046], Vec::new());
+
+    let [step] = steps.as_slice() else {
+        panic!("one Combustion cast follows the attack: {steps:?}");
+    };
+    assert_eq!(step.from_id, Some(10));
+    let damage = step
+        .act_effect
+        .iter()
+        .find(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Origindamage as i32)
+        })
+        .expect("Combustion deals Genesis damage");
+    assert_eq!(damage.target_id, Some(-1));
+    assert_eq!(damage.effect_num, Some(1_000));
+}
+
+#[test]
+fn combustion_ignores_attacks_by_other_allies() {
+    assert!(combustion_steps(100_000, Vec::new(), vec![108280046]).is_empty());
+}
+
+#[test]
+fn combustion_skips_a_target_the_attack_killed() {
+    assert!(combustion_steps(1, vec![108280046], Vec::new()).is_empty());
 }

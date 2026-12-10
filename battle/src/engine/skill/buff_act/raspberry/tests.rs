@@ -111,7 +111,7 @@ fn add_count_uses_the_registered_raspberry_capacity_transaction() {
         domain: RuleDomain::Behavior,
         key: DefinitionKey::new(60231, "RaspberryAddCount"),
     };
-    let ops = add_count_rule_ops(&managers, origin, 11, 11, AttrId::CurrentHp, 40);
+    let ops = add_count_rule_ops(&managers, origin, 11, 11, AttrId::CurrentHp, 40).unwrap();
     let [RuleOp::Command(BattleCommand::RaspberryAddCount(command))] = ops.as_slice() else {
         panic!("expected one Raspberry add-count intent");
     };
@@ -173,8 +173,7 @@ fn add_count_at_cap_reports_a_sync_without_mutating_hp() {
             },
             source_uid: 11,
             target_uid: 11,
-            attr_id: AttrId::CurrentHp,
-            rate: 40,
+            gain: CountGain::SourceCurrentHp { rate: 40 },
         },
     )
     .unwrap()
@@ -254,8 +253,7 @@ fn queued_add_count_reads_the_source_after_the_previous_commit() {
         },
         source_uid: 11,
         target_uid,
-        attr_id: AttrId::CurrentHp,
-        rate: 40,
+        gain: CountGain::SourceCurrentHp { rate: 40 },
     };
 
     execute_add_count(&mut managers, command(11)).unwrap();
@@ -271,6 +269,54 @@ fn queued_add_count_reads_the_source_after_the_previous_commit() {
             .as_deref(),
         Some("416#5000")
     );
+}
+
+#[test]
+fn max_hp_grant_uses_one_caster_value_for_both_allies() {
+    crate::test_support::init_config();
+    let entity = |uid, buff_uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        buffs: vec![BuffInfo {
+            uid: Some(buff_uid),
+            buff_id: Some(31250151),
+            from_uid: Some(11),
+            act_common_params: Some("0#5000".to_owned()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(11, 77, 20_000), entity(12, 78, 10_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60231, "RaspberryAddCount"),
+    };
+
+    let grants = [11, 12]
+        .into_iter()
+        .flat_map(|target| {
+            add_count_rule_ops(&managers, origin, 11, target, AttrId::Hp, 30).unwrap()
+        })
+        .collect::<Vec<_>>();
+    for grant in grants {
+        let RuleOp::Command(BattleCommand::RaspberryAddCount(command)) = grant else {
+            panic!("expected a Raspberry add-count intent");
+        };
+        execute_add_count(&mut managers, command).unwrap().unwrap();
+    }
+
+    assert_eq!(managers.hp.max(11), 20_600);
+    assert_eq!(managers.hp.max(12), 10_600);
 }
 
 #[test]
@@ -385,6 +431,7 @@ fn primary_team_raspberry_removes_temporary_capacity_with_the_feast() {
             act_value: 525,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         }),
     )

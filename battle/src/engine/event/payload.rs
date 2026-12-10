@@ -49,7 +49,14 @@ pub struct BuffChangeEvent {
     pub act_value: i32,
     pub replaced_fixed_max_hp: Option<i32>,
     pub replaced_buff_id: Option<i32>,
+    pub depleted_by: Option<BuffDepletion>,
     pub expiry: BuffExpiry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffDepletion {
+    Count(CommandOrigin),
+    AttackCharge,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +103,7 @@ pub struct BuffRejectedEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffFeatureTriggeredEvent {
+    pub action_skill_id: i32,
     pub owner_uid: i64,
     pub source_uid: i64,
     pub target_uid: i64,
@@ -115,9 +123,27 @@ pub struct HitEvent {
     pub shield_absorbed: i32,
     pub career_restraint: bool,
     pub damage_from: crate::engine::manager::hp::HurtDamageFromType,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub share_count: i32,
+    pub received_share_count: i32,
+    pub defeat: Option<crate::engine::manager::hp::PendingDeath>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareRecipient {
+    pub uid: i64,
+    pub action_count: i32,
+}
+
+impl ShareRecipient {
+    pub fn new(uid: i64) -> Self {
+        Self {
+            uid,
+            action_count: 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,12 +164,14 @@ pub struct HealResolvedEvent {
 pub enum HealCast {
     Direct(i32),
     Reaction(i32),
+    Passive,
 }
 
 impl HealCast {
-    pub fn skill_id(self) -> i32 {
+    pub fn skill_id(self) -> Option<i32> {
         match self {
-            Self::Direct(skill_id) | Self::Reaction(skill_id) => skill_id,
+            Self::Direct(skill_id) | Self::Reaction(skill_id) => Some(skill_id),
+            Self::Passive => None,
         }
     }
 }
@@ -259,6 +287,12 @@ pub struct ShellChangeEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformEntry {
+    Sibling,
+    WithinTransform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityEntry {
     Summoned,
     Reserve,
@@ -284,12 +318,14 @@ pub enum BattleEvent {
     },
     EntityTransformed {
         target_uid: i64,
+        entry: TransformEntry,
     },
     RoundStart,
     ActionQueueSubmitted {
         team: i32,
         emitter_uid: i64,
         cards: Vec<CardInfo>,
+        action_count: usize,
     },
     ActionQueueCommitted {
         team: i32,
@@ -332,15 +368,15 @@ pub enum BattleEvent {
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
         buff_uid: Option<i64>,
     },
-    // A ShareHurt split: `source_uid` attacked `target_uid`, which shared damage with `participant_uids`.
+    // A ShareHurt split: the attacker hit the target, which shared damage with the recipients.
     DamageShared {
         origin: CommandOrigin,
         source_uid: i64,
         target_uid: i64,
-        participant_uids: Vec<i64>,
+        recipients: Vec<ShareRecipient>,
+        action_receipts: Vec<ShareRecipient>,
         amount: i32,
         share_count: i32,
-        action_share_count: i32,
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
     },
     HpHealed {
@@ -357,6 +393,10 @@ pub enum BattleEvent {
         target_defeated: bool,
     },
     Hit(HitEvent),
+    AttackAvoided {
+        source_uid: i64,
+        target_uid: i64,
+    },
     EntityDied(EntityDiedEvent),
     BattleTerminalCommitted {
         outcome: crate::engine::round::outcome::BattleOutcome,
@@ -374,6 +414,7 @@ pub enum BattleEvent {
     FieldTransferred {
         team: i32,
         amount: i32,
+        at_max_level: bool,
     },
     SummonChanged(SummonChangeEvent),
     ShellChanged(ShellChangeEvent),
@@ -433,6 +474,7 @@ impl BattleEvent {
             Self::HpLost { source_uid, .. }
             | Self::DamageShared { source_uid, .. }
             | Self::HpHealed { source_uid, .. }
+            | Self::AttackAvoided { source_uid, .. }
             | Self::ToughnessBroken { source_uid, .. } => Some(*source_uid),
             Self::HealResolved(heal) => Some(heal.source_uid),
             Self::Hit(hit) => Some(hit.source_uid),
@@ -464,10 +506,11 @@ impl BattleEvent {
     pub fn target_uid(&self) -> Option<i64> {
         match self {
             Self::EntityEntered { target_uid, .. }
-            | Self::EntityTransformed { target_uid }
+            | Self::EntityTransformed { target_uid, .. }
             | Self::HpLost { target_uid, .. }
             | Self::DamageShared { target_uid, .. }
             | Self::HpHealed { target_uid, .. }
+            | Self::AttackAvoided { target_uid, .. }
             | Self::ToughnessBroken { target_uid, .. } => Some(*target_uid),
             Self::SkillEffectStarted(started) => Some(started.target_uid),
             Self::SkillEffectsPrepared(action) => Some(action.target_uid),
@@ -538,6 +581,7 @@ impl BattleEvent {
             Self::HpHealed { .. } => EventKind::HpHealed,
             Self::HealResolved(_) => EventKind::HealResolved,
             Self::Hit(_) => EventKind::TargetAttacked,
+            Self::AttackAvoided { .. } => EventKind::AttackAvoided,
             Self::ToughnessBroken { .. } => EventKind::ToughnessBroken,
             Self::EntityDied(_) => EventKind::EntityDied,
             Self::BattleTerminalCommitted { .. } => EventKind::BattleTerminalCommitted,
@@ -617,6 +661,7 @@ mod tests {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: BuffExpiry::None,
         };
 

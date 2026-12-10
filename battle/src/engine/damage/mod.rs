@@ -5,8 +5,6 @@ pub mod heal_settlement;
 pub mod modifiers;
 mod pipeline;
 mod plan;
-#[cfg(test)]
-mod settlement;
 mod trace;
 
 pub use formula::{
@@ -16,8 +14,6 @@ pub use formula::{
 pub use pipeline::{DamageFormulaInput, DamageKind, MinimumDamage};
 pub(crate) use pipeline::{DamagePrecision, calculate_genesis, calculate_with_trace};
 pub use plan::{AttackPlan, DamageRateComposition, DamageRateTerm};
-#[cfg(test)]
-pub use settlement::DamageSettlement;
 pub use trace::{
     CombinedMultiplierTrace, CriticalTrace, DamageMultipliers, DamageTrace, DefenseTrace,
     PoisonMultiplierTrace, SkillRateTrace,

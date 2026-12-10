@@ -35,13 +35,18 @@ buff_act_definitions! {
         supports: buff_act::rouge2_relic_might::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10023, "Rouge2AttrToExRole"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
-    (853, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
-        supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(853, "AttrByLostHp"), &[EffectType::None as i32]));
+    (1058, "Rouge2RevivalCoin") => Rouge2RevivalCoin,
+        effect_time_subscription: false, supports: |args| args.is_empty(), effect_route: (12, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1058, "Rouge2RevivalCoin"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
+    (853 as ATTR_BY_LOST_HP_KEY, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
+        supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(ATTR_BY_LOST_HP_KEY, &[EffectType::None as i32]));
     (1056, "AttrByLostHp") => AttrByLostHp, effect_time_subscription: false,
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1056, "AttrByLostHp"), &[EffectType::None as i32]));
-    (201, "Cure") => Cure,
-        runtime: |context| buff_act::cure::rule_ops(context.managers, context.subscriber, context.event?),
-        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(201, "Cure"), &[EffectType::Cure as i32]));
+    (201 as PERIODIC_CURE_KEY, "Cure") => Cure,
+        opening_round_start: OpeningRoundStart::LaterRoundsOnly,
+        runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
+        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), settles_outside_round_start_frame: true, wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_round_end_dot, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(202, "Dot"), &[EffectType::Dot as i32]));
@@ -57,7 +62,7 @@ buff_act_definitions! {
     (849, "AdvancedCure") => AdvancedCure, events: [EventKind::BeAttacked],
         owns_duration: |_| true,
         runtime_marker: BeforeChanges(Owner),
-        runtime: |context| buff_act::cure::rule_ops(context.managers, context.subscriber, context.event?),
+        runtime: |context| buff_act::cure::advanced(context.managers, context.subscriber, context.event?),
         supports: |args| buff_act::cure::supports(BuffActKind::AdvancedCure, args), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(849, "AdvancedCure"), &[EffectType::None as i32]));
     (113, "AttrOnlyCalDamageAttack") => AttrOnlyCalDamageAttack,
         supports: |args| matches!(args, [_, _, consume, ..] if *consume != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(113, "AttrOnlyCalDamageAttack"), &[EffectType::None as i32]));
@@ -66,7 +71,8 @@ buff_act_definitions! {
         supports: |args| matches!(args, [_, _, consume, ..] if *consume != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1001, "AttrOnlyCalDamageAttackBigSkill"), &[EffectType::Attr as i32]));
     (112, "AttrOnlyCalDamageBeAttacked") => AttrOnlyCalDamageBeAttacked,
         effect_time_subscription: false,
-        supports: buff_act::attr_only_cal_damage_attack::supports_be_attacked, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(112, "AttrOnlyCalDamageBeAttacked"), &[EffectType::None as i32]));
+        supports: buff_act::attr_only_cal_damage_attack::supports_be_attacked, state_consumer: true,
+        defeating_hit_charge: buff_act::attr_only_cal_damage_attack::consume_rule_op, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(112, "AttrOnlyCalDamageBeAttacked"), &[EffectType::None as i32]));
     (114, "AttrOnlyCalDamageBeAttackedType") => AttrOnlyCalDamageBeAttackedType,
         effect_time_subscription: false,
         supports: buff_act::attr_only_cal_damage_attack::supports_be_attacked_type, state_consumer: true,
@@ -105,7 +111,7 @@ buff_act_definitions! {
         runtime: |context| buff_act::riposte::holder_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(302, "BeatBack"), &[EffectType::Beatback as i32]));
     (301, "Taunt") => Taunt, effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(301, "Taunt"), &[EffectType::Taunt as i32]));
-    (303, "Rebound") => Rebound, source: Owner,
+    (303, "Rebound") => Rebound, source: Applier,
         timing_override: buff_act::rebound::timing,
         multiplicity: OncePerActionTarget,
         runtime: |context| buff_act::rebound::rule_ops(context.managers, context.subscriber, context.event?),
@@ -126,24 +132,36 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(307, "ExPointFix"), &[])
             .without_initial_state_marker());
     (401, "Dizzy") => Dizzy, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(401, "Dizzy"), &[EffectType::Dizzy as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(401, "Dizzy"), &[EffectType::Dizzy as i32]));
     (706, "PassiveSkillInvalid") => PassiveSkillInvalid, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, blocks_passive_rules: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
-        runtime: |context| buff_act::petrified::rule_ops(context.catalog, context.subscriber, context.event?),
-        supports: |args| args.is_empty(), state_consumer: true,
+        runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(402, "Petrified"), &[]));
+    (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,
+        supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(855, "RetainPetrified"), &[EffectType::Retainpertrified as i32])
+            .with_untagged_grant_marker());
     (403, "Sleep") => Sleep, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::sleep::rule_ops(context.subscriber, context.event?),
-        supports: |args| args.is_empty(), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(403, "Sleep"), &[EffectType::Sleep as i32]));
+        supports: |args| args.is_empty(), card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(403, "Sleep"), &[EffectType::Sleep as i32]));
     (404, "Frozen") => Frozen, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::frozen::rule_ops(context.catalog, context.subscriber, context.event?),
-        supports: |args| args.is_empty(), state_consumer: true,
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(404, "Frozen"), &[EffectType::Frozen as i32]));
     (501, "Shield") => Shield, effect_time_subscription: false,
         supports: buff_act::shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(501, "Shield"), &[EffectType::Shield as i32]));
     (511, "FixedHurt") => FixedHurt, effect_time_subscription: false,
-        supports: buff_act::fixed_hurt::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(511, "FixedHurt"), &[EffectType::Fixedhurt as i32]));
+        supports: buff_act::fixed_hurt::supports, state_consumer: true, timed_apply_uid_reservations: 1, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(511, "FixedHurt"), &[EffectType::Fixedhurt as i32]));
+    (610, "FixedDamage") => FixedDamage, effect_time_subscription: false,
+        events: [EventKind::AllyAction, EventKind::SkillAction],
+        scoped_runtime: |context| buff_act::fixed_damage::expiry_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::fixed_damage::supports, state_consumer: true,
+        carrier_support: buff_act::fixed_damage::supports_carrier,
+        completion_gap: "only counted Version 7 single-target primary skill hits are captured; uncounted and secondary damage routes remain unverified",
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(610, "FixedDamage"), &[EffectType::Fixeddamage as i32])
+            .with_untagged_grant_marker());
     (503, "AddToTarget") => AddToTarget,
         publications: [
             EventKind::SkillCast => BeforePublish

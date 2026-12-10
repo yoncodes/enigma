@@ -7,10 +7,12 @@ impl BattleManagers {
         determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     ) -> Result<ex_point::ExPointChanges, ex_point::ExPointCommandError> {
         let reduction_allowed = match command {
-            ex_point::ExPointCommand::Reduce(change) => !self.buff.has_buff_act_kind(
-                change.target_uid,
-                crate::engine::skill::buff_act::registry::BuffActKind::MoxieReductionImmunity,
-            ),
+            ex_point::ExPointCommand::Reduce(change) => self
+                .holds_common_ex_point(change.target_uid)
+                && !self.buff.has_buff_act_kind(
+                    change.target_uid,
+                    crate::engine::skill::buff_act::registry::BuffActKind::MoxieReductionImmunity,
+                ),
             _ => true,
         };
         let resisted = match command {
@@ -92,6 +94,11 @@ impl BattleManagers {
                 resistance_id: crate::engine::entity::attr::AttrId::MoxieDownResistance.id(),
             });
         }
+        // Hostile Moxie reduction and theft only reach Common Moxie holders.
+        let reduction_needs_common = matches!(
+            command,
+            ex_point::ExPointCommand::Reduce(_) | ex_point::ExPointCommand::Transfer(_)
+        );
         let command = match command {
             ex_point::ExPointCommand::Change(mut change) if change.delta > 0 => {
                 if let Some(source_uid) = self.buff.buff_act_source_uid(
@@ -135,20 +142,29 @@ impl BattleManagers {
             | ex_point::ExPointCommand::RecordSynchronizationDamage(_)
             | ex_point::ExPointCommand::PublishSynchronizationHit(_) => (None, None),
         };
-        let gain_allowed = gain_target_uid.is_none_or(|target_uid| {
-            !self.buff.has_buff_act_kind(
-                target_uid,
-                crate::engine::skill::buff_act::registry::BuffActKind::ExPointCantAdd,
-            )
-        });
+        let gain_allowed =
+            gain_target_uid.is_none_or(|target_uid| !self.moxie_gain_blocked(target_uid));
         let reduction_allowed = reduction_target_uid.is_none_or(|target_uid| {
-            !self.buff.has_buff_act_kind(
-                target_uid,
-                crate::engine::skill::buff_act::registry::BuffActKind::MoxieReductionImmunity,
-            )
+            (!reduction_needs_common || self.holds_common_ex_point(target_uid))
+                && !self.buff.has_buff_act_kind(
+                    target_uid,
+                    crate::engine::skill::buff_act::registry::BuffActKind::MoxieReductionImmunity,
+                )
         });
         self.ex_point
             .execute_command(command, gain_allowed, reduction_allowed)
+    }
+
+    fn holds_common_ex_point(&self, uid: i64) -> bool {
+        ex_point::ExPointKind::from_wire(self.ex_point.kind(uid)) == ex_point::ExPointKind::Common
+    }
+
+    pub(crate) fn moxie_gain_blocked(&self, target_uid: i64) -> bool {
+        self.ex_point.kind(target_uid) != ex_point::ExPointKind::DevicePower.as_wire()
+            && self.buff.has_buff_act_kind(
+                target_uid,
+                crate::engine::skill::buff_act::registry::BuffActKind::ExPointCantAdd,
+            )
     }
 
     pub(crate) fn execute_eureka(
@@ -178,6 +194,15 @@ impl BattleManagers {
             }
             command => return self.eureka.execute_command(command),
         };
+        if change.delta > 0
+            && self
+                .buff
+                .blocks_power_gain(change.target_uid, change.power_id)
+        {
+            return Ok(eureka::EurekaChanges::Unchanged {
+                origin: change.origin,
+            });
+        }
         if change.power_id == eureka::EUREKA_RESOURCE_ID
             && change.delta < 0
             && self.buff.has_buff_act_kind(

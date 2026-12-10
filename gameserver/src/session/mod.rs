@@ -110,7 +110,6 @@ pub async fn start_session(
     let today = ServerTime::server_day(now);
     let (is_new_day, is_new_week, reset_task_ids) =
         reconcile_periodic_resets_for_player(conn.player_mut()?, db, now).await?;
-    let is_new_month = conn.player()?.state.is_new_month(now);
     if is_new_day {
         logic::profile::ProfileManager::new(session.user_id)
             .record_login_day(db)
@@ -129,9 +128,6 @@ pub async fn start_session(
             state.last_sign_in_day = today;
             state.month_card_claimed = false;
             state.last_month_card_claim_timestamp = None;
-        }
-        if is_new_month {
-            state.last_monthly_reset_time = Some(now);
         }
         state.mark_login_complete(now);
         state.last_sign_in_time = Some(now);
@@ -176,11 +172,32 @@ pub async fn reconcile_periodic_resets(
     Ok(())
 }
 
+pub async fn reconcile_monthly_store(
+    conn: &mut ConnectionContext,
+    now_ms: i64,
+) -> Result<(), AppError> {
+    let db = conn.state.db;
+    reconcile_monthly_store_for_player(conn.player_mut()?, db, now_ms).await
+}
+
+async fn reconcile_monthly_store_for_player(
+    player: &mut Player,
+    db: &SqlitePool,
+    now_ms: i64,
+) -> Result<(), AppError> {
+    if player.state.is_new_month(now_ms) {
+        let reset_at = player.store.reset_month(db, now_ms).await?;
+        player.state.last_monthly_reset_time = Some(reset_at);
+    }
+    Ok(())
+}
+
 async fn reconcile_periodic_resets_for_player(
     player: &mut Player,
     db: &SqlitePool,
     now_ms: i64,
 ) -> Result<(bool, bool, Vec<i32>), AppError> {
+    reconcile_monthly_store_for_player(player, db, now_ms).await?;
     let is_new_day = player.state.is_new_server_day(now_ms);
     let is_new_week = player.state.is_new_week(now_ms);
     if !is_new_day && !is_new_week {

@@ -246,9 +246,31 @@ fn ai_action_phase_consumes_the_current_queue() {
 }
 
 #[test]
-fn ai_actions_credit_a_promoted_replacement_when_the_card_is_invalidated() {
+fn invalidated_ai_card_promotions_preserve_the_versioned_reward_owner() {
+    invalidated_ai_card_promotion(6, None, 1);
+    invalidated_ai_card_promotion(7, None, 0);
+    invalidated_ai_card_promotion(
+        7,
+        Some(crate::engine::fight::reserve::ReserveQueued {
+            team_type: 2,
+            entity: FightEntityInfo {
+                uid: Some(-3),
+                position: Some(-1),
+                ..Default::default()
+            },
+        }),
+        1,
+    );
+}
+
+fn invalidated_ai_card_promotion(
+    version: i32,
+    queued_reserve: Option<crate::engine::fight::reserve::ReserveQueued>,
+    entrant_reward: i32,
+) {
     init_config();
     let fight = Fight {
+        version: Some(version),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -285,7 +307,7 @@ fn ai_actions_credit_a_promoted_replacement_when_the_card_is_invalidated() {
         position: 1,
         team_type: 2,
         entering: FightEntityInfo::default(),
-        queued_reserve: None,
+        queued_reserve,
     }];
 
     let result = run_ai_actions(
@@ -307,7 +329,7 @@ fn ai_actions_credit_a_promoted_replacement_when_the_card_is_invalidated() {
     .unwrap();
 
     assert_eq!(managers.ex_point.get(-1), 0);
-    assert_eq!(managers.ex_point.get(-2), 1);
+    assert_eq!(managers.ex_point.get(-2), entrant_reward);
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(
         steps[0].act_effect[0].effect_type,
@@ -316,20 +338,17 @@ fn ai_actions_credit_a_promoted_replacement_when_the_card_is_invalidated() {
     assert_eq!(steps[0].act_effect[0].effect_num, Some(1));
     assert_eq!(steps[0].from_id, Some(-1));
     assert_eq!(steps[0].act_effect[0].config_effect, Some(0));
-    let invalid = steps
+    let rewards = steps[1..]
         .iter()
-        .position(|step| step.from_id == Some(-1))
-        .unwrap();
-    let reward = steps
-        .iter()
-        .position(|step| {
-            step.act_effect[0].effect_type
+        .flat_map(|step| &step.act_effect)
+        .filter(|effect| {
+            effect.effect_type
                 == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
         })
-        .unwrap();
-    assert!(invalid < reward);
-    assert_eq!(steps[reward].act_effect[0].effect_num, Some(1));
-    assert_eq!(steps[reward].act_effect[0].target_id, Some(-2));
+        .map(|effect| (effect.target_id, effect.effect_num))
+        .collect::<Vec<_>>();
+    let expected = (entrant_reward > 0).then_some((Some(-2), Some(entrant_reward)));
+    assert_eq!(rewards, expected.into_iter().collect::<Vec<_>>());
 }
 
 #[test]

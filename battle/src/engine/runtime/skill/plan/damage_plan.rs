@@ -42,10 +42,10 @@ pub(in super::super) fn damage_ops(
 ) -> Result<DamageOps, super::super::SkillOpError> {
     let source_uid = invocation.plan.source_uid;
     let skill_id = invocation.plan.skill_id;
-    let skill_bloodlust = catalog.get(effect_skill_id).is_some_and(|effect| {
+    let replaces_generic_leech = catalog.get(effect_skill_id).is_some_and(|effect| {
         effect.slots.iter().any(|slot| {
-            slot.behavior.spec.kind
-                == crate::engine::skill::behavior::classify::BehaviorKind::Bloodlust
+            crate::engine::skill::behavior::registry::find(&slot.behavior)
+                .is_some_and(|definition| definition.replaces_generic_leech)
         })
     });
     let riposte_damage = RiposteDamage::for_action(
@@ -84,6 +84,8 @@ pub(in super::super) fn damage_ops(
         execution,
         rend.as_ref(),
     );
+    let fixed_damage =
+        crate::engine::skill::buff_act::fixed_damage::attack_amount(managers, source_uid, &targets);
     let additional_target_order = execution
         .additional_damage_targets
         .as_ref()
@@ -136,6 +138,9 @@ pub(in super::super) fn damage_ops(
     let mut additional_damage_commands = Vec::new();
     let mut avoided = Vec::new();
     let mut crit_count = 0;
+    let mut shell_attributes = crate::engine::skill::buff_act::shell::ExtraActionAttributes::new(
+        execution.context.extra_skill_kind,
+    );
     let inherent_assassinate = execution.context.active_skill_assassinate;
     for (index, target_uid) in targets.into_iter().enumerate() {
         if !crate::engine::skill::buff_act::dodge_spec_skill::ignored(managers, source_uid)
@@ -146,7 +151,13 @@ pub(in super::super) fn damage_ops(
                 source_damage_type,
             )
         {
-            avoided.push(feature);
+            let markers =
+                crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(&feature)
+                    .ok_or_else(|| super::super::SkillOpError::UnregisteredBuffAct {
+                        opcode: feature.act_id().unwrap_or_default(),
+                        type_name: feature.act_type.clone(),
+                    })?;
+            avoided.push((feature, markers));
             if main_target == Some(target_uid) {
                 damage_commands.push(damage::resolve_avoided_attack_command(
                     source_uid,
@@ -288,16 +299,19 @@ pub(in super::super) fn damage_ops(
                 extra_action,
                 attr_id,
             );
-            if delta != 0 {
-                attack_attributes.push((attr_id, delta));
-                // A linked producer shares the triggering action's damage lane, while its
-                // independently rolled critical hit keeps its own critical-damage lane.
-                if crate::engine::skill::buff_act::shell::linked_damage_inherits_attribute(
+            let direct_delta = shell_attributes.direct_delta(attr_id, delta, index == 0);
+            if direct_delta != 0 {
+                attack_attributes.push((attr_id, direct_delta));
+            }
+            // A linked producer shares the triggering action's damage lane, while its
+            // independently rolled critical hit keeps its own critical-damage lane.
+            if delta != 0
+                && crate::engine::skill::buff_act::shell::linked_damage_inherits_attribute(
                     execution.context.extra_skill_kind,
                     attr_id,
-                ) {
-                    linked_attack_attributes.push((attr_id, delta));
-                }
+                )
+            {
+                linked_attack_attributes.push((attr_id, delta));
             }
         }
         if index >= base_count + behavior_extra_count
@@ -418,6 +432,11 @@ pub(in super::super) fn damage_ops(
             damage::resolve_attack_command(&attack_plan, damage_runtime, main_origin)
         {
             if let HpCommand::Damage(damage) = &mut resolved.command {
+                if damage.amount > 0
+                    && let Some(amount) = fixed_damage
+                {
+                    damage.amount = amount;
+                }
                 damage.ignore_riposte = target_modifiers.ignore_riposte;
                 resolved_main_damage = Some((*damage, resolved.fraction, resolved.base_rate));
                 if let Some(command) = riposte_damage.as_ref().and_then(|producer| {
@@ -432,40 +451,26 @@ pub(in super::super) fn damage_ops(
                 }) {
                     additional_damage_commands.push(LinkedHit {
                         target_uid,
-                        commands: crate::engine::skill::buff_act::absorb_hurt::route(
-                            managers, pool, command,
-                        ),
+                        commands: vec![command],
                     });
                 }
             }
             crit_count += i32::from(is_crit);
-            let hit_amount = match &resolved.command {
-                HpCommand::Damage(damage) => damage.amount,
-                _ => 0,
-            };
-            damage_commands.extend(crate::engine::skill::buff_act::absorb_hurt::route(
-                managers,
-                pool,
-                resolved.command,
-            ));
-            if !skill_bloodlust {
+            if !replaces_generic_leech && let HpCommand::Damage(damage) = &mut resolved.command {
                 let attack_rate = attack_attributes
                     .iter()
                     .filter(|(attr, _)| *attr == crate::engine::entity::attr::AttrId::LeechRate)
                     .map(|(_, delta)| *delta)
                     .sum();
-                let amount = damage::leech_amount(managers, source_uid, hit_amount, attack_rate);
-                if amount > 0 {
-                    damage_commands.push(HpCommand::Heal(crate::engine::manager::hp::HpHeal {
-                        origin: main_origin,
-                        source_uid,
-                        target_uid: source_uid,
-                        amount,
-                        config_effect: 0,
-                        kind: crate::engine::manager::hp::HpHealKind::Bloodlust,
-                    }));
-                }
+                damage.leech = Some(damage::leech(
+                    managers,
+                    source_uid,
+                    attack_rate,
+                    damage.amount,
+                ))
+                .filter(|leech| leech.rate > 0 && leech.efficacy > 0);
             }
+            damage_commands.push(resolved.command);
         }
         for (_, additional, uses_extra_lane, origin) in &additional {
             if additional.requires_assassination && !assassination.assassinate {
@@ -651,9 +656,7 @@ pub(in super::super) fn damage_ops(
                 }
                 additional_damage_commands.push(LinkedHit {
                     target_uid,
-                    commands: crate::engine::skill::buff_act::absorb_hurt::route(
-                        managers, pool, command,
-                    ),
+                    commands: vec![command],
                 });
             }
         }

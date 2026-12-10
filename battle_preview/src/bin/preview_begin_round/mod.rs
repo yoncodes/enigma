@@ -10,22 +10,27 @@ use battle::tooling::{
     scan::effect_catalog,
 };
 use battle_preview::{
-    StartRequestSource, array_len_diff_lines, begin_round_inputs, build_metadata_source,
-    canonical_comparison, comparable_json, expand_compressed_fight_steps, first_diff_path,
-    normalize_live_json, opening_determinism, preview_attributes, preview_output_text,
-    render_json_with_capture_conventions, rouge2_side_skills, seed_action_determinism,
-    seed_round_determinism, tower_plan_id_from_request, value_at_diff_path,
+    StartRequestSource, array_len_diff_lines, atomic_side_skills, begin_round_inputs,
+    build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
+    first_diff_path, normalize_live_json, opening_determinism, preview_attributes,
+    preview_output_text, render_json_with_capture_conventions, reply_output_path,
+    rouge2_side_skills, seed_action_determinism, seed_round_determinism, take_output_dir,
+    take_wire_schema, terminal_output_path, tower_plan_id_from_request, value_at_diff_path,
 };
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundReply, BeginRoundRequest, Fight, FightRound,
     FightStep, UseClothSkillReply, UseClothSkillRequest, effect_type_enum::EffectType,
 };
 
+mod ally_aim;
 mod capture;
+mod card_roll;
 mod damage_comparison;
 mod damage_export;
+mod end_fight;
 
 use capture::CapturedBattle;
+use card_roll::CardRoll;
 use damage_export::DamageExport;
 
 fn main() -> anyhow::Result<()> {
@@ -38,16 +43,19 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn run() -> anyhow::Result<()> {
-    let db = init_config()?;
-
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
     let input_root = root.join("battles");
-    let output_root = root.join("battles_gen");
     let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let output_root = take_output_dir(&mut args, root.join("battles_gen"))?;
+    let wire_schema = take_wire_schema(&mut args)?;
+    let db = init_config()?;
     let mut damage_export = DamageExport::from_args(&mut args)?;
+    let end_fight = end_fight::from_args(&mut args)?;
     let resync = take_flag(&mut args, "--resync");
+    let card_roll = CardRoll::from_args(&mut args)?;
     let mut battles = Vec::new();
     let mut fixture_args = Vec::new();
+    let mut session_replies = Vec::new();
     let mut has_session_input = false;
     for arg in args {
         let path = Path::new(&arg);
@@ -63,12 +71,16 @@ fn run() -> anyhow::Result<()> {
             }
         } else if capture::is_session_round_reply(path) {
             has_session_input = true;
-            let (battle, index) = CapturedBattle::from_session_reply(path)?;
-            battles.push((Ok(battle), vec![(index, path.to_path_buf())]));
+            session_replies.push(path.to_path_buf());
         } else {
             fixture_args.push(arg);
         }
     }
+    battles.extend(
+        CapturedBattle::from_session_replies(&session_replies)?
+            .into_iter()
+            .map(|selection| (Ok(selection.battle), selection.replies)),
+    );
     // Session directories alone select only their own battles.
     if !has_session_input || !fixture_args.is_empty() {
         for (through, inputs) in battle_groups(begin_round_inputs(&input_root, fixture_args)?) {
@@ -79,13 +91,31 @@ fn run() -> anyhow::Result<()> {
     if battles.is_empty() {
         println!("no battles found in the given inputs");
     }
+    anyhow::ensure!(
+        card_roll.is_none() || matches!(battles.as_slice(), [(_, inputs)] if !inputs.is_empty()),
+        "--auto-card-roll requires one battle with a round reply"
+    );
+    anyhow::ensure!(
+        end_fight.is_none()
+            || (!resync && matches!(battles.as_slice(), [(_, inputs)] if !inputs.is_empty())),
+        "--end-fight requires one battle replayed without --resync"
+    );
     for (battle, inputs) in battles {
         let Some(&(through, _)) = inputs.last() else {
             continue;
         };
-        let run = battle.and_then(|battle| {
+        let run = battle.and_then(|mut battle| {
+            battle.wire_schema = wire_schema;
             println!("battle start={}", battle.start.display());
-            replay_rounds(db, &battle, through, resync, damage_export.as_mut())
+            replay_rounds(
+                db,
+                &battle,
+                through,
+                resync,
+                damage_export.as_mut(),
+                card_roll,
+                end_fight.is_some(),
+            )
         });
         if let Some(export) = &mut damage_export {
             match &run {
@@ -104,12 +134,21 @@ fn run() -> anyhow::Result<()> {
         }
         if let Ok(run) = run.as_ref() {
             for outcome in &run.auto_outcomes {
+                if let Some(error) = &outcome.observation_error {
+                    println!("{} auto=ERROR {error:#}", outcome.captured.display());
+                    continue;
+                }
                 if let Err(error) = report_auto_input(
                     &input_root,
                     &output_root,
                     &outcome.captured,
                     &outcome.generated,
+                    outcome.observed_aims,
+                    outcome.observed_card,
                 ) {
+                    if outcome.observed_card.is_some() {
+                        return Err(error);
+                    }
                     println!("{} auto=ERROR {error:#}", outcome.captured.display());
                 }
             }
@@ -133,6 +172,27 @@ fn run() -> anyhow::Result<()> {
                 println!("{} round=ERROR {error:#}", input.display());
             }
         }
+        if card_roll.is_some() {
+            let run = run.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))?;
+            if let Some(error) = &run.stopped {
+                anyhow::bail!("{error}");
+            }
+            anyhow::ensure!(
+                run.auto_outcomes
+                    .iter()
+                    .any(|outcome| outcome.observed_card.is_some()),
+                "no directly submitted auto plan reached the requested card roll"
+            );
+        }
+        if let Some(capture) = &end_fight {
+            let run = run.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))?;
+            let terminal = run
+                .terminal
+                .as_ref()
+                .context("replay did not finish the selected round")?;
+            let output = terminal_output_path(&input_root, &output_root, capture)?;
+            end_fight::report(capture, &output, terminal)?;
+        }
     }
 
     if let Some(export) = damage_export {
@@ -147,6 +207,8 @@ fn report_auto_input(
     output_root: &Path,
     input: &Path,
     generated: &AutoRoundReply,
+    observed_aims: usize,
+    observed_card: Option<usize>,
 ) -> anyhow::Result<()> {
     let original_text = fs::read_to_string(input)?;
     let original: serde_json::Value = serde_json::from_str(&original_text)?;
@@ -175,7 +237,16 @@ fn report_auto_input(
             }
         }
     }
-    let output = output_path(input_root, output_root, input)?;
+    let assisted_root = observed_card.map(|pick| {
+        output_root
+            .join("observed-auto-cards")
+            .join(pick.to_string())
+    });
+    let output = reply_output_path(
+        input_root,
+        assisted_root.as_deref().unwrap_or(output_root),
+        input,
+    )?;
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -184,9 +255,17 @@ fn report_auto_input(
         preview_output_text(&output_value, &original, original_text)?,
     )?;
     println!(
-        "{} auto={}",
+        "{} auto={}{}{}",
         output.display(),
         if matches { "MATCH" } else { "DIFF" },
+        if observed_aims > 0 {
+            format!(" observed_aim_inputs={observed_aims}")
+        } else {
+            String::new()
+        },
+        observed_card
+            .map(|pick| format!(" observed_card_pick={pick}"))
+            .unwrap_or_default(),
     );
     Ok(())
 }
@@ -235,7 +314,7 @@ fn report_cloth_input(
     if !matches && let Some(path) = first_diff_path(&generated_compare, &original_compare, "") {
         eprintln!("  first cloth diff: {path}");
     }
-    let output = output_path(input_root, output_root, input)?;
+    let output = reply_output_path(input_root, output_root, input)?;
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -335,7 +414,7 @@ fn report_input(
             eprintln!("    {line}");
         }
     }
-    let output = output_path(input_root, output_root, input)?;
+    let output = reply_output_path(input_root, output_root, input)?;
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -391,7 +470,7 @@ fn generate_reply(
 #[cfg(all(test, feature = "private-fixtures"))]
 fn replay_to_round(db: &'static config::GameDB, path: &Path) -> anyhow::Result<FightRound> {
     let battle = CapturedBattle::from_folder(path)?;
-    let outcome = replay_rounds(db, &battle, round_index(path)?, false, None)?
+    let outcome = replay_rounds(db, &battle, round_index(path)?, false, None, None, false)?
         .outcomes
         .pop()
         .ok_or_else(|| io::Error::other(format!("{} has no replayed round", path.display())))?;
@@ -414,6 +493,9 @@ struct ClothOutcome {
 struct AutoOutcome {
     captured: PathBuf,
     generated: AutoRoundReply,
+    observed_aims: usize,
+    observed_card: Option<usize>,
+    observation_error: Option<anyhow::Error>,
 }
 
 struct ReplayRun {
@@ -422,6 +504,7 @@ struct ReplayRun {
     cloth_outcomes: Vec<ClothOutcome>,
     stopped: Option<String>,
     build: &'static str,
+    terminal: Option<end_fight::Summary>,
 }
 
 /// Replays captured requests through `ReplayBattle` from the captured start-state fixture,
@@ -434,6 +517,8 @@ fn replay_rounds(
     through: i32,
     resync: bool,
     mut export: Option<&mut DamageExport>,
+    mut card_roll: Option<CardRoll>,
+    compare_end_fight: bool,
 ) -> anyhow::Result<ReplayRun> {
     let value = read_start_reply(&battle.start)?;
     let fight = value.get("fight").cloned().ok_or_else(|| {
@@ -457,13 +542,15 @@ fn replay_rounds(
         &battle.metadata,
         StartRequestSource::Captured(battle.start_request.as_deref()),
     )?;
-    let tower_rule_skills = battle
+    let tower_rules = battle
         .start_request
         .as_deref()
         .and_then(tower_plan_id_from_request)
-        .map(|plan_id| battle::tooling::system_plan_rule_skills(db, &fight, plan_id))
+        .map(|plan_id| battle::tooling::system_plan_rules(db, &fight, plan_id))
+        .transpose()?
         .unwrap_or_default();
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, &battle.start)?;
+    let atomic_rule_skills = atomic_side_skills(db, &fight, &battle.start)?;
     let opening_determinism =
         opening_determinism(db, &fight, &captured_start_round).map_err(anyhow::Error::msg)?;
     let mut runtime = ReplayBattle::new(
@@ -472,6 +559,7 @@ fn replay_rounds(
         battle::tooling::replay::RuntimeOptions {
             ex_attributes,
             sp_attributes,
+            wire_schema: battle.wire_schema,
             ..Default::default()
         },
     )
@@ -480,7 +568,8 @@ fn replay_rounds(
     runtime
         .inherit_absorb_hurt_map_layout(&captured_start_round)
         .map_err(anyhow::Error::msg)?;
-    runtime.extend_battle_rule_skills(tower_rule_skills.into_iter().chain(rouge2_rule_skills));
+    runtime.extend_tower_rules(tower_rules);
+    runtime.extend_battle_rule_skills(rouge2_rule_skills.into_iter().chain(atomic_rule_skills));
     let start_round = DamageExport::phase(
         &mut export,
         "opening",
@@ -500,6 +589,7 @@ fn replay_rounds(
         cloth_outcomes: Vec::new(),
         stopped: None,
         build: build_metadata_source(&battle.metadata)?,
+        terminal: None,
     };
     let mut resynced = false;
     if resync {
@@ -511,8 +601,11 @@ fn replay_rounds(
             }
         }
     }
+    // Captured replies in wire order; dropped once a reply is missing, because a gap could hide
+    // a resource change.
+    let mut captured_history = Some(vec![captured_start_round.clone()]);
     let mut previous_captured_round = captured_start_round;
-    if let Err(error) = replay_cloth_input(
+    match replay_cloth_input(
         &battle.start_cloth,
         &mut runtime,
         resync,
@@ -521,15 +614,16 @@ fn replay_rounds(
         &mut export,
         0,
     ) {
-        run.stopped = Some(format!("cloth before round 1: {error:#}"));
-        return Ok(run);
+        Ok(replies) => record_captured(&mut captured_history, replies),
+        Err(error) => {
+            run.stopped = Some(format!("cloth before round 1: {error:#}"));
+            return Ok(run);
+        }
     }
 
     for round in battle.rounds.iter().filter(|round| round.index <= through) {
         let index = round.index;
-        replay_auto_inputs(&round.autos, 0, &runtime, &mut run.auto_outcomes)?;
-        // Capture problems block this round and every later one, never the earlier results.
-        let prepared = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
+        let evidence = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
             let request = begin_round_request(&round.request)?;
             let captured = captured_round(&round.reply)?;
             validate_captured_round_continuity(
@@ -538,8 +632,28 @@ fn replay_rounds(
                 captured_extra_round(&round.cloth)?,
                 runtime.uses_absolute_round_numbers(),
             )?;
+            Ok((request, captured))
+        })();
+        let observed_round = evidence.as_ref().is_ok_and(|(_, captured)| {
+            previous_captured_round.cur_round.is_some() && captured.cur_round.is_some()
+        });
+        // Capture problems block this round and every later one, never the earlier results.
+        let prepared = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
+            replay_auto_inputs(
+                round,
+                0,
+                &runtime,
+                evidence
+                    .as_ref()
+                    .ok()
+                    .filter(|_| observed_round)
+                    .map(|(request, captured)| (request, captured)),
+                &mut run.auto_outcomes,
+                &mut card_roll,
+            )?;
+            let (request, captured) = evidence?;
             for (offset, cloth) in round.cloth.iter().enumerate() {
-                replay_cloth_input(
+                let replies = replay_cloth_input(
                     std::slice::from_ref(cloth),
                     &mut runtime,
                     resync,
@@ -548,7 +662,15 @@ fn replay_rounds(
                     &mut export,
                     index,
                 )?;
-                replay_auto_inputs(&round.autos, offset + 1, &runtime, &mut run.auto_outcomes)?;
+                record_captured(&mut captured_history, replies);
+                replay_auto_inputs(
+                    round,
+                    offset + 1,
+                    &runtime,
+                    observed_round.then_some((&request, &captured)),
+                    &mut run.auto_outcomes,
+                    &mut card_roll,
+                )?;
             }
             Ok((request, captured))
         })();
@@ -560,7 +682,12 @@ fn replay_rounds(
             }
         };
         report_rule_issues(&captured);
-        seed_round_determinism(&mut runtime, effect_catalog::global(), &captured);
+        seed_round_determinism(
+            &mut runtime,
+            effect_catalog::global(),
+            &captured,
+            captured_history.as_deref().unwrap_or_default(),
+        );
         let result = DamageExport::phase(
             &mut export,
             "round",
@@ -587,28 +714,89 @@ fn replay_rounds(
                 }
             }
         }
+        record_captured(&mut captured_history, [Some(captured.clone())]);
         previous_captured_round = captured;
     }
 
+    if compare_end_fight
+        && run.stopped.is_none()
+        && run
+            .outcomes
+            .last()
+            .is_some_and(|round| round.index == through && round.result.is_ok())
+    {
+        run.terminal = Some(end_fight::Summary::from_runtime(&runtime));
+    }
     Ok(run)
 }
 
 fn replay_auto_inputs(
-    inputs: &[capture::CapturedAuto],
+    round: &capture::CapturedRound,
     after_cloth: usize,
     runtime: &ReplayBattle,
+    played: Option<(&BeginRoundRequest, &FightRound)>,
     outcomes: &mut Vec<AutoOutcome>,
+    card_roll: &mut Option<CardRoll>,
 ) -> anyhow::Result<()> {
-    for input in inputs
+    let round_index = round.index;
+    for input in round
+        .autos
         .iter()
         .filter(|input| input.after_cloth == after_cloth)
     {
-        let request = auto_round_request(&input.request)?;
+        let request = auto_round_request(&input.request)
+            .with_context(|| format!("read auto request {}", input.request.display()))?;
+        let mut aims = Vec::new();
+        let mut observation_error = None;
+        let mut observed_pick = None;
+        let mut expected_pick = None;
+        if request.opers.is_empty()
+            && round.directly_submitted(input)
+            && let Some((submitted, round)) = played
+        {
+            match ally_aim::read_reply(&input.reply) {
+                Ok(captured) => {
+                    aims = ally_aim::observed(&captured, submitted, round);
+                    aims.retain(|aim| {
+                        battle::tooling::replay::rolls_auto_ally_aim(runtime, aim.skill_id)
+                    });
+                    if card_roll
+                        .as_ref()
+                        .is_some_and(|roll| roll.round == round_index)
+                    {
+                        let roll = card_roll.take().expect("card roll was selected");
+                        observed_pick = Some(roll.observe(&captured, submitted, round)?);
+                        expected_pick = Some(captured.opers[..roll.pick].to_vec());
+                    }
+                }
+                Err(error) => observation_error = Some(error),
+            }
+        }
+        let generated = battle::tooling::replay::plan_auto_with_observations(
+            runtime,
+            &request,
+            &aims,
+            observed_pick.as_ref(),
+        )
+        .map_err(anyhow::Error::msg)?;
+        let observed_card = expected_pick.as_ref().map(Vec::len);
+        if let Some(expected) = expected_pick {
+            let pick = expected.len();
+            anyhow::ensure!(
+                generated.opers.get(..pick).is_some_and(|actual| actual
+                    .iter()
+                    .zip(&expected)
+                    .all(|(a, b)| { battle::tooling::replay::same_play(a, b) })),
+                "round {round_index} card {pick}: observed choice did not match the legal planned prefix and candidates"
+            );
+            println!("round {round_index} auto card {pick}: applied observed replay choice");
+        }
         outcomes.push(AutoOutcome {
             captured: input.reply.clone(),
-            generated: runtime
-                .try_plan_auto_round(&request)
-                .map_err(anyhow::Error::msg)?,
+            observed_aims: aims.len(),
+            observed_card,
+            observation_error,
+            generated,
         });
     }
     Ok(())
@@ -651,7 +839,8 @@ fn replay_cloth_input(
     outcomes: &mut Vec<ClothOutcome>,
     export: &mut Option<&mut DamageExport>,
     round: i32,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<Option<FightRound>>> {
+    let mut replies = Vec::new();
     for input in inputs {
         let request = cloth_request(&input.request)?;
         let captured = input
@@ -659,6 +848,7 @@ fn replay_cloth_input(
             .as_deref()
             .map(captured_cloth_round)
             .transpose()?;
+        replies.push(captured.clone());
         if let Some(captured) = captured.as_ref() {
             seed_action_determinism(runtime, effect_catalog::global(), captured);
             if let Some(cards) = captured_cloth_redeal(captured) {
@@ -693,11 +883,25 @@ fn replay_cloth_input(
             *resynced |= !changes.is_empty();
         }
     }
-    Ok(())
+    Ok(replies)
+}
+
+fn record_captured(
+    history: &mut Option<Vec<FightRound>>,
+    replies: impl IntoIterator<Item = Option<FightRound>>,
+) {
+    for reply in replies {
+        match (reply, history.as_mut()) {
+            (Some(reply), Some(history)) => history.push(reply),
+            (None, _) => *history = None,
+            (Some(_), None) => {}
+        }
+    }
 }
 
 fn captured_cloth_round(path: &Path) -> anyhow::Result<FightRound> {
     let mut value: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    expand_compressed_fight_steps(&mut value)?;
     normalize_live_json(&mut value);
     let reply: sonettobuf::UseClothSkillReply = serde_json::from_value(value)?;
     reply
@@ -884,13 +1088,6 @@ fn round_indices(path: &Path, through: i32) -> anyhow::Result<Vec<i32>> {
         .collect::<Vec<_>>();
     indices.sort_unstable();
     Ok(indices)
-}
-
-fn output_path(input_root: &Path, output_root: &Path, input: &Path) -> anyhow::Result<PathBuf> {
-    Ok(match input.strip_prefix(input_root) {
-        Ok(path) => output_root.join(path),
-        Err(_) => battle_preview::external_output_path(output_root, &fs::canonicalize(input)?),
-    })
 }
 
 #[cfg(test)]

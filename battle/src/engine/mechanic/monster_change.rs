@@ -1,22 +1,53 @@
-use crate::engine::{
-    manager::{
-        BattleManagers,
-        card::{CardChanges, CardCommand, CardCommandError, CardInvalidateAiOwner},
-        entity::{EntityChanges, EntityCommand, EntityCommandError, EntityOperation},
-        toughness::{ToughnessReset, ToughnessState},
-    },
-    skill::rule::CommandOrigin,
+use crate::engine::event::payload::{BattleEvent, TransformEntry};
+use crate::engine::manager::{
+    BattleManagers,
+    card::{CardChanges, CardCommand, CardCommandError, CardInvalidateAiOwner},
+    entity::{EntityChanges, EntityCommand, EntityCommandError, EntityOperation},
+    toughness::{ToughnessReset, ToughnessState},
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformCleanup {
+    OnStateReset,
+    ClearSelfCards,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MonsterChangeCommand {
     pub entity: EntityCommand,
+    pub cleanup: TransformCleanup,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MonsterChangeChanges {
     pub entity: EntityChanges,
     pub toughness: Option<ToughnessReset>,
+    pub cards: Option<CardChanges>,
+    pub(crate) pending_cleanup: Option<MonsterChangeCleanup>,
+}
+
+impl MonsterChangeChanges {
+    pub(crate) fn event(&self) -> BattleEvent {
+        BattleEvent::EntityTransformed {
+            target_uid: self.entity.target_uid,
+            entry: if self.pending_cleanup.is_some() {
+                TransformEntry::WithinTransform
+            } else {
+                TransformEntry::Sibling
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MonsterChangeCleanup {
+    cards: CardInvalidateAiOwner,
+    toughness_before: Option<ToughnessState>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MonsterChangeCleanupChanges {
+    pub toughness: ToughnessReset,
     pub cards: Option<CardChanges>,
 }
 
@@ -46,41 +77,58 @@ pub(crate) fn execute(
     let EntityOperation::Transform { .. } = command.entity.operation else {
         return Err(MonsterChangeError::InvalidCommand);
     };
-    let reset = command.entity.operation.resets_state();
     let target_uid = command.entity.target_uid;
     let team_type = managers
         .entity
         .team_type(target_uid)
         .ok_or(MonsterChangeError::InvalidCommand)?;
-    let toughness_before: Option<ToughnessState> = managers.toughness.get(target_uid);
-    let entity = managers.execute_entity(command.entity)?;
-    if !reset {
-        return Ok(MonsterChangeChanges {
-            entity,
-            toughness: None,
-            cards: None,
-        });
+    let clears_cards = command.entity.operation.resets_state()
+        || command.cleanup == TransformCleanup::ClearSelfCards;
+    let cleanup = if clears_cards {
+        if target_uid == 0 || team_type == 0 {
+            return Err(MonsterChangeError::InvalidCommand);
+        }
+        Some(MonsterChangeCleanup {
+            cards: CardInvalidateAiOwner {
+                origin: command.entity.origin,
+                owner_uid: target_uid,
+                team_type,
+            },
+            toughness_before: managers.toughness.get(target_uid),
+        })
+    } else {
+        None
+    };
+    let mut changes = MonsterChangeChanges {
+        entity: managers.execute_entity(command.entity)?,
+        toughness: None,
+        cards: None,
+        pending_cleanup: None,
+    };
+    if let Some(cleanup) = cleanup {
+        match command.cleanup {
+            TransformCleanup::OnStateReset => {
+                let settled = execute_cleanup(managers, cleanup)?;
+                changes.toughness = Some(settled.toughness);
+                changes.cards = settled.cards;
+            }
+            TransformCleanup::ClearSelfCards => changes.pending_cleanup = Some(cleanup),
+        }
     }
+    Ok(changes)
+}
 
-    let toughness = Some(
-        managers
-            .toughness
-            .settle_transform_reset(target_uid, toughness_before),
-    );
-    let cards = managers.execute_card(CardCommand::InvalidateAiOwner(CardInvalidateAiOwner {
-        origin: CommandOrigin {
-            domain: entity.origin.domain,
-            key: entity.origin.key,
-        },
-        owner_uid: target_uid,
-        team_type,
-    }))?;
-    let cards = (!cards.ai_invalidations.is_empty()).then_some(cards);
-
-    Ok(MonsterChangeChanges {
-        entity,
+pub(crate) fn execute_cleanup(
+    managers: &mut BattleManagers,
+    cleanup: MonsterChangeCleanup,
+) -> Result<MonsterChangeCleanupChanges, MonsterChangeError> {
+    let toughness = managers
+        .toughness
+        .settle_transform_reset(cleanup.cards.owner_uid, cleanup.toughness_before);
+    let cards = managers.execute_card(CardCommand::InvalidateAiOwner(cleanup.cards))?;
+    Ok(MonsterChangeCleanupChanges {
         toughness,
-        cards,
+        cards: (!cards.ai_invalidations.is_empty()).then_some(cards),
     })
 }
 

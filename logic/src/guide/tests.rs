@@ -22,7 +22,8 @@ async fn finish_guide_persists_step() {
         .guide_step
         .iter()
         .find(|step| {
-            story_requirement(&step.action).is_none()
+            step.step_id > 0
+                && story_requirement(&step.action).is_none()
                 && config::configs::get().guide_step.iter().any(|later| {
                     later.id == step.id && later.step_id > step.step_id && later.key_step != 0
                 })
@@ -43,6 +44,11 @@ async fn finish_guide_persists_step() {
 
     assert_eq!(stored_step_id, expected_step_id);
 
+    let old = GuideManager::new(7);
+    let stale = old.finish(&pool, guide_id, 0).await.unwrap();
+    assert_eq!(stale.guide_info.step_id, expected_step_id);
+    guides::complete_guide(&pool, 7, 102).await.unwrap();
+
     assert!(
         config::configs::get()
             .guide_step
@@ -50,6 +56,17 @@ async fn finish_guide_persists_step() {
             .all(|step| step.id != 102 || step.step_id != 0)
     );
     GuideManager::new(8).finish(&pool, 102, 0).await.unwrap();
+    let duplicate_start = old.finish(&pool, 102, 0).await.unwrap();
+    assert_eq!(duplicate_start.guide_info.step_id, FINISHED_STEP);
+    assert!(duplicate_start.group_snapshot.is_none());
+    assert_eq!(
+        guides::get_guide_progress(&pool, 7, 102)
+            .await
+            .unwrap()
+            .unwrap()
+            .step_id,
+        FINISHED_STEP
+    );
     let start_marker: i32 = sqlx::query_scalar(
         "SELECT step_id FROM guide_progress WHERE user_id = 8 AND guide_id = 102",
     )

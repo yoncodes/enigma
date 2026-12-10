@@ -30,32 +30,42 @@ const ULTIMATE_AVAILABILITY_ORIGIN: CommandOrigin = CommandOrigin {
     key: DefinitionKey::new(0, "UltimateAvailability"),
 };
 
-pub(super) fn queued_entity_entry_halo_fanout(
+pub(super) fn queued_entity_entry_followups(
     event: &BattleEvent,
     entry_scope: Option<&[usize]>,
     parent_path: Option<&[usize]>,
-) -> Option<QueuedOp> {
-    let BattleEvent::EntityEntered { target_uid, .. } = event else {
-        return None;
+) -> Vec<QueuedOp> {
+    use crate::engine::event::payload::EntityEntry;
+
+    let BattleEvent::EntityEntered { target_uid, entry } = event else {
+        return Vec::new();
     };
     let (frame_path, parent_path) = match entry_scope {
-        Some(entry_scope) => (Some(entry_scope.to_vec()), None),
-        None => (None, parent_path.map(<[usize]>::to_vec)),
+        Some(entry_scope) => (Some(entry_scope), None),
+        None => (None, parent_path),
     };
-    Some(QueuedOp {
-        op: RuleOp::Command(BattleCommand::Buff(BuffCommand::FanoutEntryHalos(
-            BuffEntryHaloFanout::new(vec![*target_uid]),
-        ))),
-        trigger: SkillOpTrigger::Event(event.clone()),
-        skill_execution: None,
-        frame_path,
-        parent_path,
-        frame_group: None,
-        independent_parent_group: None,
-        frame_owner: Some(FrameOwner::EventRule),
-        subscriber: None,
-        caster_frame: None,
-    })
+    let halo = BattleCommand::Buff(BuffCommand::FanoutEntryHalos(BuffEntryHaloFanout::new(
+        vec![*target_uid],
+    )));
+    let array = (*entry == EntityEntry::Summoned).then_some(BattleCommand::ArrayEntry {
+        target_uid: *target_uid,
+    });
+    [Some(halo), array]
+        .into_iter()
+        .flatten()
+        .map(|command| QueuedOp {
+            op: RuleOp::Command(command),
+            trigger: SkillOpTrigger::Event(event.clone()),
+            skill_execution: None,
+            frame_path: frame_path.map(<[usize]>::to_vec),
+            parent_path: parent_path.map(<[usize]>::to_vec),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::EventRule),
+            subscriber: None,
+            caster_frame: None,
+        })
+        .collect()
 }
 
 fn queued_invalid_ultimate_removal(
@@ -106,7 +116,7 @@ fn queued_invalid_ultimate_removal(
     })
 }
 
-fn queued_buff_act_feature_op(
+pub(in crate::engine::runtime::drain) fn queued_buff_act_feature_op(
     feature: crate::engine::manager::buff::ActiveBuffFeature,
     op: RuleOp,
     event: &BattleEvent,
@@ -180,7 +190,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
 
     selection: ReactionSelection<'_>,
 
-    pending_deaths: Option<&[crate::engine::manager::hp::PendingDeath]>,
+    death_groups: Option<&[DeathEventGroup]>,
     field_transfer_owner: Option<&[usize]>,
 ) -> Result<ReactionBatch, DrainError> {
     let ReactionAccess {
@@ -200,10 +210,20 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
         ..
     } = selection;
     let mut all_events = event_groups.iter().flatten().cloned().collect::<Vec<_>>();
-    drain_state.record_action_shared_damage(action_path, &mut all_events);
+    drain_state.bind_shared_damage(action_path, &mut all_events);
+    let settled_defeating_charges = if selection.include_attack_consumption
+        && publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish
+        && !matches!(lane, Some(ReactionLane::Skills))
+    {
+        drain_state.defeating_hit_charges.settled_in(&all_events)
+    } else {
+        Vec::new()
+    };
     let mut state = EventBatchState {
         batch_id: drain_state.next_event_batch_id(),
         field_transfer_owner,
+        paid_assist_grants: drain_state.assist_actions.grants(parent_path).to_vec(),
+        settled_defeating_charges,
         ..Default::default()
     };
     let mut unscoped_reactions = super::super::state::ActionReactions::default();
@@ -233,17 +253,18 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
         )?;
         if publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish
             && lane.is_none()
-            && let Some(pending_deaths) = pending_deaths
+            && let Some(death_groups) = death_groups
         {
             for event in events {
                 let BattleEvent::EntityDied(event) = event else {
                     continue;
                 };
-                let Some(death) = pending_deaths
+                let Some(completion) = death_groups
                     .iter()
-                    .find(|death| {
+                    .find(|group| {
+                        let death = group.death();
                         let transition = death.transition();
-                        !scheduled_death_completions.contains(*death)
+                        !scheduled_death_completions.contains(&death)
                             && transition.source_uid == event.source_uid
                             && transition.target_uid == event.target_uid
                     })
@@ -251,11 +272,11 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
                 else {
                     continue;
                 };
-                scheduled_death_completions.push(death);
+                scheduled_death_completions.push(completion.death());
                 group
                     .after_publish
                     .push(queued_death_event_group_completion(
-                        death,
+                        completion,
                         event,
                         action_path.unwrap_or(parent_path),
                     ));
@@ -297,7 +318,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
         ..
     } = selection;
     let mut events = events.to_vec();
-    DrainState::default().record_action_shared_damage(None, &mut events);
+    DrainState::default().bind_shared_damage(None, &mut events);
     let mut reactions = dispatch_event_batch_inner(
         ReactionAccess {
             pool,
@@ -332,7 +353,9 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
 struct EventBatchState<'a> {
     batch_id: u64,
     field_transfer_owner: Option<&'a [usize]>,
+    paid_assist_grants: Vec<i64>,
     queued_attack_consumption: bool,
+    settled_defeating_charges: Vec<i64>,
     hit_passives_pending: bool,
     fired_once_per_batch_target:
         std::collections::HashSet<crate::engine::event::dispatcher::OncePerTargetKey>,
@@ -445,6 +468,9 @@ fn dispatch_event_batch_inner(
                             .is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
                     )
                 {
+                    if state.settled_defeating_charges.contains(&feature.buff_uid) {
+                        continue;
+                    }
                     reactions.after_publish.push(queued_buff_act_feature_op(
                         feature,
                         op,
@@ -470,6 +496,7 @@ fn dispatch_event_batch_inner(
             once_per_action: &mut action_reactions.skills,
             event_batch_id: state.batch_id,
             action_path,
+            paid_assist_grants: &state.paid_assist_grants,
         };
         let dispatched = dispatch_reactions(
             pool,

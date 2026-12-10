@@ -4,7 +4,7 @@ use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::manager::card::{
     ai::{generate_ai_deck, generated_ai_action_count, resolve_configured_targets},
-    draw::draw_guaranteed_by_uid,
+    draw::{draw_guaranteed_by_uid, same_card},
     pool::{
         active_enemy_entities, active_player_uids, card_for, normal_player_candidate_pool_with,
     },
@@ -38,42 +38,11 @@ pub fn hand_size_from_count(characters: usize, fight_version: FightVersion) -> u
     }
 }
 
-pub(crate) fn preserve_generated_basic_coverage(
-    fight: &Fight,
-    fight_version: FightVersion,
-    cards: &mut [CardInfo],
-) {
+pub(crate) fn generated_deal_basics(fight: &Fight, fight_version: FightVersion) -> Vec<CardInfo> {
     if fight_version != FightVersion::V7 {
-        return;
+        return Vec::new();
     }
-    let basics = normal_player_candidate_pool_with(fight, |_| false);
-    preserve_basic_coverage(&basics, cards);
-}
-
-pub(crate) fn preserve_basic_coverage(basics: &[CardInfo], cards: &mut [CardInfo]) {
-    if basics.len() > cards.len() {
-        return;
-    }
-    for basic in basics {
-        if cards.iter().any(|card| same_card(card, basic)) {
-            continue;
-        }
-        if let Some(index) = (0..cards.len()).rev().find(|index| {
-            let candidate = &cards[*index];
-            !basics.iter().any(|basic| same_card(basic, candidate))
-                || cards
-                    .iter()
-                    .filter(|card| same_card(card, candidate))
-                    .count()
-                    > 1
-        }) {
-            cards[index] = basic.clone();
-        }
-    }
-}
-
-fn same_card(left: &CardInfo, right: &CardInfo) -> bool {
-    left.uid == right.uid && left.skill_id == right.skill_id
+    normal_player_candidate_pool_with(fight, |_| false)
 }
 
 #[cfg(test)]

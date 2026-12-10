@@ -203,6 +203,33 @@ fn attacked_compound_route_keeps_driver_timing_and_multiplicity() {
 }
 
 #[test]
+fn received_attack_type_keeps_the_explicit_attacked_driver() {
+    use crate::engine::{event::subscription::ReactionTiming, skill::rule::DefinitionKey};
+
+    crate::test_support::init_config();
+    let attack_type = DefinitionKey::new(53211, "HurtNumType");
+    let attacked = DefinitionKey::new(22211, "BeAttacked");
+    for (raw, key, timing) in [
+        ("53211#2", attack_type, ReactionTiming::AfterHitObservers),
+        ("53211#1&22211", attacked, ReactionTiming::ReleasedTargetHit),
+    ] {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![4091]),
+            TargetRequest::self_only(),
+        );
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        slot.compiled_route =
+            ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+
+        assert_eq!(
+            slot.compiled_subscriptions().unwrap(),
+            [SubscriptionKey::new(EventKind::TargetAttacked, key).with_timing(timing)]
+        );
+    }
+}
+
+#[test]
 fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
     let mut slot = SkillEffectSlot::new(
         ParsedBehavior::new(1, "AddBuff", Vec::new()),
@@ -228,6 +255,65 @@ fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
             .unwrap(),
         vec![crate::engine::skill::rule::DefinitionKey::new(55, "None")]
     );
+}
+
+#[test]
+fn defender_entry_condition_routes_each_behavior_to_the_same_activation() {
+    use crate::engine::fight::rules::Side;
+
+    for behavior in [
+        ParsedBehavior::new(1, "AddBuff", vec![722501]),
+        ParsedBehavior::new(50010, "DirectUseGroupAndStarSkill", vec![2, 1]),
+    ] {
+        let mut slot = SkillEffectSlot::new(behavior, TargetRequest::self_only());
+        slot.condition_target = slot.target.clone();
+        slot.conditions = vec![ParsedCondition {
+            opcode: 55,
+            type_name: "None".to_owned(),
+            kind: ParsedConditionKind::None(NoneMode::EnterBattle),
+            raw_args: Vec::new(),
+        }];
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        for (version, side, stage) in [
+            (
+                FightVersion::V7,
+                Side::Defender,
+                SetupStage::DefenderEntryActivation,
+            ),
+            (
+                FightVersion::V6,
+                Side::Defender,
+                SetupStage::EnterBattleStatic,
+            ),
+            (
+                FightVersion::V7,
+                Side::Attacker,
+                SetupStage::EnterBattleStatic,
+            ),
+        ] {
+            for candidate in [
+                SetupStage::EnterBattleStatic,
+                SetupStage::DefenderEntryActivation,
+            ] {
+                let keys = slot
+                    .compiled_setup_keys_for_owner(candidate, 0, version, Some(side.team_type()))
+                    .unwrap();
+                if candidate == stage {
+                    assert_eq!(
+                        keys,
+                        [crate::engine::skill::rule::DefinitionKey::new(55, "None")]
+                    );
+                } else {
+                    assert!(keys.is_empty());
+                }
+            }
+        }
+        assert!(
+            slot.compiled_setup_keys(SetupStage::DefenderEntryActivation, 0)
+                .unwrap()
+                .is_empty()
+        );
+    }
 }
 
 #[test]

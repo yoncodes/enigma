@@ -38,13 +38,23 @@ pub struct PlayedCard {
     pub card: CardInfo,
     pub caster_uid: i64,
     pub card_index: i32,
+    pub(crate) history_index: usize,
     pub hand_index: Option<usize>,
+    pub(crate) hand_anchor: Option<super::anchor::HandAnchor>,
     pub skill_id: i32,
+    pub(crate) judged_rank: Option<i32>,
+    pub(crate) ultimate_rank: Option<i32>,
     pub uses_action_point: bool,
     pub rank_change_pending: bool,
     pub rewritten: bool,
     pub target_uid: Option<i64>,
     pub recorded_skill: Option<crate::engine::skill::action::SkillRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueuedAssistAction {
+    pub card_index: i32,
+    pub card: CardInfo,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1,6 +1,73 @@
 use super::*;
 
 #[test]
+fn passive_attribute_copies_preserve_marker_regrant() {
+    use crate::engine::entity::attr::AttrId;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let grant = |buff_id| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let first = manager.execute(&hp, grant(12590011)).unwrap().change;
+    let second = manager.execute(&hp, grant(12590011)).unwrap().change;
+    assert!(second.removed.is_empty());
+    assert_ne!(
+        first.added.unwrap().buff.uid,
+        second.added.unwrap().buff.uid
+    );
+    assert_eq!(manager.attribute_delta(10, AttrId::UltimateMight), 120);
+
+    let first = manager.execute(&hp, grant(23392)).unwrap().change;
+    let second = manager.execute(&hp, grant(23392)).unwrap().change;
+    assert!(second.removed.is_empty());
+    assert_ne!(
+        first.added.unwrap().buff.uid,
+        second.added.unwrap().buff.uid
+    );
+    assert_eq!(manager.attribute_delta(10, AttrId::DmgTakenReduction), -100);
+
+    let first = manager.execute(&hp, grant(109330262)).unwrap().change;
+    let second = manager.execute(&hp, grant(109330262)).unwrap().change;
+    assert!(second.added.is_none());
+    assert!(second.removed.is_empty());
+    assert_eq!(
+        manager
+            .active_for(10)
+            .find(|buff| buff.buff_id == Some(109330262))
+            .unwrap()
+            .uid,
+        first.added.unwrap().buff.uid
+    );
+}
+
+#[test]
 fn external_refresh_keeps_the_current_applier() {
     crate::test_support::init_config();
     let fight = Fight {
@@ -399,6 +466,40 @@ fn configured_type_round_bonus_scales_with_source_buff_count() {
 }
 
 #[test]
+fn work_as_one_grant_acknowledges_its_installed_follow_up() {
+    crate::test_support::init_config();
+    let changes = BuffManager::default()
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31370193,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+
+    let added = changes.change.added.unwrap();
+    assert_eq!(added.buff.buff_id, Some(31370193));
+    assert_eq!(added.markers.len(), 1);
+    let marker = &added.markers[0];
+    assert_eq!(marker.target_uid, 10);
+    assert_eq!(
+        marker.effect_type,
+        sonettobuf::effect_type_enum::EffectType::None as i32
+    );
+    assert_eq!(marker.effect_num, 0);
+    assert_eq!(marker.buff_act_id, 0);
+}
+
+#[test]
 fn stateful_grant_markers_use_the_committed_buff_params() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
@@ -492,11 +593,10 @@ fn timed_fixed_hurt_reserves_the_next_normal_uid_after_its_first_add() {
 }
 
 #[test]
-fn permanent_fixed_hurt_does_not_reserve_a_normal_uid() {
+fn fixed_hurt_without_duration_ticks_does_not_reserve_a_normal_uid() {
     crate::test_support::init_config();
-    let mut manager = BuffManager::default();
     let hp = HpManager::default();
-    manager.seed(&Fight {
+    let fight = Fight {
         version: Some(7),
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
@@ -507,7 +607,7 @@ fn permanent_fixed_hurt_does_not_reserve_a_normal_uid() {
             ..Default::default()
         }),
         ..Default::default()
-    });
+    };
     let grant = |buff_id| {
         BuffCommand::Grant(BuffGrant {
             origin: CommandOrigin {
@@ -523,11 +623,15 @@ fn permanent_fixed_hurt_does_not_reserve_a_normal_uid() {
         })
     };
 
-    let fixed = manager.execute(&hp, grant(7_254_036)).unwrap();
-    let following = manager.execute(&hp, grant(5_230_012)).unwrap();
+    for buff_id in [7_254_036, 512_011_202] {
+        let mut manager = BuffManager::default();
+        manager.seed(&fight);
+        let fixed = manager.execute(&hp, grant(buff_id)).unwrap();
+        let following = manager.execute(&hp, grant(5_230_012)).unwrap();
 
-    assert_eq!(fixed.change.added.unwrap().buff.uid, Some(1002));
-    assert_eq!(following.change.added.unwrap().buff.uid, Some(1004));
+        assert_eq!(fixed.change.added.unwrap().buff.uid, Some(1002));
+        assert_eq!(following.change.added.unwrap().buff.uid, Some(1004));
+    }
 }
 
 #[test]

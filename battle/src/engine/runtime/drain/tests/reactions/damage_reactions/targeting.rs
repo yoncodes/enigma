@@ -44,7 +44,10 @@ fn reactive_skill_frame_targets_the_other_team_of_a_hit() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -99,6 +102,7 @@ fn side_state_reactions_anchor_their_frame_to_the_applier() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::Forced,
     });
 
@@ -121,7 +125,10 @@ fn attack_consumption_keeps_first_hit_entity_order() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
             share_count: 0,
+            received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -181,7 +188,10 @@ fn attack_consumption_waits_for_hit_reactions() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

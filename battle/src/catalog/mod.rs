@@ -6,7 +6,6 @@ use crate::engine::skill::rule::{CommandOrigin, RuleDomain};
 mod battle_tag;
 pub(crate) mod rouge2;
 
-const BURN_BUFF_FIGHT_CONST: i32 = 29;
 const CONTRACT_OWNER_BUFF_MAP: i32 = 30;
 const CONTRACT_BOUND_BUFF_MAP: i32 = 31;
 const MECHANIC_TUTORIAL_EPISODE_TYPE: i32 = 37;
@@ -20,6 +19,8 @@ pub(crate) struct MagicCircleDefinition {
     pub enemy_buffs: Vec<i32>,
     pub linked_buffs: Vec<i32>,
     pub self_skills: Vec<i32>,
+    pub enemy_skills: Vec<i32>,
+    pub end_skills: Vec<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -478,6 +479,7 @@ impl std::fmt::Debug for BattleCatalog {
 #[cfg(test)]
 mod tests;
 
+pub(crate) mod atomic;
 mod buff;
 mod device;
 mod entity;
@@ -509,3 +511,4 @@ pub(crate) use rouge2::rouge2_entry_rule_skills;
 #[cfg(test)]
 pub(crate) use skill::card_enchant_current_hp_loss_permille;
 pub use skill::configured_card_choices;
+pub(crate) use skill::tuning_passive;

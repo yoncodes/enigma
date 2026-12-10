@@ -1,4 +1,88 @@
 use super::*;
+use crate::engine::fight::versions::FightVersion;
+use crate::engine::skill::behavior::classify::BehaviorKind;
+
+#[test]
+fn poison_genesis_uses_primary_hit_order_in_version_seven() {
+    crate::test_support::init_config();
+    for (version, expected) in [
+        (FightVersion::V7, &[-3, -1][..]),
+        (FightVersion::V6, &[-1, -2, -3][..]),
+    ] {
+        let fight = Fight {
+            version: Some(version.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: [-1, -2, -3]
+                    .into_iter()
+                    .map(|uid| FightEntityInfo {
+                        uid: Some(uid),
+                        team_type: Some(2),
+                        current_hp: Some(10_000),
+                        buffs: vec![BuffInfo {
+                            uid: Some(20 - uid),
+                            buff_id: Some(30980111),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 309801311,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.phase = Some(SkillPhase::AfterDamage);
+        let mut execution = SkillExecution::new(TargetContext::default());
+        execution.record_attacks([-3, -1]);
+        execution.resume_slot = 1;
+        let emission = emit_ops(
+            invocation,
+            &managers,
+            &TargetPool::from_fight(&fight),
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Active,
+        )
+        .unwrap();
+        let targets = emission
+            .ops
+            .iter()
+            .filter_map(|emission| match emission.op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))
+                    if loss
+                        .origin
+                        .key
+                        .matches(60127, "OriginDamageByAttrAndBuffGroupSize") =>
+                {
+                    Some(loss.target_uid)
+                }
+                _ => None,
+            });
+        assert_eq!(targets.collect::<Vec<_>>(), expected);
+    }
+}
 
 fn configured_damage_ops(
     logic_target: i32,
@@ -110,7 +194,10 @@ fn configured_damage_target_overrides_an_unmapped_logic_target() {
 }
 
 #[test]
-fn predicate_origin_damage_precedes_the_skills_row_damage() {
+fn origin_damage_order_follows_its_slot_route() {
+    crate::test_support::init_config();
+    let swift_chop = 117100311;
+    let missing_hp_attack = 101711311;
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
@@ -118,6 +205,7 @@ fn predicate_origin_damage_precedes_the_skills_row_damage() {
                 current_hp: Some(1_000),
                 attr: Some(HeroAttribute {
                     attack: Some(1_000),
+                    defense: Some(500),
                     hp: Some(1_000),
                     ..Default::default()
                 }),
@@ -141,7 +229,16 @@ fn predicate_origin_damage_precedes_the_skills_row_damage() {
     };
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
-    let mut catalog = SkillEffectCatalog::default();
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [swift_chop, missing_hp_attack], []);
+    let missing_hp_slot = catalog
+        .get(missing_hp_attack)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::OriginDamage)
+        .unwrap();
+    assert!(missing_hp_slot.active_phases().unwrap().is_empty());
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
         slots: vec![SkillEffectSlot::new(
@@ -155,40 +252,41 @@ fn predicate_origin_damage_precedes_the_skills_row_damage() {
     });
     catalog.insert_damage_rate(100, 1_000);
     catalog.insert_logic_target(100, 1);
-    let mut invocation: SkillInvocation = SkillRequest {
-        source_uid: 10,
-        skill_id: 100,
+    for (skill_id, origin_first) in [(100, true), (swift_chop, false)] {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Active,
+        )
+        .unwrap();
+        let origin = ops
+            .iter()
+            .position(|op| {
+                matches!(
+                    op,
+                    RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
+                        if damage.effect_kind
+                            == crate::engine::manager::hp::DamageEffectKind::Genesis
+                )
+            })
+            .expect("origin damage should emit");
+        let row = ops
+            .iter()
+            .position(|op| matches!(op, RuleOp::Command(BattleCommand::HpBatch(_))))
+            .expect("row damage should emit");
+
+        assert_eq!(origin < row, origin_first, "skill={skill_id} ops={ops:#?}");
     }
-    .into();
-    invocation.target = SkillTarget::Explicit(-1);
-
-    let ops = emit_all_ops(
-        invocation,
-        &managers,
-        &pool,
-        &catalog,
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
-        &SkillOpTrigger::Active,
-    )
-    .unwrap();
-    let origin = ops
-        .iter()
-        .position(|op| {
-            matches!(
-                op,
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
-                    if damage.effect_kind
-                        == crate::engine::manager::hp::DamageEffectKind::Genesis
-            )
-        })
-        .expect("predicate origin damage should emit");
-    let row = ops
-        .iter()
-        .position(|op| matches!(op, RuleOp::Command(BattleCommand::HpBatch(_))))
-        .expect("row damage should emit");
-
-    assert!(origin < row, "origin={origin} row={row} ops={ops:#?}");
 }
 
 #[test]

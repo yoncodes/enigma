@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::manager::ex_point::ExPointKind;
 
 #[test]
 fn ex_point_types_use_their_own_default_caps() {
@@ -26,20 +27,25 @@ fn ex_point_types_use_their_own_default_caps() {
 }
 
 #[test]
-fn ex_point_cant_add_blocks_gains_but_allows_spending() {
+fn disconcert_blocks_moxie_gain_and_allows_harmonization() {
     crate::test_support::init_config();
+    let entity = |uid, ex_point_type| FightEntityInfo {
+        uid: Some(uid),
+        ex_point: Some(3),
+        ex_point_type: Some(ex_point_type),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                ex_point: Some(3),
-                current_hp: Some(100),
-                attr: Some(HeroAttribute {
-                    hp: Some(100),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }],
+            entitys: vec![
+                entity(10, ExPointKind::Common.as_wire()),
+                entity(11, ExPointKind::DevicePower.as_wire()),
+            ],
             ..Default::default()
         }),
         ..Default::default()
@@ -49,29 +55,31 @@ fn ex_point_cant_add_blocks_gains_but_allows_spending() {
         domain: RuleDomain::BuffAct,
         key: DefinitionKey::new(603, "ExPointCantAdd"),
     };
-    managers
-        .execute_buff(BuffCommand::Grant(BuffGrant {
-            origin,
-            source_uid: 10,
-            target_uid: 10,
-            buff_id: 31050132,
-            amount: None,
-            occurrences: 1,
-            child_uid_reservations: 0,
-        }))
-        .unwrap();
+    for target_uid in [10, 11] {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: target_uid,
+                target_uid,
+                buff_id: 31050132,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+    }
 
-    let change = |delta| {
+    let change = |target_uid, delta| {
         ExPointCommand::Change(ExPointChange {
             origin,
-            source_uid: 10,
-            target_uid: 10,
+            source_uid: target_uid,
+            target_uid,
             delta,
             config_effect: 0,
             effect_type: 0,
         })
     };
-    let blocked = managers.execute_ex_point(change(2), false).unwrap();
+    let blocked = managers.execute_ex_point(change(10, 2), false).unwrap();
     assert!(matches!(
         blocked,
         ExPointChanges::Value { change, .. }
@@ -80,11 +88,17 @@ fn ex_point_cant_add_blocks_gains_but_allows_spending() {
                 && change.before == 3
                 && change.after == 3
     ));
-    let spent = managers.execute_ex_point(change(-2), false).unwrap();
+    let spent = managers.execute_ex_point(change(10, -2), false).unwrap();
     assert!(matches!(
         spent,
         ExPointChanges::Value { change, .. }
             if change.applied_delta == -2 && change.after == 1
+    ));
+    let harmonization = managers.execute_ex_point(change(11, 2), false).unwrap();
+    assert!(matches!(
+        harmonization,
+        ExPointChanges::Value { change, .. }
+            if change.applied_delta == 2 && change.after == 5
     ));
 }
 
@@ -219,6 +233,7 @@ fn skill_damage_reduces_guard_at_the_active_action_rate() {
             amount: 1_000,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -234,6 +249,7 @@ fn skill_damage_reduces_guard_at_the_active_action_rate() {
                 hurt_effect_type: 0,
                 display_amount: Some(1_000),
             },
+            leech: None,
         })
     };
 
@@ -441,6 +457,7 @@ fn moxie_reduction_immunity_precedes_resistance() {
                 uid: Some(-1),
                 model_id: Some(103370111),
                 ex_point: Some(3),
+                ex_point_max: Some(5),
                 current_hp: Some(100),
                 ..Default::default()
             }],
@@ -526,4 +543,68 @@ fn entity_with_ex_point_type(uid: i64, ex_point_type: i32) -> FightEntityInfo {
         ex_point_type: Some(ex_point_type),
         ..Default::default()
     }
+}
+
+#[test]
+fn moxie_reduction_and_theft_skip_special_resource_holders() {
+    crate::test_support::init_config();
+    let entity = |uid, ex_point_type| FightEntityInfo {
+        ex_point: Some(4),
+        ..entity_with_ex_point_type(uid, ex_point_type)
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(1, 0), entity(2, 3), entity(3, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_with_ex_point_type(-1, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let steal = |from_uid| {
+        ExPointCommand::Transfer(ExPointTransfer {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(30002, "AbsorbExPoint"),
+            },
+            source_uid: -1,
+            from_uid,
+            to_uid: -1,
+            amount: 3,
+            config_effect: 30002,
+            effect_type: 0,
+        })
+    };
+    for uid in [2, 3] {
+        assert!(matches!(
+            managers.execute_ex_point(steal(uid), false).unwrap(),
+            ExPointChanges::Transfer { loss, gain, .. }
+                if loss.applied_delta == 0 && gain.applied_delta == 0
+        ));
+        assert_eq!(managers.ex_point.get(uid), 4);
+    }
+    managers.execute_ex_point(steal(1), false).unwrap();
+    assert_eq!(managers.ex_point.get(1), 1);
+    assert_eq!(managers.ex_point.get(-1), 3);
+
+    let reduce = ExPointCommand::Reduce(ExPointChange {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30001, "DelExPoint"),
+        },
+        source_uid: -1,
+        target_uid: 2,
+        delta: -2,
+        config_effect: 1,
+        effect_type: 0,
+    });
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let changes = managers
+        .execute_ex_point_rolled(reduce, &mut determinism)
+        .unwrap();
+    assert!(changes.events().is_empty());
+    assert_eq!(managers.ex_point.get(2), 4);
 }

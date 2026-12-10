@@ -56,6 +56,38 @@ fn burn_return_keeps_exact_argument_arity() {
 }
 
 #[test]
+fn status_extension_distinguishes_unsupported_and_malformed_arguments() {
+    init_config();
+    let parse = |behavior| {
+        parse_slot(
+            config::configs::get(),
+            RawSlot {
+                behavior,
+                target: "202",
+                condition: "208",
+                condition_target: "202",
+                logic_target: "202",
+                limit: 0,
+                round_limit: 0,
+            },
+        )
+    };
+    assert!(parse("20017#6#1").is_ok());
+    for raw in ["20017#1#1", "20017#6#-1", "20017#6#3"] {
+        assert_eq!(
+            parse(raw),
+            Err(SlotParseError::BehaviorConfig(
+                BehaviorConfigError::Unsupported
+            )),
+            "{raw}"
+        );
+    }
+    for raw in ["20017#6", "20017#6#0", "20017#6##1", "20017#99#1"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
+}
+
+#[test]
 fn reserve_clear_requires_the_defeated_owner_as_both_targets() {
     init_config();
     let db = config::configs::get();
@@ -230,6 +262,24 @@ fn parses_target_code_and_raw_args() {
     for raw in ["bad", "bad#103", "103#bad", "103##7", "103#"] {
         assert_eq!(parse_target(raw), None, "{raw}");
     }
+}
+
+#[test]
+fn ally_aim_roll_requires_the_exact_argumentless_logic_target() {
+    use crate::engine::skill::target::resolve::uses_ally_aim_roll;
+
+    init_config();
+    let db = config::configs::get();
+    let mut row = db.skill_effect.get(31090121).unwrap().clone();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &row);
+    assert!(uses_ally_aim_roll(catalog.logic_request(row.id)));
+
+    row.logic_target = "130#1".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &row);
+    assert!(!uses_ally_aim_roll(catalog.logic_request(row.id)));
+    assert!(!catalog.issues(row.id).is_empty());
 }
 
 #[test]
@@ -595,6 +645,19 @@ fn slot_parser_applies_registry_contract_to_numeric_behaviors() {
     for raw in ["60012#", "60012#1", "60012#bad"] {
         assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
     }
+    assert!(parse("60062#1").is_ok());
+    for raw in ["60062#2", "60062#3"] {
+        assert_eq!(
+            parse(raw),
+            Err(SlotParseError::BehaviorConfig(
+                crate::engine::skill::behavior::registry::BehaviorConfigError::Unsupported,
+            )),
+            "{raw}",
+        );
+    }
+    for raw in ["60062", "60062#1#", "60062#1,2", "60062#2#"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
     assert!(parse("60175").is_ok());
     assert_eq!(parse("60175#bad"), Err(SlotParseError::Behavior));
     assert_eq!(parse("60175#1,2"), Err(SlotParseError::Behavior));
@@ -769,4 +832,25 @@ fn replacing_an_effect_updates_its_aliased_subscription_lanes() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn per_status_type_count_stays_unsupported_outside_attribute_fixes() {
+    let db = crate::test_support::game_data();
+    for effect in [124200141, 12740061] {
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.extend_roots(db, [effect], []);
+        let issue = catalog
+            .issues(effect)
+            .iter()
+            .find(|issue| {
+                matches!(
+                    issue.reason,
+                    RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                        if condition == DefinitionKey::new(85201, "PerBuffTypeCountGroupByTypeId")
+                )
+            })
+            .expect("85201 outside AttrFix reports its unsupported behavior");
+        assert!(!issue.reason.is_blocking());
+    }
 }

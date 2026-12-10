@@ -260,7 +260,12 @@ impl BehaviorHandler for Handler {
             (10004, BehaviorKind::AttrFix)
         ) {
             let op = context.operation;
-            attr_fix(op.modifiers, op.active_skill_id, behavior, false);
+            attr_fix(
+                op.modifiers,
+                op.active_skill_id,
+                behavior,
+                context.targets_caster,
+            );
             return true;
         }
         if behavior.spec.kind == BehaviorKind::ConsumeExPointAddAttr
@@ -298,8 +303,8 @@ impl BehaviorHandler for Handler {
                 && matches!(
                     slot.conditions.as_slice(),
                     [condition]
-                        if condition.opcode == 203
-                            && condition.type_name == "None"
+                        if crate::engine::skill::condition::registry::SKILL_ACTION_START_KEY
+                            .matches(condition.opcode, &condition.type_name)
                             && condition.raw_args.is_empty()
                             && matches!(
                                 condition.kind,
@@ -307,27 +312,26 @@ impl BehaviorHandler for Handler {
                                     crate::engine::skill::condition::none::NoneMode::SkillActionStart
                                 )
                             )
-                )
-                && slot.compiled_route.as_ref().is_ok_and(|route| {
-                    matches!(route.branches.as_slice(), [branch] if {
-                        matches!(
-                            branch.driver,
-                            Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(
-                                trigger
-                            )) if trigger.key
-                                == crate::engine::skill::rule::DefinitionKey::new(203, "None")
-                                && trigger.event
-                                    == crate::engine::event::kind::EventKind::SkillAction
-                                && trigger.phase
-                                    == Some(crate::engine::skill::action::SkillPhase::Immediate)
-                        )
-                            && branch.conditions.as_slice()
-                                == [crate::engine::skill::rule::RuleDescriptor::new(
-                                    crate::engine::skill::rule::RuleDomain::Condition,
-                                    crate::engine::skill::rule::DefinitionKey::new(203, "None"),
-                                )]
-                    })
-                }))
+                ) && slot.compiled_route.as_ref().is_ok_and(|route| {
+                matches!(route.branches.as_slice(), [branch] if {
+                    matches!(
+                        branch.driver,
+                        Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(
+                            trigger
+                        )) if trigger.key
+                            == crate::engine::skill::condition::registry::SKILL_ACTION_START_KEY
+                            && trigger.event
+                                == crate::engine::event::kind::EventKind::SkillAction
+                            && trigger.phase
+                                == Some(crate::engine::skill::action::SkillPhase::Immediate)
+                    )
+                        && branch.conditions.as_slice()
+                            == [crate::engine::skill::rule::RuleDescriptor::new(
+                                crate::engine::skill::rule::RuleDomain::Condition,
+                                crate::engine::skill::condition::registry::SKILL_ACTION_START_KEY,
+                            )]
+                })
+            }))
     }
 
     fn matches_attack_context(conditions: &[ParsedCondition]) -> bool {
@@ -366,9 +370,10 @@ pub struct RateRuntime<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ModifierSide {
-    Source,
+enum ModifierRoute {
+    SourceHit,
     IncomingTarget,
+    InjuryOpening,
 }
 
 #[derive(Clone, Copy)]
@@ -415,7 +420,7 @@ pub fn emit(
             .map(|managers| status_skill_rate(&managers.buff, source_uid, behavior))
             .unwrap_or_default(),
         (60067, BehaviorKind::SkillRateUpCardLevel) => managers
-            .map(|managers| card_rank_skill_rate(&managers.card, behavior))
+            .map(|managers| card_rank_skill_rate(managers, behavior))
             .unwrap_or_default(),
         (60234, BehaviorKind::AddSkillRateByTargetCount) => behavior.arg(0).unwrap_or_default(),
         (60182, BehaviorKind::SkillRateUpBySelfBuffType) => {
@@ -442,14 +447,17 @@ pub fn emit(
             let Some(attr_id) = AttrId::from_raw(*attr_id) else {
                 return true;
             };
-            let mut delta = per_point * additional_moxie;
-            if additional_moxie >= *double_at
-                && AttrId::from_raw(*multiplier_attr) == Some(AttrId::UltimateMightMultiplier)
-            {
-                delta = delta * (1000 + multiplier) / 1000;
-            }
+            let delta = per_point * additional_moxie;
             if active_skill_id != 0 && delta != 0 {
                 modifiers.attack_attributes.push((attr_id, delta));
+                if additional_moxie >= *double_at
+                    && *multiplier != 0
+                    && let Some(multiplier_attr) = AttrId::from_raw(*multiplier_attr)
+                {
+                    modifiers
+                        .attack_attributes
+                        .push((multiplier_attr, *multiplier));
+                }
             }
             return true;
         }
@@ -596,15 +604,12 @@ fn status_skill_rate(
         return 0;
     };
     buffs
-        .buff_status_count(source_uid, &statuses)
+        .count_status_category(source_uid, &statuses)
         .min(limit)
         .saturating_mul(rate)
 }
 
-fn card_rank_skill_rate(
-    cards: &crate::engine::manager::card::CardManager,
-    behavior: &ParsedBehavior,
-) -> i32 {
+fn card_rank_skill_rate(managers: &BattleManagers, behavior: &ParsedBehavior) -> i32 {
     let Some(ranks) = behavior.arg_list(0) else {
         return 0;
     };
@@ -617,8 +622,9 @@ fn card_rank_skill_rate(
     if ranks.len() != rates.len() {
         return 0;
     }
-    let total = cards
-        .resolving_ranks()
+    let total = managers
+        .card
+        .ap_area_ranks(&managers.buff)
         .filter_map(|rank| {
             ranks
                 .iter()
@@ -658,6 +664,8 @@ fn crystal_fixed_skill_rates(
 mod tests;
 
 mod attack_modifier;
+mod injury_count;
+pub(crate) use injury_count::consume as consume_team_injury_count;
 mod conduit;
 mod ex_point;
 mod passive_hit;

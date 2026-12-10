@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     entity::attr::AttrId,
@@ -343,7 +344,7 @@ impl BuffManager {
         self.attr_snapshots.clear();
         (self.mode_career, self.mode_attributes) = rouge2_mode(fight);
         self.transition_progress.clear();
-        self.shared_uid_lane = uid::uses_shared_lane(fight_version);
+        self.fight_version = fight_version;
         self.attacker = BuffUidAllocator::new(uid::attacker_start(fight_version));
         self.defender = BuffUidAllocator::new(DEFENDER_BUFF_UID_START);
 
@@ -428,7 +429,7 @@ impl BuffManager {
         self.buffs
             .iter()
             .filter_map(|active| {
-                if active.team_type != 1 || !owner_uids.contains(&active.owner_uid) {
+                if !Side::Attacker.is(active.team_type) || !owner_uids.contains(&active.owner_uid) {
                     return None;
                 }
 
@@ -544,11 +545,7 @@ impl BuffManager {
             .collect()
     }
 
-    pub(crate) fn settling_expiries(
-        &self,
-        take_stage: i32,
-        fight_version: FightVersion,
-    ) -> HashSet<(i64, i64)> {
+    pub(crate) fn settling_expiries(&self, take_stage: i32) -> HashSet<(i64, i64)> {
         use crate::engine::skill::buff_act::registry;
         self.buffs
             .iter()
@@ -569,13 +566,23 @@ impl BuffManager {
                                 &feature.values,
                                 &feature.act_type,
                                 take_stage,
-                                fight_version,
                             )
                             .is_some()
                     })
                     .then_some((active.owner_uid, active.buff.uid?))
             })
             .collect()
+    }
+
+    fn poison_duration_locked(&self, active: &ActiveBuff, take_stage: i32) -> bool {
+        const POISON_GROUP: i32 = 7;
+
+        take_stage == crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT
+            && active
+                .definition
+                .as_ref()
+                .is_some_and(|definition| definition.group == POISON_GROUP)
+            && self.has_buff_act_kind(active.owner_uid, BuffActKind::LockPoison)
     }
 
     pub(super) fn plan_duration_advances_matching(
@@ -619,6 +626,7 @@ impl BuffManager {
                 let duration = active.buff.duration.unwrap_or_default();
                 (duration > 0
                     && !self.follows_layer_halo_master(active)
+                    && !self.poison_duration_locked(active, take_stage)
                     && active.definition.as_ref().is_some_and(|definition| {
                         definition.take_stage == take_stage
                             && non_attack_phase.is_none_or(|phase| {
@@ -648,6 +656,7 @@ impl BuffManager {
         let active = &self.buffs[index];
         let duration = active.buff.duration.unwrap_or_default();
         if duration <= 0
+            || self.poison_duration_locked(active, plan.take_stage)
             || active
                 .definition
                 .as_ref()

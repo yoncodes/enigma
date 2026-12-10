@@ -1,5 +1,179 @@
 use super::*;
 
+mod array_entry;
+
+#[test]
+fn round_start_harmonization_preserves_each_owned_passive_in_version_seven() {
+    use crate::engine::runtime::determinism::ConditionRandomChoice;
+
+    crate::test_support::init_config();
+    let passive = 103377010;
+    for (version, expected) in [(7, 100), (6, 50)] {
+        let fight = Fight {
+            version: Some(version),
+            custom_data: vec![sonettobuf::CustomData {
+                r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+                data: Some(
+                    r#"{"career":4,"attrFinalVal":{"101":6,"102":16,"103":12,"104":4,"105":11}}"#
+                        .to_owned(),
+                ),
+            }],
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3149),
+                    entity_type: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ex_point_type: Some(4),
+                    ex_point_max: Some(100),
+                    passive_skill: vec![passive, passive],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_condition_random_choices(vec![
+            ConditionRandomChoice {
+                skill_id: passive,
+                source_uid: 10,
+                opcode: 1022101,
+                roll: 0,
+            };
+            2
+        ]);
+        run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            SetupStage::RoundStartCondition,
+            101,
+        )
+        .unwrap();
+        assert_eq!(managers.ex_point.get(10), expected, "version {version}");
+    }
+}
+
+#[test]
+fn version_seven_enter_fight_commits_assist_passives_before_side_rules() {
+    crate::test_support::init_config();
+    for version in [7, 6] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                assist_boss: Some(FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![103373154],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            custom_data: vec![sonettobuf::CustomData {
+                r#type: Some(sonettobuf::custom_data::CustomDataType::Rouge2 as i32),
+                data: Some(r#"{"career":4,"attrFinalVal":{"101":5}}"#.to_owned()),
+            }],
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            SetupStage::EnterFight,
+            0,
+        )
+        .unwrap();
+
+        let assist = managers.buff.buff_id_uid(-1, 103373157).unwrap();
+        let dissonance = managers.buff.buff_id_uid(10, 108300002).unwrap();
+        let attributes = managers.buff.buff_id_uid(10, 108300003).unwrap();
+        assert!(dissonance < attributes);
+        assert_eq!(assist < dissonance, version == 7, "version {version}");
+    }
+}
+
+#[test]
+fn enter_fight_preserves_owned_occurrences_and_enforces_slot_limits() {
+    use crate::engine::runtime::record::FrameItem;
+
+    crate::test_support::init_config();
+    let might = 1259001;
+    let capped = 1303023;
+    for (version, expected) in [(7, &[might, capped, might][..]), (6, &[might, capped][..])] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    passive_skill: vec![might, capped, might, capped],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let result = run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            SetupStage::EnterFight,
+            0,
+        )
+        .unwrap();
+
+        assert_eq!(
+            managers
+                .buff
+                .active_for(10)
+                .filter(|buff| buff.buff_id == Some(13030231))
+                .count(),
+            1
+        );
+
+        let [FrameItem::Child(entity)] = result.frames[0].items.as_slice() else {
+            panic!("setup should have an entity frame");
+        };
+        let skill_ids = entity
+            .items
+            .iter()
+            .filter_map(|item| {
+                let FrameItem::Child(frame) = item else { return None };
+                let FrameOwner::Skill { skill_id, .. } = frame.owner else { return None };
+                frame.items.iter().any(|item| match item {
+                        FrameItem::Change(change) => matches!(change.as_ref(), BattleChange::Buff(result) if result.change.added.is_some()),
+                    _ => false,
+                }).then_some(skill_id)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(skill_ids, expected, "version {version}");
+    }
+}
+
 #[test]
 fn compiled_setup_schedule_owns_stage_order() {
     crate::test_support::init_config();
@@ -201,15 +375,25 @@ fn event_required_behavior_does_not_run_from_its_configured_setup_route() {
 }
 
 #[test]
-fn exact_setup_routes_share_their_skill_activation_frame() {
+fn only_enter_fight_repeats_and_linked_aliases_share_the_first_frame() {
+    use crate::engine::runtime::record::FrameItem;
+
     crate::test_support::init_config();
+    let linked_skill = 434425;
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
                 current_hp: Some(100),
                 ex_point: Some(0),
-                passive_skill: vec![100],
+                passive_skill: vec![linked_skill, linked_skill],
+                buffs: vec![BuffInfo {
+                    buff_id: Some(434435),
+                    uid: Some(2),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
                 ..Default::default()
             }],
             ..Default::default()
@@ -239,7 +423,7 @@ fn exact_setup_routes_share_their_skill_activation_frame() {
     };
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
-        skill_id: 100,
+        skill_id: linked_skill,
         slots: vec![
             slot(5, "EnterFight", &[], 1),
             slot(57002, "NoBuffId", &["999".into()], 2),
@@ -257,31 +441,26 @@ fn exact_setup_routes_share_their_skill_activation_frame() {
     )
     .unwrap();
 
-    assert_eq!(managers.ex_point.get(10), 3);
-    let [crate::engine::runtime::record::FrameItem::Child(entity)] =
-        result.frames[0].items.as_slice()
-    else {
+    assert_eq!(managers.ex_point.get(10), 4);
+    let [FrameItem::Child(entity)] = result.frames[0].items.as_slice() else {
         panic!("setup stage should contain one entity frame")
     };
-    let [crate::engine::runtime::record::FrameItem::Child(skill)] = entity.items.as_slice() else {
-        panic!("exact routes from one skill should share one skill frame")
+    let [FrameItem::Child(first), FrameItem::Child(second)] = entity.items.as_slice() else {
+        panic!("only the two owned occurrences should have activation frames")
     };
-    assert!(matches!(
-        skill.owner,
-        FrameOwner::Skill {
-            source_uid: 10,
-            skill_id: 100,
-            ..
-        }
-    ));
-    assert_eq!(
-        skill
-            .items
-            .iter()
-            .filter(|item| matches!(item, crate::engine::runtime::record::FrameItem::Change(_)))
-            .count(),
-        2
-    );
+    for (frame, count) in [(first, 2), (second, 1)] {
+        assert!(
+            matches!(frame.owner, FrameOwner::Skill { skill_id, .. } if skill_id == linked_skill)
+        );
+        assert_eq!(
+            frame
+                .items
+                .iter()
+                .filter(|item| matches!(item, FrameItem::Change(_)))
+                .count(),
+            count
+        );
+    }
 }
 
 #[test]
@@ -308,28 +487,13 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    let mut slot = SkillEffectSlot::new(
-        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
-        TargetRequest::self_only(),
-    );
-    slot.conditions = vec![ParsedCondition {
-        opcode: 5,
-        type_name: "EnterFight".to_owned(),
-        kind: ParsedConditionKind::Lifecycle(LifecycleMode::EnterFight),
-        raw_args: Vec::new(),
-    }];
-    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
     let transformed =
         crate::engine::fight::defender::Defender::test_monster(30111005, -1, 1, 2).unwrap();
-    let mut catalog = SkillEffectCatalog::from_roots(
+    let catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         transformed.passive_skill,
         std::iter::empty(),
     );
-    catalog.insert(ParsedSkillEffect {
-        skill_id: 530000741,
-        slots: vec![slot],
-    });
 
     let result = run(
         &mut managers,
@@ -354,12 +518,11 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
     )
     .unwrap();
 
-    assert_eq!(managers.ex_point.get(-1), 1);
-    assert!(
-        result
-            .events
-            .contains(&BattleEvent::EntityTransformed { target_uid: -1 })
-    );
+    assert!(managers.buff.has_buff_id(-1, 530000417));
+    assert!(result.events.contains(&BattleEvent::EntityTransformed {
+        target_uid: -1,
+        entry: crate::engine::event::payload::TransformEntry::Sibling,
+    }));
     fn ordered_changes<'a>(
         frame: &'a crate::engine::runtime::record::SemanticFrame,
         changes: &mut Vec<&'a BattleChange>,
@@ -384,7 +547,10 @@ fn transform_commit_publishes_the_exact_enter_fight_route() {
         .unwrap();
     let reactivated_index = changes
         .iter()
-        .position(|change| matches!(change, BattleChange::ExPoint(_)))
+        .position(|change| {
+            matches!(change, BattleChange::Buff(buff) if buff.change.added.as_ref()
+                .is_some_and(|grant| grant.buff.buff_id == Some(530000417)))
+        })
         .unwrap();
     assert!(transform_index < reactivated_index);
 }
@@ -463,9 +629,10 @@ fn transform_retires_held_casts_from_replaced_passives() {
     ));
 }
 
-fn entry_halo_summon_fixture() -> (TargetPool, BattleManagers, SkillEffectCatalog) {
+fn entry_halo_summon_fixture(version: i32) -> (TargetPool, BattleManagers, SkillEffectCatalog) {
     crate::test_support::init_config();
     let fight = Fight {
+        version: Some(version),
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(-1),
@@ -524,7 +691,7 @@ fn entry_halo_summon() -> SkillInvocation {
 
 #[test]
 fn combatant_entry_runs_its_enter_fight_passives() {
-    let (pool, mut managers, mut catalog) = entry_halo_summon_fixture();
+    let (pool, mut managers, mut catalog) = entry_halo_summon_fixture(6);
     let mut passive = catalog.get(109330114).unwrap().clone();
     let mut opening = SkillEffectSlot::new(
         ParsedBehavior::new(20002, "AddExPoint", vec![2]),
@@ -643,7 +810,7 @@ fn special_entry_runs_its_enter_fight_passives() {
 
 #[test]
 fn entry_halos_share_the_event_rule_that_cast_the_summon() {
-    let (pool, mut managers, catalog) = entry_halo_summon_fixture();
+    let (pool, mut managers, catalog) = entry_halo_summon_fixture(6);
     let trigger = SkillOpTrigger::Event(BattleEvent::Kind(
         crate::engine::event::kind::EventKind::RoundEndEntitySettlement,
     ));
@@ -686,7 +853,7 @@ fn entry_halos_share_the_event_rule_that_cast_the_summon() {
 
 #[test]
 fn entry_halos_stay_in_a_nested_active_skill() {
-    let (pool, mut managers, catalog) = entry_halo_summon_fixture();
+    let (pool, mut managers, catalog) = entry_halo_summon_fixture(6);
     let mut frames = Vec::new();
     let setup = push_root(
         &mut frames,

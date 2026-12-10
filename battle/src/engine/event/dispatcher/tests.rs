@@ -167,7 +167,10 @@ fn shared_hit_delay_is_owned_by_the_subscription_timing() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
             share_count,
+            received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -369,6 +372,8 @@ fn derived_skill_cast_does_not_require_a_skill_action_phase() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 370_001_002,
@@ -394,7 +399,7 @@ fn derived_skill_cast_does_not_require_a_skill_action_phase() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     let dispatched = dispatch_event(
@@ -442,6 +447,8 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         ),
     };
     let mut action = crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 2,
@@ -467,7 +474,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     };
 
     assert!(skill_subscriber_observes_action(
@@ -525,6 +532,8 @@ fn team_skill_observer_sees_allied_nested_actions() {
         ),
     };
     let action = |source_uid| crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid,
         card_index: 0,
         skill_id: 2,
@@ -550,7 +559,7 @@ fn team_skill_observer_sees_allied_nested_actions() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     };
 
     assert!(skill_subscriber_observes_action(
@@ -595,6 +604,8 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 11,
         card_index: 0,
         skill_id: 100,
@@ -616,11 +627,11 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
         additional_moxie: 0,
         extra_skill_kind: 0,
         mode: crate::engine::skill::action::SkillExecutionMode::Active,
-        teammate_injury_count: 1,
-        teammate_injury_count_not_reset: 1,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
         team_injury_count_round: 1,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     let dispatched = dispatch_event(
@@ -632,16 +643,24 @@ fn team_actor_buff_act_observes_an_allied_skill_action() {
     )
     .unwrap();
 
-    assert!(dispatched.buff_acts.iter().any(|(subscriber, ops)| {
-        subscriber.key.definition == DefinitionKey::new(800, "TeammateInjuryCount")
-            && matches!(
-                ops,
-                Ok(Some(ops)) if matches!(ops.as_slice(), [buff_act::BuffActRuleOp {
-                    op: RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
-                    ..
-                }])
-            )
-    }));
+    let trackers = dispatched
+        .buff_acts
+        .iter()
+        .filter(|(subscriber, _)| {
+            subscriber.key.definition == DefinitionKey::new(800, "TeammateInjuryCount")
+        })
+        .collect::<Vec<_>>();
+    let [(subscriber, Ok(Some(ops)))] = trackers.as_slice() else {
+        panic!("expected one injury tracker for the allied action");
+    };
+    assert_eq!(subscriber.owner_uid, 10);
+    assert!(matches!(
+        ops.as_slice(),
+        [buff_act::BuffActRuleOp {
+            op: RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)),
+            ..
+        }] if accrual.source_uid == 11
+    ));
 }
 
 #[test]
@@ -802,10 +821,13 @@ fn setup_stage_is_not_encoded_as_a_runtime_event() {
             SetupSubscriber {
                 owner_uid: 10,
                 skill_id: 31340141,
+                occurrence: 0,
+                enemy_array_side_uid: None,
                 slot_index: 1,
                 stage: SetupStage::RoundStart,
                 priority: 1,
                 key: setup_key,
+                ..
             },
             RuleOp::Skill(SkillInvocation {
                 condition_key: Some(condition_key),
@@ -822,6 +844,9 @@ fn compiled_setup_keeps_exact_routes_independent() {
         SetupSubscriber {
             owner_uid: 10,
             skill_id: 100,
+            passive_source: Default::default(),
+            occurrence: 0,
+            enemy_array_side_uid: None,
             slot_index: 0,
             stage: SetupStage::EnterFight,
             priority: 0,
@@ -830,6 +855,9 @@ fn compiled_setup_keeps_exact_routes_independent() {
         SetupSubscriber {
             owner_uid: 10,
             skill_id: 100,
+            passive_source: Default::default(),
+            occurrence: 0,
+            enemy_array_side_uid: None,
             slot_index: 1,
             stage: SetupStage::EnterFight,
             priority: 0,
@@ -915,7 +943,10 @@ fn committed_hit_discovers_target_attacked_skill_and_be_attacked_buff_act() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

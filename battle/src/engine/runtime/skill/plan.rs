@@ -5,9 +5,10 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
+        eureka::{EurekaApplyResult, PowerType},
         hp::{HpCommand, LinkedHit},
     },
-    runtime::determinism::RoundDeterminism,
+    runtime::determinism::{ConduitAimChoice, RoundDeterminism},
     skill::{
         action::{BuffAddition, SkillInvocation, SkillModifiers, SkillTarget},
         behavior::rate,
@@ -28,6 +29,7 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) judged_rank: Option<i32>,
     pub(super) primary_target_uid: Option<i64>,
     pub(super) configured_targets: Option<Vec<i64>>,
+    pub(in crate::engine::runtime) conduit_aim: Option<ConduitAimChoice>,
     pub(super) additional_damage_targets: Option<Vec<i64>>,
     pub(super) planned_crits: Option<Vec<(i64, bool)>>,
     pub(super) action_start_managers: Option<Arc<BattleManagers>>,
@@ -35,7 +37,7 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) assassination_marks_at_action_start:
         Option<Vec<crate::engine::skill::buff_act::assassination::TargetMark>>,
     pub(super) assassination_rate_marks_at_action_start: Option<Vec<(i64, i32)>>,
-    pub(super) injured_allies: Vec<i64>,
+    pub(in crate::engine::runtime) teammate_injury_count: i32,
     pub(super) affected_targets: Vec<i64>,
     pub(super) attacked_targets: Vec<i64>,
     triggered_buff_features: Vec<BuffFeatureTriggeredEvent>,
@@ -102,14 +104,16 @@ impl SkillExecution {
         let SkillTarget::Explicit(selected) = target else {
             return false;
         };
-        if self.context.logic_target == SOURCE_TARGET_CODE
-            || self.preserves_selected_frame_target(target, source_uid, pool)
-        {
-            return false;
-        }
-        self.configured_targets
-            .as_ref()
-            .is_some_and(|targets| !targets.is_empty() && !targets.contains(&selected))
+        self.configured_targets_exclude(selected)
+            && !self.preserves_selected_frame_target(target, source_uid, pool)
+    }
+
+    pub(super) fn configured_targets_exclude(&self, selected: i64) -> bool {
+        self.context.logic_target != SOURCE_TARGET_CODE
+            && self
+                .configured_targets
+                .as_ref()
+                .is_some_and(|targets| !targets.is_empty() && !targets.contains(&selected))
     }
 
     pub(in crate::engine::runtime) fn resumes_phase(&self) -> bool {
@@ -118,19 +122,22 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn new(mut context: TargetContext) -> Self {
         context.action_start_ex_point = None;
+        context.action_moxie_cost = None;
+        context.assist_boss_power_spent = 0;
         Self {
             modifiers: SkillModifiers::default(),
             context,
             judged_rank: None,
             primary_target_uid: None,
             configured_targets: None,
+            conduit_aim: None,
             additional_damage_targets: None,
             planned_crits: None,
             action_start_managers: None,
             opening_target_buffs: None,
             assassination_marks_at_action_start: None,
             assassination_rate_marks_at_action_start: None,
-            injured_allies: Vec::new(),
+            teammate_injury_count: 0,
             affected_targets: Vec::new(),
             attacked_targets: Vec::new(),
             triggered_buff_features: Vec::new(),
@@ -160,19 +167,22 @@ impl SkillExecution {
         modifiers: SkillModifiers,
     ) -> Self {
         context.action_start_ex_point = None;
+        context.action_moxie_cost = None;
+        context.assist_boss_power_spent = 0;
         Self {
             modifiers,
             context,
             judged_rank: None,
             primary_target_uid: None,
             configured_targets: None,
+            conduit_aim: None,
             additional_damage_targets: None,
             planned_crits: None,
             action_start_managers: None,
             opening_target_buffs: None,
             assassination_marks_at_action_start: None,
             assassination_rate_marks_at_action_start: None,
-            injured_allies: Vec::new(),
+            teammate_injury_count: 0,
             affected_targets: Vec::new(),
             attacked_targets: Vec::new(),
             triggered_buff_features: Vec::new(),
@@ -201,11 +211,10 @@ impl SkillExecution {
         context: TargetContext,
         payment: Option<crate::engine::skill::action::ActionPayment>,
     ) -> Self {
-        Self {
-            payment,
-            moxie_spent: 0,
-            ..Self::new(context)
-        }
+        let mut execution = Self::new(context);
+        execution.context.action_moxie_cost = payment.as_ref().map(|payment| payment.spent());
+        execution.payment = payment;
+        execution
     }
 
     pub(super) fn take_payment(&mut self) -> Option<crate::engine::skill::action::ActionPayment> {
@@ -301,17 +310,6 @@ impl SkillExecution {
         self.context.action_crit_count += count.max(0);
     }
 
-    pub(in crate::engine::runtime) fn record_injuries(
-        &mut self,
-        targets: impl IntoIterator<Item = i64>,
-    ) {
-        for target_uid in targets {
-            if !self.injured_allies.contains(&target_uid) {
-                self.injured_allies.push(target_uid);
-            }
-        }
-    }
-
     pub(in crate::engine::runtime) fn record_attacks(
         &mut self,
         targets: impl IntoIterator<Item = i64>,
@@ -341,6 +339,23 @@ impl SkillExecution {
 
     pub(super) fn take_triggered_buff_features(&mut self) -> Vec<BuffFeatureTriggeredEvent> {
         std::mem::take(&mut self.triggered_buff_features)
+    }
+
+    pub(in crate::engine::runtime) fn record_assist_boss_power_spend(
+        &mut self,
+        change: EurekaApplyResult,
+        caster_uid: i64,
+    ) {
+        if change.power_id == PowerType::AssistBoss.id()
+            && change.source_uid == caster_uid
+            && change.target_uid == caster_uid
+            && change.applied_delta < 0
+        {
+            self.context.assist_boss_power_spent = self
+                .context
+                .assist_boss_power_spent
+                .saturating_add(change.applied_delta.saturating_neg());
+        }
     }
 
     pub(in crate::engine::runtime) fn record_buff_additions(
@@ -393,10 +408,10 @@ impl SkillExecution {
         event.crit_count = self.context.action_crit_count;
         event.guard_break_count = self.context.action_guard_break_count;
         event.attacked_target_uids = self.attacked_targets.clone();
-        event.teammate_injury_count = self.injured_allies.len() as i32;
-        event.teammate_injury_count_not_reset = self.injured_allies.len() as i32;
+        event.teammate_injury_count = self.teammate_injury_count;
+        event.teammate_injury_count_not_reset = self.teammate_injury_count;
         event.team_injury_count_round = self.team_injury_count_round;
-        event.buff_additions.clone_from(&self.buff_additions);
+        event.buff_additions = self.buff_additions.as_slice().into();
     }
 
     pub(super) fn take_additional_damage(&mut self) -> Vec<LinkedHit> {
@@ -465,7 +480,7 @@ pub(super) struct DamageOps {
     pub(super) additional_damage: Vec<LinkedHit>,
     pub(super) after_damage: Vec<RuleOp>,
     pub(super) main_target: Option<i64>,
-    pub(super) avoided: Vec<ActiveBuffFeature>,
+    pub(super) avoided: Vec<(ActiveBuffFeature, Vec<RuleOp>)>,
 }
 pub(super) struct AdditionalDamageActivation {
     pub(super) additional: LinkedDamagePlan,

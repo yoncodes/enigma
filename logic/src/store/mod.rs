@@ -28,6 +28,10 @@ impl StoreManager {
         Self { player_id }
     }
 
+    pub async fn reset_month(self, db: &SqlitePool, now: i64) -> Result<i64, AppError> {
+        Ok(database::db::game::store::reset_monthly_counts(db, self.player_id, now).await?)
+    }
+
     pub async fn infos(
         &self,
         db: &SqlitePool,

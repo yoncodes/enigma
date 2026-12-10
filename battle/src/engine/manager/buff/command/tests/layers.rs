@@ -127,12 +127,81 @@ fn layered_refresh_plans_update_and_capped_noop() {
 
     let capped = manager.plan(&HpManager::default(), grant(11, 2)).unwrap();
     let capped_plan = grant_plan(&capped);
-    assert_eq!(capped_plan.layer_refresh, Some(LayerRefreshPlan::NoChange));
+    assert_eq!(
+        capped_plan.layer_refresh,
+        Some(LayerRefreshPlan::NoChange { acquisition: None })
+    );
     let capped = manager.commit(&HpManager::default(), capped);
     assert!(capped.change.refreshed.is_empty());
 
     let next = manager.add(&HpManager::default(), 10, 10, 101, 0).unwrap();
     assert_eq!(next.buff.uid, Some(4));
+}
+
+#[test]
+fn capped_self_grant_records_acquisition_without_adding_layers() {
+    use crate::engine::fight::versions::FightVersion;
+
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    let grant = |buff_id, source_uid, amount| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid,
+            target_uid: 10,
+            buff_id,
+            amount: Some(amount),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    for (buff_id, cap) in [(31100271, 2), (90071, 30)] {
+        let mut manager = BuffManager::default();
+        manager.seed(&Fight {
+            version: Some(FightVersion::V7.as_i32()),
+            ..Default::default()
+        });
+        manager.execute(&hp, grant(buff_id, 10, cap)).unwrap();
+        manager.execute(&hp, grant(buff_id, 11, 1)).unwrap();
+        assert_eq!(manager.added_history_for_owner(10), &[buff_id]);
+
+        let reapplied = manager.execute(&hp, grant(buff_id, 10, 1)).unwrap();
+        assert!(reapplied.change.added.is_none());
+        assert!(reapplied.change.refreshed.is_empty());
+        assert_eq!(manager.added_count_for_owner(10, &[buff_id]), cap);
+        assert_eq!(manager.added_history_for_owner(10), &[buff_id, buff_id]);
+    }
+
+    for (version, held_layer) in [(FightVersion::V6, 2), (FightVersion::V7, 3)] {
+        let buff_id = 31100271;
+        let mut manager = BuffManager::default();
+        manager.seed(&Fight {
+            version: Some(version.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1002),
+                        buff_id: Some(buff_id),
+                        from_uid: Some(10),
+                        layer: Some(held_layer),
+                        duration: Some(0),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        manager.execute(&hp, grant(buff_id, 10, 1)).unwrap();
+        assert!(manager.added_history_for_owner(10).is_empty());
+        assert_eq!(manager.snapshot(10, 1002).unwrap().layer, Some(held_layer));
+    }
 }
 
 #[test]
@@ -217,7 +286,7 @@ fn timed_stacks_share_the_configured_cap_across_durations() {
         .unwrap();
     assert_eq!(
         grant_plan(&over_cap).layer_refresh,
-        Some(LayerRefreshPlan::NoChange)
+        Some(LayerRefreshPlan::NoChange { acquisition: None })
     );
     let over_cap = over_cap_manager.commit(&HpManager::default(), over_cap);
     assert!(over_cap.change.refreshed.is_empty());

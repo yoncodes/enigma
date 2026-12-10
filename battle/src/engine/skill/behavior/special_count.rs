@@ -68,11 +68,7 @@ impl BehaviorHandler for Handler {
                                 buff_id,
                                 amount: Some(buff_count.saturating_mul(context.transfer_count)),
                                 occurrences: 1,
-                                child_uid_reservations: if marker_ids.is_empty() {
-                                    special_count as u32
-                                } else {
-                                    0
-                                },
+                                child_uid_reservations: 0,
                             },
                         ),
                     )));

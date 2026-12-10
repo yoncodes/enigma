@@ -129,6 +129,67 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn blocks_card(&self, owner_uid: i64, effect_tag: i32, is_big_skill: bool) -> bool {
+        self.has_supported_feature(owner_uid, |feature| {
+            feature
+                .card_block
+                .is_some_and(|rule| rule.blocks(effect_tag, is_big_skill))
+        })
+    }
+
+    pub(crate) fn blocks_passive_rules(&self, owner_uid: i64) -> bool {
+        self.has_supported_feature(owner_uid, |feature| feature.blocks_passive_rules)
+    }
+
+    pub(crate) fn blocks_ex_skill_gain(&self, owner_uid: i64) -> bool {
+        self.has_supported_feature(owner_uid, |feature| feature.blocks_ex_skill_gain)
+    }
+
+    fn has_supported_feature(
+        &self,
+        owner_uid: i64,
+        matches: impl Fn(&super::super::feature::ResolvedBuffFeature) -> bool,
+    ) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == owner_uid
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition
+                        .features()
+                        .iter()
+                        .any(|feature| feature.arguments_supported && matches(feature))
+                })
+        })
+    }
+
+    pub(crate) fn has_granted_battle_tag(&self, owner_uid: i64, tag: i32) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == owner_uid
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.features().iter().any(|feature| {
+                        feature.kind == Some(BuffActKind::GainBattleTag)
+                            && feature.arguments_supported
+                            && feature.values.get(1) == Some(&tag)
+                    })
+                })
+        })
+    }
+
+    pub(crate) fn blocks_power_gain(&self, owner_uid: i64, power_id: i32) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == owner_uid
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.features().iter().any(|feature| {
+                        feature.kind == Some(BuffActKind::PowerUnobtainable)
+                            && feature.arguments_supported
+                            && feature.values.get(1) == Some(&power_id)
+                    })
+                })
+        })
+    }
+
     pub(crate) fn buff_has_act(&self, owner_uid: i64, buff_uid: i64, kind: BuffActKind) -> bool {
         self.buffs.iter().any(|active| {
             active.effective

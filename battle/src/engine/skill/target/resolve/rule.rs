@@ -4,6 +4,7 @@ use super::*;
 pub(super) enum TargetRule {
     Logic,
     Fixed(i64),
+    Emitter,
     EventSource,
     Source,
     AllActiveEntities,
@@ -17,7 +18,7 @@ pub(super) enum TargetRule {
     BoundAlly,
     RandomAllyByRng,
     RandomOtherAllyByRng,
-    LowestHpPercentageAlly,
+    LowestHpPercentageAlly { include_source: bool },
     HighestAttackAlly,
     LowestExPointAlly,
     HighestExPointAlly,
@@ -59,11 +60,20 @@ pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
     matches!(target_rule(target_code), Some(TargetRule::RandomEnemyByRng))
 }
 
+pub(crate) fn is_random_ally_by_rng(target_code: i32) -> bool {
+    matches!(target_rule(target_code), Some(TargetRule::RandomAllyByRng))
+}
+
 pub(crate) fn is_fixed_ally(code: i32) -> bool {
     matches!(
         target_rule(code),
         Some(TargetRule::Source | TargetRule::AllyPosition(_))
     )
+}
+
+pub(crate) fn uses_ally_aim_roll(request: &TargetRequest) -> bool {
+    request.raw.is_empty()
+        && target_rule(request.code) == Some(TargetRule::AlliesPreservingSelection)
 }
 
 pub(crate) fn uses_rng(target_code: i32) -> bool {
@@ -99,6 +109,9 @@ pub(crate) fn compile_logic_target(mut request: TargetRequest) -> Option<TargetR
         TargetRule::HighestExPointAlly => {
             return highest_moxie::supports(&request.raw).then_some(request);
         }
+        TargetRule::AlliesPreservingSelection => {
+            return uses_ally_aim_roll(&request).then_some(request);
+        }
         TargetRule::PriorityEnemyWithBuffType => {}
         _ => request.raw.clear(),
     }
@@ -118,7 +131,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::BoundAlly
         | TargetRule::RandomAllyByRng
         | TargetRule::RandomOtherAllyByRng
-        | TargetRule::LowestHpPercentageAlly
+        | TargetRule::LowestHpPercentageAlly { .. }
         | TargetRule::HighestAttackAlly
         | TargetRule::LowestExPointAlly
         | TargetRule::HighestExPointAlly
@@ -153,6 +166,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::EnemiesWithMonsterLabel(_) => Some(true),
         TargetRule::Logic
         | TargetRule::Fixed(_)
+        | TargetRule::Emitter
         | TargetRule::EventSource
         | TargetRule::AllActiveEntities
         | TargetRule::Runtime
@@ -162,9 +176,11 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
 }
 
 pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
+    use super::super::request::{ACTION_TARGET_CODE, SELECTED_TARGET_CODE};
+
     Some(match code {
         0 => TargetRule::Logic,
-        6 => TargetRule::Fixed(emitter::UID),
+        6 => TargetRule::Emitter,
         8 => TargetRule::Fixed(crate::engine::fight::rules::ATTACKER_SIDE_UID),
         super::super::request::SOURCE_TARGET_CODE => TargetRule::Source,
         super::super::request::ALLIED_SIDE_TARGET_CODE => TargetRule::AlliedSide,
@@ -177,7 +193,12 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         310 => TargetRule::AlliesWithBuff,
         106 => TargetRule::RandomAllyByRng,
         131 => TargetRule::RandomOtherAllyByRng,
-        107 | 109 => TargetRule::LowestHpPercentageAlly,
+        107 => TargetRule::LowestHpPercentageAlly {
+            include_source: false,
+        },
+        109 => TargetRule::LowestHpPercentageAlly {
+            include_source: true,
+        },
         108 => TargetRule::HighestAttackAlly,
         111 => TargetRule::LowestExPointAlly,
         112 => TargetRule::HighestExPointAlly,
@@ -215,9 +236,9 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         1009 => TargetRule::AlliesWithMonsterLabel(9),
         1010 => TargetRule::AlliesWithMonsterLabel(10),
         3101..=3106 => TargetRule::AlliesWithCareer(code - 3100),
-        1 => TargetRule::SelectedTarget,
+        SELECTED_TARGET_CODE => TargetRule::SelectedTarget,
         203 => TargetRule::EventSource,
-        204 | 205 | 233 | 303 => TargetRule::Runtime,
+        204 | 205 | ACTION_TARGET_CODE | 303 => TargetRule::Runtime,
         7 => TargetRule::SynchronizationTarget,
         201 => TargetRule::SingleOrRandomEnemy,
         206 => TargetRule::RandomEnemyByRng,

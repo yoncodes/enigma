@@ -71,3 +71,60 @@ fn mapping_prevents_eureka_loss_while_it_is_active() {
     assert_eq!(paid.events().len(), 1);
     assert_eq!(managers.eureka.get(10, EUREKA_RESOURCE_ID).current, 1);
 }
+
+#[test]
+fn power_unobtainable_blocks_only_gain_of_the_configured_resource() {
+    crate::test_support::init_config();
+    const ATOMIC_ENERGY: i32 = 11;
+    let mut managers = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(116385520),
+                    from_uid: Some(-2),
+                    ..Default::default()
+                }],
+                power_infos: [ATOMIC_ENERGY, EUREKA_RESOURCE_ID]
+                    .map(|power_id| PowerInfo {
+                        power_id: Some(power_id),
+                        num: Some(2),
+                        max: Some(5),
+                    })
+                    .into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(50017, "ChangePower"),
+    };
+    let change = |power_id, delta| {
+        EurekaCommand::Change(EurekaChange {
+            origin,
+            source_uid: -2,
+            target_uid: -2,
+            power_id,
+            delta,
+            effect_type: EffectType::Powerchange as i32,
+        })
+    };
+    let blocked = managers.execute_eureka(change(ATOMIC_ENERGY, 1)).unwrap();
+    assert_eq!(blocked, EurekaChanges::Unchanged { origin });
+    assert!(blocked.events().is_empty());
+    assert_eq!(managers.eureka.get(-2, ATOMIC_ENERGY).current, 2);
+
+    managers.execute_eureka(change(ATOMIC_ENERGY, -1)).unwrap();
+    managers
+        .execute_eureka(change(EUREKA_RESOURCE_ID, 1))
+        .unwrap();
+    assert_eq!(managers.eureka.get(-2, ATOMIC_ENERGY).current, 1);
+    assert_eq!(managers.eureka.get(-2, EUREKA_RESOURCE_ID).current, 3);
+}

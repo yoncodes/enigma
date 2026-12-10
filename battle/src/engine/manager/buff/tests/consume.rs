@@ -262,6 +262,73 @@ fn master_halo_fans_linked_buff_to_allies_with_child_uids() {
     );
 }
 
+fn opposing_halo_fight() -> Fight {
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-3, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn master_halo_grant_starts_child_at_zero_layer() {
+    init_config();
+    let fight = opposing_halo_fight();
+    let mut manager = BuffManager::default();
+    let mut hp = HpManager::default();
+    manager.seed(&fight);
+    hp.seed(&fight);
+
+    let added = manager.add(&hp, 10, 10, 12510011, 1).unwrap();
+
+    assert_eq!(added.buff.layer, Some(1));
+    assert_eq!(added.fanout.len(), 1);
+    let child = &added.fanout[0];
+    assert_eq!(child.target_uid, -3);
+    assert_eq!(child.buff.buff_id, Some(12510012));
+    assert_eq!(child.buff.layer, Some(0));
+}
+
+#[test]
+fn master_halo_entry_starts_child_at_zero_layer() {
+    init_config();
+    let mut fight = opposing_halo_fight();
+    fight.attacker.as_mut().unwrap().entitys[0]
+        .buffs
+        .push(BuffInfo {
+            uid: Some(2),
+            buff_id: Some(12510011),
+            from_uid: Some(10),
+            layer: Some(1),
+            ..Default::default()
+        });
+    let mut manager = BuffManager::default();
+    let mut hp = HpManager::default();
+    manager.seed(&fight);
+    hp.seed(&fight);
+
+    let plans = manager.entry_halo_fanout_plans(&hp, &[-3]);
+
+    assert_eq!(plans.len(), 1);
+    let child = &plans[0].fanout.spec;
+    assert_eq!(child.route.target_uid, -3);
+    assert_eq!(child.route.buff_id, 12510012);
+    assert!(child.args.layer_specified);
+    assert_eq!(child.args.layer, 0);
+}
+
 #[test]
 fn a_dispel_skips_buffs_that_cannot_be_dispelled() {
     init_config();
@@ -297,6 +364,7 @@ fn a_dispel_skips_buffs_that_cannot_be_dispelled() {
                 BuffStatus::from_id(4),
                 BuffStatus::from_id(6),
             ],
+            order: DispelOrder::Active,
             excluded_ids_or_types: Vec::new(),
             count: 0,
         }))

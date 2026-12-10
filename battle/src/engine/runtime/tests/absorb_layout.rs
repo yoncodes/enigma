@@ -62,6 +62,7 @@ fn opening_round_detects_two_map_absorb_layout() {
 fn opening_round_detects_three_map_absorb_layout() {
     let round = opening_round(&[
         r#"{"consumeFakeHpBuffMap":"","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":""}"#,
+        r#"{"consumeFakeHpBuffMap":"1#10","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":""}"#,
     ]);
 
     assert_eq!(
@@ -93,7 +94,7 @@ fn opening_round_rejects_unsupported_absorb_evidence() {
     for param in [
         "",
         r#"{"reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":"","other":""}"#,
-        r#"{"consumeFakeHpBuffMap":"1#10","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":""}"#,
+        r#"{"consumeFakeHpBuffMap":10,"reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":""}"#,
         r#"{"reduceTeamShareShieldBuffMap":0,"reduceShieldBuffMap":""}"#,
     ] {
         assert!(observed_absorb_hurt_map_layout(&opening_round(&[param])).is_err());

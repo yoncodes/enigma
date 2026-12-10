@@ -3,7 +3,7 @@ use crate::engine::{
         BattleManagers,
         buff::{
             BuffChanges, BuffCommand, BuffCommandError, BuffConsume, BuffDispel, BuffSelector,
-            BuffStatus, DepletedBuff,
+            BuffStatus, DepletedBuff, DispelOrder,
         },
         hp::{HpChanges, HpCommand, HpCommandError, HpHeal, HpHealKind},
     },
@@ -60,6 +60,7 @@ pub fn execute(
                     origin: command.origin,
                     target_uid: command.target_uid,
                     statuses: command.dispel_statuses,
+                    order: DispelOrder::Active,
                     excluded_ids_or_types: Vec::new(),
                     count: 0,
                 }))

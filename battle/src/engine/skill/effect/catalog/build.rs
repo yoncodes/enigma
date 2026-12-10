@@ -77,6 +77,7 @@ impl SkillEffectCatalog {
                 }
             }
         }
+        skills.extend(crate::catalog::tuning_passive(db, fight));
         skills.extend(
             crate::catalog::rouge2_entry_rule_skills(db, fight)
                 .into_iter()
@@ -365,6 +366,19 @@ impl SkillEffectCatalog {
                     issue.raw = condition.to_owned();
                     self.issues.entry(row.id).or_default().push(issue);
                 }
+                Err(SlotParseError::UnsupportedCondition {
+                    condition: key,
+                    reason,
+                }) => {
+                    self.issues.entry(row.id).or_default().push(RuleIssue {
+                        effect_id: row.id,
+                        slot: index as u8 + 1,
+                        opcode: Some(key.opcode),
+                        type_name: Some(key.type_name.to_owned()),
+                        raw: condition.to_owned(),
+                        reason,
+                    });
+                }
                 Err(SlotParseError::Target {
                     raw,
                     opcode,
@@ -386,10 +400,14 @@ impl SkillEffectCatalog {
         if let Some(target) = &logic_target {
             super::super::delegated_ultimate::bind_reward(&mut slots, target);
         }
-        self.insert(ParsedSkillEffect {
+        let mut effect = ParsedSkillEffect {
             skill_id: row.id,
             slots,
-        });
+        };
+        if effect.has_row_damage(row.damage_rate) {
+            super::super::slot_order::bind_origin_followups(&mut effect.slots);
+        }
+        self.insert(effect);
         self.insert_effect_tag(row.id, row.effect_tag);
         if let Some(target) = logic_target {
             self.logic_targets.insert(row.id, target);
@@ -446,6 +464,17 @@ impl SkillEffectCatalog {
                 continue;
             }
             for issue in issues {
+                if issue.reason.unsupported_condition().is_some() {
+                    tracing::warn!(
+                        skill_effect_id = issue.effect_id,
+                        slot = issue.slot,
+                        condition_opcode = ?issue.opcode,
+                        condition_type = ?issue.type_name,
+                        reason = ?issue.reason,
+                        "unsupported condition route in current battle"
+                    );
+                    continue;
+                }
                 tracing::warn!(
                     skill_effect_id = issue.effect_id,
                     slot = issue.slot,
@@ -507,6 +536,29 @@ impl SkillEffectCatalog {
                     );
                 }
                 warn_unsupported_conditions(effect.skill_id, slot_number, &slot.conditions);
+                for gap in crate::engine::skill::behavior::magic_circle::opposing_array_route_gaps(
+                    &slot.behavior,
+                    self,
+                ) {
+                    tracing::warn!(
+                        deploying_effect_id = effect.skill_id,
+                        deploying_slot = slot.behavior.slot,
+                        field_id = gap.field_id,
+                        skill_id = gap.skill_id,
+                        skill_effect_id = gap.effect_id,
+                        slot = gap.slot.behavior.slot,
+                        behavior_opcode = gap.slot.behavior.spec.key.opcode,
+                        behavior_type = %gap.slot.behavior.spec.key.type_name,
+                        behavior_args = ?gap.slot.behavior.raw_args,
+                        conditions = ?gap.slot.conditions,
+                        condition_target = ?gap.slot.condition_target,
+                        behavior_target = ?gap.slot.target,
+                        condition_opcode = gap.key.opcode,
+                        condition_type = gap.key.type_name,
+                        driver = ?gap.driver,
+                        "UnsupportedOpposingArrayRoute"
+                    );
+                }
             }
         }
     }
@@ -577,6 +629,16 @@ impl SkillEffectCatalog {
                         act_type = %act.r#type,
                         raw,
                         "malformed buff act arguments in current battle"
+                    );
+                } else if definition
+                    .is_some_and(|definition| !definition.supports_carrier(db, buff))
+                {
+                    tracing::warn!(
+                        buff_id,
+                        act_id = act.id,
+                        act_type = %act.r#type,
+                        raw,
+                        "unsupported buff act carrier in current battle"
                     );
                 } else if crate::engine::skill::buff_act::registry::destination_for_feature(
                     Some(db),

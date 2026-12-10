@@ -1,6 +1,7 @@
 use super::{
     GachaRules, SummonManager,
-    commands::{is_newbie_pool, select_summon_cost, validate_summon_count},
+    commands::{is_newbie_pool, validate_summon_count},
+    cost::select_summon_cost,
     parse_ids, visible_summon_pool_ids_at,
 };
 use crate::reward::{self, RewardSet};
@@ -149,7 +150,7 @@ async fn missing_summon_tickets_are_paid_from_the_configured_currency() {
     .await
     .unwrap();
 
-    let selected = select_summon_cost(&pool, 28, "1#140002#1|1#140001#10".into())
+    let (selected, _) = select_summon_cost(&pool, 28, "1#140002#1|1#140001#10", None)
         .await
         .unwrap();
     assert_eq!(selected.items, [(140001, 4)]);
@@ -403,3 +404,6 @@ async fn stale_gacha_state_rolls_back_cost_and_hero_grant() {
     assert_eq!(quantity, 1);
     assert_eq!(duplicate_count, 0);
 }
+
+mod custom_pick;
+mod discount;

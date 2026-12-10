@@ -130,28 +130,31 @@ pub fn rule_ops(
             return process_rule_ops(managers, pool, determinism, subscriber, event);
         }
         BuffActKind::Shell => {
-            // "After being attacked or sharing damage": a skill or skill-effect hit, or a ShareHurt share.
-            let (attacker_uid, target_uid, damage, event_count) = match event {
+            let attacker_uid = match event {
                 BattleEvent::Hit(hit)
-                    if matches!(
-                        hit.damage_from,
-                        HurtDamageFromType::Skill | HurtDamageFromType::SkillEffect
-                    ) =>
+                    if hit.target_uid == subscriber.owner_uid
+                        && hit.amount > 0
+                        && matches!(
+                            hit.damage_from,
+                            HurtDamageFromType::Skill | HurtDamageFromType::SkillEffect
+                        ) =>
                 {
-                    (hit.source_uid, hit.target_uid, hit.amount, 1)
+                    hit.source_uid
                 }
                 BattleEvent::DamageShared {
                     source_uid,
-                    target_uid,
                     amount,
-                    share_count,
+                    recipients,
                     ..
-                } => (*source_uid, *target_uid, *amount, (*share_count).max(1)),
+                } if *amount > 0
+                    && recipients
+                        .iter()
+                        .any(|recipient| recipient.uid == subscriber.owner_uid) =>
+                {
+                    *source_uid
+                }
                 _ => return Some(Vec::new()),
             };
-            if target_uid != subscriber.owner_uid || damage <= 0 {
-                return Some(Vec::new());
-            }
             let spec = runtime_process_spec(managers, subscriber.buff_id)?;
             let amount = subscriber.args.first().copied().unwrap_or(1).max(0);
             if amount == 0
@@ -162,19 +165,13 @@ pub fn rule_ops(
             {
                 return Some(Vec::new());
             }
-            return Some(
-                (0..event_count)
-                    .map(|_| {
-                        RuleOp::Command(BattleCommand::Shell(ShellCommand::Deploy {
-                            origin,
-                            source_uid: subscriber.owner_uid,
-                            target_uid: attacker_uid,
-                            stock_buff_id: spec.stock_buff_id,
-                            amount,
-                        }))
-                    })
-                    .collect(),
-            );
+            ShellCommand::Deploy {
+                origin,
+                source_uid: subscriber.owner_uid,
+                target_uid: attacker_uid,
+                stock_buff_id: spec.stock_buff_id,
+                amount,
+            }
         }
         BuffActKind::ShellDebuff => {
             let BattleEvent::Hit(hit) = event else {
@@ -348,6 +345,35 @@ pub fn extra_action_attribute_delta(
             (AttrId::from_raw(pair[0]) == Some(attr_id)).then_some(pair[1] * feature.amount)
         })
         .unwrap_or_default()
+}
+
+pub(crate) struct ExtraActionAttributes {
+    follow_up_critical_damage: Option<i32>,
+}
+
+impl ExtraActionAttributes {
+    pub(crate) fn new(extra_skill_kind: i32) -> Self {
+        use crate::engine::skill::condition::extra::{ExtraSkillKind, skill_kind_from_is_extra};
+        let follow_up =
+            skill_kind_from_is_extra(extra_skill_kind) == Some(ExtraSkillKind::FollowUp);
+        Self {
+            follow_up_critical_damage: follow_up.then_some(0),
+        }
+    }
+
+    pub(crate) fn direct_delta(&mut self, attr_id: AttrId, local: i32, first_target: bool) -> i32 {
+        let Some(critical_damage) = self
+            .follow_up_critical_damage
+            .as_mut()
+            .filter(|_| attr_id == AttrId::CriticalDmg)
+        else {
+            return local;
+        };
+        if first_target {
+            *critical_damage = local;
+        }
+        if local == 0 { *critical_damage } else { local }
+    }
 }
 
 pub(crate) fn linked_damage_inherits_attribute(extra_skill_kind: i32, attr_id: AttrId) -> bool {

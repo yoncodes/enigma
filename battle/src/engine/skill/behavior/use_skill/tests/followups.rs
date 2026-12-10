@@ -175,6 +175,7 @@ fn consume_buff_use_skill_two_resolves_group_after_consuming_marker() {
         ] if invocation.plan.skill_id == 30470151
             && invocation.target == crate::engine::skill::action::SkillTarget::Explicit(10)
             && invocation.mode == crate::engine::skill::action::SkillExecutionMode::Nested
+            && invocation.extra_skill_kind.is_none()
     ));
     assert!(supports_consume_buff_use_skill2(&behavior));
 }
@@ -421,10 +422,6 @@ fn remove_buff_use_skill_replays_captured_weighted_follow_up() {
     };
     let managers = crate::engine::manager::BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
-    let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_random_skills([30830172]);
-    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
-    let mut target = crate::engine::skill::target::TargetContext::default();
     let behavior = ParsedBehavior::from_spec(
         BehaviorSpec::new(50018, "RemoveBuffUseSkill"),
         vec![30830111, 1, 3],
@@ -437,41 +434,60 @@ fn remove_buff_use_skill_replays_captured_weighted_follow_up() {
         ],
     );
 
-    let ops = Handler::emit_ops(
-        BehaviorOpContext {
-            source_uid: 10,
-            source_team: 1,
-            target_uid: 10,
-            active_skill_id: 308301412,
-            transfer_count: 1,
-            event: None,
-            managers: &managers,
-            pool: &pool,
-            determinism: &mut determinism,
-            modifiers: &mut modifiers,
-            target: &mut target,
-        },
-        &behavior,
-    )
-    .unwrap();
+    use crate::engine::skill::action::{ActionEvent, SkillTarget};
 
-    assert!(matches!(
-        ops.as_slice(),
-        [
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
+    let enemy_aim = BattleEvent::AllyAction(ActionEvent {
+        target_uid: -1,
+        ..Default::default()
+    });
+    let ally_aim = BattleEvent::AllyAction(ActionEvent {
+        target_uid: 10,
+        ..Default::default()
+    });
+    for (event, aim) in [
+        (None, SkillTarget::Configured),
+        (Some(&enemy_aim), SkillTarget::Explicit(-1)),
+        (Some(&ally_aim), SkillTarget::Explicit(10)),
+    ] {
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_random_skills([30830172]);
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
                 target_uid: 10,
-                selector: BuffSelector::ExactId(30830111),
-                amount: 2,
-                ..
-            }))),
-            RuleOp::Skill(invocation),
-        ] if invocation.plan.skill_id == 30830172
-            && invocation.target
-                == crate::engine::skill::action::SkillTarget::Configured
-            && invocation.extra_skill_kind == Some(ExtraSkillKind::FollowUp)
-            && invocation.mode
-                == crate::engine::skill::action::SkillExecutionMode::Active
-    ));
+                active_skill_id: 308301412,
+                transfer_count: 1,
+                event,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+
+        assert!(matches!(
+            ops.as_slice(),
+            [
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
+                    target_uid: 10,
+                    selector: BuffSelector::ExactId(30830111),
+                    amount: 2,
+                    ..
+                }))),
+                RuleOp::Skill(invocation),
+            ] if invocation.plan.skill_id == 30830172
+                && invocation.target == aim
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::FollowUp)
+                && invocation.mode
+                    == crate::engine::skill::action::SkillExecutionMode::Active
+        ));
+    }
 }
 
 fn range_modifier_ops(
@@ -611,6 +627,84 @@ fn group_skill_keeps_explicit_follow_up_subtype() {
         ExtraSkillKind::FollowUp.id()
     );
     assert_eq!(nested_skill_kind(&[2, 2]), ExtraSkillKind::ExtraAction.id());
+}
+
+#[test]
+fn monster_group_skill_comes_from_the_loaded_actor() {
+    use crate::engine::{manager::BattleManagers, skill::target::TargetContext};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-6),
+                team_type: Some(2),
+                model_id: Some(900038101),
+                current_hp: Some(100),
+                skill_group2: vec![801750221, 801750222],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    let managers = BattleManagers::seeded(&fight);
+    for (target_uid, rank, skill_id) in [(-6, 1, 801750221), (10, 2, 801750222)] {
+        let behavior = ParsedBehavior::new(50010, "DirectUseGroupAndStarSkill", vec![2, rank]);
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: -6,
+                source_team: 2,
+                target_uid,
+                active_skill_id: 30431,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Skill(invocation)] if invocation.plan.skill_id == skill_id
+                && invocation.target == crate::engine::skill::action::SkillTarget::Explicit(target_uid)
+        ));
+    }
+}
+
+#[test]
+fn hero_group_skill_comes_from_authored_rank() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3063),
+                current_hp: Some(100),
+                skill_group2: vec![801750221, 801750222],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    assert_eq!(skill_from_group_and_star(&pool, 10, 2, 2), Some(30630122));
 }
 
 #[test]
@@ -838,7 +932,7 @@ fn direct_big_skill_requests_a_payment_bound_to_its_cast() {
     let mut target = crate::engine::skill::target::TargetContext::default();
     let behavior = ParsedBehavior::new(60175, "DirectUseBigSkill", Vec::new());
 
-    let ops = Handler::emit_ops(
+    let ops = super::super::delegated_ultimate::Handler::emit_ops(
         BehaviorOpContext {
             source_uid: -1,
             source_team: 2,

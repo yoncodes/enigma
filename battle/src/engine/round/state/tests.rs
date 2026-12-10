@@ -38,13 +38,11 @@ fn round_projection_uses_field_specific_temporary_card_rules() {
     let state = RoundState::default();
 
     let round = next_round_shell(
-        &Fight::default(),
-        &state,
+        continuation_round_shell(&Fight::default(), &state, &[], 0),
         RoundCardSnapshotPolicy::All,
         &cards,
         &cards,
         Some((&cards, &cards)),
-        &[],
     );
     let skills = |cards: &[CardInfo]| {
         cards
@@ -71,13 +69,11 @@ fn finished_round_keeps_current_phase_snapshots_without_next_round_cards() {
     };
 
     let round = next_round_shell(
-        &Fight::default(),
-        &state,
+        continuation_round_shell(&Fight::default(), &state, &[], 0),
         RoundCardSnapshotPolicy::CurrentOnly,
         &cards,
         &cards,
         Some((&cards, &cards)),
-        &[],
     );
 
     assert!(round.before_cards1.is_empty());
@@ -90,7 +86,7 @@ fn finished_round_keeps_current_phase_snapshots_without_next_round_cards() {
 fn continuation_round_omits_phase_snapshots() {
     let state = RoundState::default();
 
-    let round = continuation_round_shell(&Fight::default(), &state, &[]);
+    let round = continuation_round_shell(&Fight::default(), &state, &[], 0);
 
     assert!(round.before_cards1.is_empty());
     assert!(round.team_a_cards1.is_empty());
@@ -110,13 +106,11 @@ fn late_terminal_round_keeps_already_prepared_card_snapshots() {
     };
 
     let round = next_round_shell(
-        &Fight::default(),
-        &state,
+        continuation_round_shell(&Fight::default(), &state, &[], 0),
         RoundCardSnapshotPolicy::All,
         &cards,
         &cards,
         Some((&cards, &cards)),
-        &[],
     );
 
     assert_eq!(round.before_cards1, round_field_cards(&cards));

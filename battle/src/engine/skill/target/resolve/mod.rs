@@ -1,15 +1,20 @@
 use crate::engine::{
-    fight::rules::BattleRuleSide,
+    fight::{rules::BattleRuleSide, versions::FightVersion},
     manager::{BattleManagers, buff::BuffStatus, emitter},
     runtime::determinism::RoundDeterminism,
-    skill::target::{
-        BehaviorTargetOrder, TargetContext, TargetEntity, TargetPool, request::TargetRequest,
+    skill::{
+        action::SkillRequest,
+        target::{
+            BehaviorTargetOrder, TargetContext, TargetEntity, TargetPool,
+            request::{ALL_ENEMIES_TARGET_CODE, TargetRequest},
+        },
     },
 };
 
 mod battle_tag;
 mod burn_priority;
 mod highest_moxie;
+mod mass_enemies;
 mod self_anchor;
 
 pub struct TargetResolver;
@@ -81,9 +86,28 @@ impl TargetResolver {
         }
     }
 
+    pub(crate) fn is_assist_boss(request: &TargetRequest) -> bool {
+        target_rule(request.code) == Some(TargetRule::AssistBoss) && request.raw.is_empty()
+    }
+
     pub(crate) fn is_highest_moxie(request: &TargetRequest) -> bool {
         target_rule(request.code) == Some(TargetRule::HighestExPointAlly)
             && highest_moxie::supports(&request.raw)
+    }
+
+    pub(crate) fn tied_highest_moxie(
+        request: &TargetRequest,
+        source_uid: i64,
+        current_uid: i64,
+        observed_uid: i64,
+        pool: &TargetPool,
+        managers: &BattleManagers,
+    ) -> bool {
+        let allies = pool.main_allies(source_uid);
+        current_uid != observed_uid
+            && [current_uid, observed_uid].into_iter().all(|uid| {
+                highest_moxie::best(&request.raw, allies, Some(managers), Some(uid)) == Some(uid)
+            })
     }
 
     pub fn resolve(
@@ -109,6 +133,26 @@ impl TargetResolver {
         )
     }
 
+    pub(crate) fn resolve_behavior_target(
+        request: &TargetRequest,
+        actor: SkillRequest,
+        pool: &TargetPool,
+        determinism: &mut RoundDeterminism,
+        managers: &BattleManagers,
+        context: TargetContext,
+    ) -> Vec<i64> {
+        let use_action_rule = request.code == ALL_ENEMIES_TARGET_CODE && request.raw.is_empty();
+        Self::resolve_request(
+            request,
+            actor,
+            pool,
+            determinism,
+            Some(managers),
+            context,
+            use_action_rule,
+        )
+    }
+
     fn resolve_request(
         request: &TargetRequest,
         actor: crate::engine::skill::action::SkillRequest,
@@ -123,7 +167,20 @@ impl TargetResolver {
             skill_id,
             source_uid,
         } = actor;
-        let rule = target_rule(request.code);
+        let rule = match target_rule(request.code) {
+            // A delegated ultimate whose card selected no enemy: the server draws one at random.
+            Some(TargetRule::SelectedTarget)
+                if action
+                    && context.active_skill_mode
+                        == crate::engine::skill::action::SkillExecutionMode::DirectBig
+                    && context.active_skill_is_attack
+                    && context.active_skill_id == skill_id
+                    && context.active_skill_source_uid == source_uid =>
+            {
+                Some(TargetRule::RandomEnemyByRng)
+            }
+            rule => rule,
+        };
         if rule.is_none() {
             eprintln!(
                 "unsupported target: code={} raw={:?} skill={} source={}",
@@ -175,6 +232,10 @@ impl TargetResolver {
                 logic_target(source_uid, skill_id, pool, determinism, managers, context)
             }
             TargetRule::Fixed(uid) => vec![uid],
+            TargetRule::Emitter => managers
+                .filter(|managers| managers.emitter.is_enabled())
+                .map(|_| vec![emitter::UID])
+                .unwrap_or_default(),
             TargetRule::EventSource => event_source(context),
             TargetRule::Source => vec![source_uid],
             TargetRule::AllActiveEntities => {
@@ -191,7 +252,9 @@ impl TargetResolver {
                     uids(pool.allies(source_uid))
                 }
             }
-            TargetRule::AssistBoss => pool.assist_boss(source_uid),
+            TargetRule::AssistBoss => {
+                pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID)
+            }
             TargetRule::BossAllies => pool.boss_allies(source_uid),
             TargetRule::MainAllies => uids(pool.main_allies(source_uid)),
             TargetRule::OtherAllies => other_allies(pool, source_uid, context),
@@ -210,8 +273,14 @@ impl TargetResolver {
                     .collect::<Vec<_>>(),
                 determinism,
             ),
-            TargetRule::LowestHpPercentageAlly => {
-                lowest_hp_percentage(&pool.field_allies(source_uid))
+            TargetRule::LowestHpPercentageAlly { include_source } => {
+                let mut allies = pool.field_allies(source_uid);
+                if !include_source
+                    && managers.is_some_and(|m| m.fight_version() == FightVersion::V7)
+                {
+                    allies.retain(|ally| ally.uid != source_uid);
+                }
+                lowest_hp_percentage(&allies)
             }
             TargetRule::HighestAttackAlly => {
                 highest_attack(&pool.field_allies(source_uid), managers)
@@ -236,10 +305,9 @@ impl TargetResolver {
             } => {
                 allies_before_or_after(pool.allies(source_uid), source_uid, before, include_source)
             }
-            TargetRule::AlliesWithBattleTag => request
-                .raw
-                .first()
-                .map_or_else(Vec::new, |&tag| battle_tag::allies(pool, source_uid, tag)),
+            TargetRule::AlliesWithBattleTag => request.raw.first().map_or_else(Vec::new, |&tag| {
+                battle_tag::allies(pool, source_uid, tag, managers)
+            }),
             TargetRule::AlliesWithMonsterLabel(label) => {
                 entities_with_monster_label(pool.allies(source_uid), label)
             }
@@ -257,6 +325,11 @@ impl TargetResolver {
             }
             TargetRule::RandomEnemyByRng => {
                 random_enemy_by_rng(&pool.field_enemies(source_uid), context, determinism)
+            }
+            TargetRule::EnemiesIncludingSpecial
+                if action && managers.is_some_and(|m| m.fight_version() == FightVersion::V7) =>
+            {
+                mass_enemies::targets(pool, source_uid)
             }
             TargetRule::EnemiesIncludingSpecial => uids(pool.enemies(source_uid, true)),
             TargetRule::PriorityBossEnemy => pool.first_boss_enemy(source_uid),
@@ -465,11 +538,11 @@ use rule::TargetRule;
 pub(crate) use rule::compile_logic_target;
 pub(crate) use rule::is_fixed_ally;
 pub use rule::is_mapped_target_code;
-pub(crate) use rule::is_random_enemy_by_rng;
 pub use rule::is_supported_target;
 use rule::target_rule;
 pub use rule::targets_enemy;
-pub(crate) use rule::uses_rng;
+pub(crate) use rule::{is_random_ally_by_rng, is_random_enemy_by_rng};
+pub(crate) use rule::{uses_ally_aim_roll, uses_rng};
 pub(crate) use taunt::preserves_selected_frame_target;
 use taunt::prioritize_provoked_target;
 pub(crate) use taunt::provoke_target;

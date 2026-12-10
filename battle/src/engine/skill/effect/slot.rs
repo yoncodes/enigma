@@ -3,7 +3,7 @@ use crate::engine::{
     event::subscription::{PublicationPhase, SubscriptionKey},
     skill::{
         action::SkillPhase,
-        behavior::classify::BehaviorSpec,
+        behavior::classify::{BehaviorKind, BehaviorSpec},
         condition::{ParsedCondition, registry},
         rule::{
             SetupStage,
@@ -17,6 +17,16 @@ use crate::engine::{
 pub struct ParsedSkillEffect {
     pub skill_id: i32,
     pub slots: Vec<SkillEffectSlot>,
+}
+
+impl ParsedSkillEffect {
+    pub(crate) fn has_row_damage(&self, rate: i32) -> bool {
+        rate > 0
+            && !self
+                .slots
+                .iter()
+                .any(|slot| slot.behavior.spec.kind == BehaviorKind::IgnoreSkillConfigDamageRate)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -365,7 +375,7 @@ impl SkillEffectSlot {
         keys.extend(self.conditions.iter().filter_map(|condition| {
             let definition = registry::find_key(condition.opcode, &condition.type_name)?;
             ((definition.role != registry::ConditionRole::Predicate || needs_companion_setup)
-                && definition.companion_setup.contains(&(stage, priority)))
+                && definition.has_companion_setup(stage, priority, owner))
             .then_some(definition.key)
         }));
         keys.dedup();

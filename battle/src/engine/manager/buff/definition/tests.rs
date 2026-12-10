@@ -59,6 +59,39 @@ fn bendith_grant_markers_come_from_its_two_acts() {
 }
 
 #[test]
+fn revival_token_reports_one_marker_only_on_grant() {
+    use crate::engine::skill::buff_act::{registry, wire::WirePhase};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let definition = BuffDefinition::get(108300001).unwrap();
+    assert_eq!(
+        definition.command_add_wire_markers(),
+        [EffectType::None as i32]
+    );
+    assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
+    assert!(definition.wire_markers(WirePhase::Static).is_empty());
+
+    let feature = registry::resolve_feature(None, "1058").unwrap();
+    assert_eq!(registry::destination_for_feature(None, &feature), None);
+}
+
+#[test]
+fn valley_wind_reports_one_marker_only_when_granted() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let definition = BuffDefinition::get(31410202).unwrap();
+    assert_eq!(
+        definition.command_add_wire_markers(),
+        [EffectType::None as i32]
+    );
+    assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
+    assert!(definition.wire_markers(WirePhase::Static).is_empty());
+}
+
+#[test]
 fn reserve_cycle_reports_one_marker_only_when_granted() {
     use crate::engine::skill::buff_act::wire::WirePhase;
     use sonettobuf::effect_type_enum::EffectType;
@@ -91,7 +124,21 @@ fn reserve_cycle_reports_one_marker_only_when_granted() {
 }
 
 #[test]
-fn mapping_reports_one_marker_for_a_valid_grant() {
+fn poison_lock_reports_one_marker_only_when_granted() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let definition = BuffDefinition::get(30980131).unwrap();
+    let marker = [EffectType::Lockpoison as i32];
+    assert_eq!(definition.command_add_wire_markers(), marker);
+    assert_eq!(definition.fanout_wire_markers(WirePhase::Add), marker);
+    assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
+    assert!(definition.wire_markers(WirePhase::Static).is_empty());
+}
+
+#[test]
+fn mapping_reports_markers_for_configured_features() {
     use super::super::feature::resolve_features;
     use crate::engine::skill::buff_act::{
         effect_time::ROUND_START_DURATION, registry, wire::WirePhase,
@@ -100,12 +147,18 @@ fn mapping_reports_one_marker_for_a_valid_grant() {
 
     crate::test_support::init_config();
 
-    for buff_id in [30770131, 307701311] {
+    for (buff_id, expected) in [
+        (
+            30770131,
+            &[
+                EffectType::Overflowpoweraddbuff as i32,
+                EffectType::Powercantdecr as i32,
+            ][..],
+        ),
+        (307701311, &[EffectType::Powercantdecr as i32][..]),
+    ] {
         let definition = BuffDefinition::get(buff_id).unwrap();
-        assert_eq!(
-            definition.command_add_wire_markers(),
-            [EffectType::Powercantdecr as i32]
-        );
+        assert_eq!(definition.command_add_wire_markers(), expected);
         assert!(definition.wire_markers(WirePhase::Refresh).is_empty());
         assert!(definition.wire_markers(WirePhase::Static).is_empty());
     }
@@ -353,6 +406,30 @@ fn foundation_shield_requires_carrier_description_evidence() {
 
     assert!(BuffDefinition::get(31_400_002).unwrap().features()[1].arguments_supported);
     assert!(!BuffDefinition::get(114_380_002).unwrap().features()[1].arguments_supported);
+}
+
+#[test]
+fn fixed_damage_requires_a_counted_owner_attack_carrier() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    for (id, supported) in [(7_253_201, true), (620_231, false), (342_440_210, false)] {
+        let buff = BuffDefinition::get(id).unwrap();
+        let feature = buff
+            .features()
+            .iter()
+            .find(|feature| feature.kind == Some(BuffActKind::FixedDamage))
+            .unwrap();
+        assert_eq!(feature.arguments_supported, supported, "carrier {id}");
+        assert_eq!(
+            feature
+                .wire_markers(WirePhase::Add)
+                .contains(&(EffectType::Fixeddamage as i32)),
+            supported,
+            "carrier {id}"
+        );
+    }
 }
 
 #[test]

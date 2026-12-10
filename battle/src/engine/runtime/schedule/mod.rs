@@ -1,7 +1,6 @@
 //! Owns when declared setup, actions, transitions, and settlement run.
 //! Scheduling orders semantic work; it does not define rule meaning or mutate protobuf output.
 
-use crate::engine::runtime::drain::BattleAccess;
 use crate::engine::{
     event::{
         kind::EventKind,
@@ -41,6 +40,7 @@ use crate::engine::{
         target::{TargetContext, TargetPool},
     },
 };
+use crate::engine::{fight::versions::FightVersion, runtime::drain::BattleAccess};
 
 pub const START: &[(SetupStage, i32)] = &[
     (SetupStage::BattleStart, 0),
@@ -103,6 +103,7 @@ const ROUND_START_VERSION6_SYNC_SETUP: &[(SetupStage, i32)] =
 
 mod ai;
 mod card_rewards;
+mod defender_entry;
 mod duration;
 mod extra_round;
 mod player;
@@ -114,6 +115,7 @@ mod sovereign;
 mod start;
 
 use ai::run_ai_preparation;
+pub(super) use defender_entry::activate_defenders;
 use duration::*;
 pub(super) use extra_round::run_extra_round_skill;
 pub(crate) use player::card_skill_is_blocked;
@@ -122,7 +124,7 @@ use player::{
     ActiveActionRequest, card_play_resource_delta, run_active_action, run_card_composition_rewards,
 };
 pub use promotion::run_promotions;
-pub(super) use promotion::sync_cycle_roster;
+pub(super) use promotion::{run_cycles, run_defender_reserve_entries, sync_cycle_roster};
 use refill::run_opening_hand_refill;
 pub use refill::*;
 pub use resolution::*;
@@ -346,6 +348,7 @@ impl AiTurnPlan {
             let changes = match outcome {
                 RuleOutcome::Card(changes) => Some(changes.as_ref()),
                 RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
+                RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
                 _ => None,
             };
             let Some(changes) = changes.filter(|changes| {
@@ -410,17 +413,26 @@ pub fn run_ai_actions(
         let pool = &current_pool;
         let card_index = index as i32 + 1;
         if managers.hp.current(choice.source_uid) <= 0 {
-            let resource_owner_uid = promotions
+            let promotion = promotions
                 .iter()
-                .find(|promotion| promotion.defeated_uid == choice.source_uid)
-                .map(|promotion| promotion.entering_uid)
-                .or_else(|| {
-                    (!matches!(
-                        managers.entity.roster_lane(choice.source_uid),
-                        Some(RosterLane::Replaced | RosterLane::Inactive)
-                    ))
-                    .then_some(choice.source_uid)
-                });
+                .find(|promotion| promotion.defeated_uid == choice.source_uid);
+            let resource_owner_uid = match promotion {
+                Some(promotion)
+                    if managers.fight_version() == FightVersion::V6
+                        || promotion.queued_reserve.is_some() =>
+                {
+                    Some(promotion.entering_uid)
+                }
+                Some(_) => None,
+                None if matches!(
+                    managers.entity.roster_lane(choice.source_uid),
+                    Some(RosterLane::Replaced | RosterLane::Inactive)
+                ) =>
+                {
+                    None
+                }
+                None => Some(choice.source_uid),
+            };
             push_attributed_cue(
                 &mut result.frames,
                 choice.source_uid,

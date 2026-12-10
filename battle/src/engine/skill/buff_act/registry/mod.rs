@@ -1,4 +1,3 @@
-use crate::engine::fight::versions::FightVersion;
 #[macro_use]
 mod schema;
 
@@ -10,6 +9,7 @@ mod model;
 use crate::engine::{
     event::{
         kind::EventKind,
+        payload::HitEvent,
         subscription::{PublicationPhase, ReactionTiming},
     },
     skill::rule::{DefinitionKey, SetupStage, output::RuleOp},
@@ -31,6 +31,10 @@ pub fn has_authored_description(db: &config::GameDB, description_key: &str) -> b
 #[cfg(test)]
 use feature::{BuffActParseError, parse_integer_projection};
 
+#[cfg(test)]
+pub(crate) use definitions::PERIODIC_CURE_KEY;
+pub(crate) use definitions::{ATTR_BY_LOST_HP_KEY, DEADLY_POISON_KEY};
+
 pub fn definitions() -> impl Iterator<Item = &'static BuffActDefinition> {
     definitions::DEFINITIONS.iter()
 }
@@ -45,11 +49,7 @@ pub(crate) fn expiry_publication(
     feature: &[i32],
     act_type: &str,
     stage: i32,
-    fight_version: FightVersion,
 ) -> Option<PublicationPhase> {
-    if fight_version != FightVersion::V7 {
-        return None;
-    }
     let [opcode, attribute, ..] = feature else {
         return None;
     };
@@ -94,19 +94,25 @@ pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) 
         })
 }
 
+pub(crate) fn defeating_hit_receipt(key: DefinitionKey, hit: &HitEvent) -> Option<EventKind> {
+    let receipt = find(key.opcode, key.type_name)?
+        .runtime
+        .defeating_hit_receipt?;
+    (receipt.accepts)(hit).then_some(receipt.subscription)
+}
+
 #[cfg(test)]
 pub fn runtime_marker(key: DefinitionKey) -> Option<RuntimeMarker> {
     find(key.opcode, key.type_name)?.runtime.marker
 }
 
 pub fn runtime_event(act_id: i32, act_type: &str, effect_time: i32) -> Option<EventKind> {
-    if let Some(definition) = find(act_id, act_type) {
-        if !definition.runtime.effect_time_subscription {
-            return None;
-        }
-        if let Some(event) = definition.runtime.event_override {
-            return Some(event);
-        }
+    let definition = find(act_id, act_type)?;
+    if !definition.runtime.effect_time_subscription {
+        return None;
+    }
+    if let Some(event) = definition.runtime.event_override {
+        return Some(event);
     }
     match super::effect_time::classify(effect_time) {
         super::effect_time::BuffActEvent::Runtime(event) => Some(event),
@@ -198,6 +204,10 @@ pub fn destination(
             .is_some()
             .then_some(BuffActDestination::LinkedSkill)
     })
+}
+
+pub(crate) fn defeating_hit_charge(opcode: i32, type_name: &str) -> Option<DefeatingHitCharge> {
+    find(opcode, type_name)?.state.defeating_hit_charge
 }
 
 #[cfg(test)]

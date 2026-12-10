@@ -104,17 +104,21 @@ impl CardManager {
                 .map(|(index, _)| index),
             PlaySource::Team(_) => None,
         };
-        let source = match source {
-            PlaySource::Hand(index) => self.deck.take_for_play(index)?,
-            PlaySource::Team(index) => self.team_cards.remove(index),
-        };
         let resolved_skill_id = choice.as_ref().and_then(|choice| choice.played.skill_id);
         let caster_uid = choice
             .as_ref()
             .and_then(|choice| choice.played.uid)
             .filter(|uid| *uid != 0)
-            .or(source.uid)
+            .or(self.play_source_card(source).uid)
             .unwrap_or_default();
+        let hand_anchor = match source {
+            PlaySource::Hand(index) => self.hand_anchor(index, caster_uid),
+            PlaySource::Team(_) => None,
+        };
+        let source = match source {
+            PlaySource::Hand(index) => self.deck.take_for_play(index)?,
+            PlaySource::Team(index) => self.team_cards.remove(index),
+        };
         let skill_id = if has_choice {
             resolved_skill_id
         } else {
@@ -124,14 +128,21 @@ impl CardManager {
         if skill_id == 0 {
             return None;
         }
-        let action_index = self.played.len() as i32 + 1;
+        let action_index = self.last_action_index() + 1;
+        let history = self.played_history.entry(caster_uid).or_default();
+        let history_index = history.len();
+        history.push(skill_id);
 
         let played = PlayedCard {
             card: source,
             caster_uid,
             card_index: action_index,
+            history_index,
             hand_index,
+            hand_anchor,
             skill_id,
+            judged_rank: None,
+            ultimate_rank: None,
             uses_action_point: false,
             rank_change_pending: false,
             rewritten: false,
@@ -139,10 +150,6 @@ impl CardManager {
             recorded_skill,
         };
         self.played.push(played.clone());
-        self.played_history
-            .entry(played.caster_uid)
-            .or_default()
-            .push(played.skill_id);
         Some(played)
     }
 }

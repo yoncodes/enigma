@@ -1,5 +1,7 @@
 use super::*;
 
+mod incoming_ultimate;
+
 #[test]
 fn card_anchor_conditions_read_the_committed_hand_order() {
     init_config();
@@ -21,13 +23,15 @@ fn card_anchor_conditions_read_the_committed_hand_order() {
         card_type: Some(card_type),
         ..Default::default()
     };
-    let matches = |hand, card_index, opcode, arg| {
+    let matches = |hand, card_indices: &[usize], active_card_index, opcode, arg| {
         let mut managers = BattleManagers::seeded(&fight);
         managers.card.reset(hand, Vec::new(), 3);
-        managers
-            .card
-            .play_card(card_index, None, None, None, None)
-            .unwrap();
+        for &card_index in card_indices {
+            managers
+                .card
+                .play_card(card_index, None, None, None, None)
+                .unwrap();
+        }
         conditions_match(
             &[exact_condition(opcode, "UnnamedCardAnchor", &[arg])],
             10,
@@ -35,17 +39,24 @@ fn card_anchor_conditions_read_the_committed_hand_order() {
             Some(&managers),
             &pool,
             TargetContext {
-                active_card_index: 1,
+                active_card_index,
                 ..Default::default()
             },
         )
     };
     let anchor = sonettobuf::card_info::CardType::Skill3 as i32;
 
-    assert!(matches(vec![card(2, anchor), card(1, 0)], 1, 790203, "1"));
-    assert!(!matches(vec![card(2, anchor), card(1, 0)], 1, 790210, "2"));
-    assert!(matches(vec![card(1, 0), card(2, anchor)], 0, 790210, "2"));
-    assert!(!matches(vec![card(1, 0), card(2, anchor)], 0, 790203, "1"));
+    let anchor_first = || vec![card(2, anchor), card(1, 0)];
+    let anchor_last = || vec![card(1, 0), card(2, anchor)];
+
+    assert!(matches(anchor_first(), &[1], 1, 790203, "1"));
+    assert!(!matches(anchor_first(), &[1], 1, 790210, "2"));
+    assert!(matches(anchor_last(), &[0], 1, 790210, "2"));
+    assert!(!matches(anchor_last(), &[0], 1, 790203, "1"));
+    assert!(matches(anchor_first(), &[1, 0], 1, 790203, "1"));
+    assert!(matches(anchor_last(), &[0, 0], 1, 790210, "2"));
+    assert!(!matches(anchor_first(), &[0, 0], 2, 790203, "1"));
+    assert!(!matches(anchor_last(), &[1, 0], 2, 790210, "2"));
 }
 
 #[test]
@@ -128,7 +139,7 @@ fn hand_skill_presence_reads_the_committed_spelldock() {
 }
 
 #[test]
-fn round_incantation_rank_count_reads_only_allied_played_cards() {
+fn round_incantation_rank_count_reads_completed_allied_judged_ranks() {
     init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -194,13 +205,22 @@ fn round_incantation_rank_count_reads_only_allied_played_cards() {
         )
     };
 
+    let complete = |managers: &mut BattleManagers, index: usize, rank: i32| {
+        let played = &managers.card.played()[index];
+        managers
+            .card
+            .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+                source_uid: played.caster_uid,
+                skill_id: played.skill_id,
+                card_index: played.card_index,
+                judged_rank: Some(rank),
+                ..Default::default()
+            });
+    };
+    complete(&mut managers, 0, 2);
+    complete(&mut managers, 2, 3);
     assert!(!matches(&managers));
-    managers.card.add_to_hand(sonettobuf::CardInfo {
-        uid: Some(11),
-        skill_id: Some(30950122),
-        ..Default::default()
-    });
-    managers.card.play_card(0, None, None, None, None).unwrap();
+    complete(&mut managers, 1, 2);
     assert!(matches(&managers));
 }
 
@@ -233,6 +253,63 @@ fn owner_incantation_rank_rejects_an_ally_action() {
     assert!(matches(10, 1));
     assert!(matches(10, 2));
     assert!(matches(10, 3));
+}
+
+#[test]
+fn active_ally_use_requires_the_configured_caster() {
+    use crate::engine::{
+        runtime::determinism::RoundDeterminism,
+        skill::{
+            action::SkillExecutionMode,
+            target::{TargetRequest, TargetResolver},
+        },
+    };
+
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: [10, 11]
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    current_hp: Some(100),
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(502212, "ActiveUseSkill", &["0"]);
+    let matches = |code, actor| {
+        let context = TargetContext {
+            active_skill_source_uid: actor,
+            active_skill_mode: SkillExecutionMode::Active,
+            direct_skill_body: true,
+            ..Default::default()
+        };
+        let request = TargetRequest {
+            code,
+            raw: Vec::new(),
+        };
+        let targets = TargetResolver::resolve(
+            &request,
+            308301412,
+            10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            context,
+        );
+        condition_matches(&condition, 10, &targets, None, &pool, context)
+    };
+
+    assert!(matches(101, 10));
+    assert!(matches(101, 11));
+    assert!(!matches(102, 10));
+    assert!(matches(102, 11));
+    assert!(matches(103, 10));
+    assert!(!matches(103, 11));
 }
 
 #[test]
@@ -331,6 +408,23 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
             crate::engine::skill::action::SkillExecutionMode::Active,
         ));
     }
+    crate::test_support::init_config();
+    let tagged = crate::engine::skill::condition::parse_conditions(
+        crate::test_support::game_data(),
+        "1021203#113&502203#0",
+    );
+    assert!(matches(
+        &tagged[1],
+        10,
+        0,
+        crate::engine::skill::action::SkillExecutionMode::Active,
+    ));
+    assert!(!matches(
+        &tagged[1],
+        10,
+        0,
+        crate::engine::skill::action::SkillExecutionMode::DeviceCard,
+    ));
     assert!(matches(
         &exact_condition(501212, "UseHurtSkill", &[]),
         10,
@@ -534,6 +628,66 @@ fn use_ex_skill_checks_the_active_skill_payload() {
 }
 
 #[test]
+fn ultimate_triggers_recognize_active_configured_assist_ultimates() {
+    use crate::engine::skill::action::SkillExecutionMode;
+    use sonettobuf::{AssistBossInfo, AssistBossSkillInfo};
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(3),
+                ex_skill: Some(0),
+                ..Default::default()
+            }),
+            assist_boss_info: Some(AssistBossInfo {
+                skills: [12310012, 12310016]
+                    .into_iter()
+                    .map(|id| AssistBossSkillInfo {
+                        skill_id: Some(id),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    for (uid, id, mode, expected) in [
+        (-2, 12310012, SkillExecutionMode::Active, true),
+        (-2, 12310012, SkillExecutionMode::Nested, false),
+        (-2, 12310016, SkillExecutionMode::Active, false),
+        (10, 12310012, SkillExecutionMode::Active, false),
+    ] {
+        for opcode in [25201, 25210] {
+            let condition = exact_condition(opcode, "UseExSkill", &[]);
+            assert_eq!(
+                condition_matches(
+                    &condition,
+                    -2,
+                    &[-2],
+                    Some(&managers),
+                    &pool,
+                    TargetContext {
+                        active_skill_id: id,
+                        active_skill_source_uid: uid,
+                        active_skill_mode: mode,
+                        ..Default::default()
+                    },
+                ),
+                expected,
+                "condition {opcode}, assist skill {id} in {mode:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn negated_use_ex_skill_matches_basic_incantations_only() {
     init_config();
     let managers = BattleManagers::default();
@@ -662,6 +816,116 @@ fn teammate_ex_skill_requires_the_other_ally_as_runtime_source() {
 }
 
 #[test]
+fn teammate_ex_skill_recognizes_active_v7_assist_ultimates_on_its_side() {
+    use crate::engine::skill::action::SkillExecutionMode::{Active, Nested};
+
+    init_config();
+    let condition = exact_condition(720212, "TeammateUseExSkill", &[]);
+    let assist = |uid| FightEntityInfo {
+        uid: Some(uid),
+        ex_skill: Some(0),
+        ..Default::default()
+    };
+    for version in [6, 7] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    ..Default::default()
+                }],
+                assist_boss: Some(assist(-2)),
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                assist_boss: Some(assist(-3)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        for (owner, caster, skill, mode, expected) in [
+            (10, -2, 1251001, Active, version == 7),
+            (10, -2, 12510011, Active, version == 7),
+            (10, -2, 12510031, Active, false),
+            (10, -2, 1251001, Nested, false),
+            (10, -3, 1251001, Active, false),
+            (10, 0, 1251001, Active, false),
+            (-2, -2, 1251001, Active, false),
+        ] {
+            assert_eq!(
+                condition_matches(
+                    &condition,
+                    owner,
+                    &[owner],
+                    Some(&managers),
+                    &pool,
+                    TargetContext {
+                        active_skill_source_uid: caster,
+                        active_skill_id: skill,
+                        active_skill_mode: mode,
+                        ..Default::default()
+                    },
+                ),
+                expected,
+                "V{version}, owner {owner}, caster {caster}, skill {skill}, {mode:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn action_ultimate_recognizes_active_v7_assist_ultimates() {
+    use crate::engine::skill::action::SkillExecutionMode::{Active, Device, DeviceCard};
+
+    init_config();
+    let condition = exact_condition(25212, "UseExSkill", &[]);
+    for version in [6, 7] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    ex_skill: Some(100),
+                    ..Default::default()
+                }],
+                assist_boss: Some(FightEntityInfo {
+                    uid: Some(-2),
+                    model_id: Some(5),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let matches = |active_skill_source_uid, active_skill_id, active_skill_mode| {
+            condition_matches(
+                &condition,
+                -2,
+                &[10],
+                Some(&managers),
+                &pool,
+                TargetContext {
+                    active_skill_source_uid,
+                    active_skill_id,
+                    active_skill_mode,
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(matches(10, 100, Active));
+        assert_eq!(matches(-2, 1251001, Active), version == 7);
+        assert_eq!(matches(-2, 12510011, Active), version == 7);
+        assert!(!matches(-2, 12510031, Active));
+        assert!(!matches(-2, 1251001, Device));
+        assert!(!matches(-2, 1251001, DeviceCard));
+    }
+}
+
+#[test]
 fn effect_entity_supplies_the_selected_actor_gate_for_ally_ultimates() {
     init_config();
     let managers = BattleManagers::default();
@@ -683,18 +947,8 @@ fn effect_entity_supplies_the_selected_actor_gate_for_ally_ultimates() {
         }),
         ..Default::default()
     });
-    let ultimate = ParsedCondition {
-        opcode: 25212,
-        type_name: "UseExSkill".into(),
-        kind: ParsedConditionKind::UseExSkill { slot: 0 },
-        raw_args: Vec::new(),
-    };
-    let effect_entity = ParsedCondition {
-        opcode: 737212,
-        type_name: "IsEffectEntity".into(),
-        kind: ParsedConditionKind::ActiveSkillSourceIsTarget,
-        raw_args: Vec::new(),
-    };
+    let ultimate = exact_condition(25212, "UseExSkill", &[]);
+    let effect_entity = exact_condition(737212, "IsEffectEntity", &[]);
     let matches = |conditions: &[ParsedCondition], condition_targets: &[i64]| {
         conditions_match(
             conditions,
@@ -801,14 +1055,12 @@ fn ally_ultimate_and_summon_selectors_use_runtime_owners() {
     let mut managers = BattleManagers::seeded(&fight);
     managers.summon.add(10, 10, 150011, 1, 1);
     managers.summon.add(10, 10, 150021, 1, 1);
-    let matches = |kind, condition_targets: &[i64], active_skill_source_uid, active_skill_id| {
+    let matches = |condition: ParsedCondition,
+                   condition_targets: &[i64],
+                   active_skill_source_uid,
+                   active_skill_id| {
         condition_matches(
-            &ParsedCondition {
-                opcode: 25212,
-                type_name: String::new(),
-                kind,
-                raw_args: Vec::new(),
-            },
+            &condition,
             10,
             condition_targets,
             Some(&managers),
@@ -823,42 +1075,37 @@ fn ally_ultimate_and_summon_selectors_use_runtime_owners() {
     };
 
     assert!(matches(
-        ParsedConditionKind::UseExSkill { slot: 0 },
+        exact_condition(25212, "UseExSkill", &[]),
         &[10],
         11,
         999
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 1, rank: 0 },
+        exact_condition(66203, "UseSpecificSkill", &["1", "0"]),
         &[10],
         10,
         30740121
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 4, rank: 0 },
+        exact_condition(66210, "UseSpecificSkill", &["4"]),
         &[10],
         10,
         30740121
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 3, rank: 0 },
+        exact_condition(66203, "UseSpecificSkill", &["3", "0"]),
         &[10],
         10,
         30740141
     ));
     assert!(matches(
-        ParsedConditionKind::SpecificSkill { group: 5, rank: 1 },
+        exact_condition(66203, "UseSpecificSkill", &["5", "1"]),
         &[10],
         10,
         30740121
     ));
     assert!(matches(
-        ParsedConditionKind::GroupSummonedCount {
-            owner_model_id: 3074,
-            required_level: 0,
-            compare: ConditionCompare::Equal,
-            count: 2,
-        },
+        exact_condition(524302, "GroupSummonedNumEqual", &["3074", "0", "2"]),
         &[10],
         10,
         0
@@ -887,4 +1134,42 @@ fn divination_attack_type_rejects_nonattacking_mass_actions() {
             expected
         );
     }
+}
+
+#[test]
+fn resonance_energy_active_use_matches_non_ultimate_slots_only() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(502203, "ActiveUseSkill", &["4"]);
+    let matches = |active_skill_slot| {
+        condition_matches(
+            &condition,
+            10,
+            &[10],
+            None,
+            &pool,
+            TargetContext {
+                active_skill_source_uid: 10,
+                active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Device,
+                active_skill_slot,
+                direct_skill_body: true,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(1));
+    assert!(matches(2));
+    assert!(!matches(3));
 }

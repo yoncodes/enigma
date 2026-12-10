@@ -3,12 +3,16 @@ use super::super::{
 };
 use super::*;
 
+mod immunity;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuffChanges {
     pub origin: CommandOrigin,
+    depletion: Option<BuffDepletion>,
     pub(crate) burn_application: Option<BurnApplication>,
     pub change: BuffReplaceResult,
     pub lifecycle_transitions: Vec<BuffLifecycleTransition>,
+    causing_immunity_charge: Option<BuffLifecycleTransition>,
     pub pre_add_refreshes: usize,
     pub fanout: Vec<BuffFanoutResult>,
     pub pre_add_markers_before_remove: bool,
@@ -43,6 +47,26 @@ pub struct BuffReplacementParts {
 pub enum BuffLifecycleTransition {
     Removed(BuffRemoveResult),
     Refreshed(BuffUpdateResult),
+    Rejected(crate::engine::manager::buff::BuffRejectResult),
+}
+
+impl BuffLifecycleTransition {
+    fn change(&self) -> BuffReplaceResult {
+        match self {
+            Self::Removed(removed) => BuffReplaceResult {
+                removed: vec![removed.clone()],
+                ..Default::default()
+            },
+            Self::Refreshed(refreshed) => BuffReplaceResult {
+                refreshed: vec![refreshed.clone()],
+                ..Default::default()
+            },
+            Self::Rejected(rejected) => BuffReplaceResult {
+                rejected: Some(rejected.clone()),
+                ..Default::default()
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,7 +97,13 @@ impl BuffChanges {
         origin: CommandOrigin,
         change: BuffReplaceResult,
     ) -> Self {
-        Self::without_refresh_echo(catalog, origin, change)
+        // Setting the amount of an existing instance is not a reapplication, so no refresh markers follow it.
+        let mut changes = Self::without_refresh_echo(catalog, origin, change);
+        changes
+            .refresh_wire
+            .iter_mut()
+            .for_each(|wire| wire.markers.clear());
+        changes
     }
 
     pub(super) fn without_refresh_echo(
@@ -187,7 +217,9 @@ impl BuffChanges {
             burn_application: None,
             change,
             lifecycle_transitions: Vec::new(),
+            causing_immunity_charge: None,
             pre_add_refreshes: 0,
+            depletion: None,
             fanout,
             pre_add_markers_before_remove,
             refresh_wire,
@@ -244,6 +276,11 @@ impl BuffChanges {
         transitions: Vec<BuffLifecycleTransition>,
     ) -> Self {
         self.lifecycle_transitions = transitions;
+        self
+    }
+
+    pub(super) fn with_depletion(mut self, depletion: Option<BuffDepletion>) -> Self {
+        self.depletion = depletion;
         self
     }
 
@@ -314,22 +351,12 @@ impl BuffChanges {
             return Vec::new();
         }
         let mut events = if self.lifecycle_transitions.is_empty() {
-            self.change.events(self.pre_add_refreshes)
+            self.change.events(self.pre_add_refreshes, self.depletion)
         } else {
             self.lifecycle_transitions
                 .iter()
-                .flat_map(|transition| match transition {
-                    BuffLifecycleTransition::Removed(removed) => BuffReplaceResult {
-                        removed: vec![removed.clone()],
-                        ..Default::default()
-                    }
-                    .events(0),
-                    BuffLifecycleTransition::Refreshed(refreshed) => BuffReplaceResult {
-                        refreshed: vec![refreshed.clone()],
-                        ..Default::default()
-                    }
-                    .events(0),
-                })
+                .chain(&self.causing_immunity_charge)
+                .flat_map(|transition| transition.change().events(0, self.depletion))
                 .collect()
         };
         for fanout in &self.fanout {
@@ -357,7 +384,7 @@ impl BuffChanges {
                         ..Default::default()
                     },
                 ] {
-                    events.extend(change.events(0));
+                    events.extend(change.events(0, None));
                 }
             }
             for added in &fanout.added {
@@ -366,7 +393,7 @@ impl BuffChanges {
                         added: Some(added.clone()),
                         ..Default::default()
                     }
-                    .events(0),
+                    .events(0, None),
                 );
             }
             for refreshed in &fanout.refreshed {
@@ -375,7 +402,7 @@ impl BuffChanges {
                         refreshed: vec![refreshed.update.clone()],
                         ..Default::default()
                     }
-                    .events(0),
+                    .events(0, None),
                 );
             }
         }

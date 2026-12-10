@@ -9,7 +9,8 @@ use crate::engine::{
 
 #[test]
 fn periodic_cure_uses_the_owners_effective_attack() {
-    let managers = BattleManagers::seeded(&Fight {
+    let fight = Fight {
+        version: Some(6),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -24,7 +25,8 @@ fn periodic_cure_uses_the_owners_effective_attack() {
             ..Default::default()
         }),
         ..Default::default()
-    });
+    };
+    let managers = BattleManagers::seeded(&fight);
     let subscriber = BuffActSubscriber {
         owner_uid: 10,
         source_uid: 10,
@@ -42,7 +44,7 @@ fn periodic_cure_uses_the_owners_effective_attack() {
     };
 
     assert!(matches!(
-        rule_ops(&managers, &subscriber, &BattleEvent::RoundStart),
+        round_start(&managers, &subscriber, &BattleEvent::RoundStart),
         Some(ops) if matches!(
             ops.as_slice(),
             [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
@@ -52,6 +54,89 @@ fn periodic_cure_uses_the_owners_effective_attack() {
             })))]
         )
     ));
+
+    let current = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        ..fight
+    });
+    assert!(matches!(
+        round_start(&current, &subscriber, &BattleEvent::RoundStart),
+        Some(ops) if matches!(
+            ops.as_slice(),
+            [
+                RuleOp::BuffFeatureMarker {
+                    target_uid: 10,
+                    effect_type,
+                    effect_num: 600104,
+                    buff_act_id: 201,
+                },
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+                    target_uid: 10,
+                    amount: 500,
+                    config_effect: 0,
+                    ..
+                })))
+            ] if *effect_type == EffectType::Cure as i32
+        )
+    ));
+}
+
+#[test]
+fn periodic_cure_at_full_hp_dispatches_without_an_activation() {
+    use crate::engine::{
+        runtime::determinism::RoundDeterminism,
+        skill::{buff_act, effect::SkillEffectCatalog, target::TargetPool},
+    };
+
+    let subscriber = BuffActSubscriber {
+        owner_uid: 10,
+        source_uid: 10,
+        buff_uid: 20,
+        buff_id: 30,
+        team_type: 1,
+        owner_alive: true,
+        amount: 1,
+        key: SubscriptionKey::new(EventKind::RoundStart, DefinitionKey::new(201, "Cure")),
+        act_type: "Cure".to_owned(),
+        effect_time: 102,
+        effect_condition: 0,
+        args: vec![0, AttrId::LostHp as i32, 200],
+        raw: "201#0#99#200".to_owned(),
+    };
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    for version in [6, 7] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let ops = buff_act::try_rule_ops(buff_act::registry::RuntimeContext {
+            managers: &managers,
+            pool: &TargetPool::from_fight(&fight),
+            catalog: &catalog,
+            determinism: &mut determinism,
+            subscriber: &subscriber,
+            event: Some(&BattleEvent::RoundStart),
+            paid_assist_grants: &[],
+        })
+        .unwrap()
+        .expect("a valid Cure tick can heal zero");
+        assert!(ops.is_empty());
+    }
 }
 
 #[test]
@@ -99,7 +184,7 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         buff_id: 30091111,
         team_type: 1,
         owner_alive: true,
-        amount: 1,
+        amount: 2,
         key: SubscriptionKey::new(
             EventKind::BeAttacked,
             DefinitionKey::new(849, "AdvancedCure"),
@@ -123,16 +208,26 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
 
     assert!(matches!(
-        rule_ops(&managers, &subscriber, &event),
+        advanced(&managers, &subscriber, &event),
         Some(ops) if matches!(
             ops.as_slice(),
             [
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+                    amount: 2_000,
+                    config_effect: 849,
+                    source_uid: 10,
+                    target_uid: 20,
+                    ..
+                }))),
                 RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
                     amount: 2_000,
                     config_effect: 849,
@@ -151,6 +246,16 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         )
     ));
 
+    let periodic = advanced(&managers, &subscriber, &BattleEvent::RoundStart).unwrap();
+    assert_eq!(periodic.len(), 2);
+    assert!(periodic.iter().all(|op| matches!(
+        op,
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+            amount: 2_000,
+            ..
+        })))
+    )));
+
     let mut inactive = subscriber.clone();
     inactive.owner_uid = 10;
     inactive.buff_uid = 31;
@@ -162,14 +267,14 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         ..hit
     });
     assert!(matches!(
-        rule_ops(&managers, &inactive, &inactive_event),
+        advanced(&managers, &inactive, &inactive_event),
         Some(ops) if ops.is_empty()
     ));
 
     let mut killed = managers;
     killed.hp.lose(20, 300, 0, None);
     assert!(matches!(
-        rule_ops(&killed, &subscriber, &event),
+        advanced(&killed, &subscriber, &event),
         Some(ops) if ops.is_empty()
     ));
 }

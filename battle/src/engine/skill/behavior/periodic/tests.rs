@@ -16,7 +16,7 @@ use crate::engine::{
 };
 
 #[test]
-fn poison_settlement_repeats_scaled_damage_without_consuming_duration() {
+fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -51,25 +51,26 @@ fn poison_settlement_repeats_scaled_damage_without_consuming_duration() {
         domain: RuleDomain::Behavior,
         key: DefinitionKey::new(1, "AddBuff"),
     };
-    let buff_uids = [31420000, 31040005].map(|buff_id| {
-        managers
-            .execute_buff(BuffCommand::Grant(BuffGrant {
-                origin,
-                source_uid: 10,
-                target_uid: -1,
-                buff_id,
-                amount: None,
-                occurrences: 1,
-                child_uid_reservations: 0,
-            }))
-            .unwrap()
-            .change
-            .added
-            .unwrap()
-            .buff
-            .uid
-            .unwrap()
-    });
+    let buff_uids =
+        [(31420000, None), (31040001, Some(3)), (31040005, None)].map(|(buff_id, amount)| {
+            managers
+                .execute_buff(BuffCommand::Grant(BuffGrant {
+                    origin,
+                    source_uid: 10,
+                    target_uid: -1,
+                    buff_id,
+                    amount,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                }))
+                .unwrap()
+                .change
+                .added
+                .unwrap()
+                .buff
+                .uid
+                .unwrap()
+        });
     let pool = TargetPool::from_fight(&fight);
     let behavior = ParsedBehavior::from_spec(
         BehaviorSpec::new(60083, "SettleDotAndCostDotDuration"),
@@ -119,5 +120,87 @@ fn poison_settlement_repeats_scaled_damage_without_consuming_duration() {
             managers.buff.snapshot(-1, buff_uid).unwrap().duration,
             Some(2)
         );
+    }
+    let cast = 30980151;
+    let effect = 22100003;
+    let mut scheduled = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60073, "SettleDotAndCostDotDuration"),
+        vec![1, 0, 1000],
+        vec!["1".into(), "0".into(), "1000".into()],
+    );
+    scheduled.effect_id = effect;
+    assert!(supports_scheduled(&scheduled));
+    let mut ignored_duration = scheduled.clone();
+    ignored_duration.args[1] = 1;
+    assert!(!supports_scheduled(&ignored_duration));
+
+    for locked in [false, true] {
+        if locked {
+            managers
+                .execute_buff(BuffCommand::Grant(BuffGrant {
+                    origin,
+                    source_uid: 10,
+                    target_uid: -1,
+                    buff_id: 30980131,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                }))
+                .unwrap();
+        }
+        let ops = ScheduledHandler::emit_ops(
+            BehaviorOpContext {
+                source_uid: -1,
+                source_team: 2,
+                target_uid: -1,
+                active_skill_id: cast,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &scheduled,
+        )
+        .unwrap();
+
+        assert_eq!(ops.len(), 7);
+        let losses = ops
+            .iter()
+            .filter_map(|op| match op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) => Some(loss),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            losses.iter().map(|loss| loss.amount).collect::<Vec<_>>(),
+            [400, if locked { 840 } else { 600 }, 200]
+        );
+        assert!(losses.iter().all(|loss| loss.source_uid == 10
+            && loss.config_effect == 60073
+            && loss.hurt.as_ref().is_some_and(|hurt| hurt.from_uid == 10
+                && hurt.skill_id == cast
+                && hurt.effect_id == effect
+                && hurt.buff_act_id == 0
+                && hurt.buff_uid == 0
+                && hurt.damage_from
+                    == crate::engine::manager::hp::HurtDamageFromType::SkillEffect)));
+        crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            &crate::engine::skill::effect::SkillEffectCatalog::default(),
+            &mut determinism,
+            TargetContext::default(),
+            ops,
+        )
+        .unwrap();
+        for buff_uid in buff_uids {
+            assert_eq!(
+                managers.buff.snapshot(-1, buff_uid).unwrap().duration,
+                Some(1)
+            );
+        }
     }
 }

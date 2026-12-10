@@ -81,6 +81,7 @@ fn context<'a>(
         determinism,
         subscriber,
         event: Some(event),
+        paid_assist_grants: &[],
     }
 }
 

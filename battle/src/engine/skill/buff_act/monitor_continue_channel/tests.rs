@@ -5,6 +5,112 @@ use crate::engine::{
 };
 
 #[test]
+fn only_final_charge_spent_by_the_linked_attack_ends_the_channel() {
+    use crate::engine::{
+        runtime::{determinism::RoundDeterminism, drain::run_event},
+        skill::{
+            buff_act::{configured_command_origin, registry::BuffActKind},
+            effect::SkillEffectCatalog,
+            target::TargetContext,
+        },
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let holder = 10;
+    let monitor = configured_command_origin(1024, BuffActKind::MonitorContinueChannel).unwrap();
+    let linked =
+        configured_command_origin(1026, BuffActKind::CreateMaxHpAdditionalDamageAndRemove).unwrap();
+    let cases = [
+        (
+            31_260_131,
+            31_260_151,
+            2,
+            true,
+            BuffCommand::ConsumeCount as fn(BuffConsume) -> BuffCommand,
+        ),
+        (
+            109_330_263,
+            109_330_264,
+            1,
+            true,
+            BuffCommand::ConsumeAttackCharge,
+        ),
+        (31_260_131, 31_260_151, 1, false, BuffCommand::Consume),
+        (31_260_131, 31_260_151, 1, false, |consume| {
+            BuffCommand::Remove(BuffRemove {
+                origin: consume.origin,
+                target_uid: consume.target_uid,
+                selector: BuffRemoveSelector::Uid(2),
+            })
+        }),
+    ];
+    for (channel, prerequisite, count, should_end, command) in cases {
+        let buff = |uid, buff_id, count| BuffInfo {
+            uid: Some(uid),
+            buff_id: Some(buff_id),
+            from_uid: Some(holder),
+            count,
+            ..Default::default()
+        };
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(holder),
+                    current_hp: Some(100),
+                    team_type: Some(1),
+                    buffs: vec![
+                        buff(1, channel, None),
+                        buff(2, prerequisite, Some(count)),
+                        buff(3, 31_260_141, None),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let spend = |origin, uid| BuffConsume {
+            origin,
+            target_uid: holder,
+            selector: BuffSelector::Uid(uid),
+            amount: 1,
+            depleted: DepletedBuff::Remove,
+        };
+        let mut settle = |command, channel_active| {
+            let changes = managers.execute_buff(command).unwrap();
+            for event in changes.events() {
+                run_event(
+                    &mut managers,
+                    &pool,
+                    &catalog,
+                    &mut determinism,
+                    TargetContext {
+                        current_round: 1,
+                        ..Default::default()
+                    },
+                    event,
+                )
+                .unwrap();
+            }
+            assert_eq!(
+                managers.buff.has_buff_id_or_type(holder, channel),
+                channel_active,
+                "channel carrier {channel}"
+            );
+        };
+        settle(BuffCommand::Consume(spend(monitor, 3)), true);
+        for remaining in (0..count).rev() {
+            settle(command(spend(linked, 2)), remaining > 0 || !should_end);
+        }
+    }
+}
+
+#[test]
 fn after_skill_keeps_the_configured_consume_then_grant_order() {
     let subscriber = BuffActSubscriber {
         owner_uid: 10,

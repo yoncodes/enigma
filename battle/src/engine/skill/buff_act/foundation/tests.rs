@@ -76,6 +76,7 @@ fn damage(amount: i32) -> HpCommand {
         amount,
         config_effect: 1,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -91,6 +92,7 @@ fn damage(amount: i32) -> HpCommand {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })
 }
 

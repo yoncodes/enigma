@@ -349,6 +349,56 @@ fn settlement_advances_only_matching_take_stage_durations() {
 }
 
 #[test]
+fn poison_lock_preserves_only_its_holders_poison_duration() {
+    use crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT;
+
+    init_config();
+    let buff = |uid, id, layer, duration| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(id),
+        from_uid: Some(10),
+        layer,
+        duration: Some(duration),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![
+                        buff(20, 30980131, None, 0),
+                        buff(21, 31040005, None, 1),
+                        buff(22, 31040001, Some(3), 2),
+                        buff(23, 30980121, None, 2),
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    buffs: vec![buff(24, 31040005, None, 2)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
+    assert_eq!(manager.snapshot(10, 21).unwrap().duration, Some(1));
+    assert_eq!(manager.snapshot(10, 22).unwrap().duration, Some(2));
+    assert_eq!(manager.snapshot(10, 23).unwrap().duration, Some(1));
+    assert_eq!(manager.snapshot(11, 24).unwrap().duration, Some(1));
+
+    manager.delete(10, 20);
+    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
+    assert!(manager.snapshot(10, 21).is_none());
+    assert_eq!(manager.snapshot(10, 22).unwrap().duration, Some(1));
+}
+
+#[test]
 fn duration_updates_follow_requested_owner_order() {
     init_config();
     let fight = Fight {
@@ -500,7 +550,7 @@ fn timer_expiry_distinguishes_linked_removal_with_the_same_uid() {
     let changes = manager.advance_durations_for_snapshot(ROUND_START_DURATION, &[10], &[20]);
     let removals = changes
         .iter()
-        .flat_map(|result| result.events(0))
+        .flat_map(|result| result.events(0, None))
         .filter_map(|event| match event {
             BattleEvent::BuffRemoved(change) => Some((change.target_uid, change.expiry)),
             _ => None,

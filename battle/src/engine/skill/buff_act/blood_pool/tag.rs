@@ -1,5 +1,6 @@
 use crate::engine::{
-    event::payload::BattleEvent,
+    event::{kind::EventKind, payload::BattleEvent},
+    fight::versions::FightVersion,
     manager::{BattleManagers, buff::ActiveBuffFeature},
     mechanic::{bloodtithe, heat_scale},
     skill::{
@@ -38,8 +39,14 @@ pub fn setup_rule_ops(
                     .collect(),
             )
         }
+        SetupStage::Unconditional if managers.fight_version() == FightVersion::V7 => {
+            Some(Vec::new())
+        }
         SetupStage::Unconditional | SetupStage::RoundStart => Some(
-            bloodtithe::rule::sync_base_max_rule_op(managers, feature)
+            buff_act::feature_command_origin(feature)
+                .and_then(|origin| {
+                    bloodtithe::rule::sync_base_max_rule_op(managers, feature.team_type, origin)
+                })
                 .into_iter()
                 .collect(),
         ),
@@ -97,6 +104,16 @@ pub fn rule_ops(
                 *skill_id,
             )
         }
+        BattleEvent::Kind(EventKind::DefenderReservePromoted)
+            if managers.fight_version() == FightVersion::V7 =>
+        {
+            buff_act::command_origin(subscriber)
+                .and_then(|origin| {
+                    bloodtithe::rule::sync_base_max_rule_op(managers, subscriber.team_type, origin)
+                })
+                .into_iter()
+                .collect()
+        }
         BattleEvent::GaugeChanged(change) => {
             bloodtithe::rule::faith_ex_point_rule_ops(managers, change)
         }
@@ -104,3 +121,6 @@ pub fn rule_ops(
     };
     Some(ops.into_iter().map(BuffActRuleOp::causing).collect())
 }
+
+#[cfg(test)]
+mod tests;

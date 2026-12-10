@@ -626,3 +626,53 @@ fn ally_action_grants_use_the_configured_uid_for_special_self_layers() {
         assert_eq!(grant_plan(&plan).uid.unwrap().uid, expected_uid);
     }
 }
+
+#[test]
+fn repeated_configured_grants_refresh_count_on_the_existing_uid() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let hp = HpManager::default();
+    let grant = |buff_id| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    let first = manager.execute(&hp, grant(301)).unwrap();
+    let initial = first.change.added.unwrap().buff;
+    assert_eq!(initial.count, Some(1));
+
+    let second = manager.execute(&hp, grant(301)).unwrap();
+    assert!(second.change.added.is_none());
+    assert_eq!(second.change.refreshed.len(), 1);
+    assert_eq!(second.change.refreshed[0].after.uid, initial.uid);
+    assert_eq!(second.change.refreshed[0].after.count, Some(2));
+
+    let first_poison = manager.execute(&hp, grant(30560101)).unwrap();
+    let second_poison = manager.execute(&hp, grant(30560101)).unwrap();
+    assert_ne!(
+        first_poison.change.added.unwrap().buff.uid,
+        second_poison.change.added.unwrap().buff.uid
+    );
+}

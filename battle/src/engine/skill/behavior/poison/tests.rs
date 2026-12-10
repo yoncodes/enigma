@@ -8,7 +8,7 @@ use crate::engine::{
 };
 
 #[test]
-fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
+fn catapult_grants_initial_instances_then_bounces() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -21,12 +21,15 @@ fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
             ..Default::default()
         }),
         defender: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(-1),
-                team_type: Some(2),
-                current_hp: Some(100),
-                ..Default::default()
-            }],
+            entitys: [-1, -2]
+                .into_iter()
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         }),
         ..Default::default()
@@ -36,14 +39,23 @@ fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
     let mut determinism = RoundDeterminism::default();
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
-    let behavior = ParsedBehavior::new(60074, "CatapultBuff", vec![1, 2, 2, 30980111, 1, 2]);
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [30980112],
+        [],
+    );
+    let slot = &catalog.get(30980112).unwrap().slots[0];
+    assert_eq!(
+        slot.active_phases().unwrap(),
+        [crate::engine::skill::action::SkillPhase::AfterDamage]
+    );
 
-    let ops = catapult_ops(
-        &mut BehaviorOpContext {
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
             source_uid: 10,
             source_team: 1,
             target_uid: -1,
-            active_skill_id: 1,
+            active_skill_id: 30980112,
             transfer_count: 1,
             event: None,
             managers: &managers,
@@ -52,33 +64,27 @@ fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
             modifiers: &mut modifiers,
             target: &mut target,
         },
-        &behavior,
+        &slot.behavior,
     )
     .unwrap();
 
-    assert_eq!(ops.len(), 3);
-    assert!(matches!(
-        &ops[0],
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::ReserveChildUids(
-            BuffChildUidReservation {
-                target_uid: -1,
-                count: 1,
-                ..
+    let recipients = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(grant))) => {
+                Some(grant.target_uid)
             }
-        )))
-    ));
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(recipients, [-1, -1, -2, -1, -2]);
     let mut events = crate::engine::event::bus::EventBus::default();
     for op in ops {
         crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
             .unwrap();
     }
-    assert_eq!(
-        managers.buff.buff_act_amount(
-            -1,
-            crate::engine::skill::buff_act::registry::BuffActKind::Poison
-        ),
-        2
-    );
+    assert_eq!(managers.buff.buff_id_amount(-1, 30980111), 3);
+    assert_eq!(managers.buff.buff_id_amount(-2, 30980111), 2);
 
     let conversion = ParsedBehavior::new(60110, "PoisonConvertToTargetBuff", vec![1, 31040013]);
     let ops = convert_poison_ops(
@@ -107,7 +113,7 @@ fn catapult_uses_configured_instances_and_stops_without_an_alternate_target() {
             -1,
             crate::engine::skill::buff_act::registry::BuffActKind::Poison
         ),
-        1
+        2
     );
     assert_eq!(managers.buff.buff_id_amount(-1, 31040013), 1);
 }
@@ -141,7 +147,7 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
     let mut determinism = RoundDeterminism::default();
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
-    let poison = ParsedBehavior::new(60074, "CatapultBuff", vec![1, 2, 3, 30980111, 1, 0]);
+    let poison = ParsedBehavior::new(60074, "CatapultBuff", vec![1, 2, 0, 30980111, 1, 3]);
     let mut context = BehaviorOpContext {
         source_uid: 10,
         source_team: 1,
@@ -156,7 +162,7 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
         target: &mut target,
     };
     let mut events = crate::engine::event::bus::EventBus::default();
-    for op in catapult_ops(&mut context, &poison).unwrap() {
+    for op in catapult::emit(&mut context, &poison).unwrap() {
         crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
             .unwrap();
     }

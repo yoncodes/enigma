@@ -385,10 +385,13 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
     let hp_outcome = |domain, key, delta| {
         RuleOutcome::Hp(Box::new(crate::engine::manager::HpExecution {
             resolved_heal: None,
+            redirected: None,
+            injury_bank: Vec::new(),
             changes: HpChanges {
                 origin: CommandOrigin { domain, key },
                 source_uid: 10,
                 target_uid: 10,
+                damage_immunity: None,
                 publishes_hit: true,
                 damage: None,
                 fake_hp_consumed: None,
@@ -400,6 +403,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                 shield_absorbed: None,
                 shield_granted: None,
                 max_hp: None,
+                next_segment: None,
                 hp: Some(HpChange {
                     target_uid: 10,
                     before: 100,
@@ -428,6 +432,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                 toughness: None,
                 kill: None,
                 death: None,
+                leech: None,
             },
             before_hp_markers: Vec::new(),
             after_hp_markers: Vec::new(),

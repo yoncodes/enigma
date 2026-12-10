@@ -1,6 +1,18 @@
 use super::*;
 
 #[test]
+fn monster_hp_segments_count_template_entries_at_scaled_life() {
+    crate::test_support::init_config();
+    let monster = Defender::test_monster(110_310_009, -1, 1, 2).unwrap();
+    let attr = monster.attr.unwrap();
+
+    assert_eq!(attr.multi_hp_idx, Some(0));
+    assert_eq!(attr.multi_hp_num, Some(3));
+    assert_eq!(monster.current_hp, attr.hp);
+    assert_ne!(attr.hp, Some(1_161_000));
+}
+
+#[test]
 fn unseeded_boss_uses_instance_job_scaling() {
     crate::test_support::init_config();
 

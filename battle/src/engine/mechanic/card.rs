@@ -6,6 +6,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
+        card::{CardInstanceId, start::hand_size_from_count},
         eureka::{EurekaState, PowerType},
         ex_point::ExPointKind,
     },
@@ -20,6 +21,75 @@ pub(crate) struct RefillLimit {
     base: usize,
     buffs_by_owner: Vec<RefillBuffs>,
     skill_delta: i32,
+    tuning_delta: i32,
+}
+
+#[derive(Default)]
+pub(crate) struct DealLimit {
+    pub(crate) hand_size: usize,
+    pub(crate) skill_slots: usize,
+    pub(crate) borrowed: BorrowedRefill,
+}
+
+impl DealLimit {
+    pub(crate) fn dealt_skill_slots(&self, counted_hand: usize, ordinary_retained: usize) -> usize {
+        let ordinary_hand = self
+            .hand_size
+            .saturating_sub(self.skill_slots)
+            .max(ordinary_retained);
+        self.skill_slots
+            .min(counted_hand.saturating_sub(ordinary_hand))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct BorrowedRefill(Vec<CardInstanceId>);
+
+impl BorrowedRefill {
+    pub(crate) fn after_deal(
+        managers: &BattleManagers,
+        pool: &TargetPool,
+        ordinary_size: usize,
+    ) -> Self {
+        Self(
+            counted_card_ids(managers, pool)
+                .skip(ordinary_size)
+                .collect(),
+        )
+    }
+
+    pub(crate) fn ordinary_before_deal(
+        &self,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> OrdinaryRefill {
+        OrdinaryRefill(
+            counted_card_ids(managers, pool)
+                .filter(|id| !self.0.contains(id))
+                .collect(),
+        )
+    }
+}
+
+pub(crate) struct OrdinaryRefill(Vec<CardInstanceId>);
+
+impl OrdinaryRefill {
+    pub(crate) fn retained(&self, managers: &BattleManagers, pool: &TargetPool) -> usize {
+        counted_card_ids(managers, pool)
+            .filter(|id| self.0.contains(id))
+            .count()
+    }
+}
+
+fn counted_card_ids<'a>(
+    managers: &'a BattleManagers,
+    pool: &'a TargetPool,
+) -> impl Iterator<Item = CardInstanceId> + 'a {
+    managers
+        .card
+        .hand_with_ids()
+        .filter(|(_, card)| CardMechanic.counts_toward_hand_limit(card, managers, pool))
+        .map(|(id, _)| id)
 }
 
 struct RefillBuffs {
@@ -39,7 +109,7 @@ pub(crate) struct RoundStartRefill<'a> {
 }
 
 impl RoundStartRefill<'_> {
-    pub(crate) fn after_expiry(self, events: &[BattleEvent]) -> usize {
+    pub(crate) fn after_expiry(self, events: &[BattleEvent]) -> DealLimit {
         let buff_delta = self.limit.buff_delta(|owner_uid, buff| {
             !events.iter().any(|event| {
                 matches!(event, BattleEvent::BuffRemoved(change)
@@ -53,6 +123,10 @@ impl RoundStartRefill<'_> {
 }
 
 impl RefillLimit {
+    fn opening(&self, floor: usize) -> DealLimit {
+        self.adjusted(self.base, self.buff_delta(|_, _| true), floor)
+    }
+
     pub(crate) fn is_reduced_by_buff(&self) -> bool {
         self.buff_delta(|_, _| true) < 0
     }
@@ -72,18 +146,20 @@ impl RefillLimit {
             .fold(0_i32, i32::saturating_add)
     }
 
-    fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> usize {
-        usize::try_from(
-            (base as i32)
-                .saturating_add(buff_delta)
-                .saturating_add(self.skill_delta)
-                .max(0),
-        )
-        .unwrap_or(usize::MAX)
-        .max(floor)
+    fn adjusted(&self, base: usize, buff_delta: i32, floor: usize) -> DealLimit {
+        let base = (base as i32)
+            .saturating_add(self.tuning_delta)
+            .saturating_add(buff_delta);
+        let hand_size = (base.saturating_add(self.skill_delta).max(0) as usize).max(floor);
+        let base_without_skill = (base.max(0) as usize).max(floor);
+        DealLimit {
+            hand_size,
+            skill_slots: hand_size.saturating_sub(base_without_skill),
+            borrowed: BorrowedRefill::default(),
+        }
     }
 
-    pub(crate) fn current(&self, fight: &Fight, managers: &BattleManagers) -> usize {
+    pub(crate) fn current(&self, fight: &Fight, managers: &BattleManagers) -> DealLimit {
         self.adjusted(
             self.roster_base(fight, managers),
             self.buff_delta(|_, _| true),
@@ -104,19 +180,23 @@ impl RefillLimit {
     }
 
     fn roster_base(&self, fight: &Fight, managers: &BattleManagers) -> usize {
-        let mut base = self.base;
-        if managers.fight_version() == FightVersion::V7
-            && fight
+        let version = managers.fight_version();
+        if version != FightVersion::V7
+            || fight
                 .attacker
                 .as_ref()
-                .is_some_and(|team| team.entitys.len() == 4)
+                .is_none_or(|team| team.entitys.len() != 4)
         {
-            let active = managers.entity.alive_combatants(1, &managers.hp).len();
-            if active == 3 && !managers.entity.team_has_pending_promotion(1, &managers.hp) {
-                base = active * 2;
-            }
+            return self.base;
         }
-        base
+        let active = managers.entity.alive_combatants(1, &managers.hp).len();
+        match active {
+            2 if !managers.entity.has_reserve_roster(1) => {
+                self.base.min(hand_size_from_count(active, version))
+            }
+            3 if !managers.entity.team_has_pending_promotion(1, &managers.hp) => active * 2,
+            _ => self.base,
+        }
     }
 }
 
@@ -155,12 +235,29 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> usize {
-        let limit = self.refill_limit(base, managers, pool);
-        limit.adjusted(
-            base,
-            limit.buff_delta(|_, _| true),
-            managers.card.refill_floor(),
-        )
+        self.opening_deal_limit(base, managers, pool).hand_size
+    }
+
+    pub(crate) fn opening_deal_limit(
+        &self,
+        base: usize,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> DealLimit {
+        self.refill_limit(base, managers, pool)
+            .opening(managers.card.refill_floor())
+    }
+
+    pub(crate) fn tuning_hand_limit(
+        &self,
+        base: usize,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+        delta: i32,
+    ) -> usize {
+        let mut limit = self.refill_limit(base, managers, pool);
+        limit.tuning_delta = delta;
+        limit.opening(managers.card.refill_floor()).hand_size
     }
 
     pub(crate) fn refill_limit(
@@ -189,6 +286,7 @@ impl CardMechanic {
             base,
             buffs_by_owner,
             skill_delta: managers.card.hand_limit_bonus(),
+            tuning_delta: managers.card.tuning_hand_limit_bonus(),
         }
     }
 
@@ -214,9 +312,6 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> Vec<CardInfo> {
-        if managers.fight_version() != FightVersion::V7 {
-            return Vec::new();
-        }
         let current_pool = pool.runtime_view(managers);
         let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(
             &current_pool.attacker_main,
@@ -238,6 +333,7 @@ impl CardMechanic {
         managers
             .ex_point
             .base_maximum(entity.uid)
+            .filter(|&maximum| maximum > 0)
             .unwrap_or_else(|| ExPointKind::Common.default_max())
             .saturating_add(self.ultimate_cost_offset(managers, entity.uid))
             .max(0)
@@ -250,28 +346,48 @@ impl CardMechanic {
         self.ultimate_resource_ready(managers, entity)
     }
 
+    pub(crate) fn ultimate_skill_ready(
+        &self,
+        managers: &BattleManagers,
+        entity: &TargetEntity,
+        skill_id: i32,
+    ) -> bool {
+        entity.ex_skill > 0
+            && self.ultimate_resource_ready_with(managers, entity, |kind| match kind {
+                ExPointKind::Common => {
+                    crate::engine::skill::cost::moxie(managers, entity, skill_id)
+                }
+                _ => self.required_ultimate_cost(managers, entity),
+            })
+    }
+
     pub fn ultimate_resource_ready(
         &self,
         managers: &BattleManagers,
         entity: &TargetEntity,
     ) -> bool {
+        self.ultimate_resource_ready_with(managers, entity, |_| {
+            self.required_ultimate_cost(managers, entity)
+        })
+    }
+
+    fn ultimate_resource_ready_with(
+        &self,
+        managers: &BattleManagers,
+        entity: &TargetEntity,
+        required_cost: impl FnOnce(ExPointKind) -> i32,
+    ) -> bool {
         if let Some(power) = self.boss_ultimate_power(managers, entity.uid) {
-            return power.is_full()
-                && !managers
-                    .buff
-                    .has_buff_act_kind(entity.uid, BuffActKind::CantGetExskill);
+            return power.is_full() && !managers.buff.blocks_ex_skill_gain(entity.uid);
         }
         let kind = ExPointKind::from_wire(managers.ex_point.kind(entity.uid));
-        let required = self.required_ultimate_cost(managers, entity);
+        let required = required_cost(kind);
         let resource_ready = if kind == ExPointKind::Common || required > 0 {
             managers.ex_point.get(entity.uid) >= required
         } else {
             managers.ex_point.is_full(entity.uid)
         };
-        resource_ready
-            && !managers
-                .buff
-                .has_buff_act_kind(entity.uid, BuffActKind::CantGetExskill)
+        resource_ready && !managers.buff.blocks_ex_skill_gain(entity.uid)
     }
 
     pub fn is_ultimate(
@@ -492,7 +608,8 @@ impl CardMechanic {
 }
 
 fn card_ignores_limit(feature: &ActiveBuffFeature, skill_id: i32) -> bool {
-    is_kind(feature, BuffActKind::CardNotCalSize) && feature.values.contains(&skill_id)
+    is_kind(feature, BuffActKind::CardNotCalSize)
+        && feature.values.iter().skip(1).any(|id| *id == skill_id)
 }
 
 #[cfg(test)]

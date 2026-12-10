@@ -3,9 +3,9 @@ use crate::engine::{
         BattleManagers,
         buff::{
             BuffChangeDuration, BuffChildUidReservation, BuffCommand, BuffConsume, BuffConvert,
-            BuffDispel, BuffGrant, BuffGrantChild, BuffRefreshDurationBySelector, BuffRemove,
-            BuffRemoveSelector, BuffReplace, BuffSelector, BuffSetState, BuffStatus, CommandOrigin,
-            DepletedBuff,
+            BuffDispel, BuffDurationSelector, BuffGrant, BuffGrantChild,
+            BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
+            BuffSelector, BuffSetState, BuffStatus, CommandOrigin, DepletedBuff, DispelOrder,
         },
         card::{CardCommand, CardConsumeForEffect},
         eureka::{EUREKA_RESOURCE_ID, EurekaChange, EurekaCommand},
@@ -44,6 +44,7 @@ mod layer;
 mod poison;
 mod replace;
 mod return_layers;
+pub(super) mod status_duration;
 pub(super) use return_layers::supports as supports_burn_return;
 
 pub(super) use super::{command_origin, registry};
@@ -56,7 +57,8 @@ use dispel::{
 };
 pub(super) use dispel::{
     supports_dispel, supports_disperse_force, supports_disperse_force3, supports_exact_buff_dispel,
-    supports_excluded_dispel, supports_status_dispel, supports_type_family_dispel,
+    supports_excluded_dispel, supports_ordered_status_dispel, supports_status_dispel,
+    supports_type_family_dispel,
 };
 use distribute::*;
 use grant::{
@@ -185,6 +187,7 @@ impl BehaviorHandler for Handler {
                 .map(|command| vec![RuleOp::Command(BattleCommand::Buff(command))]),
             BehaviorKind::Disperse1
             | BehaviorKind::Disperse2
+            | BehaviorKind::OrderedStatusDispel
             | BehaviorKind::Purify1
             | BehaviorKind::PurifyX => {
                 dispel_commands(context.target_uid, behavior).map(|commands| {
@@ -236,7 +239,7 @@ impl BehaviorHandler for Handler {
                 reduce_channel_count_command(context.managers, context.target_uid, behavior)
                     .map(|command| vec![RuleOp::Command(BattleCommand::Buff(command))])
             }
-            BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse | BehaviorKind::AddBuffRound2 => {
+            BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse => {
                 shield_grant_ops(&context, behavior)
                     .or_else(|| synchronization_cycle_grant_ops(&context, behavior))
                     .or_else(|| heat_scale_snapshot_grant_ops(&context, behavior))
@@ -281,7 +284,6 @@ fn references(behavior: &ParsedBehavior) -> RuleReferences {
         BehaviorKind::AddBuff
         | BehaviorKind::AddBuffPowerUse
         | BehaviorKind::AddBuffRound
-        | BehaviorKind::AddBuffRound2
         | BehaviorKind::ConsumeCardAddBuff => behavior.arg(0).into_iter().collect(),
         BehaviorKind::AddTargetBuffByPoison => behavior.arg(2).into_iter().collect(),
         BehaviorKind::ConsumePowerAddBuff => behavior.arg_list(1).unwrap_or_default(),

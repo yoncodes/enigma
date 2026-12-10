@@ -7,6 +7,7 @@ impl HpManager {
         self.revisions.clear();
         self.action_start.clear();
         self.shields.clear();
+        self.segments.clear();
         self.damage_taken.clear();
         self.skill_damage_taken.clear();
         self.total_damage_dealt.clear();
@@ -44,14 +45,77 @@ impl HpManager {
                 },
             )
             .is_some();
+        self.segments.remove(&uid);
+        if let Some((index, count)) = entity.attr.and_then(|attr| {
+            let index = attr.multi_hp_idx?;
+            let count = attr.multi_hp_num?;
+            (count > 1 && (0..count).contains(&index)).then_some((index, count))
+        }) {
+            self.segments.insert(uid, (index, count));
+        }
         let revision = self.revisions.entry(uid).or_default();
         if replaced {
             *revision += 1;
         }
-        self.shields
-            .insert(uid, entity.shield_value.unwrap_or_default().max(0));
+        let shield = self.shields.entry(uid).or_default();
+        shield.value = entity.shield_value.unwrap_or_default().max(0);
+        shield.original_cap = shield.original_cap.filter(|(carrier_uid, _)| {
+            entity
+                .buffs
+                .iter()
+                .any(|buff| buff.uid == Some(*carrier_uid))
+        });
         if !self.order.contains(&uid) {
             self.order.push(uid);
+        }
+    }
+
+    pub(super) fn advance_segment(&mut self, uid: i64) -> bool {
+        let Some((index, count)) = self.segments.get_mut(&uid) else {
+            return false;
+        };
+        if *index + 1 >= *count {
+            return false;
+        }
+        let state = self.states.get_mut(&uid).expect("registered HP segment");
+        if state.max <= 0 {
+            return false;
+        }
+        *index += 1;
+        state.current = state.max;
+        *self.revisions.entry(uid).or_default() += 1;
+        true
+    }
+
+    pub(crate) fn segment(&self, uid: i64) -> Option<i32> {
+        self.segments.get(&uid).map(|&(index, _)| index + 1)
+    }
+
+    pub(in crate::engine::manager) fn validate_segment_loss(
+        &self,
+        changes: &HpChanges,
+    ) -> Result<(), HpCommandError> {
+        let uid = changes.target_uid;
+        if changes.death.is_some()
+            && self
+                .segments
+                .get(&uid)
+                .is_some_and(|&(index, count)| index + 1 < count)
+        {
+            return Err(HpCommandError::UnsupportedSegmentLoss {
+                target_uid: uid,
+                origin: changes.origin,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn sync_segment(&self, uid: i64, entity: &mut FightEntityInfo) {
+        if let Some(&(index, count)) = self.segments.get(&uid) {
+            for attr in entity.attr.iter_mut().chain(entity.base_attr.iter_mut()) {
+                attr.multi_hp_idx = Some(index);
+                attr.multi_hp_num = Some(count);
+            }
         }
     }
 
@@ -125,17 +189,42 @@ impl HpManager {
     }
 
     pub fn shield(&self, uid: i64) -> i32 {
-        self.shields.get(&uid).copied().unwrap_or_default()
+        self.shields.get(&uid).map_or(0, |shield| shield.value)
     }
 
     pub fn set_shield(&mut self, uid: i64, value: i32) {
-        self.shields.insert(uid, value.max(0));
+        self.shields.insert(
+            uid,
+            PersonalShield {
+                value: value.max(0),
+                original_cap: None,
+            },
+        );
+    }
+
+    pub(in crate::engine::manager) fn original_shield_cap(
+        &self,
+        uid: i64,
+        carrier_uid: i64,
+    ) -> Option<i32> {
+        let (recorded_carrier, cap) = self.shields.get(&uid)?.original_cap?;
+        (recorded_carrier == carrier_uid).then_some(cap)
+    }
+
+    pub(super) fn commit_shield_grant(&mut self, grant: ShieldGrant) -> ShieldGain {
+        if let Some(carrier_uid) = grant.new_carrier_uid {
+            self.shields
+                .entry(grant.target_uid)
+                .or_default()
+                .original_cap = Some((carrier_uid, grant.max.max(0)));
+        }
+        self.add_shield(grant.target_uid, grant.amount, grant.max)
     }
 
     pub fn add_shield(&mut self, uid: i64, amount: i32, max: i32) -> ShieldGain {
-        let shield = self.shields.entry(uid).or_default();
+        let shield = &mut self.shields.entry(uid).or_default().value;
         let before = *shield;
-        *shield = (before + amount.max(0)).min(max.max(0));
+        *shield = before.saturating_add(amount.max(0)).min(max.max(0));
         ShieldGain {
             target_uid: uid,
             before,
@@ -145,7 +234,7 @@ impl HpManager {
     }
 
     pub fn absorb_shield(&mut self, uid: i64, damage: i32) -> Option<ShieldChange> {
-        let shield = self.shields.entry(uid).or_default();
+        let shield = &mut self.shields.entry(uid).or_default().value;
         let before = *shield;
         let absorbed = damage.max(0).min(before);
         if absorbed == 0 {

@@ -451,6 +451,7 @@ fn actual_contract_bound_death_clears_buffs_and_cards_through_the_drain() {
                         amount: 100,
                         config_effect: 1,
                         effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+                        typed_attack: None,
                         assassinate: false,
                         ignore_riposte: false,
                         hurt: crate::engine::manager::hp::HurtInfoData {
@@ -466,6 +467,7 @@ fn actual_contract_bound_death_clears_buffs_and_cards_through_the_drain() {
                             hurt_effect_type: 0,
                             display_amount: None,
                         },
+                        leech: None,
                     },
                 ),
             ))],

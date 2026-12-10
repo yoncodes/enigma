@@ -594,22 +594,24 @@ fn conduit_cost_uses_its_exact_activation_subscription() {
 }
 
 #[test]
-fn use_device_skill_uses_its_exact_activation_subscription() {
+fn use_device_skill_runs_after_device_cast_damage() {
     assert_eq!(
         parse(792208, "UseDeviceSkill", &[]),
-        Some(ParsedConditionKind::None(NoneMode::Unconditional))
+        Some(ParsedConditionKind::DeviceCast)
     );
     assert_eq!(parse(792208, "UseDeviceSkill", &["1".into()]), None);
     let definition = find_key(792208, "UseDeviceSkill").unwrap();
     assert_eq!(
         definition.role,
         ConditionRole::Trigger {
-            event: EventKind::ConduitActivated,
-            phase: None,
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
         }
     );
-    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
-    assert_eq!(definition.reaction_frame_scope, ReactionFrameScope::Causing);
+    assert_eq!(
+        definition.reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
+    );
     assert!(find_key(792208, "PerDeviceCurrCost").is_none());
 }
 
@@ -698,6 +700,10 @@ fn conduit_meter_and_group_conditions_keep_their_setup_stages() {
 fn actor_post_hit_filter_runs_after_the_source_skill() {
     let definition = find_key(34210, "UseSkillEffectTag").unwrap();
 
+    assert_eq!(
+        parse(34210, "UseSkillEffectTag", &["1".into(), "2".into()]),
+        Some(ParsedConditionKind::ActiveSkillEffectTag(vec![1, 2]))
+    );
     assert_eq!(
         definition.role,
         ConditionRole::Trigger {
@@ -921,10 +927,32 @@ fn immediate_skill_type_gate_keeps_its_exact_identity() {
 }
 
 #[test]
-fn child_buff_allocation_is_owned_by_the_exact_condition_route() {
+fn completed_skill_id_uses_the_authored_cast_list_after_hits() {
+    let definition = find_key(662210, "ActiveUseSkillId").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        parse(
+            662210,
+            "ActiveUseSkillId",
+            &["12310012，12310022，12310032".into()]
+        ),
+        Some(ParsedConditionKind::ActiveSkillId(vec![
+            12310012, 12310022, 12310032
+        ]))
+    );
+}
+
+#[test]
+fn active_skill_id_grants_use_the_configured_uid_lane() {
     assert_eq!(
         find_key(662208, "ActiveUseSkillId").map(|definition| definition.consequence),
-        Some(ConsequencePolicy::ChildBuffGrant)
+        Some(ConsequencePolicy::Default)
     );
     assert_eq!(
         find_key(502208, "ActiveUseSkill").map(|definition| definition.consequence),
@@ -975,9 +1003,7 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
     );
     assert_eq!(
         parse(20204, "HurtReal", &[]),
-        Some(ParsedConditionKind::AttackerDamageType(
-            crate::engine::skill::target::EntityDamageType::Reality,
-        ))
+        Some(ParsedConditionKind::IncomingRealityAttack)
     );
     assert_eq!(
         find_key(20204, "HurtReal").and_then(|definition| definition.attack_modifier_side),
@@ -1102,6 +1128,7 @@ fn loop_chain_thresholds_keep_their_three_exact_events() {
 #[test]
 fn incoming_attack_modifier_conditions_keep_their_exact_side() {
     for (opcode, type_name) in [
+        (204, "None"),
         (18202, "HasBuff"),
         (19204, "HasBuffId"),
         (1007204, "FromBuffAndToBuff"),
@@ -1116,6 +1143,10 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
             Some(AttackModifierSide::IncomingTarget)
         );
     }
+    assert_eq!(
+        find_key(202, "None").and_then(|definition| definition.attack_modifier_side),
+        None
+    );
     assert_eq!(
         find_key(33201, "HurtRestraint").and_then(|definition| definition.attack_modifier_side),
         None

@@ -4,17 +4,33 @@ use battle::tooling::{
         CrystalReuseChoice, HandRankChoice, MoxieReductionResistanceChoice, ReplayBattle,
         RoundDeterminism, SkillTargetChoice,
     },
-    scan::{SkillEffectCatalog, SkillEffectSlot},
+    scan::SkillEffectCatalog,
     ultimate_ignores_limit,
 };
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
+mod active_use_chance;
+mod bullet_chance;
+mod catapult;
+mod conduit_aim;
+mod conduit_chance;
 mod conduit_ex_point_rolls;
+mod delegated_ultimate;
 mod opening_buffs;
+mod opening_direct_target;
+mod opening_enchant;
 mod periodic_origin_crit;
+mod power_card_rank;
+mod previous_card_repeat;
 mod random_arsenal;
 mod random_buff;
+mod random_grant_target;
 mod refill_conversion;
+mod ritual_echo;
+mod round_end_ultimate;
+mod shell_moxie;
+mod shown_cast_rolls;
+mod status_grant;
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -30,10 +46,29 @@ pub fn opening_determinism(
             .into_iter()
             .chain(random_arsenal::choices(&catalog, round)),
     );
+    determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
+    let limit_fight = opening_buffs::before_deal(fight, round);
+    if battle::tooling::replay::uses_current_round_setup(fight.version) {
+        determinism.replace_condition_outcomes(conduit_ex_point_rolls::opening_outcomes(
+            &catalog,
+            &limit_fight,
+            round,
+        ));
+        determinism.enqueue_skill_target_choices(
+            random_grant_target::opening_choices(&catalog, round)
+                .into_iter()
+                .chain(random_grant_target::choices(&catalog, round)),
+        );
+    } else {
+        determinism.enqueue_condition_random_choices(conduit_ex_point_rolls::opening_choices(
+            &catalog, round,
+        ));
+    }
     determinism
-        .enqueue_condition_random_choices(conduit_ex_point_rolls::choices(&catalog, round, true));
+        .enqueue_skill_target_choices(opening_direct_target::choices(&catalog, fight, round));
     determinism.enqueue_hand_rank_choices(opening_hand_rank_choices(game_data, fight, round));
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
+    determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));
     determinism.replace_card_energy_allocations(card_energy_allocations(round));
     let draws = round
         .team_a_cards1
@@ -47,7 +82,6 @@ pub fn opening_determinism(
         .flat_map(|team| &team.entitys)
         .filter_map(|entity| Some((entity.uid?, entity.ex_skill?)))
         .collect::<std::collections::HashSet<_>>();
-    let limit_fight = opening_buffs::before_deal(fight, round);
     let reserved_ultimate_slots = draws
         .iter()
         .filter(|card| {
@@ -91,6 +125,7 @@ pub fn seed_round_determinism(
     runtime: &mut ReplayBattle,
     catalog: &SkillEffectCatalog,
     round: &FightRound,
+    earlier: &[FightRound],
 ) {
     // The deal after actions draws teamACards2; the round-start refill then draws teamACards1.
     runtime.seed_card_draws(captured_round_draws(round));
@@ -105,7 +140,26 @@ pub fn seed_round_determinism(
     if runtime.uses_current_round_setup() {
         runtime.seed_next_ai_cards(round.ai_use_cards.clone());
     }
-    runtime.seed_condition_random_choices(conduit_ex_point_rolls::choices(catalog, round, false));
+    let harmonization =
+        conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
+    runtime.seed_condition_outcomes(harmonization);
+    let bullet_rolls =
+        bullet_chance::choices(catalog, round, runtime.uses_current_round_setup(), |uid| {
+            runtime.ex_point_maximum(uid)
+        });
+    runtime.seed_bullet_condition_rolls(bullet_rolls);
+    if runtime.uses_current_round_setup() {
+        let previous_card_repeats = previous_card_repeat::choices(runtime, catalog, round);
+        runtime.seed_previous_card_repeat_rolls(previous_card_repeats);
+    }
+    let round_end_ultimates = round_end_ultimate::replay_choices(runtime, catalog, round);
+    let active_use_rolls = active_use_chance::choices(runtime, catalog, round);
+    runtime.seed_condition_random_choices(
+        shown_cast_rolls::choices(catalog, round)
+            .into_iter()
+            .chain(round_end_ultimates)
+            .chain(active_use_rolls),
+    );
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
     seed_action_determinism(runtime, catalog, round);
 }
@@ -115,16 +169,33 @@ pub fn seed_action_determinism(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
 ) {
+    runtime.seed_spellbox_draws(&round.team_a_cards2);
+    runtime.seed_catapult_choices(catapult::choices(catalog, round));
     runtime.seed_random_buff_pools(
         random_buff::choices(catalog, round)
             .into_iter()
             .chain(random_arsenal::choices(catalog, round)),
     );
-    runtime.seed_hand_rank_choices(card_level_add_choices(round));
+    runtime.seed_hand_rank_choices(
+        card_level_add_choices(round)
+            .into_iter()
+            .chain(round_card_level_choices(catalog, round)),
+    );
+    runtime.seed_paid_card_ranks(power_card_rank::choices(
+        catalog,
+        &round.next_round_begin_step,
+    ));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
+    runtime.seed_ultimate_repeat_targets(ritual_echo::choices(runtime, catalog, round));
+    runtime.seed_status_grants(status_grant::choices(config::configs::get(), round));
+    if runtime.uses_current_round_setup() {
+        runtime.seed_conduit_aims(conduit_aim::choices(round));
+        runtime.seed_conduit_condition_rolls(conduit_chance::choices(catalog, round));
+    }
     runtime.seed_random_skills(random_skill_choices(catalog, round));
-    runtime.seed_shell_moxie_choices(shell_moxie_choices(config::configs::get(), round));
+    runtime.seed_shell_moxie_choices(shell_moxie::choices(config::configs::get(), round));
     runtime.seed_crystal_reuse_choices(crystal_reuse_choices(catalog, round));
+    runtime.seed_delegated_caster_choices(delegated_ultimate::choices(catalog, round));
     runtime.seed_moxie_reduction_resistance_choices(moxie_reduction_resistance_choices(
         catalog, round,
     ));
@@ -423,56 +494,7 @@ fn skill_target_choices(
     for step in &round.fight_step {
         visit(catalog, step, &mut choices);
     }
-    choices
-}
-
-fn shell_moxie_choices(game_data: &'static config::GameDB, round: &FightRound) -> Vec<bool> {
-    use sonettobuf::effect_type_enum::EffectType;
-
-    fn visit(game_data: &'static config::GameDB, step: &FightStep, choices: &mut Vec<bool>) {
-        let mut pending: Option<(usize, i64, i32)> = None;
-        let mut previous_shell: Option<(i32, i64)> = None;
-        for effect in &step.act_effect {
-            let current_shell = effect.buff.as_ref().and_then(|buff| {
-                buff.buff_id
-                    .zip(effect.target_id.filter(|uid| *uid != 0))
-                    .zip(buff.from_uid.filter(|uid| *uid != 0))
-                    .filter(|((buff_id, _), _)| {
-                        battle::tooling::shell_process_spec(game_data, *buff_id).is_some()
-                    })
-            });
-            if let Some(((deployed_buff_id, _), source_uid)) = current_shell
-                && let Some((stock_buff_id, stock_owner_uid)) = previous_shell
-                && stock_owner_uid == source_uid
-                && let Some((expected_deployed_buff_id, moxie_delta)) =
-                    battle::tooling::shell_process_spec(game_data, stock_buff_id)
-                && deployed_buff_id == expected_deployed_buff_id
-                && stock_buff_id != deployed_buff_id
-                && moxie_delta != 0
-            {
-                choices.push(false);
-                pending = Some((choices.len() - 1, source_uid, moxie_delta));
-            }
-            if effect.effect_type == Some(EffectType::Expointchange as i32)
-                && effect.config_effect.unwrap_or_default() == 0
-                && let Some((index, source_uid, moxie_delta)) = pending
-                && effect.target_id == Some(source_uid)
-                && effect.effect_num == Some(moxie_delta)
-            {
-                choices[index] = true;
-                pending = None;
-            }
-            if let Some(child) = effect.fight_step.as_ref() {
-                visit(game_data, child, choices);
-            }
-            previous_shell = current_shell.map(|((buff_id, owner_uid), _)| (buff_id, owner_uid));
-        }
-    }
-
-    let mut choices = Vec::new();
-    for step in &round.fight_step {
-        visit(game_data, step, &mut choices);
-    }
+    choices.extend(random_grant_target::choices(catalog, round));
     choices
 }
 
@@ -682,9 +704,6 @@ fn opening_hand_rank_choices(
     fight: &Fight,
     round: &FightRound,
 ) -> Vec<HandRankChoice> {
-    const OPCODE: i32 = 50011;
-    const EFFECT: i32 = sonettobuf::effect_type_enum::EffectType::Cardlevelchange as i32;
-
     fn collect_skills(step: &FightStep, skills: &mut Vec<i32>) {
         skills.extend(step.act_id.filter(|skill_id| *skill_id > 0));
         for child in step
@@ -696,56 +715,107 @@ fn opening_hand_rank_choices(
         }
     }
 
-    fn collect_choices(
-        catalog: &SkillEffectCatalog,
-        step: &FightStep,
-        choices: &mut Vec<HandRankChoice>,
-    ) {
-        let random_rank = step
-            .act_id
-            .and_then(|skill_id| catalog.get(skill_id))
-            .is_some_and(|effect| {
-                let mode_one = |slot: &SkillEffectSlot| {
-                    matches!(slot.behavior.args.as_slice(), [1, count, 1] if *count > 0)
-                };
-                let mut slots = effect.slots.iter().filter(|slot| {
-                    slot.behavior.spec.key.opcode == OPCODE
-                        && slot.behavior.spec.key.type_name == "CardLevelChange"
-                });
-                slots.next().is_some_and(|slot| mode_one(slot) && slots.all(mode_one))
-            });
-        if random_rank {
-            choices.extend(step.act_effect.iter().filter_map(|effect| {
-                if effect.effect_type != Some(EFFECT) || effect.config_effect != Some(OPCODE) {
-                    return None;
-                }
-                Some(HandRankChoice {
-                    opcode: OPCODE,
-                    owner_uid: effect.entity.as_ref()?.uid?,
-                    hand_index: usize::try_from(effect.target_id?.checked_sub(1)?).ok()?,
-                })
-            }));
-        }
-        for child in step
-            .act_effect
-            .iter()
-            .filter_map(|effect| effect.fight_step.as_ref())
-        {
-            collect_choices(catalog, child, choices);
-        }
-    }
-
     let mut skills = Vec::new();
     for step in &round.fight_step {
         collect_skills(step, &mut skills);
     }
     let mut catalog = SkillEffectCatalog::from_fight(game_data, fight);
     catalog.extend_roots(game_data, skills, []);
-    let mut choices = Vec::new();
-    for step in &round.fight_step {
-        collect_choices(&catalog, step, &mut choices);
+    card_level_changes(&catalog, &round.fight_step)
+        .into_iter()
+        .filter_map(CardLevelChange::choice)
+        .collect()
+}
+
+fn round_card_level_choices(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+) -> Vec<HandRankChoice> {
+    let changes = card_level_changes(
+        catalog,
+        round.fight_step.iter().chain(&round.next_round_begin_step),
+    );
+    let mut by_owner = std::collections::HashMap::<i64, usize>::new();
+    for change in &changes {
+        *by_owner.entry(change.owner_uid).or_default() += 1;
     }
-    choices
+    changes
+        .into_iter()
+        .filter(|change| by_owner[&change.owner_uid] == 1)
+        .filter_map(CardLevelChange::choice)
+        .collect()
+}
+
+const CARD_LEVEL_CHANGE: i32 = 50011;
+
+struct CardLevelChange {
+    owner_uid: i64,
+    random_index: Option<usize>,
+}
+
+impl CardLevelChange {
+    fn choice(self) -> Option<HandRankChoice> {
+        Some(HandRankChoice {
+            opcode: CARD_LEVEL_CHANGE,
+            owner_uid: self.owner_uid,
+            hand_index: self.random_index?,
+        })
+    }
+}
+
+fn card_level_changes<'a>(
+    catalog: &SkillEffectCatalog,
+    steps: impl IntoIterator<Item = &'a FightStep>,
+) -> Vec<CardLevelChange> {
+    const EFFECT: i32 = sonettobuf::effect_type_enum::EffectType::Cardlevelchange as i32;
+
+    fn visit(catalog: &SkillEffectCatalog, step: &FightStep, changes: &mut Vec<CardLevelChange>) {
+        let random_rank = step
+            .act_id
+            .and_then(|skill_id| catalog.get(skill_id))
+            .and_then(|effect| {
+                let mut modes = effect
+                    .slots
+                    .iter()
+                    .filter(|slot| {
+                        slot.behavior.spec.key.opcode == CARD_LEVEL_CHANGE
+                            && slot.behavior.spec.key.type_name == "CardLevelChange"
+                    })
+                    .map(|slot| match slot.behavior.args.as_slice() {
+                        [1, count, 1] if *count > 0 => Some(true),
+                        [3, 1, 1] => Some(false),
+                        _ => None,
+                    });
+                let mode = modes.next()??;
+                modes.all(|next| next == Some(mode)).then_some(mode)
+            });
+        for effect in &step.act_effect {
+            if random_rank != Some(false)
+                && effect.effect_type == Some(EFFECT)
+                && effect.config_effect == Some(CARD_LEVEL_CHANGE)
+                && let Some(owner_uid) = effect.entity.as_ref().and_then(|entity| entity.uid)
+            {
+                let random_index = effect
+                    .target_id
+                    .filter(|_| random_rank == Some(true))
+                    .and_then(|target| target.checked_sub(1))
+                    .and_then(|index| usize::try_from(index).ok());
+                changes.push(CardLevelChange {
+                    owner_uid,
+                    random_index,
+                });
+            }
+            if let Some(child) = &effect.fight_step {
+                visit(catalog, child, changes);
+            }
+        }
+    }
+
+    let mut changes = Vec::new();
+    for step in steps {
+        visit(catalog, step, &mut changes);
+    }
+    changes
 }
 
 #[cfg(test)]

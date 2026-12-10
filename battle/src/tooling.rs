@@ -1,10 +1,13 @@
 //! Explicit diagnostic surface for Battle Preview and BattleCheck.
 
+mod previous_card_repeat;
+
 pub mod damage {
     pub use crate::engine::damage::export::collect;
 }
 
 pub mod entity {
+    pub use crate::dungeon::attacker::build_aid;
     pub use crate::engine::entity::{
         builder::EntityBuilder,
         input::{EquipmentBuildInput, HeroBuildInput},
@@ -13,21 +16,108 @@ pub mod entity {
 }
 
 pub mod replay {
+    pub use super::previous_card_repeat::{authored_skill_rank, previous_card_repeat_rule};
+    pub use crate::catalog::atomic::atomic_passive_skills;
     pub use crate::catalog::rouge2::side_buff_skills as rouge2_side_buff_skills;
+    pub use crate::engine::auto_battle::ally_aim::ObservedAllyAim;
+    pub use crate::engine::auto_battle::observed_card::{
+        ObservedCardPick, ObservedQueuedCard, same_play,
+    };
+    pub use crate::engine::skill::behavior::poison::catapult::CatapultSpec;
     pub use crate::engine::{
         fight::rules::OwnedBattleSkill,
-        manager::card::{CardOpType, CardSetup, RefilledCardSource},
+        fight::versions::FightWireSchema,
+        manager::{
+            buff::configured_buff_layer_limit,
+            card::{CardOpType, CardSetup, RefilledCardSource},
+            ex_point::ExPointKind,
+        },
         runtime::{
             BattleRuntime as ReplayBattle, ClothSkillType, RuntimeOptions,
             determinism::{
-                ConditionRandomChoice, CrystalReuseChoice, HandRankChoice,
-                MoxieReductionResistanceChoice, RandomBuffChoice, RefillConversionChoice,
-                RoundDeterminism, SkillTargetChoice,
+                BulletCharge, BulletConditionRoll, CatapultChoice, ConditionOutcomes,
+                ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
+                CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
+                HandRankChoice, MoxieReductionResistanceChoice, PaidCardRankChoice,
+                PreviousCardRepeatRoll, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
+                SkillTargetChoice, StatusGrantObservation, UltimateRepeatTargets,
             },
         },
     };
 
-    pub use crate::engine::skill::rule::ConfiguredRuleKey;
+    pub use crate::engine::skill::{action::SkillRequest, rule::ConfiguredRuleKey};
+
+    pub fn status_grant_spec(
+        game: &'static config::GameDB,
+        carrier: i32,
+    ) -> Option<(i32, Vec<i32>)> {
+        crate::engine::skill::buff_act::probability_status_grant::replay_spec(game, carrier)
+    }
+
+    pub use crate::engine::skill::buff_act::bullet::counted_bullet_act;
+
+    pub fn buff_status(game: &'static config::GameDB, buff_id: i32) -> Option<i32> {
+        crate::catalog::BattleCatalog::new(game)
+            .buff_status(buff_id)
+            .map(|status| status as i32)
+    }
+
+    pub fn hand_enchant_args(
+        catalog: &super::scan::SkillEffectCatalog,
+        skill_id: i32,
+    ) -> Option<(i32, i32, usize)> {
+        use crate::engine::skill::behavior::{card, classify::BehaviorKind};
+
+        let mut slots = catalog
+            .get(skill_id)?
+            .slots
+            .iter()
+            .filter(|slot| slot.behavior.spec.kind == BehaviorKind::EnchantHand);
+        let slot = slots.next()?;
+        if slots.next().is_some() || slot.compiled_route.is_err() {
+            return None;
+        }
+        let (enchant, duration, count) = card::enchant_args(&slot.behavior)?;
+        Some((enchant.id(), duration, count))
+    }
+
+    pub fn delegates_ultimate(catalog: &super::scan::SkillEffectCatalog, skill_id: i32) -> bool {
+        catalog.delegated_ultimate_target(skill_id).is_some()
+    }
+
+    pub fn plan_auto_with_ally_aims(
+        runtime: &ReplayBattle,
+        request: &sonettobuf::AutoRoundRequest,
+        aims: &[ObservedAllyAim],
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
+        runtime.plan_auto_with_ally_aims(request, aims)
+    }
+
+    pub fn rolls_auto_ally_aim(runtime: &ReplayBattle, skill_id: i32) -> bool {
+        runtime.rolls_auto_ally_aim(skill_id)
+    }
+
+    pub fn active_skill_slot(
+        runtime: &ReplayBattle,
+        source_uid: i64,
+        skill_id: i32,
+        device: bool,
+    ) -> i32 {
+        runtime.active_skill_slot(source_uid, skill_id, device)
+    }
+
+    pub fn loaded_passive_skills(runtime: &ReplayBattle, uid: i64) -> &[i32] {
+        runtime.loaded_passive_skills(uid)
+    }
+
+    pub fn plan_auto_with_observations(
+        runtime: &ReplayBattle,
+        request: &sonettobuf::AutoRoundRequest,
+        aims: &[ObservedAllyAim],
+        card_pick: Option<&ObservedCardPick>,
+    ) -> Result<sonettobuf::AutoRoundReply, String> {
+        runtime.plan_auto_with_observations(request, aims, card_pick)
+    }
 
     pub fn uses_current_round_setup(wire: Option<i32>) -> bool {
         use crate::engine::fight::versions::FightVersion;
@@ -48,15 +138,32 @@ pub mod scan {
         entity::{destiny::Destiny, passive::Passive},
         manager::buff::BuffPolicy,
         skill::{
-            condition::{ConditionTiming, ParsedCondition, ParsedConditionKind, parse_conditions},
-            effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot},
-            rule::route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
-            target::{TargetRequest, is_supported_target},
+            condition::{
+                ConditionCompare, ConditionTiming, ParsedCondition, ParsedConditionKind,
+                parse_conditions,
+            },
+            effect::{
+                ParsedBehavior, ParsedSkillEffect, SkillEffectCatalog, SkillEffectSlot,
+                catalog::RuleIssueReason,
+            },
+            rule::{
+                SetupStage,
+                route::{ConditionDriver, ConditionRoute, RouteError, RouteOptions},
+            },
+            target::{TargetRequest, is_supported_target, request::SOURCE_TARGET_CODE},
         },
     };
 
     pub mod hero_skill {
         pub use crate::engine::entity::skill::{parse_skill_group, split_ids};
+    }
+
+    pub fn is_random_enemy_by_rng(target_code: i32) -> bool {
+        crate::engine::skill::target::resolve::is_random_enemy_by_rng(target_code)
+    }
+
+    pub fn is_random_ally_by_rng(target_code: i32) -> bool {
+        crate::engine::skill::target::resolve::is_random_ally_by_rng(target_code)
     }
 
     pub mod halo {
@@ -70,6 +177,7 @@ pub mod scan {
         };
 
         pub use crate::engine::skill::behavior::buff::{random_arsenal_pool, random_buff_pool};
+        pub use crate::engine::skill::behavior::magic_circle::opposing_array_route_gaps;
         pub use crate::engine::skill::behavior::{
             has_destination, is_slot_supported, is_supported,
         };
@@ -104,7 +212,7 @@ pub mod scan {
         }
 
         pub mod registry {
-            pub use crate::engine::skill::behavior::registry::find;
+            pub use crate::engine::skill::behavior::{classify::BehaviorKind, registry::find};
         }
     }
 
@@ -129,7 +237,7 @@ pub mod scan {
     }
 
     pub mod condition_registry {
-        pub use crate::engine::skill::condition::registry::find_key;
+        pub use crate::engine::skill::condition::registry::{SetupMultiplicity, find_key};
     }
 
     pub mod effect_catalog {
@@ -212,12 +320,12 @@ pub fn ultimate_ignores_limit(
         .ultimate_ignores_limit(&managers, owner_uid, skill_id))
 }
 
-pub fn system_plan_rule_skills(
+pub fn system_plan_rules(
     tables: &config::GameDB,
     fight: &sonettobuf::Fight,
     plan_id: i32,
-) -> Vec<replay::OwnedBattleSkill> {
-    crate::tower::system_plan_rule_skills(tables, fight, plan_id)
+) -> Result<crate::tower::ExtraRules, crate::tower::TowerRuleError> {
+    crate::tower::system_plan_rules(tables, fight, plan_id)
 }
 
 pub fn configured_conduit_skill_ids(

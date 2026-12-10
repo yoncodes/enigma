@@ -77,6 +77,79 @@ fn added_magic_circle_matches_its_configured_id() {
 }
 
 #[test]
+fn allied_action_field_presence_stops_when_replacement_begins() {
+    use crate::engine::{
+        manager::field::{FieldCommand, FieldDefinition, FieldOperation},
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-40),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let condition = exact_condition(542212, "InMagicCircleId", &["30003"]);
+    let matches = |managers: &BattleManagers| {
+        condition_matches(
+            &condition,
+            -40,
+            &[],
+            Some(managers),
+            &pool,
+            TargetContext {
+                magic_circle_id: 30003,
+                ..Default::default()
+            },
+        )
+    };
+    let field = |team, operation| FieldCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(50019, "AddMagicCircle"),
+        },
+        team,
+        operation,
+    };
+    let deploy = |create_uid| FieldOperation::DeployIfAbsent {
+        definition: FieldDefinition {
+            field_id: 30003,
+            duration: 2,
+        },
+        create_uid,
+        initial_level: 0,
+        thresholds: Vec::new(),
+    };
+    managers
+        .field
+        .execute_command(field(2, deploy(-3)))
+        .unwrap();
+    assert!(!matches(&managers));
+    managers
+        .field
+        .execute_command(field(1, deploy(-40)))
+        .unwrap();
+    assert!(matches(&managers));
+    managers
+        .field
+        .execute_command(field(
+            1,
+            FieldOperation::PrepareReplacement { field_id: 30003 },
+        ))
+        .unwrap();
+    assert!(managers.field.get(1).is_some());
+    assert!(!matches(&managers));
+}
+
+#[test]
 fn removed_magic_circle_only_matches_the_removed_field() {
     init_config();
     let pool = TargetPool::default();

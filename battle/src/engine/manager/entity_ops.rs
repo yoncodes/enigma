@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::behavior::magic_circle;
 
 impl BattleManagers {
     pub(crate) fn execute_entity(
@@ -46,6 +47,18 @@ impl BattleManagers {
             self.project_primary_attributes(&mut changes.entity);
             self.entity.update(changes.entity.clone());
         }
+        if matches!(
+            changes.operation,
+            entity::EntityOperation::SummonCombatant { .. }
+        ) && let Some(team) = changes.entity.team_type
+            && let Some((_, _, skills)) = magic_circle::opposing_round_start_skills(team, self)
+        {
+            for skill_id in skills {
+                if !changes.entity.passive_skill.contains(&skill_id) {
+                    changes.entity.passive_skill.push(skill_id);
+                }
+            }
+        }
         Ok(changes)
     }
 
@@ -61,6 +74,13 @@ impl BattleManagers {
         command: entity::position::MoveFrontCommand,
     ) -> Result<entity::position::MoveFrontChanges, entity::position::MoveFrontError> {
         self.entity.execute_move_front(command)
+    }
+
+    pub(crate) fn execute_move_back(
+        &mut self,
+        command: entity::position::MoveBackCommand,
+    ) -> Result<Option<entity::position::MoveBackChanges>, entity::position::MoveBackError> {
+        self.entity.execute_move_back(command, &self.hp)
     }
 
     pub(crate) fn first_open_combat_position(&self, source_uid: i64) -> Option<i32> {

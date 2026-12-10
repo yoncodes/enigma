@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 fn monster_sp_attribute(
     resistance: Option<MonsterResistances>,
@@ -91,6 +92,7 @@ impl BattleManagers {
             self.project_entity_state(entity);
         }
         self.eureka.sync_fight(fight);
+        self.assist_cooldown.sync_fight(fight);
         self.conduit.sync_fight(fight);
         self.fight_progress.sync_fight(fight);
         self.fight_task.sync_fight(fight);
@@ -203,35 +205,47 @@ impl BattleManagers {
     }
 
     pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {
+        use crate::engine::entity::attr::AttrId;
+
         let fight_version = self.fight_version;
+        let catalog = self.catalog();
+        let field_attributes: Vec<_> = self
+            .field
+            .team_attributes(catalog, Side::Defender.team_type())
+            .collect();
         entities(fight)
-            .filter(|entity| entity.team_type == Some(2))
+            .filter(|entity| Side::Defender.is(entity.team_type))
             .filter(|entity| entity.uid.is_some_and(|uid| self.hp.current(uid) > 0))
             .filter_map(|entity| {
                 let uid = entity.uid?;
                 let mut attribute = monster_sp_attribute(
-                    self.catalog().monster_resistances(entity.model_id?),
+                    catalog.monster_resistances(entity.model_id?),
                     fight_version,
                 );
-                use crate::engine::entity::attr::AttrId;
-                attribute.revive = Some(self.origin_attribute(uid, AttrId::DmgHeal));
-                attribute.heal = Some(self.origin_attribute(uid, AttrId::HealingDone));
-                attribute.absorb = Some(self.origin_attribute(uid, AttrId::LeechRate));
-                attribute.defense_ignore = Some(self.origin_attribute(uid, AttrId::Penetration));
-                attribute.clutch = Some(self.origin_attribute(uid, AttrId::UltimateMight));
-                attribute.final_add_dmg = Some(self.origin_attribute(uid, AttrId::FinalDmgBonus));
-                attribute.final_drop_dmg =
-                    Some(self.origin_attribute(uid, AttrId::FinalDmgReduction));
-                attribute.normal_skill_rate =
-                    Some(self.origin_attribute(uid, AttrId::IncantationMight));
+                let field_adjusted = |attr| {
+                    let field_delta = field_attributes
+                        .iter()
+                        .filter_map(|&(configured_attr, delta)| {
+                            (configured_attr == attr as i32).then_some(delta)
+                        })
+                        .sum();
+                    self.origin_attribute(uid, attr).saturating_add(field_delta)
+                };
+                attribute.revive = Some(field_adjusted(AttrId::DmgHeal));
+                attribute.heal = Some(field_adjusted(AttrId::HealingDone));
+                attribute.absorb = Some(field_adjusted(AttrId::LeechRate));
+                attribute.defense_ignore = Some(field_adjusted(AttrId::Penetration));
+                attribute.clutch = Some(field_adjusted(AttrId::UltimateMight));
+                attribute.final_add_dmg = Some(field_adjusted(AttrId::FinalDmgBonus));
+                attribute.final_drop_dmg = Some(field_adjusted(AttrId::FinalDmgReduction));
+                attribute.normal_skill_rate = Some(field_adjusted(AttrId::IncantationMight));
                 attribute.play_add_rate = Some(self.settled_playmode_increase(uid));
-                attribute.play_drop_rate =
-                    Some(self.origin_attribute(uid, AttrId::PlaymodeDmgImmunity));
-                attribute.rebound_dmg = Some(self.origin_attribute(uid, AttrId::ReboundDmg));
-                attribute.extra_dmg = Some(self.origin_attribute(uid, AttrId::ExtraDmg));
-                attribute.reuse_dmg = Some(self.origin_attribute(uid, AttrId::ReuseDmg));
+                attribute.play_drop_rate = Some(field_adjusted(AttrId::PlaymodeDmgImmunity));
+                attribute.rebound_dmg = Some(field_adjusted(AttrId::ReboundDmg));
+                attribute.extra_dmg = Some(field_adjusted(AttrId::ExtraDmg));
+                attribute.reuse_dmg = Some(field_adjusted(AttrId::ReuseDmg));
                 attribute.device_skill_rate = (fight_version == FightVersion::V7)
-                    .then(|| self.origin_attribute(uid, AttrId::ConduitMight));
+                    .then(|| field_adjusted(AttrId::ConduitMight));
                 Some(FightHeroSpAttributeInfo {
                     uid: Some(uid),
                     attribute: Some(attribute),

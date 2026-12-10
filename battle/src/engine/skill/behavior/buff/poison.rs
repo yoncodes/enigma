@@ -23,6 +23,12 @@ pub(super) fn add_target_buff_by_poison_ops(
         return None;
     }
 
+    let catalog = context.managers.catalog();
+    let poison_group = catalog
+        .game_data()
+        .skill_bufftype
+        .get(catalog.buff_type_id(*buff_id))?
+        .group;
     let mut enemies = context
         .pool
         .enemies(context.source_uid, false)
@@ -35,15 +41,12 @@ pub(super) fn add_target_buff_by_poison_ops(
                 context
                     .managers
                     .buff
-                    .buff_act_amount(enemy.uid, BuffActKind::Poison),
+                    .buff_group_amount(enemy.uid, poison_group),
             )
         })
         .collect::<Vec<_>>();
     enemies.sort_by_key(|(uid, position, poison)| (std::cmp::Reverse(*poison), *position, *uid));
     enemies.truncate(*max_targets as usize);
-    if enemies.first().is_some_and(|(_, _, poison)| *poison > 0) {
-        enemies.truncate(1);
-    }
 
     let origin = super::command_origin(behavior)?;
     let mut ops = Vec::new();

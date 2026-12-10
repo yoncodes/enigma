@@ -24,7 +24,7 @@ fn failed_once_per_action_condition_remains_eligible_until_it_fires() {
     }
     .into();
     invocation.condition_key = Some(condition_key);
-    invocation.condition_slot = Some(1);
+    invocation.condition_slots = Some(1).into();
     invocation.reaction_batch_id = Some(0);
     invocation.reaction_action_path = Some(vec![0]);
     let mut state = DrainState::new(TargetContext::default());
@@ -212,6 +212,8 @@ fn dead_slot(behavior: ParsedBehavior) -> SkillEffectSlot {
 
 fn death_reaction_result(heal: bool) -> (BattleManagers, DrainResult) {
     crate::test_support::init_config();
+    let mut target = entity(-1, 30111005, 1, vec![300]);
+    target.ex_point_max = Some(5);
     let fight = Fight {
         battle_id: Some(301110),
         attacker: Some(FightTeam {
@@ -219,7 +221,7 @@ fn death_reaction_result(heal: bool) -> (BattleManagers, DrainResult) {
             ..Default::default()
         }),
         defender: Some(FightTeam {
-            entitys: vec![entity(-1, 30111005, 1, vec![300])],
+            entitys: vec![target],
             ..Default::default()
         }),
         ..Default::default()
@@ -375,7 +377,7 @@ fn death_settlement_restores_depth_after_nested_error() {
 
     assert!(matches!(error, DrainError::MissingActiveSkillContext));
     assert_eq!(state.depth(), 0);
-    assert!(!state.death_settlement_in_progress());
+    assert!(!state.defeats.in_progress());
 }
 
 #[test]
@@ -667,6 +669,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
                 amount: 1,
                 config_effect: 1,
                 effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: crate::engine::manager::hp::HurtInfoData {
@@ -682,6 +685,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
                     hurt_effect_type: 0,
                     display_amount: None,
                 },
+                leech: None,
             }),
         ))],
     )
@@ -710,7 +714,7 @@ fn lethal_damage_is_settled_after_a_configured_survival_reaction() {
         RuleOutcome::Buff(changes)
             if changes.change.rejected.as_ref().is_some_and(|rejected|
                 rejected.buff.buff_id == Some(530000111)
-                    && rejected.blocker_buff_id == 530000417
+                    && rejected.blocker_buff_id() == 530000417
             )
     )));
     assert!(!result.frames.iter().any(contains_death));
@@ -850,6 +854,7 @@ fn terminal_commit_keeps_winner_reactions_and_completes_the_current_action() {
         model_id: Some(model_id),
         current_hp: Some(hp),
         ex_point: Some(0),
+        ex_point_max: Some(5),
         passive_skill,
         attr: Some(HeroAttribute {
             hp: Some(hp),

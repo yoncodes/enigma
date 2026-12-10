@@ -8,7 +8,7 @@ use crate::engine::{
         emitter::EmitterCommand,
         entity::EntityCommand,
         entity::EntitySkillCommand,
-        entity::position::MoveFrontCommand,
+        entity::position::{MoveBackCommand, MoveFrontCommand},
         eureka::EurekaCommand,
         ex_point::{ExPointCommand, LowestExPointChange},
         field::FieldCommand,
@@ -18,7 +18,7 @@ use crate::engine::{
         },
         gauge::{GaugeBatchId, GaugeCommand},
         hedone_counter::{HedoneCounterClearCommand, HedoneCounterCommand, HedoneDamageCommand},
-        hp::{HpCommand, LinkedHit},
+        hp::{HpCommand, LinkedHit, PendingDeath},
         indicator::{IndicatorClearCommand, IndicatorCommand},
         injury::InjuryCommand,
         revive::ReviveCommand,
@@ -74,6 +74,7 @@ pub enum BattleCommand {
     MoxieFieldSample(crate::engine::manager::buff::moxie_field::Sample),
     BuffMoveToHolder(crate::engine::manager::buff::BuffGrant),
     Hp(HpCommand),
+    MissingHpHeal(crate::engine::damage::handler::MissingHpHeal),
     HpBatch(Vec<HpCommand>),
     ReboundDamage(crate::engine::skill::buff_act::rebound::ReflectedDamage),
     LinkedDamage(Vec<LinkedHit>),
@@ -84,11 +85,13 @@ pub enum BattleCommand {
     Indicator(IndicatorCommand),
     IndicatorClear(IndicatorClearCommand),
     Injury(InjuryCommand),
+    ActionInjuryAccrual(crate::engine::skill::buff_act::fix_attr_by_teammate_injury_count::Accrue),
     Revive(ReviveCommand),
     Shield(ShieldCommand),
     ExPoint(ExPointCommand),
     LowestExPoint(LowestExPointChange),
     Eureka(EurekaCommand),
+    AssistCooldown(crate::engine::manager::assist_cooldown::AssistCooldownCommand),
     Gauge(GaugeCommand),
     HedoneCounter(HedoneCounterCommand),
     HedoneCounterClear(HedoneCounterClearCommand),
@@ -100,15 +103,28 @@ pub enum BattleCommand {
     ClearReserves(crate::engine::fight::reserve::ClearReserves),
     Entity(EntityCommand),
     MoveFront(MoveFrontCommand),
+    MoveBack(MoveBackCommand),
     MonsterChange(MonsterChangeCommand),
+    MonsterChangeCleanup(crate::engine::mechanic::monster_change::MonsterChangeCleanup),
     EntitySkill(EntitySkillCommand),
     Card(CardCommand),
+    GrantClothPower {
+        origin: super::CommandOrigin,
+        amount: i32,
+    },
+    IncreaseClothPowerCap {
+        origin: super::CommandOrigin,
+        amount: i32,
+    },
     BuffPrecast(BuffPrecastCommand),
     HedoneDevicePower(HedoneDevicePowerCommand),
     HedoneStartingCharge(HedoneStartingChargeCommand),
     Conduit(ConduitCommand),
     Contract(ContractCommand),
     Field(FieldCommand),
+    ArrayEntry {
+        target_uid: i64,
+    },
     FightProgress(FightProgressCommand),
     LegacyProgressInit(LegacyProgressInit),
     LegacyProgressAdd(LegacyProgressAdd),
@@ -132,19 +148,37 @@ pub enum BattleCommand {
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendCommand),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeathEventGroup {
+    BatchCards(PendingDeath),
+    SharedHitCards(PendingDeath),
+}
+
+impl DeathEventGroup {
+    pub(crate) fn death(self) -> PendingDeath {
+        match self {
+            Self::BatchCards(death) | Self::SharedHitCards(death) => death,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant)]
 pub enum RuleOp {
     Command(BattleCommand),
     Publish(crate::engine::event::payload::BattleEvent),
     Skill(SkillInvocation),
+    ConvertAndUse {
+        owner_uid: i64,
+    },
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {
         origin: crate::engine::skill::rule::CommandOrigin,
     },
     ImmediateReservePromotion,
+    CompleteCombatantSummons(Vec<i64>),
     DeathSettlement(crate::engine::manager::hp::PendingDeath),
-    DeathEventGroupComplete(crate::engine::manager::hp::PendingDeath),
+    DeathEventGroupComplete(DeathEventGroup),
     SubscriberGroupComplete,
     TerminalSettlement,
     BeginSkillAction {

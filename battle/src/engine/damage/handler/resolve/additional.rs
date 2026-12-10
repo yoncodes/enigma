@@ -27,9 +27,11 @@ pub fn resolve_additional_damage_command(
         } else {
             DamageEffectKind::Normal
         },
+        typed_attack: None,
         assassinate,
         ignore_riposte: false,
         hurt: resolved.hurt,
+        leech: None,
     }))
 }
 
@@ -97,6 +99,7 @@ pub fn resolve_proportional_additional_damage_command(
         } else {
             DamageEffectKind::Normal
         },
+        typed_attack: None,
         assassinate,
         ignore_riposte: main.ignore_riposte,
         hurt: HurtInfoData {
@@ -116,6 +119,7 @@ pub fn resolve_proportional_additional_damage_command(
             },
             display_amount: None,
         },
+        leech: None,
     }))
 }
 
@@ -208,7 +212,7 @@ fn additional_replaced_attack_damage_amount(
     let formula = attack_replacement
         .map(|replacement| replacement.formula)
         .unwrap_or(formula);
-    direct_damage(
+    let (_, damage) = direct_damage(
         request,
         runtime,
         source,
@@ -219,5 +223,6 @@ fn additional_replaced_attack_damage_amount(
             formula,
             attack_replacement,
         },
-    )
+    );
+    damage.amount
 }

@@ -5,7 +5,7 @@ const RULE: ConfiguredRuleKey =
     ConfiguredRuleKey::new(31090144, 2, DefinitionKey::new(60135, "ShellUseSkill"));
 
 #[test]
-fn completed_cast_progress_resets_at_its_next_phase_but_untouched_progress_carries() {
+fn configured_progress_respects_sequence_boundaries() {
     let advance = |manager: &mut ConfiguredRuleProgressManager, amount| {
         manager.advance_until_cast(10, RULE, 7, amount)
     };
@@ -17,7 +17,7 @@ fn completed_cast_progress_resets_at_its_next_phase_but_untouched_progress_carri
     completed.release(10, RULE);
     assert!(!advance(&mut completed, 2));
     completed.begin_action_round();
-    assert!(!advance(&mut completed, 6));
+    assert!(!advance(&mut completed, 4));
     assert!(advance(&mut completed, 1));
 
     let mut untouched = ConfiguredRuleProgressManager::default();

@@ -2,7 +2,10 @@ use crate::engine::{
     event::payload::BattleEvent,
     skill::{
         action::{BuffActRoundCap, SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
-        buff_act::{BuffActRuleOp, registry::RuntimeContext},
+        buff_act::{
+            BuffActRuleOp,
+            registry::{BuffActKind, RuntimeContext},
+        },
         condition::extra::ExtraSkillKind,
         rule::output::RuleOp,
     },
@@ -27,6 +30,9 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
     let managers = context.managers;
     if !subscriber.owner_alive
         || action.source_uid == owner_uid
+        || !managers
+            .buff
+            .has_buff_act_kind(owner_uid, BuffActKind::AttrAsHalo)
         || context
             .pool
             .team_type(target_uid)

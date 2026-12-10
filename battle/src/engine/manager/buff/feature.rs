@@ -15,6 +15,12 @@ pub(super) struct ResolvedBuffFeature {
     pub arguments_supported: bool,
     pub stat_read_timing: crate::engine::skill::buff_act::registry::StatReadTiming,
     pub initial_state: Option<crate::engine::skill::buff_act::registry::BuffActInitialStateRule>,
+    pub card_block: Option<crate::engine::skill::buff_act::registry::CardBlock>,
+    pub blocks_passive_rules: bool,
+    pub blocks_ex_skill_gain: bool,
+    pub reapply_uid_reservations: i32,
+    pub timed_apply_uid_reservations: i32,
+    pub grant_params: Option<crate::engine::skill::buff_act::registry::GrantParams>,
     pub wire: Option<&'static BuffActWireDefinition>,
 }
 
@@ -336,6 +342,32 @@ pub(super) fn resolve_features_from(
                     .as_ref()
                     .and_then(|feature| feature.definition)
                     .and_then(|definition| definition.state.initial),
+                card_block: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .and_then(|definition| definition.state.card_block),
+                blocks_passive_rules: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .is_some_and(|definition| definition.state.blocks_passive_rules),
+                blocks_ex_skill_gain: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .is_some_and(|definition| definition.state.blocks_ex_skill_gain),
+                reapply_uid_reservations: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .map_or(0, |definition| definition.state.reapply_uid_reservations),
+                timed_apply_uid_reservations: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .map_or(0, |definition| {
+                        definition.state.timed_apply_uid_reservations
+                    }),
+                grant_params: parsed
+                    .as_ref()
+                    .and_then(|feature| feature.definition)
+                    .and_then(|definition| definition.state.grant_params),
                 wire: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)

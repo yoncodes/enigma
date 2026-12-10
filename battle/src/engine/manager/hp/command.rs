@@ -8,6 +8,7 @@ impl HpManager {
         if let Some(attr) = entity.attr.as_mut() {
             attr.hp = Some(state.max);
         }
+        self.sync_segment(uid, entity);
         entity.shield_value = Some(self.shield(uid));
     }
 
@@ -17,7 +18,7 @@ impl HpManager {
         command: HpCommand,
     ) -> Result<HpChanges, HpCommandError> {
         self.validate_command(command)?;
-        Ok(self.commit_validated_command(command, None, None))
+        Ok(self.commit_validated_command(command, DamageSettlement::default()))
     }
 
     /// Damage left for HP after the team-shared shield and the target's own shield absorb theirs.
@@ -34,13 +35,17 @@ impl HpManager {
         after_team_shared - after_team_shared.max(0).min(self.shield(target_uid))
     }
 
-    pub(crate) fn commit_validated_command(
+    pub(in crate::engine::manager) fn commit_validated_command(
         &mut self,
         command: HpCommand,
-        team_shared: Option<TeamSharedShieldPlan>,
-        loss_limit: Option<i32>,
+        settlement: DamageSettlement,
     ) -> HpChanges {
         debug_assert!(self.validate_command(command).is_ok());
+        let DamageSettlement {
+            team_shared,
+            loss_limit,
+            split,
+        } = settlement;
         let (origin, source_uid, target_uid, _) = Self::command_context(command);
         let before = self.current(target_uid);
         let mut changes = HpChanges {
@@ -48,6 +53,7 @@ impl HpManager {
             source_uid,
             target_uid,
             damage: None,
+            damage_immunity: None,
             publishes_hit: !matches!(command, HpCommand::SettleAccumulatedDamage(_)),
             fake_hp_consumed: None,
             team_shared_shield_absorbed: None,
@@ -63,6 +69,8 @@ impl HpManager {
             toughness: None,
             kill: None,
             death: None,
+            next_segment: None,
+            leech: None,
         };
         match command {
             HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => {
@@ -70,6 +78,7 @@ impl HpManager {
                     amount: value.amount,
                     config_effect: value.config_effect,
                     effect_kind: value.effect_kind,
+                    typed_attack: value.typed_attack,
                     assassinate: value.assassinate,
                     ignore_riposte: value.ignore_riposte,
                     hurt: value.hurt,
@@ -104,7 +113,7 @@ impl HpManager {
                         .or_default() += changes.applied_damage();
                 }
             }
-            HpCommand::Lose(value) => {
+            HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
                 if before > 0 {
                     changes.requested_loss = Some(value.amount);
                     changes.hp =
@@ -145,19 +154,24 @@ impl HpManager {
                 }
             }
             HpCommand::GrantShield(value) => {
-                let gain = self.add_shield(target_uid, value.amount, value.max);
+                let gain = self.commit_shield_grant(value);
                 changes.shield_granted = (gain.added != 0).then_some(gain);
             }
             HpCommand::AdjustMax(value)
             | HpCommand::RestoreMax(value)
+            | HpCommand::GrantBorrowedMax {
+                adjustment: value, ..
+            }
             | HpCommand::RemoveReplacedMax(value)
             | HpCommand::AdjustCapacity(value) => {
                 let before = self.get(target_uid);
                 let after = match command {
                     HpCommand::AdjustCapacity(_) => self.adjust_capacity(target_uid, value.delta),
-                    HpCommand::RestoreMax(_) => {
-                        self.change_max_snapshot(target_uid, value.delta, 0)
-                    }
+                    HpCommand::RestoreMax(_)
+                    | HpCommand::GrantBorrowedMax {
+                        restore_current: true,
+                        ..
+                    } => self.change_max_snapshot(target_uid, value.delta, 0),
                     _ => self.add_max_snapshot(target_uid, value.delta),
                 };
                 if crate::engine::diagnostics::enabled(
@@ -181,19 +195,30 @@ impl HpManager {
                     after_current: after.current,
                     after_max: after.max,
                     replaced_removal: matches!(command, HpCommand::RemoveReplacedMax(_)),
+                    source_max_hp: (matches!(command, HpCommand::GrantBorrowedMax { .. })
+                        && self.current(source_uid) > 0)
+                        .then(|| self.max(source_uid)),
                 });
             }
         }
         let after = self.current(target_uid);
-        let revision = self.revisions.get(&target_uid).copied().unwrap_or_default();
         if before > 0 && after == 0 {
-            changes.death = Some(PendingDeath {
-                transition: DeathTransition {
-                    source_uid,
-                    target_uid,
-                },
-                revision,
-            });
+            let damage = match command {
+                HpCommand::Damage(hit) => hit.hurt.damage_from == HurtDamageFromType::Skill,
+                HpCommand::OriginDamage(_) => true,
+                _ => false,
+            };
+            if damage && self.advance_segment(target_uid) {
+                changes.next_segment = Some(HpSegmentAdvance::Settled);
+            } else {
+                changes.death = Some(PendingDeath {
+                    transition: DeathTransition {
+                        source_uid,
+                        target_uid,
+                    },
+                    revision: self.revisions.get(&target_uid).copied().unwrap_or_default(),
+                });
+            }
         }
 
         let applied_damage = i64::from(changes.applied_damage());
@@ -202,7 +227,15 @@ impl HpManager {
             if source_uid != target_uid
                 && (changes.damage.is_some() || changes.hp.and_then(|change| change.hurt).is_some())
             {
-                *self.total_damage_dealt.entry(source_uid).or_default() += applied_damage;
+                let credited_damage = match command {
+                    HpCommand::Damage(hit)
+                        if !split && loss_limit.is_none() && changes.caused_death() =>
+                    {
+                        i64::from(hit.amount)
+                    }
+                    _ => applied_damage,
+                };
+                *self.total_damage_dealt.entry(source_uid).or_default() += credited_damage;
             }
         }
         if matches!(command, HpCommand::Heal(_))
@@ -221,11 +254,17 @@ impl HpManager {
                 value.target_uid,
                 value.amount >= 0,
             ),
-            HpCommand::Lose(value) => (
+            HpCommand::Lose(value) | HpCommand::OriginDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,
                 value.amount > 0 || (value.amount == 0 && value.hurt.is_some()),
+            ),
+            HpCommand::PayCost(value) => (
+                value.origin,
+                value.source_uid,
+                value.target_uid,
+                value.amount > 0,
             ),
             HpCommand::Kill(value) => (
                 value.origin,
@@ -263,7 +302,10 @@ impl HpManager {
                 value.target_uid,
                 value.delta <= 0,
             ),
-            HpCommand::RestoreMax(value) => (
+            HpCommand::RestoreMax(value)
+            | HpCommand::GrantBorrowedMax {
+                adjustment: value, ..
+            } => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,

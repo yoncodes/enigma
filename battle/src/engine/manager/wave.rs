@@ -1,8 +1,9 @@
+use crate::engine::fight::rules::Side;
 use sonettobuf::{Fight, FightEntityInfo};
 
 use crate::engine::fight::defender::{Defender, monster_ids};
 
-const DEFENDER_TEAM: i32 = 2;
+const DEFENDER_TEAM: i32 = Side::Defender.team_type();
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaveAdvanced {

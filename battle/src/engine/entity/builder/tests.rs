@@ -22,6 +22,29 @@ fn owned_passives_follow_insight_even_when_an_activity_lists_the_full_kit() {
 }
 
 #[test]
+fn owned_insight_upgrade_replaces_the_lower_passive_in_place() {
+    crate::test_support::init_config();
+    for (rank, level, passive) in [(3, 71, 303901411), (4, 121, 303901431)] {
+        let entity = EntityBuilder::new(
+            HeroBuildInput {
+                uid: 20_000_001,
+                hero_id: 3039,
+                level,
+                rank,
+                destiny_stone: 303902,
+                destiny_rank: 4,
+                ..Default::default()
+            },
+            1,
+            1,
+        )
+        .build()
+        .unwrap();
+        assert_eq!(entity.passive_skill, [passive, 30390142], "rank {rank}");
+    }
+}
+
+#[test]
 fn catalog_attached_builder_matches_the_legacy_entry_point() {
     crate::test_support::init_config();
     let hero = HeroBuildInput {

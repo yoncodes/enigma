@@ -105,6 +105,12 @@ fn unsupported_behavior_slot_fails_before_runtime_emission() {
 
 #[test]
 fn completed_action_combines_base_and_additional_moxie() {
+    for base_cost in [5, 4] {
+        assert_moxie_spend(base_cost);
+    }
+}
+
+fn assert_moxie_spend(base_cost: i32) {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -176,7 +182,7 @@ fn completed_action_combines_base_and_additional_moxie() {
                     },
                     source_uid: 10,
                     target_uid: 10,
-                    delta: -5,
+                    delta: -base_cost,
                     config_effect: 0,
                     effect_type: 0,
                 },
@@ -230,8 +236,8 @@ fn completed_action_combines_base_and_additional_moxie() {
     }
 
     let completed = completed.expect("action must complete");
-    assert_eq!(immediate_additional_moxie, Some(4));
-    assert_eq!(completed.additional_moxie, 4);
+    assert_eq!(immediate_additional_moxie, Some(9 - base_cost));
+    assert_eq!(completed.additional_moxie, 9 - base_cost);
     assert_eq!(completed.moxie_spent, 9);
 }
 

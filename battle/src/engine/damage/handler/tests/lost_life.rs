@@ -2,6 +2,49 @@ use super::*;
 use crate::engine::event::payload::BattleEvent;
 
 #[test]
+fn stat_based_guard_loss_reads_the_casters_full_attribute() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(1, 1, 1, 250, 180)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 700, 500)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    for (attribute, amount) in [(AttrId::Attack, 250), (AttrId::RealityDef, 180)] {
+        let behavior = ParsedBehavior::new(30005, "LostLife", vec![0, attribute.id(), 1000]);
+        let ops = crate::engine::skill::behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 1,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 20,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut Default::default(),
+                modifiers: &mut Default::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))]
+                if (loss.source_uid, loss.target_uid, loss.amount) == (1, -1, amount)
+        ));
+    }
+}
+
+#[test]
 fn death_linked_max_hp_loss_uses_the_defeated_source_and_preserves_overkill() {
     init_config();
     let fight = Fight {

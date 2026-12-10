@@ -1,4 +1,12 @@
 use super::*;
+use crate::engine::fight::rules::Side;
+use crate::engine::{
+    fight::rules::is_side_uid,
+    skill::{
+        behavior::{classify::BehaviorKind, registry::OutputOwner},
+        rule::route::ConditionDriver,
+    },
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct SetupSelection<'a> {
@@ -15,11 +23,20 @@ pub(in crate::engine::runtime) enum SetupFrameContainer {
     Standalone,
     RoundPhase,
     OpeningRoundPhase,
+    RoundStartSettlement,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::engine::runtime) enum DefenderRoundStartPart {
+    BeforePowerClear,
+    AfterPowerClear,
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum SetupSkillFilter<'a> {
     All,
+    SideRoundStart(i32),
+    DefenderRoundStart(DefenderRoundStartPart),
     ParentOnly,
     ExcludeParent,
     Select(&'a dyn Fn(&SetupSubscriber, &SkillEffectSlot) -> bool),
@@ -28,7 +45,16 @@ pub(super) enum SetupSkillFilter<'a> {
 impl SetupSkillFilter<'_> {
     fn includes(self, subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
         match self {
-            Self::All => true,
+            Self::All | Self::SideRoundStart(_) => true,
+            Self::DefenderRoundStart(part) => {
+                let after_power_clear = !is_side_uid(subscriber.owner_uid)
+                    && crate::engine::skill::condition::registry::find_key(
+                        subscriber.key.opcode,
+                        subscriber.key.type_name,
+                    )
+                    .is_some_and(|definition| definition.defender_setup_after_power_clear);
+                after_power_clear == (part == DefenderRoundStartPart::AfterPowerClear)
+            }
             Self::ParentOnly | Self::ExcludeParent => {
                 let setup_parent = crate::engine::skill::behavior::registry::find(&slot.behavior)
                     .is_some_and(|definition| {
@@ -48,8 +74,8 @@ impl SetupFrameContainer {
         registered_scope: Option<crate::engine::skill::condition::registry::SetupFrameScope>,
         owner_uid: i64,
     ) -> bool {
-        self == Self::RoundPhase
-            || crate::engine::fight::rules::is_side_uid(owner_uid)
+        matches!(self, Self::RoundPhase | Self::RoundStartSettlement)
+            || is_side_uid(owner_uid)
             || registered_scope
                 == Some(crate::engine::skill::condition::registry::SetupFrameScope::Side)
     }
@@ -94,6 +120,63 @@ pub fn run_setup_stage_for_owners(
     priority: i32,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
+    run_owned_setup_stage(battle, stage, priority, owner_uids, SetupSkillFilter::All)
+}
+
+pub(in crate::engine::runtime) fn run_side_round_start_condition(
+    battle: BattleAccess<'_>,
+    team: i32,
+    priority: i32,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    run_owned_setup_stage(
+        battle,
+        SetupStage::RoundStartCondition,
+        priority,
+        owner_uids,
+        SetupSkillFilter::SideRoundStart(team),
+    )
+}
+
+pub(in crate::engine::runtime) fn run_side_round_start_late(
+    battle: BattleAccess<'_>,
+    team: i32,
+    owner_uids: &[i64],
+    part: Option<DefenderRoundStartPart>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    run_skill_then_buff_act_setup_stage_filtered(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        SetupSelection {
+            stage: SetupStage::RoundStartLate,
+            priority: 0,
+            owner_uids: Some(owner_uids),
+            excluded_owner_uids: &[],
+        },
+        false,
+        part.map_or(
+            SetupSkillFilter::SideRoundStart(team),
+            SetupSkillFilter::DefenderRoundStart,
+        ),
+        part != Some(DefenderRoundStartPart::AfterPowerClear),
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+fn run_owned_setup_stage(
+    battle: BattleAccess<'_>,
+    stage: SetupStage,
+    priority: i32,
+    owner_uids: &[i64],
+    filter: SetupSkillFilter<'_>,
+) -> Result<DrainResult, DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -110,7 +193,7 @@ pub fn run_setup_stage_for_owners(
             excluded_owner_uids: &[],
         },
         false,
-        SetupSkillFilter::All,
+        filter,
         true,
         SetupFrameContainer::Standalone,
         DefenderCardCleanupOwner::DeathAction,
@@ -175,6 +258,66 @@ impl SetupStageState {
         self.result.events.extend(next.events);
         self.result.frames = next.frames;
     }
+}
+
+const AFTER_ROUND_START: SetupSelection<'static> = SetupSelection {
+    stage: SetupStage::AfterRoundStart,
+    priority: 0,
+    owner_uids: None,
+    excluded_owner_uids: &[],
+};
+
+pub(crate) fn run_after_round_start_before_deal(
+    battle: BattleAccess<'_>,
+) -> Result<DrainResult, DrainError> {
+    let filter =
+        if battle.managers.fight_version() == crate::engine::fight::versions::FightVersion::V7 {
+            SetupSkillFilter::Select(&before_round_start_card)
+        } else {
+            SetupSkillFilter::All
+        };
+    run_skill_then_buff_act_setup_stage_filtered(
+        battle,
+        AFTER_ROUND_START,
+        false,
+        filter,
+        true,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+pub(super) fn run_after_round_start_at(
+    battle: BattleAccess<'_>,
+    result: DrainResult,
+    root: &FramePath,
+) -> Result<DrainResult, DrainError> {
+    let mut state = SetupStageState {
+        result,
+        side_paths: vec![(SetupSide::Attacker, root.clone())],
+    };
+    append_skill_setup_stage(
+        battle,
+        AFTER_ROUND_START,
+        false,
+        SetupSkillFilter::Select(&in_round_start_card),
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut state,
+    )?;
+    Ok(state.result)
+}
+
+fn in_round_start_card(subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
+    crate::engine::skill::condition::registry::find_key(
+        subscriber.key.opcode,
+        subscriber.key.type_name,
+    )
+    .is_some_and(|definition| definition.runs_after_card_reactions(&slot.behavior.spec.key))
+}
+
+fn before_round_start_card(subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
+    !in_round_start_card(subscriber, slot)
 }
 
 pub(super) fn run_skill_then_buff_act_setup_stage_filtered(
@@ -328,14 +471,29 @@ fn append_skill_setup_stage(
     let context = context_for_setup_stage(context, stage);
     let trigger = FrameTrigger::Setup { stage, priority };
     let current_pool = pool.runtime_view(managers);
-    let subscribers =
-        dispatcher::dispatch_compiled_setup(&current_pool, managers, catalog, stage, priority)?;
+    let round_start_team = match skill_filter {
+        SetupSkillFilter::SideRoundStart(team) => Some(team),
+        SetupSkillFilter::DefenderRoundStart(_) => Some(Side::Defender.team_type()),
+        _ => None,
+    };
+    let subscribers = dispatcher::dispatch_compiled_setup(
+        &current_pool,
+        managers,
+        catalog,
+        stage,
+        priority,
+        round_start_team,
+    )?;
     let subscribers = subscribers.into_iter().filter(|(subscriber, _)| {
         let slot = catalog
             .get(subscriber.skill_id)
             .and_then(|effect| effect.slots.get(subscriber.slot_index));
+        let schedule_uid = subscriber
+            .enemy_array_side_uid
+            .unwrap_or(subscriber.owner_uid);
+        let scheduled_owner = owner_uids.is_none_or(|uids| uids.contains(&schedule_uid));
         !excluded_owner_uids.contains(&subscriber.owner_uid)
-            && (owner_uids.is_none_or(|uids| uids.contains(&subscriber.owner_uid))
+            && (scheduled_owner
                 || (include_both_sides_opening
                     && crate::engine::skill::condition::registry::opening_owner_eligibility(
                         subscriber.key.opcode,
@@ -350,7 +508,7 @@ fn append_skill_setup_stage(
     let mut frames = std::mem::take(&mut state.result.frames);
     let side_paths = &mut state.side_paths;
     let mut owner_paths = Vec::<(SetupSide, i64, FramePath)>::new();
-    let mut skill_frame_groups = Vec::<(i64, i32, Rc<RefCell<Option<FramePath>>>)>::new();
+    let mut skill_frame_groups = std::collections::HashMap::new();
     let mut queue = VecDeque::new();
     for (subscriber, op) in subscribers {
         let side = if current_pool.source_is_attacker(subscriber.owner_uid) {
@@ -363,8 +521,19 @@ fn append_skill_setup_stage(
             subscriber.key.type_name,
         )
         .map(|definition| definition.setup_frame_scope);
-        let owner_path =
-            if frame_container.roots_entity_scope(registered_scope, subscriber.owner_uid) {
+        let direct_grant = frame_container == SetupFrameContainer::RoundStartSettlement
+            && stage == SetupStage::RoundStart
+            && is_side_uid(subscriber.owner_uid)
+            && managers
+                .battle_rule
+                .owns_skill(subscriber.owner_uid, subscriber.skill_id)
+            && catalog
+                .get(subscriber.skill_id)
+                .is_some_and(|effect| effect.slots.iter().all(is_round_start_grant));
+        let owner_path = if direct_grant {
+            None
+        } else if frame_container.roots_entity_scope(registered_scope, subscriber.owner_uid) {
+            Some(
                 match owner_paths.iter().find(|(known_side, uid, _)| {
                     *known_side == side && *uid == subscriber.owner_uid
                 }) {
@@ -380,20 +549,21 @@ fn append_skill_setup_stage(
                         owner_paths.push((side, subscriber.owner_uid, path.clone()));
                         path
                     }
+                },
+            )
+        } else {
+            let side_path = match side_paths.iter().find(|(known, _)| *known == side) {
+                Some((_, path)) => path.clone(),
+                None => {
+                    let path = push_root(&mut frames, FrameOwner::SetupSide(side), trigger.clone());
+                    side_paths.push((side, path.clone()));
+                    path
                 }
+            };
+            if frame_container.owns_entity_scope(registered_scope, subscriber.owner_uid) {
+                Some(side_path)
             } else {
-                let side_path = match side_paths.iter().find(|(known, _)| *known == side) {
-                    Some((_, path)) => path.clone(),
-                    None => {
-                        let path =
-                            push_root(&mut frames, FrameOwner::SetupSide(side), trigger.clone());
-                        side_paths.push((side, path.clone()));
-                        path
-                    }
-                };
-                if frame_container.owns_entity_scope(registered_scope, subscriber.owner_uid) {
-                    side_path
-                } else {
+                Some(
                     match owner_paths.iter().find(|(known_side, uid, _)| {
                         *known_side == side && *uid == subscriber.owner_uid
                     }) {
@@ -410,23 +580,29 @@ fn append_skill_setup_stage(
                             owner_paths.push((side, subscriber.owner_uid, path.clone()));
                             path
                         }
-                    }
-                }
-            };
-        let frame_group = match skill_frame_groups.iter().find(|(owner_uid, skill_id, _)| {
-            *owner_uid == subscriber.owner_uid && *skill_id == subscriber.skill_id
-        }) {
-            Some((_, _, group)) => Rc::clone(group),
-            None => {
-                let group = Rc::new(RefCell::new(None));
-                skill_frame_groups.push((
-                    subscriber.owner_uid,
-                    subscriber.skill_id,
-                    Rc::clone(&group),
-                ));
-                group
+                    },
+                )
             }
         };
+        let skill_instance = (
+            subscriber.owner_uid,
+            subscriber.skill_id,
+            subscriber.occurrence,
+        );
+        let owner = FrameOwner::Skill {
+            source_uid: subscriber.owner_uid,
+            skill_id: subscriber.skill_id,
+            card_index: 0,
+            target_uid: Some(subscriber.owner_uid),
+        };
+        let frame_group =
+            Rc::clone(skill_frame_groups.entry(skill_instance).or_insert_with(|| {
+                let path = direct_grant.then(|| {
+                    side_paths.clear();
+                    push_root(&mut frames, owner.clone(), trigger.clone())
+                });
+                Rc::new(RefCell::new(path))
+            }));
         queue.push_back(QueuedOp {
             op,
             trigger: SkillOpTrigger::Setup {
@@ -435,15 +611,10 @@ fn append_skill_setup_stage(
             },
             skill_execution: None,
             frame_path: None,
-            parent_path: Some(owner_path),
+            parent_path: owner_path,
             frame_group: Some(frame_group),
             independent_parent_group: None,
-            frame_owner: Some(FrameOwner::Skill {
-                source_uid: subscriber.owner_uid,
-                skill_id: subscriber.skill_id,
-                card_index: 0,
-                target_uid: Some(subscriber.owner_uid),
-            }),
+            frame_owner: Some(owner),
             subscriber: None,
             caster_frame: None,
         });
@@ -456,6 +627,19 @@ fn append_skill_setup_stage(
     )?;
     state.append(stage_result);
     Ok(())
+}
+
+fn is_round_start_grant(slot: &SkillEffectSlot) -> bool {
+    crate::engine::skill::behavior::registry::find(&slot.behavior).is_some_and(|definition| {
+        definition.kind == BehaviorKind::AddBuff && definition.output_owner == OutputOwner::Skill
+    }) && slot.compiled_route.as_ref().is_ok_and(|route| {
+        route.branches.iter().all(|branch| {
+            matches!(branch.driver, Some(ConditionDriver::Setup(setup))
+                if setup.stage == SetupStage::RoundStart && setup.priority == 1)
+        })
+    }) && slot
+        .compiled_subscriptions()
+        .is_ok_and(|subscriptions| subscriptions.is_empty())
 }
 
 fn append_buff_act_setup_stage(

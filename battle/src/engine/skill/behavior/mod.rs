@@ -2,6 +2,7 @@ pub mod action_point;
 pub mod additional_damage;
 pub mod attr_fix_by_burn_layer;
 pub mod attr_fix_by_lost_hp;
+mod attr_fix_by_moxie;
 pub mod buff;
 pub mod card;
 pub mod card_copy;
@@ -11,6 +12,7 @@ pub mod classify;
 mod clear_reserves;
 pub(crate) mod client_effect;
 pub mod contract;
+mod convert_and_use;
 pub mod crystal_card;
 pub mod damage_target;
 pub mod detonate;
@@ -40,6 +42,7 @@ mod power_skill_rate;
 pub mod precast;
 pub mod prepare_skill;
 pub(crate) mod queue_rank_by_tag;
+mod queue_rank_next;
 pub mod rate;
 pub mod registry;
 pub mod resource;
@@ -55,6 +58,10 @@ pub mod summon;
 pub mod synchronization;
 mod team_moxie;
 pub mod toughness;
+mod tuning_power;
+mod tuning_power_cap;
+pub(crate) mod tuning_precast;
+mod tuning_remove;
 pub mod ultimate_kind;
 pub mod use_skill;
 
@@ -89,6 +96,7 @@ pub struct BehaviorOpContext<'a> {
 pub struct AttackModifierContext<'a> {
     pub operation: BehaviorOpContext<'a>,
     pub owner_skill_id: i32,
+    pub targets_caster: bool,
     pub conditions: &'a [crate::engine::skill::condition::ParsedCondition],
 }
 

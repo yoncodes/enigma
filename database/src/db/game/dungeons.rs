@@ -778,6 +778,7 @@ pub async fn update_dungeon_progress(
         chapter_id,
         episode_id,
         stars_earned,
+        1,
     )
     .await?;
     tx.commit().await?;
@@ -791,6 +792,7 @@ pub async fn update_dungeon_progress_in_transaction(
     chapter_id: i32,
     episode_id: i32,
     stars_earned: i32,
+    completed_runs: i32,
 ) -> Result<(UserDungeon, Vec<UserChapterTypeNum>)> {
     let game_data = configs::get();
     let chapter = game_data
@@ -807,13 +809,12 @@ pub async fn update_dungeon_progress_in_transaction(
         "episode {episode_id} does not belong to chapter {chapter_id}"
     );
     let episode_daily_limit = episode.day_num;
-    let chapter_daily_limit = game_data
-        .r#const
-        .get(78)
-        .map(|value| chapter_type_daily_limit(&value.value, chapter_type))
-        .transpose()?
-        .flatten()
-        .unwrap_or_default();
+    let chapter_daily_limit = chapter_type_daily_allowance(chapter_type)?;
+    let chapter_passes = if chapter.enter_after_free_limit > 0 {
+        completed_runs
+    } else {
+        1
+    };
     let challenge_increment = i32::from(!chapter.challenge_count_limit.is_empty());
     let daily_increment = i32::from(episode_daily_limit > 0);
     let now = common::time::ServerTime::now_ms();
@@ -852,14 +853,15 @@ pub async fn update_dungeon_progress_in_transaction(
             r#"
             INSERT INTO user_chapter_type_nums
             (user_id, chapter_type, today_pass_num, today_total_num, last_reset_date)
-            VALUES (?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(user_id, chapter_type) DO UPDATE SET
-                today_pass_num = today_pass_num + 1,
+                today_pass_num = today_pass_num + excluded.today_pass_num,
                 today_total_num = excluded.today_total_num
             "#,
         )
         .bind(user_id)
         .bind(chapter_type)
+        .bind(chapter_passes)
         .bind(chapter_daily_limit)
         .bind(now)
         .execute(&mut **tx)
@@ -884,6 +886,28 @@ pub async fn update_dungeon_progress_in_transaction(
     .await?;
 
     Ok((dungeon, chapter_type_nums))
+}
+
+pub fn chapter_type_daily_allowance(chapter_type: i32) -> Result<i32> {
+    let Some(row) = configs::get().r#const.get(78) else {
+        return Ok(0);
+    };
+    Ok(chapter_type_daily_limit(&row.value, chapter_type)?.unwrap_or_default())
+}
+
+pub async fn chapter_type_passes_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    chapter_type: i32,
+) -> Result<i32> {
+    let passes = sqlx::query_scalar(
+        "SELECT today_pass_num FROM user_chapter_type_nums WHERE user_id = ? AND chapter_type = ?",
+    )
+    .bind(user_id)
+    .bind(chapter_type)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(passes.unwrap_or_default())
 }
 
 fn chapter_type_daily_limit(value: &str, chapter_type: i32) -> Result<Option<i32>> {

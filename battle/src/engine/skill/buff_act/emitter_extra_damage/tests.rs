@@ -48,6 +48,8 @@ fn subscriber() -> BuffActSubscriber {
 
 fn impromptu() -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: emitter::UID,
         card_index: 0,
         skill_id: 31411001,
@@ -73,7 +75,7 @@ fn impromptu() -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }
 

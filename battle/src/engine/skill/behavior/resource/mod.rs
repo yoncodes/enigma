@@ -1,5 +1,6 @@
 use crate::engine::{
     entity::attr::AttrId,
+    event::payload::BattleEvent,
     manager::{
         buff::{BuffCommand, BuffConsume, BuffGrant, BuffSelector, DepletedBuff},
         card::{CardCommand, CardConsumeForEffect, CardConsumptionKind},
@@ -8,6 +9,7 @@ use crate::engine::{
         ex_point::{ExPointChange, ExPointCommand, ExPointKind, ExPointTransfer},
         gauge::{GaugeCommand, GaugeOperation},
         hp::{CurrentHpSet, HpCommand},
+        rule_fire::ProgressRule,
     },
     skill::{
         action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
@@ -17,9 +19,10 @@ use crate::engine::{
             registry::{BehaviorHandler, OutputOwner},
         },
         buff_act,
-        effect::ParsedBehavior,
+        condition::resource::pooled_moxie::PooledMoxie,
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::{
-            RuleReferences,
+            ConfiguredRuleKey, RuleReferences,
             output::{BattleCommand, RuleOp},
         },
     },
@@ -29,6 +32,7 @@ use crate::engine::{
 use crate::engine::manager::BattleManagers;
 use sonettobuf::effect_type_enum::EffectType;
 
+pub(crate) mod assist_payment;
 mod conduit_power;
 pub(super) mod harmonization;
 
@@ -206,6 +210,42 @@ impl BehaviorHandler for Handler {
         rule_ops(context, behavior)
     }
 
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        _: &SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        if let Some(rule) = PooledMoxie::for_slot(slot, context.managers.fight_version())
+            && let Some(BattleEvent::ExPointChanged(gain)) = context.event
+        {
+            let origin = super::command_origin(&slot.behavior)?;
+            let (power_id, delta) = power_args(&slot.behavior.args)?;
+            return Some(vec![RuleOp::Command(BattleCommand::Eureka(
+                EurekaCommand::ChangeByProgress {
+                    change: EurekaChange {
+                        origin,
+                        source_uid: context.source_uid,
+                        target_uid: context.target_uid,
+                        power_id,
+                        delta,
+                        effect_type: EffectType::Powerchange as i32,
+                    },
+                    progress: EurekaProgress {
+                        owner_uid: context.source_uid,
+                        key: ProgressRule::Configured(ConfiguredRuleKey::new(
+                            slot.behavior.effect_id,
+                            slot.behavior.slot,
+                            origin.key,
+                        )),
+                        threshold: rule.threshold,
+                        amount: gain.applied_delta,
+                    },
+                },
+            ))]);
+        }
+        Self::emit_ops(context, &slot.behavior)
+    }
+
     fn references(behavior: &ParsedBehavior) -> RuleReferences {
         let buffs = match behavior.spec.kind {
             BehaviorKind::PerTypeBuffAddEnergyToTeam => per_type_buff_energy_args(behavior)
@@ -325,8 +365,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
         }
         BehaviorKind::AddExPoint
         | BehaviorKind::AddAdrenalineExPoint
-        | BehaviorKind::AddSynchronization
-        | BehaviorKind::AttrFixExPoint => behavior.arg(0).map(|delta| {
+        | BehaviorKind::AddSynchronization => behavior.arg(0).map(|delta| {
             vec![ex_point(
                 context.target_uid,
                 delta.saturating_mul(context.transfer_count),
@@ -466,7 +505,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                     },
                     progress: EurekaProgress {
                         owner_uid: context.target_uid,
-                        key: origin.key,
+                        key: origin.key.into(),
                         threshold: *threshold,
                         amount: context
                             .target
@@ -697,14 +736,14 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                 return None;
             };
             let attr_id = AttrId::from_raw(*attr_id)?;
-            Some(buff_act::raspberry::add_count_rule_ops(
+            buff_act::raspberry::add_count_rule_ops(
                 context.managers,
                 origin,
                 context.source_uid,
                 context.target_uid,
                 attr_id,
                 *rate,
-            ))
+            )
         }
         BehaviorKind::RaspberryBigSkill => {
             let [transfer_rate, buff_id] = behavior.args.as_slice() else {

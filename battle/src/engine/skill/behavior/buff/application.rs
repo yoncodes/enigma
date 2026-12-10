@@ -6,7 +6,7 @@ pub(super) fn synchronization_cycle_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse
     ) {
         return None;
     }
@@ -92,19 +92,28 @@ pub(super) fn shield_grant_ops(
     context: &BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
+    use crate::engine::manager::shield::{ShieldAttributeOwner, ShieldCarrierDuration};
+
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
     let buff_id = behavior.arg(0)?;
-    let (attr, rate) = crate::engine::skill::buff_act::shield::configured_attr_rate(
-        buff_id,
-        context.source_uid,
-        &context.managers.buff,
-    )?;
+    let (attribute_owner, attr, rate) =
+        crate::engine::skill::buff_act::shield::configured_attr_rate(
+            buff_id,
+            context.source_uid,
+            &context.managers.buff,
+        )?;
     let origin = super::command_origin(behavior)?;
+    let (attribute_owner, carrier_duration) =
+        if origin.key == crate::engine::skill::behavior::registry::ADD_BUFF_KEY {
+            (attribute_owner, ShieldCarrierDuration::AuthoredGrant)
+        } else {
+            (ShieldAttributeOwner::Source, ShieldCarrierDuration::Refresh)
+        };
     Some(
         (0..context.transfer_count.max(0))
             .map(|_| {
@@ -113,15 +122,14 @@ pub(super) fn shield_grant_ops(
                     source_uid: context.source_uid,
                     target_uid: context.target_uid,
                     buff_id,
+                    attribute_owner,
                     amount_attr: attr,
                     amount_rate: rate,
                     multiplier_bonus: None,
-                    max_attr: attr,
-                    max_rate: rate,
+                    cap: crate::engine::manager::shield::ShieldCap::Attribute { attr, rate },
                     scope: crate::engine::manager::shield::ShieldScope::Entity,
                     carrier_uid: crate::engine::manager::shield::ShieldCarrierUid::Definition,
-                    carrier_duration:
-                        crate::engine::manager::shield::ShieldCarrierDuration::Refresh,
+                    carrier_duration,
                 }))
             })
             .collect(),
@@ -134,7 +142,7 @@ pub(super) fn heat_scale_snapshot_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
@@ -170,7 +178,7 @@ pub(super) fn team_energy_snapshot_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffRound
     ) {
         return None;
     }
@@ -209,10 +217,7 @@ pub(super) fn source_relative_attribute_snapshot_grant_ops(
 ) -> Option<Vec<RuleOp>> {
     if !matches!(
         behavior.spec.kind,
-        BehaviorKind::AddBuff
-            | BehaviorKind::AddBuffPowerUse
-            | BehaviorKind::AddBuffRound
-            | BehaviorKind::AddBuffRound2
+        BehaviorKind::AddBuff | BehaviorKind::AddBuffPowerUse | BehaviorKind::AddBuffRound
     ) {
         return None;
     }

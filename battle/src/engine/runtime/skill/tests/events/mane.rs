@@ -144,6 +144,7 @@ fn committed_conduit_hit_satisfies_attack_conditions() {
             amount: 100,
             config_effect: 0,
             effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: crate::engine::manager::hp::HurtInfoData {
@@ -159,6 +160,7 @@ fn committed_conduit_hit_satisfies_attack_conditions() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap()
         .events()
@@ -237,6 +239,7 @@ fn broken_guard_reaction_requires_surviving_the_triggering_hit() {
                 amount,
                 config_effect: -1,
                 effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
                 hurt: HurtInfoData {
@@ -252,6 +255,7 @@ fn broken_guard_reaction_requires_surviving_the_triggering_hit() {
                     hurt_effect_type: 0,
                     display_amount: None,
                 },
+                leech: None,
             }))
             .unwrap();
         assert_eq!(managers.hp.current(-1), expected_hp);
@@ -373,6 +377,8 @@ fn prepared_status_threshold_includes_nonattacks_and_excludes_energy_cards() {
         invocation.phase = Some(SkillPhase::Immediate);
         let event = BattleEvent::SkillEffectsPrepared(Box::new(
             crate::engine::skill::action::SkillActionEvent {
+                attack_afflatus: Default::default(),
+                trigger: Default::default(),
                 source_uid: 10,
                 card_index: 0,
                 skill_id: 200,
@@ -398,7 +404,7 @@ fn prepared_status_threshold_includes_nonattacks_and_excludes_energy_cards() {
                 teammate_injury_count_not_reset: 0,
                 team_injury_count_round: 0,
                 card_enchants: Vec::new(),
-                buff_additions: Vec::new(),
+                buff_additions: Default::default(),
             },
         ));
         emit_all_ops(

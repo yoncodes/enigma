@@ -1,11 +1,31 @@
 use crate::engine::skill::condition::parse::{
-    ConditionCompare, ParsedConditionKind, first_i32, parse_i32_list,
+    ActiveUseScope, ConditionCompare, ParsedCondition, ParsedConditionKind, first_i32,
+    parse_i32_list,
 };
 
 pub fn active_use(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::ActiveUseSkill {
         slot: first_i32(args)?,
+        scope: ActiveUseScope::Action,
     })
+}
+
+pub(super) fn bind_tagged_incantation(conditions: &mut [ParsedCondition]) {
+    use super::registry::{CAST_BATTLE_TAG_KEY, IMMEDIATE_ACTIVE_USE_KEY};
+
+    if !conditions.iter().any(|condition| {
+        CAST_BATTLE_TAG_KEY.matches(condition.opcode, &condition.type_name)
+            && matches!(condition.kind, ParsedConditionKind::TargetBattleTag(_))
+    }) {
+        return;
+    }
+    for condition in conditions {
+        if IMMEDIATE_ACTIVE_USE_KEY.matches(condition.opcode, &condition.type_name)
+            && let ParsedConditionKind::ActiveUseSkill { scope, .. } = &mut condition.kind
+        {
+            *scope = ActiveUseScope::Incantation;
+        }
+    }
 }
 
 pub fn active_ally_use(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
@@ -36,6 +56,40 @@ pub fn incantation_rank(_: i32, _: &str, args: &[String]) -> Option<ParsedCondit
 
 pub fn hurt_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     args.is_empty().then_some(ParsedConditionKind::UseHurtSkill)
+}
+
+pub fn attack_target_buff_group(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [group_id] = args else {
+        return None;
+    };
+    let group_id = group_id.parse().ok()?;
+    (group_id > 0).then_some(ParsedConditionKind::ActiveAttackTargetBuffGroup { group_id })
+}
+
+pub(crate) fn include_assist_caster(
+    casters: &mut Vec<i64>,
+    selector: &crate::engine::skill::target::TargetRequest,
+    conditions: &[super::ParsedCondition],
+    pool: &crate::engine::skill::target::TargetPool,
+    owner_uid: i64,
+) {
+    use crate::engine::skill::target::request::MAIN_ALLIES_TARGET_CODE;
+
+    if selector.code == MAIN_ALLIES_TARGET_CODE
+        && super::query::find(conditions, &|condition| {
+            matches!(
+                condition.kind,
+                ParsedConditionKind::ActiveAttackTargetBuffGroup { .. }
+            )
+        })
+        .is_some()
+    {
+        casters.extend(pool.assist_boss(owner_uid));
+    }
+}
+
+pub fn device_cast(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    args.is_empty().then_some(ParsedConditionKind::DeviceCast)
 }
 
 pub fn device_hurt_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
@@ -105,6 +159,17 @@ pub fn effect_tags(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
         tags.extend(parse_i32_list(arg)?);
     }
     (!tags.is_empty()).then_some(ParsedConditionKind::ActiveSkillEffectTag(tags))
+}
+
+pub fn strict_effect_tags(opcode: i32, name: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    if args
+        .iter()
+        .flat_map(|arg| arg.split([',', '，']))
+        .any(|tag| tag.trim().is_empty())
+    {
+        return None;
+    }
+    effect_tags(opcode, name, args)
 }
 
 pub fn single_effect_tag(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {

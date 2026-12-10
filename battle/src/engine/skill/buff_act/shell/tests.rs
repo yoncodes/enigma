@@ -54,69 +54,128 @@ fn shell_pair_comes_from_the_stock_buffs_shell_process_feature() {
 }
 
 #[test]
-fn stock_shell_preserves_shared_damage_cardinality() {
+fn stock_shell_commits_one_deployment_per_received_hit_or_share() {
+    use crate::engine::{
+        runtime::{
+            drain::{BattleAccess, run_action},
+            executor::RuleOutcome,
+        },
+        skill::{
+            action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
+            effect::SkillEffectCatalog,
+            target::TargetContext,
+        },
+    };
+
     crate::test_support::init_config();
-    let fight = Fight {
-        attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                current_hp: Some(100),
-                buffs: vec![BuffInfo {
-                    uid: Some(20),
-                    buff_id: Some(31090111),
-                    layer: Some(8),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }],
+    let stock = 31090111;
+    let deployed = 31090112;
+    let entity = |uid, position, buffs| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(100),
             ..Default::default()
         }),
-        defender: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(-1),
-                current_hp: Some(100),
-                ..Default::default()
-            }],
-            ..Default::default()
-        }),
+        buffs,
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
-    let event = BattleEvent::DamageShared {
-        origin: CommandOrigin {
-            domain: RuleDomain::BuffAct,
-            key: DefinitionKey::new(872, "ShareHurt"),
-        },
-        source_uid: -1,
-        target_uid: 10,
-        participant_uids: vec![10, 11, 12],
-        amount: 20,
-        share_count: 3,
-        action_share_count: 6,
-        damage_from: HurtDamageFromType::Skill,
-    };
-
-    let pool = TargetPool::from_fight(&fight);
-    let ops = rule_ops(
-        &managers,
-        &pool,
-        &mut RoundDeterminism::default(),
-        &subscriber(10, 10, 31090111, 870, "Shell", vec![1]),
-        &event,
-    )
-    .unwrap();
-
-    assert_eq!(ops.len(), 3);
-    assert!(ops.iter().all(|op| matches!(
-        op,
-        RuleOp::Command(BattleCommand::Shell(ShellCommand::Deploy {
-            source_uid: 10,
-            target_uid: -1,
-            stock_buff_id: 31090111,
-            amount: 1,
-            ..
-        }))
-    )));
+    for (skill_id, aim, holders, shared_hits, deployments) in [
+        (22301711, 11, &[11][..], 1, 1),
+        (22301711, 10, &[10][..], 0, 1),
+        (109380001, 11, &[11, 12][..], 2, 3),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: (10..=13)
+                    .map(|uid| {
+                        let mut buffs = Vec::new();
+                        if uid == 10 {
+                            buffs.push(BuffInfo {
+                                uid: Some(20),
+                                buff_id: Some(stock),
+                                from_uid: Some(10),
+                                layer: Some(8),
+                                ..Default::default()
+                            });
+                        }
+                        if holders.contains(&uid) {
+                            buffs.push(BuffInfo {
+                                uid: Some(30 + uid),
+                                buff_id: Some(31090121),
+                                from_uid: Some(10),
+                                layer: Some(1),
+                                ..Default::default()
+                            });
+                        }
+                        entity(uid, (uid - 9) as i32, buffs)
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 1, Vec::new())],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], []);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: -1,
+            skill_id,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(aim);
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        let shares = result.events.iter().filter(|event| {
+            matches!(
+                event,
+                BattleEvent::DamageShared { recipients, .. }
+                    if recipients.iter().any(|recipient| recipient.uid == 10)
+            )
+        });
+        assert_eq!(shares.count(), shared_hits, "skill {skill_id} aim {aim}");
+        let shell_events = result.events.iter().filter_map(|event| match event {
+            BattleEvent::ShellChanged(change) if change.kind == ShellChangeKind::Deployed => {
+                Some(change)
+            }
+            _ => None,
+        });
+        assert_eq!(
+            shell_events
+                .map(|change| (change.source_uid, change.target_uid, change.amount))
+                .collect::<Vec<_>>(),
+            vec![(10, -1, 1); deployments as usize],
+            "skill {skill_id} aim {aim}"
+        );
+        assert_eq!(managers.buff.buff_id_amount(10, stock), 8 - deployments);
+        assert_eq!(managers.buff.buff_id_amount(-1, deployed), deployments);
+        for outcome in result.outcomes {
+            if let RuleOutcome::Shell(changes) = outcome {
+                for change in changes.buffs {
+                    assert_eq!(change.origin.key, DefinitionKey::new(870, "Shell"));
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -163,7 +222,10 @@ fn stock_shell_deploys_after_a_skill_effect_hit_but_not_after_buff_damage() {
             shield_absorbed: 0,
             career_restraint: false,
             damage_from,
+            typed_attack: None,
             share_count: 0,
+            received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         });
@@ -202,7 +264,10 @@ fn deployed_shell_retrieves_after_a_skill_effect_hit_but_not_after_buff_damage()
             shield_absorbed: 0,
             career_restraint: false,
             damage_from,
+            typed_attack: None,
             share_count: 0,
+            received_share_count: 0,
+            defeat: None,
             assassinate: true,
             ignore_riposte: false,
         });

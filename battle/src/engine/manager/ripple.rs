@@ -9,6 +9,12 @@ pub(super) struct BalancePlan {
     pub marker: super::buff::BuffActInfoMarkerResult,
 }
 
+pub(super) enum Preparation {
+    Unchanged,
+    Immune,
+    Consume(Box<BalancePlan>),
+}
+
 pub(super) fn prepare(
     managers: &BattleManagers,
     hp: &hp::HpManager,
@@ -16,9 +22,9 @@ pub(super) fn prepare(
     shared_values: &HashMap<i64, i32>,
     share_spent: &HashMap<i64, i32>,
     command: &mut hp::HpCommand,
-) -> Result<Option<BalancePlan>, hp::HpCommandError> {
+) -> Result<Preparation, hp::HpCommandError> {
     let hp::HpCommand::Damage(hit) = command else {
-        return Ok(None);
+        return Ok(Preparation::Unchanged);
     };
     if hit.hurt.damage_from != hp::HurtDamageFromType::Skill
         || !matches!(
@@ -26,12 +32,12 @@ pub(super) fn prepare(
             hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
         )
     {
-        return Ok(None);
+        return Ok(Preparation::Unchanged);
     }
     let Some(mitigation) = buff_act::ripple_balance::mitigate(managers, hit.target_uid, hit.amount)
         .map_err(|_| hp::HpCommandError::InvalidRippleBalance)?
     else {
-        return Ok(None);
+        return Ok(Preparation::Unchanged);
     };
     if other_mitigation(managers, hp, hit, target_count, shared_values, share_spent) {
         return Err(hp::HpCommandError::UnsupportedRippleInteraction(
@@ -40,18 +46,18 @@ pub(super) fn prepare(
     }
     hit.amount = mitigation.damage;
     let Some(clear) = mitigation.clear else {
-        return Ok(None);
+        return Ok(Preparation::Immune);
     };
     let plan = |command| {
         managers
             .plan_buff(command, None)
             .map_err(|_| hp::HpCommandError::InvalidRippleBalance)
     };
-    Ok(Some(BalancePlan {
+    Ok(Preparation::Consume(Box::new(BalancePlan {
         reset: plan(clear.reset)?,
         remove: plan(clear.remove)?,
         marker: clear.marker,
-    }))
+    })))
 }
 
 fn other_mitigation(

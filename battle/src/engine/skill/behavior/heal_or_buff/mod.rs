@@ -48,6 +48,11 @@ impl BehaviorHandler for Handler {
             && i64::from(hp.current.max(0)) * 1000 <= i64::from(hp.max) * i64::from(*threshold);
         let origin = command_origin(behavior)?;
         if !heals {
+            if *mode == 0
+                && let Some(shield) = super::shield::replacing_grant(&context, origin, *buff_id)
+            {
+                return Some(vec![RuleOp::Command(BattleCommand::Shield(shield))]);
+            }
             return Some(vec![RuleOp::Command(BattleCommand::Buff(
                 BuffCommand::Grant(BuffGrant {
                     origin,

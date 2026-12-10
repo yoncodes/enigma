@@ -45,6 +45,73 @@ fn disperse_one_compiles_status_arguments_into_one_manager_command() {
 }
 
 #[test]
+fn ordered_dispel_commits_by_category_and_retains_shield() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                buffs: [30560101, 4021, 30980125, 30980145, 30470151]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, buff_id)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(index as i64 + 1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (opcode, name, expected) in [
+        (30016, "Disperse3", [3, 2, 1, 4]),
+        (30003, "Disperse1", [1, 2, 3, 4]),
+    ] {
+        let spec = crate::engine::skill::behavior::classify::BehaviorSpec::new(opcode, name);
+        let behavior = ParsedBehavior::from_spec(
+            spec,
+            vec![2, 4, 6],
+            ["2", "4", "6"].map(str::to_owned).to_vec(),
+        );
+        let definition = registry::find(&behavior).unwrap();
+        assert!(
+            definition
+                .supports
+                .is_some_and(|supports| supports(&behavior))
+        );
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut commands = dispel_commands(-1, &behavior).unwrap();
+        assert_eq!(commands.len(), 1);
+        let changes = managers.execute_buff(commands.remove(0)).unwrap();
+        let removed = changes.change.removed;
+        assert_eq!(
+            removed
+                .iter()
+                .filter_map(|change| change.buff.uid)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(removed.iter().all(|change| change.config_effect == opcode));
+        assert!(managers.buff.has_buff_id(-1, 30470151));
+    }
+
+    let definition = registry::find_key(30016, "Disperse3").unwrap();
+    for (args, raw) in [
+        (vec![5], vec!["5"]),
+        (vec![2, 6], vec!["2", "6"]),
+        (vec![6, 4, 2], vec!["6", "4", "2"]),
+    ] {
+        let spec = crate::engine::skill::behavior::classify::BehaviorSpec::new(30016, "Disperse3");
+        let behavior =
+            ParsedBehavior::from_spec(spec, args, raw.into_iter().map(str::to_owned).collect());
+        assert!(!definition.supports.unwrap()(&behavior));
+    }
+}
+
+#[test]
 fn purify_all_uses_every_argument_as_a_removable_status() {
     let behavior = ParsedBehavior::from_spec(
         crate::engine::skill::behavior::classify::BehaviorSpec::new(20003, "Purify1"),
@@ -274,8 +341,98 @@ fn eagle_death_dispatches_the_exact_cleanup_through_buff_manager() {
 }
 
 #[test]
-fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
+fn battlefield_cleanup_removes_every_listed_marker_in_configured_order() {
     use crate::engine::{
+        event::{kind::EventKind, payload::BattleEvent},
+        runtime::drain,
+        skill::{effect::SkillEffectCatalog, target::TargetContext},
+    };
+
+    crate::test_support::init_config();
+    let passive = 7253506;
+    let saw_through = 7253502;
+    let entity = |uid, buff_ids: &[i32]| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        passive_skill: vec![passive],
+        buffs: buff_ids
+            .iter()
+            .enumerate()
+            .map(|(index, &buff_id)| BuffInfo {
+                uid: Some(uid * 10 + index as i64),
+                buff_id: Some(buff_id),
+                from_uid: Some(uid),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, &[7253505, 7253503, saw_through]),
+                entity(11, &[7253504]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [passive], []);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = drain::run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::Kind(EventKind::RoundEndAfterSettlement),
+    )
+    .unwrap();
+
+    let removed = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::BuffRemoved(change) => Some((change.target_uid, change.buff_id)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(removed, [(10, 7253503), (10, 7253505), (11, 7253504)]);
+    assert!(managers.buff.has_buff_id(10, saw_through));
+}
+
+#[test]
+fn force_dispel_requires_each_configured_id() {
+    let supports = registry::find_key(60010, "DisperseForce2")
+        .unwrap()
+        .supports
+        .unwrap();
+    for (raw, arity, valid) in [
+        (&["7253503"][..], 1, true),
+        (&["7253503, 7253505"], 1, true),
+        (&["7253503", "7253505"], 2, true),
+        (&["7253503", "bad"], 2, false),
+        (&["7253503", "0"], 2, false),
+        (&["7253503", "7253505"], 3, false),
+        (&["7253503,,7253505"], 1, false),
+        (&["7253503，7253505"], 1, false),
+    ] {
+        let mut behavior = ParsedBehavior::from_spec(
+            crate::engine::skill::behavior::classify::BehaviorSpec::new(60010, "DisperseForce2"),
+            Vec::new(),
+            raw.iter().map(|arg| (*arg).to_owned()).collect(),
+        );
+        behavior.raw_arity = arity;
+        assert_eq!(supports(&behavior), valid, "{raw:?} with {arity} fields");
+    }
+}
+
+#[test]
+fn shell_death_cleanup_distinguishes_the_owner_from_the_carrier() {
+    use crate::engine::{
+        event::payload::{BattleEvent, EntityDiedEvent},
         mechanic::shell::ShellCommand,
         runtime::determinism::RoundDeterminism,
         skill::{action::SkillModifiers, behavior, target::TargetContext},
@@ -306,7 +463,7 @@ fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let behavior = ParsedBehavior::from_spec(
         crate::engine::skill::behavior::classify::BehaviorSpec::new(60010, "DisperseForce2"),
@@ -317,24 +474,31 @@ fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
 
-    let ops = behavior::rule_ops(
-        BehaviorOpContext {
-            source_uid: 10,
-            source_team: 1,
-            target_uid: -1,
-            active_skill_id: 31090121,
-            transfer_count: 1,
-            event: None,
-            managers: &managers,
-            pool: &pool,
-            determinism: &mut determinism,
-            modifiers: &mut modifiers,
-            target: &mut target,
-        },
-        &behavior,
-    )
-    .unwrap();
+    let mut resolve = |defeated_uid| {
+        let event = BattleEvent::EntityDied(EntityDiedEvent {
+            source_uid: -2,
+            target_uid: defeated_uid,
+        });
+        behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 31090141,
+                transfer_count: 1,
+                event: Some(&event),
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap()
+    };
 
+    let ops = resolve(-1);
     assert!(matches!(
         ops.as_slice(),
         [RuleOp::Command(BattleCommand::Shell(
@@ -347,6 +511,21 @@ fn shell_carrier_death_retrieves_the_configured_deployed_shell() {
             }
         ))]
     ));
+    let own_defeat = resolve(10);
+    let [RuleOp::Command(BattleCommand::Buff(command @ BuffCommand::ForceExpire(remove)))] =
+        own_defeat.as_slice()
+    else {
+        panic!("expected removal of the deployed shell at the owner's defeat: {own_defeat:?}");
+    };
+    assert_eq!(remove.target_uid, -1);
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let [removed] = changes.change.removed.as_slice() else {
+        panic!("expected one expired deployed shell");
+    };
+    assert_eq!(removed.config_effect, 60010);
+    assert_eq!(removed.buff.layer, Some(3));
+    assert_eq!(managers.buff.buff_id_amount(-1, 31090112), 0);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090111), 0);
 }
 
 #[test]

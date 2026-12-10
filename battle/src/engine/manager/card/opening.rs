@@ -7,19 +7,29 @@ use crate::engine::fight::versions::FightVersion;
 pub(super) struct OpeningDeal {
     cards: Option<Vec<CardInfo>>,
     layout: FightVersion,
+    recording: bool,
 }
 
 impl OpeningDeal {
     fn begin(&mut self, cards: Vec<CardInfo>, layout: FightVersion) {
         self.cards = Some(cards);
         self.layout = layout;
+        self.recording = true;
     }
 
     fn clear(&mut self) {
         *self = Self::default();
     }
 
+    // The deal stays the fight's opening deal after round one; only further recording stops.
+    fn close(&mut self) {
+        self.recording = false;
+    }
+
     fn record(&mut self, card: &CardInfo) {
+        if !self.recording {
+            return;
+        }
         if let Some(cards) = &mut self.cards {
             cards.push(card.clone());
         }
@@ -33,7 +43,7 @@ impl OpeningDeal {
         added: Option<&CardInfo>,
         drawn: &[CardInfo],
     ) {
-        if self.cards.is_none() {
+        if self.cards.is_none() || !self.recording {
             return;
         }
         match kind {
@@ -52,7 +62,7 @@ impl OpeningDeal {
                     self.record(card);
                 }
             }
-            CardChangeKind::Drawn | CardChangeKind::Refilled => {
+            CardChangeKind::OpeningDrawn | CardChangeKind::Drawn | CardChangeKind::Refilled => {
                 for card in drawn {
                     self.record(card);
                 }
@@ -102,5 +112,9 @@ impl CardManager {
 
     pub(super) fn clear_opening_deal(&mut self) {
         self.opening_deal.clear();
+    }
+
+    pub(super) fn close_opening_deal(&mut self) {
+        self.opening_deal.close();
     }
 }

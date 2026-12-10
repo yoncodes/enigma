@@ -126,9 +126,11 @@ pub fn resolve_attack_command(
         } else {
             DamageEffectKind::Normal
         },
+        typed_attack: Some(resolved.kind),
         assassinate: plan.assassinate,
         ignore_riposte: false,
         hurt: resolved.hurt,
+        leech: None,
     });
     Some(ResolvedAttack {
         command,
@@ -149,6 +151,7 @@ pub fn resolve_avoided_attack_command(
         amount: 0,
         config_effect: -1,
         effect_kind: DamageEffectKind::Avoided,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -164,6 +167,7 @@ pub fn resolve_avoided_attack_command(
             hurt_effect_type: EffectType::Miss as i32,
             display_amount: None,
         },
+        leech: None,
     })
 }
 
@@ -188,7 +192,7 @@ pub fn resolve_configured_replacement_damage_command(
     let target = runtime.pool.entity(request.target_uid)?;
     let active_features = runtime.buffs.active_features(runtime.hp);
     let (base_rate, added_rate) = composed_damage_rates(request.rate, request.rate_terms);
-    let amount = direct_damage(
+    let (kind, damage) = direct_damage(
         request,
         runtime,
         source,
@@ -200,17 +204,18 @@ pub fn resolve_configured_replacement_damage_command(
             attack_replacement: Some(replacement),
         },
     );
-    (amount > 0).then_some(HpCommand::Damage(HpDamage {
+    (damage.amount > 0).then_some(HpCommand::Damage(HpDamage {
         origin,
         source_uid: request.source_uid,
         target_uid: request.target_uid,
-        amount,
+        amount: damage.amount,
         config_effect,
         effect_kind: if request.is_crit {
             DamageEffectKind::Critical
         } else {
             DamageEffectKind::Normal
         },
+        typed_attack: Some(kind),
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -232,10 +237,12 @@ pub fn resolve_configured_replacement_damage_command(
             hurt_effect_type,
             display_amount: None,
         },
+        leech: None,
     }))
 }
 
 struct ResolvedRowDamage {
+    kind: DamageKind,
     source_uid: i64,
     target_uid: i64,
     amount: i32,
@@ -282,7 +289,7 @@ fn resolve_row_damage_result(
         .map(|replacement| replacement.formula)
         .unwrap_or(DamageFormula::StandardSkill);
     let (base_rate, added_rate) = composed_damage_rates(rate, rate_terms);
-    let damage = direct_damage_trace(
+    let (kind, damage) = direct_damage(
         request,
         runtime,
         source,
@@ -306,6 +313,7 @@ fn resolve_row_damage_result(
             target,
         );
     (damage.amount > 0).then_some(ResolvedRowDamage {
+        kind,
         source_uid,
         target_uid,
         amount: damage.amount,
@@ -375,16 +383,6 @@ pub(super) struct DirectOptions {
     pub(super) attack_replacement: Option<crate::engine::skill::buff_act::AttackReplacement>,
 }
 
-pub(super) fn direct_damage(
-    request: DamageRequest<'_>,
-    runtime: DamageRuntime<'_>,
-    source: &TargetEntity,
-    target: &TargetEntity,
-    options: DirectOptions,
-) -> i32 {
-    direct_damage_trace(request, runtime, source, target, options).amount
-}
-
 pub(super) fn minimum_damage_for_direct_formula(
     formula: DamageFormula,
     attack: i32,
@@ -396,13 +394,13 @@ pub(super) fn minimum_damage_for_direct_formula(
     }
 }
 
-fn direct_damage_trace(
+pub(super) fn direct_damage(
     request: DamageRequest<'_>,
     runtime: DamageRuntime<'_>,
     source: &TargetEntity,
     target: &TargetEntity,
     options: DirectOptions,
-) -> crate::engine::damage::DamageTrace {
+) -> (DamageKind, crate::engine::damage::DamageTrace) {
     let DamageRequest {
         skill_id,
         rate_terms,
@@ -680,27 +678,34 @@ fn direct_damage_trace(
             )
         })
         .sum::<i32>();
+    let cast_attack_rate = attack_attribute_delta(AttrId::Attack);
     let base_attack = attributes.base(source.uid, AttrId::Attack);
-    let flat_attack =
-        crate::engine::manager::snapshotted_attribute_delta(buffs, hp, source.uid, AttrId::Attack)
-            .saturating_add(buffs.fixed_attribute_delta(source.uid, AttrId::Attack))
-            .saturating_add(attack_bonus)
-            .saturating_add(base_attack * attack_only_rate / 1000)
-            .saturating_add(if source.uid == crate::engine::manager::emitter::UID {
-                runtime.emitter.map_or(0, |emitter| {
-                    crate::engine::manager::emitter::average_ally_fixed_attribute(
-                        emitter,
-                        buffs,
-                        AttrId::Attack,
-                    )
-                })
-            } else {
-                0
-            });
+    let flat_attack = crate::engine::manager::flat_feature_attribute_delta(
+        buffs,
+        attributes,
+        &source_active_features,
+        source.uid,
+        AttrId::Attack,
+    )
+    .saturating_add(buffs.fixed_attribute_delta(source.uid, AttrId::Attack))
+    .saturating_add(attack_bonus)
+    .saturating_add(base_attack * attack_only_rate / 1000)
+    .saturating_add(base_attack * cast_attack_rate / 1000)
+    .saturating_add(if source.uid == crate::engine::manager::emitter::UID {
+        runtime.emitter.map_or(0, |emitter| {
+            crate::engine::manager::emitter::average_ally_flat_attack(
+                emitter,
+                attributes,
+                buffs,
+                &source_active_features,
+            )
+        })
+    } else {
+        0
+    });
     let attack_rate = 1000
         + attributes.get(source.uid, AttrId::Attack)
         + attribute_delta(source, AttrId::Attack)
-        + attack_attribute_delta(AttrId::Attack)
         + attack_local_attribute(AttrId::Attack)
         - attack_only_rate;
     let attack_input_replacement = attack_replacement.map(|replacement| replacement.amount);
@@ -1009,14 +1014,15 @@ fn direct_damage_trace(
                         )
                     };
                     let fixed_attack = buffs.fixed_attribute_delta(*uid, AttrId::Attack);
-                    let snapshotted_attack = crate::engine::manager::snapshotted_attribute_delta(
+                    let feature_attack = crate::engine::manager::flat_feature_attribute_delta(
                         buffs,
-                        hp,
+                        attributes,
+                        &source_active_features,
                         *uid,
                         AttrId::Attack,
                     );
                     format!(
-                        "uid={uid} attack[base/stored/ordinary/fixed/snapshot]={}/{}/{}/{fixed_attack}/{snapshotted_attack} critical_rate[stored/ordinary/fixed/derived]={:?} critical_dmg[stored/ordinary/fixed/derived]={:?} damage[stored/ordinary/fixed/derived]={:?} incantation_might[stored/ordinary/fixed/derived]={:?} ultimate_might[stored/ordinary/fixed/derived]={:?} penetration[stored/ordinary/fixed/derived]={:?} final[stored/ordinary/fixed/derived]={:?} playmode[stored/ordinary/fixed/derived]={:?}",
+                        "uid={uid} attack[base/stored/ordinary/fixed/feature]={}/{}/{}/{fixed_attack}/{feature_attack} critical_rate[stored/ordinary/fixed/derived]={:?} critical_dmg[stored/ordinary/fixed/derived]={:?} damage[stored/ordinary/fixed/derived]={:?} incantation_might[stored/ordinary/fixed/derived]={:?} ultimate_might[stored/ordinary/fixed/derived]={:?} penetration[stored/ordinary/fixed/derived]={:?} final[stored/ordinary/fixed/derived]={:?} playmode[stored/ordinary/fixed/derived]={:?}",
                         attributes.base(*uid, AttrId::Attack),
                         attributes.get(*uid, AttrId::Attack),
                         buffs.attribute_delta(*uid, AttrId::Attack),
@@ -1057,7 +1063,7 @@ fn direct_damage_trace(
             attributes.get(source.uid, AttrId::AttackPercent),
         );
     }
-    damage_trace
+    (inputs.kind, damage_trace)
 }
 
 mod additional;

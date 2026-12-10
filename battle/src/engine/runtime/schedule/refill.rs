@@ -1,8 +1,10 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
 mod conversion;
+mod opening;
 mod post_action;
 
+pub(super) use opening::{OPENING_DRAW_ORIGIN, settle_opening_deal};
 pub(crate) use post_action::RefillSlots;
 pub use post_action::run_post_action_refill;
 
@@ -170,14 +172,8 @@ fn run_card_refill(
         &mut result,
     )?;
     let card_mechanic = crate::engine::mechanic::card::CardMechanic;
-    let fight_version = managers.fight_version();
     loop {
-        let needs_normal_card = match stage {
-            CardRefillStage::Opening if fight_version != FightVersion::V7 => {
-                managers.card.hand().len() < hand_size
-            }
-            _ => card_mechanic.refill_hand_len(managers, pool) < hand_size,
-        };
+        let needs_normal_card = card_mechanic.refill_hand_len(managers, pool) < hand_size;
         let ready_normal = if stage == CardRefillStage::Opening {
             Vec::new()
         } else if needs_normal_card {
@@ -185,12 +181,19 @@ fn run_card_refill(
         } else {
             Vec::new()
         };
-        let ready_special = if stage == CardRefillStage::AfterActions
-            || (stage == CardRefillStage::RoundStart && needs_normal_card)
-        {
-            crate::engine::mechanic::card::CardMechanic
+        let ready_special = if matches!(
+            stage,
+            CardRefillStage::AfterActions | CardRefillStage::RoundStart
+        ) {
+            let ignores_draw_limit = card_mechanic.round_draw_waiver(managers);
+            card_mechanic
                 .special_team_cards(pool, managers, managers.card.hand())
                 .into_iter()
+                .filter(|candidate| {
+                    stage == CardRefillStage::AfterActions
+                        || needs_normal_card
+                        || ignores_draw_limit(candidate)
+                })
                 .filter(|candidate| {
                     !managers.card.team_cards().iter().any(|existing| {
                         existing.uid == candidate.uid && existing.skill_id == candidate.skill_id
@@ -229,9 +232,9 @@ fn run_card_refill(
             append_round_phase(&mut result, recycled);
             continue;
         }
-        let mut candidates = managers
-            .card
-            .draw_pile()
+        let ordered = managers.card.ordered_draw();
+        let stock = ordered.map_or_else(|| managers.card.draw_pile(), std::slice::from_ref);
+        let mut candidates = stock
             .iter()
             .filter(|card| {
                 pool.entity(card.uid.unwrap_or_default())
@@ -255,6 +258,14 @@ fn run_card_refill(
                 (Some(card), true)
             } else if !needs_normal_card {
                 (ready_ultimates.first().cloned(), false)
+            } else if ordered.is_some() {
+                (
+                    determinism
+                        .take_card_draw(&candidates)
+                        .or_else(|| ready_ultimates.first().cloned())
+                        .or_else(|| candidates.first().cloned()),
+                    false,
+                )
             } else if determinism.has_queued_card_draw() {
                 (determinism.draw_cards(&candidates, 1).pop(), false)
             } else {
@@ -463,7 +474,7 @@ pub fn run_ai_queue_refresh(
             CardCommand::RefreshAiQueue(CardRefreshAiQueue { origin, cards }),
         ))],
     )?;
-    let composed_owners = result
+    let merged_owners = result
         .outcomes
         .iter()
         .filter_map(|outcome| match outcome {
@@ -471,6 +482,10 @@ pub fn run_ai_queue_refresh(
             _ => None,
         })
         .flatten()
+        .copied()
+        .collect::<Vec<_>>();
+    let composed_owners = merged_owners
+        .iter()
         .copied()
         .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
         .map(|owner_uid| (owner_uid, 1))
@@ -500,6 +515,28 @@ pub fn run_entity_card_cleanup(
     owner_uids: impl IntoIterator<Item = i64>,
 ) -> Result<DrainResult, DrainError> {
     let mut result = begin_round_phase(RoundPhase::EntityCardCleanup);
+    append_entity_card_cleanup(
+        &mut result,
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        owner_uids,
+        CardCommand::remove_owner,
+    )?;
+    Ok(result)
+}
+
+pub(super) fn append_entity_card_cleanup(
+    result: &mut DrainResult,
+    battle: BattleAccess<'_>,
+    owner_uids: impl IntoIterator<Item = i64>,
+    removal: impl Fn(crate::engine::manager::card::CardRemoveOwner) -> CardCommand,
+) -> Result<(), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     for owner_uid in owner_uids {
         if managers.hp.current(owner_uid) > 0 {
             continue;
@@ -516,16 +553,16 @@ pub fn run_entity_card_cleanup(
             catalog,
             determinism,
             context,
-            [RuleOp::Command(BattleCommand::Card(
-                CardCommand::remove_owner(crate::engine::manager::card::CardRemoveOwner {
+            [RuleOp::Command(BattleCommand::Card(removal(
+                crate::engine::manager::card::CardRemoveOwner {
                     origin: CommandOrigin {
                         domain: RuleDomain::Lifecycle,
                         key: DefinitionKey::new(0, "EntityCardCleanup"),
                     },
                     owner_uid,
                     team_type,
-                }),
-            ))],
+                },
+            )))],
         )?;
         let composed_owners = cleanup
             .outcomes
@@ -559,7 +596,7 @@ pub fn run_entity_card_cleanup(
             .map(|uid| (uid, 1))
             .collect::<Vec<_>>();
         append_round_phase(
-            &mut result,
+            result,
             run_card_composition_rewards(
                 managers,
                 pool,
@@ -571,5 +608,5 @@ pub fn run_entity_card_cleanup(
             )?,
         );
     }
-    Ok(result)
+    Ok(())
 }

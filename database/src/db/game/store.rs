@@ -1,5 +1,8 @@
+use common::time::ServerTime;
 use sqlx::SqlitePool;
 use std::collections::HashMap;
+
+const MONTHLY_REFRESH: i32 = 3;
 
 pub async fn get_buy_counts(pool: &SqlitePool, user_id: i64) -> sqlx::Result<HashMap<i32, i32>> {
     let rows = sqlx::query_as::<_, (i32, i32)>(
@@ -80,6 +83,43 @@ pub async fn add_buy_count_in_transaction(
         return Ok(None);
     }
     Ok(Some(expected_count + count))
+}
+
+pub async fn reset_monthly_counts(pool: &SqlitePool, user_id: i64, now: i64) -> sqlx::Result<i64> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let last_reset: Option<i64> =
+        sqlx::query_scalar("SELECT last_monthly_reset_time FROM player_state WHERE player_id = ?")
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if let Some(last_reset) = last_reset
+        && ServerTime::server_month(last_reset) >= ServerTime::server_month(now)
+    {
+        tx.commit().await?;
+        return Ok(last_reset);
+    }
+
+    for goods in config::configs::get()
+        .store_goods
+        .iter()
+        .filter(|goods| goods.refresh_time == MONTHLY_REFRESH)
+    {
+        sqlx::query(
+            "UPDATE user_store_goods SET buy_count = 0
+             WHERE user_id = ? AND goods_id = ? AND buy_count <> 0",
+        )
+        .bind(user_id)
+        .bind(goods.id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("UPDATE player_state SET last_monthly_reset_time = ? WHERE player_id = ?")
+        .bind(now)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(now)
 }
 
 #[cfg(test)]

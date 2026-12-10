@@ -197,6 +197,7 @@ pub mod arcade_monster;
 pub mod arcade_reward;
 pub mod arcade_talent;
 pub mod assassin_task;
+pub mod atomic_talent;
 pub mod autochess_task;
 pub mod battle;
 pub mod bgm_switch;
@@ -664,6 +665,7 @@ pub struct GameDB {
     pub arcade_reward: arcade_reward::ArcadeRewardTable,
     pub arcade_talent: arcade_talent::ArcadeTalentTable,
     pub assassin_task: assassin_task::AssassinTaskTable,
+    pub atomic_talent: atomic_talent::AtomicTalentTable,
     pub autochess_task: autochess_task::AutochessTaskTable,
     pub battle: battle::BattleTable,
     pub bgm_switch: bgm_switch::BgmSwitchTable,
@@ -1527,6 +1529,9 @@ impl GameDB {
         let assassin_task = assassin_task::AssassinTaskTable::load(
             &format!("{}/assassin_task.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load assassin_task.json: {}", e))?;
+        let atomic_talent = atomic_talent::AtomicTalentTable::load(
+            &format!("{}/atomic_talent.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load atomic_talent.json: {}", e))?;
         let autochess_task = autochess_task::AutochessTaskTable::load(
             &format!("{}/autochess_task.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load autochess_task.json: {}", e))?;
@@ -2526,6 +2531,7 @@ impl GameDB {
             arcade_reward,
             arcade_talent,
             assassin_task,
+            atomic_talent,
             autochess_task,
             battle,
             bgm_switch,

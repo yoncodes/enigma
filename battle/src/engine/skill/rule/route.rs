@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::kind::EventKind,
@@ -90,6 +91,18 @@ pub enum RouteError {
         opcode: i32,
         type_name: String,
     },
+    MalformedConditionArguments {
+        condition: DefinitionKey,
+        args: Vec<String>,
+    },
+    UnsupportedConditionBehavior {
+        condition: DefinitionKey,
+        required: DefinitionKey,
+    },
+    MissingConditionDriver {
+        condition: DefinitionKey,
+        event: EventKind,
+    },
     ConflictingConditionDrivers {
         first: ConditionDriver,
         second: ConditionDriver,
@@ -105,6 +118,7 @@ pub enum RouteError {
 pub struct RouteOptions {
     contextual_route: Option<ConditionRouteOverride>,
     predicate_only: bool,
+    behavior: Option<DefinitionKey>,
 }
 
 impl ConditionRoute {
@@ -114,8 +128,8 @@ impl ConditionRoute {
         priority: i32,
         owner: Option<(FightVersion, i32)>,
     ) -> impl Iterator<Item = DefinitionKey> + '_ {
-        let applies_attacker_override =
-            owner.is_some_and(|(version, team)| team == 1 && version == FightVersion::V7);
+        let applies_attacker_override = owner
+            .is_some_and(|(version, team)| Side::Attacker.is(team) && version == FightVersion::V7);
         self.branches.iter().filter_map(move |branch| {
             let Some(ConditionDriver::Setup(setup)) = branch.driver else {
                 return None;
@@ -181,6 +195,7 @@ impl ConditionRoute {
             RouteOptions {
                 contextual_route,
                 predicate_only,
+                behavior: definition.map(|definition| definition.key),
             },
         )
     }
@@ -189,10 +204,6 @@ impl ConditionRoute {
         conditions: &[ParsedCondition],
         options: RouteOptions,
     ) -> Result<Self, RouteError> {
-        let RouteOptions {
-            contextual_route,
-            predicate_only,
-        } = options;
         let branches = if let [
             ParsedCondition {
                 kind: ParsedConditionKind::Any(groups),
@@ -202,19 +213,15 @@ impl ConditionRoute {
         {
             groups
                 .iter()
-                .map(|group| compile_branch(group, contextual_route, predicate_only))
+                .map(|group| compile_branch(group, &options))
                 .collect::<Result<Vec<_>, _>>()?
         } else {
-            vec![compile_branch(
-                conditions,
-                contextual_route,
-                predicate_only,
-            )?]
+            vec![compile_branch(conditions, &options)?]
         };
 
         let attacker_setup_override = match (conditions, branches.as_slice()) {
             ([condition], [branch])
-                if contextual_route.is_none()
+                if options.contextual_route.is_none()
                     && !matches!(
                         condition.kind,
                         ParsedConditionKind::Any(_) | ParsedConditionKind::Not(_)
@@ -263,10 +270,10 @@ fn validate_behavior(
 
 fn compile_branch(
     conditions: &[ParsedCondition],
-    contextual_route: Option<ConditionRouteOverride>,
-    predicate_only: bool,
+    options: &RouteOptions,
 ) -> Result<ConditionBranchRoute, RouteError> {
     let mut driver = None;
+    let mut required_drivers = Vec::new();
     let mut descriptors = Vec::with_capacity(conditions.len());
 
     for condition in conditions {
@@ -277,38 +284,85 @@ fn compile_branch(
                     type_name: condition.type_name.clone(),
                 }
             })?;
+        if let Some(required) = definition.required_behavior
+            && Some(required) != options.behavior
+        {
+            return Err(RouteError::UnsupportedConditionBehavior {
+                condition: definition.key,
+                required,
+            });
+        }
+        if definition.strict_arguments
+            && matches!(condition.kind, ParsedConditionKind::Unsupported(_))
+        {
+            return Err(RouteError::MalformedConditionArguments {
+                condition: definition.key,
+                args: condition.raw_args.clone(),
+            });
+        }
         descriptors.push(RuleDescriptor::new(RuleDomain::Condition, definition.key));
 
-        if predicate_only {
+        if let Some(event) = definition.required_event_driver {
+            required_drivers.push((definition.key, event));
+        }
+
+        if options.predicate_only {
             continue;
         }
 
-        let candidate =
-            match contextual_route.and_then(|route| contextual_driver(route, definition.key)) {
-                Some(driver) => driver,
-                None => match definition.role {
-                    ConditionRole::Predicate => continue,
-                    ConditionRole::Trigger { event, phase } => {
-                        ConditionDriver::Trigger(ConditionTrigger {
-                            key: definition.key,
-                            event,
-                            phase,
-                        })
-                    }
-                    ConditionRole::Setup { stage, priority } => {
-                        ConditionDriver::Setup(ConditionSetup {
-                            key: definition.key,
-                            stage,
-                            priority,
-                        })
-                    }
-                },
-            };
+        let role = definition
+            .behavior_trigger
+            .filter(|(behavior, _)| Some(*behavior) == options.behavior)
+            .map_or(definition.role, |(_, role)| role);
+        let candidate = match options
+            .contextual_route
+            .and_then(|route| contextual_driver(route, definition.key))
+        {
+            Some(driver) => driver,
+            None if definition.qualifies_driver.is_some_and(|driver| {
+                !matches!(
+                    condition.kind,
+                    ParsedConditionKind::Not(_) | ParsedConditionKind::Unsupported(_)
+                ) && conditions.iter().any(|companion| {
+                    driver.matches(companion.opcode, &companion.type_name)
+                        && !matches!(
+                            companion.kind,
+                            ParsedConditionKind::Not(_) | ParsedConditionKind::Unsupported(_)
+                        )
+                })
+            }) =>
+            {
+                continue;
+            }
+            None => match role {
+                ConditionRole::Predicate => continue,
+                ConditionRole::Trigger { event, phase } => {
+                    ConditionDriver::Trigger(ConditionTrigger {
+                        key: definition.key,
+                        event,
+                        phase,
+                    })
+                }
+                ConditionRole::Setup { stage, priority } => {
+                    ConditionDriver::Setup(ConditionSetup {
+                        key: definition.key,
+                        stage,
+                        priority,
+                    })
+                }
+            },
+        };
         if let Some(first) = driver {
             driver = Some(merge_driver(first, candidate)?);
             continue;
         }
         driver = Some(candidate);
+    }
+
+    for (condition, event) in required_drivers {
+        if !matches!(driver, Some(ConditionDriver::Trigger(trigger)) if trigger.event == event) {
+            return Err(RouteError::MissingConditionDriver { condition, event });
+        }
     }
 
     Ok(ConditionBranchRoute {
@@ -357,16 +411,6 @@ fn merge_driver(
                 // Both events carry the same action context; the pre-effect event owns
                 // a combined route when they describe the same explicit phase.
                 match (first.event, second.event) {
-                    (EventKind::ConduitActivated, EventKind::SkillAction)
-                        if second.phase == Some(SkillPhase::AfterDamage) =>
-                    {
-                        Some(ConditionDriver::Trigger(first))
-                    }
-                    (EventKind::SkillAction, EventKind::ConduitActivated)
-                        if first.phase == Some(SkillPhase::AfterDamage) =>
-                    {
-                        Some(ConditionDriver::Trigger(second))
-                    }
                     (EventKind::SkillEffectStarted, EventKind::SkillAction)
                         if first.phase.is_some() && first.phase == second.phase =>
                     {

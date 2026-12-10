@@ -1,14 +1,16 @@
-use sqlx::{Connection, Row, SqliteConnection, migrate, migrate::MigrateError};
+use sqlx::{Connection, Row, SqliteConnection, migrate};
 
 use std::{collections::HashMap, path::Path};
 
-use tracing::{info, warn};
+use tracing::info;
 
 mod config;
 pub mod db;
 pub mod models;
+mod rescue;
 
 pub use config::DatabaseSettings;
+pub use rescue::migrate_or_rescue;
 pub use sqlx::{Error, SqlitePool, query, query_as};
 
 pub async fn connect_to(settings: &DatabaseSettings) -> sqlx::Result<SqlitePool> {
@@ -17,75 +19,13 @@ pub async fn connect_to(settings: &DatabaseSettings) -> sqlx::Result<SqlitePool>
     SqlitePool::connect(&settings.to_string()).await
 }
 
+static MIGRATIONS: migrate::Migrator = migrate!("./migrations");
+
 pub async fn run_migrations(pool: &SqlitePool) -> Result<(), migrate::MigrateError> {
     info!("Running database migrations...");
-    migrate!("./migrations").run(pool).await?;
+    MIGRATIONS.run(pool).await?;
     info!("Migrations completed successfully");
     Ok(())
-}
-
-/// Runs migrations, and if a checksum mismatch is detected (because a migration file was edited
-/// in-place), backs up all user data, recreates the DB from scratch, and restores the data.
-/// New columns introduced by the edited migration get their DEFAULT values automatically.
-pub async fn migrate_or_rescue(settings: &DatabaseSettings) -> anyhow::Result<SqlitePool> {
-    let pool = connect_to(settings).await?;
-
-    match run_migrations(&pool).await {
-        Ok(()) => return Ok(pool),
-        Err(MigrateError::VersionMismatch(v)) => {
-            warn!("Migration checksum mismatch at version {v} — starting DB rescue");
-        }
-        Err(MigrateError::VersionMissing(v)) => {
-            warn!("Migration version {v} no longer exists — starting DB rescue");
-        }
-        Err(e) => return Err(e.into()),
-    }
-
-    let backup = dump_all_tables(&pool).await?;
-    pool.close().await;
-
-    let bak_path = format!("{}.bak", settings.db_name);
-    std::fs::rename(&settings.db_name, &bak_path)
-        .map_err(|e| anyhow::anyhow!("Failed to rename DB to .bak: {e}"))?;
-    info!("Old DB saved as {bak_path}, recreating schema...");
-
-    let pool = reinstate_on_error(
-        connect_to(settings).await.map_err(anyhow::Error::from),
-        &settings.db_name,
-        &bak_path,
-    )?;
-    let rescue_result: anyhow::Result<()> = async {
-        run_migrations(&pool).await?;
-        restore_all_tables(&pool, backup).await
-    }
-    .await;
-    if let Err(error) = rescue_result {
-        pool.close().await;
-        return reinstate_on_error(Err(error), &settings.db_name, &bak_path);
-    }
-    info!("DB rescue complete");
-
-    Ok(pool)
-}
-
-fn reinstate_backup(db_path: &str, bak_path: &str) -> std::io::Result<()> {
-    if Path::new(db_path).exists() {
-        std::fs::remove_file(db_path)?;
-    }
-    std::fs::rename(bak_path, db_path)
-}
-
-fn reinstate_on_error<T>(
-    result: anyhow::Result<T>,
-    db_path: &str,
-    bak_path: &str,
-) -> anyhow::Result<T> {
-    result.map_err(|error| match reinstate_backup(db_path, bak_path) {
-        Ok(()) => error,
-        Err(restore_error) => anyhow::anyhow!(
-            "DB rescue failed: {error}; failed to reinstate {bak_path}: {restore_error}"
-        ),
-    })
 }
 
 #[derive(Debug, Clone)]
@@ -100,7 +40,7 @@ enum SqlVal {
 // table name → rows, each row is ordered (col_name, value) pairs
 type Dump = HashMap<String, Vec<Vec<(String, SqlVal)>>>;
 
-async fn dump_all_tables(pool: &SqlitePool) -> anyhow::Result<Dump> {
+async fn dump_all_tables(conn: &mut SqliteConnection) -> anyhow::Result<Dump> {
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT name FROM sqlite_master
          WHERE type = 'table'
@@ -108,7 +48,7 @@ async fn dump_all_tables(pool: &SqlitePool) -> anyhow::Result<Dump> {
            AND name NOT LIKE '_sqlx_%'
          ORDER BY name",
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
 
     let mut dump: Dump = HashMap::new();
@@ -118,7 +58,7 @@ async fn dump_all_tables(pool: &SqlitePool) -> anyhow::Result<Dump> {
         //                            notnull(i32), dflt_value(Option<String>), pk(i32)
         let col_types: Vec<(i32, String, String, i32, Option<String>, i32)> =
             sqlx::query_as(&format!("PRAGMA table_info(\"{}\")", table))
-                .fetch_all(pool)
+                .fetch_all(&mut *conn)
                 .await?;
         // Keep only (name, declared_type) pairs
         let col_types: Vec<(String, String)> = col_types
@@ -127,7 +67,7 @@ async fn dump_all_tables(pool: &SqlitePool) -> anyhow::Result<Dump> {
             .collect();
 
         let rows = sqlx::query(&format!("SELECT * FROM \"{}\"", table))
-            .fetch_all(pool)
+            .fetch_all(&mut *conn)
             .await?;
 
         let mut table_rows = Vec::with_capacity(rows.len());
@@ -196,9 +136,7 @@ fn decode_fallback(row: &sqlx::sqlite::SqliteRow, col: &str) -> SqlVal {
     SqlVal::Null
 }
 
-async fn restore_all_tables(pool: &SqlitePool, dump: Dump) -> anyhow::Result<()> {
-    let mut conn = pool.acquire().await?;
-
+async fn restore_all_tables(conn: &mut SqliteConnection, dump: Dump) -> anyhow::Result<()> {
     sqlx::query("PRAGMA foreign_keys = OFF")
         .execute(&mut *conn)
         .await?;

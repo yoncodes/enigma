@@ -1,4 +1,8 @@
 use super::*;
+use crate::engine::{
+    manager::buff::attribute_amount,
+    skill::buff_act::{injury_bank, registry::GrantParams},
+};
 
 impl BuffManager {
     pub(super) fn plan_grant_with_source_attack(
@@ -7,30 +11,28 @@ impl BuffManager {
         request: GrantRequest,
         inputs: GrantInputs,
     ) -> Result<GrantPlan, BuffCommandError> {
-        if request.buff_id <= 0
-            || matches!(
-                request.input,
-                GrantInput::Layer(value)
-                    | GrantInput::ChildUid { layer: value, .. }
-                    | GrantInput::IndependentInstance { layer: value, .. }
-                    | GrantInput::ChildInstance { layer: value, .. }
-                    | GrantInput::TriggeredChildInstance { layer: value, .. }
-                    | GrantInput::UnconditionalLayer(value)
-                    if value < 0
-            )
-            || request.occurrences == 0
-        {
+        let requested_layer = match request.input {
+            GrantInput::Layer(layer)
+            | GrantInput::ChildUid { layer, .. }
+            | GrantInput::IndependentInstance { layer, .. }
+            | GrantInput::ChildInstance { layer, .. }
+            | GrantInput::TriggeredChildInstance { layer, .. } => layer,
+            #[cfg(test)]
+            GrantInput::UnconditionalLayer(layer) => layer,
+            GrantInput::Default | GrantInput::StackReplacement => 0,
+        };
+        if request.buff_id <= 0 || requested_layer < 0 || request.occurrences == 0 {
             return Err(BuffCommandError::InvalidGrant);
         }
         let mut definition =
             BuffDefinition::configured(self.catalog().game_data(), request.buff_id)
                 .ok_or(BuffCommandError::MissingDefinition(request.buff_id))?;
         let force_normal_uid = match request.uid_mode {
-            GrantUidMode::Configured => false,
+            GrantUidMode::Configured | GrantUidMode::RelatedChild => false,
             GrantUidMode::Normal => true,
             GrantUidMode::AllyAction => {
                 !super::super::super::ally_action_grant::uses_configured_uid(
-                    self.shared_uid_lane,
+                    self.uses_shared_uid_lane(),
                     request.source_uid,
                     request.target_uid,
                     &definition,
@@ -87,16 +89,14 @@ impl BuffManager {
                     BuffAddArgs::count(0)
                 }
             }
+            GrantInput::StackReplacement => BuffAddArgs::layer(0),
+            #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => BuffAddArgs::layer(layer),
             GrantInput::Default | GrantInput::Layer(_) => {
-                let base_amount = match request.input {
-                    GrantInput::Default => 1,
-                    GrantInput::Layer(amount) => amount,
-                    GrantInput::ChildUid { .. }
-                    | GrantInput::IndependentInstance { .. }
-                    | GrantInput::ChildInstance { .. }
-                    | GrantInput::TriggeredChildInstance { .. }
-                    | GrantInput::UnconditionalLayer(_) => unreachable!(),
+                let base_amount = if let GrantInput::Layer(amount) = request.input {
+                    amount
+                } else {
+                    1
                 };
                 let amount = base_amount.checked_mul(occurrences).ok_or(
                     BuffCommandError::UnsupportedOccurrences(request.occurrences),
@@ -115,22 +115,30 @@ impl BuffManager {
         let mut policy = BuffPolicy::configured(self.catalog().game_data(), request.buff_id)
             .map_err(BuffCommandError::InvalidPolicy)?;
         policy.lifetime.duration = definition.duration;
-        let unconditional = matches!(
-            request.input,
+        if matches!(request.input, GrantInput::Default) && request.occurrences == 1 {
+            policy.apply_single_grant_rule(&definition, self.uses_shared_uid_lane());
+        }
+        let force_instance = match request.input {
             GrantInput::IndependentInstance { .. }
-                | GrantInput::ChildInstance { .. }
-                | GrantInput::TriggeredChildInstance { .. }
-                | GrantInput::UnconditionalLayer(_)
-        );
-        let configured_blocker = (!unconditional)
+            | GrantInput::ChildInstance { .. }
+            | GrantInput::TriggeredChildInstance { .. }
+            | GrantInput::StackReplacement => true,
+            #[cfg(test)]
+            GrantInput::UnconditionalLayer(_) => true,
+            GrantInput::Default | GrantInput::Layer(_) | GrantInput::ChildUid { .. } => false,
+        };
+        let configured_blocker = (!force_instance)
             .then(|| self.blocking_buff_id(request.target_uid, &definition))
             .flatten();
-        let immunity = (!unconditional && semantic_grant_allowed && configured_blocker.is_none())
+        let checks_immunity =
+            !force_instance || matches!(request.input, GrantInput::StackReplacement);
+        let immunity = (checks_immunity && semantic_grant_allowed && configured_blocker.is_none())
             .then(|| self.immunity_blocker(request.target_uid, definition.status))
             .flatten();
-        let blocker =
-            configured_blocker.or_else(|| immunity.as_ref().map(|(buff_id, _, _)| *buff_id));
-        let resisted = !unconditional
+        let blocker = configured_blocker
+            .map(BuffRejection::Blocked)
+            .or_else(|| immunity.as_ref().map(|(reason, _, _)| *reason));
+        let resisted = !force_instance
             && semantic_grant_allowed
             && blocker.is_none()
             && match self.resistance(request.target_uid, &definition) {
@@ -146,13 +154,13 @@ impl BuffManager {
                 _ => false,
             };
         let blocked = blocker.is_some() || resisted || !semantic_grant_allowed;
-        let excluded_uids = if blocked || unconditional {
+        let excluded_uids = if blocked || force_instance {
             Vec::new()
         } else {
             self.exclusion_uids(request.target_uid, &policy)
         };
         let stack_layer = self.grant_layer(route, &definition, args);
-        let repeated_stack = !self.shared_uid_lane
+        let repeated_stack = !self.uses_shared_uid_lane()
             && request.occurrences > 1
             && definition.is_stackable_type()
             && stack_layer > 1
@@ -198,27 +206,21 @@ impl BuffManager {
                         request.child_uid_reservations,
                     ))?;
         }
-        let repeat = if matches!(
-            request.input,
-            GrantInput::IndependentInstance { .. }
-                | GrantInput::ChildInstance { .. }
-                | GrantInput::TriggeredChildInstance { .. }
-                | GrantInput::UnconditionalLayer(_)
-        ) {
+        let repeat = if force_instance {
             0
         } else {
             typed_count_repeat(&definition, args.layer, args.layer_specified, args.count)
         };
         let action = if !semantic_grant_allowed
-            || (unconditional && definition.shares_timed_stack_cap() && stack_layer <= 0)
+            || (force_instance && definition.shares_timed_stack_cap() && stack_layer <= 0)
         {
             GrantAction::KeepExisting
-        } else if unconditional {
-            GrantAction::Add
         } else if let Some(blocker) = blocker {
             GrantAction::Reject(blocker)
+        } else if force_instance {
+            GrantAction::Add
         } else if resisted {
-            GrantAction::Resist
+            GrantAction::Reject(BuffRejection::Resisted)
         } else {
             let action =
                 self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer);
@@ -230,10 +232,16 @@ impl BuffManager {
                 action
             }
         };
-        let reapplies_provoke = action == GrantAction::ReplaceExisting
-            && definition.features().iter().any(|feature| {
-                feature.kind == Some(crate::engine::skill::buff_act::registry::BuffActKind::Provoke)
-            });
+        let reapply_uid_reservations = if action == GrantAction::ReplaceExisting {
+            definition
+                .features()
+                .iter()
+                .map(|feature| feature.reapply_uid_reservations)
+                .max()
+                .unwrap_or_default()
+        } else {
+            0
+        };
         let capacity_eviction_uids = if matches!(action, GrantAction::Add) {
             let (limit, mut uids) = if let Some(capacity) = policy.shared_group_capacity {
                 (
@@ -290,7 +298,7 @@ impl BuffManager {
         }
         let uid_reserve_before = reserve_before;
         let normal_reserve_before = if action == GrantAction::Add {
-            if readds_prior_instance && !unconditional {
+            if readds_prior_instance && !force_instance {
                 policy.uid.normal_reservations_before_reapply
             } else {
                 0
@@ -311,12 +319,14 @@ impl BuffManager {
         } else {
             Vec::new()
         };
+        let stack_child = matches!(request.input, GrantInput::StackReplacement)
+            && matches!(request.uid_mode, GrantUidMode::RelatedChild);
         let uid = match action {
-            GrantAction::Reject(_) | GrantAction::Resist => Some(super::super::uid_policy::plan(
+            GrantAction::Reject(_) => Some(super::super::uid_policy::plan(
                 self,
                 route,
                 &definition,
-                policy.uid.allocation.uses_child_for_apply(args),
+                stack_child || policy.uid.allocation.uses_child_for_apply(args),
                 0,
                 0,
             )),
@@ -341,18 +351,20 @@ impl BuffManager {
                     self,
                     route,
                     &definition,
-                    matches!(
-                        request.input,
-                        GrantInput::ChildUid { .. }
-                            | GrantInput::ChildInstance { .. }
-                            | GrantInput::TriggeredChildInstance { .. }
-                    ) || (!force_normal_uid
-                        && (policy.uid.allocation.uses_child_for_apply(args)
-                            || super::super::uid_policy::follows_replaced_halo_copies(
-                                self,
-                                &replacement_uids,
-                                route.target_uid,
-                            ))),
+                    stack_child
+                        || matches!(
+                            request.input,
+                            GrantInput::ChildUid { .. }
+                                | GrantInput::ChildInstance { .. }
+                                | GrantInput::TriggeredChildInstance { .. }
+                        )
+                        || (!force_normal_uid
+                            && (policy.uid.allocation.uses_child_for_apply(args)
+                                || super::super::uid_policy::follows_replaced_halo_copies(
+                                    self,
+                                    &replacement_uids,
+                                    route.target_uid,
+                                ))),
                     normal_reserve_before,
                     reserve_before,
                 ))
@@ -469,7 +481,7 @@ impl BuffManager {
         let halo_refresh = action == GrantAction::RefreshLayer
             && !crate::engine::buff::halo::carriers(self.catalog(), route.buff_id).is_empty();
         let capped_halo_refresh =
-            halo_refresh && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange));
+            halo_refresh && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }));
         let layer_refresh_uid = (matches!(
             layer_refresh,
             Some(LayerRefreshPlan::PromoteRestored { .. })
@@ -479,16 +491,16 @@ impl BuffManager {
         ) && (policy.uid.reserve_on_layer_refresh
             || partially_capped_layer_refresh
             || halo_refresh
-            || (self.shared_uid_lane
+            || (self.uses_shared_uid_lane()
                 && definition.is_stackable_type()
                 && definition.uses_child_uid())))
             || (action == GrantAction::RefreshLayer
-                && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange))
+                && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }))
                 && (halo_refresh
                     || definition.is_stackable_type()
-                        && (self.shared_uid_lane
+                        && (self.uses_shared_uid_lane()
                             || self.transaction_has_stack_progress(route.buff_id))))
-            || (self.shared_uid_lane
+            || (self.uses_shared_uid_lane()
                 && matches!(layer_refresh, Some(LayerRefreshPlan::Echo { .. }))
                 && !self.transaction_has_capped_stack_attempt(route.target_uid, route.buff_id)))
         .then(|| {
@@ -533,7 +545,7 @@ impl BuffManager {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        if self.shared_uid_lane && !fanout_refreshes.is_empty() {
+        if self.uses_shared_uid_lane() && !fanout_refreshes.is_empty() {
             let reservations = super::super::uid_policy::children_after_sequence(
                 self,
                 route.target_uid,
@@ -545,7 +557,7 @@ impl BuffManager {
                 refresh.uid_reservation = Some(reservation);
             }
         }
-        let silent_refresh_uids = if self.shared_uid_lane && capped_halo_refresh {
+        let silent_refresh_uids = if self.uses_shared_uid_lane() && capped_halo_refresh {
             let count = self
                 .buffs
                 .iter()
@@ -577,27 +589,23 @@ impl BuffManager {
             || (action == GrantAction::Add
                 && policy.uid.reserve_after_first_apply
                 && stack_layer > 0);
-        let post_add_normal_uids =
-            if (action == GrantAction::Add || reapplies_provoke) && self.shared_uid_lane {
-                super::super::uid_policy::normals_after_sequence(
-                    self,
-                    route.target_uid,
-                    pre_add_uids
-                        .iter()
-                        .copied()
-                        .chain(uid)
-                        .chain(fanout.iter().map(|plan| plan.uid))
-                        .chain(refresh_uids.iter().copied()),
-                    policy.uid.normal_reservations_after_first_apply
-                        + if reapplies_provoke {
-                            PROVOKE_REAPPLY_UID_RESERVATIONS
-                        } else {
-                            0
-                        },
-                )
-            } else {
-                Vec::new()
-            };
+        let post_add_normal_uids = if (action == GrantAction::Add || reapply_uid_reservations > 0)
+            && self.uses_shared_uid_lane()
+        {
+            super::super::uid_policy::normals_after_sequence(
+                self,
+                route.target_uid,
+                pre_add_uids
+                    .iter()
+                    .copied()
+                    .chain(uid)
+                    .chain(fanout.iter().map(|plan| plan.uid))
+                    .chain(refresh_uids.iter().copied()),
+                policy.uid.normal_reservations_after_first_apply + reapply_uid_reservations,
+            )
+        } else {
+            Vec::new()
+        };
         let mut post_add_uids = post_add_normal_uids;
         if reserve_after_add {
             let child_uids = super::super::uid_policy::children_after_sequence(
@@ -626,9 +634,29 @@ impl BuffManager {
         let grant_values = self.plan_grant_values(&definition, route.source_uid);
         let initial_act_info =
             definition.initial_planned_act_info(inputs.source_attack, &grant_values);
-        let initial_params = self.plan_grant_params(&definition, route.source_uid);
+        let initial_params = self
+            .plan_grant_params(&definition, route.source_uid)
+            .or_else(|| {
+                if !matches!(action, GrantAction::Add | GrantAction::ReplaceExisting) {
+                    return None;
+                }
+                let feature = definition.features().iter().find(|feature| {
+                    feature.arguments_supported
+                        && feature.grant_params == Some(GrantParams::InjuryBankCapacity)
+                })?;
+                let (&act_id, args_for_act) = feature.values.split_first()?;
+                let amount = attribute_amount(
+                    &sonettobuf::BuffInfo {
+                        layer: Some(stack_layer),
+                        count: Some(definition.count(args.count)),
+                        ..Default::default()
+                    },
+                    Some(&definition),
+                );
+                injury_bank::initial_params(act_id, args_for_act, hp.max(route.target_uid), amount)
+            });
         let transition_progress = (policy.storage == BuffStorage::Single
-            && !unconditional
+            && !force_instance
             && BuffManager::tracks_single_transition(&definition)
             && matches!(
                 action,
@@ -727,9 +755,7 @@ impl BuffManager {
             if reached {
                 plan.transition = Some(Box::new(self.plan_stack_transition(
                     hp,
-                    route.source_uid,
-                    route.target_uid,
-                    route.buff_id,
+                    &plan,
                     replacement_buff_id,
                     inputs,
                 )?));

@@ -4,6 +4,27 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (808, "AttrByLayer") => AttrByLayer,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::attr_by_layer::rule_ops,
+        supports: buff_act::attr_by_layer::supports,
+        parser: buff_act::attr_by_layer::parse,
+        effect_route: (209, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(808, "AttrByLayer"), &[EffectType::Attr as i32]));
+    (1037, "BeAttackAccrualFixAttr") => BeAttackAttributeAccrual,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::be_attack_attribute_accrual::rule_ops,
+        supports: buff_act::be_attack_attribute_accrual::supports,
+        effect_route: (209, 0), initial_state: StringCounter, description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1037, "BeAttackAccrualFixAttr"), &[EffectType::None as i32])
+            .with_untagged_grant_marker().without_initial_state_marker());
+    (1038, "BeAttackAddBuff") => BeAttackAddBuff,
+        source: Applier, timing: AfterHitPassives,
+        scoped_runtime: buff_act::be_attack_add_buff::rule_ops,
+        supports: buff_act::be_attack_add_buff::supports,
+        references: buff_act::be_attack_add_buff::references,
+        effect_route: (209, 0), description_required: true;
     (1153, "NarcissusCounterDamageImmune") => RippleBalance,
         effect_time_subscription: false, supports: buff_act::ripple_balance::supports,
         state_consumer: true, initial_state: ZeroInteger,
@@ -50,7 +71,9 @@ buff_act_definitions! {
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(603, "ExPointCantAdd"), &[EffectType::Expointcantadd as i32]));
     (604, "BuffRoundAdd") => BuffRoundAdd, effect_time_subscription: false,
         supports: buff_act::buff_round_add::supports, state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(604, "BuffRoundAdd"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(604, "BuffRoundAdd"), &[EffectType::Addbuffround as i32])
+            .with_untagged_grant_marker());
     (608, "BuffRoundAddByBuffTypeId") => BuffRoundAddByBuffTypeId, effect_time_subscription: false,
         supports: buff_act::buff_round_add::supports_type_id, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(608, "BuffRoundAddByBuffTypeId"), &[EffectType::Addbuffroundbytypeid as i32], &[], &[]));
@@ -65,7 +88,7 @@ buff_act_definitions! {
     (609, "ExPointDel") => ExPointDel,
         runtime: |context| buff_act::ex_point_del::rule_ops(context.subscriber),
         supports: buff_act::ex_point_del::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(609, "ExPointDel"), &[]));
-    (804, "DisperseByTag") => DisperseByTag, actor: Team,
+    (804, "DisperseByTag") => DisperseByTag, source: Applier, actor: Team,
         runtime: |context| buff_act::disperse_by_tag::rule_ops(context.subscriber, context.event?),
         supports: buff_act::disperse_by_tag::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(804, "DisperseByTag"), &[]));
     (805, "AddPassiveSkillByLayer") => AddPassiveSkillByLayer,
@@ -74,7 +97,7 @@ buff_act_definitions! {
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(805, "AddPassiveSkillByLayer"), &[]));
     (722, "CantGetExskill") => CantGetExskill,
-        effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(722, "CantGetExskill"), &[EffectType::Cantgetexskill as i32]));
+        effect_time_subscription: false, supports: |_| true, state_consumer: true, blocks_ex_skill_gain: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(722, "CantGetExskill"), &[EffectType::Cantgetexskill as i32]));
     (709, "BuffAddAct") => BuffAddAct, effect_time_subscription: false,
         supports: buff_act::add_action_point::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(709, "BuffAddAct"), &[EffectType::Buffaddact as i32]));
     (716, "InjuryAbsorb") => InjuryAbsorb, effect_time_subscription: false,
@@ -96,6 +119,7 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(931, "CycleToSub"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
     (721, "DotNoLimit") => DotNoLimit,
+        defeating_hit_receipt: EventKind::BeAttacked => buff_act::dot_no_limit::accepts_defeating_hit,
         scoped_runtime: |context| buff_act::dot_no_limit::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(721, "DotNoLimit"), &[EffectType::Dot as i32]));
     (743, "ReboundBasedOnDamage") => ReboundBasedOnDamage, source: Owner,
@@ -115,7 +139,7 @@ buff_act_definitions! {
     (731, "CastChannel") => CastChannel,
         event: EventKind::RoundStart,
         scoped_runtime: |context| buff_act::cast_channel::scoped_rule_ops(context.subscriber, context.event?),
-        supports: buff_act::cast_channel::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(731, "CastChannel"), &[]));
+        supports: buff_act::cast_channel::supports, references: references_for_feature, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(731, "CastChannel"), &[]));
     (1093, "ContinueChannel") => ContinueChannel,
         event: EventKind::RoundStart, scoped_runtime: buff_act::continue_channel::rule_ops,
         supports: buff_act::continue_channel::supports, references: references_for_feature, effect_route: (103, 0),
@@ -124,7 +148,9 @@ buff_act_definitions! {
         event: EventKind::AllyAction, source: Owner, team: Same,
         scoped_runtime: buff_act::use_skill_by_target::rule_ops,
         supports: buff_act::use_skill_by_target::supports, references: references_for_feature, effect_route: (212, 0),
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1074, "UseSkillByTarget"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1074, "UseSkillByTarget"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (726, "Burn") => Burn, stat_read: OnTrigger,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
@@ -164,14 +190,29 @@ buff_act_definitions! {
     (803, "Poison") => Poison, stat_read: OnGrant,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(803, "Poison"), &[EffectType::Poison as i32]));
+    (1110, "SettleDotAndCostDotDuration") => RepeatPoison, event: EventKind::RoundEnd,
+        scoped_runtime: buff_act::repeat_poison::rule_ops,
+        supports: |args| matches!(args, [1, 1]), effect_route: (302, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1110, "SettleDotAndCostDotDuration"), &[]));
+    (810, "LockPoison") => LockPoison,
+        effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(810, "LockPoison"), &[EffectType::Lockpoison as i32])
+            .with_untagged_grant_marker());
+    (809, "ProbabilityAddBuff") => ProbabilityStatusGrant,
+        event: EventKind::AllyAction, source: Owner, team: Same,
+        scoped_runtime: buff_act::probability_status_grant::rule_ops,
+        supports: buff_act::probability_status_grant::supports,
+        parser: buff_act::probability_status_grant::parse_args,
+        references: buff_act::probability_status_grant::references,
+        effect_route: (212, 0), description_required: true;
     (812, "PoisonSettleCanCrit") => PoisonSettleCanCrit,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(812, "PoisonSettleCanCrit"), &[EffectType::Poisonsettlecancrit as i32]));
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,
         runtime_marker: BeforeChanges(Owner),
         runtime: |context| buff_act::dudu_bone_continue_channel::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
-        supports: |args| matches!(args, [buff_id, compound_cap, first_stacks, ending_skill, target_code]
-            if *buff_id > 0 && *compound_cap >= 0 && *first_stacks > 0
-                && *ending_skill > 0 && *target_code != 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));
+        supports: buff_act::dudu_bone_continue_channel::supports,
+        references: buff_act::dudu_bone_continue_channel::references,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));
     (862, "PaperCircleContinueChannel") => PaperCircleContinueChannel,
         setup: [RoundStart(2)],
         scoped_runtime: |context| buff_act::paper_circle_continue_channel::scoped_rule_ops(context.managers, context.subscriber, context.event?),
@@ -184,14 +225,16 @@ buff_act_definitions! {
             if *enemy_buff_id > 0 && *ally_target > 0 && *ally_buff_id > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(850, "AddBuffBoth"), &[EffectType::None as i32]));
     (845, "UseCardFixExPoint") => UseCardFixExPoint,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(845, "UseCardFixExPoint"), &[EffectType::Usecardfixexpoint as i32]));
-    (844, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
-        runtime: |context| buff_act::deadly_poison::runtime_rule_ops(context.managers, context.subscriber, context.event?),
+    (844 as DEADLY_POISON_KEY, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
+        runtime: buff_act::deadly_poison::runtime_rule_ops,
         supports: |args| matches!(args, [base, compound, cap]
-            if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(844, "DeadlyPoison"), &[EffectType::Deadlypoison as i32]));
+            if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DEADLY_POISON_KEY, &[EffectType::Deadlypoison as i32]));
     (759, "UseSkillToEnemy") => UseSkillToEnemy, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(759, "UseSkillToEnemy"), &[EffectType::None as i32]));
     (760, "ControlTeamInjuryCountRound") => ControlTeamInjuryCountRound,
-        event: EventKind::HpLost, publication: BeforePublish,
+        event: EventKind::HpLost, transactions: [EventKind::BuffAdded],
+        publication: BeforePublish,
         scoped_runtime: |context| buff_act::control_team_injury_count_round::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        transaction: buff_act::control_team_injury_count_round::grant_transaction_rule_ops,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(760, "ControlTeamInjuryCountRound"), &[EffectType::Recordteaminjurycount as i32]));
     (761, "IgnoreDodgeSpecSkill") => IgnoreDodgeSpecSkill, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true,
@@ -212,20 +255,25 @@ buff_act_definitions! {
     (766, "AddToBuffEntity2") => AddToBuffEntity2,
         runtime: |context| buff_act::add_to_buff_entity_2::rule_ops(context.subscriber, context.event?),
         supports: buff_act::add_to_buff_entity_2::supports;
-    (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false,
-        stat_read: OnGrant, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(767, "AttrFixFromInjuryBank"), &[EffectType::None as i32]));
+    (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false, stat_read: OnGrant,
+        supports: |args| matches!(args, [attr, rate, base]
+            if crate::engine::entity::attr::AttrId::from_raw(*attr)
+                == Some(crate::engine::entity::attr::AttrId::Attack) && *rate > 0 && *base > 0),
+        state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(767, "AttrFixFromInjuryBank"), &[EffectType::None as i32]));
     (768, "InjuryLogback") => InjuryLogback, events: [EventKind::HpLost],
         runtime: |context| buff_act::injury_bank::logback_rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| matches!(args, [settle_permille] if *settle_permille > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(768, "InjuryLogback"), &[]));
-    (769, "AbsorbHurt") => AbsorbHurt, effect_time_subscription: false, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(769, "AbsorbHurt"), &[EffectType::Absorbhurt as i32]));
-    (770, "InjuryBank") => InjuryBank, event: EventKind::HpLost,
-        transactions: [EventKind::BuffAdded],
-        runtime: |context| buff_act::injury_bank::runtime_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
-        transaction: buff_act::injury_bank::grant_transaction_rule_ops,
+    (769, "AbsorbHurt") => AbsorbHurt, effect_time_subscription: false, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(769, "AbsorbHurt"), &[EffectType::Absorbhurt as i32]));
+    (770, "InjuryBank") => InjuryBank, events: [EventKind::BuffAdded],
+        scoped_runtime: |context| buff_act::injury_bank::scoped_rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| matches!(args, [raw_attr, cap, skill, threshold, heal, store]
             if crate::engine::entity::attr::AttrId::from_raw(*raw_attr)
                 == Some(crate::engine::entity::attr::AttrId::Hp)
-                && *cap > 0 && *skill > 0 && *threshold > 0 && *heal > 0 && *store > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(770, "InjuryBank"), &[EffectType::Storageinjury as i32]));
+                && *cap > 0 && *skill > 0 && *threshold > 0 && *heal > 0 && *store > 0),
+        initial_common_params: "0", grant_params: InjuryBankCapacity,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(770, "InjuryBank"), &[EffectType::Storageinjury as i32]));
     (771, "MasterHalo") => MasterHalo, references: references_for_feature, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(771, "MasterHalo"), &[EffectType::Masterhalo as i32]));
     (704, "HaloBase") => HaloBase, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(704, "HaloBase"), &[EffectType::Halobase as i32]).with_unchanged_refresh());
     (772, "SlaveHalo") => SlaveHalo, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(772, "SlaveHalo"), &[EffectType::Slavehalo as i32]));
@@ -261,7 +309,7 @@ buff_act_definitions! {
     (806, "ExPointOverflowBank") => ExPointOverflowBank,
         events: [EventKind::ExPointChanged, EventKind::PostActionRefill],
         scoped_runtime: |context| buff_act::ex_point_overflow_bank::rule_ops(context.managers, context.subscriber, context.event?),
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(806, "ExPointOverflowBank"), &[EffectType::Expointoverflowbank as i32]));
+        supports: |_| true, initial_common_params: "0", wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(806, "ExPointOverflowBank"), &[EffectType::Expointoverflowbank as i32]));
     (1149, "DeviceExPointOverflowBank") => DeviceExPointOverflowBank,
         events: [EventKind::ExPointChanged, EventKind::PostActionRefill],
         publications: [EventKind::ExPointOverflow => BeforePublish],
@@ -272,6 +320,7 @@ buff_act_definitions! {
             .without_initial_state_marker());
     (1059, "FictionHp") => FictionHp,
         event: EventKind::RoundStart,
+        opening_round_start: OpeningRoundStart::BeforeSkills,
         scoped_runtime: |context| buff_act::fiction_hp::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::fiction_hp::supports,
         hp_loss_state: buff_act::fiction_hp::hp_loss_state_update,
@@ -289,7 +338,7 @@ buff_act_definitions! {
     (10001, "AdrenalineAddCard") => AdrenalineAddCard,
         runtime: |context| buff_act::adrenaline_add_card::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::adrenaline_add_card::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(10001, "AdrenalineAddCard"), &[EffectType::None as i32]));
-    (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
+    (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, initial_common_params: "1,0,0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
     (10002, "AttrByHeroId") => AttrByHeroId, effect_time_subscription: false,
         supports: |args| matches!(args, [raw_attr, _, model_ids @ ..]
             if crate::engine::entity::attr::AttrId::from_raw(*raw_attr).is_some()
@@ -317,12 +366,12 @@ buff_act_definitions! {
     (858, "LockBurn") => LockBurn, effect_time_subscription: false,
         supports: |args| matches!(args, [buff_id] if *buff_id > 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(858, "LockBurn"), &[EffectType::Lockburn as i32]));
     (405, "Disarm") => Disarm, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(405, "Disarm"), &[EffectType::Disarm as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Disarm, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(405, "Disarm"), &[EffectType::Disarm as i32]));
     (406, "Forbid") => Forbid, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(406, "Forbid"), &[EffectType::Forbid as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Forbid, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(406, "Forbid"), &[EffectType::Forbid as i32]));
     (407, "Seal") => Seal, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(407, "Seal"), &[EffectType::Seal as i32]));
-    (10005, "Provoke") => Provoke, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10005, "Provoke"), &[EffectType::None as i32]));
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Ultimate, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(407, "Seal"), &[EffectType::Seal as i32]));
+    (10005, "Provoke") => Provoke, effect_time_subscription: false, state_consumer: true, reapply_uid_reservations: 1, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10005, "Provoke"), &[EffectType::None as i32]));
     (10003, "AssassinateCreateAdditionalDamage") => AssassinateCreateAdditionalDamage,
         supports: buff_act::assassinate_create_additional_damage::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(10003, "AssassinateCreateAdditionalDamage"), &[EffectType::None as i32]));

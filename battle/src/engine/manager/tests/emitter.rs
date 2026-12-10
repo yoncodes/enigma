@@ -55,7 +55,12 @@ fn emitter_averages_complete_ally_attributes_before_division() {
     let mut managers = BattleManagers::seeded(&fight);
 
     assert_eq!(
-        emitter::average_ally_fixed_attribute(&managers.emitter, &managers.buff, AttrId::Attack),
+        emitter::average_ally_flat_attack(
+            &managers.emitter,
+            &managers.attribute,
+            &managers.buff,
+            &managers.buff.active_features(&managers.hp),
+        ),
         78
     );
 

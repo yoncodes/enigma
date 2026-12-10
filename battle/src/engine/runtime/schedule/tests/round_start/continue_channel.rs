@@ -80,8 +80,30 @@ fn lofty_ambitions_casts_its_round_start_follow_up_and_stays_active() {
         1
     );
     assert!(managers.buff.has_buff_id(10, 31370133));
-    assert!(managers.buff.has_buff_id(10, 31370153));
+    assert_eq!(
+        managers
+            .buff
+            .active_for(10)
+            .find(|buff| buff.buff_id == Some(31370153))
+            .and_then(|buff| buff.duration),
+        Some(1)
+    );
     assert!(!managers.buff.has_buff_id(10, 31370154));
+
+    run_round_start_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 3,
+            ..Default::default()
+        },
+        1,
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_buff_id(10, 31370153));
 }
 
 fn casts(frame: &SemanticFrame, target: i64) -> usize {

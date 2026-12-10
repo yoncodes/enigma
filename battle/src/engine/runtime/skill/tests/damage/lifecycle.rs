@@ -279,14 +279,22 @@ fn attack_leech_rate_heals_from_each_hit() {
             crate::engine::runtime::executor::RuleOutcome::HpBatch(batch) => Some(batch),
             _ => None,
         })
-        .flat_map(|batch| batch.iter().filter_map(|execution| execution.changes.hp))
-        .map(|hp| hp.effect_type)
+        .flat_map(|batch| batch.iter())
+        .map(|execution| {
+            execution
+                .changes
+                .leech
+                .as_ref()
+                .and_then(|leech| leech.hp)
+                .map(|hp| hp.effect_type)
+        })
         .collect::<Vec<_>>();
     assert_eq!(
-        kinds.last(),
-        Some(&(sonettobuf::effect_type_enum::EffectType::Bloodlust as i32))
+        kinds,
+        [Some(
+            sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
+        )]
     );
-    assert_eq!(kinds.len(), 2);
 }
 
 #[test]
@@ -405,7 +413,7 @@ fn dodged_attack_does_not_apply_effects_to_the_target_hit() {
 
 #[test]
 fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
-    use crate::engine::runtime::executor::RuleOutcome;
+    use crate::engine::{event::payload::BattleEvent, runtime::executor::RuleOutcome};
 
     crate::test_support::init_config();
     let skill_id = 72540313;
@@ -435,48 +443,82 @@ fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
         }),
         ..Default::default()
     };
-    let pool = TargetPool::from_fight(&fight);
-    let mut managers = BattleManagers::seeded(&fight);
-    let hp_before = managers.hp.current(-2);
-    let result = crate::engine::runtime::drain::run(
-        &mut managers,
-        &pool,
-        crate::engine::skill::effect::catalog::global(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
-        [RuleOp::Skill(
-            SkillRequest {
-                source_uid: 10,
-                skill_id,
-            }
-            .into(),
-        )],
-    )
-    .unwrap();
-
-    let markers = result
-        .outcomes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, outcome)| match outcome {
-            RuleOutcome::EffectMarker(marker)
-                if marker.effect_type
-                    == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32 =>
-            {
-                Some((index, marker.target_uid, marker.reserve_id))
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    let hits = result
-        .outcomes
-        .iter()
-        .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
+    for passion_drain in [false, true] {
+        let mut fight = fight.clone();
+        if passion_drain {
+            fight.defender.as_mut().unwrap().entitys[1]
+                .buffs
+                .push(BuffInfo {
+                    uid: Some(1003),
+                    buff_id: Some(30620111),
+                    from_uid: Some(10),
+                    layer: Some(2),
+                    ..Default::default()
+                });
+        }
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let hp_before = managers.hp.current(-2);
+        let result = crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(
+                SkillRequest {
+                    source_uid: 10,
+                    skill_id,
+                }
+                .into(),
+            )],
+        )
         .unwrap();
-    assert!(
-        matches!(markers.as_slice(), [(first, 10, Some(-1)), (last, 10, Some(-3))] if first < last && *last < hits)
-    );
-    assert_eq!(managers.hp.current(-2), hp_before);
+
+        let markers = result
+            .outcomes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, outcome)| match outcome {
+                RuleOutcome::EffectMarker(marker)
+                    if marker.effect_type
+                        == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32 =>
+                {
+                    Some((index, marker.target_uid, marker.reserve_id))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let hits = result
+            .outcomes
+            .iter()
+            .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
+            .unwrap();
+        assert!(
+            matches!(markers.as_slice(), [(first, 10, Some(-1)), (last, 10, Some(-3))] if first < last && *last < hits)
+        );
+        assert_eq!(managers.hp.current(-2), hp_before);
+        let avoided = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::AttackAvoided {
+                    source_uid,
+                    target_uid,
+                } => Some((*source_uid, *target_uid)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(avoided, [(10, -2)]);
+        assert_eq!(managers.ex_point.get(10), i32::from(passion_drain));
+        assert_eq!(
+            managers
+                .buff
+                .snapshot(-2, 1003)
+                .and_then(|carrier| carrier.layer),
+            passion_drain.then_some(1),
+        );
+    }
 }
 
 #[test]

@@ -2,10 +2,33 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use sonettobuf::CardInfo;
 
-use crate::engine::manager::card::{CardPlayChoice, RefilledCardSource};
+use crate::engine::{
+    manager::card::{CardPlayChoice, RefilledCardSource},
+    skill::action::SkillRequest,
+};
 
+mod bullet_chance;
+mod catapult;
+mod condition_outcomes;
+mod conduit_aim;
+mod conduit_chance;
+mod hand_enchant;
+mod paid_card_rank;
+mod previous_card_repeat;
 mod random_buff;
+mod status_grant;
+mod ultimate_repeat;
+pub use bullet_chance::{BulletCharge, BulletConditionRoll};
+pub use catapult::CatapultChoice;
+pub use condition_outcomes::ConditionOutcomes;
+pub use conduit_aim::{ConduitAimChoice, ConduitAimSlot};
+pub use conduit_chance::ConduitConditionRoll;
+pub use hand_enchant::{HandEnchantCard, HandEnchantChoice};
+pub use paid_card_rank::PaidCardRankChoice;
+pub use previous_card_repeat::PreviousCardRepeatRoll;
 pub use random_buff::RandomBuffChoice;
+pub use status_grant::StatusGrantObservation;
+pub use ultimate_repeat::UltimateRepeatTargets;
 
 type StartDeckSeed = (Vec<CardInfo>, Vec<CardInfo>, Vec<CardInfo>, usize);
 
@@ -25,6 +48,14 @@ pub struct AiSkillChoice {
     pub source_uid: i64,
     pub skill_id: i32,
     pub target_uid: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DelegatedCasterChoice {
+    pub source_uid: i64,
+    pub skill_id: i32,
+    pub card_index: i32,
+    pub child: Option<SkillRequest>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,16 +107,25 @@ pub struct HandCardChoice {
 #[derive(Debug, Clone, Default)]
 pub struct RoundDeterminism {
     pub skill_targets: Vec<SkillTargetChoice>,
+    conduit_aims: VecDeque<ConduitAimChoice>,
     start_decks: VecDeque<StartDeckSeed>,
     card_draws: VecDeque<CardInfo>,
+    spellbox_draws: Vec<(i64, i32)>,
     crystal_cards: VecDeque<CardInfo>,
     card_plays: VecDeque<CardPlayChoice>,
     condition_random_choices: Vec<ConditionRandomChoice>,
+    bullet_condition_rolls: Vec<BulletConditionRoll>,
+    ultimate_repeat_targets: Vec<UltimateRepeatTargets>,
+    status_grants: Vec<StatusGrantObservation>,
+    condition_outcomes: Vec<ConditionOutcomes>,
+    conduit_condition_rolls: Vec<ConduitConditionRoll>,
+    previous_card_repeat_rolls: Vec<PreviousCardRepeatRoll>,
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,
     indirect_heal_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     periodic_origin_crits: HashMap<(i32, i64, i64), bool>,
     shell_moxie_choices: VecDeque<bool>,
     crystal_reuse_choices: VecDeque<CrystalReuseChoice>,
+    delegated_caster_choices: HashMap<(i64, i32, i32), Option<SkillRequest>>,
     moxie_reduction_resistance_choices: VecDeque<MoxieReductionResistanceChoice>,
     additional_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     next_ai_card_snapshots: VecDeque<Vec<CardInfo>>,
@@ -94,8 +134,11 @@ pub struct RoundDeterminism {
     scripted_random_skills: HashSet<i32>,
     random_buff_choices: VecDeque<i32>,
     random_buff_pools: VecDeque<RandomBuffChoice>,
+    catapult_choices: Vec<CatapultChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
+    paid_card_ranks: VecDeque<PaidCardRankChoice>,
     hand_card_choices: VecDeque<HandCardChoice>,
+    hand_enchant_choices: Vec<HandEnchantChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,
     permille_rolls: VecDeque<i32>,
@@ -143,6 +186,14 @@ impl RoundDeterminism {
         !self.card_draws.is_empty()
     }
 
+    pub(crate) fn replace_spellbox_draws(&mut self, draws: Vec<(i64, i32)>) {
+        self.spellbox_draws = draws;
+    }
+
+    pub(crate) fn spellbox_draw(&self, position: usize) -> Option<(i64, i32)> {
+        self.spellbox_draws.get(position).copied()
+    }
+
     pub fn clear_card_draws(&mut self) {
         self.card_draws.clear();
     }
@@ -150,14 +201,7 @@ impl RoundDeterminism {
     pub fn draw_cards(&mut self, candidates: &[CardInfo], count: usize) -> Vec<CardInfo> {
         (0..count)
             .filter_map(|_| {
-                if let Some(queued) = self.card_draws.pop_front()
-                    && let Some(candidate) = candidates
-                        .iter()
-                        .find(|candidate| {
-                            candidate.uid == queued.uid && candidate.skill_id == queued.skill_id
-                        })
-                        .cloned()
-                {
+                if let Some(candidate) = self.take_card_draw(candidates) {
                     return Some(candidate);
                 }
                 let index =
@@ -165,6 +209,25 @@ impl RoundDeterminism {
                 Some(candidates[index].clone())
             })
             .collect()
+    }
+
+    pub fn deal_cards(
+        &mut self,
+        candidates: &[CardInfo],
+        basics: &[CardInfo],
+        count: usize,
+    ) -> Vec<CardInfo> {
+        let mut cards = self.draw_cards(candidates, count);
+        crate::engine::manager::card::draw::cover_basics(basics, &mut cards);
+        cards
+    }
+
+    pub(crate) fn take_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        let queued = self.card_draws.pop_front()?;
+        candidates
+            .iter()
+            .find(|candidate| candidate.uid == queued.uid && candidate.skill_id == queued.skill_id)
+            .cloned()
     }
 
     pub fn enqueue_crystal_cards(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
@@ -317,6 +380,16 @@ impl RoundDeterminism {
             .unwrap_or(natural)
     }
 
+    pub(crate) fn validate_periodic_crit(
+        &mut self,
+        key: (i32, i64, i64),
+        is_unique: impl FnOnce() -> bool,
+    ) {
+        if self.periodic_origin_crits.contains_key(&key) && !is_unique() {
+            self.periodic_origin_crits.remove(&key);
+        }
+    }
+
     pub fn roll_additional_crit(
         &mut self,
         skill_id: i32,
@@ -404,6 +477,29 @@ impl RoundDeterminism {
         self.moxie_reduction_resistance_choices.extend(choices);
     }
 
+    pub fn replace_delegated_caster_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = DelegatedCasterChoice>,
+    ) {
+        self.delegated_caster_choices.clear();
+        for choice in choices {
+            self.delegated_caster_choices
+                .entry((choice.source_uid, choice.skill_id, choice.card_index))
+                .and_modify(|child| *child = None)
+                .or_insert(choice.child);
+        }
+    }
+
+    pub(crate) fn take_delegated_caster(
+        &mut self,
+        source_uid: i64,
+        skill_id: i32,
+        card_index: i32,
+    ) -> Option<SkillRequest> {
+        self.delegated_caster_choices
+            .remove(&(source_uid, skill_id, card_index))?
+    }
+
     pub fn replace_crystal_reuse_choices(
         &mut self,
         choices: impl IntoIterator<Item = CrystalReuseChoice>,
@@ -437,7 +533,8 @@ impl RoundDeterminism {
                 .roll
                 .clamp(0, 999);
         }
-        self.lua_random_index(1000).unwrap_or_default() as i32
+        self.take_condition_outcome(skill_id, source_uid, opcode)
+            .unwrap_or_else(|| self.lua_random_index(1000).unwrap_or_default() as i32)
     }
 
     pub fn roll_permille(&mut self, chance: i32) -> bool {

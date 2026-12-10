@@ -1,5 +1,7 @@
 use super::*;
 
+mod hp_changes;
+
 pub(crate) enum RuleOutcome {
     PublishedEvent,
     SkillLifecycle(crate::engine::skill::action::SkillLifecycle),
@@ -34,6 +36,7 @@ pub(crate) enum RuleOutcome {
     BloodPoolMoxie(BloodPoolMoxieSettlement),
     HitMoxieAward(HitMoxieSettlement),
     Eureka(EurekaChanges),
+    AssistCooldown(i32),
     Gauge(GaugeChange),
     RawGaugeContribution,
     RawGaugeBatch(GaugeBatchChanges),
@@ -44,7 +47,9 @@ pub(crate) enum RuleOutcome {
     ReservesCleared(crate::engine::fight::reserve::ReservesCleared),
     Entity(Box<EntityChanges>),
     MoveFront(MoveFrontChanges),
+    MoveBack(MoveBackChanges),
     MonsterChange(Box<MonsterChangeChanges>),
+    MonsterChangeCleanup(Box<crate::engine::mechanic::monster_change::MonsterChangeCleanupChanges>),
     Card(Box<CardChanges>),
     BuffPrecast(Box<BuffPrecastChanges>),
     HedoneStartingCharge(Box<HedoneStartingChargeChanges>),
@@ -66,9 +71,40 @@ pub(crate) enum RuleOutcome {
     ActiveSkillTargetsModified(i32),
 }
 
+fn transform_cleanup_changes(
+    toughness: Option<crate::engine::manager::toughness::ToughnessReset>,
+    cards: Option<&CardChanges>,
+) -> Vec<(OutputOwner, BattleChange)> {
+    toughness
+        .into_iter()
+        .map(|toughness| {
+            (
+                OutputOwner::NestedLifecycleMechanic,
+                BattleChange::ToughnessReset(toughness),
+            )
+        })
+        .chain(cards.map(|cards| {
+            (
+                OutputOwner::Skill,
+                BattleChange::Card(Box::new(cards.clone())),
+            )
+        }))
+        .collect()
+}
+
 impl RuleOutcome {
     pub(crate) fn followups(&self) -> Vec<(RuleOp, OutputOwner)> {
         match self {
+            Self::MonsterChange(changes) => changes
+                .pending_cleanup
+                .into_iter()
+                .map(|cleanup| {
+                    (
+                        RuleOp::Command(BattleCommand::MonsterChangeCleanup(cleanup)),
+                        OutputOwner::Skill,
+                    )
+                })
+                .collect(),
             Self::Shell(changes) => changes
                 .skills
                 .iter()
@@ -103,20 +139,10 @@ impl RuleOutcome {
                 ),
             ],
             Self::MonsterChange(changes) => {
-                let mut owned = Vec::new();
-                if let Some(toughness) = changes.toughness {
-                    owned.push((
-                        OutputOwner::NestedLifecycleMechanic,
-                        BattleChange::ToughnessReset(toughness),
-                    ));
-                }
-                if let Some(cards) = &changes.cards {
-                    owned.push((
-                        OutputOwner::Skill,
-                        BattleChange::Card(Box::new(cards.clone())),
-                    ));
-                }
-                owned
+                transform_cleanup_changes(changes.toughness, changes.cards.as_ref())
+            }
+            Self::MonsterChangeCleanup(changes) => {
+                transform_cleanup_changes(Some(changes.toughness), changes.cards.as_ref())
             }
             _ => Vec::new(),
         }
@@ -124,7 +150,10 @@ impl RuleOutcome {
 
     pub(crate) fn applied_damage(&self) -> i32 {
         match self {
-            Self::Hp(execution) => execution.changes.applied_damage(),
+            Self::Hp(execution) => execution
+                .parts()
+                .map(|hit| hit.changes.applied_damage())
+                .sum(),
             Self::HpBatch(changes) => changes
                 .iter()
                 .map(|execution| execution.changes.applied_damage())
@@ -141,7 +170,7 @@ impl RuleOutcome {
                 .count() as i32
         };
         match self {
-            Self::Hp(execution) => deaths(&execution.changes),
+            Self::Hp(execution) => execution.parts().map(|hit| deaths(&hit.changes)).sum(),
             Self::HpBatch(changes) => changes
                 .iter()
                 .map(|execution| deaths(&execution.changes))
@@ -165,7 +194,7 @@ impl RuleOutcome {
 
     pub(crate) fn take_deaths(&mut self) -> Vec<crate::engine::manager::hp::PendingDeath> {
         match self {
-            Self::Hp(execution) => execution.changes.take_deaths_with_shares(),
+            Self::Hp(execution) => execution.take_deaths(),
             Self::HpBatch(changes) => changes
                 .iter_mut()
                 .flat_map(|execution| execution.changes.take_deaths_with_shares())
@@ -199,9 +228,8 @@ impl RuleOutcome {
             |change: &HpChanges| change.hp.filter(|hp| hp.is_loss()).map(|hp| hp.target_uid);
         match self {
             Self::Hp(execution) => execution
-                .changes
-                .with_shares()
-                .filter_map(injured)
+                .parts()
+                .flat_map(|hit| hit.changes.with_shares().filter_map(injured))
                 .collect(),
             Self::HpBatch(changes) => changes
                 .iter()
@@ -266,44 +294,8 @@ impl RuleOutcome {
             }
             Self::StateChanged | Self::ReserveCycleCommitted => Vec::new(),
             Self::NuoDiKaHit(hit) => vec![BattleChange::NuoDiKaHit(*hit)],
-            Self::Hp(execution) => execution
-                .before_hp_markers
-                .iter()
-                .cloned()
-                .map(BattleChange::BuffActInfoMarker)
-                .chain(std::iter::once(BattleChange::Hp(Box::new(
-                    execution.changes.clone(),
-                ))))
-                .chain(
-                    execution
-                        .after_hp_markers
-                        .iter()
-                        .cloned()
-                        .map(BattleChange::BuffActInfoMarker),
-                )
-                .chain(execution.indicator.clone().map(BattleChange::EffectMarker))
-                .collect(),
-            Self::HpBatch(changes) => changes
-                .iter()
-                .flat_map(|execution| {
-                    execution
-                        .before_hp_markers
-                        .iter()
-                        .cloned()
-                        .map(BattleChange::BuffActInfoMarker)
-                        .chain(std::iter::once(BattleChange::Hp(Box::new(
-                            execution.changes.clone(),
-                        ))))
-                        .chain(
-                            execution
-                                .after_hp_markers
-                                .iter()
-                                .cloned()
-                                .map(BattleChange::BuffActInfoMarker),
-                        )
-                        .chain(execution.indicator.clone().map(BattleChange::EffectMarker))
-                })
-                .collect(),
+            Self::Hp(execution) => hp_changes::committed(execution).collect(),
+            Self::HpBatch(changes) => changes.iter().flat_map(hp_changes::committed).collect(),
             Self::Injury(change) => vec![BattleChange::Injury(change.clone())],
             Self::Revive(changes) => changes
                 .hp
@@ -332,6 +324,7 @@ impl RuleOutcome {
                 .chain(std::iter::once(BattleChange::ExPoint(settlement.change)))
                 .collect(),
             Self::Eureka(change) => vec![BattleChange::Eureka(change.clone())],
+            Self::AssistCooldown(remaining) => vec![BattleChange::AssistCooldown(*remaining)],
             Self::Gauge(change) => vec![BattleChange::Gauge(*change)],
             Self::RawGaugeContribution => Vec::new(),
             Self::RawGaugeBatch(changes) => vec![BattleChange::Gauge(changes.combined)],
@@ -341,9 +334,11 @@ impl RuleOutcome {
             Self::ReservesCleared(change) => vec![BattleChange::ReservesCleared(change.clone())],
             Self::Entity(change) => vec![BattleChange::Entity(change.clone())],
             Self::MoveFront(change) => vec![BattleChange::MoveFront(change.clone())],
+            Self::MoveBack(change) => vec![BattleChange::MoveBack(*change)],
             Self::MonsterChange(changes) => {
                 vec![BattleChange::Entity(Box::new(changes.entity.clone()))]
             }
+            Self::MonsterChangeCleanup(_) => Vec::new(),
             Self::Card(change)
                 if change.kind
                     == crate::engine::manager::card::CardChangeKind::InitialSovereignBoost =>

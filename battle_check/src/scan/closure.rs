@@ -54,6 +54,12 @@ fn scan_skill(
     ));
     enqueue_choice_skills(db, &pending, skills);
     for issue in catalog.issues(pending.id) {
+        if let Some((condition, reason)) = issue.reason.unsupported_condition() {
+            report.gap(
+                CapabilityKey::new("condition", condition.opcode, condition.type_name),
+                reason,
+            );
+        }
         report.error(format!(
             "{:?} path={} > skill {} effect={} slot={} opcode={:?} type={:?} raw={:?}",
             issue.reason,
@@ -172,6 +178,32 @@ fn scan_skill(
                     "MissingConditionRoute path={slot_path} opcode={opcode} type={type_name}"
                 ));
             }
+            Err(RouteError::UnsupportedConditionBehavior {
+                condition,
+                required,
+            }) => {
+                report.gap(
+                    CapabilityKey::new("condition", condition.opcode, condition.type_name),
+                    "unsupported behavior context",
+                );
+                report.error(format!(
+                    "UnsupportedConditionBehavior path={slot_path} condition={condition:?} required={required:?}"
+                ));
+            }
+            Err(RouteError::MissingConditionDriver { condition, event }) => {
+                report.gap(
+                    CapabilityKey::new("condition", condition.opcode, condition.type_name),
+                    "missing required event driver",
+                );
+                report.error(format!(
+                    "MissingConditionDriver path={slot_path} condition={condition:?} event={event:?}"
+                ));
+            }
+            Err(RouteError::MalformedConditionArguments { condition, args }) => {
+                report.error(format!(
+                    "MalformedConditionArguments path={slot_path} condition={condition:?} raw={args:?}"
+                ));
+            }
             Err(RouteError::StandaloneConditionRequired {
                 condition,
                 actual,
@@ -189,6 +221,9 @@ fn scan_skill(
                 if db.rule.get(pending.id).is_some()
                     && !slot.conditions.is_empty()
                     && route.branches.iter().all(|branch| branch.driver.is_none())
+                    && slot
+                        .compiled_subscriptions()
+                        .is_ok_and(|subscriptions| subscriptions.is_empty())
                     && definition.is_none_or(|definition| {
                         definition.collect_attack_modifier.is_none()
                             && definition.collect_round_modifier.is_none()
@@ -220,6 +255,30 @@ fn scan_skill(
                     target.code, target.raw
                 ));
             }
+        }
+        for gap in behavior::opposing_array_route_gaps(&slot.behavior, catalog) {
+            let path = format!(
+                "{slot_path} > array {} > enemy skill {} > slot {}",
+                gap.field_id, gap.skill_id, gap.slot.behavior.slot
+            );
+            report.gap_at(
+                CapabilityKey::new("condition", gap.key.opcode, gap.key.type_name),
+                "unsupported opposing array route",
+                path.clone(),
+            );
+            report.error(format!(
+                "UnsupportedOpposingArrayRoute path={path} effect={} opcode={} type={} driver={:?} behavior={}:{} args={:?} conditions={:?} condition_target={:?} behavior_target={:?}",
+                gap.effect_id,
+                gap.key.opcode,
+                gap.key.type_name,
+                gap.driver,
+                gap.slot.behavior.spec.key.opcode,
+                gap.slot.behavior.spec.key.type_name,
+                gap.slot.behavior.raw_args,
+                gap.slot.conditions,
+                gap.slot.condition_target,
+                gap.slot.target,
+            ));
         }
         enqueue_behavior_references(db, &slot.behavior, &slot_path, skills, buffs, report);
     }
@@ -498,6 +557,14 @@ fn scan_buff(
                 report.error(message);
                 continue;
             }
+            if definition.is_some_and(|definition| !definition.supports_carrier(db, buff)) {
+                report.gap(key, "unsupported buff-act carrier");
+                report.error(format!(
+                    "UnsupportedBuffActCarrier path={} > buff {} act={} type={}",
+                    pending.path, pending.id, act.id, act.r#type
+                ));
+                continue;
+            }
             let route = classify_effect_time(act.effect_time);
             let runtime_event =
                 buff_act::registry::runtime_event(act.id, &act.r#type, act.effect_time);
@@ -691,26 +758,11 @@ fn skill_role_at_path(catalog: &SkillEffectCatalog, skill_id: i32, path: &str) -
 }
 
 fn slot_route(catalog: &SkillEffectCatalog, skill_id: i32, slot: &SkillEffectSlot) -> String {
-    if let Ok(route) = &slot.compiled_route
-        && let Some(label) = compiled_route_label(route)
-    {
+    let Ok(route) = &slot.compiled_route else {
+        return "uncompiled".to_owned();
+    };
+    if let Some(label) = compiled_route_label(route) {
         return label;
-    }
-
-    let conditions = &slot.conditions;
-    let timings = conditions
-        .iter()
-        .flat_map(flatten_conditions)
-        .filter_map(|condition| match condition.timing() {
-            ConditionTiming::Event(event) => Some(format!("{event:?}")),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>();
-    if !timings.is_empty() {
-        return format!(
-            "event:{}",
-            timings.into_iter().collect::<Vec<_>>().join("+")
-        );
     }
     if !catalog.is_passive(skill_id) {
         return format!("{}-direct", skill_role(catalog, skill_id));

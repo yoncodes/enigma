@@ -150,11 +150,14 @@ fn shield_event_observes_the_committed_team_shared_value() {
             source_uid: 10,
             target_uid: 10,
             buff_id: 31430144,
+            attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
             amount_attr: crate::engine::entity::attr::AttrId::Attack,
             amount_rate: 2_800,
             multiplier_bonus: None,
-            max_attr: crate::engine::entity::attr::AttrId::Attack,
-            max_rate: 12_500,
+            cap: crate::engine::manager::shield::ShieldCap::Attribute {
+                attr: crate::engine::entity::attr::AttrId::Attack,
+                rate: 12_500,
+            },
             scope: ShieldScope::TeamShared,
             carrier_uid: ShieldCarrierUid::Definition,
             carrier_duration: ShieldCarrierDuration::Refresh,
@@ -270,6 +273,7 @@ fn committed_damage_publishes_hp_loss_hit_then_death() {
         amount: 80,
         config_effect: 7,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -285,6 +289,7 @@ fn committed_damage_publishes_hp_loss_hit_then_death() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })));
 
     assert!(matches!(
@@ -415,6 +420,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
         amount: 500,
         config_effect: 0,
         effect_kind: DamageEffectKind::Critical,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -430,6 +436,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })));
     let RuleOutcome::Hp(execution) =
         execute_test_rule_op(&mut managers, &mut events, damage).unwrap()
@@ -506,6 +513,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
         amount: 500,
         config_effect: 0,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -521,6 +529,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     })));
     let mut zero_events = EventBus::default();
     let RuleOutcome::Hp(execution) =
@@ -721,6 +730,7 @@ fn moxie_reduction_resistance_keeps_the_resource_unchanged() {
                 model_id: Some(103370111),
                 current_hp: Some(100),
                 ex_point: Some(3),
+                ex_point_max: Some(5),
                 ..Default::default()
             }],
             ..Default::default()

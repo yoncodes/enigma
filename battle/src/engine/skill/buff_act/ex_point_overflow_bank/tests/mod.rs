@@ -140,6 +140,67 @@ fn overflow_emits_owned_state_and_value_marker_ops() {
 }
 
 #[test]
+fn larger_bank_owns_credit_and_replenishment() {
+    crate::test_support::init_config();
+    let weak = subscriber(EventKind::ExPointOverflow);
+    let strong = BuffActSubscriber {
+        source_uid: 11,
+        buff_uid: 21,
+        buff_id: 30620132,
+        args: vec![5],
+        raw: "806#5".to_owned(),
+        ..weak.clone()
+    };
+    let seeded = |ex_point| {
+        BattleManagers::seeded(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ex_point: Some(ex_point),
+                    buffs: [&weak, &strong]
+                        .into_iter()
+                        .map(|bank| BuffInfo {
+                            uid: Some(bank.buff_uid),
+                            buff_id: Some(bank.buff_id),
+                            from_uid: Some(bank.source_uid),
+                            act_common_params: Some("806#1".to_owned()),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    };
+    let overflow = BattleEvent::ExPointOverflow(ExPointChangeEvent {
+        spent: false,
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "AddExPoint"),
+        },
+        source_uid: 10,
+        target_uid: 10,
+        kind: ExPointKind::Common,
+        before: 5,
+        requested_delta: 1,
+        applied_delta: 0,
+        after: 5,
+        overflow: 1,
+    });
+    let full = seeded(5);
+    assert!(rule_ops(&full, &weak, &overflow).unwrap().is_empty());
+    assert_eq!(rule_ops(&full, &strong, &overflow).unwrap().len(), 1);
+
+    let refill = BattleEvent::Kind(EventKind::PostActionRefill);
+    let room = seeded(3);
+    assert!(rule_ops(&room, &weak, &refill).unwrap().is_empty());
+    assert_eq!(rule_ops(&room, &strong, &refill).unwrap().len(), 1);
+}
+
+#[test]
 fn replenishment_requests_the_stored_amount_through_the_resource_manager() {
     let managers = managers_with_bank(2, 3);
 

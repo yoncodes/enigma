@@ -1,6 +1,36 @@
 use super::*;
 
 #[test]
+fn numeric_timeline_pairs_a_start_and_submitted_rounds() {
+    let files = [
+        "000101_StartDungeonRequest.json",
+        "000102_StartDungeonReply.json",
+        "000105_AutoRoundRequest.json",
+        "000106_AutoRoundReply.json",
+        "000107_BeginRoundRequest.json",
+        "000108_BeginRoundReply.json",
+        "000114_BeginRoundRequest.json",
+        "000115_BeginRoundReply.json",
+    ]
+    .map(PathBuf::from);
+
+    let battles = split_session(&files);
+    let [battle] = battles.as_slice() else {
+        panic!("expected exactly one battle");
+    };
+    assert_eq!(battle.start, files[1]);
+    assert_eq!(battle.start_request.as_ref(), Some(&files[0]));
+    let [first, second] = battle.rounds.as_slice() else {
+        panic!("expected two rounds");
+    };
+    assert_eq!(first.request, files[4]);
+    assert_eq!(first.reply, files[5]);
+    assert!(first.directly_submitted(&first.autos[0]));
+    assert_eq!(second.request, files[6]);
+    assert_eq!(second.reply, files[7]);
+}
+
+#[test]
 fn session_timeline_splits_battles_and_assigns_cloth_to_the_next_round() {
     let files = [
         "20260927_080404_694_000408_StartDungeonRequest.json",
@@ -97,6 +127,26 @@ fn session_timeline_pairs_auto_planning_with_the_following_round() {
             after_cloth: 0,
         }]
     );
+}
+
+#[test]
+fn only_the_auto_directly_submitted_after_cloth_supplies_an_observed_aim() {
+    let files = [
+        "20261011_110256_429_002589_StartDungeonReply.json",
+        "20261011_110305_582_002590_AutoRoundRequest.json",
+        "20261011_110305_631_002591_AutoRoundReply.json",
+        "20261011_110306_631_002592_UseClothSkillRequest.json",
+        "20261011_110306_632_002593_UseClothSkillReply.json",
+        "20261011_110307_612_002594_AutoRoundRequest.json",
+        "20261011_110307_653_002595_AutoRoundReply.json",
+        "20261011_110308_819_002596_BeginRoundRequest.json",
+        "20261011_110308_964_002597_BeginRoundReply.json",
+    ]
+    .map(PathBuf::from);
+    let battles = split_session(&files);
+    let round = &battles[0].rounds[0];
+    assert!(!round.directly_submitted(&round.autos[0]));
+    assert!(round.directly_submitted(&round.autos[1]));
 }
 
 #[test]
@@ -284,7 +334,7 @@ fn activity_timeline_pairs_the_wrapped_start_request_and_reply() {
 }
 
 #[test]
-fn selects_one_timestamped_reply_from_a_session() {
+fn groups_timestamped_replies_by_battle_and_orders_selected_rounds() {
     let directory = std::env::temp_dir().join(format!(
         "enigma-session-reply-selection-{}",
         std::process::id()
@@ -296,14 +346,31 @@ fn selects_one_timestamped_reply_from_a_session() {
         "20260927_080411_371_000421_BeginRoundReply.json",
         "20260927_080420_569_000424_BeginRoundRequest.json",
         "20260927_080420_623_000425_BeginRoundReply.json",
+        "20260927_080421_757_000426_StartDungeonReply.json",
+        "20260927_080422_302_000427_BeginRoundRequest.json",
+        "20260927_080423_371_000428_BeginRoundReply.json",
     ] {
         fs::write(directory.join(name), "{}").unwrap();
     }
-    let selected = directory.join("20260927_080411_371_000421_BeginRoundReply.json");
+    let first = directory.join("20260927_080411_371_000421_BeginRoundReply.json");
+    let second = directory.join("20260927_080420_623_000425_BeginRoundReply.json");
+    let other = directory.join("20260927_080423_371_000428_BeginRoundReply.json");
+    let alias = directory.join("..").join(directory.file_name().unwrap());
+    let second_alias = alias.join(second.file_name().unwrap());
+    let selected = [second.clone(), other.clone(), first.clone(), second_alias];
 
-    let (battle, through) = CapturedBattle::from_session_reply(&selected).unwrap();
+    let battles = CapturedBattle::from_session_replies(&selected).unwrap();
 
-    assert_eq!(through, 1);
-    assert_eq!(battle.rounds.len(), 2);
+    assert_eq!(battles.len(), 2);
+    assert_eq!(battles[0].battle.rounds.len(), 2);
+    assert_eq!(battles[0].replies[0], (1, first));
+    assert_eq!(battles[0].replies.len(), 2);
+    assert_eq!(battles[0].replies[1].0, 2);
+    assert_eq!(
+        fs::canonicalize(&battles[0].replies[1].1).unwrap(),
+        fs::canonicalize(second).unwrap()
+    );
+    assert_eq!(battles[1].battle.rounds.len(), 1);
+    assert_eq!(battles[1].replies, [(1, other)]);
     fs::remove_dir_all(directory).unwrap();
 }

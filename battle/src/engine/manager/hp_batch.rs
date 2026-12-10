@@ -60,20 +60,7 @@ impl BattleManagers {
         let commits = self.commit_hp_batch(parts)?;
         Ok(commits
             .into_iter()
-            .map(|commit| {
-                let indicator = self.record_damage_indicator(
-                    commit.changes.target_uid,
-                    commit.changes.applied_damage(),
-                );
-                HpExecution {
-                    changes: commit.changes,
-                    resolved_heal: commit.resolved_heal,
-                    before_hp_markers: commit.before_hp_markers,
-                    after_hp_markers: commit.after_hp_markers,
-                    shield_counter_credits: commit.shield_counter_credits,
-                    indicator,
-                }
-            })
+            .map(|commit| self.finish_hp_execution(commit))
             .collect())
     }
 
@@ -86,6 +73,13 @@ impl BattleManagers {
         for command in parts.iter().flat_map(BatchPart::commands) {
             if let HpCommand::Damage(damage) | HpCommand::SettleAccumulatedDamage(damage) = command
                 && damage.amount > 0
+                && (!matches!(command, HpCommand::Damage(_))
+                    || crate::engine::skill::buff_act::fixed_hurt::amount(
+                        &self.buff,
+                        &self.hp,
+                        damage.target_uid,
+                    )
+                    .is_none_or(|amount| amount > 0))
                 && let Some(team) = self.entity.team_type(damage.target_uid)
             {
                 targets_by_team
@@ -102,7 +96,7 @@ impl BattleManagers {
             if !part.eligible(&staged.hp) {
                 continue;
             }
-            for &command in part.commands() {
+            for mut command in part.commands().iter().copied() {
                 if matches!(part, BatchPart::Linked(_)) && staged.hp.current(target(command)) <= 0 {
                     continue;
                 }
@@ -114,16 +108,20 @@ impl BattleManagers {
                         .map_or(1, HashSet::len),
                     _ => 1,
                 };
-                let mut plan = staged.plan_hp(
-                    command,
-                    target_count,
-                    &staged.hp,
-                    &mut shared_values,
-                    &mut share_spent,
-                )?;
-                staged.prepare_damage_state(&mut plan)?;
-                staged.commit_hp_preview(&plan);
-                plans.push(plan);
+                let redirected =
+                    crate::engine::skill::buff_act::absorb_hurt::route(&staged, &mut command);
+                for command in redirected.into_iter().chain([command]) {
+                    let mut plan = staged.plan_hp(
+                        command,
+                        target_count,
+                        &staged.hp,
+                        &mut shared_values,
+                        &mut share_spent,
+                    )?;
+                    staged.prepare_damage_state(&mut plan)?;
+                    staged.commit_hp_preview(&plan);
+                    plans.push(plan);
+                }
             }
         }
         Ok(plans.into_iter().map(|plan| self.commit_hp(plan)).collect())
@@ -133,11 +131,16 @@ impl BattleManagers {
 fn target(command: HpCommand) -> i64 {
     match command {
         HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => value.target_uid,
-        HpCommand::Lose(value) => value.target_uid,
+        HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
+            value.target_uid
+        }
         HpCommand::Kill(value) => value.target_uid,
         HpCommand::Heal(value) => value.target_uid,
         HpCommand::AdjustMax(value)
         | HpCommand::RestoreMax(value)
+        | HpCommand::GrantBorrowedMax {
+            adjustment: value, ..
+        }
         | HpCommand::RemoveReplacedMax(value)
         | HpCommand::AdjustCapacity(value) => value.target_uid,
         HpCommand::SetCurrent(value) => value.target_uid,

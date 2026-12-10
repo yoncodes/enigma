@@ -217,6 +217,8 @@ fn halo_children_keep_the_grant_source_separate_from_the_carrier() {
             .iter()
             .all(|child| child.buff.from_uid == Some(10))
     );
+    assert_eq!(manager.added_history_for_owner(11), &[31450143, 31450141]);
+    assert_eq!(manager.added_history_for_owner(10), &[31450143]);
 
     let standby = manager
         .execute(
@@ -347,6 +349,62 @@ fn defeated_only_halo_emitter_removes_seeded_linked_and_same_id_children() {
         assert!(!manager.has_buff_id(owner_uid, 31050146));
     }
     assert!(!manager.has_buff_id(10, 109320111));
+}
+
+#[test]
+fn direct_dispel_removes_master_before_linked_children() {
+    crate::test_support::init_config();
+    let entity = |uid, buff_uid, buff_id| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        buffs: vec![BuffInfo {
+            uid: Some(buff_uid),
+            from_uid: Some(10),
+            buff_id: Some(buff_id),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1001, 12510011)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1002, 12510012), entity(-2, 1003, 12510012)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Remove(BuffRemove {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(30009, "Disperse2"),
+                },
+                target_uid: 10,
+                selector: BuffRemoveSelector::ExactId(12510011),
+            }),
+        )
+        .unwrap();
+
+    let receipts = changes
+        .change
+        .removed
+        .iter()
+        .map(|change| (change.buff.uid, change.config_effect))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        receipts,
+        [(Some(1001), 30009), (Some(1002), 0), (Some(1003), 0)]
+    );
+    assert!(!manager.has_buff_id(10, 12510011));
+    assert!(!manager.has_buff_id(-1, 12510012));
+    assert!(!manager.has_buff_id(-2, 12510012));
 }
 
 #[test]

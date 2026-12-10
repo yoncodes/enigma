@@ -4,25 +4,56 @@ impl BuffManager {
     pub(super) fn plan_stack_transition(
         &self,
         hp: &HpManager,
-        source_uid: i64,
-        target_uid: i64,
-        source_buff_id: i32,
+        source: &GrantPlan,
         replacement_buff_id: i32,
         inputs: GrantInputs,
     ) -> Result<ReplacePlan, BuffCommandError> {
-        let grant = self.plan_grant_with_source_attack(
+        let BuffRoute {
+            source_uid,
+            target_uid,
+            buff_id: source_buff_id,
+        } = source.route;
+        let mut replacement_state;
+        let prior_uids = if self.uses_shared_uid_lane()
+            && source.transition_progress.is_some()
+            && source.action == GrantAction::ReplaceExisting
+        {
+            source
+                .pre_add_uids
+                .iter()
+                .chain(&source.uid)
+                .copied()
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let planner = if prior_uids.is_empty() {
+            self
+        } else {
+            replacement_state = self.clone();
+            for uid in &prior_uids {
+                uid_policy::commit(&mut replacement_state, target_uid, *uid);
+            }
+            &replacement_state
+        };
+        let mut grant = planner.plan_grant_with_source_attack(
             hp,
             GrantRequest {
                 source_uid,
                 target_uid,
                 buff_id: replacement_buff_id,
-                input: GrantInput::UnconditionalLayer(0),
+                input: GrantInput::StackReplacement,
                 occurrences: 1,
                 child_uid_reservations: 0,
-                uid_mode: GrantUidMode::Configured,
+                uid_mode: if prior_uids.is_empty() {
+                    GrantUidMode::Configured
+                } else {
+                    GrantUidMode::RelatedChild
+                },
             },
             inputs,
         )?;
+        grant.pre_add_uids.splice(0..0, prior_uids);
         let removed_uids = self
             .buffs
             .iter()
@@ -200,10 +231,11 @@ impl BuffManager {
             .chain(self.buffs.iter().filter_map(|active| {
                 (active.owner_uid == target_uid
                     && active.definition.as_ref().is_some_and(|resident| {
-                        policy
-                            .exclusions
-                            .remove_statuses_on_grant
-                            .contains(&resident.status_id)
+                        !resident.cannot_remove
+                            && policy
+                                .exclusions
+                                .remove_statuses_on_grant
+                                .contains(&resident.status_id)
                     }))
                 .then_some(active.buff.uid.unwrap_or_default())
             }))
@@ -262,23 +294,40 @@ impl BuffManager {
         {
             return Err(BuffCommandError::InvalidRemove);
         }
-        let limit = usize::try_from(dispel.count).unwrap_or_default();
-        let buff_uids = self
-            .buffs
-            .iter()
-            .filter(|active| {
-                active.owner_uid == dispel.target_uid
-                    && !dispel
-                        .excluded_ids_or_types
-                        .iter()
-                        .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
-                    && active.definition.as_ref().is_some_and(|definition| {
-                        dispel.statuses.contains(&definition.status) && !definition.cannot_remove
-                    })
-            })
-            .filter_map(|active| active.buff.uid)
-            .take(if limit == 0 { usize::MAX } else { limit })
-            .collect();
+        let limit = if dispel.count == 0 {
+            usize::MAX
+        } else {
+            dispel.count as usize
+        };
+        let candidates = self.buffs.iter().filter_map(|active| {
+            let definition = active.definition.as_ref()?;
+            if active.owner_uid != dispel.target_uid
+                || definition.cannot_remove
+                || dispel
+                    .excluded_ids_or_types
+                    .iter()
+                    .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
+            {
+                return None;
+            }
+            let status_index = dispel
+                .statuses
+                .iter()
+                .position(|status| *status == definition.status)?;
+            Some((status_index, active.buff.uid?))
+        });
+        let buff_uids = match dispel.order {
+            DispelOrder::Active => candidates.take(limit).map(|(_, uid)| uid).collect(),
+            DispelOrder::ConfiguredStatus => {
+                let mut candidates: Vec<_> = candidates.collect();
+                candidates.sort_by_key(|(status_index, _)| *status_index);
+                candidates
+                    .into_iter()
+                    .take(limit)
+                    .map(|(_, uid)| uid)
+                    .collect()
+            }
+        };
         Ok(RemovePlan {
             target_uid: dispel.target_uid,
             buff_uids,
@@ -396,10 +445,9 @@ impl BuffManager {
                     layer
                 } else {
                     layer.filter(|_| {
-                        active
-                            .definition
-                            .as_ref()
-                            .is_some_and(BuffDefinition::clears_layer_on_depletion)
+                        active.definition.as_ref().is_some_and(|definition| {
+                            definition.clears_layer_on_depletion(active.buff.layer)
+                        })
                     })
                 },
                 count,

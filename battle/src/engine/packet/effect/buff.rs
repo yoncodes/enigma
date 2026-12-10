@@ -67,6 +67,15 @@ impl EffectPacket {
         if !changes.is_wire_visible() {
             return Vec::new();
         }
+        let reject = |rejected: &BuffRejectResult| {
+            let config_effect = match changes.origin.domain {
+                RuleDomain::Behavior if rejected.reason != BuffRejection::Resisted => {
+                    changes.origin.key.opcode
+                }
+                _ => 1,
+            };
+            Self::buff_reject(rejected, config_effect)
+        };
         if !changes.lifecycle_transitions.is_empty() {
             return changes
                 .lifecycle_transitions
@@ -86,16 +95,15 @@ impl EffectPacket {
                     crate::engine::manager::buff::BuffLifecycleTransition::Refreshed(refreshed) => {
                         vec![Self::buff_update(refreshed)]
                     }
+                    crate::engine::manager::buff::BuffLifecycleTransition::Rejected(rejected) => {
+                        vec![reject(rejected)]
+                    }
                 })
                 .collect();
         }
         let change = &changes.change;
         if let Some(rejected) = &change.rejected {
-            let config_effect = match changes.origin.domain {
-                RuleDomain::Behavior if !rejected.resisted => changes.origin.key.opcode,
-                _ => 1,
-            };
-            return std::iter::once(Self::buff_reject(rejected, config_effect))
+            return std::iter::once(reject(rejected))
                 .chain(change.removed.iter().flat_map(Self::buff_delete_effects))
                 .chain(change.refreshed.iter().map(Self::buff_update))
                 .collect();
@@ -276,17 +284,18 @@ impl EffectPacket {
     }
 
     fn buff_reject(change: &BuffRejectResult, config_effect: i32) -> ActEffect {
+        let (effect, act_id) = match change.reason {
+            BuffRejection::Blocked(_) => (EffectType::Buffreject, 0),
+            BuffRejection::Resisted => (EffectType::Resistances, 0),
+            BuffRejection::TimedImmunity { act, .. } => (EffectType::Immunity, act.opcode),
+        };
         ActEffect {
             target_id: Some(change.target_uid),
-            effect_type: Some(if change.resisted {
-                EffectType::Resistances as i32
-            } else {
-                EffectType::Buffreject as i32
-            }),
-            effect_num: Some(change.blocker_buff_id),
+            effect_type: Some(effect as i32),
+            effect_num: Some(change.blocker_buff_id()),
             buff: Some(change.buff.clone()),
             config_effect: Some(config_effect),
-            buff_act_id: Some(0),
+            buff_act_id: Some(act_id),
             reserve_id: Some(0),
             team_type: Some(0),
             effect_num1: Some(0),

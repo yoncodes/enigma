@@ -227,6 +227,8 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
         &mut RoundDeterminism::default(),
         TargetContext::default(),
         BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: Default::default(),
             source_uid: 10,
             card_index: 0,
             skill_id: 1163855063,
@@ -252,7 +254,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
             teammate_injury_count_not_reset: 0,
             team_injury_count_round: 0,
             card_enchants: Vec::new(),
-            buff_additions: Vec::new(),
+            buff_additions: Default::default(),
         }),
     )
     .unwrap();
@@ -284,7 +286,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
 }
 
 #[test]
-fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive() {
+fn twins_device_cast_consumes_chirp_signal_through_the_captured_passive() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -312,7 +314,7 @@ fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive()
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
-    let result = run_event(
+    let result = run(
         &mut managers,
         &pool,
         &catalog,
@@ -321,14 +323,14 @@ fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive()
             current_round: 1,
             ..Default::default()
         },
-        BattleEvent::ConduitActivated(crate::engine::event::payload::ConduitActivatedEvent {
-            source_uid: 10,
-            team: 1,
-            skill_id: 31490011,
-            power_id: 1,
-            activation_cost: 10,
-            spent: 10,
-        }),
+        [RuleOp::Skill(SkillInvocation {
+            mode: SkillExecutionMode::Device,
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 31490111,
+            }
+            .into()
+        })],
     )
     .unwrap();
 
@@ -340,13 +342,12 @@ fn twins_conduit_activation_consumes_chirp_signal_through_the_captured_passive()
         managers.buff.snapshot(11, 111).and_then(|buff| buff.layer),
         Some(1)
     );
-    assert!(result.frames.iter().any(|frame| matches!(
-        frame.owner,
-        FrameOwner::Skill {
-            skill_id: 116385685,
-            ..
-        }
-    )));
+    assert!(
+        result
+            .frames
+            .iter()
+            .any(|frame| frame_contains_skill(frame, 116385685))
+    );
 }
 
 #[test]
@@ -550,6 +551,8 @@ fn contract_psychube_buffs_the_owner_then_the_selected_bound_ally() {
         &mut RoundDeterminism::default(),
         TargetContext::default(),
         BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: Default::default(),
             source_uid: 10,
             card_index: 0,
             skill_id: 31000451,
@@ -575,7 +578,7 @@ fn contract_psychube_buffs_the_owner_then_the_selected_bound_ally() {
             teammate_injury_count_not_reset: 0,
             team_injury_count_round: 0,
             card_enchants: Vec::new(),
-            buff_additions: Vec::new(),
+            buff_additions: Default::default(),
         }),
     )
     .unwrap();
@@ -663,7 +666,10 @@ fn received_skill_rank_applies_only_its_configured_extra_burn() {
                 shield_absorbed: 0,
                 career_restraint: false,
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+                typed_attack: None,
                 share_count: 0,
+                received_share_count: 0,
+                defeat: None,
                 assassinate: false,
                 ignore_riposte: false,
             }),

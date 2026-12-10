@@ -2,7 +2,7 @@ use crate::engine::{
     entity::attr::AttrId,
     event::{
         kind::EventKind,
-        payload::BattleEvent,
+        payload::{BattleEvent, HitEvent},
         subscription::{PublicationPhase, ReactionTiming},
     },
     manager::{BattleManagers, buff::ActiveBuffFeature},
@@ -25,6 +25,7 @@ pub struct RuntimeContext<'a> {
     pub determinism: &'a mut RoundDeterminism,
     pub subscriber: &'a BuffActSubscriber,
     pub event: Option<&'a BattleEvent>,
+    pub paid_assist_grants: &'a [i64],
 }
 
 pub type RuntimeHandler = for<'a> fn(&mut RuntimeContext<'a>) -> Option<Vec<RuleOp>>;
@@ -67,6 +68,9 @@ pub struct SetupContext<'a> {
 pub type SetupHandler = for<'a> fn(&SetupContext<'a>) -> Option<Vec<RuleOp>>;
 
 pub type SupportsHandler = fn(&[i32]) -> bool;
+
+pub type DefeatingHitCharge = fn(&BattleManagers, &ActiveBuffFeature) -> Option<RuleOp>;
+pub type CarrierSupport = fn(&config::GameDB, &config::skill_buff::SkillBuff) -> bool;
 pub type RawSupportsHandler = fn(Option<&config::GameDB>, &str) -> bool;
 pub type FeatureParser = fn(&[String]) -> Option<Vec<i32>>;
 pub type FeatureReferences = fn(Option<&config::GameDB>, &ParsedBuffAct) -> RuleReferences;
@@ -157,7 +161,22 @@ pub struct RuntimeMarker {
     pub effect_type: Option<i32>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum OpeningRoundStart {
+    #[default]
+    Standard,
+    BeforeSettlementAt(i32),
+    BeforeSkills,
+    LaterRoundsOnly,
+}
+
 type RuntimeTiming = fn(crate::catalog::BattleCatalog, i32, &[i32]) -> Option<ReactionTiming>;
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct DefeatingHitReceipt {
+    pub(super) subscription: EventKind,
+    pub(super) accepts: fn(&HitEvent) -> bool,
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct BuffActRuntimeDefinition {
@@ -172,10 +191,12 @@ pub struct BuffActRuntimeDefinition {
     pub team_scope: RuntimeTeamScope,
     pub actor_scope: RuntimeActorScope,
     pub reaction_timing: ReactionTiming,
+    pub opening_round_start: OpeningRoundStart,
     pub(super) timings: &'static [(EventKind, ReactionTiming)],
     pub(super) timing_override: Option<RuntimeTiming>,
     pub event_multiplicity: RuntimeEventMultiplicity,
     pub reserves_trigger_child_uid: bool,
+    pub(super) defeating_hit_receipt: Option<DefeatingHitReceipt>,
     pub owns_duration: Option<fn(i32) -> bool>,
     pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,
     pub marker: Option<RuntimeMarker>,
@@ -231,7 +252,44 @@ pub struct BuffActStateDefinition {
     pub(crate) riposte_damage: Option<(i32, i32)>,
     pub(crate) reserve_promotion: Option<ReservePromotionRoute>,
     pub consumer: bool,
+    pub card_block: Option<CardBlock>,
+    pub blocks_passive_rules: bool,
+    pub blocks_ex_skill_gain: bool,
+    pub reapply_uid_reservations: i32,
+    pub timed_apply_uid_reservations: i32,
+    pub initial_common_params: Option<&'static str>,
+    pub grant_params: Option<GrantParams>,
+    pub settles_outside_round_start_frame: bool,
+    pub(crate) defeating_hit_charge: Option<DefeatingHitCharge>,
     pub initial: Option<BuffActInitialStateRule>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantParams {
+    InjuryBankCapacity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardBlock {
+    Every,
+    Ultimate,
+    Forbid,
+    Disarm,
+}
+
+impl CardBlock {
+    pub fn blocks(self, effect_tag: i32, is_big_skill: bool) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Ultimate => is_big_skill,
+            Self::Forbid => {
+                crate::engine::skill::buff_act::forbid::blocks(effect_tag, is_big_skill)
+            }
+            Self::Disarm => {
+                crate::engine::skill::buff_act::disarm::blocks(effect_tag, is_big_skill)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,6 +322,7 @@ pub struct BuffActDefinition {
     pub transaction: BuffActTransactionDefinition,
     pub state: BuffActStateDefinition,
     pub supports: Option<SupportsHandler>,
+    pub carrier_support: Option<CarrierSupport>,
     pub raw_supports: Option<RawSupportsHandler>,
     pub parser: Option<FeatureParser>,
     pub references: FeatureReferences,
@@ -285,6 +344,15 @@ pub enum BuffActDestination {
 }
 
 impl BuffActDefinition {
+    pub fn supports_carrier(
+        &self,
+        game: &config::GameDB,
+        buff: &config::skill_buff::SkillBuff,
+    ) -> bool {
+        self.carrier_support
+            .is_none_or(|supports| supports(game, buff))
+    }
+
     pub(crate) fn accepts_route(&self, effect_time: i32, effect_condition: i32) -> bool {
         self.effect_route
             .is_none_or(|route| route == (effect_time, effect_condition))

@@ -36,14 +36,32 @@ pub async fn episode_battle_id(
     })
 }
 
-pub fn episode_cost(episode: &config::episode::Episode, multiplier: i32) -> reward::RewardSet {
+pub fn episode_cost(
+    episode: &config::episode::Episode,
+    paid_runs: i32,
+) -> Result<reward::RewardSet, AppError> {
+    if paid_runs == 0 {
+        return Ok(reward::RewardSet::default());
+    }
     let mut cost = reward::parse(&episode.cost);
-    cost.scale(multiplier.max(1));
-    cost
+    cost.checked_scale(paid_runs)?;
+    Ok(cost)
 }
 
-pub fn failure_refund(episode: &config::episode::Episode, multiplier: i32) -> reward::RewardSet {
-    let mut refund = episode_cost(episode, multiplier);
+pub fn failure_refund(
+    episode: &config::episode::Episode,
+    multiplier: i32,
+) -> Result<reward::RewardSet, AppError> {
+    Ok(refund_entry_cost(
+        episode,
+        episode_cost(episode, multiplier)?,
+    ))
+}
+
+pub(super) fn refund_entry_cost(
+    episode: &config::episode::Episode,
+    mut refund: reward::RewardSet,
+) -> reward::RewardSet {
     let retained = reward::parse(&episode.fail_cost);
     subtract_costs(&mut refund.items, &retained.items);
     subtract_costs(&mut refund.currencies, &retained.currencies);

@@ -116,6 +116,31 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn is_own_permanent_shield(
+        &self,
+        target_uid: i64,
+        source_uid: i64,
+        carrier_uid: i64,
+        buff_id: i32,
+    ) -> bool {
+        self.buffs.iter().any(|active| {
+            active.effective
+                && active.owner_uid == target_uid
+                && active.buff.uid == Some(carrier_uid)
+                && active.buff.from_uid == Some(source_uid)
+                && active.buff.buff_id == Some(buff_id)
+                && active.definition.as_ref().is_some_and(|definition| {
+                    definition.status == BuffStatus::Shield
+                        && definition.duration == 0
+                        && definition.uses_shared_type_family()
+                        && definition
+                            .features()
+                            .iter()
+                            .any(|feature| feature.kind == Some(BuffActKind::Shield))
+                })
+        })
+    }
+
     pub fn has_buff_id_or_type(&self, uid: i64, buff_id_or_type_id: i32) -> bool {
         self.buffs.iter().any(|active| {
             active.owner_uid == uid
@@ -168,6 +193,24 @@ impl BuffManager {
             .sum()
     }
 
+    pub(crate) fn count_matching_entries(&self, holders: &[i64], ids: &[i32]) -> i32 {
+        self.buffs
+            .iter()
+            .filter(|active| {
+                active.effective
+                    && holders.contains(&active.owner_uid)
+                    && (ids.contains(&active.type_id)
+                        || active.buff.buff_id.is_some_and(|id| ids.contains(&id)))
+            })
+            .map(|active| match active.definition.as_ref() {
+                Some(definition) if definition.is_layer_type() => {
+                    count_or_layer_from(&active.buff, Some(definition))
+                }
+                _ => 1,
+            })
+            .sum()
+    }
+
     pub fn buff_id_or_type_uid(&self, uid: i64, buff_id_or_type_id: i32) -> Option<i64> {
         self.buffs
             .iter()
@@ -191,6 +234,16 @@ impl BuffManager {
             .or_else(crate::catalog::BattleCatalog::try_global)
             .and_then(|catalog| BuffDefinition::configured(catalog.game_data(), buff_id))
             .map(|definition| definition.stack_max_layer())
+            .unwrap_or_default()
+    }
+
+    pub fn granted_stack_limit(&self, source_uid: i64, target_uid: i64, buff_id: i32) -> i32 {
+        self.try_catalog()
+            .or_else(crate::catalog::BattleCatalog::try_global)
+            .and_then(|catalog| BuffDefinition::configured(catalog.game_data(), buff_id))
+            .map(|definition| {
+                self.grant_stack_limit(BuffRoute::new(source_uid, target_uid, buff_id), &definition)
+            })
             .unwrap_or_default()
     }
 
@@ -260,7 +313,7 @@ impl BuffManager {
             .sum()
     }
 
-    pub fn buff_status_count(&self, uid: i64, status_ids: &[i32]) -> i32 {
+    pub fn buff_status_or_include_count(&self, uid: i64, status_ids: &[i32]) -> i32 {
         self.buffs
             .iter()
             .filter(|active| {
@@ -271,6 +324,20 @@ impl BuffManager {
                             .iter()
                             .any(|status_id| definition.matches_type_category(*status_id))
                     })
+            })
+            .count() as i32
+    }
+
+    pub(crate) fn count_status_category(&self, uid: i64, status_ids: &[i32]) -> i32 {
+        self.buffs
+            .iter()
+            .filter(|active| {
+                active.effective
+                    && active.owner_uid == uid
+                    && active
+                        .definition
+                        .as_ref()
+                        .is_some_and(|definition| status_ids.contains(&definition.status_id))
             })
             .count() as i32
     }
@@ -317,15 +384,23 @@ impl BuffManager {
     }
 
     pub fn team_buff_status_type_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
+        self.distinct_buff_types(uids, |definition| {
+            status_ids
+                .iter()
+                .any(|status_id| definition.matches_type_category(*status_id))
+        })
+    }
+
+    pub(crate) fn status_category_type_count(&self, uids: &[i64], statuses: &[BuffStatus]) -> i32 {
+        self.distinct_buff_types(uids, |definition| statuses.contains(&definition.status))
+    }
+
+    fn distinct_buff_types(&self, uids: &[i64], matches: impl Fn(&BuffDefinition) -> bool) -> i32 {
         let mut type_ids = Vec::new();
         for active in self.buffs.iter().filter(|active| {
             active.effective
                 && uids.contains(&active.owner_uid)
-                && active.definition.as_ref().is_some_and(|definition| {
-                    status_ids
-                        .iter()
-                        .any(|status_id| definition.matches_type_category(*status_id))
-                })
+                && active.definition.as_ref().is_some_and(&matches)
         }) {
             if !type_ids.contains(&active.type_id) {
                 type_ids.push(active.type_id);

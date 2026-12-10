@@ -95,5 +95,6 @@ fn act128_runtime_with_score(
 
 mod act128;
 mod act229;
+mod analysis;
 mod lifecycle;
 mod settlement;

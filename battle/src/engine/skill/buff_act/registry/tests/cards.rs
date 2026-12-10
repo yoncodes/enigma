@@ -171,3 +171,110 @@ fn hedone_card_marks_only_its_add() {
             .is_empty()
     );
 }
+
+#[test]
+fn card_blocking_is_declared_only_by_the_control_acts() {
+    let mut blocking: Vec<_> = definitions()
+        .filter_map(|definition| {
+            definition
+                .state
+                .card_block
+                .map(|rule| (definition.key.opcode, rule))
+        })
+        .collect();
+    blocking.sort_unstable_by_key(|(opcode, _)| *opcode);
+    assert_eq!(
+        blocking,
+        [
+            (401, CardBlock::Every),
+            (402, CardBlock::Every),
+            (403, CardBlock::Every),
+            (404, CardBlock::Every),
+            (405, CardBlock::Disarm),
+            (406, CardBlock::Forbid),
+            (407, CardBlock::Ultimate),
+            (731, CardBlock::Every),
+            (836, CardBlock::Every),
+            (837, CardBlock::Every),
+        ]
+    );
+    assert!(CardBlock::Ultimate.blocks(0, true));
+    assert!(!CardBlock::Ultimate.blocks(0, false));
+}
+
+#[test]
+fn passive_and_ex_skill_blocking_are_declared_by_their_own_acts() {
+    let declared = |flag: fn(&BuffActDefinition) -> bool| {
+        definitions()
+            .filter(|definition| flag(definition))
+            .map(|definition| definition.key)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        declared(|definition| definition.state.blocks_passive_rules),
+        [DefinitionKey::new(706, "PassiveSkillInvalid")]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.blocks_ex_skill_gain),
+        [DefinitionKey::new(722, "CantGetExskill")]
+    );
+}
+
+#[test]
+fn grant_policies_are_declared_by_their_own_acts() {
+    let declared = |field: fn(&BuffActDefinition) -> bool| {
+        let mut opcodes = definitions()
+            .filter(|definition| field(definition))
+            .map(|definition| definition.key.opcode)
+            .collect::<Vec<_>>();
+        opcodes.sort_unstable();
+        opcodes
+    };
+    assert_eq!(
+        declared(|definition| definition.state.reapply_uid_reservations == 1),
+        [10005]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.timed_apply_uid_reservations == 1),
+        [511]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.grant_params.is_some()),
+        [770]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.initial_common_params == Some("0")),
+        [770, 806, 1003, 1004]
+    );
+    assert_eq!(
+        declared(|definition| definition.state.initial_common_params == Some("1,0,0")),
+        [10000]
+    );
+}
+
+#[test]
+fn only_periodic_cure_settles_outside_the_round_start_frame() {
+    let settling = crate::engine::skill::buff_act::registry::definitions()
+        .filter(|definition| definition.state.settles_outside_round_start_frame)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        settling,
+        [crate::engine::skill::rule::DefinitionKey::new(201, "Cure")]
+    );
+}
+
+#[test]
+fn only_be_attacked_attr_calculation_charges_on_a_defeating_hit() {
+    let charging = crate::engine::skill::buff_act::registry::definitions()
+        .filter(|definition| definition.state.defeating_hit_charge.is_some())
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        charging,
+        [crate::engine::skill::rule::DefinitionKey::new(
+            112,
+            "AttrOnlyCalDamageBeAttacked"
+        )]
+    );
+}

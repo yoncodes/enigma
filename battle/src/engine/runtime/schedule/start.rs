@@ -27,6 +27,33 @@ impl RoundStartSettlementPlan {
             buff_owner_uids,
         }
     }
+
+    fn take_capacity(
+        &mut self,
+        owner_uid: i64,
+    ) -> Option<crate::engine::mechanic::shadow_cloak::CapacityRuleGroup> {
+        let index = self
+            .capacity_groups
+            .iter()
+            .position(|group| group.owner_uid == owner_uid)?;
+        Some(self.capacity_groups.remove(index))
+    }
+
+    fn require_settled(self) -> Result<(), DrainError> {
+        if self.capacity_groups.is_empty() {
+            return Ok(());
+        }
+        Err(
+            crate::engine::mechanic::shadow_cloak::CapacityPlanError::UnsettledOwners {
+                owner_uids: self
+                    .capacity_groups
+                    .into_iter()
+                    .map(|group| group.owner_uid)
+                    .collect(),
+            }
+            .into(),
+        )
+    }
 }
 
 fn append_opening_settlement(
@@ -49,7 +76,7 @@ pub(crate) struct RoundStart {
 pub fn run_start(
     battle_catalog: crate::catalog::BattleCatalog,
     battle: BattleAccess<'_>,
-    card_setup: CardSetup,
+    card_setup: impl Into<OpeningSource>,
     hand_size: usize,
 ) -> Result<(DrainResult, Vec<sonettobuf::CardInfo>), DrainError> {
     let BattleAccess {
@@ -80,7 +107,7 @@ pub fn run_start(
             )?,
         );
     }
-    let mut card_setup = Some(card_setup);
+    let mut card_setup = Some(card_setup.into());
     let mut dealt_cards = None;
     let mut opening_hand_limit = None;
     let mut opening_draws = Vec::new();
@@ -99,6 +126,11 @@ pub fn run_start(
     let mut opening_late_ran = false;
     let mut opening_fields = drain::OpeningFields::default();
     let fight_version = managers.fight_version();
+    let mut condition_owner_uids = setup_owner_uids.clone();
+    if fight_version == FightVersion::V7 {
+        condition_owner_uids
+            .extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
+    }
     for (stage, priority) in START.iter().copied() {
         if fight_version == FightVersion::V7 && (stage, priority) == (SetupStage::RoundStart, -1) {
             append(
@@ -164,6 +196,13 @@ pub fn run_start(
                 );
             }
             if fight_version == FightVersion::V7 {
+                let pre_skill_settlement = drain::run_grouped_owner_event(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    BattleEvent::RoundStart,
+                    &owner_uids,
+                    drain::ReactionLane::OpeningBeforeSkills,
+                )?;
+                append_opening_round_phase(&mut settlement, pre_skill_settlement);
                 let skill_setup = drain::run_opening_settlement_skills_in_owner_order(
                     managers,
                     pool,
@@ -201,41 +240,30 @@ pub fn run_start(
             } else {
                 append_round_phase(&mut settlement, opening_buff_gate);
             }
-            let reset_ops = if fight_version == FightVersion::V7 {
-                managers.conduit.action_phase_start_commands(1)
-            } else {
-                managers.conduit.opening_reset_commands()
-            }
-            .into_iter()
-            .map(|command| RuleOp::Command(BattleCommand::Conduit(command)))
-            .collect::<Vec<_>>();
-            if !reset_ops.is_empty() {
-                append_round_phase(
-                    &mut settlement,
-                    drain::run(managers, pool, catalog, determinism, context, reset_ops)?,
-                );
-            }
-            append(&mut result, settlement);
             if fight_version == FightVersion::V7 {
+                append(
+                    &mut result,
+                    opening::start_action_phase(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        settlement,
+                        &setup_owner_uids,
+                        &mut opening_late_ran,
+                    )?,
+                );
                 let (mut losses, settlement_plan) = run_round_start_loss_mechanics(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    drain::ReactionLane::OpeningBuffActsBeforeSettlement,
                     None,
                 )?;
                 if !losses.frames.is_empty() {
-                    let late_setup = drain::run_opening_parent_late_setup(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
-                        &setup_owner_uids,
-                    )?;
-                    append_opening_round_phase(&mut losses, late_setup);
-                    opening_late_ran = true;
+                    if !opening_late_ran {
+                        opening::append_parent_late_setup(
+                            BattleAccess::new(managers, pool, catalog, determinism, context),
+                            &mut losses,
+                            &setup_owner_uids,
+                            &mut opening_late_ran,
+                        )?;
+                    }
                     append(&mut result, losses);
                 }
                 if settlement_plan.capacity_groups.is_empty() {
@@ -298,17 +326,41 @@ pub fn run_start(
                         ),
                     )?,
                 );
+            } else {
+                let reset = managers
+                    .conduit
+                    .opening_reset_commands()
+                    .into_iter()
+                    .map(|command| RuleOp::Command(BattleCommand::Conduit(command)))
+                    .collect::<Vec<_>>();
+                if !reset.is_empty() {
+                    append_round_phase(
+                        &mut settlement,
+                        drain::run(managers, pool, catalog, determinism, context, reset)?,
+                    );
+                }
+                append(&mut result, settlement);
             }
             continue;
         }
         if stage == SetupStage::CardSetup {
-            let mut setup = card_setup
+            let (mut setup, configured) = match card_setup
                 .take()
-                .expect("start schedule has one CardSetup stage");
+                .expect("start schedule has one CardSetup stage")
+            {
+                OpeningSource::Standard(setup) => (setup, false),
+                OpeningSource::Configured(setup) => (setup, true),
+            };
             let card_mechanic = crate::engine::mechanic::card::CardMechanic;
             let opening_ultimate_cards = opening_ultimate_cards
                 .take()
                 .expect("opening schedule includes BattleStart");
+            let opening_ultimate_cards = match fight_version {
+                FightVersion::V7 => {
+                    deal::v7_opening_ultimates(managers, pool, &opening_ultimate_cards)
+                }
+                FightVersion::V6 => opening_ultimate_cards,
+            };
             let (opening_team_cards, opening_dealt_ultimates): (Vec<_>, Vec<_>) =
                 opening_ultimate_cards.into_iter().partition(|card| {
                     fight_version != FightVersion::V7
@@ -319,32 +371,35 @@ pub fn run_start(
                         )
                 });
             let raw_hand_size = hand_size;
-            let hand_size = card_mechanic.normal_hand_limit(raw_hand_size, managers, pool);
-            opening_hand_limit = Some(hand_size);
+            let limit = card_mechanic.opening_deal_limit(raw_hand_size, managers, pool);
+            let hand_size = limit.hand_size;
+            opening_hand_limit = Some(limit);
             setup.hand.retain(|card| {
                 pool.entity(card.uid.unwrap_or_default())
                     .is_none_or(|entity| !card_mechanic.is_ultimate(managers, card, entity))
             });
-            let ultimate_slots = opening_dealt_ultimates
-                .iter()
-                .filter(|card| card_mechanic.counts_toward_hand_limit(card, managers, pool))
-                .count();
-            let seeded_normal_limit = hand_size.saturating_sub(ultimate_slots);
-            let mut normal_cards = 0;
-            setup.hand.retain(|card| {
-                if !card_mechanic.counts_toward_hand_limit(card, managers, pool) {
-                    return true;
-                }
-                normal_cards += 1;
-                if normal_cards <= seeded_normal_limit {
-                    true
-                } else {
-                    if normal_cards > raw_hand_size {
-                        opening_draws.push(card.clone());
+            if !configured {
+                let ultimate_slots = opening_dealt_ultimates
+                    .iter()
+                    .filter(|card| card_mechanic.counts_toward_hand_limit(card, managers, pool))
+                    .count();
+                let seeded_normal_limit = hand_size.saturating_sub(ultimate_slots);
+                let mut normal_cards = 0;
+                setup.hand.retain(|card| {
+                    if !card_mechanic.counts_toward_hand_limit(card, managers, pool) {
+                        return true;
                     }
-                    false
-                }
-            });
+                    normal_cards += 1;
+                    if normal_cards <= seeded_normal_limit {
+                        true
+                    } else {
+                        if normal_cards > raw_hand_size {
+                            opening_draws.push(card.clone());
+                        }
+                        false
+                    }
+                });
+            }
             setup.hand.splice(0..0, opening_dealt_ultimates);
             let free_deal_count = setup
                 .hand
@@ -371,68 +426,85 @@ pub fn run_start(
                     )))],
                 )?,
             );
-            if !supplemental.is_empty() {
-                append(
-                    &mut result,
-                    drain::run(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
-                        [RuleOp::Command(BattleCommand::Card(
-                            CardCommand::DealOpening(
-                                crate::engine::manager::card::CardOpeningDraw {
-                                    origin: CommandOrigin {
-                                        domain: RuleDomain::Lifecycle,
-                                        key: DefinitionKey::new(0, "OpeningDraw"),
+            let supplemental = (!supplemental.is_empty()).then_some(
+                crate::engine::manager::card::CardOpeningDraw {
+                    origin: super::refill::OPENING_DRAW_ORIGIN,
+                    cards: supplemental,
+                    normal_deck_draws,
+                },
+            );
+            if fight_version == FightVersion::V7 {
+                push_cue(&mut result.frames, RoundCue::EnterFightDeal);
+                let (deal, cards) = super::refill::settle_opening_deal(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    supplemental,
+                )?;
+                if configured {
+                    let count = card_mechanic.refill_hand_len(managers, pool);
+                    if count > hand_size {
+                        return Err(DrainError::ConfiguredOpeningHandTooLarge {
+                            count,
+                            limit: hand_size,
+                        });
+                    }
+                }
+                dealt_cards = Some(cards);
+                append(&mut result, deal);
+            } else {
+                if let Some(draw) = supplemental {
+                    append(
+                        &mut result,
+                        drain::run(
+                            managers,
+                            pool,
+                            catalog,
+                            determinism,
+                            context,
+                            [RuleOp::Command(BattleCommand::Card(
+                                CardCommand::DealOpening(draw),
+                            ))],
+                        )?,
+                    );
+                }
+                if !opening_team_cards.is_empty() {
+                    append(
+                        &mut result,
+                        drain::run(
+                            managers,
+                            pool,
+                            catalog,
+                            determinism,
+                            context,
+                            [RuleOp::Command(BattleCommand::Card(
+                                CardCommand::SetTeamCards(
+                                    crate::engine::manager::card::CardSetTeamCards {
+                                        origin: CommandOrigin {
+                                            domain: RuleDomain::Lifecycle,
+                                            key: DefinitionKey::new(0, "OpeningTeamCards"),
+                                        },
+                                        cards: opening_team_cards,
                                     },
-                                    cards: supplemental,
-                                    normal_deck_draws,
-                                },
-                            ),
-                        ))],
-                    )?,
-                );
-            }
-            if !opening_team_cards.is_empty() {
-                append(
-                    &mut result,
-                    drain::run(
-                        managers,
-                        pool,
-                        catalog,
-                        determinism,
-                        context,
-                        [RuleOp::Command(BattleCommand::Card(
-                            CardCommand::SetTeamCards(
-                                crate::engine::manager::card::CardSetTeamCards {
-                                    origin: CommandOrigin {
-                                        domain: RuleDomain::Lifecycle,
-                                        key: DefinitionKey::new(0, "OpeningTeamCards"),
-                                    },
-                                    cards: opening_team_cards,
-                                },
-                            ),
-                        ))],
-                    )?,
-                );
-            }
-            managers.card.begin_opening_deal(fight_version);
-            dealt_cards = Some(managers.card.hand().to_vec());
-            push_cue(&mut result.frames, RoundCue::EnterFightDeal);
-            let mut deck_counts = Vec::new();
-            if initial_deck_num > 0 {
+                                ),
+                            ))],
+                        )?,
+                    );
+                }
+                managers.card.begin_opening_deal(fight_version);
+                dealt_cards = Some(managers.card.hand().to_vec());
+                push_cue(&mut result.frames, RoundCue::EnterFightDeal);
+                let mut deck_counts = Vec::new();
+                if initial_deck_num > 0 {
+                    deck_counts.push(RoundCue::DeckCount {
+                        count: initial_deck_num,
+                        team_type: 1,
+                    });
+                }
                 deck_counts.push(RoundCue::DeckCount {
-                    count: initial_deck_num,
+                    count: managers.card.deck_num(),
                     team_type: 1,
                 });
+                push_cues(&mut result.frames, deck_counts);
             }
-            deck_counts.push(RoundCue::DeckCount {
-                count: managers.card.deck_num(),
-                team_type: 1,
-            });
-            push_cues(&mut result.frames, deck_counts);
         }
         let before_conditions = (fight_version == FightVersion::V7
             && (stage, priority)
@@ -445,11 +517,16 @@ pub fn run_start(
             stage,
             SetupStage::RoundStartCondition | SetupStage::RoundStartLate
         ) {
+            let active_owners = if stage == SetupStage::RoundStartCondition {
+                &condition_owner_uids
+            } else {
+                &setup_owner_uids
+            };
             drain::run_opening_setup_stage_for_owners(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 stage,
                 priority,
-                &setup_owner_uids,
+                active_owners,
                 |subscriber| opening_fields.includes_remaining(subscriber),
             )?
         } else if stage == SetupStage::RoundStart && priority == 2 {
@@ -563,11 +640,8 @@ pub fn run_start(
                 continue;
             }
             let (losses, settlement_plan) = run_round_start_loss_mechanics(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                drain::ReactionLane::BuffActsBeforeSettlement,
                 None,
             )?;
             let settlement = opening_settlement
@@ -623,17 +697,26 @@ pub fn run_start(
             }
         }
     }
+    let opening_hand_limit = opening_hand_limit.expect("start schedule has one CardSetup stage");
     let opening_refill = super::run_opening_hand_refill(
         managers,
         pool,
         catalog,
         determinism,
         context,
-        opening_hand_limit.expect("start schedule has one CardSetup stage"),
+        opening_hand_limit.hand_size,
         super::OpeningRefillSeed {
             draws: opening_draws,
         },
     )?;
+    let dealt_slots = if opening_hand_limit.skill_slots != 0 && fight_version == FightVersion::V7 {
+        opening_hand_limit.dealt_skill_slots(
+            crate::engine::mechanic::card::CardMechanic.refill_hand_len(managers, pool),
+            0,
+        )
+    } else {
+        0
+    };
     determinism.clear_card_draws();
     append(&mut result, opening_refill);
     let owner_uids = pool
@@ -712,7 +795,7 @@ pub fn run_start(
         .as_mut()
         .expect("start schedule has one CardSetup stage")
         .extend_from_slice(managers.card.refilled());
-    if managers.card.hand_limit_bonus() != 0 {
+    if managers.card.has_hand_limit_to_settle(dealt_slots) {
         append(
             &mut result,
             drain::run(
@@ -724,6 +807,7 @@ pub fn run_start(
                 [RuleOp::Command(BattleCommand::Card(
                     CardCommand::ClearHandLimit {
                         origin: HAND_LIMIT_CLEANUP_ORIGIN,
+                        dealt_slots,
                     },
                 ))],
             )?,
@@ -741,6 +825,8 @@ pub fn run_start(
 
 mod before_duration;
 mod deal;
+mod opening;
+mod opening_health;
 mod settle;
 
 #[cfg(test)]
@@ -751,7 +837,7 @@ use before_duration::run_round_start_damage_heal_settlement;
 use before_duration::run_round_start_loss_mechanics;
 use before_duration::run_round_start_skill_mechanics;
 pub(crate) use deal::deal_round_start;
-pub use deal::run_finished_round_transition;
+pub use deal::{OpeningSource, finished_round_cards, run_finished_round_transition};
 use settle::round_start_setup_owner_uids;
 pub use settle::run_before_ai_round_start;
 #[cfg(test)]

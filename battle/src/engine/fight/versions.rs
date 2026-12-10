@@ -73,9 +73,17 @@ pub(crate) enum AbsorbHurtMapLayout {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum FightWireSchema {
+    #[default]
+    Legacy,
+    V3_9,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct WireProfile {
     pub(crate) version: FightVersion,
     pub(crate) absorb: AbsorbHurtMapLayout,
+    pub(crate) schema: FightWireSchema,
 }
 
 #[cfg(test)]

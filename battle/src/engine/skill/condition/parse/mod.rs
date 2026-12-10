@@ -32,6 +32,12 @@ pub enum ConduitActivationScope {
     Team,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveUseScope {
+    Action,
+    Incantation,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParsedConditionKind {
     Any(Vec<Vec<ParsedCondition>>),
@@ -62,6 +68,11 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         threshold: i32,
     },
+    PerEnemyBuffLayers {
+        buff_id: i32,
+        divisor: i32,
+    },
+    PerBuffEntry(Vec<i32>),
     BuffIdThreshold {
         buff_ids: Vec<i32>,
         threshold: i32,
@@ -116,6 +127,7 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         threshold: i32,
     },
+    PrimaryStatusPresent(Vec<BuffStatus>),
     PrimaryStatusAbsent(Vec<BuffStatus>),
     VisibleBuffStatusTypeCount {
         status_ids: Vec<i32>,
@@ -127,12 +139,21 @@ pub enum ParsedConditionKind {
         compare: ConditionCompare,
         threshold: i32,
     },
+    PerStatusCategoryTypeCount {
+        statuses: Vec<crate::engine::manager::buff::BuffStatus>,
+    },
     PerTeamBuffStatusTypeCount {
         status_ids: Vec<i32>,
         divisor: i32,
         max_count: i32,
     },
+    PerFieldAllyStatusTypeCount {
+        statuses: Vec<crate::engine::manager::buff::BuffStatus>,
+        divisor: i32,
+        max_count: i32,
+    },
     BuffAdded(Vec<i32>),
+    BuffFamilyAdded(Vec<i32>),
     BuffTypeAdded(Vec<i32>),
     BuffRemoved(Vec<i32>),
     BuffExpired(Vec<i32>),
@@ -205,6 +226,9 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     PerEureka,
+    AssistBossLostPowerDifference {
+        baseline: i32,
+    },
     ExPointDecrease {
         threshold: i32,
     },
@@ -335,15 +359,20 @@ pub enum ParsedConditionKind {
     CanUseSkill(Vec<i32>),
     ActiveUseSkill {
         slot: i32,
+        scope: ActiveUseScope,
     },
     ActiveAllyUseSkill {
         slot: i32,
+    },
+    ActiveAttackTargetBuffGroup {
+        group_id: i32,
     },
     ActiveUseSkillBySource {
         slot: i32,
     },
     UseSkillRank(Vec<i32>),
     UseHurtSkill,
+    DeviceCast,
     UseDeviceSkill,
     SpecificSkill {
         group: i32,
@@ -356,6 +385,8 @@ pub enum ParsedConditionKind {
     UseExSkill {
         slot: i32,
     },
+    IncomingUltimate,
+    ActionUltimate,
     AfterUltimate,
     TeammateUseExSkill,
     ActiveSkillSourceIsTarget,
@@ -373,12 +404,18 @@ pub enum ParsedConditionKind {
     ReceivedDamageTargetCountKind(i32),
     SourceDamageType(crate::engine::skill::target::EntityDamageType),
     AttackerDamageType(crate::engine::skill::target::EntityDamageType),
+    IncomingRealityAttack,
     AttackCrit,
+    PerTeamEntityCritical,
     BeforeCrit,
     GuardBroken,
     EntityBroken,
     HurtRestrained,
     HurtNotRestrained,
+    ActionHitTargetCount {
+        compare: ConditionCompare,
+        count: i32,
+    },
     EntityCount {
         scope: EntityCountScope,
         compare: ConditionCompare,
@@ -406,6 +443,7 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     TargetBattleTag(i32),
+    RoundEndUltimateTag(i32),
     TargetIdentity {
         mode: TargetIdentityMode,
         value: i32,
@@ -420,6 +458,7 @@ pub enum ParsedConditionKind {
         kinds: Vec<i32>,
     },
     InMagicCircleId(Vec<i32>),
+    InActiveMagicCircle(i32),
     NotInMagicCircleId(Vec<i32>),
     AddedMagicCircle(Vec<i32>),
     RemovedMagicCircle(Vec<i32>),
@@ -428,6 +467,7 @@ pub enum ParsedConditionKind {
     },
     MasterHalo,
     NoActionRound,
+    IdleEnemyCount,
     Unsupported(String),
 }
 
@@ -459,10 +499,9 @@ pub enum TargetIdentityMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityCountScope {
-    EnemyTargets,
     AliveEnemies,
     AliveEnemiesIncludeSp,
-    AliveTeammates,
+    LivingFieldTeammate,
     AliveOtherTeammates,
     AliveTeammatesNoSp,
     TeamSize,
@@ -509,6 +548,10 @@ pub fn parse_conditions(db: &GameDB, raw: &str) -> Vec<ParsedCondition> {
                 .map(|part| parse_condition(db, part))
                 .collect::<Option<Vec<_>>>()
                 .filter(|conditions| !conditions.is_empty())
+                .map(|mut conditions| {
+                    super::active_skill::bind_tagged_incantation(&mut conditions);
+                    conditions
+                })
         })
         .collect::<Option<Vec<_>>>();
 
@@ -519,7 +562,7 @@ pub fn parse_conditions(db: &GameDB, raw: &str) -> Vec<ParsedCondition> {
     if groups.is_empty() {
         vec![ParsedCondition::always()]
     } else if groups.len() == 1 {
-        groups.into_iter().next().unwrap()
+        groups.into_iter().next().expect("one condition group")
     } else {
         vec![ParsedCondition {
             opcode: 0,
@@ -536,12 +579,25 @@ fn parse_condition(db: &GameDB, raw: &str) -> Option<ParsedCondition> {
     let mut parts = clean
         .split('#')
         .map(str::trim)
-        .filter(|part| !part.is_empty());
+        .skip_while(|part| part.is_empty());
     let opcode = parts.next()?.parse().ok()?;
-    let raw_args = parts.map(str::to_owned).collect::<Vec<_>>();
     let row = db.skill_behavior_condition.get(opcode)?;
-    let mut kind = registry::parse(opcode, &row.r#type, &raw_args)
+    let definition = registry::find_key(opcode, &row.r#type);
+    let strict = definition.is_some_and(|definition| definition.strict_arguments);
+    let raw_args = parts
+        .filter(|part| strict || !part.is_empty())
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut kind = definition
+        .and_then(|definition| (definition.parse)(opcode, &row.r#type, &raw_args))
         .unwrap_or_else(|| ParsedConditionKind::Unsupported(row.r#type.clone()));
+    if let ParsedConditionKind::BuffAdded(ids) = &mut kind
+        && ids
+            .iter()
+            .all(|&id| db.skill_bufftype.get(id).is_some() && db.skill_buff.get(id).is_none())
+    {
+        kind = ParsedConditionKind::BuffFamilyAdded(std::mem::take(ids));
+    }
     if negated {
         kind = negate_kind(kind);
     }
@@ -607,6 +663,32 @@ pub(super) fn rouge2_attribute_random(
     })
 }
 
+pub(super) fn rouge2_cast_attribute_random(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_multiplier] = raw_args else {
+        return None;
+    };
+    let multiplier = parse_i32(raw_multiplier)?;
+    (multiplier == 12).then_some(ParsedConditionKind::Rouge2AttributeRandom { multiplier })
+}
+
+pub(super) fn rouge2_round_end_attribute_random(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_multiplier] = raw_args else {
+        return None;
+    };
+    let multiplier = parse_i32(raw_multiplier)?;
+    (multiplier == 6).then_some(ParsedConditionKind::Rouge2AttributeRandom {
+        multiplier: multiplier * 2,
+    })
+}
+
 pub(super) fn damage_target_count_kind(
     _: i32,
     _: &str,
@@ -651,6 +733,16 @@ pub(super) fn reality_damage(_: i32, _: &str, raw_args: &[String]) -> Option<Par
         ))
 }
 
+pub(super) fn incoming_reality_damage(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::IncomingRealityAttack)
+}
+
 pub(super) fn mental_damage(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     raw_args
         .is_empty()
@@ -663,6 +755,16 @@ pub(super) fn attack_crit(_: i32, _: &str, raw_args: &[String]) -> Option<Parsed
     raw_args
         .is_empty()
         .then_some(ParsedConditionKind::AttackCrit)
+}
+
+pub(super) fn per_team_entity_critical(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::PerTeamEntityCritical)
 }
 
 pub(super) fn before_crit(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {

@@ -1,6 +1,21 @@
 use super::*;
 
 impl CardManager {
+    pub(crate) fn record_cast_rank(&mut self, action: &crate::engine::skill::action::ActionEvent) {
+        if let Some(rank) = action.judged_rank
+            && action.card_index > 0
+            && let Some(played) = self.played.iter_mut().find(|played| {
+                played.card_index == action.card_index
+                    && played.caster_uid == action.source_uid
+                    && played.skill_id == action.skill_id
+            })
+            && played.judged_rank.is_none()
+        {
+            played.judged_rank = Some(rank);
+            played.ultimate_rank = action.ultimate_rank;
+        }
+    }
+
     fn skill_rank(&self, skill_id: i32) -> i32 {
         self.deck
             .catalog()
@@ -51,11 +66,34 @@ impl CardManager {
         self.played
             .iter()
             .map(|played| self.card_skill_rank(&played.card))
-            .chain(
-                self.queued_use_cards
-                    .iter()
-                    .map(|queued| self.card_skill_rank(&queued.card)),
-            )
+            .chain(self.queued_ranks())
+    }
+
+    pub(crate) fn ap_area_ranks<'a>(
+        &'a self,
+        buffs: &'a crate::engine::manager::buff::BuffManager,
+    ) -> impl Iterator<Item = i32> + 'a {
+        use crate::engine::skill::buff_act::rank_judgment::incantation_rank;
+
+        self.played
+            .iter()
+            .map(|played| match self.card_skill_rank(&played.card) {
+                0 => played.ultimate_rank.unwrap_or_default(),
+                rank => incantation_rank(buffs, played.caster_uid, rank),
+            })
+            .chain(self.queued_use_cards.iter().map(|queued| {
+                incantation_rank(
+                    buffs,
+                    queued.card.uid.unwrap_or_default(),
+                    self.card_skill_rank(&queued.card),
+                )
+            }))
+    }
+
+    fn queued_ranks(&self) -> impl Iterator<Item = i32> + '_ {
+        self.queued_use_cards
+            .iter()
+            .map(|queued| self.card_skill_rank(&queued.card))
     }
 
     pub fn total_resolving_rank(&self) -> i32 {
@@ -64,9 +102,10 @@ impl CardManager {
 
     pub fn resolve_played_ranks(&mut self) -> Vec<CardRankChange> {
         let catalog = self.deck.catalog();
+        let history = &mut self.played_history;
         self.played
             .iter_mut()
-            .filter_map(|played| Self::settle_played_rank(catalog, played))
+            .filter_map(|played| Self::settle_played_rank(catalog, played, history))
             .collect()
     }
 
@@ -80,12 +119,13 @@ impl CardManager {
             .played
             .iter_mut()
             .find(|played| played.card_index == card_index)?;
-        Self::settle_played_rank(self.deck.catalog(), played)
+        Self::settle_played_rank(self.deck.catalog(), played, &mut self.played_history)
     }
 
     fn settle_played_rank(
         catalog: Option<crate::catalog::BattleCatalog>,
         played: &mut PlayedCard,
+        history: &mut HashMap<i64, Vec<i32>>,
     ) -> Option<CardRankChange> {
         if !played.rank_change_pending {
             return None;
@@ -94,11 +134,10 @@ impl CardManager {
             .map(|catalog| catalog.skill_rank(played.card.skill_id.unwrap_or_default()))
             .unwrap_or_default();
         played.rank_change_pending = false;
-        played.card.skill_id = Some(played.skill_id);
         let new_rank = catalog
             .map(|catalog| catalog.skill_rank(played.skill_id))
             .unwrap_or_default();
-        played.card.card_type = Some(new_rank);
+        Self::commit_played_rank(played, history, new_rank);
         let mut resolved_card = played.card.clone();
         resolved_card.uid = Some(played.caster_uid);
         Some(CardRankChange {
@@ -108,6 +147,19 @@ impl CardManager {
             rewritten: std::mem::take(&mut played.rewritten),
             rank_delta: new_rank - old_rank,
         })
+    }
+
+    fn commit_played_rank(
+        played: &mut PlayedCard,
+        history: &mut HashMap<i64, Vec<i32>>,
+        rank: i32,
+    ) {
+        played.card.skill_id = Some(played.skill_id);
+        played.card.card_type = Some(rank);
+        let skills = history
+            .get_mut(&played.caster_uid)
+            .expect("a played card has a history entry");
+        skills[played.history_index] = played.skill_id;
     }
 
     pub(crate) fn next_rank(&self, owner: i64, skill: i32) -> Option<i32> {
@@ -165,6 +217,25 @@ impl CardManager {
         card_index: i32,
         levels: i32,
     ) -> Result<CardRankChange, CardRankFailure> {
+        self.change_rank(card_index, levels, |played| {
+            played.card.skill_id.unwrap_or(played.skill_id)
+        })
+    }
+
+    pub(crate) fn change_queued_skill_rank(
+        &mut self,
+        card_index: i32,
+        levels: i32,
+    ) -> Result<CardRankChange, CardRankFailure> {
+        self.change_rank(card_index, levels, |played| played.skill_id)
+    }
+
+    fn change_rank(
+        &mut self,
+        card_index: i32,
+        levels: i32,
+        rank_source: impl FnOnce(&PlayedCard) -> i32,
+    ) -> Result<CardRankChange, CardRankFailure> {
         let Some(played_index) = self
             .played
             .iter()
@@ -179,10 +250,7 @@ impl CardManager {
         };
         let catalog = self.deck.catalog();
         let owner_uid = self.played[played_index].card.uid.unwrap_or_default();
-        let original = self.played[played_index]
-            .card
-            .skill_id
-            .unwrap_or(self.played[played_index].skill_id);
+        let original = rank_source(&self.played[played_index]);
         let mut skill_id = original;
         for _ in 0..levels.unsigned_abs() {
             let next = if levels > 0 {
@@ -227,8 +295,7 @@ impl CardManager {
             .unwrap_or_default();
         let played = &mut self.played[played_index];
         played.skill_id = skill_id;
-        played.card.skill_id = Some(skill_id);
-        played.card.card_type = Some(new_rank);
+        Self::commit_played_rank(played, &mut self.played_history, new_rank);
         Ok(CardRankChange {
             owner_uid,
             card_index,
@@ -279,6 +346,7 @@ impl CardManager {
 
     fn rank_up_deck_range_plan(
         &self,
+        pile: &[CardInfo],
         from: usize,
         to: usize,
         rank_delta: i32,
@@ -286,42 +354,44 @@ impl CardManager {
         if rank_delta != 1 || from == 0 || from > to {
             return None;
         }
-        let selected = self.draw_pile().get(from.checked_sub(1)?..to)?;
+        let selected = pile.get(from.checked_sub(1)?..to)?;
         let mut plan = Vec::with_capacity(selected.len());
         for (offset, card) in selected.iter().enumerate() {
             let deck_index = from.checked_sub(1)?.checked_add(offset)?;
             let owner_uid = card.uid?;
             let skill_id = card.skill_id?;
-            let next_skill_id = self.rank_up.get(&(owner_uid, skill_id)).copied()?;
-            let applied_delta = self.skill_rank(next_skill_id) - self.skill_rank(skill_id);
-            if applied_delta != rank_delta {
-                return None;
-            }
+            let next_skill_id = self.next_deck_rank(owner_uid, skill_id)?;
             let card_index = i32::try_from(deck_index).ok()?.checked_add(1)?;
             plan.push(DeckRankUpStep {
                 deck_index,
                 owner_uid,
                 card_index,
                 next_skill_id,
-                rank_delta: applied_delta,
+                rank_delta,
             });
         }
         Some(plan)
     }
 
+    pub(super) fn next_deck_rank(&self, owner_uid: i64, skill_id: i32) -> Option<i32> {
+        let next = self.rank_up.get(&(owner_uid, skill_id)).copied()?;
+        (self.skill_rank(next) - self.skill_rank(skill_id) == 1).then_some(next)
+    }
+
     pub(crate) fn rank_up_deck_range(
         &mut self,
-        from: usize,
-        to: usize,
-        rank_delta: i32,
+        change: &CardDeckRankUpRange,
     ) -> Result<Vec<CardRankChange>, CardCommandError> {
+        let mut deck = self.deck.clone();
+        if !deck.order_draws(change.to, &change.draw_order) {
+            return Err(CardCommandError::InvalidCommand);
+        }
         let plan = self
-            .rank_up_deck_range_plan(from, to, rank_delta)
+            .rank_up_deck_range_plan(deck.draw_pile(), change.from, change.to, change.rank_delta)
             .ok_or(CardCommandError::InvalidCommand)?;
         let mut changes = Vec::with_capacity(plan.len());
         for step in plan {
-            let card = self
-                .deck
+            let card = deck
                 .draw_pile_mut()
                 .get_mut(step.deck_index)
                 .ok_or(CardCommandError::InvalidCommand)?;
@@ -334,31 +404,7 @@ impl CardManager {
                 rank_delta: step.rank_delta,
             });
         }
+        self.deck = deck;
         Ok(changes)
-    }
-
-    pub fn rank_up_played_after(&mut self, card_index: i32, count: i32, levels: i32) {
-        let indices = self
-            .played
-            .iter()
-            .enumerate()
-            .filter(|(_, played)| played.card_index > card_index)
-            .take(count.max(0) as usize)
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
-        for index in indices {
-            let played = &self.played[index];
-            let owner_uid = played.caster_uid;
-            let mut skill_id = played.skill_id;
-            for _ in 0..levels.max(0) {
-                let Some(next) = self.rank_up.get(&(owner_uid, skill_id)).copied() else {
-                    break;
-                };
-                skill_id = next;
-            }
-            let played = &mut self.played[index];
-            played.rank_change_pending |= played.skill_id != skill_id;
-            played.skill_id = skill_id;
-        }
     }
 }

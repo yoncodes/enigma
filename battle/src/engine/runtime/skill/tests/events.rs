@@ -1,7 +1,12 @@
 use super::*;
 
+mod assist_boss;
+mod bullet;
 mod mane;
+mod previous_card_repeat;
+mod relic;
 mod resource;
+mod ultimate_repeat;
 
 fn attack_crit_route_catalog(condition_opcode: i32) -> SkillEffectCatalog {
     let mut slot = SkillEffectSlot::new(
@@ -41,6 +46,8 @@ fn attack_crit_reaction(condition_opcode: i32) -> SkillInvocation {
 
 fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
     BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 100,
@@ -66,8 +73,87 @@ fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
+}
+
+#[test]
+fn teammate_count_damage_follows_the_parent_hits_in_order() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: [10, 11, 12, 13].map(entity).to_vec(),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: [21, 22, 23].map(entity).to_vec(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.hp.resync_current(22, 250);
+    let pool = TargetPool::from_fight(&fight);
+    let precision_correction = 7253803;
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [precision_correction], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: precision_correction,
+    }
+    .into();
+    invocation.condition_key = Some(DefinitionKey::new(73208, "TeammateAliveNum"));
+    invocation.phase = Some(SkillPhase::AfterDamage);
+    let BattleEvent::SkillAction(mut action) = skill_action_event(0, 0) else {
+        unreachable!()
+    };
+    action.target_uid = 22;
+    action.target_uids = vec![22, 21, 23];
+    action.attacked_target_uids = vec![22, 21];
+
+    let mut determinism = RoundDeterminism::default();
+    let mut execution = SkillExecution::new(TargetContext::default());
+    let trigger = SkillOpTrigger::Event(BattleEvent::SkillAction(action));
+    let mut hits = Vec::new();
+    loop {
+        let emission = emit_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            &mut execution,
+            &trigger,
+        )
+        .unwrap();
+        for op in emission.ops {
+            if let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) = op.op {
+                hits.push((damage.target_uid, damage.amount));
+                managers
+                    .hp
+                    .execute_command(HpCommand::Damage(damage))
+                    .unwrap();
+            }
+        }
+        let Some(continuation) = emission.continuation else {
+            break;
+        };
+        invocation = continuation;
+    }
+
+    assert_eq!(hits, [(22, 300), (21, 300), (21, 300), (21, 300)]);
+    assert_eq!(managers.hp.current(22), 0);
+    assert_eq!(managers.hp.current(21), 100);
 }
 
 fn attack_crit_fight() -> Fight {
@@ -187,6 +273,148 @@ fn nearby_attack_crit_route_still_triggers_for_an_extra_action() {
 
     assert_eq!(children.len(), 1);
     assert_eq!(children[0].extra_skill_kind, None);
+}
+
+#[test]
+fn standalone_critical_reaction_grants_one_stack_to_the_actor() {
+    use crate::engine::skill::condition::extra::ExtraSkillKind;
+
+    crate::test_support::init_config();
+    let passive = 303004010;
+    let fervor = 303004011;
+    let mut fight = attack_crit_fight();
+    fight.version = Some(7);
+    let attacker = fight.attacker.as_mut().unwrap();
+    attacker.entitys[0].passive_skill = vec![passive];
+    attacker.entitys.push(FightEntityInfo {
+        uid: Some(11),
+        current_hp: Some(100),
+        ..Default::default()
+    });
+    fight.defender = Some(FightTeam {
+        entitys: [-1, -2]
+            .into_iter()
+            .map(|uid| FightEntityInfo {
+                uid: Some(uid),
+                current_hp: Some(100),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [passive], []);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    for (phase, extra, crits, stacks) in [
+        (SkillPhase::AfterDamage, 0, 2, 0),
+        (SkillPhase::AfterHit, 0, 0, 0),
+        (SkillPhase::AfterHit, 0, 2, 1),
+        (SkillPhase::AfterHit, ExtraSkillKind::FollowUp.id(), 1, 2),
+    ] {
+        let BattleEvent::SkillAction(mut action) = skill_action_event(extra, crits) else {
+            unreachable!();
+        };
+        action.phase = phase;
+        action.target_uid = -1;
+        action.target_uids = vec![-1, -2];
+        action.attacked_target_uids = vec![-1, -2];
+        crate::engine::runtime::drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            BattleEvent::SkillAction(action),
+        )
+        .unwrap();
+        assert_eq!(managers.buff.buff_id_amount(10, fervor), stacks);
+        assert_eq!(managers.buff.buff_id_amount(11, fervor), 0);
+        assert_eq!(managers.buff.buff_id_amount(-1, fervor), 0);
+    }
+}
+
+#[test]
+fn battlefield_rule_grants_only_the_missing_marker_for_the_completed_tag() {
+    crate::test_support::init_config();
+    let passive = 7253506;
+    let attack_marker = 7253503;
+    let buff_marker = 7253505;
+    let mut fight = attack_crit_fight();
+    fight.version = Some(7);
+    let attacker = fight.attacker.as_mut().unwrap();
+    attacker.entitys[0].passive_skill = vec![passive];
+    attacker.entitys.push(FightEntityInfo {
+        uid: Some(11),
+        current_hp: Some(100),
+        passive_skill: vec![passive],
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [passive], []);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    for (phase, mode, tag, new_marker) in [
+        (SkillPhase::Immediate, SkillExecutionMode::Active, 2, None),
+        (SkillPhase::AfterDamage, SkillExecutionMode::Nested, 2, None),
+        (SkillPhase::AfterDamage, SkillExecutionMode::Active, 9, None),
+        (
+            SkillPhase::AfterDamage,
+            SkillExecutionMode::Active,
+            2,
+            Some(attack_marker),
+        ),
+        (SkillPhase::AfterDamage, SkillExecutionMode::Active, 1, None),
+        (
+            SkillPhase::AfterDamage,
+            SkillExecutionMode::Active,
+            4,
+            Some(buff_marker),
+        ),
+    ] {
+        let BattleEvent::SkillAction(mut action) = skill_action_event(0, 0) else {
+            unreachable!()
+        };
+        action.phase = phase;
+        action.mode = mode;
+        action.effect_tag = tag;
+        action.target_uid = 11;
+        action.target_uids = vec![11];
+        let result = crate::engine::runtime::drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            BattleEvent::SkillAction(action),
+        )
+        .unwrap();
+
+        let grants = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::BuffAdded(change)
+                    if [attack_marker, buff_marker].contains(&change.buff_id) =>
+                {
+                    Some((change.source_uid, change.target_uid, change.buff_id))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            grants,
+            new_marker
+                .map(|id| (10, 10, id))
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+    }
+    assert!(managers.buff.has_buff_id(10, attack_marker));
+    assert!(managers.buff.has_buff_id(10, buff_marker));
+    assert!(!managers.buff.has_buff_id(11, attack_marker));
+    assert!(!managers.buff.has_buff_id(11, buff_marker));
 }
 
 #[test]
@@ -318,7 +546,10 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         shield_absorbed: 0,
         career_restraint: true,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -681,6 +912,7 @@ fn event_context_does_not_override_a_reactive_skills_own_target_rule() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     });
 

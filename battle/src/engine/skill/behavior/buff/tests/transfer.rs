@@ -261,7 +261,7 @@ fn add_buff_by_hero_id_grants_listed_heroes_the_first_buff_and_others_the_second
 }
 
 #[test]
-fn add_target_buff_by_poison_focuses_instances_on_the_most_poisoned_enemy() {
+fn add_target_buff_by_poison_ranks_the_authored_number_by_poison_group_amount() {
     crate::test_support::init_config();
     let enemy = |uid, position| FightEntityInfo {
         uid: Some(uid),
@@ -293,14 +293,18 @@ fn add_target_buff_by_poison_focuses_instances_on_the_most_poisoned_enemy() {
         domain: RuleDomain::Behavior,
         key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
     };
-    for target_uid in [-1, -8, -8] {
+    for (target_uid, buff_id, amount) in [
+        (-1, 31040005, None),
+        (-1, 31040005, None),
+        (-8, 31040001, Some(4)),
+    ] {
         managers
             .execute_buff(BuffCommand::GrantChild(BuffGrantChild {
                 origin,
                 source_uid: 10,
                 target_uid,
-                buff_id: 31040005,
-                amount: None,
+                buff_id,
+                amount,
                 params: None,
                 act_info: None,
             }))
@@ -334,32 +338,25 @@ fn add_target_buff_by_poison_focuses_instances_on_the_most_poisoned_enemy() {
     )
     .unwrap();
 
-    assert!(matches!(
-        ops.as_slice(),
+    let granted = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(grant))) => {
+                Some((grant.target_uid, grant.buff_id))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        granted,
         [
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::ReserveChildUids(
-                BuffChildUidReservation {
-                    target_uid: -8,
-                    count: 1,
-                    ..
-                }
-            ))),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
-                BuffGrantChild {
-                    target_uid: -8,
-                    buff_id: 31040005,
-                    ..
-                }
-            ))),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
-                BuffGrantChild {
-                    target_uid: -8,
-                    buff_id: 31040005,
-                    ..
-                }
-            )))
+            (-8, 31040005),
+            (-8, 31040005),
+            (-1, 31040005),
+            (-1, 31040005)
         ]
-    ));
+    );
+    assert_eq!(ops.len(), 6);
 }
 
 #[test]

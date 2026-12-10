@@ -28,7 +28,7 @@ impl MinimumDamage {
     }
 }
 
-const MIN_CRITICAL_DAMAGE_MULTIPLIER: i32 = 1_100;
+pub(super) const MIN_CRITICAL_DAMAGE_MULTIPLIER: i32 = 1_100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DamageFormulaInput {

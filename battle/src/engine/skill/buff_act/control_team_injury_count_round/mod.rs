@@ -2,6 +2,7 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::{
         BattleManagers,
+        buff::ActiveBuffFeature,
         injury::{InjuryCommand, InjuryRecord},
     },
     skill::{
@@ -10,6 +11,31 @@ use crate::engine::{
         target::TargetPool,
     },
 };
+
+use super::registry::BuffActKind;
+
+pub fn grant_transaction_rule_ops(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    let kind = BuffActKind::ControlTeamInjuryCountRound;
+    super::changed_features(managers, event, kind)
+        .into_iter()
+        .filter_map(|(mut feature, _)| {
+            let team_type = managers.buff.team_type(feature.owner_uid)?;
+            feature.team_type = team_type;
+            if !super::is_primary_team_feature(managers, &feature, kind) {
+                return None;
+            }
+            let origin = super::feature_command_origin(&feature)?;
+            let reset = RuleOp::Command(BattleCommand::Injury(InjuryCommand::Reset {
+                origin,
+                team_type,
+            }));
+            Some((feature, reset))
+        })
+        .collect()
+}
 
 pub fn rule_ops(
     managers: &BattleManagers,
@@ -25,14 +51,13 @@ pub fn rule_ops(
     else {
         return None;
     };
-    if !super::subscriber_is_kind(
-        subscriber,
-        super::registry::BuffActKind::ControlTeamInjuryCountRound,
-    ) || !super::is_primary_team_subscriber(
-        managers,
-        subscriber,
-        super::registry::BuffActKind::ControlTeamInjuryCountRound,
-    ) || pool.team_type(*target_uid) != Some(subscriber.team_type)
+    if !super::subscriber_is_kind(subscriber, BuffActKind::ControlTeamInjuryCountRound)
+        || !super::is_primary_team_subscriber(
+            managers,
+            subscriber,
+            BuffActKind::ControlTeamInjuryCountRound,
+        )
+        || pool.team_type(*target_uid) != Some(subscriber.team_type)
     {
         return Some(Vec::new());
     }

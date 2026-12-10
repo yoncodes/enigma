@@ -22,18 +22,20 @@ use crate::engine::manager::buff::BuffManager;
 
 mod affinity;
 mod critical;
+pub(crate) mod fatal_heal;
 mod heal;
 pub(crate) mod loss;
 mod might;
 mod origin;
 mod resolve;
 
+pub(crate) use affinity::restrains_target_either;
 use affinity::{critical_technique_bonus, regular_multiplier};
-pub(crate) use affinity::{restrains_target, restrains_target_either};
 pub(crate) use critical::{
     CriticalHealMultiplier, chance as crit_chance, damage_multiplier as crit_damage_multiplier,
     excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,
 };
+pub use heal::MissingHpHeal;
 pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
 pub(crate) use resolve::{
     DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
@@ -54,6 +56,14 @@ pub fn supports_origin_damage(behavior: &ParsedBehavior) -> bool {
         behavior.args.as_slice(),
         [0 | 1, raw_attr, rate] if AttrId::from_raw(*raw_attr).is_some() && *rate >= 0
     )
+}
+
+pub(crate) fn supports_buff_group_damage(behavior: &ParsedBehavior) -> bool {
+    behavior.raw_arity == 4
+        && matches!(
+            behavior.args.as_slice(),
+            [1, attr, rate, group] if AttrId::from_raw(*attr).is_some() && *rate >= 0 && *group > 0
+        )
 }
 
 pub fn supports_attribute_damage(behavior: &ParsedBehavior) -> bool {
@@ -83,6 +93,15 @@ pub(crate) fn leech_amount(
     damage: i32,
     attack_rate: i32,
 ) -> i32 {
+    leech(managers, source_uid, attack_rate, damage).amount(damage)
+}
+
+pub(crate) fn leech(
+    managers: &crate::engine::manager::BattleManagers,
+    source_uid: i64,
+    attack_rate: i32,
+    hit_amount: i32,
+) -> crate::engine::manager::hp::HpLeech {
     let efficacy = 1000_i32
         .saturating_sub(
             managers
@@ -90,13 +109,11 @@ pub(crate) fn leech_amount(
                 .buff_act_scalar(source_uid, BuffActKind::InjuryAbsorb),
         )
         .max(0);
-    crate::engine::damage::scale_permille(
-        crate::engine::damage::scale_permille(
-            damage,
-            leech_rate(managers, source_uid, attack_rate),
-        ),
+    crate::engine::manager::hp::HpLeech {
+        rate: leech_rate(managers, source_uid, attack_rate),
         efficacy,
-    )
+        hit_amount,
+    }
 }
 
 impl BehaviorHandler for Handler {
@@ -183,14 +200,7 @@ impl BehaviorHandler for Handler {
                 });
             }
             (20016, BehaviorKind::HealCantCrit) => {
-                return heal::attribute_amount(
-                    context.source_uid,
-                    context.target_uid,
-                    context.managers,
-                    &context.modifiers.attack_attributes,
-                    behavior,
-                )
-                .map(|amount| heal(amount, HpHealKind::Normal));
+                return heal::noncritical_ops(context, behavior, origin);
             }
             (60232, BehaviorKind::HealByTwoAttr) => {
                 return heal::two_attribute_amount(
@@ -276,9 +286,11 @@ impl BehaviorHandler for Handler {
                         amount,
                         config_effect: behavior.config_effect,
                         effect_kind: DamageEffectKind::Genesis,
+                        typed_attack: None,
                         assassinate: false,
                         ignore_riposte: false,
                         hurt,
+                        leech: None,
                     }),
                     BehaviorKind::OriginDamageCanCrit => HpCommand::Lose(HpLoss {
                         origin,
@@ -429,6 +441,7 @@ impl BehaviorHandler for Handler {
                         amount,
                         config_effect: behavior.config_effect,
                         effect_kind: DamageEffectKind::Genesis,
+                        typed_attack: None,
                         assassinate: false,
                         ignore_riposte: false,
                         hurt: HurtInfoData {
@@ -444,6 +457,7 @@ impl BehaviorHandler for Handler {
                             hurt_effect_type: EffectType::Origindamage as i32,
                             display_amount: Some(amount),
                         },
+                        leech: None,
                     },
                 )))]);
             }
@@ -556,7 +570,7 @@ impl BehaviorHandler for Handler {
                     ),
                 );
                 let rate = character_count * *rate_per_character;
-                let amount = direct_damage(
+                let (kind, damage) = direct_damage(
                     DamageRequest {
                         source_uid,
                         action_owner_uid: source_uid,
@@ -600,19 +614,20 @@ impl BehaviorHandler for Handler {
                     },
                 );
                 return Some(
-                    (amount > 0)
+                    (damage.amount > 0)
                         .then(|| {
                             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
                                 origin,
                                 source_uid,
                                 target_uid,
-                                amount,
+                                amount: damage.amount,
                                 config_effect: behavior.config_effect,
                                 effect_kind: if is_crit {
                                     DamageEffectKind::Critical
                                 } else {
                                     DamageEffectKind::Normal
                                 },
+                                typed_attack: Some(kind),
                                 assassinate: false,
                                 ignore_riposte: false,
                                 hurt: HurtInfoData {
@@ -637,6 +652,7 @@ impl BehaviorHandler for Handler {
                                     },
                                     display_amount: None,
                                 },
+                                leech: None,
                             })))
                         })
                         .into_iter()
@@ -670,6 +686,7 @@ impl BehaviorHandler for Handler {
                     amount,
                     config_effect: behavior.config_effect,
                     effect_kind: DamageEffectKind::Genesis,
+                    typed_attack: None,
                     assassinate: false,
                     ignore_riposte: false,
                     hurt: HurtInfoData {
@@ -685,6 +702,7 @@ impl BehaviorHandler for Handler {
                         hurt_effect_type: EffectType::Origindamage as i32,
                         display_amount: None,
                     },
+                    leech: None,
                 },
             )))]);
         }

@@ -57,6 +57,12 @@ impl ExPointKind {
         }
     }
 
+    fn configured_base_max(self, maximum: Option<i32>) -> i32 {
+        maximum
+            .filter(|&max| max > 0 || (max == 0 && self == Self::Common))
+            .unwrap_or_else(|| self.default_max())
+    }
+
     pub fn can_bank_overflow(
         self,
         event_kind: Self,
@@ -147,6 +153,20 @@ impl Default for ExPointState {
             gains_card_play: true,
             gains_card_move: true,
             gains_card_composition: true,
+        }
+    }
+}
+
+impl ExPointState {
+    fn has_disabled_capacity(self) -> bool {
+        self.base_max == 0 && self.max <= 0 && self.kind == ExPointKind::Common.as_wire()
+    }
+
+    fn clamp_current(self, value: i32, cap: i32) -> i32 {
+        if cap > 0 || self.has_disabled_capacity() {
+            value.clamp(0, cap)
+        } else {
+            value.max(0)
         }
     }
 }
@@ -430,7 +450,10 @@ impl ExPointChanges {
                 // Synchronization is projected as skill-effect damage, but it is the QTE skill's
                 // primary hit and therefore publishes the normal attacked-skill reactions.
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+                typed_attack: None,
                 share_count: 0,
+                received_share_count: 0,
+                defeat: None,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
             })],
@@ -582,7 +605,7 @@ impl ExPointManager {
             let before = Self::cap_for_state(*state);
             let after = (before + change.delta).max(0);
             state.max = after;
-            state.current = Self::clamp_value(state.current, after);
+            state.current = state.clamp_current(state.current, after);
             return Ok(ExPointChanges::Max {
                 origin: change.origin,
                 change: ExPointMaxApplyResult {
@@ -854,16 +877,8 @@ impl ExPointManager {
         } else {
             ExPointKind::Common
         });
-        let base_max = explicit_max.or(device_max).or(base_max);
-        let gains_card_play =
-            kind == ExPointKind::Common && base_max.unwrap_or_else(|| kind.default_max()) > 0;
-        let gains_card_move =
-            kind == ExPointKind::Common && base_max.unwrap_or_else(|| kind.default_max()) > 0;
-        let gains_card_composition =
-            kind == ExPointKind::Common && base_max.unwrap_or_else(|| kind.default_max()) > 0;
-        let base_max = base_max
-            .filter(|max| *max > 0)
-            .unwrap_or_else(|| kind.default_max());
+        let base_max = kind.configured_base_max(explicit_max.or(device_max).or(base_max));
+        let gains_card_moxie = kind == ExPointKind::Common && base_max > 0;
         self.states.insert(
             uid,
             Self::normalize(ExPointState {
@@ -872,9 +887,9 @@ impl ExPointManager {
                 max: base_max + entity.expoint_max_add.unwrap_or_default(),
                 kind: kind.as_wire(),
                 recent_decrement: 0,
-                gains_card_play,
-                gains_card_move,
-                gains_card_composition,
+                gains_card_play: gains_card_moxie,
+                gains_card_move: gains_card_moxie,
+                gains_card_composition: gains_card_moxie,
             }),
         );
     }
@@ -953,7 +968,7 @@ impl ExPointManager {
 
     pub(crate) fn resync_current(&mut self, uid: i64, value: i32) {
         if let Some(state) = self.states.get_mut(&uid) {
-            state.current = Self::clamp_value(value, Self::cap_for_state(*state));
+            state.current = state.clamp_current(value, Self::cap_for_state(*state));
         }
     }
 
@@ -974,7 +989,7 @@ impl ExPointManager {
             .entry(target_uid)
             .or_insert_with(|| Self::normalize(ExPointState::default()));
         state.max = (Self::cap_for_state(*state) + delta).max(0);
-        state.current = Self::clamp_value(state.current, state.max);
+        state.current = state.clamp_current(state.current, state.max);
     }
 
     pub fn sync_entity_with_game_data(
@@ -1013,9 +1028,7 @@ impl ExPointManager {
             entity.ex_point_max = Some(state.base_max);
             state.base_max
         } else {
-            base_max
-                .filter(|max| *max > 0)
-                .unwrap_or_else(|| kind.default_max())
+            kind.configured_base_max(base_max)
         };
         entity.expoint_max_add = Some((self.cap_for(state) - base_max).max(0));
         entity.ex_point_type = Some(state.kind);
@@ -1042,9 +1055,9 @@ impl ExPointManager {
         let before = state.current;
         let cap = Self::cap_for_state(*state);
         let raw_after = before + delta;
-        let after = Self::clamp_value(raw_after, cap);
+        let after = state.clamp_current(raw_after, cap);
         let applied_delta = after - before;
-        let overflow = if delta > 0 {
+        let overflow = if delta > 0 && !state.has_disabled_capacity() {
             (delta - applied_delta).max(0)
         } else {
             0
@@ -1071,7 +1084,7 @@ impl ExPointManager {
     fn normalize(state: ExPointState) -> ExPointState {
         let cap = Self::cap_for_state(state);
         ExPointState {
-            current: Self::clamp_value(state.current, cap),
+            current: state.clamp_current(state.current, cap),
             max: cap,
             ..state
         }
@@ -1082,18 +1095,10 @@ impl ExPointManager {
     }
 
     fn cap_for_state(state: ExPointState) -> i32 {
-        if state.max > 0 {
-            state.max
+        if state.max > 0 || state.has_disabled_capacity() {
+            state.max.max(0)
         } else {
             ExPointKind::from_wire(state.kind).default_max()
-        }
-    }
-
-    fn clamp_value(value: i32, cap: i32) -> i32 {
-        if cap > 0 {
-            value.clamp(0, cap)
-        } else {
-            value.max(0)
         }
     }
 }

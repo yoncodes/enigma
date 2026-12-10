@@ -89,11 +89,13 @@ impl BattleManagers {
                 stateful.grant.target_uid
             }),
             BuffCommand::Convert(convert) => Some(convert.source_uid),
-            BuffCommand::Replace(replace) => Some(if replace.source_uid != 0 {
-                replace.source_uid
-            } else {
-                replace.target_uid
-            }),
+            BuffCommand::Replace(replace) | BuffCommand::ReplaceAndResetDuration(replace) => {
+                Some(if replace.source_uid != 0 {
+                    replace.source_uid
+                } else {
+                    replace.target_uid
+                })
+            }
             BuffCommand::ReserveChildUids(reservation) => Some(reservation.target_uid),
             BuffCommand::ReserveGrantUid(reservation) => Some(reservation.target_uid),
             BuffCommand::ChangeDuration(change) => Some(change.target_uid),

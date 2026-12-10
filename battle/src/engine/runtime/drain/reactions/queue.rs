@@ -59,8 +59,9 @@ fn queued_reaction_pass(
         reentry_skill,
         current_skill_target,
     } = frame;
-    let mut skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
+    let mut skill_groups = HashMap::<(i64, i32, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
+    let shared_independent_root = Rc::new(RefCell::new(None));
     let skills = dispatched
         .skills
         .into_iter()
@@ -111,13 +112,12 @@ fn queued_reaction_pass(
                 invocation.reaction_batch_id = Some(*batch_id);
                 invocation.reaction_action_path = action_path.clone();
             }
-            let behavior = subscriber
-                .slot_index
-                .and_then(|slot_index| {
-                    catalog
-                        .get(subscriber.skill_id)
-                        .and_then(|effect| effect.slots.get(slot_index))
-                })
+            let slot = subscriber.slot_index.and_then(|slot_index| {
+                catalog
+                    .get(subscriber.skill_id)
+                    .and_then(|effect| effect.slots.get(slot_index))
+            });
+            let behavior = slot
                 .and_then(|slot| crate::engine::skill::behavior::registry::find(&slot.behavior));
             let frame_source_uid = match definition.reaction_frame_source {
                 crate::engine::skill::condition::registry::ReactionFrameSource::Subscriber => {
@@ -150,21 +150,31 @@ fn queued_reaction_pass(
                 crate::engine::skill::condition::registry::ReactionFrameScope::Causing
             } else {
                 behavior
-                    .and_then(|behavior| behavior.reaction_frame_scope)
+                    .and_then(|behavior| behavior.reaction_scope(subscriber.key.definition))
                     .unwrap_or(definition.reaction_frame_scope)
             };
             let (frame_path, parent_path) = match frame_scope {
                 crate::engine::skill::condition::registry::ReactionFrameScope::Causing => {
                     (reuse_path.or(parent_path).map(|path| path.to_vec()), None)
                 }
+                crate::engine::skill::condition::registry::ReactionFrameScope::EventSibling
+                    if matches!(
+                        event,
+                        BattleEvent::EntityTransformed {
+                            entry: crate::engine::event::payload::TransformEntry::WithinTransform,
+                            ..
+                        }
+                    ) =>
+                {
+                    (None, reuse_path.or(parent_path).map(|path| path.to_vec()))
+                }
                 crate::engine::skill::condition::registry::ReactionFrameScope::EventSibling => {
                     let parent = parent_path
                         .and_then(|path| (path.len() > 1).then(|| path[..path.len() - 1].to_vec()));
                     (None, parent)
                 }
-                crate::engine::skill::condition::registry::ReactionFrameScope::Independent => {
-                    (None, None)
-                }
+                crate::engine::skill::condition::registry::ReactionFrameScope::Independent
+                | crate::engine::skill::condition::registry::ReactionFrameScope::SharedIndependent => (None, None),
                 crate::engine::skill::condition::registry::ReactionFrameScope::Subscriber
                     if reenters_current_skill =>
                 {
@@ -183,19 +193,18 @@ fn queued_reaction_pass(
                     | crate::engine::skill::condition::registry::ReactionFrameScope::Subscriber
             )
             .then(|| {
+                let occurrence = match &op {
+                    RuleOp::Skill(invocation) => invocation.reaction_occurrence,
+                    _ => 0,
+                };
                 skill_groups
-                    .entry((frame_source_uid, subscriber.skill_id))
+                    .entry((frame_source_uid, subscriber.skill_id, occurrence))
                     .or_default()
                     .clone()
             });
-            let frame_target = if behavior.is_some_and(|behavior| {
-                behavior.condition_route_override
-                    == Some(ConditionRouteOverride::OwnerFrame(definition.key))
-            }) {
-                crate::engine::skill::condition::registry::ReactionFrameTarget::Owner
-            } else {
-                definition.reaction_frame_target
-            };
+            let frame_target = behavior
+                .and_then(|behavior| behavior.reaction_target(definition.key))
+                .unwrap_or_else(|| definition.reaction_frame_target.for_slot(slot));
             let mut context =
                 SubscriberContext::for_skill(subscriber.owner_uid, subscriber.skill_id);
             context.field_level = super::super::field_level::grant_scope(
@@ -210,14 +219,22 @@ fn queued_reaction_pass(
                 frame_path,
                 parent_path,
                 frame_group,
-                independent_parent_group: (frame_scope
-                    == crate::engine::skill::condition::registry::ReactionFrameScope::Independent)
-                    .then(|| {
+                independent_parent_group: match frame_scope {
+                    crate::engine::skill::condition::registry::ReactionFrameScope::Independent => Some(IndependentParent::PerSkill(
                         independent_skill_groups
                             .entry((subscriber.owner_uid, subscriber.skill_id))
                             .or_default()
-                            .clone()
+                            .clone(),
+                    )),
+                    crate::engine::skill::condition::registry::ReactionFrameScope::SharedIndependent => Some(IndependentParent::SharedRoot {
+                        root: shared_independent_root.clone(),
+                        wrapper: independent_skill_groups
+                            .entry((subscriber.owner_uid, subscriber.skill_id))
+                            .or_default()
+                            .clone(),
                     }),
+                    _ => None,
+                },
                 frame_owner: Some(FrameOwner::Skill {
                     source_uid: frame_source_uid,
                     skill_id: subscriber.skill_id,
@@ -277,8 +294,11 @@ fn queued_reaction_pass(
                 }),
                 _ => None,
             };
-            let action_frame =
-                scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::ActionFrame;
+            let parent_scope = match scoped.scope {
+                BuffActFrameScope::ActionFrame => action_path,
+                BuffActFrameScope::ActionOrSubscriberFrame => action_path.or(parent_path),
+                _ => parent_path,
+            };
             let independent_event =
                 scoped.scope == crate::engine::skill::buff_act::BuffActFrameScope::IndependentEvent;
             let source_uid = match scoped.source {
@@ -310,25 +330,26 @@ fn queued_reaction_pass(
                 skill_execution: None,
                 frame_path: reused_path.map(|path| path.to_vec()),
                 parent_path: (reused_path.is_none() && !independent_event)
-                    .then(|| {
-                        if action_frame {
-                            action_path
-                        } else {
-                            parent_path
-                        }
-                        .map(|path| path.to_vec())
-                    })
+                    .then(|| parent_scope.map(|path| path.to_vec()))
                     .flatten(),
                 frame_group: instance_group
                     .or_else(|| scoped.group_with_siblings.then(|| frame_group.clone())),
                 independent_parent_group: (independent_event && scoped.group_with_siblings)
-                    .then(|| independent_parent_group.clone()),
+                    .then(|| IndependentParent::PerSkill(independent_parent_group.clone())),
                 frame_owner: Some(if instance_owned {
                     FrameOwner::BuffInstance {
                         owner_uid: subscriber.owner_uid,
                         source_uid,
                         buff_uid: subscriber.buff_uid,
                         buff_id: subscriber.buff_id,
+                    }
+                } else if let crate::engine::skill::buff_act::BuffActFrameOwner::Reward {
+                    buff_id,
+                } = scoped.frame_owner
+                {
+                    FrameOwner::BuffReward {
+                        owner_uid: subscriber.owner_uid,
+                        buff_id,
                     }
                 } else if scoped.frame_owner
                     == crate::engine::skill::buff_act::BuffActFrameOwner::Command
@@ -373,7 +394,7 @@ fn event_target(event: &BattleEvent) -> Option<i64> {
             Some(*target_uid)
         }
         BattleEvent::Hit(hit) => Some(hit.target_uid),
-        BattleEvent::EntityTransformed { target_uid } => Some(*target_uid),
+        BattleEvent::EntityTransformed { target_uid, .. } => Some(*target_uid),
         BattleEvent::EntityDied(death) => Some(death.target_uid),
         BattleEvent::BuffAdded(change)
         | BattleEvent::BuffChanged(change)
@@ -485,9 +506,10 @@ pub(in crate::engine::runtime::drain) fn reaction_skill_target(
         {
             Some(owner_uid)
         }
-        ReactionFrameTarget::Counterparty | ReactionFrameTarget::OwnerOnSide => {
-            reaction_counterparty(pool, event, owner_uid)
-        }
+        ReactionFrameTarget::Counterparty
+        | ReactionFrameTarget::OwnerOnSide
+        | ReactionFrameTarget::EnemyBuffFamilySelfGrant
+        | ReactionFrameTarget::SelfOriginDamage => reaction_counterparty(pool, event, owner_uid),
         ReactionFrameTarget::Owner => Some(owner_uid),
         ReactionFrameTarget::OwnerOnMoxieSpend => {
             if event.moxie_spender().is_some() {
@@ -499,5 +521,19 @@ pub(in crate::engine::runtime::drain) fn reaction_skill_target(
         ReactionFrameTarget::EventTarget => event.target_uid(),
         ReactionFrameTarget::EventSource => event.source_uid(),
         ReactionFrameTarget::CausingFrame => current_skill_target.or_else(|| event.target_uid()),
+        ReactionFrameTarget::DelegatedAnchor => current_skill_target
+            .filter(|_| is_delegated_self_action(event))
+            .or_else(|| reaction_counterparty(pool, event, owner_uid)),
     }
+}
+
+fn is_delegated_self_action(event: &BattleEvent) -> bool {
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    let (mode, source_uid, target_uid) = match event {
+        BattleEvent::SkillAction(action) => (action.mode, action.source_uid, action.target_uid),
+        BattleEvent::AllyAction(action) => (action.mode, action.source_uid, action.target_uid),
+        _ => return false,
+    };
+    mode == SkillExecutionMode::DirectBig && source_uid == target_uid
 }

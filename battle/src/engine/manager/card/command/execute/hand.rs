@@ -125,6 +125,22 @@ pub(super) fn add_generated(
     })
 }
 
+pub(super) fn remove_by_tuning(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    index: usize,
+    team_type: i32,
+) -> Result<CardChanges, CardCommandError> {
+    manager
+        .deck
+        .take_for_play(index)
+        .ok_or(CardCommandError::InvalidCommand)?;
+    Ok(CardChanges {
+        operation: Some(CardChange::TuningRemove { index, team_type }),
+        ..CardChanges::new(Some(origin), CardChangeKind::TuningRemoved)
+    })
+}
+
 pub(super) fn add_hedone(
     manager: &mut CardManager,
     add: CardAddHedone,
@@ -227,12 +243,13 @@ pub(super) fn set_ultimate_availability(
 pub(super) fn remove_owner(
     manager: &mut CardManager,
     remove: CardRemoveOwner,
+    defeated: &[i64],
 ) -> Result<CardChanges, CardCommandError> {
     let mut owner_removal = None;
     if remove.owner_uid == 0 || remove.team_type == 0 {
         return Err(CardCommandError::InvalidCommand);
     }
-    let owners = manager.remove_owner_cards(remove.owner_uid, remove.team_type);
+    let owners = manager.remove_owner_cards(remove.owner_uid, remove.team_type, defeated);
     if owners.is_some() {
         owner_removal = Some(CardOwnerRemoval {
             owner_uid: remove.owner_uid,
@@ -272,14 +289,39 @@ pub(super) fn compose_adjacent(manager: &mut CardManager, origin: CommandOrigin)
     }
 }
 
+pub(super) fn compose_opening_pair(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+) -> CardChanges {
+    let owner = manager.deck.compose_opening_pair(&manager.rank_up);
+    CardChanges {
+        composed_owners: owner.into_iter().collect(),
+        ..CardChanges::new(Some(origin), CardChangeKind::Composed)
+    }
+}
+
 pub(super) fn change_hand_limit(
     manager: &mut CardManager,
     change: CardHandLimitChange,
 ) -> Result<CardChanges, CardCommandError> {
+    let result = hand_limit_change(change)?;
+    manager.add_hand_limit_bonus(change.delta);
+    Ok(result)
+}
+
+pub(super) fn set_tuning_hand_limit(
+    manager: &mut CardManager,
+    change: CardHandLimitChange,
+) -> Result<CardChanges, CardCommandError> {
+    let result = hand_limit_change(change)?;
+    manager.tuning_hand_limit_bonus = change.delta;
+    Ok(result)
+}
+
+fn hand_limit_change(change: CardHandLimitChange) -> Result<CardChanges, CardCommandError> {
     if change.delta == 0 || change.resulting_limit < 0 {
         return Err(CardCommandError::InvalidCommand);
     }
-    manager.add_hand_limit_bonus(change.delta);
     let hand_limit = Some((change.target_uid, change.resulting_limit));
     Ok(CardChanges {
         hand_limit,
@@ -287,8 +329,12 @@ pub(super) fn change_hand_limit(
     })
 }
 
-pub(super) fn clear_hand_limit(manager: &mut CardManager, origin: CommandOrigin) -> CardChanges {
-    manager.clear_hand_limit_bonus();
+pub(super) fn clear_hand_limit(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    dealt_slots: usize,
+) -> CardChanges {
+    manager.clear_hand_limit_bonus(dealt_slots);
     CardChanges::new(Some(origin), CardChangeKind::HandLimitCleared)
 }
 

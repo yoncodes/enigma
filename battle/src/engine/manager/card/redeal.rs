@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{CardInfo, CardManager, is_redealable, redeal_skill, start};
+use super::{CardInfo, CardManager, is_redealable, redeal_skill};
 
 mod coverage;
 
@@ -114,7 +114,7 @@ fn reproduces(
     matches: impl Fn(&CardInfo, i32, &CardInfo) -> bool,
 ) -> bool {
     let mut settled = draws.to_vec();
-    start::preserve_basic_coverage(basics, &mut settled);
+    super::draw::cover_basics(basics, &mut settled);
     settled
         .iter()
         .zip(slots)

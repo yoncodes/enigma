@@ -105,6 +105,20 @@ impl CardPacket {
                 team_type: Some(1),
                 ..Default::default()
             },
+            CardChange::TuningRemove { index, team_type } => ActEffect {
+                target_id: Some(0),
+                effect_type: Some(EffectType::Mastercardremove as i32),
+                reserve_str: Some(card_indices(vec![index])),
+                team_type: Some(team_type),
+                ..Default::default()
+            },
+            CardChange::TuningPrecast { card, team_type } => ActEffect {
+                target_id: card.uid,
+                effect_type: Some(EffectType::Masteraddhandcard as i32),
+                card_info: Some(wire_card(card)),
+                team_type: Some(team_type),
+                ..Default::default()
+            },
             CardChange::OwnedAddHand { card, team_type } => {
                 Self::configured_skill3_card(card, team_type)
             }
@@ -190,6 +204,9 @@ impl CardPacket {
             .iter()
             .map(|action| match action {
                 crate::engine::round::command::PlayerQueuedAction::Card(card) => {
+                    card.as_ref().clone()
+                }
+                crate::engine::round::command::PlayerQueuedAction::AssistBoss(card) => {
                     card.as_ref().clone()
                 }
                 crate::engine::round::command::PlayerQueuedAction::Conduit => CardInfo {
@@ -535,12 +552,17 @@ impl CardPacket {
     ) -> ActEffect {
         let mut card = failure.card.as_ref().clone();
         card.card_type = Some(0);
+        let direction = if failure.requested_delta > 0 {
+            "1"
+        } else {
+            "0"
+        };
         ActEffect {
             target_id: Some(failure.owner_uid),
             effect_type: Some(EffectType::Playchangerankfail as i32),
             effect_num: Some(failure.card_index),
             effect_num1: Some(0),
-            reserve_str: Some("0".to_owned()),
+            reserve_str: Some(direction.to_owned()),
             card_info: Some(wire_card(card)),
             team_type: Some(1),
             ..Default::default()

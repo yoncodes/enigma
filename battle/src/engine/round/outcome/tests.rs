@@ -13,7 +13,7 @@ fn configured_limit_counts_played_rounds() {
     };
     let pool = TargetPool::from_fight(&fight);
     let managers = BattleManagers::seeded(&fight);
-    let mut state = RoundState::start(config::configs::get(), &fight);
+    let mut state = RoundState::start(&fight);
     assert_eq!(managers.battle_rule.max_round(), Some(20));
 
     for played in 1..=20 {
@@ -88,7 +88,7 @@ fn round_extensions_postpone_exhaustion() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    let mut state = RoundState::start(config::configs::get(), &fight);
+    let mut state = RoundState::start(&fight);
     assert_eq!(managers.battle_rule.max_round(), Some(20));
 
     for played in 1..=24 {

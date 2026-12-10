@@ -49,7 +49,7 @@ pub fn enable_rule_op(
         .into_iter()
         .any(|uid| {
             pool.entity(uid)
-                .is_some_and(|entity| entity.battle_tags.contains(&BLOODTITHE_BATTLE_TAG))
+                .is_some_and(|entity| entity.has_battle_tag(BLOODTITHE_BATTLE_TAG, Some(managers)))
         })
     {
         return None;
@@ -66,15 +66,14 @@ pub fn enable_rule_op(
 
 pub fn sync_base_max_rule_op(
     managers: &BattleManagers,
-    enabler: &ActiveBuffFeature,
+    team: i32,
+    origin: CommandOrigin,
 ) -> Option<RuleOp> {
-    let team = enabler.team_type;
     let gauge_key = key(team);
     let max = team_max_hp(managers, team);
     if managers.gauge.get(gauge_key).is_none() || managers.gauge.base_max(gauge_key) == Some(max) {
         return None;
     }
-    let origin = buff_act::feature_command_origin(enabler)?;
     Some(RuleOp::Command(BattleCommand::Gauge(GaugeCommand::new(
         origin,
         gauge_key,
@@ -84,8 +83,8 @@ pub fn sync_base_max_rule_op(
 
 fn team_max_hp(managers: &BattleManagers, team: i32) -> i32 {
     managers
-        .buff
-        .alive_team_uids(team, &managers.hp)
+        .entity
+        .alive_combatants(team, &managers.hp)
         .into_iter()
         .map(|uid| i64::from(managers.hp.max(uid)))
         .sum::<i64>()

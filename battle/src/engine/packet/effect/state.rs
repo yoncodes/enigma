@@ -21,6 +21,24 @@ impl EffectPacket {
         }
     }
 
+    pub fn move_back(
+        changes: &crate::engine::manager::entity::position::MoveBackChanges,
+    ) -> ActEffect {
+        let displaced = changes.displaced;
+        ActEffect {
+            target_id: Some(changes.target.uid),
+            effect_type: Some(EffectType::Moveback as i32),
+            effect_num: Some(changes.target.after),
+            config_effect: Some(0),
+            buff_act_id: Some(0),
+            reserve_id: Some(0),
+            reserve_str: Some(format!("{}#{}", displaced.uid, displaced.after)),
+            team_type: Some(0),
+            effect_num1: Some(0),
+            ..Default::default()
+        }
+    }
+
     pub fn fight_task_update(
         change: &crate::engine::manager::fight_task::FightTaskChange,
     ) -> ActEffect {
@@ -307,6 +325,16 @@ impl EffectPacket {
             effect_num: entity.model_id,
             entity: Some(entity),
             config_effect: Some(config_effect),
+            ..Default::default()
+        }
+    }
+
+    pub fn multi_hp_change(entity: FightEntityInfo) -> ActEffect {
+        ActEffect {
+            target_id: entity.uid,
+            effect_type: Some(EffectType::Multihpchange as i32),
+            effect_num: entity.current_hp,
+            entity: Some(entity),
             ..Default::default()
         }
     }

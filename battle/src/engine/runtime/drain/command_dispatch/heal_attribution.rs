@@ -15,9 +15,14 @@ pub(super) fn attach(
     });
     if let Some(cast) = cast {
         for event in events.iter_mut().chain(event_groups.iter_mut().flatten()) {
-            if let BattleEvent::HealResolved(heal) = event {
+            if let BattleEvent::HealResolved(heal) = event
+                && heal.cast.is_none()
+            {
                 heal.cast = Some(cast);
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

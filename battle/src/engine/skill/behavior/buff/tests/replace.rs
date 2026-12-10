@@ -309,20 +309,30 @@ fn replacement_grant_applies_its_configured_type_exclusions() {
 
 #[test]
 fn remove_buff_to_add_buff_replaces_only_an_existing_configured_source() {
+    use crate::engine::event::payload::{BattleEvent, BuffExpiry};
+
     crate::test_support::init_config();
     let behavior = ParsedBehavior::new(60029, "RemoveBuffToAddBuff", vec![30870311, 30870321]);
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(11),
-                current_hp: Some(100),
-                buffs: vec![BuffInfo {
-                    uid: Some(1),
-                    buff_id: Some(30870311),
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
                     ..Default::default()
-                }],
-                ..Default::default()
-            }],
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(30870311),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }),
         ..Default::default()
@@ -334,7 +344,7 @@ fn remove_buff_to_add_buff_replaces_only_an_existing_configured_source() {
 
     let ops = super::super::super::rule_ops(
         BehaviorOpContext {
-            source_uid: 11,
+            source_uid: 10,
             source_team: 1,
             target_uid: 11,
             active_skill_id: 30870331,
@@ -349,12 +359,25 @@ fn remove_buff_to_add_buff_replaces_only_an_existing_configured_source() {
         &behavior,
     )
     .unwrap();
-    let [RuleOp::Command(BattleCommand::Buff(command @ BuffCommand::Replace(_)))] = ops.as_slice()
+    let [RuleOp::Command(BattleCommand::Buff(command @ BuffCommand::ReplaceAndResetDuration(_)))] =
+        ops.as_slice()
     else {
         panic!("expected one buff replacement");
     };
 
-    managers.execute_buff(command.clone()).unwrap();
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let granted = &changes.change.added.as_ref().unwrap().buff;
+    let granted_uid = granted.uid.unwrap();
+    assert_ne!(granted_uid, 1);
+    assert_eq!(changes.change.removed[0].buff.duration, Some(0));
+    assert_eq!(granted.duration, Some(2));
+    assert!(matches!(
+        changes.events().as_slice(),
+        [BattleEvent::BuffRemoved(removed), BattleEvent::BuffAdded(added)]
+            if removed.buff_uid == 1 && removed.target_uid == 11
+                && removed.expiry == BuffExpiry::None
+                && added.buff_uid == granted_uid && added.source_uid == 10 && added.target_uid == 11
+    ));
     assert!(!managers.buff.has_buff_id(11, 30870311));
     assert!(managers.buff.has_buff_id(11, 30870321));
 }

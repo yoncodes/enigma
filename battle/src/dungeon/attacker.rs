@@ -588,6 +588,25 @@ fn validate_composition(
     Ok(())
 }
 
+pub fn build_aid(
+    catalog: crate::catalog::BattleCatalog,
+    battle_id: i32,
+    uid: i64,
+    position: i32,
+) -> Result<Option<FightEntityInfo>> {
+    let battle = catalog
+        .game_data()
+        .battle
+        .get(battle_id)
+        .with_context(|| format!("unknown battle {battle_id} for configured aid {uid}"))?;
+    ensure!(
+        position == -1 || (1..=battle.role_num).contains(&position),
+        "invalid configured aid position {position} for uid {uid}"
+    );
+    let aid_ids = configured_aid_ids(&battle.aid)?;
+    configured_aid(catalog, &aid_ids, uid, position)
+}
+
 fn configured_aid(
     catalog: crate::catalog::BattleCatalog,
     aid_ids: &[i32],

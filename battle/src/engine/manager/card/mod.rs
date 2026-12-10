@@ -1,10 +1,13 @@
+use crate::engine::fight::rules::Side;
 use std::collections::{HashMap, HashSet};
 
 mod action_phase;
 pub mod ai;
+mod anchor;
 pub mod change;
 mod command;
 mod conduit_energy;
+pub(crate) mod convert_and_use;
 pub mod deck;
 pub mod draw;
 pub mod enchant;
@@ -21,6 +24,7 @@ pub(crate) mod prepared;
 mod sovereign;
 pub use sovereign::{SovereignChargeTarget, SovereignEnhancement};
 pub mod start;
+mod statistics;
 pub mod temp;
 pub mod types;
 
@@ -39,13 +43,13 @@ pub use command::{
     QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
 };
 pub use deck::CardDeck;
-use deck::CardInstanceId;
+pub(crate) use deck::CardInstanceId;
 pub use enchant::EnchantedType;
 pub use op::CardOpType;
 pub use prepared::{CardPrepareAiSkill, PreparedAiSkill};
 pub use start::hand_size;
 pub use temp::{precast_card, selected_precast_card, temp_card};
-pub use types::{CardPlayChoice, PlayedCard, UniversalCardSkill};
+pub use types::{CardPlayChoice, PlayedCard, QueuedAssistAction, UniversalCardSkill};
 
 use sonettobuf::CardInfo;
 
@@ -65,8 +69,10 @@ pub struct CardManager {
     prepared_ai_skills: Vec<PreparedAiSkill>,
     cleaned_owners: HashSet<i64>,
     played: Vec<PlayedCard>,
+    assist_actions: Vec<QueuedAssistAction>,
     ai_casters: Vec<i64>,
     committed_hand: Vec<CardInfo>,
+    restored_anchors: Vec<CardInstanceId>,
     refilled: Vec<CardInfo>,
     action_phase: action_phase::ActionPhaseCards,
     opening_deal: opening::OpeningDeal,
@@ -78,6 +84,8 @@ pub struct CardManager {
     pending_temporary: Vec<CardInstanceId>,
     persisting_temporary: Vec<CardInstanceId>,
     hand_limit_bonus: i32,
+    tuning_hand_limit_bonus: i32,
+    dealt_hand_limit_bonus: usize,
     refill_floor: usize,
     preserve_deck_count: bool,
 }
@@ -162,8 +170,10 @@ impl CardManager {
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
+            assist_actions: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
+            restored_anchors: Vec::new(),
             refilled: Vec::new(),
             action_phase: action_phase::ActionPhaseCards::default(),
             opening_deal: opening::OpeningDeal::default(),
@@ -175,6 +185,8 @@ impl CardManager {
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
             hand_limit_bonus: 0,
+            tuning_hand_limit_bonus: 0,
+            dealt_hand_limit_bonus: 0,
             refill_floor: 0,
             preserve_deck_count: false,
         }
@@ -190,8 +202,10 @@ impl CardManager {
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
+            assist_actions: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
+            restored_anchors: Vec::new(),
             refilled: Vec::new(),
             action_phase: action_phase::ActionPhaseCards::default(),
             opening_deal: opening::OpeningDeal::default(),
@@ -203,6 +217,8 @@ impl CardManager {
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
             hand_limit_bonus: 0,
+            tuning_hand_limit_bonus: 0,
+            dealt_hand_limit_bonus: 0,
             refill_floor: 0,
             preserve_deck_count: false,
         }
@@ -210,6 +226,10 @@ impl CardManager {
 
     pub fn hand(&self) -> &[CardInfo] {
         self.deck.hand()
+    }
+
+    pub(crate) fn hand_with_ids(&self) -> impl Iterator<Item = (CardInstanceId, &CardInfo)> {
+        self.deck.hand_with_ids()
     }
 
     pub fn plan_effect_consumption(&self, owner_uid: i64) -> Vec<(usize, i32)> {
@@ -232,6 +252,18 @@ impl CardManager {
         self.hand_limit_bonus
     }
 
+    pub(crate) fn tuning_hand_limit_bonus(&self) -> i32 {
+        self.tuning_hand_limit_bonus
+    }
+
+    pub(crate) fn dealt_hand_limit_bonus(&self) -> usize {
+        self.dealt_hand_limit_bonus
+    }
+
+    pub(crate) fn has_hand_limit_to_settle(&self, dealt_slots: usize) -> bool {
+        self.hand_limit_bonus != 0 || self.dealt_hand_limit_bonus != 0 || dealt_slots != 0
+    }
+
     pub fn refill_floor(&self) -> usize {
         self.refill_floor
     }
@@ -252,7 +284,8 @@ impl CardManager {
         self.hand_limit_bonus = self.hand_limit_bonus.saturating_add(delta);
     }
 
-    pub(crate) fn clear_hand_limit_bonus(&mut self) {
+    pub(crate) fn clear_hand_limit_bonus(&mut self, dealt_slots: usize) {
+        self.dealt_hand_limit_bonus = dealt_slots;
         self.hand_limit_bonus = 0;
     }
 
@@ -272,14 +305,23 @@ impl CardManager {
         self.team_cards = cards;
     }
 
-    fn remove_owner_cards(&mut self, owner_uid: i64, team_type: i32) -> Option<Vec<i64>> {
-        if team_type != 1 {
-            return self.remove_ai_owner_cards(owner_uid);
+    fn remove_owner_cards(
+        &mut self,
+        owner_uid: i64,
+        team_type: i32,
+        defeated: &[i64],
+    ) -> Option<Vec<i64>> {
+        if !Side::Attacker.is(team_type) {
+            return self.remove_ai_owner_cards(owner_uid, defeated);
         }
         if !self.cleaned_owners.insert(owner_uid) {
             return None;
         }
-        self.deck.remove_owner_cards(owner_uid);
+        let removed = self.deck.remove_owner_cards(owner_uid);
+        if !self.preserve_deck_count {
+            self.deck_num = self.deck_num.saturating_sub(removed.undrawn).max(0);
+            self.deck_capacity = self.deck_capacity.saturating_sub(removed.total).max(0);
+        }
         self.team_cards.retain(|card| card.uid != Some(owner_uid));
         Some(Vec::new())
     }
@@ -303,8 +345,10 @@ impl CardManager {
         self.deck_num = deck_num;
         self.deck_capacity = deck_num;
         self.played.clear();
+        self.assist_actions.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
+        self.restored_anchors.clear();
         self.refilled.clear();
         self.clear_action_phase();
         self.clear_opening_deal();
@@ -314,6 +358,7 @@ impl CardManager {
         self.expiring_temporary.clear();
         self.pending_temporary.clear();
         self.persisting_temporary.clear();
+        self.dealt_hand_limit_bonus = 0;
         self.refill_floor = 0;
         self.preserve_deck_count = false;
     }
@@ -326,11 +371,13 @@ impl CardManager {
 
     pub(super) fn begin_round(&mut self) {
         self.played.clear();
+        self.assist_actions.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
+        self.restored_anchors.clear();
         self.refilled.clear();
         self.clear_action_phase();
-        self.clear_opening_deal();
+        self.close_opening_deal();
         self.queued_use_cards.clear();
         for card_id in std::mem::take(&mut self.pending_temporary) {
             if !self.expiring_temporary.contains(&card_id) {
@@ -417,6 +464,35 @@ impl CardManager {
         &self.played
     }
 
+    pub fn assist_actions(&self) -> &[QueuedAssistAction] {
+        &self.assist_actions
+    }
+
+    pub(crate) fn is_assist_action(&self, source_uid: i64, card_index: i32) -> bool {
+        card_index > 0
+            && self.assist_actions.iter().any(|assist| {
+                assist.card_index == card_index && assist.card.uid == Some(source_uid)
+            })
+    }
+
+    pub(crate) fn last_action_index(&self) -> i32 {
+        self.played
+            .iter()
+            .map(|played| played.card_index)
+            .chain(self.assist_actions.iter().map(|assist| assist.card_index))
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn queue_assist_action(&mut self, card: CardInfo) -> QueuedAssistAction {
+        let action = QueuedAssistAction {
+            card_index: self.last_action_index() + 1,
+            card,
+        };
+        self.assist_actions.push(action.clone());
+        action
+    }
+
     pub(crate) fn acted_this_round(&self, owner_uid: i64) -> bool {
         self.ai_casters.contains(&owner_uid)
             || self
@@ -429,18 +505,6 @@ impl CardManager {
         &self.committed_hand
     }
 
-    pub fn played_skill_counts(&self, owner_uid: i64) -> Vec<(i32, i32)> {
-        let mut counts = Vec::<(i32, i32)>::new();
-        for skill_id in self.played_history.get(&owner_uid).into_iter().flatten() {
-            if let Some((_, count)) = counts.iter_mut().find(|(id, _)| id == skill_id) {
-                *count += 1;
-            } else {
-                counts.push((*skill_id, 1));
-            }
-        }
-        counts
-    }
-
     pub(crate) fn invalidate_played(&mut self, card_index: i32, restore: bool) -> Option<CardInfo> {
         let index = self
             .played
@@ -448,7 +512,7 @@ impl CardManager {
             .position(|played| played.card_index == card_index)?;
         let card = self.played.remove(index).card;
         if restore {
-            self.deck.add_to_hand(card.clone());
+            self.restore_played_card(card.clone());
         }
         Some(card)
     }
@@ -482,6 +546,12 @@ impl CardManager {
 
     pub fn draw_pile(&self) -> &[CardInfo] {
         self.deck.draw_pile()
+    }
+
+    pub(crate) fn ordered_draw(&self) -> Option<&CardInfo> {
+        (self.deck.ordered_draws() > 0)
+            .then(|| self.draw_pile().first())
+            .flatten()
     }
 
     pub(crate) fn redealable_cards(&self) -> impl Iterator<Item = &CardInfo> {
@@ -728,4 +798,5 @@ mod tests;
 mod ai_queue;
 mod play;
 mod rank;
+mod spellbox;
 mod temporary;

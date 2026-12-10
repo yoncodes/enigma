@@ -53,7 +53,7 @@ fn copy_ops(cards: Vec<CardInfo>) -> Vec<RuleOp> {
     let mut determinism = RoundDeterminism::default();
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
-    let event = BattleEvent::ActionQueueCommitted {
+    let event = BattleEvent::ActionQueueSubmitted {
         team: 1,
         emitter_uid: 0,
         action_count: cards.len(),

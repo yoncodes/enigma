@@ -9,11 +9,13 @@ pub(crate) enum RuleExecutionError {
     Eureka(EurekaCommandError),
     Entity(EntityCommandError),
     MoveFront(MoveFrontError),
+    MoveBack(MoveBackError),
     MonsterChange(MonsterChangeError),
     Gauge(GaugeCommandError),
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendError),
     NuoDiKa(crate::engine::mechanic::nuo_di_ka::NuoDiKaError),
     Card(CardCommandError),
+    MissingClothPower,
     BuffPrecast(BuffPrecastError),
     HedoneDevicePower(HedoneDevicePowerError),
     HedoneStartingCharge(HedoneStartingChargeError),
@@ -74,6 +76,12 @@ impl From<EntityCommandError> for RuleExecutionError {
 impl From<MoveFrontError> for RuleExecutionError {
     fn from(value: MoveFrontError) -> Self {
         Self::MoveFront(value)
+    }
+}
+
+impl From<MoveBackError> for RuleExecutionError {
+    fn from(value: MoveBackError) -> Self {
+        Self::MoveBack(value)
     }
 }
 

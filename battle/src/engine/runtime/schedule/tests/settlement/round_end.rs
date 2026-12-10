@@ -114,6 +114,95 @@ fn side_round_end_schedules_keep_the_proven_lane_order() {
 }
 
 #[test]
+fn round_end_array_presence_grants_one_stack_to_each_eligible_owner() {
+    init_config();
+    let owner = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        passive_skill: vec![1252007],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![owner(10), owner(11)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![owner(-1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [1252007], []);
+    for (field, expected) in [
+        (None, 0),
+        (Some((1, 1211001)), 0),
+        (Some((2, 1251001)), 0),
+        (Some((1, 1251001)), 1),
+    ] {
+        let mut managers = BattleManagers::seeded(&fight);
+        if let Some((team, field_id)) = field {
+            managers
+                .field
+                .execute_command(FieldCommand {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(50019, "AddMagicCircle"),
+                    },
+                    team,
+                    operation: FieldOperation::DeployIfAbsent {
+                        definition: FieldDefinition {
+                            field_id,
+                            duration: 2,
+                        },
+                        create_uid: if team == 1 { 10 } else { -1 },
+                        initial_level: 0,
+                        thresholds: Vec::new(),
+                    },
+                })
+                .unwrap();
+        }
+        let result = run_attacker_round_end(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        )
+        .unwrap();
+        let settlement = result
+            .events
+            .iter()
+            .position(|event| event.kind() == EventKind::RoundEndAfterSettlement)
+            .unwrap();
+        let owner_settlement = result
+            .events
+            .iter()
+            .position(|event| event.kind() == EventKind::RoundEndAfterOwnerSettlement)
+            .unwrap();
+        let grants = result
+            .events
+            .iter()
+            .enumerate()
+            .filter_map(|(index, event)| match event {
+                BattleEvent::BuffAdded(change) if change.buff_id == 303072010 => {
+                    assert!(((settlement + 1)..owner_settlement).contains(&index));
+                    assert_eq!(change.source_uid, change.target_uid);
+                    Some(change.target_uid)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(grants, if expected == 1 { &[10, 11][..] } else { &[] });
+        for (uid, stacks) in [(10, expected), (11, expected), (-1, 0)] {
+            assert_eq!(managers.buff.buff_id_amount(uid, 303072010), stacks);
+        }
+    }
+}
+
+#[test]
 fn conduit_roster_refreshes_at_the_matching_round_end_boundary() {
     init_config();
     let entity = |uid, model_id, team_type| FightEntityInfo {
@@ -605,7 +694,10 @@ fn wangqi_return_uses_its_lifecycle_frame_after_final_settlement() {
                 == Some(sonettobuf::effect_type_enum::EffectType::Magiccircleadd as i32)
         })
         .unwrap();
-    assert_eq!(returned.magic_circle.as_ref().unwrap().electric_level, None);
+    assert_eq!(
+        returned.magic_circle.as_ref().unwrap().electric_level,
+        Some(0)
+    );
 }
 
 #[test]
@@ -736,6 +828,57 @@ fn attacker_round_end_includes_the_assist_boss_passive_owner() {
     assert_eq!(managers.hp.current(10), 55);
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert!(steps.iter().any(|step| contains_skill(step, 12_410_022)));
+}
+
+#[test]
+fn final_settlement_grants_assist_power_for_each_idle_enemy() {
+    init_config();
+    let power_id = crate::engine::manager::eureka::PowerType::AssistBoss.id();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![370002030],
+                power_infos: vec![PowerInfo {
+                    power_id: Some(power_id),
+                    num: Some(20),
+                    max: Some(100),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: [-1, -2]
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        Vec::new(),
+    )
+    .unwrap();
+
+    assert_eq!(managers.eureka.get(10, power_id).current, 34);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert!(steps.iter().any(|step| contains_skill(step, 370002030)));
 }
 
 #[test]

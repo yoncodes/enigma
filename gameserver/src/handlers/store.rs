@@ -2,6 +2,7 @@ use crate::util::push;
 use crate::{
     error::AppError,
     net::{context::ConnectionContext, packet::ClientPacket},
+    session,
     types::{material_get_approach::MaterialGetApproach, red_dot_id::RedDotId},
 };
 use common::time::ServerTime;
@@ -17,6 +18,7 @@ pub async fn on_get_store_infos(
     req: ClientPacket,
 ) -> Result<(), AppError> {
     let msg = GetStoreInfosRequest::decode(&req.data[..])?;
+    session::reconcile_monthly_store(ctx, ServerTime::now_ms()).await?;
     let reply = ctx
         .player()?
         .store
@@ -30,6 +32,7 @@ pub async fn on_get_store_infos(
 pub async fn on_buy_goods(ctx: &mut ConnectionContext, req: ClientPacket) -> Result<(), AppError> {
     let player_id = ctx.player()?.id;
     let msg = BuyGoodsRequest::decode(&req.data[..])?;
+    session::reconcile_monthly_store(ctx, ServerTime::now_ms()).await?;
     let result = ctx
         .player()?
         .store

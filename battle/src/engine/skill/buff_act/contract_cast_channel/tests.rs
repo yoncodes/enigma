@@ -100,6 +100,7 @@ fn carrier_grant_locks_the_selected_bound_ally() {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         }),
     );

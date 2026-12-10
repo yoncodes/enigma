@@ -44,6 +44,16 @@ pub struct HurtInfoData {
     pub display_amount: Option<i32>,
 }
 
+impl HurtInfoData {
+    pub(crate) fn credit_skill_effect(&mut self, skill_id: i32, effect_id: i32) {
+        self.skill_id = skill_id;
+        self.effect_id = effect_id;
+        self.damage_from = HurtDamageFromType::SkillEffect;
+        self.buff_act_id = 0;
+        self.buff_uid = 0;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HpChange {
     pub target_uid: i64,
@@ -105,9 +115,27 @@ pub struct HpDamage {
     pub amount: i32,
     pub config_effect: i32,
     pub effect_kind: DamageEffectKind,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
+    pub leech: Option<HpLeech>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HpLeech {
+    pub rate: i32,
+    pub efficacy: i32,
+    pub hit_amount: i32,
+}
+
+impl HpLeech {
+    pub fn amount(self, damage: i32) -> i32 {
+        crate::engine::damage::scale_permille(
+            crate::engine::damage::scale_permille(damage, self.rate),
+            self.efficacy,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +192,13 @@ pub struct ShieldGrant {
     pub target_uid: i64,
     pub amount: i32,
     pub max: i32,
+    pub new_carrier_uid: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct PersonalShield {
+    value: i32,
+    original_cap: Option<(i64, i32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +227,13 @@ pub struct TeamSharedShieldAbsorption {
 pub struct FakeHpConsumption {
     pub buff_uid: i64,
     pub consumed: i32,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct DamageSettlement {
+    pub team_shared: Option<TeamSharedShieldPlan>,
+    pub loss_limit: Option<i32>,
+    pub split: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,12 +284,19 @@ pub enum HpCommand {
     Damage(HpDamage),
     SettleAccumulatedDamage(HpDamage),
     Lose(HpLoss),
+    OriginDamage(HpLoss),
+    PayCost(HpLoss),
     Kill(HpKill),
     Heal(HpHeal),
     SetCurrent(CurrentHpSet),
     GrantShield(ShieldGrant),
     AdjustMax(MaxHpAdjust),
     RestoreMax(MaxHpAdjust),
+    // The HP transaction also captures the lender's displayed Max HP for this grant.
+    GrantBorrowedMax {
+        adjustment: MaxHpAdjust,
+        restore_current: bool,
+    },
     RemoveReplacedMax(MaxHpAdjust),
     AdjustCapacity(MaxHpAdjust),
 }
@@ -279,6 +328,7 @@ pub struct MaxHpChange {
     pub after_current: i32,
     pub after_max: i32,
     pub replaced_removal: bool,
+    pub(crate) source_max_hp: Option<i32>,
 }
 
 /// A hit split by ShareHurt before it landed: the consumed stack and each ally's share.
@@ -288,12 +338,24 @@ pub struct SharedHurt {
     pub shares: Vec<HpChanges>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DamageImmunity {
+    RippleBalance,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum HpSegmentAdvance {
+    Settled,
+    Snapshot(Box<FightEntityInfo>),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HpChanges {
     pub origin: CommandOrigin,
     pub source_uid: i64,
     pub target_uid: i64,
     pub damage: Option<DamageRecord>,
+    pub(crate) damage_immunity: Option<DamageImmunity>,
     pub publishes_hit: bool,
     pub fake_hp_consumed: Option<FakeHpConsumption>,
     pub team_shared_shield_absorbed: Option<TeamSharedShieldAbsorption>,
@@ -309,6 +371,8 @@ pub struct HpChanges {
     pub toughness: Option<super::toughness::ToughnessChange>,
     pub kill: Option<i32>,
     pub death: Option<PendingDeath>,
+    pub(crate) next_segment: Option<HpSegmentAdvance>,
+    pub leech: Option<Box<HpChanges>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,12 +380,22 @@ pub struct DamageRecord {
     pub amount: i32,
     pub config_effect: i32,
     pub effect_kind: DamageEffectKind,
+    pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
 }
 
 impl HpChanges {
+    pub(crate) fn critical_damage(&self) -> bool {
+        self.damage
+            .is_some_and(|record| record.effect_kind == DamageEffectKind::Critical)
+            || self
+                .hp
+                .and_then(|change| change.hurt)
+                .is_some_and(|hurt| hurt.is_crit)
+    }
+
     /// Every HP change this commit made: ShareHurt shares first, then this change.
     pub fn with_shares(&self) -> impl Iterator<Item = &HpChanges> {
         self.shared_hurt
@@ -342,8 +416,10 @@ impl HpChanges {
     }
 
     pub fn caused_death(&self) -> bool {
-        self.hp
-            .is_some_and(|change| change.before > 0 && change.after == 0)
+        self.next_segment.is_none()
+            && self
+                .hp
+                .is_some_and(|change| change.before > 0 && change.after == 0)
     }
 
     pub fn applied_damage(&self) -> i32 {
@@ -376,6 +452,7 @@ impl HpChanges {
             events.extend(shared.consumed.events());
             for share in &shared.shares {
                 events.extend(share.events());
+                events.extend(share.leech.iter().flat_map(|leech| leech.events()));
             }
             let amount = shared
                 .shares
@@ -391,15 +468,17 @@ impl HpChanges {
                         .map_or(self.origin, |share| share.origin),
                     source_uid: self.source_uid,
                     target_uid: self.target_uid,
-                    participant_uids: shared
+                    recipients: shared
                         .shares
                         .iter()
                         .filter(|share| share.hp.is_some_and(|change| change.delta < 0))
-                        .map(|share| share.target_uid)
+                        .map(|share| {
+                            crate::engine::event::payload::ShareRecipient::new(share.target_uid)
+                        })
                         .collect(),
+                    action_receipts: Vec::new(),
                     amount,
                     share_count,
-                    action_share_count: share_count,
                     damage_from: self
                         .damage
                         .map(|damage| damage.hurt.damage_from)
@@ -461,7 +540,10 @@ impl HpChanges {
                     ),
                 career_restraint: damage.hurt.career_restraint,
                 damage_from: damage.hurt.damage_from,
+                typed_attack: damage.typed_attack,
                 share_count,
+                received_share_count: 0,
+                defeat: self.death,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
             }));
@@ -505,11 +587,17 @@ pub enum HpCommandError {
     InvalidRippleBalance,
     UnsupportedRippleInteraction(i64),
     UnsupportedFoundationInteraction,
+    UnsupportedSegmentLoss {
+        target_uid: i64,
+        origin: CommandOrigin,
+    },
     MissingTarget(i64),
     InvalidTeamSharedState,
     InvalidPersonalShieldState,
     InvalidShareHurtState,
     InvalidHpLossState,
+    InjuryBankDidNotConverge,
+    MissingInjuryBankOutcome,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -518,7 +606,8 @@ pub struct HpManager {
     stat_max: HashMap<i64, i32>,
     revisions: HashMap<i64, u64>,
     action_start: HashMap<(i64, i32), HpState>,
-    shields: HashMap<i64, i32>,
+    shields: HashMap<i64, PersonalShield>,
+    segments: HashMap<i64, (i32, i32)>,
     damage_taken: HashMap<i64, i32>,
     skill_damage_taken: HashMap<(i64, i64), i32>,
     total_damage_dealt: HashMap<i64, i64>,

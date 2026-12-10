@@ -737,6 +737,45 @@ fn battle_tag_check_uses_the_condition_target() {
 }
 
 #[test]
+fn round_end_ultimate_requires_the_tag_and_a_normal_ultimate() {
+    init_config();
+    let entity = |uid, model_id, ex_skill| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        entity_type: Some(1),
+        current_hp: Some(100),
+        ex_skill,
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 3146, Some(31460131)),
+                entity(11, 3146, None),
+                entity(12, 3149, Some(31490151)),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let condition = exact_condition(1021303, "BattleTagCheck", &["102"]);
+
+    for (uid, expected) in [(10, true), (11, false), (12, false)] {
+        assert_eq!(
+            conditions_match(
+                std::slice::from_ref(&condition),
+                uid,
+                &[uid],
+                None,
+                &pool,
+                TargetContext::default(),
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
 fn all_rounder_counts_for_the_configured_tag_conditions() {
     init_config();
     let entity = |uid, model_id| FightEntityInfo {
@@ -777,4 +816,66 @@ fn all_rounder_counts_for_the_configured_tag_conditions() {
         &pool,
         TargetContext::default()
     ));
+}
+
+#[test]
+fn granted_battle_tag_is_live_only_for_the_effective_buff() {
+    use crate::engine::{
+        manager::buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3149),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let tag = exact_condition(1021203, "BattleTagCheck", &["113"]);
+    let matches = |managers: &BattleManagers| {
+        condition_matches(
+            &tag,
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+    assert!(!matches(&managers));
+
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 1033770040,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert!(matches(&managers));
+    managers
+        .execute_buff(BuffCommand::Remove(BuffRemove {
+            origin,
+            target_uid: 10,
+            selector: BuffRemoveSelector::ExactId(1033770040),
+        }))
+        .unwrap();
+    assert!(!matches(&managers));
 }

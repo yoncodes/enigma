@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 use crate::engine::entity::attr::AttrId;
-use crate::engine::skill::buff_act::registry::BuffActKind;
+use crate::engine::skill::buff_act::{effect_time::NO_DURATION_STAGE, registry::BuffActKind};
 
 use super::{BuffStatus, feature::ResolvedBuffFeature};
 
@@ -11,7 +11,7 @@ enum BuffIncludeType {
     ReplaceExisting = 1,
     ExistingRefresh = 2,
     OwnUid = 3,
-    /// A timed re-grant of a held buff ID replaces that copy with a new UID, whatever its source.
+    /// A timed grant replaces an existing timed rank of the same type, regardless of source.
     ReplaceTimedCopy = 4,
     PermanentMechanicCarrier = 5,
     SharedTypeFamily = 6,
@@ -167,14 +167,18 @@ impl BuffDefinition {
         let include_entries = parse_include_entries(include_types);
         let include_types_valid = include_entries.is_ok();
         let mut resolved_features = super::feature::resolve_features_from(Some(game), features);
-        if !crate::engine::skill::buff_act::registry::has_authored_description(game, &row.desc) {
-            for feature in &mut resolved_features {
-                if feature.values.first().is_some_and(|act_id| {
-                    crate::engine::skill::buff_act::registry::find(*act_id, &feature.act_type)
-                        .is_some_and(|definition| definition.description_required)
-                }) {
-                    feature.arguments_supported = false;
+        let has_description =
+            crate::engine::skill::buff_act::registry::has_authored_description(game, &row.desc);
+        for feature in &mut resolved_features {
+            if let Some(definition) = feature.values.first().and_then(|act_id| {
+                crate::engine::skill::buff_act::registry::find(*act_id, &feature.act_type)
+            }) {
+                let carrier_supported = definition.supports_carrier(game, row);
+                if !carrier_supported {
+                    feature.wire = None;
                 }
+                feature.arguments_supported &=
+                    carrier_supported && (!definition.description_required || has_description);
             }
         }
         Self {
@@ -752,6 +756,12 @@ impl BuffDefinition {
         self.has_include_type(BuffIncludeType::Stacked)
     }
 
+    pub(super) fn has_untimed_stack_cap(&self) -> bool {
+        self.duration == 0
+            && self.has_include_type(BuffIncludeType::Stacked)
+            && self.stack_max_layer() > 0
+    }
+
     pub(super) fn non_attack_duration(&self) -> Option<crate::engine::skill::action::SkillPhase> {
         self.features()
             .iter()
@@ -801,9 +811,10 @@ impl BuffDefinition {
         self.has_include_type(BuffIncludeType::Layer)
     }
 
-    pub(super) fn clears_layer_on_depletion(&self) -> bool {
+    pub(super) fn clears_layer_on_depletion(&self, before_layer: Option<i32>) -> bool {
         self.is_layer_type()
-            || (!self.is_no_show
+            || (before_layer != Some(1)
+                && !self.is_no_show
                 && self.cannot_remove
                 && self.has_include_type(BuffIncludeType::Stacked)
                 && self.stack_max_layer() > 0)
@@ -886,12 +897,14 @@ impl BuffDefinition {
     }
 
     pub(super) fn normal_reservations_after_first_apply(&self) -> i32 {
-        (self.duration > 0
-            && self
-                .features
-                .iter()
-                .any(|feature| feature.kind == Some(BuffActKind::FixedHurt)))
-        .into()
+        if self.duration <= 0 || self.take_stage == NO_DURATION_STAGE {
+            return 0;
+        }
+        self.features
+            .iter()
+            .map(|feature| feature.timed_apply_uid_reservations)
+            .max()
+            .unwrap_or_default()
     }
 
     pub(super) fn uses_child_uid(&self) -> bool {
@@ -949,6 +962,10 @@ impl BuffDefinition {
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
                 && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy))
+    }
+
+    pub(super) fn replaces_timed_rank(&self) -> bool {
+        self.duration > 0 && self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
     }
 
     fn reapplies_consumable_charge(&self) -> bool {
@@ -1019,15 +1036,18 @@ impl BuffDefinition {
                 && self.has_include_type(BuffIncludeType::ReplaceExisting))
     }
 
-    pub(super) fn retains_existing_permanent_status(&self) -> bool {
+    pub(super) fn retains_existing_permanent_buff(&self) -> bool {
+        // A self-excluding buff deletes its own copy on grant, so keeping would drop it.
         self.duration == 0
-            && self.status == BuffStatus::PositiveStatus
             && self.include_entries.is_empty()
             && self.stack_transition().is_none()
+            && !self.blocks_status_id(self.status_id)
+            && !self.blocks_type(self.effective_type_id())
     }
 
     pub(super) fn reserves_normal_uid_on_kept_reapply(&self) -> bool {
         (self.stacks_as_copies() && self.capped_separate_copy_limit().is_some())
+            || self.retains_existing_permanent_buff()
             || self
                 .features
                 .iter()
@@ -1205,18 +1225,10 @@ fn initial_act_common_params(game: &config::GameDB, features: &str) -> String {
         .filter_map(|raw| raw.split('#').next()?.trim().parse::<i32>().ok())
         .find_map(|act_id| {
             let act = game.buff_act.get(act_id)?;
-            match crate::engine::skill::buff_act::registry::kind(act_id, &act.r#type)? {
-                crate::engine::skill::buff_act::registry::BuffActKind::EzioBigSkill => {
-                    Some(format!("{act_id}#1,0,0"))
-                }
-                crate::engine::skill::buff_act::registry::BuffActKind::InjuryBank
-                | crate::engine::skill::buff_act::registry::BuffActKind::ExPointOverflowBank
-                | crate::engine::skill::buff_act::registry::BuffActKind::AddAttrBySpecialCount
-                | crate::engine::skill::buff_act::registry::BuffActKind::SpecialCountContinueChannelBuff => {
-                    Some(format!("{act_id}#0"))
-                }
-                _ => None,
-            }
+            let params = crate::engine::skill::buff_act::registry::find(act_id, &act.r#type)?
+                .state
+                .initial_common_params?;
+            Some(format!("{act_id}#{params}"))
         })
         .unwrap_or_default()
 }

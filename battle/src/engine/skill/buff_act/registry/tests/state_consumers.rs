@@ -56,6 +56,18 @@ fn sentinel_sub_buff_chain_uses_exact_state_consumers() {
 #[test]
 fn passive_state_consumers_reject_unsupported_argument_shapes() {
     for (id, kind, valid, invalid) in [
+        (
+            767,
+            "AttrFixFromInjuryBank",
+            vec![102, 100, 300],
+            vec![102, 100],
+        ),
+        (
+            767,
+            "AttrFixFromInjuryBank",
+            vec![102, 130, 400],
+            vec![101, 130, 400],
+        ),
         (794, "ModifyMaxBurnLayers", vec![20], vec![]),
         (865, "AddPassiveSkills", vec![31200221], vec![0]),
         (
@@ -77,6 +89,17 @@ fn passive_state_consumers_reject_unsupported_argument_shapes() {
         assert!(has_destination(id, kind, &valid), "{id} {kind}");
         assert!(!has_destination(id, kind, &invalid), "{id} {kind}");
     }
+}
+
+#[test]
+fn poison_lock_requires_an_argument_free_static_route() {
+    let definition = find(810, "LockPoison").unwrap();
+
+    assert!(has_destination(810, "LockPoison", &[]));
+    assert!(!has_destination(810, "LockPoison", &[1]));
+    assert!(definition.accepts_route(0, 0));
+    assert!(!definition.accepts_route(302, 0));
+    assert!(!definition.accepts_route(0, 1));
 }
 
 #[test]

@@ -4,7 +4,7 @@ use sonettobuf::{Fight, FightEntityInfo, PowerInfo};
 
 use crate::engine::{
     event::payload::{BattleEvent, EurekaChangeEvent},
-    skill::rule::{CommandOrigin, DefinitionKey},
+    skill::rule::CommandOrigin,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub struct EurekaChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EurekaProgress {
     pub owner_uid: i64,
-    pub key: DefinitionKey,
+    pub(crate) key: super::rule_fire::ProgressRule,
     pub threshold: i32,
     pub amount: i32,
 }
@@ -167,6 +167,14 @@ impl EurekaManager {
                 }
                 if !self.owners.contains(&value.target_uid) {
                     return Err(EurekaCommandError::MissingTarget(value.target_uid));
+                }
+                if !self
+                    .states
+                    .contains_key(&(value.target_uid, value.power_id))
+                {
+                    return Ok(EurekaChanges::Unchanged {
+                        origin: value.origin,
+                    });
                 }
                 Ok(EurekaChanges::Changed {
                     origin: value.origin,

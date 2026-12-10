@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE;
 
 #[test]
 fn self_skills_anchor_on_the_first_lineup_ally() {
@@ -280,6 +281,56 @@ fn enemy_side_attacks_put_the_selected_primary_before_the_roster_order() {
         ),
         vec![-10, -11, -12]
     );
+}
+
+#[test]
+fn mass_attack_orders_aimable_field_enemies_in_v7() {
+    init_config();
+    for (version, aim, expected) in [
+        (FightVersion::V7, -2, &[-2, -1, -4][..]),
+        (FightVersion::V7, -1, &[-1, -4, -2][..]),
+        (FightVersion::V7, -3, &[-1, -4, -2][..]),
+        (FightVersion::V6, -2, &[-1, -4][..]),
+    ] {
+        let fight = Fight {
+            version: Some(version.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![entity_at(10, 1)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity_at(-1, 1), entity_at(-4, 4)],
+                sub_entitys: vec![entity_at(-3, 3)],
+                sp_entitys: vec![entity_at(-2, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+
+        assert_eq!(
+            TargetResolver::resolve_action_targets(
+                &TargetRequest {
+                    code: ALL_ENEMIES_TARGET_CODE,
+                    raw: Vec::new(),
+                },
+                309801311,
+                10,
+                &pool,
+                &mut RoundDeterminism::default(),
+                Some(&managers),
+                TargetContext {
+                    runtime_target_uid: aim,
+                    card_selected_target_uid: aim,
+                    active_card_index: 1,
+                    active_skill_is_attack: true,
+                    ..Default::default()
+                }
+            ),
+            expected,
+        );
+    }
 }
 
 #[test]

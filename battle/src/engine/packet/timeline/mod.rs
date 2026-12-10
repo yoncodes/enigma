@@ -58,6 +58,7 @@ pub(crate) fn project_wire_fixture(
         WireProfile {
             version,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
 }
@@ -161,6 +162,9 @@ fn project_frame(
             ..
         } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*source_uid, *owner_uid, *buff_id, effects),
+        ))),
+        FrameOwner::BuffReward { owner_uid, buff_id } => Ok(Some(normalize_framed_step(
+            EffectPacket::effect_fight_step_action(*owner_uid, *owner_uid, *buff_id, effects),
         ))),
         FrameOwner::BuffRule { emitter_uid, .. } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*emitter_uid, 0, 0, effects),
@@ -359,9 +363,7 @@ fn project_change(
             )]
         }
         BattleChange::CrystalSelected(choice) => vec![EffectPacket::crystal_selected(*choice)],
-        BattleChange::Hp(changes) => {
-            hp::project_hp(changes, writes_reduce_hp, wire.version, wire.absorb)
-        }
+        BattleChange::Hp(changes) => hp::project_hp(changes, writes_reduce_hp, wire),
         BattleChange::Death(death) => vec![EffectPacket::dead(death.target_uid)],
         BattleChange::NuoDiKaHit(hit) => vec![EffectPacket::nuo_di_ka_hit(*hit)],
         BattleChange::Injury(change) => {
@@ -422,6 +424,12 @@ fn project_change(
             )]
         }
         BattleChange::Eureka(_) => Vec::new(),
+        BattleChange::AssistCooldown(remaining) => vec![ActEffect {
+            effect_type: Some(sonettobuf::effect_type_enum::EffectType::Assistbossskillcd as i32),
+            effect_num: Some(*remaining),
+            target_id: Some(0),
+            ..Default::default()
+        }],
         BattleChange::Gauge(change) => gauge::project_gauge(change)?,
         BattleChange::Emitter(change) => (!change.enabled_before && change.enabled_after)
             .then(EffectPacket::emitter_create)
@@ -430,6 +438,7 @@ fn project_change(
         BattleChange::NuoDiKa(change) => vec![EffectPacket::nuo_di_ka_channel(*change)],
         BattleChange::Conduit(change) => conduit::project_conduit(change),
         BattleChange::Card(changes) => card::project_card(changes, wire.version)?,
+        BattleChange::ConvertedCards(change) => vec![card::project_conversion(change)],
         BattleChange::CardStateSnapshot(snapshot) => card::project_snapshot(snapshot, wire.version),
         BattleChange::ActionQueueCardState(snapshot) => vec![
             CardPacket::hand_after_use_cards(snapshot.hand.clone()),
@@ -445,10 +454,11 @@ fn project_change(
                     | FieldChangeKind::Duration
                     | FieldChangeKind::Level
                     | FieldChangeKind::Removed
+                    | FieldChangeKind::Replaced
             ) =>
         {
             let mut effect = match change.kind {
-                FieldChangeKind::Removed => change
+                FieldChangeKind::Removed | FieldChangeKind::Replaced => change
                     .before
                     .map(|state| {
                         EffectPacket::magic_circle_delete(
@@ -466,7 +476,9 @@ fn project_change(
                         FieldChangeKind::Progress | FieldChangeKind::Duration => {
                             EffectPacket::magic_circle_update(&applied)
                         }
-                        FieldChangeKind::Removed => unreachable!(),
+                        FieldChangeKind::Removed
+                        | FieldChangeKind::Replaced
+                        | FieldChangeKind::Replacing => unreachable!(),
                     }
                 }
             };
@@ -542,6 +554,7 @@ fn project_change(
             }
         },
         BattleChange::MoveFront(changes) => vec![EffectPacket::move_front(changes)],
+        BattleChange::MoveBack(changes) => vec![EffectPacket::move_back(changes)],
         BattleChange::ToughnessReset(change) => {
             vec![EffectPacket::toughness_reset(*change)]
         }
@@ -662,7 +675,7 @@ fn magic_circle_snapshot(
                 magic_circle_id: Some(state.definition.field_id),
                 round: Some(state.definition.duration),
                 create_uid: Some(state.create_uid),
-                electric_level: (state.level > 0).then_some(state.level),
+                electric_level: Some(state.level),
                 electric_progress: Some(state.progress),
                 max_electric_progress: Some(state.next_upgrade_progress),
             },

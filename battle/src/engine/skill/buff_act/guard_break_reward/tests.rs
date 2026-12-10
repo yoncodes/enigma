@@ -69,6 +69,7 @@ fn damage(source_uid: i64, target_uid: i64) -> BattleCommand {
         amount: 100,
         config_effect: 0,
         effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
         assassinate: false,
         ignore_riposte: false,
         hurt: HurtInfoData {
@@ -84,6 +85,7 @@ fn damage(source_uid: i64, target_uid: i64) -> BattleCommand {
             hurt_effect_type: 0,
             display_amount: None,
         },
+        leech: None,
     }))
 }
 

@@ -13,7 +13,7 @@ fn delegated_ultimate_uses_the_debit_that_actually_committed() {
     let fixed_recipient_delegation = 100;
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
-        [action.skill_id, delegating_skill],
+        [action.skill_id, delegating_skill, 312101412],
         [],
     );
     catalog.insert(ParsedSkillEffect {
@@ -56,6 +56,7 @@ fn delegated_ultimate_uses_the_debit_that_actually_committed() {
                         team_type: Some(1),
                         current_hp: Some(10_000),
                         ex_point: Some(0),
+                        passive_skill: vec![312101412],
                         ..Default::default()
                     },
                 ],
@@ -100,6 +101,20 @@ fn delegated_ultimate_uses_the_debit_that_actually_committed() {
         };
         assert_eq!(managers.ex_point.get(10), if blocked { 7 } else { 5 });
         assert_eq!(managers.ex_point.round_ultimate_spend(1), paid);
+        let readiness = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::BuffAdded(change)
+                    if change.target_uid == 11 && change.buff_id == 31210125 =>
+                {
+                    Some(change.after_amount)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let expected = if paid > 0 { vec![paid] } else { Vec::new() };
+        assert_eq!(readiness, expected);
         let order = result
             .events
             .iter()

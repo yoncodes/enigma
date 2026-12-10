@@ -433,6 +433,94 @@ fn client_conduit_selection_projects_two_top_level_confirmations_before_actions(
 }
 
 #[test]
+fn defender_enter_battle_cast_settles_after_power_clear_before_ai() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(3043),
+                current_hp: Some(100_000),
+                passive_skill: vec![30430141],
+                skill_group1: vec![30430111],
+                skill_group2: vec![30430121],
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(100_000),
+                    attack: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    fn find_cast(step: &sonettobuf::FightStep, skill: i32) -> Option<&sonettobuf::FightStep> {
+        if step.act_id == Some(skill) {
+            return Some(step);
+        }
+        step.act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .find_map(|child| find_cast(child, skill))
+    }
+    let opening = runtime.start_round(None).unwrap();
+    assert!(
+        opening
+            .fight_step
+            .iter()
+            .all(|step| find_cast(step, 30430141).is_none())
+    );
+    let ai_skill = opening.ai_use_cards[0].skill_id.unwrap();
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+    let steps = &round.fight_step;
+    let cleared = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type == Some(EffectType::Devicepowerclear as i32)
+                    && effect.team_type == Some(2)
+            })
+        })
+        .expect("defender power clear");
+    let (entered, cast) = steps
+        .iter()
+        .enumerate()
+        .find_map(|(index, step)| find_cast(step, 30430141).map(|cast| (index, cast)))
+        .expect("defender entry cast");
+    assert!(cleared < entered);
+    assert!(find_cast(cast, 30430121).is_some());
+    assert!(cast.act_effect.iter().any(|effect| {
+        effect.effect_type == Some(EffectType::Buffadd as i32) && effect.effect_num == Some(722501)
+    }));
+    assert!(
+        steps[entered + 1..]
+            .iter()
+            .any(|step| find_cast(step, ai_skill).is_some())
+    );
+}
+
+#[test]
 fn opening_round_uses_action_point_buffs_applied_during_setup() {
     crate::test_support::init_config();
     let fight = Fight {
@@ -912,7 +1000,7 @@ fn begin_round_projects_the_canonical_hand_after_the_deal_composes() {
 }
 
 #[test]
-fn phase_two_snapshot_precedes_hedone_energy_absorption() {
+fn hedone_absorbs_energy_cards_after_the_round_end_deal() {
     crate::test_support::init_config();
     let fight = Fight {
         version: Some(7),
@@ -955,6 +1043,7 @@ fn phase_two_snapshot_precedes_hedone_energy_absorption() {
         ..Default::default()
     };
     let hand = vec![
+        card(31560111),
         card(31446012),
         card(31446022),
         card(31446062),
@@ -983,7 +1072,14 @@ fn phase_two_snapshot_precedes_hedone_energy_absorption() {
         .unwrap();
 
     let round = runtime
-        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .build_begin_round_from_schedule(&BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard as i32),
+                param1: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
         .unwrap();
 
     assert_eq!(
@@ -992,10 +1088,35 @@ fn phase_two_snapshot_precedes_hedone_energy_absorption() {
             .iter()
             .filter_map(|card| card.skill_id)
             .collect::<Vec<_>>(),
-        hand.iter()
+        hand[1..]
+            .iter()
             .filter_map(|card| card.skill_id)
             .collect::<Vec<_>>()
     );
+
+    fn contains(
+        step: &sonettobuf::FightStep,
+        effect_type: sonettobuf::effect_type_enum::EffectType,
+    ) -> bool {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(effect_type as i32)
+                || effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|nested| contains(nested, effect_type))
+        })
+    }
+    let position = |effect_type| {
+        round
+            .fight_step
+            .iter()
+            .position(|step| contains(step, effect_type))
+            .expect("round emits the effect")
+    };
+    let absorb = position(sonettobuf::effect_type_enum::EffectType::Cardremove);
+    assert!(position(sonettobuf::effect_type_enum::EffectType::Dealcard2) < absorb);
+    assert!(position(sonettobuf::effect_type_enum::EffectType::Carddecknum) < absorb);
+    assert!(absorb < position(sonettobuf::effect_type_enum::EffectType::Devicepowerclear));
 }
 
 #[test]
@@ -1073,4 +1194,133 @@ fn finished_round_does_not_promote_reserves_and_still_projects_the_next_round() 
             effect.effect_type != Some(sonettobuf::effect_type_enum::EffectType::Changehero as i32)
         })
     }));
+}
+
+#[test]
+fn conduit_plays_resolve_before_a_ready_impromptu_incantation() {
+    crate::test_support::init_config();
+    let entity = |uid, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        current_hp: Some(100_000),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut owner = entity(10, 3108);
+    owner.buffs.push(sonettobuf::BuffInfo {
+        uid: Some(20),
+        buff_id: Some(2240000),
+        from_uid: Some(10),
+        ..Default::default()
+    });
+    let emitter_uid = crate::engine::manager::emitter::UID;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![owner, entity(12, 3149), entity(emitter_uid, 0)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1001)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    let features = runtime.managers.buff.active_features(&runtime.managers.hp);
+    let tag = features
+        .iter()
+        .find(|feature| {
+            crate::engine::skill::buff_act::is_kind(
+                feature,
+                crate::engine::skill::buff_act::registry::BuffActKind::EmitterTag,
+            )
+        })
+        .expect("the owner carries the Impromptu tag")
+        .clone();
+    {
+        let enabled = crate::engine::mechanic::impromptu::enable_rule_ops(
+            crate::catalog::impromptu_definition(crate::test_support::game_data()),
+            &runtime.managers.gauge,
+            &features,
+            emitter_uid,
+        )
+        .pop()
+        .expect("the tag enables the emitter");
+        let crate::engine::skill::rule::output::RuleOp::Command(
+            crate::engine::skill::rule::output::BattleCommand::Emitter(command),
+        ) = enabled.emitter
+        else {
+            unreachable!()
+        };
+        runtime.managers.execute_emitter(command);
+        for op in [enabled.team_energy, enabled.inspiration] {
+            let crate::engine::skill::rule::output::RuleOp::Command(
+                crate::engine::skill::rule::output::BattleCommand::Gauge(command),
+            ) = op
+            else {
+                unreachable!()
+            };
+            runtime.managers.execute_gauge(command).unwrap();
+        }
+    }
+    runtime
+        .managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            crate::engine::skill::buff_act::feature_command_origin(&tag).unwrap(),
+            crate::engine::mechanic::impromptu::inspiration_key(emitter_uid),
+            crate::engine::manager::gauge::GaugeOperation::ChangeValue { delta: 6 },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: vec![CardInfo {
+                    uid: Some(12),
+                    skill_id: Some(31446011),
+                    temp_card: Some(false),
+                    card_type: Some(0),
+                    hero_id: Some(3149),
+                    ..Default::default()
+                }],
+                draw_pile: Vec::new(),
+                deck_num: 1,
+            },
+        ))
+        .unwrap();
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard as i32),
+                param1: Some(1),
+                ..Default::default()
+            }],
+            devices_opers: vec![sonettobuf::FightDeviceOper {
+                uid: Some(12),
+                index: Some(1),
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+
+    let first = |kind: sonettobuf::effect_type_enum::EffectType| {
+        round
+            .fight_step
+            .iter()
+            .position(|step| {
+                step.act_effect
+                    .iter()
+                    .any(|effect| effect.effect_type == Some(kind as i32))
+            })
+            .unwrap_or_else(|| panic!("{kind:?} is projected"))
+    };
+    let conduit = first(sonettobuf::effect_type_enum::EffectType::Devicerunning);
+    let impromptu = first(sonettobuf::effect_type_enum::EffectType::Emitterfightnotify);
+    assert!(conduit < impromptu);
 }

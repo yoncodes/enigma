@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use sonettobuf::CardInfo;
 
 use super::{
@@ -49,7 +50,8 @@ impl CardManager {
         &mut self,
         command: CardUnlockHedone,
     ) -> Result<CardChange, CardCommandError> {
-        if command.owner_uid == 0 || command.skill_id <= 0 || command.team_type != 1 {
+        if command.owner_uid == 0 || command.skill_id <= 0 || !Side::Attacker.is(command.team_type)
+        {
             return Err(CardCommandError::InvalidCommand);
         }
         let mut matches = self.hand().iter().enumerate().filter(|(_, card)| {

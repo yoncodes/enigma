@@ -1,11 +1,22 @@
 use super::*;
+use crate::engine::skill::buff_act::registry::DEADLY_POISON_KEY;
+use crate::engine::skill::rule::{ConfiguredRuleKey, DefinitionKey};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum ProgressRule {
+    Definition(DefinitionKey),
+    Configured(ConfiguredRuleKey),
+}
+
+impl From<DefinitionKey> for ProgressRule {
+    fn from(key: DefinitionKey) -> Self {
+        Self::Definition(key)
+    }
+}
 
 impl BattleManagers {
     pub(crate) fn passives_disabled(&self, owner_uid: i64) -> bool {
-        self.buff.has_buff_act_kind(
-            owner_uid,
-            crate::engine::skill::buff_act::registry::BuffActKind::PassiveSkillInvalid,
-        )
+        self.buff.blocks_passive_rules(owner_uid)
     }
 
     pub(crate) fn can_fire_rule(
@@ -67,6 +78,7 @@ impl BattleManagers {
     pub(crate) fn begin_reaction_round(&mut self) {
         self.round_rule_fires.clear();
         self.buff_act_fires.clear();
+        self.buff.clear_act_values(DEADLY_POISON_KEY);
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();
         self.hp.begin_round();
@@ -75,7 +87,6 @@ impl BattleManagers {
     pub(crate) fn begin_action_round(&mut self) {
         self.configured_rule_progress.begin_action_round();
         self.card.begin_round();
-        self.injury.begin_round();
         self.gauge.begin_combat_round();
         self.field.begin_round();
         self.conduit.begin_round();
@@ -104,17 +115,26 @@ impl BattleManagers {
         self.configured_rule_progress.release(owner_uid, key);
     }
 
-    pub fn advance_rule_progress(
+    pub(crate) fn rule_progress_is_held(
+        &self,
+        owner_uid: i64,
+        key: crate::engine::skill::rule::ConfiguredRuleKey,
+    ) -> bool {
+        self.configured_rule_progress.is_held(owner_uid, key)
+    }
+
+    pub(crate) fn advance_rule_progress(
         &mut self,
         owner_uid: i64,
         instance_uid: i64,
-        key: crate::engine::skill::rule::DefinitionKey,
+        key: impl Into<ProgressRule>,
         threshold: i32,
         delta: i32,
     ) -> i32 {
         if threshold <= 0 || delta <= 0 {
             return 0;
         }
+        let key = key.into();
         let progress = self
             .rule_progress
             .entry((owner_uid, instance_uid, key, threshold))

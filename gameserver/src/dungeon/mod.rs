@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 const TEACH_BOUNDS_CONFIG_ID: i32 = 1100;
 const MAX_PUZZLE_PROGRESS_BYTES: usize = 64 * 1024;
 mod assist;
+pub(crate) mod entry;
 mod info;
 mod outcome;
 mod progression;

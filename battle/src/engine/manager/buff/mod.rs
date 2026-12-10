@@ -7,6 +7,7 @@ use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam};
 
 use crate::engine::buff::halo;
 use crate::engine::entity::attr::AttrId;
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::manager::hp::HpManager;
 
 mod ally_action_grant;
@@ -34,14 +35,14 @@ mod update;
 
 pub use crate::engine::skill::rule::CommandOrigin;
 pub use command::{
-    BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount, BuffBankExPointOverflow,
-    BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand, BuffCommandError,
-    BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance, BuffEntryHaloFanout, BuffGrant,
-    BuffGrantChild, BuffGrantRelation, BuffGrantUidReservation, BuffLifecycleTransition,
-    BuffPublishPart, BuffRefreshDuration, BuffRefreshDurationBySelector, BuffRemove,
-    BuffRemoveSelector, BuffReplace, BuffReplacementParts, BuffSelector, BuffSetAmount,
-    BuffSetState, BuffSpecialCount, DepletedBuff, RelatedBuffGrant, SharedAttributeGrant,
-    SourceRelativeBuffGrant,
+    BuffAccrueAttackAttribute, BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount,
+    BuffBankExPointOverflow, BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand,
+    BuffCommandError, BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance,
+    BuffDurationSelector, BuffEntryHaloFanout, BuffGrant, BuffGrantChild, BuffGrantRelation,
+    BuffGrantUidReservation, BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration,
+    BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
+    BuffReplacementParts, BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount,
+    DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant, SourceRelativeBuffGrant,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
@@ -51,13 +52,20 @@ use feature::{active_feature, hp_max_add_rate, passive_skill_links, power_max_ad
 pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type, rouge2_mode};
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,
-    BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRemoveResult,
-    BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
+    BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRejection,
+    BuffRemoveResult, BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
     BuffWireEffectResult, LayerHaloAllyResult,
 };
 pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, ExistingBuffMatch};
 pub use status::BuffStatus;
 use uid::{ATTACKER_BUFF_UID_START, BuffUidAllocator, DEFENDER_BUFF_UID_START};
+
+pub fn configured_buff_layer_limit(buff_id: i32) -> Option<i32> {
+    let definition = BuffDefinition::get(buff_id)?;
+    let limit = definition.stack_max_layer();
+    (limit > 0 && !definition.shares_timed_stack_cap() && !definition.trims_timed_stack_cap())
+        .then_some(limit)
+}
 
 #[cfg(test)]
 pub(crate) fn wire_markers(
@@ -91,7 +99,7 @@ pub struct BuffManager {
     transition_progress: HashMap<(i64, i32), i32>,
     reserved_grant_uids: HashMap<(i64, i32), VecDeque<i64>>,
     transaction: BuffTransactionState,
-    shared_uid_lane: bool,
+    fight_version: FightVersion,
     attacker: BuffUidAllocator,
     defender: BuffUidAllocator,
 }
@@ -117,7 +125,7 @@ impl Default for BuffManager {
             transition_progress: HashMap::new(),
             reserved_grant_uids: HashMap::new(),
             transaction: BuffTransactionState::default(),
-            shared_uid_lane: false,
+            fight_version: FightVersion::default(),
             attacker: BuffUidAllocator::new(ATTACKER_BUFF_UID_START),
             defender: BuffUidAllocator::new(DEFENDER_BUFF_UID_START),
         }
@@ -167,7 +175,7 @@ impl BuffManager {
     }
 
     pub(super) fn uses_shared_uid_lane(&self) -> bool {
-        self.shared_uid_lane
+        uid::uses_shared_lane(self.fight_version)
     }
 
     fn catalog(&self) -> crate::catalog::BattleCatalog {
@@ -414,6 +422,12 @@ impl BuffManager {
     }
 
     fn record_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
+        let total = self.count_added(owner_uid, buff_id, amount)?;
+        self.record_acquisition(owner_uid, buff_id);
+        Some(total)
+    }
+
+    fn count_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
         if amount <= 0 {
             return None;
         }
@@ -421,10 +435,6 @@ impl BuffManager {
         if let Some(team_type) = self.team_type(owner_uid) {
             *self.added_by_team.entry((team_type, buff_id)).or_default() += amount;
         }
-        self.added_history
-            .entry(owner_uid)
-            .or_default()
-            .push(buff_id);
         let type_id = self.catalog().buff_type_id(buff_id);
         let total = self
             .added_by_owner_type
@@ -432,6 +442,13 @@ impl BuffManager {
             .or_default();
         *total = total.saturating_add(amount);
         Some(*total)
+    }
+
+    fn record_acquisition(&mut self, owner_uid: i64, buff_id: i32) {
+        self.added_history
+            .entry(owner_uid)
+            .or_default()
+            .push(buff_id);
     }
 
     pub fn added_history_for_owner(&self, owner_uid: i64) -> &[i32] {

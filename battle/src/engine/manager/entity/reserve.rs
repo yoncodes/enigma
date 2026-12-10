@@ -144,10 +144,25 @@ impl EntityManager {
             .any(|(defeated_uid, _, _)| *defeated_uid == uid)
     }
 
+    pub(crate) fn has_reserve_roster(&self, team_type: i32) -> bool {
+        self.reserve_order.get(&team_type).is_some_and(|reserves| {
+            reserves
+                .iter()
+                .any(|uid| self.roster_lanes.get(uid) == Some(&RosterLane::Reserve))
+        })
+    }
+
     pub(crate) fn team_has_pending_promotion(&self, team: i32, hp: &HpManager) -> bool {
         self.pending_reserve_promotions(hp, |_, _| true)
             .into_iter()
             .any(|(_, _, side)| side == team)
+    }
+
+    pub(crate) fn defeated_main_uids(&self, team_type: i32, hp: &HpManager) -> Vec<i64> {
+        self.roster_uids(team_type, RosterLane::Main)
+            .into_iter()
+            .filter(|&uid| hp.current(uid) <= 0)
+            .collect()
     }
 
     fn pending_reserve_promotions(
@@ -158,9 +173,9 @@ impl EntityManager {
         [1, 2]
             .into_iter()
             .flat_map(|team_type| {
-                self.roster_uids(team_type, RosterLane::Main)
+                self.defeated_main_uids(team_type, hp)
                     .into_iter()
-                    .filter(move |uid| hp.current(*uid) <= 0 && promotes(*uid, team_type))
+                    .filter(move |uid| promotes(*uid, team_type))
                     .zip(
                         self.roster_uids(team_type, RosterLane::Reserve)
                             .into_iter()

@@ -9,12 +9,50 @@ use crate::engine::{
     },
     skill::{
         action::{SkillInvocation, SkillRequest},
-        buff_act::registry::BuffActKind,
-        rule::output::{BattleCommand, RuleOp},
+        buff_act::registry::{BuffActKind, ParsedBuffAct},
+        rule::{
+            RuleReferences,
+            output::{BattleCommand, RuleOp},
+        },
         subscriber::BuffActSubscriber,
         target::TargetPool,
     },
 };
+
+struct Channel {
+    bane_buff: i32,
+    first_stacks: i32,
+    ending_skill: i32,
+}
+
+impl Channel {
+    fn parse(args: &[i32]) -> Option<Self> {
+        let &[bane_buff, compound_cap, first_stacks, ending_skill, target] = args else {
+            return None;
+        };
+        (bane_buff > 0 && compound_cap >= 0 && first_stacks > 0 && ending_skill > 0 && target != 0)
+            .then_some(Self {
+                bane_buff,
+                first_stacks,
+                ending_skill,
+            })
+    }
+}
+
+pub fn supports(args: &[i32]) -> bool {
+    Channel::parse(args).is_some()
+}
+
+pub fn references(_: Option<&config::GameDB>, feature: &ParsedBuffAct) -> RuleReferences {
+    let Some(channel) = Channel::parse(&feature.args) else {
+        return RuleReferences::default();
+    };
+    RuleReferences {
+        skills: vec![channel.ending_skill],
+        buffs: vec![channel.bane_buff],
+        ..Default::default()
+    }
+}
 
 pub fn rule_ops(
     managers: &BattleManagers,
@@ -28,19 +66,7 @@ pub fn rule_ops(
     if !matches!(event, BattleEvent::Kind(EventKind::SmallRoundEnd)) {
         return Some(Vec::new());
     }
-    let [
-        bane_buff_id,
-        _compound_cap,
-        first_stacks,
-        ending_skill,
-        _target_code,
-    ] = subscriber.args.as_slice()
-    else {
-        return None;
-    };
-    if *bane_buff_id <= 0 || *first_stacks <= 0 || *ending_skill <= 0 {
-        return None;
-    }
+    let channel = Channel::parse(&subscriber.args)?;
 
     let origin = super::command_origin(subscriber)?;
     let completed_rounds = managers
@@ -58,9 +84,9 @@ pub fn rule_ops(
     let spent = available.min(requested);
     let ending = requested > available;
     let stacks = if completed_rounds == 0 {
-        *first_stacks
+        channel.first_stacks
     } else {
-        spent / 2
+        spent / 2 + spent % 2
     };
 
     let mut ops = Vec::new();
@@ -86,7 +112,7 @@ pub fn rule_ops(
                         origin,
                         source_uid: subscriber.owner_uid,
                         target_uid: enemy.uid,
-                        buff_id: *bane_buff_id,
+                        buff_id: channel.bane_buff,
                         amount: Some(stacks),
                         occurrences: 1,
                         child_uid_reservations: 0,
@@ -97,7 +123,7 @@ pub fn rule_ops(
     if ending {
         let invocation: SkillInvocation = SkillRequest {
             source_uid: subscriber.owner_uid,
-            skill_id: *ending_skill,
+            skill_id: channel.ending_skill,
         }
         .into();
         ops.push(RuleOp::Skill(invocation));

@@ -1,10 +1,18 @@
 use super::*;
-use crate::engine::event::payload::BuffExpiry;
+use crate::engine::{
+    event::payload::BuffExpiry,
+    skill::{behavior::registry::DIRECT_DISPEL_KEY, rule::RuleDomain},
+};
 
 impl BuffManager {
     /// Applies a validated `BuffPlan` exactly once without re-resolving its policies.
     pub(crate) fn commit(&mut self, hp: &HpManager, plan: BuffPlan) -> BuffChanges {
         let pre_add_refreshes = plan.pre_add_refreshes();
+        let stack_replacement = matches!(
+            &plan.action,
+            BuffPlanAction::Grant(grant) | BuffPlanAction::Accumulate(grant)
+                if grant.transition.is_some()
+        );
         let origin = plan.origin;
         let catalog = self.catalog();
         let changes = match plan.action {
@@ -105,7 +113,13 @@ impl BuffManager {
                             }) else {
                                 return Vec::new();
                             };
-                            let mut removed = self.remove_at(index, plan.config_effect);
+                            let mut removed = if origin.domain == RuleDomain::Behavior
+                                && origin.key == DIRECT_DISPEL_KEY
+                            {
+                                self.dispel_at(index, plan.config_effect)
+                            } else {
+                                self.remove_at(index, plan.config_effect)
+                            };
                             for result in &mut removed {
                                 if plan.duration_expired {
                                     result.expiry = BuffExpiry::Forced;
@@ -381,7 +395,10 @@ impl BuffManager {
             self.attach_array_owner(added, owner);
         }
         self.reconcile_transition_progress();
-        changes.with_pre_add_refreshes(pre_add_refreshes)
+        changes
+            .with_depletion(plan.depletion)
+            .with_pre_add_refreshes(pre_add_refreshes)
+            .with_timed_immunity_order(stack_replacement)
     }
 
     pub(in crate::engine::manager::buff) fn commit_grant_plan(
@@ -407,7 +424,7 @@ impl BuffManager {
         });
         let records_transaction_stack_progress = plan.definition.is_stackable_type()
             && (matches!(plan.layer_refresh, Some(LayerRefreshPlan::Update { .. }))
-                || matches!(plan.action, GrantAction::Reject(_)));
+                || matches!(plan.action, GrantAction::Reject(reason) if reason != BuffRejection::Resisted));
         let records_capped_stack_attempt =
             matches!(plan.layer_refresh, Some(LayerRefreshPlan::Echo { .. }));
         let mut immunity_change = plan

@@ -1,9 +1,12 @@
+use std::num::NonZeroI32;
+
 use crate::engine::{
     manager::BattleManagers,
     runtime::record::FrameOwner,
     skill::{
         action::{
-            SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle, SkillPhase,
+            AttackAfflatus, SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle,
+            SkillPhase,
         },
         behavior::registry::OutputOwner,
         condition::registry::ConsequencePolicy,
@@ -104,22 +107,57 @@ pub(super) fn effects_prepared(
     }
 }
 
-fn conduit_ultimate_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
-    (invocation.mode == SkillExecutionMode::Device
-        && managers
+fn conduit_group_slot(
+    managers: &BattleManagers,
+    source_uid: i64,
+    skill_id: i32,
+    mode: SkillExecutionMode,
+) -> Option<i32> {
+    use crate::engine::manager::conduit::ConduitSkillGroup;
+
+    if mode != SkillExecutionMode::Device {
+        return None;
+    }
+    Some(
+        match managers
             .conduit
-            .is_unique_skill(invocation.plan.source_uid, invocation.plan.skill_id))
-    .then_some(3)
+            .configured_skill_group(source_uid, skill_id)?
+        {
+            ConduitSkillGroup::Primary => 1,
+            ConduitSkillGroup::Secondary => 2,
+            ConduitSkillGroup::Unique => 3,
+        },
+    )
+}
+
+fn conduit_action_slot(invocation: &SkillInvocation, managers: &BattleManagers) -> Option<i32> {
+    conduit_group_slot(
+        managers,
+        invocation.plan.source_uid,
+        invocation.plan.skill_id,
+        invocation.mode,
+    )
+}
+
+pub(crate) fn active_skill_slot(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    source_uid: i64,
+    skill_id: i32,
+    mode: SkillExecutionMode,
+) -> i32 {
+    conduit_group_slot(managers, source_uid, skill_id, mode)
+        .unwrap_or_else(|| pool.skill_slot(managers, source_uid, skill_id))
 }
 
 fn action_slot(invocation: &SkillInvocation, managers: &BattleManagers, pool: &TargetPool) -> i32 {
-    conduit_ultimate_slot(invocation, managers).unwrap_or_else(|| {
-        pool.skill_slot(
-            managers,
-            invocation.plan.source_uid,
-            invocation.plan.skill_id,
-        )
-    })
+    active_skill_slot(
+        managers,
+        pool,
+        invocation.plan.source_uid,
+        invocation.plan.skill_id,
+        invocation.mode,
+    )
 }
 
 fn action_event(
@@ -131,6 +169,14 @@ fn action_event(
     phase: SkillPhase,
 ) -> SkillActionEvent {
     SkillActionEvent {
+        attack_afflatus: AttackAfflatus {
+            primary: execution.modifiers.attack_career.and_then(NonZeroI32::new),
+            additional: execution
+                .modifiers
+                .additional_attack_career
+                .and_then(NonZeroI32::new),
+        },
+        trigger: invocation.trigger,
         source_uid: invocation.plan.source_uid,
         card_index: invocation.card_index,
         skill_id: invocation.plan.skill_id,
@@ -155,11 +201,11 @@ fn action_event(
         additional_moxie: execution.context.additional_moxie,
         extra_skill_kind: execution.context.extra_skill_kind,
         mode: invocation.mode,
-        teammate_injury_count: execution.injured_allies.len() as i32,
-        teammate_injury_count_not_reset: execution.injured_allies.len() as i32,
+        teammate_injury_count: execution.teammate_injury_count,
+        teammate_injury_count_not_reset: execution.teammate_injury_count,
         team_injury_count_round: execution.team_injury_count_round,
         card_enchants: invocation.card_enchants.clone(),
-        buff_additions: execution.buff_additions.clone(),
+        buff_additions: execution.buff_additions.as_slice().into(),
     }
 }
 

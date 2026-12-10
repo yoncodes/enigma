@@ -9,6 +9,7 @@ fn wire(fanout: &crate::engine::manager::buff::BuffFanoutResult) -> Vec<WireLine
         WireProfile {
             version: FightVersion::V7,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
     .unwrap()

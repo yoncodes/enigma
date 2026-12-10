@@ -89,6 +89,15 @@ fn run_round_start(teeth: i32) -> (BattleManagers, DrainResult) {
             GaugeOperation::Enable { max: None },
         ))
         .unwrap();
+    managers.execute_emitter(emitter::EmitterCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Lifecycle,
+            key: DefinitionKey::new(0, "TestSetup"),
+        },
+        operation: emitter::EmitterOperation::Enable(impromptu::ImpromptuDefinition::new(
+            11, 22, 150,
+        )),
+    });
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [30530207]);
     let result = drain::run_group_event(
         BattleAccess::new(

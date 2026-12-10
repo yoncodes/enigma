@@ -4,6 +4,11 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (1142, "GainBattleTag") => GainBattleTag,
+        effect_time_subscription: false,
+        supports: |args| matches!(args, [tag] if *tag > 0), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1142, "GainBattleTag"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1083, "AttrAsHalo") => AttrAsHalo,
         effect_time_subscription: false,
         supports: buff_act::attr_as_halo::supports, state_consumer: true, effect_route: (0, 0),
@@ -16,6 +21,11 @@ buff_act_definitions! {
         transaction: buff_act::each_change_attr::transaction_rule_ops,
         supports: buff_act::each_change_attr::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(834, "EachChangeAttr"), &[EffectType::None as i32]));
+    (835, "FixAttrAddFrom") => FixAttrAddFrom,
+        effect_time_subscription: false,
+        supports: buff_act::fix_attr_add_from::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(835, "FixAttrAddFrom"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1131, "EachChangeAttrOneWay") => EachChangeAttrOneWay,
         transactions: [EventKind::BuffAdded, EventKind::BuffRemoved],
         publication: BeforePublish, frame: CausingFrame,
@@ -38,9 +48,10 @@ buff_act_definitions! {
         transaction: buff_act::contract_cast_channel::grant_transaction_rule_ops,
         supports: buff_act::contract_cast_channel::supports,
         references: references_for_feature,
+        card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(836, "ContractCastChannel"), &[]));
     (837, "NoneCastChannel") => NoneCastChannel, effect_time_subscription: false,
-        supports: |args| args.is_empty(), state_consumer: true,
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(837, "NoneCastChannel"), &[]));
     (838, "CountContinueChannel") => CountContinueChannel,
         event: EventKind::BuffStateChanged,
@@ -150,7 +161,9 @@ buff_act_definitions! {
         supports: buff_act::add_card_cast_channel::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(923, "AddCardCastChannel"), &[]));
     (924, "EmitterRendTarget") => EmitterRendTarget, effect_time_subscription: false,
         supports: buff_act::emitter_rend_target::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(924, "EmitterRendTarget"), &[]));
-    (926, "ExPointAddByHit") => ExPointAddByHit, source: Applier,
+    (926, "ExPointAddByHit") => ExPointAddByHit,
+        events: [EventKind::AttackAvoided],
+        source: Applier,
         runtime: |context| buff_act::ex_point_add_by_hit::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(926, "ExPointAddByHit"), &[EffectType::None as i32]));
     (927, "AddBuffByOtherExSkill") => AddBuffByOtherExSkill,

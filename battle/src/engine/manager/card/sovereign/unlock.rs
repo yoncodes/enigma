@@ -1,4 +1,5 @@
 use super::{CardChange, CardCommandError, CardManager, is_locked, permissions, state};
+use crate::engine::fight::rules::Side;
 use sonettobuf::card_data::CardDataKey;
 
 impl CardManager {
@@ -18,7 +19,10 @@ impl CardManager {
         owner_uid: i64,
         team_type: i32,
     ) -> Result<CardChange, CardCommandError> {
-        if owner_uid == 0 || team_type != 1 || !self.can_unlock_sovereign(owner_uid)? {
+        if owner_uid == 0
+            || !Side::Attacker.is(team_type)
+            || !self.can_unlock_sovereign(owner_uid)?
+        {
             return Err(CardCommandError::InvalidCommand);
         }
         let mut card = self.hand()[0].clone();

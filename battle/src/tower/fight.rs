@@ -1,17 +1,16 @@
 use std::collections::HashSet;
 
 use crate::{
+    catalog::BattleCatalog,
     dungeon::BuiltFight,
-    engine::{
-        entity::attr::AttrId,
-        fight::rules::{ATTACKER_SIDE_UID, OwnedBattleSkill},
-        manager::eureka::PowerType,
-    },
+    engine::{entity::attr::AttrId, manager::eureka::PowerType},
 };
 use sonettobuf::{
     AssistBossInfo, AssistBossSkillInfo, EnhanceInfoBox, EquipRecord, FightEntityInfo,
     HeroAttribute, HeroExAttribute, PowerInfo,
 };
+
+use super::{ExtraRules, TowerRuleError};
 
 const ASSIST_BOSS_UID: i64 = -1;
 
@@ -42,17 +41,17 @@ pub fn system_plan_talents(
         .collect()
 }
 
-pub(crate) fn system_plan_rule_skills(
+pub(crate) fn system_plan_rules(
     tables: &config::GameDB,
     fight: &sonettobuf::Fight,
     plan_id: i32,
-) -> Vec<OwnedBattleSkill> {
+) -> Result<ExtraRules, TowerRuleError> {
     let Some(assist_boss) = fight
         .attacker
         .as_ref()
         .and_then(|team| team.assist_boss.as_ref())
     else {
-        return Vec::new();
+        return Ok(ExtraRules::default());
     };
     let boss_id = assist_boss.model_id.unwrap_or_default();
     let boss_level = assist_boss.level.unwrap_or_default();
@@ -61,36 +60,15 @@ pub(crate) fn system_plan_rule_skills(
         .iter()
         .find(|plan| plan.boss_id == boss_id && plan.plan_id == plan_id)
     else {
-        return Vec::new();
+        return Ok(ExtraRules::default());
     };
     let talent_ids = system_plan_talents(tables, boss_id, boss_level, &plan.talent_ids);
     let active_talents = talent_ids.into_iter().collect::<HashSet<_>>();
-    let values = tables
-        .tower_assist_develop
-        .iter()
-        .filter(|row| row.boss_id == boss_id && row.level <= boss_level)
-        .map(|row| row.extra_rule.as_str())
-        .chain(
-            tables
-                .tower_assist_talent
-                .iter()
-                .filter(|row| row.boss_id == boss_id && active_talents.contains(&row.node_id))
-                .map(|row| row.extra_rule.as_str()),
-        );
-    let mut skills = parsed_extra_rules(values)
-        .filter(|(kind, _)| *kind == 1)
-        .map(|(_, skill_id)| OwnedBattleSkill {
-            owner_uid: ATTACKER_SIDE_UID,
-            skill_id,
-        })
-        .collect::<Vec<_>>();
-    skills.sort_unstable_by_key(|skill| (skill.owner_uid, skill.skill_id));
-    skills.dedup();
-    skills
+    extra_rules(tables, boss_id, boss_level, &active_talents)
 }
 
 pub fn apply_assist_boss(
-    tables: &config::GameDB,
+    tables: &'static config::GameDB,
     player_id: i64,
     boss_id: i32,
     boss_level: i32,
@@ -108,14 +86,10 @@ pub fn apply_assist_boss(
         .iter()
         .filter(|row| row.boss_id == boss_id && active_talents.contains(&row.node_id))
         .collect::<Vec<_>>();
-    let extra_rules = tables
-        .tower_assist_develop
-        .iter()
-        .filter(|row| row.boss_id == boss_id && row.level <= boss_level)
-        .map(|row| row.extra_rule.as_str())
-        .chain(talents.iter().map(|talent| talent.extra_rule.as_str()))
-        .collect::<Vec<_>>();
-    apply_extra_rules(&extra_rules, built)?;
+    built.tower_rules = extra_rules(tables, boss_id, boss_level, &active_talents)?;
+    built
+        .tower_rules
+        .apply_defenders(BattleCatalog::new(tables), &mut built.fight)?;
     let attacker = built
         .fight
         .attacker
@@ -258,38 +232,26 @@ fn pairs(value: &str) -> impl Iterator<Item = (i32, i32)> + '_ {
     })
 }
 
-fn apply_extra_rules(values: &[&str], built: &mut BuiltFight) -> anyhow::Result<()> {
-    for (kind, skill_id) in parsed_extra_rules(values.iter().copied()) {
-        match kind {
-            1 => built.battle_rule_skills.push(OwnedBattleSkill {
-                owner_uid: ATTACKER_SIDE_UID,
-                skill_id,
-            }),
-            2 => {
-                let defender = built
-                    .fight
-                    .defender
-                    .as_mut()
-                    .ok_or_else(|| anyhow::anyhow!("tower fight has no defender team"))?;
-                for entity in defender.entitys.iter_mut().chain(&mut defender.sub_entitys) {
-                    entity.passive_skill.push(skill_id);
-                }
-            }
-            _ => anyhow::bail!("unsupported tower extra-rule kind {kind}"),
-        }
-    }
-    Ok(())
-}
-
-fn parsed_extra_rules<'a>(
-    values: impl IntoIterator<Item = &'a str>,
-) -> impl Iterator<Item = (i32, i32)> {
-    values.into_iter().flat_map(|value| {
-        value.split('|').filter_map(|rule| {
-            let (kind, skill_id) = rule.split_once('#')?;
-            Some((kind.parse::<i32>().ok()?, skill_id.parse::<i32>().ok()?))
-        })
-    })
+fn extra_rules(
+    tables: &config::GameDB,
+    boss_id: i32,
+    boss_level: i32,
+    active_talents: &HashSet<i32>,
+) -> Result<ExtraRules, TowerRuleError> {
+    ExtraRules::parse(
+        tables
+            .tower_assist_develop
+            .iter()
+            .filter(|row| row.boss_id == boss_id && row.level <= boss_level)
+            .map(|row| row.extra_rule.as_str())
+            .chain(
+                tables
+                    .tower_assist_talent
+                    .iter()
+                    .filter(|row| row.boss_id == boss_id && active_talents.contains(&row.node_id))
+                    .map(|row| row.extra_rule.as_str()),
+            ),
+    )
 }
 
 fn career_passive(value: &str, career: i32) -> Option<i32> {

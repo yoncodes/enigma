@@ -1,8 +1,9 @@
 use crate::engine::{
     entity::attr::AttrId,
+    fight::versions::FightVersion,
     runtime::change::BattleChange,
     skill::{
-        action::{SkillExecutionMode, SkillRequest},
+        action::{SkillExecutionMode, SkillRequest, SkillTrigger},
         condition::registry::ConsequencePolicy,
     },
 };
@@ -76,12 +77,23 @@ pub(super) fn drain_skill(
     }
     let active_cast = matches!(trigger, SkillOpTrigger::Active)
         || matches!(&frame_owner, Some(FrameOwner::BuffAct { .. }));
-    // After terminal commitment, skip active skills that have not
-    // started a frame. Existing-frame continuations may finish settling.
+    // After terminal commitment, only admitted settlement work can start a skill frame.
     if active_cast
         && frame_path.is_none()
-        && managers.terminal_outcome().is_some()
+        && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
+        && !(invocation.trigger == SkillTrigger::RoundEndHeal
+            && outcome
+                .winning_team()
+                .is_some_and(|winner| pool.team_type(invocation.plan.source_uid) == Some(winner)))
+    {
+        cancel_invocation_progress(managers, state, None, &invocation);
+        return Ok(());
+    }
+    if skill_execution.is_none()
+        && state
+            .defeats
+            .canceled_reaction(&managers.hp, &trigger, invocation.condition_key)
     {
         cancel_invocation_progress(managers, state, None, &invocation);
         return Ok(());
@@ -304,16 +316,10 @@ pub(super) fn drain_skill(
     {
         execution.add_skill_targets(additional_count);
     }
-    if matches!(trigger, SkillOpTrigger::Active)
-        && let Some(injuries) = state.injuries(&frame_path)
-    {
-        let source_is_attacker = pool.source_is_attacker(invocation.plan.source_uid);
-        execution.record_injuries(
-            injuries
-                .iter()
-                .copied()
-                .filter(|target_uid| pool.source_is_attacker(*target_uid) == source_is_attacker),
-        );
+    if matches!(trigger, SkillOpTrigger::Active) {
+        execution.teammate_injury_count = state
+            .action_injury_count(&frame_path, invocation.plan.source_uid, pool)
+            .unwrap_or_default();
     }
     if invocation.mode == SkillExecutionMode::DirectBig {
         execution.prepare_direct_big(invocation.additional_moxie);
@@ -352,6 +358,19 @@ pub(super) fn drain_skill(
         );
         mark_reaction_fired(state, &invocation, slot_index, condition_key);
     }
+    if emission.fired_rules.iter().any(|&(_, condition_key)| {
+        crate::engine::skill::condition::registry::find_key(
+            condition_key.opcode,
+            condition_key.type_name,
+        )
+        .is_some_and(|definition| definition.shows_empty_cast)
+    }) {
+        crate::engine::runtime::record::push_frame_cue(
+            &mut result.frames,
+            &frame_path,
+            crate::engine::runtime::record::RoundCue::CastStep,
+        );
+    }
     set_skill_target(
         &mut result.frames,
         &frame_path,
@@ -376,6 +395,14 @@ pub(super) fn drain_skill(
         });
     if completes_action {
         state.open_action(frame_path.clone());
+        let source_uid = invocation.plan.source_uid;
+        if managers
+            .card
+            .is_assist_action(source_uid, invocation.card_index)
+            && state.action_in_progress(&frame_path)
+        {
+            state.assist_actions.begin(frame_path.clone(), source_uid);
+        }
     }
     let mut outputs = defeated_owner_card_cleanups
         .into_iter()
@@ -389,6 +416,7 @@ pub(super) fn drain_skill(
             )
         })
         .collect::<Vec<_>>();
+    let mut summons_combatants = false;
     for emission in emission.ops {
         let skill::SkillEmissionOp {
             op,
@@ -397,6 +425,7 @@ pub(super) fn drain_skill(
             frame_owner,
         } = emission;
         let op = attach_buff_grant_relation(op, consequence);
+        summons_combatants |= summon_entry::spawns_combatant(&op);
         if let RuleOp::SkillLifecycle(
             crate::engine::skill::action::SkillLifecycle::ActionCompleted(event),
         ) = &op
@@ -530,6 +559,9 @@ pub(super) fn drain_skill(
             subscriber: subscriber.clone(),
             caster_frame: None,
         });
+    }
+    if summons_combatants && managers.fight_version() == FightVersion::V7 && frame_path.len() > 1 {
+        outputs.extend(summon_entry::completion(queue, &frame_path));
     }
     prepend(queue, outputs);
 

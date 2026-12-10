@@ -3,7 +3,10 @@ use anyhow::Result;
 use sonettobuf;
 use sqlx::SqlitePool;
 
+mod settlement;
 mod state;
+
+pub use settlement::mark_previous_settlement_shown;
 
 #[cfg(test)]
 mod tests;

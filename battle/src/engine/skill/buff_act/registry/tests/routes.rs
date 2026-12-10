@@ -54,9 +54,9 @@ fn state_carrying_buffs_mark_their_add_only() {
 }
 
 #[test]
-fn reflect_frames_are_owned_by_holder_and_mark_attacker() {
+fn rebound_modes_keep_their_frame_source_and_attacker_marker() {
     let rebound = find(303, "Rebound").unwrap();
-    assert_eq!(rebound.runtime.frame_source, RuntimeFrameSource::Owner);
+    assert_eq!(rebound.runtime.frame_source, RuntimeFrameSource::Applier);
     assert!(rebound.runtime.marker.is_none());
 
     let damage_based = find(743, "ReboundBasedOnDamage").unwrap();
@@ -156,6 +156,10 @@ fn targeted_support_dispel_keeps_its_exact_skill_cast_route() {
     assert_eq!(
         runtime_actor_scope(804, "DisperseByTag"),
         RuntimeActorScope::Team
+    );
+    assert_eq!(
+        find(804, "DisperseByTag").unwrap().runtime.frame_source,
+        RuntimeFrameSource::Applier
     );
     assert!(has_destination(804, "DisperseByTag", &[1, 4, 5, 6, 9]));
     assert!(!has_destination(804, "DisperseByTag", &[0, 4, 5, 6, 9]));

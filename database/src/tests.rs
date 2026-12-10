@@ -1,6 +1,8 @@
 use super::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod rescue;
+
 #[tokio::test]
 async fn migrations_run_on_fresh_database() {
     let name = SystemTime::now()
@@ -112,7 +114,9 @@ async fn rescue_restores_rows_and_reenables_foreign_keys() {
         ],
     )]);
 
-    restore_all_tables(&pool, dump).await.unwrap();
+    restore_all_tables(&mut pool.acquire().await.unwrap(), dump)
+        .await
+        .unwrap();
 
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM restored_items")
         .fetch_one(&pool)
@@ -150,7 +154,7 @@ async fn rescue_rejects_partial_table_restore() {
     };
 
     let result = restore_all_tables(
-        &pool,
+        &mut pool.acquire().await.unwrap(),
         HashMap::from([(
             "restored_items".to_string(),
             vec![row("first"), row("duplicate")],
@@ -199,7 +203,11 @@ async fn rescue_rejects_malformed_legacy_rows() {
         vec![vec![("user_id".to_string(), SqlVal::Int(7))]],
     )]);
 
-    assert!(restore_all_tables(&pool, dump).await.is_err());
+    assert!(
+        restore_all_tables(&mut pool.acquire().await.unwrap(), dump)
+            .await
+            .is_err()
+    );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM user_activity_state")
             .fetch_one(&pool)
@@ -238,7 +246,11 @@ async fn rescue_rejects_foreign_key_violations() {
         ]],
     )]);
 
-    assert!(restore_all_tables(&pool, dump).await.is_err());
+    assert!(
+        restore_all_tables(&mut pool.acquire().await.unwrap(), dump)
+            .await
+            .is_err()
+    );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM children")
             .fetch_one(&pool)
@@ -255,34 +267,8 @@ async fn rescue_rejects_foreign_key_violations() {
     );
 }
 
-#[test]
-fn recreate_failure_reinstates_the_backup() {
-    let name = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("enigma-db-open-failure-{name}"));
-    std::fs::create_dir_all(&dir).unwrap();
-    let db_path = dir.join("sonetto.db");
-    let bak_path = dir.join("sonetto.db.bak");
-    std::fs::write(&db_path, b"partial replacement").unwrap();
-    std::fs::write(&bak_path, b"original database").unwrap();
-
-    assert!(
-        reinstate_on_error::<()>(
-            Err(anyhow::anyhow!("replacement open failed")),
-            db_path.to_str().unwrap(),
-            bak_path.to_str().unwrap(),
-        )
-        .is_err()
-    );
-    assert_eq!(std::fs::read(&db_path).unwrap(), b"original database");
-    assert!(!bak_path.exists());
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
 #[tokio::test]
-async fn failed_rescue_reinstates_the_original_database() {
+async fn failed_rescue_preserves_the_original_database() {
     let name = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -308,7 +294,14 @@ async fn failed_rescue_reinstates_the_original_database() {
         .unwrap();
     pool.close().await;
 
-    assert!(migrate_or_rescue(&settings).await.is_err());
+    let error = migrate_or_rescue(&settings).await.unwrap_err();
+    assert!(
+        matches!(
+            error.downcast_ref::<sqlx::Error>(),
+            Some(sqlx::Error::Database(cause)) if cause.message() == "no such table: rescue_only"
+        ),
+        "{error:#}"
+    );
 
     let restored = connect_to(&settings).await.unwrap();
     assert_eq!(

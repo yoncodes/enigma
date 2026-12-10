@@ -273,25 +273,22 @@ fn enchant_hand_ops(
     mut context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
-    let [enchant_id, duration, 3, count] = behavior.args.as_slice() else {
-        return None;
-    };
-    let enchant = EnchantedType::try_from(*enchant_id).ok()?;
-    let mut candidates = context
-        .managers
-        .card
-        .hand()
+    let (enchant, duration, count) = enchant_args(behavior)?;
+    let hand = context.managers.card.hand();
+    let mut candidates = hand
         .iter()
         .enumerate()
         .filter(|(_, card)| !card.temp_card.unwrap_or_default())
         .map(|(index, _)| index)
         .collect::<Vec<_>>();
-    let indices = choose_hand_indices(
-        &mut context,
-        behavior,
-        &mut candidates,
-        usize::try_from(*count).ok()?,
-    )?;
+    let action = SkillRequest {
+        source_uid: context.source_uid,
+        skill_id: context.active_skill_id,
+    };
+    let indices = context
+        .determinism
+        .take_hand_enchant(action, hand, &candidates, count)
+        .or_else(|| choose_hand_indices(&mut context, behavior, &mut candidates, count))?;
     (!indices.is_empty()).then(|| {
         vec![RuleOp::Command(BattleCommand::Card(
             CardCommand::EnchantHand(CardEnchantHand {
@@ -299,7 +296,7 @@ fn enchant_hand_ops(
                     .expect("registered card enchant has an origin"),
                 indices,
                 enchant,
-                duration: *duration,
+                duration,
                 team_type: 1,
             }),
         ))]
@@ -501,6 +498,7 @@ fn deck_top_rank_correct_ops(
             from,
             to,
             rank_delta: *rank_delta,
+            draw_order: Vec::new(),
         }),
     ))])
 }
@@ -524,6 +522,15 @@ fn power_card_upgrade_ops(
         .current;
     let origin = super::command_origin(behavior)?;
     let mut ops = Vec::new();
+    let rule = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        behavior.effect_id,
+        behavior.slot,
+        origin.key,
+    );
+    let mut observed =
+        context
+            .determinism
+            .take_paid_card_ranks(rule, context.active_skill_id, context.source_uid);
 
     loop {
         let mut candidates = hand
@@ -548,23 +555,21 @@ fn power_card_upgrade_ops(
             break;
         };
         candidates.retain(|(_, rank, _, _)| *rank == lowest_rank);
-        let candidate_indices = candidates
-            .iter()
-            .map(|(hand_index, _, _, _)| *hand_index)
-            .collect::<Vec<_>>();
-        let hand_index = context
-            .determinism
-            .take_hand_rank_choice(
-                behavior.spec.key.opcode,
-                context.source_uid,
-                &candidate_indices,
-            )
-            .or_else(|| {
-                context
-                    .determinism
-                    .lua_random_index(candidates.len())
-                    .map(|chosen| candidates[chosen].0)
-            })?;
+        let rolled = context.determinism.lua_random_index(candidates.len())?;
+        let hand_index = match observed.pop_front() {
+            Some(choice)
+                if candidates.iter().any(|&(index, _, cost, next_skill_id)| {
+                    (index, cost, next_skill_id)
+                        == (choice.hand_index, choice.cost, choice.next_skill_id)
+                }) =>
+            {
+                choice.hand_index
+            }
+            _ => {
+                observed.clear();
+                candidates[rolled].0
+            }
+        };
         let (_, _, cost, next_skill_id) = candidates
             .iter()
             .find(|(candidate_index, _, _, _)| *candidate_index == hand_index)
@@ -607,11 +612,15 @@ pub(super) fn supports_around_change_rank(behavior: &ParsedBehavior) -> bool {
 }
 
 pub(super) fn supports_enchant_hand(behavior: &ParsedBehavior) -> bool {
-    matches!(
-        behavior.args.as_slice(),
-        [enchant_id, _, 3, count]
-            if EnchantedType::try_from(*enchant_id).is_ok() && *count > 0
-    )
+    enchant_args(behavior).is_some()
+}
+
+pub(crate) fn enchant_args(behavior: &ParsedBehavior) -> Option<(EnchantedType, i32, usize)> {
+    let [enchant_id, duration, 3, count] = behavior.args.as_slice() else {
+        return None;
+    };
+    let enchant = EnchantedType::try_from(*enchant_id).ok()?;
+    (*count > 0).then_some((enchant, *duration, *count as usize))
 }
 
 pub(super) fn supports_remove_buff_to_enchant(behavior: &ParsedBehavior) -> bool {

@@ -1,5 +1,71 @@
 use super::*;
 
+#[test]
+fn ending_pose_repeats_once_for_each_stack_on_its_recipient() {
+    crate::test_support::init_config();
+    let unit = |uid, team| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let opponent = |uid, buff_uid, layer| FightEntityInfo {
+        buffs: vec![BuffInfo {
+            uid: Some(buff_uid),
+            buff_id: Some(31_040_001),
+            from_uid: Some(10),
+            layer: Some(layer),
+            ..Default::default()
+        }],
+        ..unit(uid, 2)
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![unit(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![opponent(-1, 1, 2), opponent(-2, 2, 5), unit(-3, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let skill_id = 310_401_311;
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: 10,
+        skill_id,
+    });
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+    let result = crate::engine::runtime::drain::run_skill(
+        &mut BattleManagers::seeded(&fight),
+        &TargetPool::from_fight(&fight),
+        &SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], []),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        invocation,
+        Default::default(),
+    )
+    .unwrap();
+    let recipients: Vec<_> = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::HpLost {
+                origin, target_uid, ..
+            } if origin.key.matches(30014, "OriginDamage") => Some(*target_uid),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(recipients, [-1, -1, -2, -2, -2, -2, -2]);
+}
+
 fn field_event(kind: crate::engine::manager::field::FieldChangeKind) -> BattleEvent {
     BattleEvent::FieldChanged(crate::engine::event::payload::FieldChangeEvent {
         origin: FIELD_ORIGIN,
@@ -437,6 +503,7 @@ fn buff_feature_event_preserves_the_exact_act_identity() {
         &mut context,
         &BattleEvent::BuffFeatureTriggered(
             crate::engine::event::payload::BuffFeatureTriggeredEvent {
+                action_skill_id: 0,
                 owner_uid: 10,
                 source_uid: 11,
                 target_uid: 14,

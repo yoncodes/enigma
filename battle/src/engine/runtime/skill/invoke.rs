@@ -100,6 +100,8 @@ pub(super) fn apply_event_context(
 ) {
     let catalog = managers.catalog();
     context.event_source_uid = event.source_uid().unwrap_or_default();
+    context.action_hit_target_count =
+        active_skill_hit_targets(event).map(|targets| targets.len() as i32);
     context.main_burn_overflow = 0;
     if let Some(action) = event.skill_action_event() {
         context.main_burn_overflow =
@@ -109,6 +111,7 @@ pub(super) fn apply_event_context(
         context.active_skill_source_uid = action.source_uid;
         context.active_skill_slot = action.skill_slot;
         context.active_skill_is_attack = action.is_attack;
+        context.active_attack_afflatus = action.attack_afflatus;
         context.active_skill_rank = action.rank;
         context.active_skill_type = action.skill_type;
         context.damage_target_count_kind = action.skill_type;
@@ -165,24 +168,21 @@ pub(super) fn apply_event_context(
         }
         BattleEvent::DamageShared {
             target_uid,
-            participant_uids,
-            action_share_count,
+            recipients,
             damage_from,
             ..
         } => {
             context.runtime_target_uid = *target_uid;
-            context.damage_shared_uid =
-                if participant_uids.contains(&context.active_skill_source_uid) {
-                    context.active_skill_source_uid
-                } else {
-                    0
-                };
-            context.damage_shared_count = *action_share_count;
+            let recipient = recipients
+                .iter()
+                .find(|recipient| recipient.uid == context.active_skill_source_uid);
+            context.damage_shared_uid = recipient.map_or(0, |recipient| recipient.uid);
+            context.damage_shared_count = recipient.map_or(0, |recipient| recipient.action_count);
             context.hit_damage_from = Some(*damage_from);
         }
-        BattleEvent::HpLost { target_uid, .. } | BattleEvent::HpHealed { target_uid, .. } => {
-            context.runtime_target_uid = *target_uid
-        }
+        BattleEvent::HpLost { target_uid, .. }
+        | BattleEvent::HpHealed { target_uid, .. }
+        | BattleEvent::AttackAvoided { target_uid, .. } => context.runtime_target_uid = *target_uid,
         BattleEvent::ToughnessBroken {
             target_uid,
             target_defeated,
@@ -199,10 +199,12 @@ pub(super) fn apply_event_context(
             context.hit_resolved_damage = hit.resolved_damage;
             context.hit_career_restraint = Some(hit.career_restraint);
             context.hit_damage_from = Some(hit.damage_from);
-            if hit.share_count > 0 {
-                context.damage_shared_uid = hit.target_uid;
-                context.damage_shared_count = hit.share_count;
-            }
+            context.damage_shared_uid = if hit.received_share_count > 0 {
+                hit.target_uid
+            } else {
+                0
+            };
+            context.damage_shared_count = hit.received_share_count;
             context.active_skill_id = hit.skill_id;
             context.active_skill_source_uid = hit.source_uid;
             context.active_skill_rank = catalog.skill_rank(hit.skill_id);
@@ -226,7 +228,9 @@ pub(super) fn apply_event_context(
         }
         BattleEvent::EntityDied(death) => context.runtime_target_uid = death.target_uid,
         BattleEvent::EntityEntered { target_uid, .. }
-        | BattleEvent::EntityTransformed { target_uid } => context.runtime_target_uid = *target_uid,
+        | BattleEvent::EntityTransformed { target_uid, .. } => {
+            context.runtime_target_uid = *target_uid
+        }
         BattleEvent::ExPointChanged(change) | BattleEvent::ExPointOverflow(change) => {
             context.runtime_target_uid = change.target_uid;
             context.ex_point_changed_uid = change.target_uid;
@@ -242,9 +246,6 @@ pub(super) fn apply_event_context(
         }
         BattleEvent::ConduitActivated(change) => {
             context.runtime_target_uid = change.source_uid;
-            context.active_skill_source_uid = change.source_uid;
-            context.active_skill_id = change.skill_id;
-            context.active_skill_mode = crate::engine::skill::action::SkillExecutionMode::Device;
         }
         BattleEvent::GaugeChanged(change) => match change.key.kind {
             crate::engine::manager::gauge::GaugeKind::Bloodtithe => {
@@ -268,7 +269,11 @@ pub(super) fn apply_event_context(
             ) {
                 context.added_magic_circle_id = change.field_id;
             }
-            if change.kind == crate::engine::manager::field::FieldChangeKind::Removed {
+            if matches!(
+                change.kind,
+                crate::engine::manager::field::FieldChangeKind::Removed
+                    | crate::engine::manager::field::FieldChangeKind::Replacing
+            ) {
                 context.removed_magic_circle_id = change.field_id;
             }
         }

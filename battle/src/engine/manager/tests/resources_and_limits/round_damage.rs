@@ -34,6 +34,7 @@ fn round_start_skill_damage_is_available_during_player_actions() {
             amount,
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
             hurt: HurtInfoData {
@@ -49,6 +50,7 @@ fn round_start_skill_damage_is_available_during_player_actions() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 

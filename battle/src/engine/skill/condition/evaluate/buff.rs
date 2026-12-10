@@ -236,9 +236,23 @@ pub(super) fn buff_status_count(
     managers.is_some_and(|managers| {
         let amount = condition_targets
             .iter()
-            .map(|uid| managers.buff.buff_status_count(*uid, status_ids))
+            .map(|uid| managers.buff.buff_status_or_include_count(*uid, status_ids))
             .sum();
         compare_value(amount, *compare, *threshold)
+    })
+}
+
+pub(super) fn primary_status_present(
+    statuses: &[BuffStatus],
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    managers.is_some_and(|managers| {
+        condition_targets.iter().any(|uid| {
+            statuses
+                .iter()
+                .any(|status| managers.buff.has_active_status(*uid, *status))
+        })
     })
 }
 
@@ -303,6 +317,21 @@ pub(super) fn per_team_buff_status_type_count(
                 .team_buff_status_type_count(condition_targets, status_ids)
                 >= *divisor
     })
+}
+
+pub(super) fn field_ally_status_type_count(
+    source_uid: i64,
+    statuses: &[crate::engine::manager::buff::BuffStatus],
+    pool: &TargetPool,
+    managers: Option<&BattleManagers>,
+) -> Option<i32> {
+    let managers = managers?;
+    let allies = pool
+        .field_allies(source_uid)
+        .into_iter()
+        .map(|ally| ally.uid)
+        .collect::<Vec<_>>();
+    Some(managers.buff.status_category_type_count(&allies, statuses))
 }
 
 pub(super) fn buff_added(

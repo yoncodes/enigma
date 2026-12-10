@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use crate::engine::{
     manager::{
         buff::{ActiveBuffFeature, BuffActInfoMarkerResult, BuffCommand, BuffSetState},
-        card::CardCommand,
         gauge::{GaugeBatchId, GaugeCommand, GaugeKind, GaugeOperation},
     },
     skill::{
@@ -135,21 +134,6 @@ impl BehaviorHandler for Handler {
                 )));
             }
             return Some(ops);
-        }
-        if matches!(behavior.spec.kind, BehaviorKind::AddCardRankNext) {
-            let count = behavior.arg(0)?;
-            let levels = behavior.arg(1)?;
-            if context.target.active_card_index <= 0 || count <= 0 || levels <= 0 {
-                return Some(Vec::new());
-            }
-            return Some(vec![RuleOp::Command(BattleCommand::Card(
-                CardCommand::RankUpQueued {
-                    origin: super::super::skill::behavior::command_origin(behavior)?,
-                    after_card_index: context.target.active_card_index,
-                    count,
-                    levels,
-                },
-            ))]);
         }
         let raw_delta = behavior.arg(0)?;
         let delta = normalize_skill_gain(raw_delta);

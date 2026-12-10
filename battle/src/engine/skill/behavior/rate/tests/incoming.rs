@@ -1,6 +1,52 @@
 use super::*;
 
 #[test]
+fn hit_recipient_attr_fix_only_applies_to_hits_it_receives() {
+    crate::test_support::init_config();
+    let effects = SkillEffectCatalog::from_roots(config::configs::get(), [116385637], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                passive_skill: vec![116385637],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let attributes = |source, target| {
+        incoming_target_attack_modifiers(
+            source,
+            target,
+            200,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext::default(),
+            },
+            &mut RoundDeterminism::default(),
+        )
+        .attack_attributes
+    };
+
+    assert_eq!(attributes(10, -1), vec![(AttrId::DmgBonus, -300)]);
+    assert!(attributes(-1, 10).is_empty());
+}
+
+#[test]
 fn incoming_extra_action_modifier_requires_target_observation() {
     crate::test_support::init_config();
     let effects = SkillEffectCatalog::from_roots(config::configs::get(), [109380003], []);

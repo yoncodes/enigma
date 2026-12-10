@@ -58,6 +58,19 @@ fn shared_damage_reacts_once_per_event_batch() {
 }
 
 #[test]
+fn life_more_at_round_end_does_not_subscribe_to_hp_lost() {
+    let definition = find_key(2304, "LifeMore").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert!(definition.dependencies.is_empty());
+}
+
+#[test]
 fn damage_hp_threshold_reactions_keep_their_owned_phase() {
     for opcode in [1209, 1304] {
         let definition = find_key(opcode, "LifeLess").unwrap();
@@ -317,7 +330,7 @@ fn round_incantation_rank_count_keeps_its_exact_post_settlement_route() {
 }
 
 #[test]
-fn team_career_thresholds_keep_their_exact_post_settlement_routes() {
+fn team_career_thresholds_keep_their_exact_owner_settlement_routes() {
     for (opcode, type_name, compare, threshold) in [
         (
             562304,
@@ -344,7 +357,7 @@ fn team_career_thresholds_keep_their_exact_post_settlement_routes() {
         assert_eq!(
             definition.role,
             ConditionRole::Trigger {
-                event: EventKind::RoundEndAfterSettlement,
+                event: EventKind::RoundEndAfterOwnerSettlement,
                 phase: None,
             }
         );
@@ -662,6 +675,25 @@ fn field_presence_modifier_keeps_its_exact_immediate_route() {
 }
 
 #[test]
+fn allied_action_field_presence_is_a_single_array_predicate() {
+    let definition = find_key(542212, "InMagicCircleId").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::AllyAction]);
+    assert_eq!(
+        parse(542212, "InMagicCircleId", &["30003".into()]),
+        Some(ParsedConditionKind::InActiveMagicCircle(30003))
+    );
+    for args in [
+        vec![],
+        vec!["0".into()],
+        vec!["30003,30004".into()],
+        vec!["30003".into(), "30004".into()],
+    ] {
+        assert_eq!(parse(542212, "InMagicCircleId", &args), None);
+    }
+}
+
+#[test]
 fn static_team_battle_tag_threshold_runs_on_enter_fight() {
     assert_eq!(
         find_key(762005, "BattleTagNum").map(|definition| definition.role),
@@ -700,6 +732,24 @@ fn opening_battle_tag_threshold_runs_at_battle_start() {
         ConditionRole::Setup {
             stage: SetupStage::BattleStart,
             priority: 0,
+        }
+    );
+}
+
+#[test]
+fn queue_battle_tag_reaction_shows_its_cast_under_a_shared_root() {
+    let definition = find_key(10211061, "BattleTagCheck").unwrap();
+
+    assert!(definition.shows_empty_cast);
+    assert_eq!(
+        definition.reaction_frame_scope,
+        ReactionFrameScope::SharedIndependent
+    );
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::ActionQueueSubmitted,
+            phase: None,
         }
     );
 }
@@ -850,6 +900,26 @@ fn round_end_buff_type_threshold_keeps_its_exact_route() {
             phase: None,
         }
     );
+}
+
+#[test]
+fn round_end_status_check_runs_after_settlement() {
+    assert_eq!(
+        parse(18304, "HasBuff", &["3,7".into()]),
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            crate::engine::manager::buff::BuffStatus::Counter,
+            crate::engine::manager::buff::BuffStatus::Shield,
+        ]))
+    );
+    let definition = find_key(18304, "HasBuff").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
 }
 
 #[test]
@@ -1028,7 +1098,7 @@ fn maximum_buff_layer_gate_is_an_exact_inline_predicate() {
 fn own_ultimate_use_fires_before_the_ultimate_damages() {
     assert_eq!(
         parse(25201, "UseExSkill", &[]),
-        Some(ParsedConditionKind::UseExSkill { slot: 0 })
+        Some(ParsedConditionKind::ActionUltimate)
     );
     assert_eq!(
         find_key(25201, "UseExSkill").map(|definition| definition.role),
@@ -1221,4 +1291,39 @@ fn enemy_active_use_marks_the_acting_enemy_as_its_latest_holder() {
         definition.reaction_timing.resolve(Default::default()),
         ReactionTiming::AfterSkill
     );
+}
+
+#[test]
+fn conduit_group_condition_publishes_its_cast_in_its_own_frame() {
+    let definition = find_key(794107, "DeviceSkillIndex").unwrap();
+
+    assert_eq!(
+        definition.reaction_frame_scope,
+        ReactionFrameScope::Independent
+    );
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::ActionQueueCommitted,
+            phase: None,
+        }
+    );
+}
+
+#[test]
+fn attacked_reactions_count_only_skill_hits() {
+    for opcode in [209, 211] {
+        let definition = find_key(opcode, "None").unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Trigger {
+                event: EventKind::TargetAttacked,
+                phase: None,
+            }
+        );
+        assert_eq!(
+            definition.reaction_observer_scope,
+            ReactionObserverScope::EventTarget
+        );
+    }
 }

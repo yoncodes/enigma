@@ -11,6 +11,56 @@ use crate::engine::{
 
 use super::ProjectionError;
 
+pub(super) fn project_conversion(
+    change: &crate::engine::manager::card::convert_and_use::Change,
+) -> ActEffect {
+    use crate::engine::manager::card::convert_and_use::Change;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let (kind, owner, index, team, card) = match change {
+        Change::Started { owner_uid } => (EffectType::Bfsgskillstart, *owner_uid, 0, 0, None),
+        Change::Converted {
+            card,
+            index,
+            team_type,
+        } => (
+            EffectType::Bfsgconvertcard,
+            card.uid.unwrap_or_default(),
+            *index as i32 + 1,
+            *team_type,
+            Some(card.as_ref().clone()),
+        ),
+        Change::Used {
+            owner_uid,
+            index,
+            team_type,
+        } => (
+            EffectType::Bfsgusecard,
+            *owner_uid,
+            *index as i32 + 1,
+            *team_type,
+            None,
+        ),
+        Change::Finished { owner_uid } => (EffectType::Bfsgskillend, *owner_uid, 0, 0, None),
+    };
+    ActEffect {
+        target_id: Some(owner),
+        effect_type: Some(kind as i32),
+        effect_num: Some(index),
+        config_effect: Some(
+            card.as_ref()
+                .and_then(|card| card.skill_id)
+                .unwrap_or_default(),
+        ),
+        buff_act_id: Some(0),
+        reserve_id: Some(0),
+        card_info: card,
+        team_type: Some(team),
+        effect_num1: Some(0),
+        ..Default::default()
+    }
+}
+
 pub(super) fn project_card(
     changes: &CardChanges,
     redeal_layout: FightVersion,
@@ -19,7 +69,8 @@ pub(super) fn project_card(
         CardChangeKind::Setup
         | CardChangeKind::AiSkillPrepared
         | CardChangeKind::ActionPhaseCompleted
-        | CardChangeKind::PostActionRefillStarted => Vec::new(),
+        | CardChangeKind::PostActionRefillStarted
+        | CardChangeKind::AssistActionQueued => Vec::new(),
         CardChangeKind::AiQueueRefreshed => Vec::new(),
         CardChangeKind::AiQueueSet | CardChangeKind::AiCastRecorded => Vec::new(),
         CardChangeKind::TeamCardsSet => Vec::new(),
@@ -124,7 +175,6 @@ pub(super) fn project_card(
         CardChangeKind::CastChannelRecorded
         | CardChangeKind::CastChannelResolved
         | CardChangeKind::CastChannelRemoved => Vec::new(),
-        CardChangeKind::QueuedRankChanged => Vec::new(),
         CardChangeKind::DeckTopRanksChanged => Vec::new(),
         CardChangeKind::HandRankChanged => {
             let entity = changes
@@ -226,6 +276,8 @@ pub(super) fn project_card(
         },
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
+        | CardChangeKind::TuningRemoved
+        | CardChangeKind::TuningPrecastAdded
         | CardChangeKind::SovereignInserted => changes
             .operation
             .clone()

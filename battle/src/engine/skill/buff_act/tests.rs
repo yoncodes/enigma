@@ -54,6 +54,7 @@ fn transaction_event(buff_id: i32, before_amount: i32, after_amount: i32) -> Bat
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     };
     if after_amount == 0 {
@@ -174,10 +175,7 @@ fn buff_act_type_can_own_its_runtime_event() {
         registry::runtime_event(731, "CastChannel", 0),
         Some(EventKind::RoundStart)
     );
-    assert_eq!(
-        registry::runtime_event(770, "InjuryBank", 0),
-        Some(EventKind::HpLost)
-    );
+    assert_eq!(registry::runtime_event(770, "InjuryBank", 0), None);
     assert_eq!(registry::runtime_event(719, "PowerMaxAdd", 103), None);
     assert_eq!(
         registry::runtime_event(503, "AddToTarget", 209),

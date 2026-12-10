@@ -22,9 +22,19 @@ pub(super) fn select(
     managers: Option<&BattleManagers>,
     selected: Option<i64>,
 ) -> Vec<i64> {
-    let Some(excluded) = excluded_model(args) else {
-        return Vec::new();
-    };
+    best(args, allies, managers, selected)
+        .or_else(|| (excluded_model(args) == Some(None)).then_some(source_uid))
+        .into_iter()
+        .collect()
+}
+
+pub(super) fn best(
+    args: &[i32],
+    allies: &[TargetEntity],
+    managers: Option<&BattleManagers>,
+    selected: Option<i64>,
+) -> Option<i64> {
+    let excluded = excluded_model(args)?;
     allies
         .iter()
         .filter(|entity| {
@@ -44,7 +54,4 @@ pub(super) fn select(
             )
         })
         .map(|entity| entity.uid)
-        .or_else(|| excluded.is_none().then_some(source_uid))
-        .into_iter()
-        .collect()
 }

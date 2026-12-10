@@ -42,6 +42,15 @@ impl BattleCatalog {
         self.game_data.fight_dnsz.get(circle_id).is_some()
     }
 
+    pub(crate) fn is_terminal_electric_field(self, circle_id: i32) -> bool {
+        let fields = &self.game_data.fight_dnsz;
+        fields.get(circle_id).is_some_and(|field| {
+            fields
+                .iter()
+                .all(|candidate| candidate.level <= field.level)
+        })
+    }
+
     pub(crate) fn uses_array_duration(self, circle_id: i32) -> bool {
         !self.is_electric_field(circle_id)
             && self.game_data.magic_wqsz.get(circle_id).is_none()
@@ -49,7 +58,7 @@ impl BattleCatalog {
                 .game_data
                 .magic_circle
                 .get(circle_id)
-                .is_some_and(|row| row.round > 0 && row.end_skills.is_empty())
+                .is_some_and(|row| row.round > 0)
     }
 
     pub(crate) fn next_magic_circle_level(self, circle_id: i32) -> Option<MagicCircleLevel> {
@@ -96,16 +105,22 @@ impl BattleCatalog {
     }
 
     pub(crate) fn buff_expires_after_owner_attack(self, buff_id: i32) -> bool {
-        let Some(buff) = self.game_data.skill_buff.get(buff_id) else {
-            return false;
-        };
+        self.game_data
+            .skill_buff
+            .get(buff_id)
+            .is_some_and(|buff| Self::owner_attack_expiry(self.game_data, buff))
+    }
+
+    pub(crate) fn owner_attack_expiry(
+        game: &config::GameDB,
+        buff: &config::skill_buff::SkillBuff,
+    ) -> bool {
         let type_id = if buff.type_id == 0 {
             buff.id
         } else {
             buff.type_id
         };
-        self.game_data
-            .skill_bufftype
+        game.skill_bufftype
             .get(type_id)
             .is_some_and(|buff_type| buff_type.take_act == "1")
     }
@@ -162,15 +177,6 @@ impl BattleCatalog {
             .get(buff_id)
             .map(|row| row.type_id)
             .unwrap_or_default()
-    }
-
-    pub(crate) fn burn_buff_type_id(self) -> Option<i32> {
-        self.game_data
-            .fight_const
-            .get(BURN_BUFF_FIGHT_CONST)?
-            .value
-            .parse()
-            .ok()
     }
 
     pub(crate) fn buff_status(

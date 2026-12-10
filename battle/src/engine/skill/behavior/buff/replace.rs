@@ -31,7 +31,7 @@ pub(super) fn change_duration_command(
     Some(BuffCommand::ChangeDuration(BuffChangeDuration {
         origin: super::command_origin(behavior)?,
         target_uid,
-        selector: BuffSelector::IdOrType(*buff_id),
+        selector: BuffDurationSelector::Buff(BuffSelector::IdOrType(*buff_id)),
         delta: *delta,
     }))
 }
@@ -217,7 +217,7 @@ pub(super) fn remove_buff_to_add_buff_ops(
         return Some(Vec::new());
     }
     Some(vec![RuleOp::Command(BattleCommand::Buff(
-        BuffCommand::Replace(BuffReplace {
+        BuffCommand::ReplaceAndResetDuration(BuffReplace {
             origin: super::command_origin(behavior)?,
             source_uid: context.source_uid,
             target_uid: context.target_uid,

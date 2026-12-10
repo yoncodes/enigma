@@ -111,24 +111,29 @@ pub(super) fn damage_window_remove_ops(
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
     let origin = super::command_origin(behavior)?;
+    let owner_defeated = matches!(
+        context.event,
+        Some(crate::engine::event::payload::BattleEvent::EntityDied(death))
+            if death.target_uid == context.source_uid
+    );
     Some(
-        behavior
-            .arg_list(0)?
+        force_dispel_ids(behavior)?
             .into_iter()
-            .filter(|buff_id| *buff_id > 0)
             .map(|buff_id| {
-                if let Some(spec) = crate::engine::skill::buff_act::shell::resolve_process_spec(
-                    context.managers.catalog(),
-                    buff_id,
-                )
-                .filter(|spec| {
-                    spec.deployed_buff_id == buff_id
-                        && context
-                            .managers
-                            .buff
-                            .buff_id_amount(context.target_uid, buff_id)
-                            > 0
-                }) {
+                if !owner_defeated
+                    && let Some(spec) = crate::engine::skill::buff_act::shell::resolve_process_spec(
+                        context.managers.catalog(),
+                        buff_id,
+                    )
+                    .filter(|spec| {
+                        spec.deployed_buff_id == buff_id
+                            && context
+                                .managers
+                                .buff
+                                .buff_id_amount(context.target_uid, buff_id)
+                                > 0
+                    })
+                {
                     return RuleOp::Command(BattleCommand::Shell(
                         crate::engine::mechanic::shell::ShellCommand::Retrieve {
                             origin,
@@ -173,9 +178,25 @@ pub(super) fn remove_each_buff_family_ops(
 pub(in crate::engine::skill::behavior) fn supports_disperse_force(
     behavior: &ParsedBehavior,
 ) -> bool {
-    behavior
-        .arg_list(0)
-        .is_some_and(|ids| !ids.is_empty() && ids.into_iter().all(|id| id > 0))
+    force_dispel_ids(behavior).is_some()
+}
+
+fn force_dispel_ids(behavior: &ParsedBehavior) -> Option<Vec<i32>> {
+    let ids = match behavior.raw_args.as_slice() {
+        [] => behavior.args.clone(),
+        raw if raw.len() != behavior.raw_arity => return None,
+        [list] => list
+            .split(',')
+            .map(|id| id.trim().parse())
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?,
+        raw => raw
+            .iter()
+            .map(|id| id.parse())
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?,
+    };
+    (!ids.is_empty() && ids.iter().all(|id| *id > 0)).then_some(ids)
 }
 
 pub(in crate::engine::skill::behavior) fn supports_disperse_force3(
@@ -245,6 +266,11 @@ pub(super) fn dispel_commands(
             origin: super::command_origin(behavior).expect("registered dispel behavior"),
             target_uid,
             statuses,
+            order: if behavior.spec.kind == BehaviorKind::OrderedStatusDispel {
+                DispelOrder::ConfiguredStatus
+            } else {
+                DispelOrder::Active
+            },
             excluded_ids_or_types: Vec::new(),
             count,
         })]);
@@ -293,6 +319,7 @@ pub(super) fn excluded_dispel_command(
         origin: super::command_origin(behavior)?,
         target_uid,
         statuses,
+        order: DispelOrder::Active,
         excluded_ids_or_types,
         count: 0,
     }))
@@ -306,6 +333,20 @@ pub(in crate::engine::skill::behavior) fn supports_excluded_dispel(
     behavior: &ParsedBehavior,
 ) -> bool {
     excluded_dispel_command(1, behavior).is_some()
+}
+
+pub(in crate::engine::skill::behavior) fn supports_ordered_status_dispel(
+    behavior: &ParsedBehavior,
+) -> bool {
+    behavior.raw_args.len().max(behavior.args.len()) == 3
+        && [
+            BuffStatus::StatsDown,
+            BuffStatus::Control,
+            BuffStatus::NegativeStatus,
+        ]
+        .into_iter()
+        .enumerate()
+        .all(|(index, status)| behavior.arg(index) == Some(status as i32))
 }
 
 pub(in crate::engine::skill::behavior) fn supports_status_dispel(

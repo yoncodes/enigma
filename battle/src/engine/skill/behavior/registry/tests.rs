@@ -545,6 +545,12 @@ fn destination_readiness_belongs_to_the_exact_registry_row() {
 }
 
 #[test]
+fn noncritical_healing_transfers_the_configured_occurrence_count() {
+    let heal = find_key(20016, "HealCantCrit").unwrap();
+    assert_eq!(heal.fire_count_mode, FireCountMode::Transfer);
+}
+
+#[test]
 fn crystal_skill_rate_validates_its_halo_payload() {
     let definition = find_key(60243, "CrystalAddSkillRate").unwrap();
     let valid = ParsedBehavior::new(
@@ -866,30 +872,39 @@ fn power_change_uses_its_buff_gate_as_a_pre_effect_driver() {
 }
 
 #[test]
-fn conduit_rate_uses_its_skill_gate_as_a_source_opening_driver() {
+fn conduit_rate_runs_after_the_attack_start_reactions() {
     let definition = find_key(100030, "TwinsUpByCounter").unwrap();
 
-    assert_eq!(
-        definition.condition_route_override,
-        Some(ConditionRouteOverride::Trigger {
-            key: DefinitionKey::new(203, "None"),
-            event: EventKind::SkillAction,
-            phase: Some(SkillPhase::SourceOpening),
-        })
-    );
+    assert_eq!(definition.condition_route_override, None);
+    assert_eq!(definition.phase, SkillPhase::Immediate);
 }
 
 #[test]
-fn conduit_power_up_uses_its_skill_gate_as_a_source_opening_driver() {
-    let definition = find_key(100031, "TwinsPowerUp").unwrap();
+fn attack_start_damage_precedes_the_casts_energy_consumption() {
+    use crate::engine::skill::{condition::parse_conditions, rule::route::ConditionRoute};
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let phase = |condition, behavior| {
+        let conditions = parse_conditions(db, condition);
+        let route = ConditionRoute::compile_for_behavior(&conditions, &behavior).unwrap();
+        route.branches[0].subscriptions()[0].phase
+    };
 
     assert_eq!(
-        definition.condition_route_override,
-        Some(ConditionRouteOverride::Trigger {
-            key: DefinitionKey::new(203, "None"),
-            event: EventKind::SkillAction,
-            phase: Some(SkillPhase::SourceOpening),
-        })
+        phase("501201", BehaviorSpec::new(30014, "OriginDamage")),
+        Some(SkillPhase::SourceOpening)
+    );
+    assert_eq!(
+        phase("203", BehaviorSpec::new(100031, "TwinsPowerUp")),
+        Some(SkillPhase::Immediate)
+    );
+    assert_eq!(
+        phase(
+            "501201",
+            BehaviorSpec::new(60065, "AttrFixByBurnLayerAndExtraBurnHurt")
+        ),
+        Some(SkillPhase::Immediate)
     );
 }
 
@@ -1180,4 +1195,82 @@ fn add_buff_duration_uses_the_normal_per_target_owner() {
         find(&behavior).unwrap().target_emission_mode,
         TargetEmissionMode::Each
     );
+}
+
+#[test]
+fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
+    let mut heals = definitions()
+        .filter(|definition| definition.heals)
+        .map(|definition| definition.key.opcode)
+        .collect::<Vec<_>>();
+    heals.sort_unstable();
+    assert_eq!(
+        heals,
+        [20001, 20016, 20018, 60179, 60209, 60232, 60309, 90001]
+    );
+    let mut consequences = definitions()
+        .filter_map(|definition| {
+            definition
+                .after_hit_consequence
+                .map(|policy| (definition.key.opcode, policy))
+        })
+        .collect::<Vec<_>>();
+    consequences.sort_unstable_by_key(|(opcode, _)| *opcode);
+    assert_eq!(
+        consequences,
+        [
+            (
+                50008,
+                crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast
+            ),
+            (
+                60010,
+                crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCastCleanup
+            ),
+        ]
+    );
+}
+
+#[test]
+fn only_bloodlust_replaces_the_generic_leech() {
+    let replacing = definitions()
+        .filter(|definition| definition.replaces_generic_leech)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(replacing, [DefinitionKey::new(20010, "Bloodlust")]);
+}
+
+#[test]
+fn equal_threshold_limit_sharing_is_declared_on_its_life_less_conditions() {
+    let mut sharing = crate::engine::skill::condition::registry::definitions()
+        .filter(|definition| definition.shares_limit_with_equal_threshold)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    sharing.sort_unstable_by_key(|key| key.opcode);
+    assert_eq!(
+        sharing,
+        [
+            DefinitionKey::new(1104, "LifeLess"),
+            DefinitionKey::new(1209, "LifeLess"),
+            DefinitionKey::new(1304, "LifeLess"),
+        ]
+    );
+}
+
+#[test]
+fn only_the_magic_circle_condition_opens_a_field_level_grant() {
+    let opening = crate::engine::skill::condition::registry::definitions()
+        .filter(|definition| definition.opens_field_level_grant)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(opening, [DefinitionKey::new(711039, "AddMagicCircle")]);
+}
+
+#[test]
+fn only_add_ex_point_defers_its_self_overflow_storage() {
+    let deferring = definitions()
+        .filter(|definition| definition.defers_self_overflow_storage)
+        .map(|definition| definition.key)
+        .collect::<Vec<_>>();
+    assert_eq!(deferring, [DefinitionKey::new(20002, "AddExPoint")]);
 }

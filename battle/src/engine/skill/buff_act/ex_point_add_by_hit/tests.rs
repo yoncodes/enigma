@@ -13,6 +13,96 @@ use crate::engine::{
 use super::*;
 
 #[test]
+fn avoided_attack_spends_passion_drain_without_a_hit() {
+    use crate::engine::{
+        fight::defender::Defender,
+        manager::hp::DamageEffectKind,
+        runtime::{determinism::RoundDeterminism, drain, executor::RuleOutcome},
+        skill::{
+            action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+    let attacker = Defender::test_monster(100109, 10, 1, 1).unwrap();
+    let mut defender = Defender::test_monster(100108, -1, 1, 2).unwrap();
+    defender.buffs.extend([
+        BuffInfo {
+            uid: Some(21),
+            buff_id: Some(90201),
+            from_uid: Some(-1),
+            count: Some(1),
+            ..Default::default()
+        },
+        BuffInfo {
+            uid: Some(22),
+            buff_id: Some(30620111),
+            from_uid: Some(10),
+            layer: Some(1),
+            ..Default::default()
+        },
+    ]);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let hp = managers.hp.current(-1);
+    let invocation = SkillInvocation {
+        mode: SkillExecutionMode::Active,
+        target: SkillTarget::Explicit(-1),
+        ..SkillRequest {
+            source_uid: 10,
+            skill_id: 30230112,
+        }
+        .into()
+    };
+    let result = drain::run(
+        &mut managers,
+        &pool,
+        crate::engine::skill::effect::catalog::global(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let miss = result.outcomes.iter().position(|outcome| match outcome {
+        RuleOutcome::HpBatch(batch) => batch.iter().any(|execution| {
+            execution
+                .changes
+                .damage
+                .is_some_and(|record| record.effect_kind == DamageEffectKind::Avoided)
+        }),
+        _ => false,
+    });
+    let award = result
+        .outcomes
+        .iter()
+        .position(|outcome| matches!(outcome, RuleOutcome::HitMoxieAward(..)));
+    assert!(matches!((miss, award), (Some(miss), Some(award)) if miss < award));
+    assert_eq!(managers.hp.current(-1), hp);
+    assert_eq!(managers.ex_point.get(10), 1);
+    assert!(managers.buff.snapshot(-1, 22).is_none());
+    assert!(
+        !result
+            .events
+            .iter()
+            .any(|event| matches!(event, BattleEvent::Hit(_)))
+    );
+}
+
+#[test]
 fn hit_event_emits_manager_commands_with_exact_origin() {
     crate::test_support::init_config();
     let fight = Fight {
@@ -75,7 +165,10 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
         shield_absorbed: 0,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: None,
         share_count: 0,
+        received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

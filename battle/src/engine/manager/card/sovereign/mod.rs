@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use serde::{Deserialize, Serialize};
 use sonettobuf::{CardData, CardExtraInfo, CardInfo, card_data::CardDataKey, card_info::CardType};
 
@@ -122,7 +123,7 @@ impl CardManager {
             || insert.hero_id <= 0
             || insert.max_position == 0
             || insert.max_position > i32::MAX as usize
-            || insert.team_type != 1
+            || !Side::Attacker.is(insert.team_type)
         {
             return Err(CardCommandError::InvalidCommand);
         }

@@ -57,6 +57,12 @@ pub enum FieldOperation {
     ResolveLevel {
         thresholds: Vec<FieldThreshold>,
     },
+    PrepareReplacement {
+        field_id: i32,
+    },
+    RetireReplaced {
+        field_id: i32,
+    },
     Remove,
 }
 
@@ -74,6 +80,8 @@ pub enum FieldChangeKind {
     Duration,
     Level,
     Removed,
+    Replacing,
+    Replaced,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +98,7 @@ pub struct FieldChange {
 
 impl FieldChange {
     pub fn events(self) -> Vec<BattleEvent> {
-        (self.before != self.after)
+        (self.before != self.after || self.kind == FieldChangeKind::Replacing)
             .then_some(BattleEvent::FieldChanged(
                 crate::engine::event::payload::FieldChangeEvent {
                     origin: self.origin,
@@ -126,6 +134,7 @@ pub struct FieldManager {
     states: HashMap<i32, FieldState>,
     round_transfers: HashMap<i32, i32>,
     deployed_this_round: HashSet<i32>,
+    replacing: HashSet<i32>,
 }
 
 pub(crate) struct FieldPlan {
@@ -136,6 +145,10 @@ pub(crate) struct FieldPlan {
 impl FieldManager {
     pub fn get(&self, team: i32) -> Option<FieldState> {
         self.states.get(&team).copied()
+    }
+
+    pub(crate) fn is_replacing(&self, team: i32) -> bool {
+        self.replacing.contains(&team)
     }
 
     pub(crate) fn states(&self) -> impl Iterator<Item = FieldState> + '_ {
@@ -171,8 +184,20 @@ impl FieldManager {
         let Some(entity_team) = pool.team_type(uid) else {
             return 0;
         };
+        self.team_attributes(catalog, entity_team)
+            .filter_map(|(configured_attr, delta)| {
+                (configured_attr == attr_id as i32).then_some(delta)
+            })
+            .sum()
+    }
+
+    pub(crate) fn team_attributes(
+        &self,
+        catalog: crate::catalog::BattleCatalog,
+        entity_team: i32,
+    ) -> impl Iterator<Item = (i32, i32)> + '_ {
         self.states()
-            .filter_map(|state| {
+            .filter_map(move |state| {
                 let definition = catalog.magic_circle(state.definition.field_id)?;
                 Some(if state.team == entity_team {
                     definition.allied_attributes
@@ -181,10 +206,6 @@ impl FieldManager {
                 })
             })
             .flatten()
-            .filter_map(|(configured_attr, delta)| {
-                (configured_attr == attr_id as i32).then_some(delta)
-            })
-            .sum()
     }
 
     pub(crate) fn plan_command(
@@ -326,7 +347,27 @@ impl FieldManager {
                 state.terminal_progress = terminal_progress(&thresholds);
                 (FieldChangeKind::Level, 0, 0)
             }
+            FieldOperation::PrepareReplacement { field_id } => {
+                if before.is_none_or(|state| state.definition.field_id != field_id)
+                    || !self.replacing.insert(command.team)
+                {
+                    return Err(FieldCommandError::InvalidCommand);
+                }
+                (FieldChangeKind::Replacing, 0, 0)
+            }
+            FieldOperation::RetireReplaced { field_id } => {
+                if before.is_none_or(|state| state.definition.field_id != field_id)
+                    || !self.replacing.remove(&command.team)
+                {
+                    return Err(FieldCommandError::InvalidCommand);
+                }
+                self.states.remove(&command.team);
+                (FieldChangeKind::Replaced, 0, 0)
+            }
             FieldOperation::Remove => {
+                if self.is_replacing(command.team) {
+                    return Err(FieldCommandError::InvalidCommand);
+                }
                 self.states
                     .remove(&command.team)
                     .ok_or(FieldCommandError::MissingField(command.team))?;
@@ -347,7 +388,11 @@ impl FieldManager {
                         .map(|state| state.definition.duration)
                         .unwrap_or_default()
             }
-            FieldChangeKind::Deployed | FieldChangeKind::Level | FieldChangeKind::Removed => 0,
+            FieldChangeKind::Deployed
+            | FieldChangeKind::Level
+            | FieldChangeKind::Removed
+            | FieldChangeKind::Replacing
+            | FieldChangeKind::Replaced => 0,
         };
         Ok(FieldChange {
             origin: command.origin,

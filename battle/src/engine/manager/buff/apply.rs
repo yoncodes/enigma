@@ -2,6 +2,7 @@ use super::grant_plan::{
     FanoutSpec, GrantAction, LayerRefreshPlan, PlannedFanout, PlannedFanoutRefresh,
 };
 use super::*;
+use crate::engine::fight::rules::Side;
 use crate::engine::skill::buff_act::registry::BuffActKind;
 
 #[derive(Clone, Copy)]
@@ -199,7 +200,7 @@ impl BuffManager {
             buff: buff.clone(),
         });
         let added_type_total = if effective {
-            self.record_added(
+            self.count_added(
                 target_uid,
                 buff_id,
                 count_or_layer_from(&buff, Some(definition)),
@@ -262,7 +263,21 @@ impl BuffManager {
                 effective: true,
             },
         )?;
+        let completes_after_copy = fanout.iter().any(|plan| {
+            let spec = &plan.spec;
+            spec.route.target_uid == route.target_uid
+                && crate::engine::skill::buff_act::registry::kind(
+                    spec.rule.opcode,
+                    spec.rule.type_name,
+                ) == Some(BuffActKind::MasterHalo)
+        });
+        if !completes_after_copy && applied.added_type_total.is_some() {
+            self.record_acquisition(route.target_uid, route.buff_id);
+        }
         applied.fanout = self.commit_fanout(hp, applied.buff.uid, fanout);
+        if completes_after_copy && applied.added_type_total.is_some() {
+            self.record_acquisition(route.target_uid, route.buff_id);
+        }
         Some(applied)
     }
 
@@ -286,14 +301,8 @@ impl BuffManager {
         } = plan;
         let mut result = BuffReplaceResult::default();
         match action {
-            GrantAction::Reject(blocker) => {
-                result.rejected =
-                    Some(self.reject_with_blocker(route, definition, args, blocker, uid));
-            }
-            GrantAction::Resist => {
-                let mut resisted = self.reject_with_blocker(route, definition, args, 0, uid);
-                resisted.resisted = true;
-                result.rejected = Some(resisted);
+            GrantAction::Reject(reason) => {
+                result.rejected = Some(self.reject_grant(route, definition, args, reason, uid));
             }
             GrantAction::RefreshCount => {
                 result.refreshed = self.refresh_typed_count_using_uids(
@@ -430,20 +439,19 @@ impl BuffManager {
         })
     }
 
-    fn reject_with_blocker(
+    fn reject_grant(
         &mut self,
         route: BuffRoute,
         definition: &BuffDefinition,
         args: BuffAddArgs,
-        blocker_buff_id: i32,
+        reason: BuffRejection,
         uid: Option<uid_policy::UidAllocationPlan>,
     ) -> BuffRejectResult {
         let uid = uid.unwrap_or_else(|| uid_policy::normal(self, route.target_uid, 0));
         let uid = uid_policy::commit(self, route.target_uid, uid);
         BuffRejectResult {
             target_uid: route.target_uid,
-            blocker_buff_id,
-            resisted: false,
+            reason,
             type_id: definition.effective_type_id(),
             buff: BuffInfo {
                 buff_id: Some(route.buff_id),
@@ -526,11 +534,13 @@ impl BuffManager {
         &self,
         target_uid: i64,
         incoming_status: BuffStatus,
-    ) -> Option<(i32, i64, command::ConsumeAction)> {
+    ) -> Option<(BuffRejection, i64, command::ConsumeAction)> {
         let target_team = self.team_type(target_uid);
         self.buffs.iter().find_map(|active| {
             let definition = active.definition.as_ref()?;
             definition.features().iter().find_map(|feature| {
+                let buff_id = active.buff.buff_id.unwrap_or_default();
+                let mut reason = BuffRejection::Blocked(buff_id);
                 let action = match feature.kind {
                     Some(BuffActKind::Immunity)
                         if active.owner_uid == target_uid
@@ -544,6 +554,17 @@ impl BuffManager {
                                 == Some(incoming_status)
                             && active.buff.count.unwrap_or_default() > 0 =>
                     {
+                        let act_id = *feature.values.first()?;
+                        let act = crate::engine::skill::buff_act::registry::find(
+                            act_id,
+                            &feature.act_type,
+                        )?
+                        .key;
+                        reason = BuffRejection::TimedImmunity {
+                            buff_id,
+                            carrier_uid: active.buff.uid?,
+                            act,
+                        };
                         Self::resolve_active_consume_action(
                             active,
                             1,
@@ -573,11 +594,7 @@ impl BuffManager {
                     }
                     _ => return None,
                 };
-                Some((
-                    active.buff.buff_id.unwrap_or_default(),
-                    active.owner_uid,
-                    action,
-                ))
+                Some((reason, active.owner_uid, action))
             })
         })
     }
@@ -659,7 +676,12 @@ impl BuffManager {
         promoted_uid: Option<i64>,
     ) -> Option<BuffUpdateResult> {
         let (index, next_layer, next_duration) = match plan {
-            LayerRefreshPlan::NoChange => return None,
+            LayerRefreshPlan::NoChange { acquisition } => {
+                if let Some(buff_id) = acquisition {
+                    self.record_acquisition(target_uid, buff_id);
+                }
+                return None;
+            }
             LayerRefreshPlan::Echo { buff_uid } => {
                 let active = self.buffs.iter().find(|active| {
                     active.owner_uid == target_uid && active.buff.uid == Some(buff_uid)
@@ -835,6 +857,9 @@ impl BuffManager {
             );
         }
         child.derived_by = Some(spec.rule);
+        if child.added_type_total.is_some() {
+            self.record_acquisition(spec.route.target_uid, spec.route.buff_id);
+        }
         Some(child)
     }
 
@@ -916,9 +941,9 @@ impl BuffManager {
     }
 
     pub(super) fn allocator_for(&mut self, team_type: i32) -> &mut BuffUidAllocator {
-        if self.shared_uid_lane {
+        if self.uses_shared_uid_lane() {
             &mut self.attacker
-        } else if team_type == 2 {
+        } else if Side::Defender.is(team_type) {
             &mut self.defender
         } else {
             &mut self.attacker

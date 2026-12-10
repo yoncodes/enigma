@@ -246,6 +246,139 @@ fn count_frame_changes(
 }
 
 #[test]
+fn opening_resets_conduit_after_shadow_cloak_before_baby_tooth() {
+    use crate::engine::manager::conduit::ConduitChange;
+    use crate::engine::skill::buff_act::raspberry::CapacityResult;
+
+    init_config();
+    let defender = FightEntityInfo {
+        uid: Some(-1),
+        team_type: Some(2),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3053),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    passive_skill: vec![30530150, 30530151],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+            ],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    for target in [10, 20] {
+        managers
+            .buff
+            .add(&managers.hp, 20, target, 31250151, 0)
+            .unwrap();
+    }
+    let (opening, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+    let capacities = opening
+        .outcomes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, outcome)| {
+            matches!(outcome, RuleOutcome::RaspberryCapacity(result)
+                if matches!(result.as_ref(), CapacityResult::Applied(_)))
+            .then_some(index)
+        })
+        .collect::<Vec<_>>();
+    let resets = opening
+        .outcomes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, outcome)| {
+            matches!(
+                outcome,
+                RuleOutcome::Conduit(ConduitChange::PowersReset { team: 1 })
+            )
+            .then_some(index)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(capacities.len(), 2);
+    assert_eq!(resets.len(), 1);
+    assert!(capacities[1] < resets[0]);
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&opening.frames, FightVersion::V7)
+            .unwrap();
+    let reset_step = steps
+        .iter()
+        .position(|step| {
+            step_contains_effect(
+                step,
+                sonettobuf::effect_type_enum::EffectType::Devicepowerclear as i32,
+            )
+        })
+        .unwrap();
+    let consume_step = steps
+        .iter()
+        .position(|step| step_deletes_buff(step, 30530201))
+        .unwrap();
+    assert!(reset_step < consume_step);
+}
+
+#[test]
+fn opening_health_lane_requires_authored_effect_time() {
+    use crate::engine::event::subscription::ReactionTiming;
+
+    let before_clear = drain::ReactionLane::OpeningHealthSettlement;
+    let after_clear = drain::ReactionLane::OpeningBuffActsBeforeSettlement;
+    let admits = |lane: drain::ReactionLane, effect_time| {
+        lane.accepts_buff_act(
+            1042,
+            "Raspberry",
+            Some(effect_time),
+            ReactionTiming::Immediate,
+        )
+    };
+    assert!(admits(before_clear, 103));
+    assert!(!admits(before_clear, 104));
+    assert!(!admits(after_clear, 103));
+    assert!(admits(after_clear, 104));
+}
+
+#[test]
 fn version_seven_opening_checks_round_start_skills_before_reset_and_buff_acts() {
     init_config();
     let fight = Fight {
@@ -433,6 +566,7 @@ fn anjo_contract_is_offered_once_during_opening_and_not_on_later_rounds() {
         &catalog,
         SetupStage::EnterBattleStatic,
         0,
+        None,
     )
     .unwrap();
     assert_eq!(subscribers.len(), 1);
@@ -914,6 +1048,7 @@ fn twins_round_start_passive_adds_the_captured_precast_card() {
             &catalog,
             SetupStage::RoundStartCondition,
             101,
+            None,
         )
         .unwrap()
         .is_empty()
