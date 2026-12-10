@@ -122,6 +122,27 @@ fn ui_filtered_passives_come_with_their_insight_level() {
     assert!(at(2).contains(&30660191));
 }
 
+#[test]
+fn portrait_levels_exchange_passives_at_an_ex_level_facet() {
+    init_config();
+    let skills = |rank, portrait| {
+        Passive::loadout(
+            crate::test_support::game_data(),
+            3053,
+            portrait,
+            None,
+            Some((305301, rank)),
+        )
+        .into_iter()
+        .map(|passive| passive.skill_id)
+        .collect::<Vec<_>>()
+    };
+    let exchanged = skills(4, 4);
+    assert!(exchanged.contains(&30530156) && exchanged.contains(&30530157));
+    let below = skills(3, 4);
+    assert!(!below.contains(&30530156) && !below.contains(&30530157));
+}
+
 fn destiny_build_skills(hero_id: i32, destiny_stone: i32, destiny_rank: i32) -> Vec<i32> {
     Passive::for_build(
         crate::test_support::game_data(),

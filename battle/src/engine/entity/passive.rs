@@ -79,6 +79,13 @@ impl Passive {
             hero.destiny_stone,
             hero.destiny_rank,
         ));
+        Self::apply_ex_level_exchanges(
+            game,
+            &mut passives,
+            hero.destiny_stone,
+            hero.destiny_rank,
+            hero.ex_skill_level,
+        );
         if let Some(gear) = game.equipped_gear(hero.hero_id, &hero.extra_str, hero.ex_skill_level) {
             if !gear.exchange_skills.trim().is_empty() {
                 tracing::warn!(
@@ -191,6 +198,7 @@ impl Passive {
             destiny_stone,
             destiny_rank,
         ));
+        Self::apply_ex_level_exchanges(game, &mut passives, destiny_stone, destiny_rank, ex_level);
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
@@ -239,10 +247,32 @@ impl Passive {
             destiny_stone,
             destiny_rank,
         ));
+        Self::apply_ex_level_exchanges(game, &mut passives, destiny_stone, destiny_rank, ex_level);
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
         passives
+    }
+
+    fn apply_ex_level_exchanges(
+        game: &config::GameDB,
+        passives: &mut [PassiveSkill],
+        destiny_stone: i32,
+        destiny_rank: i32,
+        ex_level: i32,
+    ) {
+        for exchanges in Destiny::ex_level_exchanges(game, destiny_stone, destiny_rank, ex_level) {
+            for passive in passives.iter_mut() {
+                if let Some(&exchanged) = exchanges.get(&passive.skill_id) {
+                    passive.skill_id = exchanged;
+                    passive.source = PassiveSource {
+                        kind: PassiveSourceKind::Destiny,
+                        rank: destiny_rank,
+                        source_id: destiny_stone,
+                    };
+                }
+            }
+        }
     }
 
     fn destiny_level_passives(

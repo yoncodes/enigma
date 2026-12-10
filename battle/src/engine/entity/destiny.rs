@@ -80,6 +80,37 @@ impl Destiny {
         Some(exchanges)
     }
 
+    // One map per Portrait level, applied in order; only facet levels marked ex_level_exchange use them.
+    pub(super) fn ex_level_exchanges(
+        game: &config::GameDB,
+        facets_id: i32,
+        rank: i32,
+        ex_level: i32,
+    ) -> Vec<HashMap<i32, i32>> {
+        let enabled = game.character_destiny_facets.iter().any(|row| {
+            facets_id > 0
+                && row.facets_id == facets_id
+                && row.level == rank
+                && row.ex_level_exchange
+        });
+        if !enabled {
+            return Vec::new();
+        }
+        let mut rows = game
+            .destiny_facets_ex_level
+            .iter()
+            .filter(|row| row.hero_id == facets_id && row.skill_level <= ex_level)
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|row| row.skill_level);
+        rows.into_iter()
+            .map(|row| {
+                let mut exchanges = HashMap::new();
+                Self::parse_exchange_into(&row.exchange_skill, &mut exchanges);
+                exchanges
+            })
+            .collect()
+    }
+
     pub fn unique_skill_point(game: &config::GameDB, facets_id: i32, rank: i32) -> Option<&str> {
         game.character_destiny_facets
             .iter()
