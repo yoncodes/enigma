@@ -83,7 +83,7 @@ fn run() -> anyhow::Result<()> {
             preview_output_text(&output_value, &original, original_text)?,
         )?;
         println!(
-            "{} fight={} round={} cards={} loadout={} passives={} build={}",
+            "{} fight={} round={} cards={} loadout={} passives={} passive-notes={} build={}",
             output.display(),
             if fight_matches { "MATCH" } else { "DIFF" },
             if round_matches { "MATCH" } else { "DIFF" },
@@ -98,6 +98,7 @@ fn run() -> anyhow::Result<()> {
             } else {
                 "DIFF"
             },
+            loadout.live_only_passives.len(),
             build_metadata_source(&input)?,
         );
     }
