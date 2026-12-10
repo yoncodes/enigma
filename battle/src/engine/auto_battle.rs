@@ -1,4 +1,5 @@
 use crate::engine::fight::rules::Side;
+use crate::engine::fight::versions::FightVersion;
 use std::{cmp::Reverse, collections::HashSet, fmt};
 
 use sonettobuf::{
@@ -494,7 +495,12 @@ fn assist_boss_operation(
         .filter_map(RoundCommand::from_oper)
         .filter(|command| matches!(command, RoundCommand::UseAssistBoss { .. }))
         .count() as i32;
-    if !managers.assist_cooldown.can_queue(used > 0) {
+    let available = if managers.fight_version() == FightVersion::V7 {
+        managers.assist_cooldown.can_queue(used > 0)
+    } else {
+        info.curr_cd.unwrap_or_default() <= 0
+    };
+    if !available {
         return None;
     }
     if info

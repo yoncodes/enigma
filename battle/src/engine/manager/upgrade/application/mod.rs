@@ -1,3 +1,4 @@
+use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     manager::{
         BattleManagers,
@@ -26,10 +27,16 @@ impl BattleManagers {
             .ok()?;
         let origin = change.offer_origin?;
         let selection = change.selection.as_ref()?;
-        let removed_buffs =
-            self.remove_upgrade_buffs(owner_uid, origin, &selection.del_buff_ids)?;
-        let mut card_changes = self.apply_upgrade_identity(owner_uid, origin, selection)?;
-        card_changes.entity = Some(self.entity_snapshot(owner_uid)?);
+        let (card_changes, removed_buffs) = if self.fight_version() == FightVersion::V7 {
+            let removed = self.remove_upgrade_buffs(owner_uid, origin, &selection.del_buff_ids)?;
+            let mut cards = self.apply_upgrade_identity(owner_uid, origin, selection)?;
+            cards.entity = Some(self.entity_snapshot(owner_uid)?);
+            (cards, removed)
+        } else {
+            let cards = self.apply_upgrade_identity(owner_uid, origin, selection)?;
+            let removed = self.remove_upgrade_buffs(owner_uid, origin, &selection.del_buff_ids)?;
+            (cards, removed)
+        };
         let granted_buffs = selection
             .add_buff_ids
             .iter()

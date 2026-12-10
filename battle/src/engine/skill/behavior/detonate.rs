@@ -2,6 +2,7 @@ use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
     event::kind::EventKind,
+    fight::versions::FightVersion,
     manager::{
         buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
         hp::HpCommand,
@@ -129,7 +130,12 @@ impl BehaviorHandler for Handler {
                     target_uid: context.target_uid,
                     selector: BuffRemoveSelector::Uid(buff_uid),
                 };
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(remove)))
+                let command = if version == FightVersion::V7 {
+                    BuffCommand::RemoveDetonated(remove)
+                } else {
+                    BuffCommand::Remove(remove)
+                };
+                RuleOp::Command(BattleCommand::Buff(command))
             }));
         }
         Some(effects)
