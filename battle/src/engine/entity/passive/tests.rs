@@ -181,6 +181,23 @@ fn isolde_euphoria_adds_interlude_and_intermezzo_passives() {
 }
 
 #[test]
+fn each_euphoria_level_adds_its_own_unlinked_passive() {
+    init_config();
+    let levels = [30510144, 30510145, 30510146, 30510147];
+    for rank in 0..=4 {
+        let skills = destiny_build_skills(3051, 305101, rank);
+        for (level, skill_id) in (1..).zip(levels) {
+            assert_eq!(
+                skills.contains(&skill_id),
+                level <= rank,
+                "rank {rank} skill {skill_id}"
+            );
+        }
+    }
+    assert!(destiny_build_skills(3047, 304701, 3).contains(&30470171));
+}
+
+#[test]
 fn mercuria_euphoria_two_adds_the_round_start_rank_passive() {
     init_config();
     assert!(!destiny_build_skills(3095, 309501, 1).contains(&309501511));
