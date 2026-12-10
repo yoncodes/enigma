@@ -58,6 +58,8 @@ fn carrier_is_consumed_after_the_hit_batch_at_hit_passives() {
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert_damage_rate(100, 1_000);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 100,
@@ -83,7 +85,7 @@ fn carrier_is_consumed_after_the_hit_batch_at_hit_passives() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     let ops = rule_ops(&managers, &catalog, &subscriber, &event).unwrap();

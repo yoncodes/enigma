@@ -50,8 +50,9 @@ pub(super) fn settle(
     } = deaths;
     // Death-sensitive reactions declared before settlement get one
     // chance to change HP before death transitions are finalized.
+    let mut redefeated = Vec::new();
     if managers.terminal_outcome().is_none() && !pending_deaths.is_empty() {
-        drain_death_settlement_queue(
+        redefeated = drain_death_settlement_queue(
             crate::engine::runtime::drain::DrainAccess {
                 managers,
                 pool,
@@ -83,6 +84,7 @@ pub(super) fn settle(
         .collect::<Vec<_>>();
     let settled_deaths = pending_deaths
         .into_iter()
+        .chain(redefeated)
         .filter(|death| managers.hp.is_current_death(*death))
         .collect::<Vec<_>>();
     if settles_death_immediately

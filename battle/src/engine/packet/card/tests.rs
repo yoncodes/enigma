@@ -151,6 +151,36 @@ fn card_energy_change_projects_changed_positions_and_deltas() {
 }
 
 #[test]
+fn use_cards_lists_the_assist_boss_card_in_queue_order() {
+    use crate::engine::round::command::PlayerQueuedAction;
+
+    let effect = CardPacket::use_cards(&[
+        PlayerQueuedAction::Card(Box::new(CardInfo {
+            uid: Some(10),
+            skill_id: Some(100),
+            ..Default::default()
+        })),
+        PlayerQueuedAction::AssistBoss(Box::new(CardInfo {
+            uid: Some(-1),
+            skill_id: Some(370001001),
+            hero_id: Some(1234),
+            ..Default::default()
+        })),
+        PlayerQueuedAction::Card(Box::new(CardInfo {
+            uid: Some(11),
+            skill_id: Some(200),
+            ..Default::default()
+        })),
+    ]);
+
+    let uids: Vec<_> = effect.card_info_list.iter().map(|card| card.uid).collect();
+    assert_eq!(uids, vec![Some(10), Some(-1), Some(11)]);
+    let assist = &effect.card_info_list[1];
+    assert_eq!(assist.uid, Some(-1));
+    assert_eq!(assist.hero_id, Some(1234));
+}
+
+#[test]
 fn card_packets_render_absent_scalar_metadata_as_wire_defaults() {
     let effect = CardPacket::use_cards(&[crate::engine::round::command::PlayerQueuedAction::Card(
         Box::new(CardInfo {
@@ -198,4 +228,23 @@ fn play_around_rank_up_is_owned_by_the_player_team() {
     assert_eq!(effect.team_type, Some(1));
     assert_eq!(effect.effect_num1, Some(1));
     assert_eq!(effect.card_info.unwrap().card_type, Some(0));
+}
+
+#[test]
+fn failed_queued_rank_change_carries_the_attempted_direction() {
+    use crate::engine::manager::card::CardRankFailure;
+
+    for (requested_delta, direction) in [(1, "1"), (2, "1"), (-1, "0")] {
+        let effect = CardPacket::play_around_rank_failure(&CardRankFailure {
+            owner_uid: 10,
+            card_index: 4,
+            card: Box::new(CardInfo::default()),
+            requested_delta,
+        });
+        assert_eq!(
+            effect.effect_type,
+            Some(EffectType::Playchangerankfail as i32)
+        );
+        assert_eq!(effect.reserve_str.as_deref(), Some(direction));
+    }
 }

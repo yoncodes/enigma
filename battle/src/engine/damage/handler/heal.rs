@@ -1,15 +1,21 @@
 use crate::engine::{
     damage::scale_permille,
     entity::attr::AttrId,
-    manager::BattleManagers,
+    manager::{
+        BattleManagers,
+        hp::{HpCommand, HpHeal, HpHealKind},
+    },
     skill::{
+        behavior::BehaviorOpContext,
         buff_act::{is_kind, registry::BuffActKind},
         effect::ParsedBehavior,
+        rule::{
+            CommandOrigin,
+            output::{BattleCommand, RuleOp},
+        },
         target::TargetPool,
     },
 };
-
-const BURN_HEALING_TAKEN: i32 = -150;
 
 pub(super) fn is_full_restore(behavior: &ParsedBehavior) -> bool {
     matches!(
@@ -18,25 +24,70 @@ pub(super) fn is_full_restore(behavior: &ParsedBehavior) -> bool {
     )
 }
 
-pub(super) fn attribute_amount(
-    source_uid: i64,
-    target_uid: i64,
-    managers: &BattleManagers,
-    attack_attributes: &[(AttrId, i32)],
+mod missing_hp;
+pub use missing_hp::MissingHpHeal;
+
+pub(super) fn noncritical_ops(
+    context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
-) -> Option<i32> {
-    let [mode, attr_id, rate] = behavior.args.as_slice() else {
+    origin: CommandOrigin,
+) -> Option<Vec<RuleOp>> {
+    let [mode, raw_attr, rate] = behavior.args.as_slice() else {
         return None;
     };
+    let source_uid = context.source_uid;
+    let target_uid = context.target_uid;
+    let attr = AttrId::from_raw(*raw_attr)?;
     let basis_uid = if *mode == 0 { source_uid } else { target_uid };
-    let basis = managers.origin_attribute(basis_uid, AttrId::from_raw(*attr_id)?);
-    Some(modified(
+    let repeats = context.transfer_count.max(0);
+    if repeats > 1 && attr == AttrId::LostHp {
+        let heal = MissingHpHeal {
+            origin,
+            source_uid,
+            target_uid,
+            basis_uid,
+            rate: *rate,
+            config_effect: behavior.config_effect,
+            healing_done: attack_healing_done(&context.modifiers.attack_attributes),
+        };
+        return Some(
+            (0..repeats)
+                .map(|_| RuleOp::Command(BattleCommand::MissingHpHeal(heal)))
+                .collect(),
+        );
+    }
+    let basis = context.managers.origin_attribute(basis_uid, attr);
+    let amount = modified(
         scale_permille(basis, *rate),
         source_uid,
         target_uid,
-        managers,
-        attack_attributes,
-    ))
+        context.managers,
+        &context.modifiers.attack_attributes,
+    );
+    if amount <= 0 {
+        return Some(Vec::new());
+    }
+    let heal = HpCommand::Heal(HpHeal {
+        origin,
+        source_uid,
+        target_uid,
+        amount,
+        config_effect: behavior.config_effect,
+        kind: HpHealKind::Normal,
+    });
+    Some(
+        (0..repeats)
+            .map(|_| RuleOp::Command(BattleCommand::Hp(heal)))
+            .collect(),
+    )
+}
+
+fn attack_healing_done(attributes: &[(AttrId, i32)]) -> i32 {
+    attributes
+        .iter()
+        .filter(|(attr, _)| *attr == AttrId::HealingDone)
+        .map(|(_, delta)| *delta)
+        .sum()
 }
 
 pub(super) fn two_attribute_amount(
@@ -72,13 +123,7 @@ pub(crate) fn modified(
         return 0;
     }
     let (healing_done, healing_taken) = modifier_rates(source_uid, target_uid, managers);
-    let healing_done = healing_done.saturating_add(
-        attack_attributes
-            .iter()
-            .filter(|(attr, _)| *attr == AttrId::HealingDone)
-            .map(|(_, delta)| *delta)
-            .sum::<i32>(),
-    );
+    let healing_done = healing_done.saturating_add(attack_healing_done(attack_attributes));
     scale_permille(scale_permille(base, healing_done), healing_taken).max(1)
 }
 
@@ -133,20 +178,24 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
             )
         })
         .sum::<i32>()
-        + managers
-            .catalog()
-            .burn_buff_type_id()
-            .filter(|type_id| {
-                managers
-                    .buff
-                    .has_active_buff_id_or_type(target_uid, *type_id)
-            })
-            .map_or(0, |_| BURN_HEALING_TAKEN);
+        - burn_healing_taken_reduction(target_uid, managers);
     let healing_taken = healing_taken.saturating_sub(injury);
     (
         1000_i32.saturating_add(healing_done).max(0),
         1000_i32.saturating_add(healing_taken).max(0),
     )
+}
+
+// Burn's first argument is its Healing Taken reduction, which does not stack.
+fn burn_healing_taken_reduction(target_uid: i64, managers: &BattleManagers) -> i32 {
+    managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .filter(|feature| feature.owner_uid == target_uid && is_kind(feature, BuffActKind::Burn))
+        .filter_map(|feature| feature.values.get(1).copied())
+        .max()
+        .unwrap_or_default()
 }
 
 fn injury_rate(target_uid: i64, managers: &BattleManagers) -> i32 {

@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::fight::versions::FightVersion;
 use std::{cmp::Reverse, collections::HashSet, fmt};
 
@@ -6,6 +7,7 @@ use sonettobuf::{
 };
 
 use crate::engine::{
+    diagnostics::{self, TraceArea},
     manager::{
         BattleManagers,
         card::{
@@ -154,7 +156,9 @@ pub(crate) fn plan(
                 .catalog()
                 .battle_win_target_model(fight.battle_id?)?;
             pool.entities()
-                .find(|entity| entity.model_id == model_id && pool.team_type(entity.uid) == Some(2))
+                .find(|entity| {
+                    entity.model_id == model_id && Side::Defender.is(pool.team_type(entity.uid))
+                })
                 .map(|entity| entity.uid)
         });
     let mut missing_roots: Vec<i32> = managers
@@ -183,11 +187,11 @@ pub(crate) fn plan(
     };
     let mut devices = devices_opers;
     conduit::select_groups(managers, &pool, catalog, determinism, context, &mut devices);
-    if managers.fight_version() == FightVersion::V7
-        && request.opers.is_empty()
+    if request.opers.is_empty()
         && !redealt
         && let Some(team) = fight.attacker.as_ref()
-        && let Some(skill) = tuning::recommend(team, round_state.power, &pool, managers, catalog)
+        && let Some(skill) =
+            tuning::recommend(team, managers.player.power(), &pool, managers, catalog)
     {
         if snapshot.card_pick.is_some() {
             return Err(AutoBattleError::UnappliedCardObservation);
@@ -237,7 +241,7 @@ fn plan_cards(
         });
     let preparation_aim = !request.opers.is_empty()
         && ordinary_hand
-        && dynamo_opening::opens(fight, managers.fight_version())
+        && dynamo_opening::opens(fight)
         && dynamo_opening::has_channel(
             &queue.cards,
             managers,
@@ -268,8 +272,7 @@ fn plan_cards(
                     matches!(live_pool.skill_slot(managers, uid, skill_id), 1 | 2)
                 })
         });
-    let mut dynamo_opening =
-        dynamo_opening::Order::new(fight, managers.fight_version(), ordinary_queue);
+    let mut dynamo_opening = dynamo_opening::Order::new(fight, ordinary_queue);
     let selected_power_types = conduit::selected_power_types(managers, planned_devices);
     let mut opers = assist_boss_operation(
         fight,
@@ -282,11 +285,10 @@ fn plan_cards(
     )
     .into_iter()
     .collect::<Vec<_>>();
-    let queue_setup = managers.fight_version() == FightVersion::V7 && ordinary_queue;
+    let queue_setup = ordinary_queue;
     let mut vision_order =
         (queue_setup && opers.is_empty()).then(sovereign::vision::Order::default);
     let mut opening_setup = basic_opening
-        && managers.fight_version() == FightVersion::V7
         && opers.is_empty()
         && queue
             .cards
@@ -299,6 +301,14 @@ fn plan_cards(
         catalog,
         determinism,
     };
+    let trace = diagnostics::enabled(TraceArea::Auto);
+    if trace {
+        eprintln!(
+            "auto plan round={} action_clock={}",
+            fight.cur_round.unwrap_or(1),
+            round_state.cur_round
+        );
+    }
     loop {
         let choices = queue
             .cards
@@ -325,8 +335,7 @@ fn plan_cards(
                 dynamo_opening: &mut dynamo_opening,
                 vision_order: vision_order.as_ref(),
                 card_pick: card_pick.filter(|pick| {
-                    managers.fight_version() == FightVersion::V7
-                        && request.opers.is_empty()
+                    request.opers.is_empty()
                         && planned_devices.is_empty()
                         && pick.follows(&opers, &queue.cards)
                 }),
@@ -427,6 +436,9 @@ fn plan_cards(
             played: queue.cards.played(),
         },
     );
+    if trace {
+        eprintln!("auto planned operations={opers:?}");
+    }
     Ok(Some(CardPlan { opers }))
 }
 
@@ -478,14 +490,19 @@ fn assist_boss_operation(
     let team = fight.attacker.as_ref()?;
     let source_uid = team.assist_boss.as_ref()?.uid?;
     let info = team.assist_boss_info.as_ref()?;
-    if info.curr_cd.unwrap_or_default() > 0 {
-        return None;
-    }
     let used = prefix
         .iter()
         .filter_map(RoundCommand::from_oper)
         .filter(|command| matches!(command, RoundCommand::UseAssistBoss { .. }))
         .count() as i32;
+    let available = if managers.fight_version() == FightVersion::V7 {
+        managers.assist_cooldown.can_queue(used > 0)
+    } else {
+        info.curr_cd.unwrap_or_default() <= 0
+    };
+    if !available {
+        return None;
+    }
     if info
         .round_use_limit
         .is_some_and(|limit| limit > 0 && used >= limit)
@@ -576,11 +593,16 @@ fn apply_prefix(
         normal_ap,
         played_owners,
     } = queue;
+    let mut assist_queued = false;
     for oper in opers {
         let Some(command) = RoundCommand::from_oper(oper) else {
             return Ok(false);
         };
         if matches!(command, RoundCommand::UseAssistBoss { .. }) {
+            if !managers.assist_cooldown.can_queue(assist_queued) {
+                return Ok(false);
+            }
+            assist_queued = true;
             continue;
         }
         let mut played = None;
@@ -625,9 +647,6 @@ fn apply_prefix(
                     return Ok(false);
                 };
                 let identity = card_identity(card, chosen_skill_id).or_else(|| {
-                    if managers.fight_version() != FightVersion::V7 {
-                        return None;
-                    }
                     delegated_ultimate::skill(card, catalog)
                         .map(|skill| (crate::engine::fight::rules::ATTACKER_SIDE_UID, skill))
                 });
@@ -923,9 +942,7 @@ fn best_candidate(
         .iter()
         .any(|candidate| candidate.ultimate && !candidate.free);
     let sovereign_order = sovereign::Order::new(&candidates);
-    let precast = (managers.fight_version() == FightVersion::V7)
-        .then(|| delegated_ultimate::pick(cards, context, preferred_target))
-        .flatten();
+    let precast = delegated_ultimate::pick(cards, context, preferred_target);
     let has_precast = precast.is_some();
     let sovereign_waits = |candidate: &Candidate| {
         has_precast
@@ -958,6 +975,23 @@ fn best_candidate(
         )
     };
     let best = candidates.iter().max_by_key(|candidate| rank(candidate));
+    if diagnostics::enabled(TraceArea::Auto) {
+        let pick_number = queue.cards.played().len() + 1;
+        let rank_leader = best.map(|candidate| candidate.card_index + 1);
+        eprintln!(
+            "auto pick={pick_number} ap={} requested_aim={preferred_target:?} rank_leader={rank_leader:?}",
+            queue.normal_ap
+        );
+        for candidate in &candidates {
+            eprintln!(
+                "auto pick={pick_number} hand_slot={} resource_kind={} resource={} rank={:?} {candidate:?}",
+                candidate.card_index + 1,
+                managers.ex_point.kind(candidate.source_uid),
+                managers.ex_point.get(candidate.source_uid),
+                rank(candidate)
+            );
+        }
+    }
     if let Some(pick) = precast
         && best.is_none_or(|candidate| {
             sovereign_waits(candidate) || (!candidate.ultimate && !candidate.free)

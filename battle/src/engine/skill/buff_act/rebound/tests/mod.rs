@@ -91,6 +91,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -233,6 +234,7 @@ fn ignored_rebound_emits_no_reflected_damage() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -305,6 +307,7 @@ fn damage_based_rebound_uses_damage_taken_and_consumes_trigger_count() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })

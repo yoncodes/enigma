@@ -34,10 +34,12 @@ use crate::engine::{
 };
 
 mod access;
+mod assist_action;
 mod command_dispatch;
 mod command_prepare;
 mod convert_and_use;
 mod defeat;
+mod defeating_hit;
 mod entry;
 mod field_level;
 mod fight_tasks;
@@ -50,6 +52,7 @@ mod share_receipts;
 mod shield_counter;
 mod skill_dispatch;
 mod state;
+mod summon_entry;
 
 pub(crate) use access::BattleAccess;
 use command_dispatch::drain_command;
@@ -57,8 +60,8 @@ use defeat::settle_defeat;
 pub use entry::*;
 pub(super) use model::{DefenderCardCleanupOwner, attack_has_no_target};
 use model::{
-    DrainBudget, QueuedOp, ReactionBatch, SubscriberContext, SubscriberDeathGroup,
-    assign_subscriber_death_groups, queued_death_event_group_completion,
+    DrainBudget, IndependentParent, QueuedOp, ReactionBatch, SubscriberContext,
+    SubscriberDeathGroup, assign_subscriber_death_groups, queued_death_event_group_completion,
     queued_death_event_group_settlement, queued_death_settlement,
     queued_defeated_entity_halo_cleanup, queued_defeated_owner_card_cleanup,
     queued_terminal_settlement, required_buff_act_definition,
@@ -184,7 +187,7 @@ fn reaction_already_fired(
     let key = (
         invocation.plan.source_uid,
         invocation.plan.skill_id,
-        invocation.condition_slot,
+        invocation.condition_slots.single(),
         condition_key,
     );
     match definition.reaction_multiplicity {
@@ -271,7 +274,7 @@ fn drain_state_queue(
         skill_execution,
         frame_path,
         parent_path,
-        frame_group,
+        mut frame_group,
         independent_parent_group,
         frame_owner,
         subscriber,
@@ -337,9 +340,37 @@ fn drain_state_queue(
                         .is_some_and(|team| team != winning_team)
                 })
         {
-            continue;
+            if !defeating_hit::completes_receipt(managers, &trigger, &op, frame_owner.as_ref()) {
+                continue;
+            }
+            frame_group = None;
         }
-        let parent_path = if let Some(group) = &independent_parent_group {
+        let parent_path = if let Some(IndependentParent::SharedRoot { root, wrapper }) =
+            &independent_parent_group
+        {
+            let existing = wrapper.borrow().clone();
+            let path = existing.unwrap_or_else(|| {
+                let existing_root = root.borrow().clone();
+                let root_path = existing_root.unwrap_or_else(|| {
+                    let path = push_root(
+                        &mut result.frames,
+                        FrameOwner::Command,
+                        frame_trigger(&trigger),
+                    );
+                    *root.borrow_mut() = Some(path.clone());
+                    path
+                });
+                let path = push_child(
+                    &mut result.frames,
+                    &root_path,
+                    FrameOwner::EventRule,
+                    frame_trigger(&trigger),
+                );
+                *wrapper.borrow_mut() = Some(path.clone());
+                path
+            });
+            Some(path)
+        } else if let Some(IndependentParent::PerSkill(group)) = &independent_parent_group {
             let existing = group.borrow().clone();
             let path = existing.unwrap_or_else(|| {
                 let root = push_root(
@@ -391,6 +422,10 @@ fn drain_state_queue(
                 }
                 result.outcomes.append(&mut promoted.outcomes);
                 result.events.append(&mut promoted.events);
+            }
+            RuleOp::CompleteCombatantSummons(entrants) => {
+                let cast = frame_path.expect("summon completion keeps its cast frame");
+                summon_entry::release(queue, &cast, entrants);
             }
             RuleOp::DeathEventGroupComplete(group) => {
                 let parent_path = parent_path
@@ -680,7 +715,7 @@ fn drain_death_settlement_queue(
     queue: VecDeque<QueuedOp>,
 
     deaths: &[crate::engine::manager::hp::PendingDeath],
-) -> Result<(), DrainError> {
+) -> Result<Vec<crate::engine::manager::hp::PendingDeath>, DrainError> {
     let DrainAccess {
         managers,
         pool,
@@ -689,10 +724,10 @@ fn drain_death_settlement_queue(
         result,
         state,
     } = access;
-    state.enter_death_settlement(deaths);
+    state.defeats.enter(deaths);
     let nested = drain_nested_queue(managers, pool, catalog, determinism, queue, result, state);
-    state.leave_death_settlement();
-    nested
+    let redefeated = state.defeats.leave();
+    nested.map(|()| redefeated)
 }
 
 fn drain_defeated_entity_halo_cleanup(
@@ -725,7 +760,7 @@ fn commit_terminal(
     state: &DrainState,
     events: &mut Vec<BattleEvent>,
 ) {
-    if !state.death_settlement_in_progress()
+    if !state.defeats.in_progress()
         && managers.terminal_outcome().is_none()
         && context.battle_id > 0
         && let Some(outcome) = crate::engine::round::outcome::terminal_outcome_for_battle_id(
@@ -791,7 +826,6 @@ fn attach_relation(
     use crate::engine::skill::condition::registry::ConsequencePolicy;
 
     let relation = match consequence {
-        ConsequencePolicy::ChildBuffGrant => BuffGrantRelation::Child,
         ConsequencePolicy::NormalBuffGrant => BuffGrantRelation::Normal,
         ConsequencePolicy::AllyActionBuffGrant => BuffGrantRelation::AllyAction,
         _ => return command,

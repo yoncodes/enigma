@@ -69,7 +69,8 @@ pub(super) fn project_card(
         CardChangeKind::Setup
         | CardChangeKind::AiSkillPrepared
         | CardChangeKind::ActionPhaseCompleted
-        | CardChangeKind::PostActionRefillStarted => Vec::new(),
+        | CardChangeKind::PostActionRefillStarted
+        | CardChangeKind::AssistActionQueued => Vec::new(),
         CardChangeKind::AiQueueRefreshed => Vec::new(),
         CardChangeKind::AiQueueSet | CardChangeKind::AiCastRecorded => Vec::new(),
         CardChangeKind::TeamCardsSet => Vec::new(),
@@ -174,7 +175,6 @@ pub(super) fn project_card(
         CardChangeKind::CastChannelRecorded
         | CardChangeKind::CastChannelResolved
         | CardChangeKind::CastChannelRemoved => Vec::new(),
-        CardChangeKind::QueuedRankChanged => Vec::new(),
         CardChangeKind::DeckTopRanksChanged => Vec::new(),
         CardChangeKind::HandRankChanged => {
             let entity = changes
@@ -276,6 +276,8 @@ pub(super) fn project_card(
         },
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
+        | CardChangeKind::TuningRemoved
+        | CardChangeKind::TuningPrecastAdded
         | CardChangeKind::SovereignInserted => changes
             .operation
             .clone()

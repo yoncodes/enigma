@@ -12,16 +12,22 @@ pub const fn definition(
         strict_arguments: metadata.strict_arguments,
         role: metadata.role,
         qualifies_driver: metadata.qualifies_driver,
+        required_event_driver: metadata.required_event_driver,
+        required_behavior: metadata.required_behavior,
+        behavior_trigger: metadata.behavior_trigger,
         read_timing: metadata.read_timing,
         dependencies: metadata.dependencies,
         dependency_phase: metadata.dependency_phase,
         publication: metadata.publication,
+        publication_rule: metadata.publication_rule,
         reaction_timing: metadata.reaction_timing,
         reaction_multiplicity: metadata.reaction_multiplicity,
+        grouped_reaction_v7: metadata.grouped_reaction_v7,
         consequence: metadata.consequence,
         behavior_ownership: metadata.behavior_ownership,
         standalone_behavior: metadata.standalone_behavior,
         filters_behavior_targets: metadata.filters_behavior_targets,
+        repeats_per_share_recipient: metadata.repeats_per_share_recipient,
         behavior_target_order: metadata.behavior_target_order,
         behavior_target_source: metadata.behavior_target_source,
         child_target_source: metadata.child_target_source,
@@ -29,13 +35,20 @@ pub const fn definition(
         reaction_frame_source: metadata.reaction_frame_source,
         reaction_frame_target: metadata.reaction_frame_target,
         reaction_frame_scope: metadata.reaction_frame_scope,
+        shows_empty_cast: metadata.shows_empty_cast,
+        shares_limit_with_equal_threshold: metadata.shares_limit_with_equal_threshold,
+        opens_field_level_grant: metadata.opens_field_level_grant,
         skill_action_observer: metadata.skill_action_observer,
         skill_action_trigger: metadata.skill_action_trigger,
         attack_modifier_side: metadata.attack_modifier_side,
         companion_setup: metadata.companion_setup,
+        defender_companion_setup: metadata.defender_companion_setup,
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
+        setup_multiplicity: metadata.setup_multiplicity,
         opposing_array_setup: metadata.opposing_array_setup,
+        defender_setup_after_power_clear: metadata.defender_setup_after_power_clear,
+        round_start_card_behaviors: metadata.round_start_card_behaviors,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
         attacker_setup_override: metadata.attacker_setup_override,
     }
@@ -46,16 +59,22 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         role: ConditionRole::Predicate,
         strict_arguments: false,
         qualifies_driver: None,
+        required_event_driver: None,
+        required_behavior: None,
+        behavior_trigger: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
         dependency_phase: None,
         publication: PublicationPhase::AfterPublish,
+        publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        grouped_reaction_v7: None,
         consequence: ConsequencePolicy::Default,
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
         filters_behavior_targets: false,
+        repeats_per_share_recipient: false,
         behavior_target_order: BehaviorTargetOrder::Resolved,
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
@@ -63,13 +82,20 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
+        shows_empty_cast: false,
+        shares_limit_with_equal_threshold: false,
+        opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
         companion_setup: &[],
+        defender_companion_setup: None,
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
+        defender_setup_after_power_clear: false,
+        round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -89,16 +115,22 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         role: ConditionRole::Trigger { event, phase },
         strict_arguments: false,
         qualifies_driver: None,
+        required_event_driver: None,
+        required_behavior: None,
+        behavior_trigger: None,
         read_timing: ConditionReadTiming::Current,
         dependencies: &[],
         dependency_phase: None,
         publication: PublicationPhase::AfterPublish,
+        publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        grouped_reaction_v7: None,
         consequence: ConsequencePolicy::Default,
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
         filters_behavior_targets: false,
+        repeats_per_share_recipient: false,
         behavior_target_order: BehaviorTargetOrder::Resolved,
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
@@ -106,13 +138,20 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
+        shows_empty_cast: false,
+        shares_limit_with_equal_threshold: false,
+        opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
         companion_setup: &[],
+        defender_companion_setup: None,
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
+        defender_setup_after_power_clear: false,
+        round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -127,16 +166,22 @@ pub const fn setup_route(
         role: ConditionRole::Setup { stage, priority },
         strict_arguments: false,
         qualifies_driver: None,
+        required_event_driver: None,
+        required_behavior: None,
+        behavior_trigger: None,
         read_timing: ConditionReadTiming::Current,
         dependencies,
         dependency_phase: None,
         publication: PublicationPhase::AfterPublish,
+        publication_rule: None,
         reaction_timing: ReactionTimingPolicy::Fixed(ReactionTiming::Immediate),
         reaction_multiplicity: ReactionMultiplicity::PerEvent,
+        grouped_reaction_v7: None,
         consequence: ConsequencePolicy::Default,
         behavior_ownership: BehaviorOwnership::Skill,
         standalone_behavior: None,
         filters_behavior_targets: false,
+        repeats_per_share_recipient: false,
         behavior_target_order: BehaviorTargetOrder::Resolved,
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
@@ -144,13 +189,20 @@ pub const fn setup_route(
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
+        shows_empty_cast: false,
+        shares_limit_with_equal_threshold: false,
+        opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
         attack_modifier_side: None,
         companion_setup: &[],
+        defender_companion_setup: None,
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
+        setup_multiplicity: SetupMultiplicity::PerSkill,
         opposing_array_setup: false,
+        defender_setup_after_power_clear: false,
+        round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
         attacker_setup_override: None,
     }
@@ -161,8 +213,33 @@ pub(super) const fn strict_arguments(mut metadata: ConditionMetadata) -> Conditi
     metadata
 }
 
+pub(super) const fn per_owned_passive_v7(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.setup_multiplicity = SetupMultiplicity::PerOwnedPassiveV7;
+    metadata
+}
+
+pub(super) const fn group_reaction_v7(
+    behavior: BehaviorKind,
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.grouped_reaction_v7 = Some(behavior);
+    metadata
+}
+
+pub(super) const fn defender_setup_after_power_clear(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.defender_setup_after_power_clear = true;
+    metadata
+}
+
 pub const fn opposing_array_setup(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.opposing_array_setup = true;
+    metadata
+}
+
+pub(super) const fn timed_array_deployment(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.publication_rule = Some(PublicationRule::TimedArrayDeployment);
     metadata
 }
 
@@ -176,6 +253,38 @@ pub(super) const fn qualifies_driver(
     key: DefinitionKey,
 ) -> ConditionMetadata {
     metadata.qualifies_driver = Some(key);
+    metadata
+}
+
+pub(super) const fn requires_behavior(
+    mut metadata: ConditionMetadata,
+    key: DefinitionKey,
+) -> ConditionMetadata {
+    metadata.required_behavior = Some(key);
+    metadata
+}
+
+pub(super) const fn requires_event_driver(
+    mut metadata: ConditionMetadata,
+    event: EventKind,
+) -> ConditionMetadata {
+    metadata.required_event_driver = Some(event);
+    metadata
+}
+
+pub(super) const fn behavior_trigger(
+    mut metadata: ConditionMetadata,
+    behavior: DefinitionKey,
+    event: EventKind,
+    phase: SkillPhase,
+) -> ConditionMetadata {
+    metadata.behavior_trigger = Some((
+        behavior,
+        ConditionRole::Trigger {
+            event,
+            phase: Some(phase),
+        },
+    ));
     metadata
 }
 
@@ -196,8 +305,8 @@ pub const fn after_skill(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata
 }
 
-pub(super) const fn channel_psychube(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_timing = ReactionTimingPolicy::ChannelPsychube;
+pub(super) const fn cast_psychube(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::CastPsychube;
     metadata
 }
 
@@ -228,6 +337,11 @@ pub(super) const fn after_settlement(mut metadata: ConditionMetadata) -> Conditi
 
 pub const fn attacked_skills(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills);
+    metadata
+}
+
+pub(super) const fn received_target_count(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::ReceivedTargetCount;
     metadata
 }
 
@@ -291,11 +405,6 @@ pub const fn psychube_requires_synchronization_damage(
     metadata
 }
 
-pub const fn child_buff_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.consequence = ConsequencePolicy::ChildBuffGrant;
-    metadata
-}
-
 pub const fn ally_action_buff_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.consequence = ConsequencePolicy::AllyActionBuffGrant;
     metadata
@@ -319,6 +428,11 @@ pub(super) const fn bloodtithe_gain(mut metadata: ConditionMetadata) -> Conditio
 pub(super) const fn team_buff_layer_reward(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.standalone_behavior = Some(DefinitionKey::new(1, "AddBuff"));
     reaction_targets_owner(metadata)
+}
+
+pub const fn repeats_per_share_recipient(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.repeats_per_share_recipient = true;
+    metadata
 }
 
 pub const fn filters_behavior_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
@@ -370,6 +484,20 @@ pub const fn reaction_targets_owner(mut metadata: ConditionMetadata) -> Conditio
     metadata
 }
 
+pub(super) const fn enemy_buff_family_self_grant(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::EnemyBuffFamilySelfGrant;
+    metadata
+}
+
+pub(super) const fn self_origin_damage_targets(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::SelfOriginDamage;
+    metadata
+}
+
 pub const fn reaction_targets_owner_on_side(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnSide;
     metadata
@@ -405,6 +533,13 @@ pub const fn reaction_targets_causing_frame(mut metadata: ConditionMetadata) -> 
     metadata
 }
 
+pub(super) const fn reaction_targets_delegated_anchor(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.reaction_frame_target = ReactionFrameTarget::DelegatedAnchor;
+    metadata
+}
+
 pub const fn in_causing_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_scope = ReactionFrameScope::Causing;
     metadata
@@ -412,6 +547,28 @@ pub const fn in_causing_frame(mut metadata: ConditionMetadata) -> ConditionMetad
 
 pub const fn in_independent_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_scope = ReactionFrameScope::Independent;
+    metadata
+}
+
+pub const fn in_shared_independent_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_frame_scope = ReactionFrameScope::SharedIndependent;
+    metadata
+}
+
+pub const fn opens_field_level_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opens_field_level_grant = true;
+    metadata
+}
+
+pub const fn shares_limit_with_equal_threshold(
+    mut metadata: ConditionMetadata,
+) -> ConditionMetadata {
+    metadata.shares_limit_with_equal_threshold = true;
+    metadata
+}
+
+pub const fn shows_empty_cast(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.shows_empty_cast = true;
     metadata
 }
 
@@ -455,6 +612,15 @@ pub const fn companion_setup(
     metadata
 }
 
+pub(super) const fn with_defender_companion_setup(
+    mut metadata: ConditionMetadata,
+    stage: SetupStage,
+    priority: i32,
+) -> ConditionMetadata {
+    metadata.defender_companion_setup = Some((stage, priority));
+    metadata
+}
+
 pub const fn reactivates_on(
     mut metadata: ConditionMetadata,
     events: &'static [EventKind],
@@ -470,6 +636,14 @@ pub const fn setup_in_side_frame(mut metadata: ConditionMetadata) -> ConditionMe
 
 pub const fn opening_owner_both_sides(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.opening_owner_eligibility = OpeningOwnerEligibility::BothSides;
+    metadata
+}
+
+pub(super) const fn late_round_start_card(
+    mut metadata: ConditionMetadata,
+    behaviors: &'static [DefinitionKey],
+) -> ConditionMetadata {
+    metadata.round_start_card_behaviors = behaviors;
     metadata
 }
 

@@ -1,3 +1,4 @@
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     manager::card::{CardAddMissingPrecast, CardCommand},
@@ -33,7 +34,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> 
         return None;
     }
     let skill_group = skill_group(&subscriber.args)?;
-    if !subscriber.owner_alive || subscriber.team_type != 1 {
+    if !subscriber.owner_alive || !Side::Attacker.is(subscriber.team_type) {
         return Some(Vec::new());
     }
     let add = CardAddMissingPrecast {

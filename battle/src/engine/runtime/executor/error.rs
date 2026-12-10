@@ -15,6 +15,7 @@ pub(crate) enum RuleExecutionError {
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendError),
     NuoDiKa(crate::engine::mechanic::nuo_di_ka::NuoDiKaError),
     Card(CardCommandError),
+    MissingClothPower,
     BuffPrecast(BuffPrecastError),
     HedoneDevicePower(HedoneDevicePowerError),
     HedoneStartingCharge(HedoneStartingChargeError),

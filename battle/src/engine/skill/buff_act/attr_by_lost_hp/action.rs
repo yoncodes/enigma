@@ -9,7 +9,7 @@ use crate::engine::{
 
 use super::Steps;
 
-const KEY: DefinitionKey = DefinitionKey::new(853, "AttrByLostHp");
+const KEY: DefinitionKey = crate::engine::skill::buff_act::registry::ATTR_BY_LOST_HP_KEY;
 const ATTRIBUTE: AttrId = AttrId::PlaymodeDmgIncrease;
 
 #[derive(Debug, Clone, Default)]

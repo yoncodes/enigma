@@ -64,6 +64,82 @@ fn per_hp_passive_repeats_exact_attack_attributes_for_the_current_target() {
 }
 
 #[test]
+fn desire_for_blood_counts_distinct_status_types_for_each_modifier() {
+    let db = crate::test_support::game_data();
+    let mut effects = SkillEffectCatalog::default();
+    let passive = 7253401;
+    effects.extend_roots(db, [passive], []);
+    assert!(effects.issues(passive).is_empty());
+
+    for (buff_ids, eligible) in [
+        (&[31090112][..], 0),
+        (&[31090112, 31090131][..], 1),
+        (&[31090112, 31090131, 7111, 7111, 401301][..], 2),
+    ] {
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(1000),
+                    passive_skill: vec![passive],
+                    buffs: buff_ids
+                        .iter()
+                        .enumerate()
+                        .map(|(index, &id)| BuffInfo {
+                            uid: Some(index as i64 + 1),
+                            buff_id: Some(id),
+                            layer: Some(if id == 31090112 { 16 } else { 1 }),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        emit_passive_attack_attributes(
+            &mut modifiers,
+            -1,
+            40231611,
+            &[passive],
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    hit_source_uid: -1,
+                    hit_target_uid: 10,
+                    runtime_target_uid: 10,
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+        );
+
+        assert_eq!(
+            modifiers.attack_attributes,
+            [
+                vec![(AttrId::LeechRate, 300); eligible],
+                vec![(AttrId::Attack, 300); eligible],
+            ]
+            .concat()
+        );
+    }
+}
+
+#[test]
 fn visible_status_threshold_still_collects_attack_skill_rate() {
     crate::test_support::init_config();
     let condition = ParsedCondition {

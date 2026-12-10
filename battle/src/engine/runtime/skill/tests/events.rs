@@ -1,8 +1,12 @@
 use super::*;
 
 mod assist_boss;
+mod bullet;
 mod mane;
+mod previous_card_repeat;
+mod relic;
 mod resource;
+mod ultimate_repeat;
 
 fn attack_crit_route_catalog(condition_opcode: i32) -> SkillEffectCatalog {
     let mut slot = SkillEffectSlot::new(
@@ -42,6 +46,8 @@ fn attack_crit_reaction(condition_opcode: i32) -> SkillInvocation {
 
 fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
     BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 100,
@@ -67,7 +73,7 @@ fn skill_action_event(extra_skill_kind: i32, crit_count: i32) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }
 
@@ -543,6 +549,7 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -905,6 +912,7 @@ fn event_context_does_not_override_a_reactive_skills_own_target_rule() {
         act_value: 0,
         replaced_fixed_max_hp: None,
         replaced_buff_id: None,
+        depleted_by: None,
         expiry: crate::engine::event::payload::BuffExpiry::None,
     });
 

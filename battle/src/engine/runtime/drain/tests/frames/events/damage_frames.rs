@@ -60,6 +60,7 @@ fn tracked_damage_records_the_indicator_immediately_after_hp() {
                     hurt_effect_type: 0,
                     display_amount: None,
                 },
+                leech: None,
             }),
         ))],
     )

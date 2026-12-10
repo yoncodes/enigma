@@ -84,7 +84,12 @@ impl TargetBuffDefinition {
         static DEFINITIONS: OnceLock<RwLock<Definitions>> = OnceLock::new();
         let definitions = DEFINITIONS.get_or_init(RwLock::default);
         let key = (std::ptr::from_ref(catalog.game_data()).addr(), id);
-        if let Some(definition) = definitions.read().unwrap().get(&key).cloned() {
+        if let Some(definition) = definitions
+            .read()
+            .expect("target buff definition cache is not poisoned")
+            .get(&key)
+            .cloned()
+        {
             return definition;
         }
         let definition = Arc::new(Self::new(catalog, id));
@@ -93,7 +98,7 @@ impl TargetBuffDefinition {
         }
         definitions
             .write()
-            .unwrap()
+            .expect("target buff definition cache is not poisoned")
             .entry(key)
             .or_insert(definition)
             .clone()

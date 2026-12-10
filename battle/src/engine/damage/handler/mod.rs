@@ -22,18 +22,20 @@ use crate::engine::manager::buff::BuffManager;
 
 mod affinity;
 mod critical;
+pub(crate) mod fatal_heal;
 mod heal;
 pub(crate) mod loss;
 mod might;
 mod origin;
 mod resolve;
 
+pub(crate) use affinity::restrains_target_either;
 use affinity::{critical_technique_bonus, regular_multiplier};
-pub(crate) use affinity::{restrains_target, restrains_target_either};
 pub(crate) use critical::{
     CriticalHealMultiplier, chance as crit_chance, damage_multiplier as crit_damage_multiplier,
     excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,
 };
+pub use heal::MissingHpHeal;
 pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
 pub(crate) use resolve::{
     DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
@@ -91,6 +93,15 @@ pub(crate) fn leech_amount(
     damage: i32,
     attack_rate: i32,
 ) -> i32 {
+    leech(managers, source_uid, attack_rate, damage).amount(damage)
+}
+
+pub(crate) fn leech(
+    managers: &crate::engine::manager::BattleManagers,
+    source_uid: i64,
+    attack_rate: i32,
+    hit_amount: i32,
+) -> crate::engine::manager::hp::HpLeech {
     let efficacy = 1000_i32
         .saturating_sub(
             managers
@@ -98,13 +109,11 @@ pub(crate) fn leech_amount(
                 .buff_act_scalar(source_uid, BuffActKind::InjuryAbsorb),
         )
         .max(0);
-    crate::engine::damage::scale_permille(
-        crate::engine::damage::scale_permille(
-            damage,
-            leech_rate(managers, source_uid, attack_rate),
-        ),
+    crate::engine::manager::hp::HpLeech {
+        rate: leech_rate(managers, source_uid, attack_rate),
         efficacy,
-    )
+        hit_amount,
+    }
 }
 
 impl BehaviorHandler for Handler {
@@ -191,14 +200,7 @@ impl BehaviorHandler for Handler {
                 });
             }
             (20016, BehaviorKind::HealCantCrit) => {
-                return heal::attribute_amount(
-                    context.source_uid,
-                    context.target_uid,
-                    context.managers,
-                    &context.modifiers.attack_attributes,
-                    behavior,
-                )
-                .map(|amount| heal(amount, HpHealKind::Normal));
+                return heal::noncritical_ops(context, behavior, origin);
             }
             (60232, BehaviorKind::HealByTwoAttr) => {
                 return heal::two_attribute_amount(
@@ -288,6 +290,7 @@ impl BehaviorHandler for Handler {
                         assassinate: false,
                         ignore_riposte: false,
                         hurt,
+                        leech: None,
                     }),
                     BehaviorKind::OriginDamageCanCrit => HpCommand::Lose(HpLoss {
                         origin,
@@ -454,6 +457,7 @@ impl BehaviorHandler for Handler {
                             hurt_effect_type: EffectType::Origindamage as i32,
                             display_amount: Some(amount),
                         },
+                        leech: None,
                     },
                 )))]);
             }
@@ -648,6 +652,7 @@ impl BehaviorHandler for Handler {
                                     },
                                     display_amount: None,
                                 },
+                                leech: None,
                             })))
                         })
                         .into_iter()
@@ -697,6 +702,7 @@ impl BehaviorHandler for Handler {
                         hurt_effect_type: EffectType::Origindamage as i32,
                         display_amount: None,
                     },
+                    leech: None,
                 },
             )))]);
         }

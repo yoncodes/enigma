@@ -108,6 +108,9 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::PublishedEvent)
         }
         RuleOp::DeathSettlement(death) => Ok(RuleOutcome::DeathSettlement(death)),
+        RuleOp::CompleteCombatantSummons(_) => {
+            unreachable!("combatant summon completion is owned by the runtime drain")
+        }
         RuleOp::DeathEventGroupComplete(_) => {
             unreachable!("death event group completion is owned by the runtime drain")
         }
@@ -126,6 +129,19 @@ pub(crate) fn execute_rule_op(
                 events.push(event);
             }
             Ok(RuleOutcome::Buff(Box::new(changes)))
+        }
+        RuleOp::Command(BattleCommand::ArrayEntry { target_uid }) => {
+            let grants =
+                crate::engine::mechanic::array_lifetime::entry::grants(managers, target_uid);
+            if grants.is_empty() {
+                return Ok(RuleOutcome::StateChanged);
+            }
+            execute_rule_op(
+                managers,
+                events,
+                determinism,
+                RuleOp::Command(BattleCommand::BuffBatch(grants)),
+            )
         }
         RuleOp::Command(BattleCommand::BuffMoveToHolder(grant)) => execute_rule_op(
             managers,
@@ -171,12 +187,20 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::BuffBatch(changes))
         }
         RuleOp::Command(BattleCommand::Hp(command)) => {
-            let command = crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                &managers.buff,
-                &managers.hp,
-                command,
-            );
-            let execution = managers.execute_rule_hp(command)?;
+            let mut hits = managers.execute_rule_hp_batch(vec![command])?;
+            let mut hit = hits
+                .pop()
+                .expect("a single HP command commits one primary result");
+            hit.redirected = hits.pop().map(Box::new);
+            for event in hit.events() {
+                events.push(event);
+            }
+            Ok(RuleOutcome::Hp(Box::new(hit)))
+        }
+        RuleOp::Command(BattleCommand::MissingHpHeal(heal)) => {
+            let Some(execution) = heal.settle(managers)? else {
+                return Ok(RuleOutcome::StateChanged);
+            };
             for event in execution.events() {
                 events.push(event);
             }
@@ -192,16 +216,6 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::Hp(Box::new(execution)))
         }
         RuleOp::Command(BattleCommand::HpBatch(commands)) => {
-            let commands = commands
-                .into_iter()
-                .map(|command| {
-                    crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                        &managers.buff,
-                        &managers.hp,
-                        command,
-                    )
-                })
-                .collect();
             let batch = managers.execute_rule_hp_batch(commands)?;
             for execution in &batch {
                 for event in execution.events() {
@@ -210,16 +224,7 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::HpBatch(batch))
         }
-        RuleOp::Command(BattleCommand::LinkedDamage(mut hits)) => {
-            for hit in &mut hits {
-                for command in &mut hit.commands {
-                    *command = crate::engine::skill::buff_act::fixed_hurt::resolve_command(
-                        &managers.buff,
-                        &managers.hp,
-                        *command,
-                    );
-                }
-            }
+        RuleOp::Command(BattleCommand::LinkedDamage(hits)) => {
             let batch = managers.execute_linked_damage(hits)?;
             for execution in &batch {
                 for event in execution.events() {
@@ -330,6 +335,10 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::BloodPoolMoxie(settlement))
         }
+        RuleOp::Command(BattleCommand::AssistCooldown(command)) => Ok(managers
+            .assist_cooldown
+            .execute(command)
+            .map_or(RuleOutcome::StateChanged, RuleOutcome::AssistCooldown)),
         RuleOp::Command(BattleCommand::Eureka(command)) => {
             let changes = managers.execute_eureka(command)?;
             for event in changes.events() {
@@ -478,6 +487,40 @@ pub(crate) fn execute_rule_op(
                 },
             )))
         }
+        RuleOp::Command(BattleCommand::GrantClothPower { origin, amount }) => {
+            managers
+                .player
+                .grant_power(amount)
+                .ok_or(RuleExecutionError::MissingClothPower)?;
+            Ok(RuleOutcome::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker {
+                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    effect_num: amount,
+                    effect_num1: None,
+                    config_effect: origin.key.opcode,
+                    reserve_id: None,
+                    reserve_str: None,
+                },
+            ))
+        }
+        RuleOp::Command(BattleCommand::IncreaseClothPowerCap { origin, amount }) => {
+            managers
+                .player
+                .increase_power_cap(amount)
+                .ok_or(RuleExecutionError::MissingClothPower)?;
+            Ok(RuleOutcome::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker {
+                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    effect_num: amount,
+                    effect_num1: None,
+                    config_effect: origin.key.opcode,
+                    reserve_id: None,
+                    reserve_str: None,
+                },
+            ))
+        }
         RuleOp::Command(BattleCommand::Card(mut command)) => {
             if let crate::engine::manager::card::CardCommand::RankUpDeckRange(rank) = &mut command {
                 rank.draw_order = managers.card.plan_deck_order(rank, determinism)?;
@@ -576,6 +619,11 @@ pub(crate) fn execute_rule_op(
             events.push(BattleEvent::FieldTransferred {
                 team: changes.field.team,
                 amount: changes.field.applied_delta,
+                at_max_level: changes.field.before.is_some_and(|field| {
+                    managers
+                        .catalog()
+                        .is_terminal_electric_field(field.definition.field_id)
+                }),
             });
             Ok(RuleOutcome::FieldTransfer(Box::new(changes)))
         }
@@ -746,6 +794,14 @@ pub(crate) fn execute_rule_op(
                     ));
                 }
                 crate::engine::skill::action::SkillLifecycle::ActionCompleted(action) => {
+                    if managers
+                        .card
+                        .is_assist_action(action.source_uid, action.card_index)
+                    {
+                        managers
+                            .card
+                            .record_assist_use(action.source_uid, action.skill_id);
+                    }
                     if action.judged_rank.unwrap_or(action.rank) == 0 {
                         action.ultimate_rank =
                             crate::engine::skill::buff_act::ultimate_rank::for_skill(

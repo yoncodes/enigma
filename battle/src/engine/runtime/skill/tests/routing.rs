@@ -56,6 +56,55 @@ fn compiled_slot_emits_its_registered_destination_op() {
 }
 
 #[test]
+fn direct_cast_cannot_execute_a_slot_missing_its_condition_driver() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    let skill_id = 104320841;
+    catalog.extend_roots(crate::test_support::game_data(), [skill_id], []);
+
+    let [issue] = catalog.issues(skill_id) else {
+        panic!("expected one unsupported condition route");
+    };
+    assert_eq!(
+        issue.reason,
+        RuleIssueReason::MissingConditionDriver {
+            condition: DefinitionKey::new(57212, "NoBuffId"),
+            event: EventKind::AllyAction,
+        }
+    );
+    let ops = emit_all_ops(
+        SkillRequest {
+            source_uid: -1,
+            skill_id,
+        }
+        .into(),
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert!(
+        !ops.iter()
+            .any(|op| matches!(op, RuleOp::Command(BattleCommand::MonsterChange(_))))
+    );
+}
+
+#[test]
 fn configured_target_rule_owns_slots_that_use_logic_target() {
     let fight = Fight {
         attacker: Some(FightTeam {

@@ -1,5 +1,5 @@
 use super::{
-    event::{queued_entity_entry_halo_fanout, route_skill_start_settlement},
+    event::{queued_entity_entry_followups, route_skill_start_settlement},
     *,
 };
 use crate::engine::{
@@ -159,7 +159,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         ) {
             continue;
         }
-        let timing = definition.runtime.reaction_timing;
+        let timing = definition.runtime.timing_for(
+            managers.catalog(),
+            feature.buff_id,
+            feature.values.get(1..).unwrap_or_default(),
+            event.kind(),
+        );
         let publication =
             crate::engine::skill::buff_act::transaction_publication(&feature, &op, event, managers)
                 .ok_or_else(|| DrainError::MissingBuffActDefinition {
@@ -381,38 +386,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     if lane.is_none() {
-        let duration_advances = match event {
-            BattleEvent::ActionQueueCommitted { team, .. } => {
-                let mut owner_uids = match *team {
-                    1 => pool.attacker_all.iter().map(|entity| entity.uid).collect(),
-                    2 => pool.defender_all.iter().map(|entity| entity.uid).collect(),
-                    _ => Vec::new(),
-                };
-                if let Some(side_uid) = match *team {
-                    1 => Some(crate::engine::fight::rules::ATTACKER_SIDE_UID),
-                    2 => Some(crate::engine::fight::rules::DEFENDER_SIDE_UID),
-                    _ => None,
-                } {
-                    owner_uids.push(side_uid);
-                }
-                crate::engine::skill::buff_act::effect_time::duration_stages_for_event(
-                    crate::engine::event::kind::EventKind::ActionQueueCommitted,
-                )
-                .filter_map(|take_stage| {
-                    let buff_uids = managers.buff.duration_buff_uids(take_stage, &owner_uids);
-                    if buff_uids.is_empty() {
-                        return None;
-                    }
-                    crate::engine::manager::buff::BuffDurationAdvance::new(
-                        take_stage,
-                        owner_uids.clone(),
-                        Some(buff_uids),
-                    )
-                })
-                .collect()
-            }
-            _ => crate::engine::manager::buff::BuffDurationAdvance::for_event(event),
-        };
+        let duration_advances = crate::engine::manager::buff::BuffDurationAdvance::for_event(event);
         reactions
             .after_publish
             .extend(duration_advances.into_iter().map(|advance| QueuedOp {
@@ -429,11 +403,14 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
                 subscriber: None,
                 caster_frame: None,
             }));
-        if publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish)
-            && let Some(fanout) =
-                queued_entity_entry_halo_fanout(event, entry_halo_scope, parent_path)
-        {
-            reactions.after_publish.push(fanout);
+        if publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish) {
+            reactions
+                .after_publish
+                .extend(queued_entity_entry_followups(
+                    event,
+                    entry_halo_scope,
+                    parent_path,
+                ));
         }
     }
     Ok(reactions)
@@ -577,9 +554,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(
         ReactionFrame::for_event(event),
         None,
     )?;
-    if let Some(fanout) = queued_entity_entry_halo_fanout(event, None, None) {
-        reactions.push(fanout);
-    }
+    reactions.extend(queued_entity_entry_followups(event, None, None));
     assign_subscriber_death_groups(&mut [&mut reactions]);
     Ok(reactions)
 }

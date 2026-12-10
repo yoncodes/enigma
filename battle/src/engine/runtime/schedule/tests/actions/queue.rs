@@ -160,13 +160,16 @@ fn action_queue_commit_selects_everecho_group_for_its_enabling_buff() {
         let queue = queue_from_played(&managers, 1, 99_998);
 
         let result = run_action_queue_committed(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
             queue,
             &Default::default(),
+            &[],
         )
         .unwrap();
 
@@ -265,13 +268,16 @@ fn action_queue_commit_records_cards_in_an_independent_buff_act_frame() {
 
     let queue = queue_from_played(&managers, 1, 99_998);
     let result = run_action_queue_committed(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
         queue,
         &Default::default(),
+        &[],
     )
     .unwrap();
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
@@ -291,7 +297,9 @@ fn action_queue_commit_records_cards_in_an_independent_buff_act_frame() {
 }
 
 #[test]
-fn action_queue_commit_expires_the_committed_teams_before_ap_buffs() {
+fn action_queue_prepares_card_ranks_before_expiring_the_committed_teams_buffs() {
+    use crate::engine::manager::eureka::EUREKA_RESOURCE_ID;
+
     init_config();
     let entity = |uid, team_type, buff_uid| FightEntityInfo {
         uid: Some(uid),
@@ -307,12 +315,32 @@ fn action_queue_commit_expires_the_committed_teams_before_ap_buffs() {
         ..Default::default()
     };
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![entity(10, 1, 31), entity(20, 1, 32)],
+            entitys: vec![
+                FightEntityInfo {
+                    skill_group2: vec![31340121, 31340122, 31340123],
+                    ..entity(10, 1, 31)
+                },
+                FightEntityInfo {
+                    model_id: Some(3039),
+                    passive_skill: vec![303901441],
+                    skill_group1: vec![303901111, 303901121, 303901131],
+                    power_infos: vec![PowerInfo {
+                        power_id: Some(EUREKA_RESOURCE_ID),
+                        num: Some(1),
+                        max: Some(10),
+                    }],
+                    ..entity(20, 1, 32)
+                },
+            ],
             ..Default::default()
         }),
         defender: Some(FightTeam {
-            entitys: vec![entity(-1, 2, 33)],
+            entitys: vec![FightEntityInfo {
+                current_hp: Some(100_000),
+                ..entity(-1, 2, 33)
+            }],
             ..Default::default()
         }),
         ..Default::default()
@@ -321,57 +349,83 @@ fn action_queue_commit_expires_the_committed_teams_before_ap_buffs() {
     let mut managers = BattleManagers::seeded(&fight);
     managers
         .execute_card(CardCommand::Setup(CardSetup {
-            hand: vec![CardInfo {
-                uid: Some(10),
-                skill_id: Some(100),
-                ..Default::default()
-            }],
+            hand: [(10, 31340168), (20, 303901121), (10, 31340121)]
+                .into_iter()
+                .map(|(uid, skill_id)| CardInfo {
+                    uid: Some(uid),
+                    skill_id: Some(skill_id),
+                    ..Default::default()
+                })
+                .collect(),
             draw_pile: Vec::new(),
-            deck_num: 1,
-        }))
-        .unwrap();
-    managers
-        .execute_card(CardCommand::Play(CardPlay {
-            origin: CARD_PLAY_ORIGIN,
-            hand_index: 0,
-            target_uid: None,
-            chosen_skill_id: None,
-            choice: None,
-            recorded_skill: None,
+            deck_num: 3,
         }))
         .unwrap();
 
-    let queue = queue_from_played(&managers, 1, 99_998);
-    let result = run_action_queue_committed(
-        &mut managers,
-        &pool,
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        TargetContext::default(),
-        queue,
-        &Default::default(),
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31340168, 31340122, 303901131, 303901441],
+        [],
+    );
+    let result = run_player_action_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        (0..3).map(|_| CardPlay {
+            origin: CARD_PLAY_ORIGIN,
+            hand_index: 0,
+            target_uid: Some(-1),
+            chosen_skill_id: None,
+            choice: None,
+            recorded_skill: None,
+        }),
+        1,
+        99_998,
     )
     .unwrap();
 
     assert!(managers.buff.snapshot(10, 31).is_none());
     assert!(managers.buff.snapshot(20, 32).is_none());
     assert!(managers.buff.snapshot(-1, 33).is_some());
-    let removed = result
+    let rank_changes = result
         .outcomes
         .iter()
-        .find_map(|outcome| match outcome {
-            RuleOutcome::Buff(changes) if changes.origin.key.opcode == 107 => Some(
+        .enumerate()
+        .filter_map(|(index, outcome)| match outcome {
+            RuleOutcome::Card(cards) if !cards.rank_results.is_empty() => {
+                Some((index, cards.origin.unwrap().key.opcode))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let (expired, removed) = result
+        .outcomes
+        .iter()
+        .enumerate()
+        .find_map(|(index, outcome)| match outcome {
+            RuleOutcome::Buff(changes) if changes.origin.key.opcode == 107 => Some((
+                index,
                 changes
                     .change
                     .removed
                     .iter()
                     .map(|removed| (removed.target_uid, removed.buff.uid))
                     .collect::<Vec<_>>(),
-            ),
+            )),
             _ => None,
         })
         .unwrap();
     assert_eq!(removed, vec![(10, Some(31)), (20, Some(32))]);
+    assert_eq!(managers.eureka.get(20, EUREKA_RESOURCE_ID).current, 0);
+    assert_eq!(managers.card.played()[1].skill_id, 303901131);
+    assert_eq!(managers.card.played()[2].skill_id, 31340122);
+    assert!(
+        matches!(rank_changes.as_slice(), [(eureka, 60265), (prepared, 60247)] if eureka < prepared && *prepared < expired)
+    );
 }
 
 #[test]
@@ -998,7 +1052,10 @@ fn queued_move_settles_moxie_in_input_order() {
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![entity(10, vec![100]), entity(20, vec![200, 201])],
-            assist_boss: Some(entity(-100, vec![100])),
+            assist_boss: Some(sonettobuf::FightEntityInfo {
+                model_id: Some(1),
+                ..entity(-100, vec![100])
+            }),
             assist_boss_info: Some(sonettobuf::AssistBossInfo {
                 skills: vec![sonettobuf::AssistBossSkillInfo {
                     skill_id: Some(100),
@@ -1101,6 +1158,11 @@ fn queued_move_settles_moxie_in_input_order() {
         assert_eq!(reward < skill, move_first);
         assert_eq!(managers.ex_point.get(20), 2);
         assert_eq!(managers.card.hand()[1].skill_id, Some(201));
+        let assist_uses = managers.card.played_skill_counts(-100);
+        assert_eq!(
+            assist_uses.as_slice(),
+            if assist { &[(100, 1)][..] } else { &[] }
+        );
     }
 }
 

@@ -13,12 +13,12 @@ pub(super) fn prepare_command(
         command => return command,
     };
     let draw_pile = managers.card.draw_pile().to_vec();
-    let mut replacements = Vec::new();
-    for _ in managers.card.redealable_cards() {
-        replacements.extend(determinism.draw_cards(&draw_pile, 1));
-    }
     let basics = crate::engine::mechanic::card::CardMechanic.redeal_basics(managers, pool);
-    crate::engine::manager::card::start::preserve_basic_coverage(&basics, &mut replacements);
+    let replacements = determinism.deal_cards(
+        &draw_pile,
+        &basics,
+        managers.card.redealable_cards().count(),
+    );
     RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Card(
         crate::engine::manager::card::CardCommand::ApplyRedealKeepRanks(
             crate::engine::manager::card::CardRedealKeepRanks {

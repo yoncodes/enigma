@@ -74,7 +74,11 @@ pub(super) fn device_draw_bag_from(
         .flat_map(|entity| {
             let weights = configured(entity);
             weights.into_iter().flat_map(|(skill_id, count)| {
-                std::iter::repeat_n(card_for(entity, Some(skill_id)).unwrap(), count)
+                std::iter::repeat_n(
+                    card_for(entity, Some(skill_id))
+                        .expect("device card weights name positive skill IDs"),
+                    count,
+                )
             })
         })
         .collect()

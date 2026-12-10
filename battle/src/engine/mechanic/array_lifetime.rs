@@ -15,6 +15,8 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod entry;
+
 const ORIGIN: CommandOrigin = CommandOrigin {
     domain: RuleDomain::Lifecycle,
     key: DefinitionKey::new(0, "ArrayDuration"),

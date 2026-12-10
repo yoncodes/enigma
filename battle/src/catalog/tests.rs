@@ -1,16 +1,6 @@
 use super::*;
 
 #[test]
-fn normalizes_burn_buff_type() {
-    crate::test_support::init_config();
-
-    assert_eq!(
-        BattleCatalog::new(crate::test_support::game_data()).burn_buff_type_id(),
-        Some(4_150_001)
-    );
-}
-
-#[test]
 fn normalizes_target_counts() {
     crate::test_support::init_config();
     let catalog = BattleCatalog::new(crate::test_support::game_data());

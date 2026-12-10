@@ -60,3 +60,28 @@ fn common_ultimate_uses_base_gauge_before_cost_offset() {
         );
     }
 }
+
+#[test]
+fn disabled_moxie_does_not_turn_an_existing_ultimate_into_a_free_card() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(80509212),
+                current_hp: Some(100),
+                ex_point_max: Some(0),
+                ex_skill: Some(52720331),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let unit = &pool.attacker_main[0];
+    assert_eq!(managers.ex_point.maximum(10), Some(0));
+    assert_eq!(CardMechanic.required_ultimate_cost(&managers, unit), 5);
+    assert!(!CardMechanic.ultimate_ready(&managers, unit));
+}

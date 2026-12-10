@@ -5,9 +5,10 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
+        eureka::{EurekaApplyResult, PowerType},
         hp::{HpCommand, LinkedHit},
     },
-    runtime::determinism::RoundDeterminism,
+    runtime::determinism::{ConduitAimChoice, RoundDeterminism},
     skill::{
         action::{BuffAddition, SkillInvocation, SkillModifiers, SkillTarget},
         behavior::rate,
@@ -28,6 +29,7 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) judged_rank: Option<i32>,
     pub(super) primary_target_uid: Option<i64>,
     pub(super) configured_targets: Option<Vec<i64>>,
+    pub(in crate::engine::runtime) conduit_aim: Option<ConduitAimChoice>,
     pub(super) additional_damage_targets: Option<Vec<i64>>,
     pub(super) planned_crits: Option<Vec<(i64, bool)>>,
     pub(super) action_start_managers: Option<Arc<BattleManagers>>,
@@ -120,12 +122,15 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn new(mut context: TargetContext) -> Self {
         context.action_start_ex_point = None;
+        context.action_moxie_cost = None;
+        context.assist_boss_power_spent = 0;
         Self {
             modifiers: SkillModifiers::default(),
             context,
             judged_rank: None,
             primary_target_uid: None,
             configured_targets: None,
+            conduit_aim: None,
             additional_damage_targets: None,
             planned_crits: None,
             action_start_managers: None,
@@ -162,12 +167,15 @@ impl SkillExecution {
         modifiers: SkillModifiers,
     ) -> Self {
         context.action_start_ex_point = None;
+        context.action_moxie_cost = None;
+        context.assist_boss_power_spent = 0;
         Self {
             modifiers,
             context,
             judged_rank: None,
             primary_target_uid: None,
             configured_targets: None,
+            conduit_aim: None,
             additional_damage_targets: None,
             planned_crits: None,
             action_start_managers: None,
@@ -203,11 +211,10 @@ impl SkillExecution {
         context: TargetContext,
         payment: Option<crate::engine::skill::action::ActionPayment>,
     ) -> Self {
-        Self {
-            payment,
-            moxie_spent: 0,
-            ..Self::new(context)
-        }
+        let mut execution = Self::new(context);
+        execution.context.action_moxie_cost = payment.as_ref().map(|payment| payment.spent());
+        execution.payment = payment;
+        execution
     }
 
     pub(super) fn take_payment(&mut self) -> Option<crate::engine::skill::action::ActionPayment> {
@@ -334,6 +341,23 @@ impl SkillExecution {
         std::mem::take(&mut self.triggered_buff_features)
     }
 
+    pub(in crate::engine::runtime) fn record_assist_boss_power_spend(
+        &mut self,
+        change: EurekaApplyResult,
+        caster_uid: i64,
+    ) {
+        if change.power_id == PowerType::AssistBoss.id()
+            && change.source_uid == caster_uid
+            && change.target_uid == caster_uid
+            && change.applied_delta < 0
+        {
+            self.context.assist_boss_power_spent = self
+                .context
+                .assist_boss_power_spent
+                .saturating_add(change.applied_delta.saturating_neg());
+        }
+    }
+
     pub(in crate::engine::runtime) fn record_buff_additions(
         &mut self,
         additions: impl IntoIterator<Item = (i32, i32)>,
@@ -387,7 +411,7 @@ impl SkillExecution {
         event.teammate_injury_count = self.teammate_injury_count;
         event.teammate_injury_count_not_reset = self.teammate_injury_count;
         event.team_injury_count_round = self.team_injury_count_round;
-        event.buff_additions.clone_from(&self.buff_additions);
+        event.buff_additions = self.buff_additions.as_slice().into();
     }
 
     pub(super) fn take_additional_damage(&mut self) -> Vec<LinkedHit> {
@@ -456,7 +480,7 @@ pub(super) struct DamageOps {
     pub(super) additional_damage: Vec<LinkedHit>,
     pub(super) after_damage: Vec<RuleOp>,
     pub(super) main_target: Option<i64>,
-    pub(super) avoided: Vec<ActiveBuffFeature>,
+    pub(super) avoided: Vec<(ActiveBuffFeature, Vec<RuleOp>)>,
 }
 pub(super) struct AdditionalDamageActivation {
     pub(super) additional: LinkedDamagePlan,

@@ -52,6 +52,8 @@ pub enum EventKind {
     PlayerActionsResolved,
     PostActionRefill,
     PostActionCardsDealt,
+    // After the attacker's round-end deal and deck count, before the defender round start.
+    RoundEndAfterDeal,
     BeAttacked,
     BeAttackedDefense,
     AllyAction,

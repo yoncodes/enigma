@@ -55,7 +55,7 @@ fn recommends_shuffle_for_an_uncovered_defense_setup() {
     let runtime = ready(vec![hand_card(10, ATTACK, false)]);
     assert_eq!(recommendation(&runtime), Some(SHUFFLE));
     assert_eq!(recommendation(&runtime), Some(SHUFFLE));
-    assert_eq!(runtime.round_state.power, 99);
+    assert_eq!(runtime.managers.player.power(), 99);
 
     let mut covered = runtime.clone();
     grant_buff(&mut covered, 10, -2, 30810104);
@@ -65,7 +65,7 @@ fn recommends_shuffle_for_an_uncovered_defense_setup() {
     assert_eq!(recommendation(&in_hand), None);
 
     let mut unready = runtime;
-    unready.round_state.power = 24;
+    unready.managers.player.set_power(24);
     assert_eq!(recommendation(&unready), None);
 }
 
@@ -89,7 +89,7 @@ fn settles_the_shuffle_before_admitting_another() {
             r#type: shuffle.r#type,
         })
         .unwrap();
-    assert_eq!(runtime.round_state.power, 74);
+    assert_eq!(runtime.managers.player.power(), 74);
     assert_eq!(runtime.card_hand()[0].skill_id, Some(ATTACK));
     assert_eq!(recommendation(&runtime), None);
 

@@ -1,4 +1,6 @@
 use super::*;
+use crate::engine::fight::{rules::Side, versions::FightVersion};
+use crate::engine::runtime::determinism::ConduitAimSlot;
 
 pub fn run(
     managers: &mut BattleManagers,
@@ -164,10 +166,11 @@ enum RootAction {
 }
 
 impl RootAction {
-    fn defender_cleanup(self) -> DefenderCardCleanupOwner {
-        match self {
-            Self::Standalone => DefenderCardCleanupOwner::DeathAction,
-            Self::Round => DefenderCardCleanupOwner::ScheduledRoundPhase,
+    fn defender_cleanup(self, immediate_defender_cleanup: bool) -> DefenderCardCleanupOwner {
+        if self == Self::Standalone || immediate_defender_cleanup {
+            DefenderCardCleanupOwner::DeathAction
+        } else {
+            DefenderCardCleanupOwner::ScheduledRoundPhase
         }
     }
 }
@@ -198,10 +201,12 @@ fn run_root_action(
         return Ok(DrainResult::default());
     }
     let source_uid = invocation.plan.source_uid;
-    if root_action == RootAction::Round
+    let defender_card_action = root_action == RootAction::Round
         && invocation.card_index > 0
-        && current_pool.team_type(source_uid) == Some(2)
-    {
+        && Side::Defender.is(current_pool.team_type(source_uid));
+    let cleanup_owner = root_action
+        .defender_cleanup(defender_card_action && managers.fight_version() == FightVersion::V7);
+    if defender_card_action {
         managers
             .outgoing_loss_rate
             .begin(source_uid, &managers.buff, &managers.hp);
@@ -232,10 +237,11 @@ fn run_root_action(
             caster_frame: None,
         })
         .collect::<VecDeque<_>>();
+    let execution = SkillExecution::with_payment(context, payment);
     queue.push_back(QueuedOp {
         op: RuleOp::Skill(invocation),
         trigger: SkillOpTrigger::Active,
-        skill_execution: Some(SkillExecution::with_payment(context, payment)),
+        skill_execution: Some(execution),
         frame_path: Some(root.clone()),
         parent_path: None,
         frame_group: None,
@@ -248,7 +254,7 @@ fn run_root_action(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut queue,
         frames,
-        root_action.defender_cleanup(),
+        cleanup_owner,
     )?;
     append_fight_task_update(&mut result, managers);
     Ok(result)
@@ -413,6 +419,13 @@ pub fn run_conduit_action(
             caster_frame: None,
         });
     }
+    let slot = ConduitAimSlot {
+        source_uid,
+        device_index,
+        skill_position,
+    };
+    let mut execution = SkillExecution::new(context);
+    execution.conduit_aim = determinism.take_conduit_aim(slot, Some(skill_id));
     queue.extend([
         QueuedOp {
             op: RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Conduit(
@@ -446,7 +459,7 @@ pub fn run_conduit_action(
                 )
             }),
             trigger: SkillOpTrigger::Active,
-            skill_execution: Some(SkillExecution::new(context)),
+            skill_execution: Some(execution),
             frame_path: None,
             parent_path: Some(root.clone()),
             frame_group: Some(skill_frame.clone()),
@@ -514,6 +527,18 @@ pub fn run_conduit_action(
     result.outcomes.append(&mut completed.outcomes);
     result.events.append(&mut completed.events);
     result.frames = completed.frames;
+    let mut cycles = crate::engine::runtime::schedule::run_cycles(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    )?;
+    for frame in cycles.frames.drain(..) {
+        push_frame_child(&mut result.frames, &root, frame);
+    }
+    result.outcomes.append(&mut cycles.outcomes);
+    result.events.append(&mut cycles.events);
     append_fight_task_update(&mut result, managers);
     Ok(result)
 }
@@ -531,6 +556,12 @@ pub fn run_conduit_stop(
         determinism,
         context,
     } = battle;
+    let slot = ConduitAimSlot {
+        source_uid,
+        device_index,
+        skill_position,
+    };
+    let _ = determinism.take_conduit_aim(slot, None);
     let mut frames = Vec::new();
     let root = push_root(
         &mut frames,

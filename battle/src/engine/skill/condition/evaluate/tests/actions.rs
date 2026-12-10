@@ -1,5 +1,7 @@
 use super::*;
 
+mod incoming_ultimate;
+
 #[test]
 fn card_anchor_conditions_read_the_committed_hand_order() {
     init_config();
@@ -406,6 +408,23 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
             crate::engine::skill::action::SkillExecutionMode::Active,
         ));
     }
+    crate::test_support::init_config();
+    let tagged = crate::engine::skill::condition::parse_conditions(
+        crate::test_support::game_data(),
+        "1021203#113&502203#0",
+    );
+    assert!(matches(
+        &tagged[1],
+        10,
+        0,
+        crate::engine::skill::action::SkillExecutionMode::Active,
+    ));
+    assert!(!matches(
+        &tagged[1],
+        10,
+        0,
+        crate::engine::skill::action::SkillExecutionMode::DeviceCard,
+    ));
     assert!(matches(
         &exact_condition(501212, "UseHurtSkill", &[]),
         10,
@@ -609,7 +628,7 @@ fn use_ex_skill_checks_the_active_skill_payload() {
 }
 
 #[test]
-fn after_ultimate_recognizes_an_active_configured_assist_ultimate() {
+fn ultimate_triggers_recognize_active_configured_assist_ultimates() {
     use crate::engine::skill::action::SkillExecutionMode;
     use sonettobuf::{AssistBossInfo, AssistBossSkillInfo};
 
@@ -639,30 +658,32 @@ fn after_ultimate_recognizes_an_active_configured_assist_ultimate() {
     };
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
-    let condition = exact_condition(25210, "UseExSkill", &[]);
     for (uid, id, mode, expected) in [
         (-2, 12310012, SkillExecutionMode::Active, true),
         (-2, 12310012, SkillExecutionMode::Nested, false),
         (-2, 12310016, SkillExecutionMode::Active, false),
         (10, 12310012, SkillExecutionMode::Active, false),
     ] {
-        assert_eq!(
-            condition_matches(
-                &condition,
-                -2,
-                &[-2],
-                Some(&managers),
-                &pool,
-                TargetContext {
-                    active_skill_id: id,
-                    active_skill_source_uid: uid,
-                    active_skill_mode: mode,
-                    ..Default::default()
-                },
-            ),
-            expected,
-            "assist skill {id} in {mode:?}"
-        );
+        for opcode in [25201, 25210] {
+            let condition = exact_condition(opcode, "UseExSkill", &[]);
+            assert_eq!(
+                condition_matches(
+                    &condition,
+                    -2,
+                    &[-2],
+                    Some(&managers),
+                    &pool,
+                    TargetContext {
+                        active_skill_id: id,
+                        active_skill_source_uid: uid,
+                        active_skill_mode: mode,
+                        ..Default::default()
+                    },
+                ),
+                expected,
+                "condition {opcode}, assist skill {id} in {mode:?}"
+            );
+        }
     }
 }
 
@@ -1113,4 +1134,42 @@ fn divination_attack_type_rejects_nonattacking_mass_actions() {
             expected
         );
     }
+}
+
+#[test]
+fn resonance_energy_active_use_matches_non_ultimate_slots_only() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = exact_condition(502203, "ActiveUseSkill", &["4"]);
+    let matches = |active_skill_slot| {
+        condition_matches(
+            &condition,
+            10,
+            &[10],
+            None,
+            &pool,
+            TargetContext {
+                active_skill_source_uid: 10,
+                active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Device,
+                active_skill_slot,
+                direct_skill_body: true,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(1));
+    assert!(matches(2));
+    assert!(!matches(3));
 }

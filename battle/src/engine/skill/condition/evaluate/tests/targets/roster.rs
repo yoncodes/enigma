@@ -1,6 +1,77 @@
 use super::*;
 
 #[test]
+fn teammate_alive_requires_a_living_other_field_ally() {
+    init_config();
+    let condition = exact_condition(24102, "TeammateAlive", &[]);
+    let entity = |uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    for (ally_hp, expected) in [(100, true), (0, false)] {
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 100), entity(-2, ally_hp)],
+                sub_entitys: vec![entity(-3, 100)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        assert_eq!(
+            conditions_match(
+                std::slice::from_ref(&condition),
+                -1,
+                &[-1],
+                Some(&managers),
+                &TargetPool::from_fight(&fight),
+                TargetContext::default(),
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
+fn multi_hp_phase_two_condition_uses_the_current_segment() {
+    init_config();
+    let condition = exact_condition(510, "MultiHpXIn", &["2"]);
+    for (index, expected) in [(0, 0), (1, 1), (2, 0)] {
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(100),
+                        multi_hp_idx: Some(index),
+                        multi_hp_num: Some(3),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+
+        assert_eq!(
+            conditions_fire_count(
+                std::slice::from_ref(&condition),
+                -1,
+                &[-1],
+                Some(&managers),
+                &TargetPool::from_fight(&fight),
+                TargetContext::default(),
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
 fn other_ally_damage_type_condition_repeats_up_to_its_cap() {
     init_config();
     let fight = Fight {

@@ -1,19 +1,77 @@
 use crate::engine::{
-    event::payload::BattleEvent,
+    event::payload::{BattleEvent, BuffChangeEvent, BuffDepletion},
     manager::BattleManagers,
     manager::buff::{
-        BuffCommand, BuffConsume, BuffGrant, BuffGrantUidReservation, BuffManager, BuffSelector,
-        DepletedBuff,
+        ActiveBuffFeature, BuffCommand, BuffConsume, BuffGrant, BuffGrantUidReservation,
+        BuffManager, BuffRemove, BuffRemoveSelector, BuffSelector, DepletedBuff,
     },
     skill::{
         action::{SkillInvocation, SkillTarget},
         buff_act::BuffActRuleOp,
         condition::extra::ExtraSkillKind,
-        rule::output::{BattleCommand, RuleOp},
+        rule::{
+            RuleDomain,
+            output::{BattleCommand, RuleOp},
+        },
         subscriber::BuffActSubscriber,
         target::TargetPool,
     },
 };
+
+pub fn depleted_charge_ops(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    use super::registry::BuffActKind;
+
+    let BattleEvent::BuffRemoved(BuffChangeEvent {
+        target_uid,
+        buff_id,
+        depleted_by: Some(depletion),
+        ..
+    }) = *event
+    else {
+        return Vec::new();
+    };
+    let attack_spend = match depletion {
+        BuffDepletion::AttackCharge => true,
+        BuffDepletion::Count(origin) => {
+            origin.domain == RuleDomain::BuffAct
+                && super::registry::find(origin.key.opcode, origin.key.type_name).is_some_and(
+                    |definition| {
+                        definition.kind == BuffActKind::CreateMaxHpAdditionalDamageAndRemove
+                    },
+                )
+        }
+    };
+    if !attack_spend || managers.buff.has_buff_id_or_type(target_uid, buff_id) {
+        return Vec::new();
+    }
+
+    managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .filter_map(|feature| {
+            if feature.owner_uid != target_uid
+                || !feature.owner_alive
+                || !super::is_kind(&feature, BuffActKind::MonitorContinueChannel)
+                || feature.values.get(3) != Some(&buff_id)
+            {
+                return None;
+            }
+            let remove = BuffRemove {
+                origin: super::feature_command_origin(&feature)?,
+                target_uid,
+                selector: BuffRemoveSelector::Uid(feature.buff_uid),
+            };
+            Some((
+                feature,
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::EndChannel(remove))),
+            ))
+        })
+        .collect()
+}
 
 pub fn rule_ops(
     managers: &BattleManagers,

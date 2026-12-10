@@ -338,6 +338,7 @@ fn canceled_shield_counter_chain_consumer_cannot_claim_its_hits() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
     let mut state = DrainState::new(TargetContext::default());

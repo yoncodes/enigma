@@ -422,6 +422,27 @@ fn target_model_reacts_to_the_owners_attack_before_damage() {
 }
 
 #[test]
+fn round_start_target_career_keeps_its_exact_key_without_filtering_targets() {
+    assert_eq!(
+        parse(
+            16101,
+            "TargetCareer",
+            &["1".into(), "2".into(), "3".into(), "4".into()],
+        ),
+        Some(ParsedConditionKind::TargetCareer(vec![1, 2, 3, 4]))
+    );
+    let definition = find_key(16101, "TargetCareer").expect("16101 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 101,
+        }
+    );
+    assert!(!definition.filters_behavior_targets);
+}
+
+#[test]
 fn target_career_selects_matching_behavior_targets() {
     let condition = ParsedCondition {
         opcode: 16210,
@@ -705,18 +726,16 @@ fn hp_less_round_start_keys_keep_their_distinct_lanes() {
 }
 
 #[test]
-fn per_buff_id_skill_condition_keeps_exact_identity_and_stack_semantics() {
+fn per_buff_id_skill_condition_selects_entry_counting() {
     assert_eq!(
         parse(
             59203,
             "PerBuffId",
             &["109320110".into(), "109320111".into()],
         ),
-        Some(ParsedConditionKind::BuffIdCount {
-            buff_ids: vec![109320110, 109320111],
-            compare: ConditionCompare::GreaterThanOrEqual,
-            threshold: 1,
-        })
+        Some(ParsedConditionKind::PerBuffEntry(vec![
+            109320110, 109320111
+        ]))
     );
     assert_eq!(
         find_key(59203, "PerBuffId").map(|definition| definition.role),

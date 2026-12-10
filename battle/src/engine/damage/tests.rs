@@ -1,9 +1,5 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
-use crate::engine::{
-    manager::hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
-    skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
-};
 
 fn legacy_trace(input: DamageFormulaInput) -> DamageTrace {
     calculate_with_trace(input, FightVersion::V6, DamagePrecision::default())
@@ -29,66 +25,6 @@ fn hit_trace_preserves_integer_precision_in_json() {
     assert!(json.contains(&format!("\"numerator\":{}", i128::MAX)));
     assert!(json.contains("\"defense\":{\"Skipped\":{\"input\":1000}}"));
     assert!(json.contains("\"amount\":1000"));
-}
-
-#[test]
-fn settlement_calculates_once_and_emits_one_hp_command() {
-    let formula = DamageFormulaInput {
-        kind: DamageKind::Reality,
-        attack: 1_000,
-        defense: 200,
-        defense_multiplier: 1_000,
-        penetration: 0,
-        minimum: MinimumDamage::Absolute(100),
-        base_rate: 1_000,
-        added_rate: 0,
-        career: 1_000,
-        regular: 1_000,
-        attack_local: 1_000,
-        might: 1_000,
-        action: 1_000,
-        genesis: 1_000,
-        final_rate: 1_000,
-        poison_multiplier: None,
-        crit_multiplier: 1_500,
-        is_crit: true,
-    };
-    let command = DamageSettlement {
-        origin: CommandOrigin {
-            domain: RuleDomain::Behavior,
-            key: DefinitionKey::new(1, "Damage"),
-        },
-        source_uid: 1,
-        target_uid: 2,
-        config_effect: 3,
-        effect_kind: DamageEffectKind::Critical,
-        hurt: HurtInfoData {
-            from_uid: 1,
-            is_crit: true,
-            career_restraint: false,
-            reduce_hp: 0,
-            effect_id: 0,
-            skill_id: 0,
-            damage_from: HurtDamageFromType::Skill,
-            buff_act_id: 0,
-            buff_uid: 0,
-            hurt_effect_type: 0,
-            display_amount: None,
-        },
-        formula,
-    }
-    .command()
-    .unwrap();
-
-    assert_eq!(legacy_damage(formula), 1_200);
-    assert!(matches!(
-        command,
-        HpCommand::Damage(HpDamage {
-            amount: 1_200,
-            effect_kind: DamageEffectKind::Critical,
-            ..
-        })
-    ));
 }
 
 #[test]

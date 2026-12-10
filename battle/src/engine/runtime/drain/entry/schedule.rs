@@ -38,6 +38,9 @@ pub fn run_command_group_as(
         .map(|op| {
             let (frame_path, parent_path) = match op {
                 RuleOp::Skill(_) => (None, Some(root.clone())),
+                RuleOp::CompleteCombatantSummons(_) => {
+                    unreachable!("summon completion requires an executing skill")
+                }
                 RuleOp::Command(_)
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)
@@ -412,7 +415,7 @@ fn run_owner_events_then_transitions(
             OWNER_SCHEDULE,
             SetupScope {
                 owner_uids: Some(std::slice::from_ref(owner_uid)),
-                frame_container: SetupFrameContainer::RoundPhase,
+                frame_container: SetupFrameContainer::RoundStartSettlement,
                 cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
             },
         )?;

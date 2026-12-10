@@ -7,6 +7,7 @@ impl HpManager {
         self.revisions.clear();
         self.action_start.clear();
         self.shields.clear();
+        self.segments.clear();
         self.damage_taken.clear();
         self.skill_damage_taken.clear();
         self.total_damage_dealt.clear();
@@ -44,6 +45,14 @@ impl HpManager {
                 },
             )
             .is_some();
+        self.segments.remove(&uid);
+        if let Some((index, count)) = entity.attr.and_then(|attr| {
+            let index = attr.multi_hp_idx?;
+            let count = attr.multi_hp_num?;
+            (count > 1 && (0..count).contains(&index)).then_some((index, count))
+        }) {
+            self.segments.insert(uid, (index, count));
+        }
         let revision = self.revisions.entry(uid).or_default();
         if replaced {
             *revision += 1;
@@ -58,6 +67,55 @@ impl HpManager {
         });
         if !self.order.contains(&uid) {
             self.order.push(uid);
+        }
+    }
+
+    pub(super) fn advance_segment(&mut self, uid: i64) -> bool {
+        let Some((index, count)) = self.segments.get_mut(&uid) else {
+            return false;
+        };
+        if *index + 1 >= *count {
+            return false;
+        }
+        let state = self.states.get_mut(&uid).expect("registered HP segment");
+        if state.max <= 0 {
+            return false;
+        }
+        *index += 1;
+        state.current = state.max;
+        *self.revisions.entry(uid).or_default() += 1;
+        true
+    }
+
+    pub(crate) fn segment(&self, uid: i64) -> Option<i32> {
+        self.segments.get(&uid).map(|&(index, _)| index + 1)
+    }
+
+    pub(in crate::engine::manager) fn validate_segment_loss(
+        &self,
+        changes: &HpChanges,
+    ) -> Result<(), HpCommandError> {
+        let uid = changes.target_uid;
+        if changes.death.is_some()
+            && self
+                .segments
+                .get(&uid)
+                .is_some_and(|&(index, count)| index + 1 < count)
+        {
+            return Err(HpCommandError::UnsupportedSegmentLoss {
+                target_uid: uid,
+                origin: changes.origin,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn sync_segment(&self, uid: i64, entity: &mut FightEntityInfo) {
+        if let Some(&(index, count)) = self.segments.get(&uid) {
+            for attr in entity.attr.iter_mut().chain(entity.base_attr.iter_mut()) {
+                attr.multi_hp_idx = Some(index);
+                attr.multi_hp_num = Some(count);
+            }
         }
     }
 

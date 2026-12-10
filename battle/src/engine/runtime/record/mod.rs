@@ -91,6 +91,7 @@ pub enum FrameOwner {
 pub enum RoundPhase {
     ActionPhaseStart { team: i32 },
     ActionPhaseEnd { team: i32 },
+    OpeningDeal,
     CardRefill,
     DealtCardConversion,
     RoundStartEvent,
@@ -106,6 +107,7 @@ pub enum RoundPhase {
     EntityBuffCleanup,
     EntityCardCleanup,
     EntityEntrySetup,
+    DefenderReserveEntry,
     ReserveCycle,
 }
 
@@ -124,7 +126,7 @@ pub enum FrameTrigger {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RoundCue {
-    // A skill cast by another skill keeps its step even when it changes nothing.
+    // A committed cast can have a step even when it changes nothing.
     CastStep,
     EnterFightDeal,
     ClearUniversalCard,

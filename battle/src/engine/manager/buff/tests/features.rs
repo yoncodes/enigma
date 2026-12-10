@@ -43,7 +43,7 @@ fn broad_buff_status_count_uses_skill_bufftype_category() {
     let mut manager = BuffManager::default();
     manager.seed(&fight);
 
-    assert_eq!(manager.buff_status_count(10, &[8]), 2);
+    assert_eq!(manager.buff_status_or_include_count(10, &[8]), 2);
 }
 
 #[test]
@@ -66,9 +66,9 @@ fn broad_buff_status_count_uses_configured_include_type_membership() {
         ..Default::default()
     });
 
-    assert_eq!(manager.buff_status_count(10, &[1]), 1);
-    assert_eq!(manager.buff_status_count(10, &[4]), 1);
-    assert_eq!(manager.buff_status_count(10, &[2]), 0);
+    assert_eq!(manager.buff_status_or_include_count(10, &[1]), 1);
+    assert_eq!(manager.buff_status_or_include_count(10, &[4]), 1);
+    assert_eq!(manager.buff_status_or_include_count(10, &[2]), 0);
 }
 
 #[test]

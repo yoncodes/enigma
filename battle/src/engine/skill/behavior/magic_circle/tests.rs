@@ -1,5 +1,7 @@
 use super::*;
 
+mod opposing_field;
+
 #[test]
 fn configured_circle_exposes_its_start_phase_skill() {
     crate::test_support::init_config();
@@ -247,6 +249,7 @@ fn removing_blood_domain_withdraws_its_linked_grants() {
 #[test]
 fn timed_array_casts_its_exit_on_expiry_and_replacement() {
     use crate::engine::{
+        manager::buff::BuffRemoveSelector,
         runtime::{
             drain,
             record::{FrameItem, FrameOwner},
@@ -254,7 +257,7 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
         },
         skill::{action::SkillRequest, effect::SkillEffectCatalog},
     };
-    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 
     crate::test_support::init_config();
     let side = |uid, team| FightTeam {
@@ -266,10 +269,33 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
         }],
         ..Default::default()
     };
+    let special = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(100),
+        buffs: vec![BuffInfo {
+            uid: Some(900 - uid),
+            buff_id: Some(31040005),
+            from_uid: Some(10),
+            duration: Some(2),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut protected = special(-3);
+    protected.buffs.push(BuffInfo {
+        uid: Some(904),
+        buff_id: Some(11410101),
+        from_uid: Some(-3),
+        ..Default::default()
+    });
     let fight = Fight {
         version: Some(7),
         attacker: Some(side(10, 1)),
-        defender: Some(side(-1, 2)),
+        defender: Some(FightTeam {
+            sp_entitys: vec![special(-2), protected],
+            ..side(-1, 2)
+        }),
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
@@ -277,6 +303,9 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
     assert!(catalog.get(30980152).is_some());
     let deploy = ParsedBehavior::new(50019, "AddMagicCircle", vec![22100003]);
     let mut managers = BattleManagers::seeded(&fight);
+    for enemy in &fight.defender.as_ref().unwrap().sp_entitys {
+        managers.buff.register_entity(enemy, 2);
+    }
     let run = |managers: &mut BattleManagers, ops| {
         drain::run_command_group(
             managers,
@@ -317,7 +346,15 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
         )
     };
     let exit = replacement.iter().position(is_end_cast).unwrap();
-    assert_eq!(exit, 2);
+    let locks = [-1, -2, -3].map(|uid| (uid, managers.buff.buff_id_uid(uid, 30980131).unwrap()));
+    assert_eq!(exit, locks.len() + 1);
+    for (op, (uid, buff_uid)) in replacement[..exit - 1].iter().zip(locks) {
+        assert!(matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove)))
+                if remove.target_uid == uid && remove.selector == BuffRemoveSelector::Uid(buff_uid)
+        ));
+    }
     assert!(matches!(
         replacement[exit - 1],
         RuleOp::Command(BattleCommand::Field(FieldCommand {
@@ -325,14 +362,11 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
             ..
         }))
     ));
-    assert!(matches!(
-        replacement.first(),
-        Some(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::RemoveAfterTrigger(_)
-        )))
-    ));
+
     assert!(is_retire(&replacement[exit + 1]));
 
+    assert!(managers.buff.has_buff_id(-2, 31040005));
+    let before_expiry = managers.clone();
     for remaining in [2, 1] {
         let advance = array_lifetime::advance(&managers, 1).unwrap();
         assert!(advance.casts.is_empty());
@@ -366,12 +400,17 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
                 && matches!(cast.owner, FrameOwner::Skill { source_uid: 10, skill_id: 30980152, .. })
     )));
     assert!(managers.field.get(1).is_none());
-    assert!(!managers.buff.has_buff_id(-1, 30980131));
+    for (uid, buff_uid) in locks {
+        assert!(managers.buff.snapshot(uid, buff_uid).is_none());
+    }
+    assert!(!managers.buff.has_buff_id(-2, 31040005));
+    assert!(managers.buff.has_buff_id(-3, 31040005));
 
-    let old = deploy_rule_ops(&deploy, 10, 1, &managers, &pool).unwrap();
-    run(&mut managers, old);
+    let redeploy = deploy_rule_ops(&deploy, 10, 1, &managers, &pool).unwrap();
+    run(&mut managers, redeploy);
     assert!(managers.buff.has_buff_id(-1, 30980131));
 
+    let mut managers = before_expiry;
     let crucible = ParsedBehavior::new(50019, "AddMagicCircle", vec![10006]);
     let replacement = deploy_rule_ops(&crucible, 10, 1, &managers, &pool).unwrap();
     let exit = replacement.iter().position(is_end_cast).unwrap();
@@ -379,7 +418,11 @@ fn timed_array_casts_its_exit_on_expiry_and_replacement() {
     run(&mut managers, replacement);
 
     assert_eq!(managers.field.get(1).unwrap().definition.field_id, 10006);
-    assert!(!managers.buff.has_buff_id(-1, 30980131));
+    for (uid, buff_uid) in locks {
+        assert!(managers.buff.snapshot(uid, buff_uid).is_none());
+    }
+    assert!(!managers.buff.has_buff_id(-2, 31040005));
+    assert!(managers.buff.has_buff_id(-3, 31040005));
     assert!(managers.buff.has_buff_id(10, 31020117));
 }
 

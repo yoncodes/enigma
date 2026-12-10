@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::fight::versions::FightVersion;
+use crate::engine::fight::rules::Side;
 use crate::engine::{
     fight::reserve::{Promotion, PromotionBatch},
     mechanic::reserve_cycle::{self, Window},
@@ -23,7 +23,7 @@ pub(crate) fn sync_cycle_roster(
     }
 }
 
-pub(super) fn run_cycles(
+pub(in crate::engine::runtime) fn run_cycles(
     managers: &mut BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
@@ -79,12 +79,7 @@ fn settle_cycles(
     context: TargetContext,
     window: Window<'_>,
 ) -> Result<DrainResult, DrainError> {
-    if managers.fight_version() != FightVersion::V7
-        || crate::engine::round::outcome::battle_ended_for_battle_id(
-            context.battle_id,
-            pool,
-            managers,
-        )
+    if crate::engine::round::outcome::battle_ended_for_battle_id(context.battle_id, pool, managers)
     {
         return Ok(DrainResult::default());
     }
@@ -134,6 +129,50 @@ pub fn run_promotions(
     }
     retire(managers, promotions, &mut result)?;
     Ok(result)
+}
+
+pub(in super::super) fn run_defender_reserve_entries(
+    battle: BattleAccess<'_>,
+    promotions: &PromotionBatch,
+    defeated_defenders: &[i64],
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let pool = pool.runtime_view(managers);
+    let mut phase = begin_round_phase(RoundPhase::DefenderReserveEntry);
+    let defeated = std::sync::Arc::<[i64]>::from(defeated_defenders);
+    super::refill::append_entity_card_cleanup(
+        &mut phase,
+        BattleAccess::new(managers, &pool, catalog, determinism, context),
+        defeated_defenders.iter().copied(),
+        |owner| CardCommand::RemoveDefeatedAiOwner {
+            owner,
+            defeated: defeated.clone(),
+        },
+    )?;
+    for promotion in promotions.promotions() {
+        let entered = settle_entry(
+            &pool,
+            managers,
+            catalog,
+            determinism,
+            context,
+            promotion,
+            DrainResult::default(),
+        )?;
+        let event = reserve_entry_event(promotion.entering_uid);
+        phase.outcomes.extend(entered.outcomes);
+        phase.events.extend(entered.events);
+        for frame in entered.frames {
+            append_to_event(&mut phase.frames[0].items, frame, &event);
+        }
+    }
+    Ok(phase)
 }
 
 fn run_cycles_batch(
@@ -270,7 +309,7 @@ fn settle_entry(
             Box::new(queued),
         ))));
     }
-    if team_type == 2 {
+    if Side::Defender.is(team_type) {
         let event = BattleEvent::Kind(EventKind::DefenderReservePromoted);
         let settlement = drain::run_group_event(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -290,10 +329,7 @@ fn settle_entry(
         catalog,
         determinism,
         context,
-        BattleEvent::EntityEntered {
-            target_uid: entering_uid,
-            entry: EntityEntry::Reserve,
-        },
+        reserve_entry_event(entering_uid),
         std::slice::from_ref(&entering_uid),
     )?;
     items.extend(
@@ -309,7 +345,17 @@ fn settle_entry(
     });
     promoted.outcomes.extend(entered.outcomes);
     promoted.events.extend(entered.events);
+    if Side::Defender.is(team_type) {
+        managers.entity.queue_defender_entry(entering_uid);
+    }
     Ok(promoted)
+}
+
+fn reserve_entry_event(entering_uid: i64) -> BattleEvent {
+    BattleEvent::EntityEntered {
+        target_uid: entering_uid,
+        entry: EntityEntry::Reserve,
+    }
 }
 
 fn retire(

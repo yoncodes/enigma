@@ -42,32 +42,46 @@ fn per_buff_id_count_repeats_once_per_matching_layer() {
 }
 
 #[test]
-fn per_buff_id_counts_a_matching_non_first_id() {
+fn per_buff_id_counts_instances_and_explicit_layers() {
     init_config();
+    let buff = |uid, id, layer| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(id),
+        from_uid: Some(10),
+        layer: Some(layer),
+        duration: Some(1),
+        ..Default::default()
+    };
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
                 current_hp: Some(100),
+                buffs: vec![
+                    buff(1, 90251, 1),
+                    buff(2, 90251, 1),
+                    buff(3, 12520121, 4),
+                    buff(4, 6200507, 2),
+                ],
                 ..Default::default()
             }],
             ..Default::default()
         }),
         ..Default::default()
     };
-    let mut managers = BattleManagers::seeded(&fight);
-    for _ in 0..2 {
-        managers.buff.add(&managers.hp, 10, 10, 31260151, 1);
-    }
+    let managers = BattleManagers::seeded(&fight);
+    let raw_args = vec![
+        "109320110".into(),
+        "90251".into(),
+        "12520121".into(),
+        "6200507".into(),
+    ];
     let condition = ParsedCondition {
         opcode: 59203,
         type_name: "PerBuffId".into(),
-        kind: ParsedConditionKind::BuffIdCount {
-            buff_ids: vec![109320110, 31260151],
-            compare: ConditionCompare::GreaterThanOrEqual,
-            threshold: 1,
-        },
-        raw_args: vec!["109320110".into(), "31260151".into()],
+        kind: crate::engine::skill::condition::registry::parse(59203, "PerBuffId", &raw_args)
+            .unwrap(),
+        raw_args,
     };
 
     assert_eq!(
@@ -79,7 +93,7 @@ fn per_buff_id_counts_a_matching_non_first_id() {
             &TargetPool::from_fight(&fight),
             TargetContext::default(),
         ),
-        2
+        5
     );
 }
 
@@ -735,4 +749,53 @@ fn poison_group_presence_is_evaluated_per_target() {
         &pool,
         TargetContext::default(),
     ));
+}
+
+#[test]
+fn has_buff_checks_primary_status_instead_of_the_include_policy() {
+    init_config();
+    let buff = |uid, buff_id| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        duration: Some(2),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(crate::engine::fight::versions::FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    buffs: vec![buff(1, 120380010)],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    buffs: vec![buff(2, 120380010), buff(3, 3120001)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let negative = exact_condition(18201, "HasBuff", &["6"]);
+    let matches = |uid| {
+        condition_matches(
+            &negative,
+            -1,
+            &[uid],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+
+    assert!(!matches(10));
+    assert!(matches(11));
 }

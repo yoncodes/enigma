@@ -21,7 +21,7 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        let BattleEvent::ActionQueueCommitted {
+        let BattleEvent::ActionQueueSubmitted {
             team,
             cards,
             action_count,

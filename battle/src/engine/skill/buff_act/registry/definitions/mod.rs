@@ -7,6 +7,9 @@ mod resources;
 mod support;
 mod team;
 
+pub(crate) use combat::DEADLY_POISON_KEY;
+pub(crate) use effects::*;
+
 const GROUPS: &[&[BuffActDefinition]] = &[
     effects::DEFINITIONS,
     combat::DEFINITIONS,

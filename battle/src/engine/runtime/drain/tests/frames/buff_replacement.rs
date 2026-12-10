@@ -89,27 +89,33 @@ fn drain_grant_to(
     .unwrap()
 }
 
-fn wire(result: &DrainResult) -> Vec<(i32, i32, i32)> {
-    fn collect(steps: &[sonettobuf::FightStep], out: &mut Vec<(i32, i32, i32)>) {
-        for step in steps {
-            for effect in &step.act_effect {
-                out.push((
-                    effect.effect_type.unwrap_or_default(),
-                    effect.effect_num.unwrap_or_default(),
-                    effect.buff_act_id.unwrap_or_default(),
-                ));
-                if let Some(child) = &effect.fight_step {
-                    collect(std::slice::from_ref(child), out);
-                }
+fn projected_effects(result: &DrainResult) -> Vec<sonettobuf::ActEffect> {
+    fn collect(step: &sonettobuf::FightStep, out: &mut Vec<sonettobuf::ActEffect>) {
+        for effect in &step.act_effect {
+            out.push(effect.clone());
+            if let Some(child) = &effect.fight_step {
+                collect(child, out);
             }
         }
     }
-    let mut out = Vec::new();
-    collect(
-        &crate::engine::packet::timeline::project_test(&result.frames).unwrap(),
-        &mut out,
-    );
-    out
+    let mut effects = Vec::new();
+    for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
+        collect(&step, &mut effects);
+    }
+    effects
+}
+
+fn wire(result: &DrainResult) -> Vec<(i32, i32, i32)> {
+    projected_effects(result)
+        .into_iter()
+        .map(|effect| {
+            (
+                effect.effect_type.unwrap_or_default(),
+                effect.effect_num.unwrap_or_default(),
+                effect.buff_act_id.unwrap_or_default(),
+            )
+        })
+        .collect()
 }
 
 #[test]
@@ -246,12 +252,12 @@ fn rank_down_self_replacement_keeps_current_hp_on_the_add() {
 fn one_way_snapshot_markers_lead_the_add_and_the_replacement() {
     use sonettobuf::effect_type_enum::EffectType;
     crate::test_support::init_config();
-    let hero = |uid| FightEntityInfo {
+    let hero = |uid, hp| FightEntityInfo {
         uid: Some(uid),
         team_type: Some(1),
-        current_hp: Some(1000),
+        current_hp: Some(hp),
         attr: Some(HeroAttribute {
-            hp: Some(1000),
+            hp: Some(hp),
             attack: Some(1000),
             ..Default::default()
         }),
@@ -260,7 +266,7 @@ fn one_way_snapshot_markers_lead_the_add_and_the_replacement() {
     let fight = Fight {
         version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![hero(10), hero(20)],
+            entitys: vec![hero(10, 1000), hero(20, 1600)],
             ..Default::default()
         }),
         ..Default::default()
@@ -291,8 +297,24 @@ fn one_way_snapshot_markers_lead_the_add_and_the_replacement() {
             .collect::<Vec<_>>()
     };
 
+    let source_max = |result: &DrainResult| {
+        projected_effects(result)
+            .into_iter()
+            .filter(|effect| {
+                effect.effect_type == Some(EffectType::Maxhpchange as i32)
+                    && effect.target_id == Some(20)
+            })
+            .map(|effect| effect.effect_num)
+            .collect::<Vec<_>>()
+    };
+
     let fresh = drain_grant_from(&pool, &mut managers, 20, 31460131);
-    assert_eq!(kinds(&fresh), ["info", "info", "max", "current", "add"]);
+    assert_eq!(
+        kinds(&fresh),
+        ["info", "info", "max", "current", "max", "add"]
+    );
+
+    assert_eq!(source_max(&fresh), [Some(1600)]);
 
     let replaced = drain_grant_from(&pool, &mut managers, 20, 31460131);
     assert_eq!(
@@ -304,9 +326,11 @@ fn one_way_snapshot_markers_lead_the_add_and_the_replacement() {
             "max(1131)",
             "del",
             "max",
+            "max",
             "add"
         ]
     );
+    assert_eq!(source_max(&replaced), [Some(1600)]);
 }
 
 #[test]

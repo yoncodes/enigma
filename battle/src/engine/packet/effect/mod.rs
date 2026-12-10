@@ -12,7 +12,7 @@ use crate::engine::{
     manager::{
         buff::{
             BuffActInfoMarkerResult, BuffApplyResult, BuffMarkerResult, BuffRejectResult,
-            BuffRemoveResult, BuffUpdateResult,
+            BuffRejection, BuffRemoveResult, BuffUpdateResult,
         },
         emitter,
         eureka::EurekaApplyResult,

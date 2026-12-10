@@ -5,6 +5,9 @@ use crate::engine::{
 
 use super::*;
 
+mod scope;
+pub(super) use scope::Settlements;
+
 pub(super) fn complete_group(
     access: DrainAccess<'_>,
     group: DeathEventGroup,
@@ -75,7 +78,7 @@ pub(super) fn settle_defeat(
         return Ok(());
     }
     managers.conduit.record_death(death);
-    let check_health = state.is_primary_death(death);
+    let check_health = state.defeats.is_primary(death);
     let death = death.transition();
     for change in fight_tasks::settle_death(managers, death.target_uid, check_health)
         .into_iter()

@@ -48,12 +48,11 @@ fn redirects_the_configured_share_before_the_ally_damage() {
         ..Default::default()
     };
     let managers = BattleManagers::seeded(&fight);
-    let pool = TargetPool::from_fight(&fight);
     let origin = CommandOrigin {
         domain: RuleDomain::Skill,
         key: DefinitionKey::new(1, "SkillDamage"),
     };
-    let command = HpCommand::Damage(HpDamage {
+    let mut command = HpCommand::Damage(HpDamage {
         origin,
         source_uid: -1,
         target_uid: 10,
@@ -76,14 +75,15 @@ fn redirects_the_configured_share_before_the_ally_damage() {
             hurt_effect_type: EffectType::Damage as i32,
             display_amount: None,
         },
+        leech: None,
     });
 
-    let routed = route(&managers, &pool, command);
+    let routed = route(&managers, &mut command);
 
     assert!(matches!(
-        routed.as_slice(),
-        [
-            HpCommand::Lose(HpLoss {
+        (routed, command),
+        (
+            Some(HpCommand::Lose(HpLoss {
                 target_uid: 11,
                 amount: 200,
                 hurt: Some(HurtInfoData {
@@ -91,12 +91,12 @@ fn redirects_the_configured_share_before_the_ally_damage() {
                     ..
                 }),
                 ..
-            }),
+            })),
             HpCommand::Damage(HpDamage {
                 target_uid: 10,
                 amount: 200,
                 ..
             })
-        ]
+        )
     ));
 }

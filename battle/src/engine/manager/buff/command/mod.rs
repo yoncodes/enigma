@@ -4,7 +4,7 @@ use sonettobuf::BuffActInfo;
 
 use crate::engine::{
     entity::attr::AttrId,
-    event::payload::BattleEvent,
+    event::payload::{BattleEvent, BuffDepletion},
     manager::hp::HpManager,
     skill::{
         action::SkillPhase,
@@ -15,8 +15,9 @@ use crate::engine::{
 
 use super::{
     ActiveBuff, BuffActInfoMarkerResult, BuffAddArgs, BuffDefinition, BuffDeleteReason,
-    BuffFanoutResult, BuffManager, BuffMarkerResult, BuffPolicy, BuffReplaceResult, BuffRoute,
-    BuffShieldRemoveResult, BuffStatus, BuffStorage, GrantInputs, ResistRoll, count_or_layer_from,
+    BuffFanoutResult, BuffManager, BuffMarkerResult, BuffPolicy, BuffRejection, BuffReplaceResult,
+    BuffRoute, BuffShieldRemoveResult, BuffStatus, BuffStorage, GrantInputs, ResistRoll,
+    count_or_layer_from,
     grant_plan::{
         GrantAction, LayerRefreshPlan, PlannedEntryHaloFanout, PlannedFanout, PlannedFanoutRefresh,
     },
@@ -37,7 +38,6 @@ pub struct BuffGrant {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffGrantRelation {
-    Child,
     Normal,
     AllyAction,
 }
@@ -96,10 +96,24 @@ pub(super) enum GrantUidMode {
 pub(super) enum GrantInput {
     Default,
     Layer(i32),
-    ChildUid { layer: i32, layer_specified: bool },
-    IndependentInstance { layer: i32, layer_specified: bool },
-    ChildInstance { layer: i32, layer_specified: bool },
-    TriggeredChildInstance { layer: i32, layer_specified: bool },
+    ChildUid {
+        layer: i32,
+        layer_specified: bool,
+    },
+    IndependentInstance {
+        layer: i32,
+        layer_specified: bool,
+    },
+    ChildInstance {
+        layer: i32,
+        layer_specified: bool,
+    },
+    TriggeredChildInstance {
+        layer: i32,
+        layer_specified: bool,
+    },
+    StackReplacement,
+    #[cfg(test)]
     UnconditionalLayer(i32),
 }
 
@@ -121,13 +135,6 @@ impl GrantRequest {
     fn related(grant: &BuffGrant, relation: Option<BuffGrantRelation>) -> Self {
         let mut request = Self::from(grant);
         match relation {
-            Some(BuffGrantRelation::Child) => {
-                request.uid_mode = GrantUidMode::RelatedChild;
-                request.input = GrantInput::ChildInstance {
-                    layer: grant.amount.unwrap_or_default(),
-                    layer_specified: grant.amount.is_some(),
-                };
-            }
             Some(BuffGrantRelation::Normal) => request.uid_mode = GrantUidMode::Normal,
             Some(BuffGrantRelation::AllyAction) => request.uid_mode = GrantUidMode::AllyAction,
             None => {}
@@ -274,8 +281,14 @@ pub struct BuffAccrueAttackAttribute {
 pub struct BuffChangeDuration {
     pub origin: CommandOrigin,
     pub target_uid: i64,
-    pub selector: BuffSelector,
+    pub selector: BuffDurationSelector,
     pub delta: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffDurationSelector {
+    Buff(BuffSelector),
+    Status(BuffStatus),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,7 +454,9 @@ pub enum BuffCommand {
     ConsumeCoalesced(BuffConsume),
     Convert(BuffConvert),
     Replace(BuffReplace),
+    ReplaceAndResetDuration(BuffReplace),
     Remove(BuffRemove),
+    RemoveDetonated(BuffRemove),
     ForceExpire(BuffRemove),
     BreakShield(BuffRemove),
     RemoveAfterTrigger(BuffRemove),
@@ -475,6 +490,7 @@ pub enum BuffCommand {
 #[derive(Debug, Clone)]
 pub(crate) struct BuffPlan {
     pub origin: CommandOrigin,
+    depletion: Option<BuffDepletion>,
     action: BuffPlanAction,
     array_owner: Option<super::array::ArrayBuffOwner>,
 }

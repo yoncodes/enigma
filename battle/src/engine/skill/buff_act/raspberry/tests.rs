@@ -431,6 +431,7 @@ fn primary_team_raspberry_removes_temporary_capacity_with_the_feast() {
             act_value: 525,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         }),
     )

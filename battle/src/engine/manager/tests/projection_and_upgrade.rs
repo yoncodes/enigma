@@ -46,6 +46,71 @@ fn hero_sp_attributes_only_include_living_defenders() {
 }
 
 #[test]
+fn special_attributes_include_the_active_field() {
+    use crate::engine::manager::field::{FieldCommand, FieldDefinition, FieldOperation};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.attribute.override_sp(
+        -2,
+        &HeroSpAttribute {
+            revive: Some(10),
+            defense_ignore: Some(20),
+            clutch: Some(30),
+            ..Default::default()
+        },
+    );
+    let deploy = |field_id, duration| FieldCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(50019, "AddMagicCircle"),
+        },
+        team: 2,
+        operation: FieldOperation::DeployIfAbsent {
+            definition: FieldDefinition { field_id, duration },
+            create_uid: -2,
+            initial_level: 0,
+            thresholds: Vec::new(),
+        },
+    };
+    let read = |managers: &BattleManagers| {
+        let attributes = managers.hero_sp_attributes(&fight);
+        let attribute = attributes[0].attribute.as_ref().unwrap();
+        (attribute.revive, attribute.defense_ignore, attribute.clutch)
+    };
+
+    let command = deploy(1261001, 4);
+    managers.field.execute_command(command.clone()).unwrap();
+    assert_eq!(read(&managers), (Some(210), Some(220), Some(30)));
+
+    managers
+        .field
+        .execute_command(FieldCommand {
+            operation: FieldOperation::Remove,
+            ..command
+        })
+        .unwrap();
+    assert_eq!(read(&managers), (Some(10), Some(20), Some(30)));
+
+    managers.field.execute_command(deploy(1251001, 2)).unwrap();
+    assert_eq!(read(&managers), (Some(10), Some(20), Some(330)));
+}
+
+#[test]
 fn hero_sp_attributes_follow_the_fight_version_not_record_mode() {
     crate::test_support::init_config();
     let mut fight = Fight {
@@ -501,6 +566,7 @@ fn damage_batch_consumes_team_shared_shield_at_the_configured_target_count_rate(
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         })
     };
     let mut managers = BattleManagers::seeded(&fight);
@@ -610,6 +676,7 @@ fn damage_cap_applies_to_every_damage_instance_above_the_configured_limit() {
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         })
     };
     let mut managers = BattleManagers::seeded(&fight);
@@ -722,6 +789,7 @@ fn depleted_team_shared_shield_removes_its_exact_carrier_before_reseed() {
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 

@@ -172,6 +172,7 @@ fn estimates_require_a_verified_prefix() {
         },
         caster_uid: 12,
         card_index: 1,
+        history_index: 0,
         hand_index: Some(0),
         hand_anchor: None,
         skill_id: LIGHT,

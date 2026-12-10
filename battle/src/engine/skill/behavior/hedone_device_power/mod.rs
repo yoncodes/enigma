@@ -18,8 +18,8 @@ use crate::engine::{
     },
 };
 
-const KEY: DefinitionKey = DefinitionKey::new(60334, "HedoneAddDevicePower");
-const CARD_TRIGGER: DefinitionKey = DefinitionKey::new(210, "None");
+const KEY: DefinitionKey = super::registry::HEDONE_ADD_DEVICE_POWER_KEY;
+const CARD_TRIGGER: DefinitionKey = crate::engine::skill::condition::registry::AFTER_HIT_KEY;
 
 pub struct Handler;
 

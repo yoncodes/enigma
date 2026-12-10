@@ -2,6 +2,8 @@ use super::*;
 use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
+mod ai_cleanup;
+
 #[test]
 fn opening_deal_uses_the_layout_for_round_start_temporary_grants() {
     use crate::engine::{
@@ -452,6 +454,7 @@ fn moves_cards_before_playing() {
         Some(PlayedCard {
             target_uid: Some(-1),
             card_index: 1,
+            history_index: 0,
             hand_index: Some(0),
             hand_anchor: expected_anchor,
             skill_id: 200,
@@ -493,41 +496,136 @@ fn fight_step_card_index_is_play_order_not_hand_slot() {
 }
 
 #[test]
-fn queued_rank_up_uses_the_cards_owner_skill_group() {
+fn assist_action_takes_the_next_action_index() {
+    let mut cards = CardManager::new(vec![card(10, 100), card(11, 200)]);
+    let assist = cards.queue_assist_action(CardInfo {
+        uid: Some(-1),
+        skill_id: Some(370001001),
+        ..Default::default()
+    });
+    let first = cards.play_card(0, None, None, None, None).unwrap();
+    let second = cards.play_card(0, None, None, None, None).unwrap();
+
+    assert_eq!(assist.card_index, 1);
+    assert_eq!((first.card_index, second.card_index), (2, 3));
+}
+
+#[test]
+fn last_action_index_counts_assist_actions() {
+    let mut cards = CardManager::new(vec![card(10, 100), card(11, 200)]);
+    assert_eq!(cards.last_action_index(), 0);
+    cards.play_card(0, None, None, None, None).unwrap();
+    cards.play_card(0, None, None, None, None).unwrap();
+    let assist = cards.queue_assist_action(CardInfo {
+        uid: Some(-1),
+        skill_id: Some(370001001),
+        ..Default::default()
+    });
+
+    assert_eq!(cards.last_action_index(), 3);
+    assert_eq!(assist.card_index, 3);
+}
+
+#[test]
+fn is_assist_action_matches_the_queued_assist_index_and_source() {
     let mut cards = CardManager::new(vec![card(10, 100)]);
+    cards.play_card(0, None, None, None, None).unwrap();
+    let assist = cards.queue_assist_action(CardInfo {
+        uid: Some(-2),
+        skill_id: Some(1251001),
+        ..Default::default()
+    });
+
+    assert!(cards.is_assist_action(-2, assist.card_index));
+    assert!(!cards.is_assist_action(-2, assist.card_index + 1));
+    assert!(!cards.is_assist_action(10, assist.card_index));
+    assert!(!cards.is_assist_action(-2, 1));
+    assert!(!cards.is_assist_action(-2, 0));
+}
+
+#[test]
+fn queued_rank_up_uses_the_cards_owner_skill_group() {
+    let mut cards = CardManager::new(vec![card(10, 100), card(10, 100)]);
     cards.rank_up.insert((10, 100), 101);
     cards.rank_up.insert((10, 101), 102);
+    cards.play_card(0, None, None, None, None).unwrap();
     let played = cards.play_card(0, None, None, None, None).unwrap();
 
     assert_eq!(cards.rank_up_played(played.card_index, 2, true), Some(102));
-    assert_eq!(cards.played()[0].skill_id, 102);
-    assert_eq!(cards.played()[0].card.skill_id, Some(100));
+    assert_eq!(cards.played()[1].skill_id, 102);
+    assert_eq!(cards.played()[1].card.skill_id, Some(100));
+    assert_eq!(cards.played_skill_counts(10), [(100, 2)]);
 
     let changes = cards.resolve_played_ranks();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].card.skill_id, Some(102));
     assert!(changes[0].rewritten);
+    assert_eq!(cards.played_skill_counts(10), [(100, 1), (102, 1)]);
 }
 
 #[test]
-fn queued_rank_up_changes_only_the_requested_following_cards() {
-    let mut cards = CardManager::new(vec![card(10, 100), card(11, 200), card(12, 300)]);
-    cards.rank_up.insert((11, 200), 201);
-    cards.rank_up.insert((12, 300), 301);
-    cards.play_card(0, None, None, None, None).unwrap();
-    cards.play_card(0, None, None, None, None).unwrap();
-    cards.play_card(0, None, None, None, None).unwrap();
+fn queue_preparation_changes_only_the_configured_following_cards() {
+    use crate::engine::skill::{
+        behavior::registry,
+        effect::SkillEffectCatalog,
+        rule::output::{BattleCommand, RuleOp},
+    };
+    crate::test_support::init_config();
+    let emanation = 31340169;
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [emanation], []);
+    let behavior = &catalog.get(emanation).unwrap().slots[0].behavior;
+    let collect = registry::find(behavior)
+        .unwrap()
+        .collect_queue_preparation
+        .unwrap();
+    let ops = collect(1, behavior).unwrap();
+    let [RuleOp::Command(BattleCommand::Card(command))] = ops.as_slice() else {
+        panic!("expected one queued rank command");
+    };
 
-    cards.rank_up_played_after(1, 1, 1);
+    let mut cards = CardManager::new(vec![
+        card(10, emanation),
+        card(11, 31200121),
+        card(12, 300),
+        card(13, 400),
+        card(14, 500),
+    ]);
+    cards.rank_up.extend([
+        ((11, 31200121), 31200122),
+        ((12, 300), 301),
+        ((13, 400), 401),
+        ((14, 500), 501),
+    ]);
+    for chosen_skill_id in [None, Some(31200161), None, None, None] {
+        cards
+            .execute_command(CardCommand::Play(CardPlay {
+                origin: CARD_PLAY_ORIGIN,
+                hand_index: 0,
+                target_uid: None,
+                chosen_skill_id,
+                choice: None,
+                recorded_skill: None,
+            }))
+            .unwrap();
+    }
 
+    let changes = cards.execute_command(command.clone()).unwrap();
+    assert!(matches!(
+        changes.rank_results.as_slice(),
+        [CardRankResult::Failed(failure), CardRankResult::Changed(first), CardRankResult::Changed(second)]
+            if failure.card_index == 2 && failure.requested_delta == 1
+                && first.card_index == 3 && second.card_index == 4
+    ));
     assert_eq!(
         cards
             .played()
             .iter()
             .map(|played| played.skill_id)
             .collect::<Vec<_>>(),
-        vec![100, 201, 300]
+        [emanation, 31200161, 301, 401, 500]
     );
+    assert_eq!(cards.played_skill_counts(11), [(31200161, 1)]);
+    assert_eq!(cards.played_skill_counts(12), [(301, 1)]);
 }
 
 #[test]
@@ -804,10 +902,10 @@ fn removing_an_owner_composes_the_new_ai_queue_neighbors() {
     manager.rank_up.insert((10, 100), 101);
     manager.set_ai_queue(vec![card(10, 100), card(11, 200), card(10, 100)]);
 
-    let composed = manager.remove_ai_owner_cards(11);
+    let composed = manager.remove_ai_owner_cards(11, &[]);
 
     assert_eq!(composed, Some(vec![10]));
-    assert_eq!(manager.remove_ai_owner_cards(11), None);
+    assert_eq!(manager.remove_ai_owner_cards(11, &[]), None);
     assert_eq!(manager.ai_queue()[0].skill_id, Some(101));
     assert_eq!(manager.ai_queue()[0].temp_card, Some(false));
     assert_eq!(manager.ai_queue()[0].energy, Some(0));
@@ -855,13 +953,13 @@ fn removing_a_player_owner_clears_player_cards_without_touching_ai() {
     manager.set_ai_queue(vec![card(-1, 700)]);
     manager.add_temp_card_for(10, 800, None, 0, 1);
 
-    assert_eq!(manager.remove_owner_cards(10, 1), Some(Vec::new()));
+    assert_eq!(manager.remove_owner_cards(10, 1, &[]), Some(Vec::new()));
     assert!(manager.hand().iter().all(|card| card.uid != Some(10)));
     assert!(manager.draw_pile().iter().all(|card| card.uid != Some(10)));
     assert!(manager.generated().iter().all(|card| card.uid != Some(10)));
     assert!(manager.team_cards().iter().all(|card| card.uid != Some(10)));
     assert_eq!(manager.ai_queue(), &[card(-1, 700)]);
-    assert_eq!(manager.remove_owner_cards(10, 1), None);
+    assert_eq!(manager.remove_owner_cards(10, 1, &[]), None);
     assert_eq!(manager.deck_num(), 1);
     assert!(manager.deal_opening_cards(&[card(12, 401)], 1));
     assert_eq!(manager.recycle_draw_pile(), Some(2));
@@ -962,7 +1060,7 @@ fn observed_redeal_uses_the_live_rank_projection_for_upgraded_draws() {
     let mut draws = manager
         .observed_redeal_draws(&[rank_three, other], &basics)
         .unwrap();
-    start::preserve_basic_coverage(&basics, &mut draws);
+    draw::cover_basics(&basics, &mut draws);
     assert_eq!(draws.as_slice(), basics.as_slice());
     let rank_three = card(10, 31340113);
     let other = card(10, 31340121);

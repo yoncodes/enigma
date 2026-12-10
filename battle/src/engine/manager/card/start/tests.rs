@@ -111,9 +111,11 @@ fn generated_basic_coverage_is_versioned_and_does_not_require_device_owners() {
         card(13, 301),
     ];
     let mut covered = original.clone();
-    preserve_generated_basic_coverage(
-        &fight,
-        FightVersion::declared(fight.version).unwrap_or_default(),
+    crate::engine::manager::card::draw::cover_basics(
+        &generated_deal_basics(
+            &fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        ),
         &mut covered,
     );
 
@@ -128,9 +130,11 @@ fn generated_basic_coverage_is_versioned_and_does_not_require_device_owners() {
     let mut legacy = original.clone();
     let mut legacy_fight = fight.clone();
     legacy_fight.version = Some(6);
-    preserve_generated_basic_coverage(
-        &legacy_fight,
-        FightVersion::declared(legacy_fight.version).unwrap_or_default(),
+    crate::engine::manager::card::draw::cover_basics(
+        &generated_deal_basics(
+            &legacy_fight,
+            FightVersion::declared(legacy_fight.version).unwrap_or_default(),
+        ),
         &mut legacy,
     );
     assert_eq!(legacy, original);
@@ -144,9 +148,11 @@ fn generated_basic_coverage_is_versioned_and_does_not_require_device_owners() {
         }),
         ..Default::default()
     };
-    preserve_generated_basic_coverage(
-        &device_fight,
-        FightVersion::declared(device_fight.version).unwrap_or_default(),
+    crate::engine::manager::card::draw::cover_basics(
+        &generated_deal_basics(
+            &device_fight,
+            FightVersion::declared(device_fight.version).unwrap_or_default(),
+        ),
         &mut devices,
     );
     assert_eq!(devices, vec![card(13, 301), card(13, 301)]);

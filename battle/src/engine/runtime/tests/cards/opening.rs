@@ -303,6 +303,49 @@ fn version_seven_opening_deals_before_composition_and_hands_after() {
 }
 
 #[test]
+fn card_push_after_a_round_keeps_the_opening_deal_instead_of_reply_cards() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        battle_id: Some(7),
+        version: Some(6),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(1001),
+                position: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![101],
+                skill_group2: vec![201],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime.start_round(None).unwrap();
+    let opening = runtime.card_info_push().deal_card_group;
+    let opening_ids = opening.iter().map(|card| card.skill_id).collect::<Vec<_>>();
+
+    runtime
+        .advance_round(sonettobuf::BeginRoundRequest::default())
+        .unwrap();
+    assert!(runtime.managers.card.opening_deal().is_some());
+    runtime.round.as_mut().unwrap().team_a_cards1.clear();
+    let resent = runtime.card_info_push();
+
+    assert!(!opening_ids.is_empty());
+    assert_eq!(
+        resent
+            .deal_card_group
+            .iter()
+            .map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        opening_ids
+    );
+}
+
+#[test]
 fn opening_deal_records_setup_additions_but_not_round_start_insertions() {
     crate::test_support::init_config();
     let fight = Fight {

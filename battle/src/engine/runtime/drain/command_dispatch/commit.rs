@@ -36,12 +36,19 @@ pub(super) fn apply(
         trigger,
     } = scope;
     let command = prepare_command(managers, pool, determinism, command);
+    let recovery = state.defeats.recovery(&managers.hp, trigger, &command);
+    let defeating_charge =
+        super::super::defeating_hit::ChargeReceipt::for_op(managers, trigger, &command);
 
     let entry_halo_fanout = matches!(
         &command,
         RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
             crate::engine::manager::buff::BuffCommand::FanoutEntryHalos(_)
         ))
+    );
+    let direct_hp = matches!(
+        &command,
+        RuleOp::Command(BattleCommand::Hp(_) | BattleCommand::HpBatch(_))
     );
 
     // This is the single durable commit point for non-skill RuleOps.
@@ -63,15 +70,33 @@ pub(super) fn apply(
         }
         command => execute_rule_op(managers, bus, determinism, command)?,
     };
-    let damage = match &mut outcome {
+    if let Some(recovery) = recovery {
+        state.defeats.record_recovery(recovery, &outcome);
+    }
+    if let Some(receipt) = defeating_charge {
+        state.defeating_hit_charges.record(receipt, &outcome);
+    }
+    let hp_changes = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),
         RuleOutcome::HpBatch(hits) => hits.as_mut_slice(),
         _ => &mut [],
     };
+    if direct_hp
+        && matches!(trigger, SkillOpTrigger::Active)
+        && let Some(action_path) = action_scope
+    {
+        state.record_direct_criticals(
+            action_path,
+            crate::engine::skill::action::DirectCriticals {
+                damage: hp_changes.iter().any(|hit| hit.changes.critical_damage()),
+                heal: hp_changes.iter().any(|hit| hit.critical_heal()),
+            },
+        );
+    }
     if let Some(chain) = state.action_chain(frame_path) {
         state.shield_counter.earn(
             chain,
-            damage
+            hp_changes
                 .iter_mut()
                 .flat_map(|hit| std::mem::take(&mut hit.shield_counter_credits)),
         );

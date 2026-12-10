@@ -1,9 +1,37 @@
 use sonettobuf::CardInfo;
+use std::collections::HashSet;
 
 use super::{
-    AiSkillChoice, ConditionRandomChoice, CrystalReuseChoice, MoxieReductionResistanceChoice,
-    RoundDeterminism,
+    AiSkillChoice, ConditionOutcomes, ConditionRandomChoice, CrystalReuseChoice,
+    MoxieReductionResistanceChoice, RoundDeterminism,
 };
+
+#[test]
+fn unordered_condition_observation_preserves_counts_and_randomizes_order() {
+    let mut orders = HashSet::new();
+    for offset in 0..16 {
+        let mut natural = RoundDeterminism::default();
+        for _ in 0..offset {
+            natural.lua_random_index(2);
+        }
+        let mut replay = natural.clone();
+        replay.replace_condition_outcomes(vec![ConditionOutcomes {
+            skill_id: 7,
+            source_uid: 10,
+            opcode: 11,
+            passes: 1,
+            misses: 1,
+        }]);
+        let outcomes = std::array::from_fn(|_| replay.condition_random_roll(7, 10, 11));
+        orders.insert(outcomes);
+        natural.lua_random_index(2);
+        assert_eq!(
+            replay.condition_random_roll(7, 10, 11),
+            natural.condition_random_roll(7, 10, 11)
+        );
+    }
+    assert_eq!(orders, HashSet::from([[0, 999], [999, 0]]));
+}
 
 #[test]
 fn crit_roll_respects_impossible_and_guaranteed_chances() {
@@ -153,6 +181,63 @@ fn new_action_observations_replace_leftover_targets() {
 }
 
 #[test]
+fn conduit_aim_choices_follow_each_activation_and_require_the_live_target_set() {
+    let mut determinism = RoundDeterminism::default();
+    let slot = super::ConduitAimSlot {
+        source_uid: 10,
+        device_index: 1,
+        skill_position: 2,
+    };
+    determinism.replace_conduit_aims([
+        super::ConduitAimChoice {
+            slot,
+            skill_id: Some(100),
+            targets: vec![-3, -2],
+        },
+        super::ConduitAimChoice {
+            slot,
+            skill_id: None,
+            targets: vec![],
+        },
+        super::ConduitAimChoice {
+            slot,
+            skill_id: Some(100),
+            targets: vec![-4, -2],
+        },
+    ]);
+
+    let first = determinism.take_conduit_aim(slot, Some(100)).unwrap();
+    assert_eq!(first.target([-2, -3, -4].into_iter()), None);
+    assert_eq!(first.target([-2, -3].into_iter()), Some(-3));
+    assert_eq!(
+        determinism.take_conduit_aim(slot, None).unwrap().skill_id,
+        None
+    );
+    let next = determinism.take_conduit_aim(slot, Some(100)).unwrap();
+    assert_eq!(next.target([-2, -4].into_iter()), Some(-4));
+    assert_eq!(determinism.take_conduit_aim(slot, Some(100)), None);
+}
+
+#[test]
+fn a_conduit_stop_instead_of_a_cast_invalidates_the_following_aims_for_that_slot() {
+    let mut determinism = RoundDeterminism::default();
+    let slot = super::ConduitAimSlot {
+        source_uid: 10,
+        device_index: 1,
+        skill_position: 2,
+    };
+    let choice = super::ConduitAimChoice {
+        slot,
+        skill_id: Some(100),
+        targets: vec![-3, -2],
+    };
+    determinism.replace_conduit_aims([choice.clone(), choice]);
+
+    assert_eq!(determinism.take_conduit_aim(slot, None), None);
+    assert_eq!(determinism.take_conduit_aim(slot, Some(100)), None);
+}
+
+#[test]
 fn zero_seed_lua_pool_order_matches_start_battle_rng() {
     let mut determinism = RoundDeterminism::default();
 
@@ -181,6 +266,22 @@ fn card_draws_are_seeded_but_preview_can_supply_the_decision() {
         determinism.draw_cards(&candidates, 2),
         vec![candidates[0].clone(), candidates[0].clone()]
     );
+}
+
+#[test]
+fn a_deal_with_room_for_every_basic_shows_each_one() {
+    let card = |skill_id| CardInfo {
+        uid: Some(7),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let candidates = vec![card(1), card(2)];
+    let mut determinism = RoundDeterminism::with_seed(7);
+    determinism.enqueue_card_draws(vec![card(1), card(1), card(1)]);
+
+    let dealt = determinism.deal_cards(&candidates, &candidates, 3);
+    assert_eq!(dealt, vec![card(1), card(1), card(2)]);
+    assert_eq!(determinism.deal_cards(&candidates, &candidates, 1).len(), 1);
 }
 
 #[test]

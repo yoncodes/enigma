@@ -2,7 +2,8 @@ use sonettobuf::BuffInfo;
 
 use crate::engine::{
     event::payload::{
-        BattleEvent, BuffChangeEvent, BuffExpiry, BuffRejectedEvent, BuffStateChangeEvent,
+        BattleEvent, BuffChangeEvent, BuffDepletion, BuffExpiry, BuffRejectedEvent,
+        BuffStateChangeEvent,
     },
     skill::rule::DefinitionKey,
 };
@@ -140,7 +141,11 @@ pub struct BuffReplaceResult {
 }
 
 impl BuffReplaceResult {
-    pub(super) fn events(&self, pre_add_refreshes: usize) -> Vec<BattleEvent> {
+    pub(super) fn events(
+        &self,
+        pre_add_refreshes: usize,
+        depletion: Option<BuffDepletion>,
+    ) -> Vec<BattleEvent> {
         fn push_added(
             events: &mut Vec<BattleEvent>,
             applied: &BuffApplyResult,
@@ -168,6 +173,7 @@ impl BuffReplaceResult {
                     .unwrap_or_default(),
                 replaced_fixed_max_hp,
                 replaced_buff_id: None,
+                depleted_by: None,
                 expiry: BuffExpiry::None,
             }));
             for fanout in &applied.fanout {
@@ -203,6 +209,7 @@ impl BuffReplaceResult {
                             .unwrap_or_default(),
                         replaced_fixed_max_hp: None,
                         replaced_buff_id: None,
+                        depleted_by: None,
                         expiry: BuffExpiry::None,
                     },
                 ))
@@ -256,6 +263,7 @@ impl BuffReplaceResult {
                     },
                     replaced_fixed_max_hp: None,
                     replaced_buff_id: None,
+                    depleted_by: if removed.depleted { depletion } else { None },
                     expiry: removed.expiry,
                 })
             })
@@ -277,14 +285,7 @@ impl BuffReplaceResult {
         }
         push_refreshes(&mut events, &self.refreshed[split..]);
         if let Some(rejected) = &self.rejected {
-            events.push(BattleEvent::BuffRejected(BuffRejectedEvent {
-                source_uid: rejected.buff.from_uid.unwrap_or_default(),
-                target_uid: rejected.target_uid,
-                buff_uid: rejected.buff.uid.unwrap_or_default(),
-                buff_id: rejected.buff.buff_id.unwrap_or_default(),
-                type_id: rejected.type_id,
-                blocker_buff_id: rejected.blocker_buff_id,
-            }));
+            events.push(rejected.event());
         }
         events
     }
@@ -293,9 +294,40 @@ impl BuffReplaceResult {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuffRejectResult {
     pub target_uid: i64,
-    pub blocker_buff_id: i32,
-    // Resisted by the target's full resistance rather than blocked by a buff.
-    pub resisted: bool,
+    pub reason: BuffRejection,
     pub type_id: i32,
     pub buff: BuffInfo,
+}
+
+impl BuffRejectResult {
+    pub(super) fn event(&self) -> BattleEvent {
+        BattleEvent::BuffRejected(BuffRejectedEvent {
+            source_uid: self.buff.from_uid.unwrap_or_default(),
+            target_uid: self.target_uid,
+            buff_uid: self.buff.uid.unwrap_or_default(),
+            buff_id: self.buff.buff_id.unwrap_or_default(),
+            type_id: self.type_id,
+            blocker_buff_id: self.blocker_buff_id(),
+        })
+    }
+
+    pub(crate) fn blocker_buff_id(&self) -> i32 {
+        match self.reason {
+            BuffRejection::Blocked(buff_id) | BuffRejection::TimedImmunity { buff_id, .. } => {
+                buff_id
+            }
+            BuffRejection::Resisted => 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffRejection {
+    Blocked(i32),
+    Resisted,
+    TimedImmunity {
+        buff_id: i32,
+        carrier_uid: i64,
+        act: DefinitionKey,
+    },
 }

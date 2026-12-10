@@ -2,6 +2,7 @@ use crate::engine::{
     event::kind::EventKind,
     manager::{
         buff::{BuffFanoutResult, BuffReplacementParts},
+        eureka::EurekaChanges,
         hp::PendingDeath,
     },
     skill::behavior::registry::OutputOwner,
@@ -11,6 +12,7 @@ use super::{command_prepare::prepare_command, *};
 
 mod commit;
 mod death;
+mod defeat_order;
 mod delegated_payment;
 mod heal_attribution;
 mod payment_critical;
@@ -90,6 +92,7 @@ pub(super) fn drain_command(
     )
     .then(|| frame_owner.clone())
     .flatten();
+    let summon_followups = super::summon_entry::followup_scope(&command, parent_path.as_deref());
     let frame_path = if deferred_followup_owner.is_some() {
         frame_path.or(parent_path).unwrap_or_else(|| {
             push_root(
@@ -136,6 +139,13 @@ pub(super) fn drain_command(
     {
         use crate::engine::skill::action::SkillLifecycle;
 
+        if let SkillLifecycle::ActionCompleted(event) = lifecycle {
+            event.direct_criticals = state.take_direct_criticals(&frame_path);
+            event.status_applications = state
+                .status_grants
+                .take(&frame_path)
+                .map(std::sync::Arc::new);
+        }
         let counts = match lifecycle {
             SkillLifecycle::PhaseCompleted(event) => Some((
                 event.source_uid,
@@ -157,6 +167,7 @@ pub(super) fn drain_command(
         }
     }
     let paying_attack = payment_critical::payer(&command, catalog);
+    let direct_attack_batch = defeat_order::is_direct_attack_batch(&command);
     let delegated_payment = delegated_payment::Payment::from_op(&command);
     let commit::Committed {
         mut outcome,
@@ -187,7 +198,8 @@ pub(super) fn drain_command(
         payment.settle(&outcome, queue, &frame_path, &trigger, subscriber.as_ref())?;
     }
     let event_scope = event_scope_path(&result.frames, &frame_path);
-    let entry_halo_scope = entity_entry_halo_scope_path(&result.frames, &frame_path);
+    let entry_halo_scope = summon_followups
+        .unwrap_or_else(|| entity_entry_halo_scope_path(&result.frames, &frame_path));
     let fanout = match &outcome {
         RuleOutcome::Buff(changes) => changes.fanout.clone(),
         _ => Vec::new(),
@@ -231,11 +243,22 @@ pub(super) fn drain_command(
     // Managers publish semantic events through the bus. Reactions are
     // derived from these committed events, never fired by packet code.
     let mut events = std::iter::from_fn(|| bus.pop()).collect::<Vec<_>>();
+    super::summon_entry::hold(queue, &frame_path, &outcome, &mut events);
+    let defeating_hit_charges = if matches!(outcome, RuleOutcome::HpBatch(_)) {
+        super::defeating_hit::charges(managers, &events, &event_scope)?
+    } else {
+        VecDeque::new()
+    };
+    state.defeats.hold_redefeat_events(&mut events);
+    state.assist_actions.record_grants(&frame_path, &events);
     let team_layer_settlements = managers.buff.settle_team_buff_layers(&events, catalog);
     let mut event_groups = match &outcome {
         RuleOutcome::HpBatch(batch) => grouped_hp_events(
             &events,
-            batch.iter().map(|execution| execution.events()).collect(),
+            batch
+                .iter()
+                .flat_map(|execution| execution.event_groups())
+                .collect(),
         ),
         _ => vec![events.clone()],
     };
@@ -265,6 +288,9 @@ pub(super) fn drain_command(
             .then_some(hit.target_uid)
         }));
         let source_uid = current_skill.map(|skill| skill.0).unwrap_or_default();
+        if let RuleOutcome::Eureka(EurekaChanges::Changed { change, .. }) = &outcome {
+            execution.record_assist_boss_power_spend(*change, source_uid);
+        }
         let results = match &outcome {
             RuleOutcome::Buff(changes) => std::slice::from_ref(changes.as_ref()),
             RuleOutcome::BuffBatch(changes) => changes.as_slice(),
@@ -289,6 +315,17 @@ pub(super) fn drain_command(
         }));
     }
 
+    if events.iter().any(|event| {
+        matches!(
+            event,
+            BattleEvent::BuffAdded(_) | BattleEvent::BuffChanged(_)
+        )
+    }) && let Some(path) = state.innermost_open_action(&frame_path)
+    {
+        state
+            .status_grants
+            .record(path, &events, managers.catalog());
+    }
     let action_scope = active_skill_scope_path(&result.frames, &frame_path);
     if let Some(path) = action_scope.as_deref() {
         state.record_action_shared_damage(path, &events);
@@ -423,15 +460,23 @@ pub(super) fn drain_command(
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
-    let (event_groups, shared_hit_defeats) = if active_action_scope.is_some()
+    let (event_groups, shared_hit_defeats, direct_defeats) = if active_action_scope.is_some()
         && matches!(trigger, SkillOpTrigger::Active)
         && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
     {
-        shared_defeat::group(&outcome, event_groups, &managers.entity)
+        let (mut groups, shared) = shared_defeat::group(&outcome, event_groups, &managers.entity);
+        let direct = if direct_attack_batch {
+            defeat_order::direct_batch(&outcome, &mut groups, &managers.entity)
+        } else {
+            None
+        };
+        (groups, shared, direct)
     } else {
-        (event_groups, Vec::new())
+        (event_groups, Vec::new(), None)
     };
     let pending_deaths = outcome.take_deaths();
+    let mut pending_deaths = direct_defeats.unwrap_or(pending_deaths);
+    state.defeats.absorb_redefeats(&mut pending_deaths);
     let death_groups = active_action_scope.is_some().then(|| {
         pending_deaths
             .iter()
@@ -460,6 +505,17 @@ pub(super) fn drain_command(
         &events,
         fanout,
     )?;
+    if !defeating_hit_charges.is_empty() {
+        drain_nested_queue(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            defeating_hit_charges,
+            result,
+            state,
+        )?;
+    }
     let was_skill_action_started = matches!(
         &outcome,
         RuleOutcome::SkillActionStarted { .. }

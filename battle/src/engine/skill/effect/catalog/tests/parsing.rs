@@ -56,6 +56,38 @@ fn burn_return_keeps_exact_argument_arity() {
 }
 
 #[test]
+fn status_extension_distinguishes_unsupported_and_malformed_arguments() {
+    init_config();
+    let parse = |behavior| {
+        parse_slot(
+            config::configs::get(),
+            RawSlot {
+                behavior,
+                target: "202",
+                condition: "208",
+                condition_target: "202",
+                logic_target: "202",
+                limit: 0,
+                round_limit: 0,
+            },
+        )
+    };
+    assert!(parse("20017#6#1").is_ok());
+    for raw in ["20017#1#1", "20017#6#-1", "20017#6#3"] {
+        assert_eq!(
+            parse(raw),
+            Err(SlotParseError::BehaviorConfig(
+                BehaviorConfigError::Unsupported
+            )),
+            "{raw}"
+        );
+    }
+    for raw in ["20017#6", "20017#6#0", "20017#6##1", "20017#99#1"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
+}
+
+#[test]
 fn reserve_clear_requires_the_defeated_owner_as_both_targets() {
     init_config();
     let db = config::configs::get();
@@ -800,4 +832,25 @@ fn replacing_an_effect_updates_its_aliased_subscription_lanes() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn per_status_type_count_stays_unsupported_outside_attribute_fixes() {
+    let db = crate::test_support::game_data();
+    for effect in [124200141, 12740061] {
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.extend_roots(db, [effect], []);
+        let issue = catalog
+            .issues(effect)
+            .iter()
+            .find(|issue| {
+                matches!(
+                    issue.reason,
+                    RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                        if condition == DefinitionKey::new(85201, "PerBuffTypeCountGroupByTypeId")
+                )
+            })
+            .expect("85201 outside AttrFix reports its unsupported behavior");
+        assert!(!issue.reason.is_blocking());
+    }
 }

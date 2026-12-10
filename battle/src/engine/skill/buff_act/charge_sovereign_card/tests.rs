@@ -130,6 +130,8 @@ fn action(
     mode: SkillExecutionMode,
 ) -> SkillActionEvent {
     SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid,
         card_index,
         skill_id,
@@ -155,7 +157,7 @@ fn action(
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     }
 }
 

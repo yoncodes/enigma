@@ -184,6 +184,10 @@ pub(super) fn collect_attack_modifier_slot(
                         target: &mut target_context,
                     },
                     owner_skill_id,
+                    targets_caster: !incoming_side
+                        && targets_owner
+                        && slot.target.code
+                            == crate::engine::skill::target::request::SOURCE_TARGET_CODE,
                     conditions: &conditions,
                 },
                 &slot.behavior,

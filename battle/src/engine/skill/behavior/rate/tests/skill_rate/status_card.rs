@@ -18,6 +18,11 @@ fn status_skill_rate_counts_configured_statuses_up_to_its_limit() {
                         buff_id: Some(301),
                         ..Default::default()
                     },
+                    BuffInfo {
+                        uid: Some(3),
+                        buff_id: Some(4081),
+                        ..Default::default()
+                    },
                 ],
                 ..Default::default()
             }],
@@ -69,7 +74,7 @@ fn target_status_skill_rate_is_scoped_to_the_attacked_entity() {
                 uid: Some(-1),
                 buffs: vec![BuffInfo {
                     uid: Some(1),
-                    buff_id: Some(301),
+                    buff_id: Some(4150001),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -123,7 +128,7 @@ fn target_status_skill_rate_checks_every_hit_target() {
         current_hp: Some(100),
         buffs: vec![BuffInfo {
             uid: Some(uid.abs()),
-            buff_id: Some(301),
+            buff_id: Some(4150001),
             ..Default::default()
         }],
         ..Default::default()
@@ -142,6 +147,11 @@ fn target_status_skill_rate_checks_every_hit_target() {
                 FightEntityInfo {
                     uid: Some(-1),
                     current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(400402),
+                        ..Default::default()
+                    }],
                     ..Default::default()
                 },
                 debuffed(-2),

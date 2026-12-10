@@ -943,6 +943,16 @@ pub(super) fn attack_with_passives(
     extra: Vec<ParsedSkillEffect>,
     extra_kind: Option<crate::engine::skill::condition::extra::ExtraSkillKind>,
 ) -> DrainResult {
+    attack_with_passives_on(100_000, attacker_passives, ally_passives, extra, extra_kind)
+}
+
+pub(super) fn attack_with_passives_on(
+    defender_hp: i32,
+    attacker_passives: Vec<i32>,
+    ally_passives: Vec<i32>,
+    extra: Vec<ParsedSkillEffect>,
+    extra_kind: Option<crate::engine::skill::condition::extra::ExtraSkillKind>,
+) -> DrainResult {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -969,7 +979,10 @@ pub(super) fn attack_with_passives(
             ..Default::default()
         }),
         defender: Some(FightTeam {
-            entitys: vec![entity(-1)],
+            entitys: vec![FightEntityInfo {
+                current_hp: Some(defender_hp),
+                ..entity(-1)
+            }],
             ..Default::default()
         }),
         ..Default::default()

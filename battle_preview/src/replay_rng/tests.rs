@@ -13,6 +13,81 @@ fn card(uid: i64, skill_id: i32, temporary: bool) -> CardInfo {
 }
 
 #[test]
+fn delegated_cast_import_requires_the_marker_and_matching_ultimate() {
+    use sonettobuf::{ActEffect, effect_type_enum::EffectType, fight_step::ActType};
+
+    crate::init_test_config();
+    let parent_skill = 311401511;
+    let child_skill = 31090131;
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [parent_skill, child_skill], []);
+    let cast = |card_index, marker, child| FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(0),
+        to_id: Some(22),
+        card_index: Some(card_index),
+        act_id: Some(parent_skill),
+        act_effect: vec![
+            ActEffect {
+                effect_type: Some(EffectType::Directuseexskill as i32),
+                target_id: Some(marker),
+                ..Default::default()
+            },
+            ActEffect {
+                effect_type: Some(EffectType::Fightstep as i32),
+                fight_step: Some(FightStep {
+                    act_type: Some(ActType::Skill as i32),
+                    from_id: Some(child),
+                    act_id: Some(child_skill),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut duplicate_marker = cast(7, 10, 10);
+    duplicate_marker
+        .act_effect
+        .push(duplicate_marker.act_effect[0].clone());
+    let round = FightRound {
+        fight_step: vec![
+            cast(1, 10, 10),
+            cast(3, 10, 11),
+            cast(5, 11, 11),
+            cast(0, 10, 10),
+            duplicate_marker,
+            FightStep {
+                act_id: Some(child_skill),
+                ..cast(9, 10, 10)
+            },
+        ],
+        ..Default::default()
+    };
+
+    let choices = delegated_ultimate::choices(&catalog, &round);
+    let children: Vec<_> = choices
+        .into_iter()
+        .map(|choice| {
+            assert_eq!((choice.source_uid, choice.skill_id), (0, parent_skill));
+            (
+                choice.card_index,
+                choice.child.map(|child| (child.source_uid, child.skill_id)),
+            )
+        })
+        .collect();
+    assert_eq!(
+        children,
+        [
+            (1, Some((10, child_skill))),
+            (3, None),
+            (5, Some((11, child_skill))),
+            (7, None),
+        ]
+    );
+}
+
+#[test]
 fn opening_ultimate_reports_the_rejected_fight_task_parameter() {
     crate::init_test_config();
     let fight = Fight {
@@ -613,6 +688,7 @@ fn action_rng_import_does_not_queue_the_cloth_replys_ai_snapshot() {
             ai_use_cards: vec![expected.clone()],
             ..Default::default()
         },
+        &[],
     );
 
     let round = runtime.advance_round(Default::default()).unwrap();
@@ -726,53 +802,6 @@ fn observed_crits_follow_only_rolled_effects_of_their_own_step_in_order() {
             ((31090112, 20, 10), true),
             ((31090112, 20, 11), true),
         ]
-    );
-}
-
-#[test]
-fn shell_moxie_import_preserves_failed_and_successful_deployments() {
-    crate::init_test_config();
-    use sonettobuf::{ActEffect, effect_type_enum::EffectType};
-
-    let shell = |buff_id, target_id, from_uid| ActEffect {
-        effect_type: Some(EffectType::Buffupdate as i32),
-        target_id: Some(target_id),
-        buff: Some(BuffInfo {
-            buff_id: Some(buff_id),
-            from_uid: Some(from_uid),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let round = FightRound {
-        fight_step: vec![FightStep {
-            act_effect: vec![
-                // Retrieval updates the deployed shell before the stock and is not a roll.
-                shell(31090112, -1, 20),
-                shell(31090111, 20, -1),
-                // Deployment updates the stock before the deployed shell and rolls once.
-                shell(31090111, 20, -1),
-                shell(31090112, -1, 20),
-                shell(31090111, 20, -1),
-                shell(31090112, -1, 20),
-                ActEffect {
-                    effect_type: Some(EffectType::Expointchange as i32),
-                    target_id: Some(20),
-                    effect_num: Some(1),
-                    config_effect: Some(0),
-                    ..Default::default()
-                },
-                shell(31090111, 20, -1),
-                shell(31090112, -1, 20),
-            ],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-
-    assert_eq!(
-        shell_moxie_choices(config::configs::get(), &round),
-        vec![false, true, false]
     );
 }
 

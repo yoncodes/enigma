@@ -144,6 +144,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -292,6 +293,7 @@ fn add_to_target_frames_are_owned_by_the_carrier() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -354,6 +356,8 @@ fn limited_attack_target_grant_consumes_one_configured_use() {
         ..Default::default()
     });
     let event = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 99_998,
         card_index: 0,
         skill_id: 2_240_001,
@@ -379,7 +383,7 @@ fn limited_attack_target_grant_consumes_one_configured_use() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     let managers = crate::engine::manager::BattleManagers::default();

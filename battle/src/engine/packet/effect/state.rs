@@ -329,6 +329,16 @@ impl EffectPacket {
         }
     }
 
+    pub fn multi_hp_change(entity: FightEntityInfo) -> ActEffect {
+        ActEffect {
+            target_id: entity.uid,
+            effect_type: Some(EffectType::Multihpchange as i32),
+            effect_num: entity.current_hp,
+            entity: Some(entity),
+            ..Default::default()
+        }
+    }
+
     pub fn monster_summon(
         target_uid: i64,
         entity: FightEntityInfo,

@@ -13,10 +13,13 @@ use sonettobuf::{
 #[cfg(test)]
 use std::fs;
 
+mod atomic;
 mod metadata;
 mod request;
 mod rouge2;
+mod story_aid;
 
+pub use atomic::atomic_side_skills;
 pub use metadata::opening_card_push_path;
 #[cfg(test)]
 use metadata::{capture_command, is_battle_start_packet};
@@ -98,6 +101,10 @@ pub fn preview_attributes(
             continue;
         }
 
+        if story_aid::configured(fight.battle_id, entity)?.is_some() {
+            continue;
+        }
+
         let hero = metadata.heroes.get(&uid).ok_or_else(|| {
             anyhow::anyhow!("attribute preview missing build metadata uid={uid} hero={model_id}")
         })?;
@@ -149,6 +156,8 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
             .ok_or_else(|| anyhow::anyhow!("attacker is missing uid"))?;
         let built = if let Some((trial, _)) = configured_trial(entity)? {
             trial
+        } else if let Some(aid) = story_aid::configured(fight.battle_id, entity)? {
+            aid
         } else {
             let hero = metadata.heroes.get(&uid).ok_or_else(|| {
                 anyhow::anyhow!("loadout preview missing build metadata uid={uid}")
@@ -201,7 +210,7 @@ pub fn loadout_diffs(fight: &Fight, battle_path: &Path) -> anyhow::Result<Vec<St
 }
 
 /// Where attacker builds come from: the capture timeline; the roster files saved
-/// next to the battle; or, lowest confidence, the whole session's rosters and
+/// next to the battle; or, lowest confidence, the battle account's session rosters and
 /// updates (which may include changes made after the battle).
 pub fn build_metadata_source(battle_path: &Path) -> anyhow::Result<&'static str> {
     Ok(resolve_build_metadata(battle_path, None)?.1)

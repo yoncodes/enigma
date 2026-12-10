@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::{
     manager::{
-        buff::{BuffChangeDuration, BuffCommand, BuffGrant, BuffSelector},
+        buff::{BuffChangeDuration, BuffCommand, BuffDurationSelector, BuffGrant, BuffSelector},
         card::{CardCommand, CardOpType},
         conduit::ConduitCommand,
     },
@@ -188,7 +188,7 @@ fn change_buff_duration(runtime: &mut BattleRuntime, target_uid: i64, buff_id: i
                 key: DefinitionKey::new(1, "AddBuff"),
             },
             target_uid,
-            selector: BuffSelector::ExactId(buff_id),
+            selector: BuffDurationSelector::Buff(BuffSelector::ExactId(buff_id)),
             delta,
         }))
         .unwrap();

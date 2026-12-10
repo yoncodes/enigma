@@ -5,6 +5,17 @@ use crate::engine::{
 };
 use sonettobuf::CardInfo;
 
+pub enum OpeningSource {
+    Standard(CardSetup),
+    Configured(CardSetup),
+}
+
+impl From<CardSetup> for OpeningSource {
+    fn from(setup: CardSetup) -> Self {
+        Self::Standard(setup)
+    }
+}
+
 pub(super) fn v7_opening_ultimates(
     managers: &BattleManagers,
     pool: &TargetPool,
@@ -46,16 +57,15 @@ pub(crate) fn deal_round_start(
         owner_uids,
     } = started;
     let hand_snapshot = managers.card.hand().to_vec();
-    let after_round_start = drain::run_setup_stage(
+    let setup_layout = managers.fight_version();
+    let after_round_start = drain::run_after_round_start_before_deal(BattleAccess::new(
         managers,
         pool,
         catalog,
         determinism,
         context,
-        SetupStage::AfterRoundStart,
-        0,
-    )?;
-    let tracks_borrowed = limit.skill_slots != 0 && managers.fight_version() == FightVersion::V7;
+    ))?;
+    let tracks_borrowed = limit.skill_slots != 0 && setup_layout == FightVersion::V7;
     let ordinary = tracks_borrowed.then(|| limit.borrowed.ordinary_before_deal(managers, pool));
     // Captured hands place the round-start refill ahead of cards generated at round start.
     let refill_start = managers.card.refilled().len();
@@ -80,7 +90,6 @@ pub(crate) fn deal_round_start(
         count: managers.card.deck_num(),
         team_type: 1,
     };
-    let setup_layout = managers.fight_version();
     let mut next_round_begin_steps = DrainResult::default();
     push_cue(&mut next_round_begin_steps.frames, RoundCue::DealCard1);
     let mut dealt_cards = managers.card.refilled()[refill_start..].to_vec();
@@ -228,7 +237,15 @@ pub fn run_finished_round_transition(
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
     }
-    (fight_steps, finished_round_cards(managers))
+    let mut snapshot = DrainResult::default();
+    if managers.fight_version() == FightVersion::V7 && outcome == BattleOutcome::Victory {
+        let buffs = managers.buff.layer_halo_sync();
+        if !buffs.is_empty() {
+            push_cue(&mut snapshot.frames, RoundCue::LayerHaloSync { buffs });
+        }
+    }
+    append(&mut snapshot, finished_round_cards(managers));
+    (fight_steps, snapshot)
 }
 
 pub fn finished_round_cards(managers: &BattleManagers) -> DrainResult {

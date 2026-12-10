@@ -1,9 +1,12 @@
+pub(crate) mod defeating_hit;
+mod skill_invocations;
+
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent, subscription::ReactionTiming},
     manager::BattleManagers,
     skill::{
         action::{SkillInvocation, SkillRequest},
-        buff_act,
+        buff_act::{self, registry::OpeningRoundStart},
         effect::SkillEffectCatalog,
         rule::{SetupStage, output::RuleOp},
         subscriber::{self, BuffActSubscriber, SetupSubscriber, SkillSubscriber, SubscriberError},
@@ -46,6 +49,7 @@ pub enum ReactionLane {
     BuffActsBeforeSettlement,
     BuffActsAfterSettlement,
     OpeningHealthSettlement,
+    OpeningBeforeSkills,
     OpeningBuffActsBeforeSettlement,
 }
 
@@ -62,14 +66,27 @@ impl ReactionLane {
             Self::BuffActs => true,
             Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
             Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
-            Self::OpeningHealthSettlement | Self::OpeningBuffActsBeforeSettlement => {
-                let opening_health = effect_time.is_some_and(|effect_time| {
-                    buff_act::registry::find(opcode, type_name).is_some_and(|definition| {
-                        definition.runtime.opening_health_effect_time == Some(effect_time)
-                    })
-                });
-                timing != ReactionTiming::AfterSettlement
-                    && opening_health == (self == Self::OpeningHealthSettlement)
+            Self::OpeningHealthSettlement
+            | Self::OpeningBeforeSkills
+            | Self::OpeningBuffActsBeforeSettlement => {
+                let opening = buff_act::registry::find(opcode, type_name)
+                    .map_or(OpeningRoundStart::Standard, |definition| {
+                        definition.runtime.opening_round_start
+                    });
+                let phase = match opening {
+                    OpeningRoundStart::Standard => Self::OpeningBuffActsBeforeSettlement,
+                    OpeningRoundStart::BeforeSettlementAt(authored)
+                        if effect_time == Some(authored) =>
+                    {
+                        Self::OpeningHealthSettlement
+                    }
+                    OpeningRoundStart::BeforeSettlementAt(_) => {
+                        Self::OpeningBuffActsBeforeSettlement
+                    }
+                    OpeningRoundStart::BeforeSkills => Self::OpeningBeforeSkills,
+                    OpeningRoundStart::LaterRoundsOnly => return false,
+                };
+                timing != ReactionTiming::AfterSettlement && self == phase
             }
         }
     }
@@ -114,6 +131,7 @@ pub(crate) struct DispatchMultiplicity<'a> {
     pub once_per_action: &'a mut std::collections::HashSet<ReactionMultiplicityKey>,
     pub event_batch_id: u64,
     pub action_path: Option<&'a [usize]>,
+    pub paid_assist_grants: &'a [i64],
 }
 
 pub(crate) struct DispatchSkillSelection {
@@ -137,6 +155,7 @@ pub fn dispatch(
         catalog,
         &mut determinism,
         None,
+        &[],
     )
 }
 
@@ -147,35 +166,23 @@ fn outputs(
     catalog: &SkillEffectCatalog,
     determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     event: Option<&BattleEvent>,
+    paid_assist_grants: &[i64],
 ) -> DispatchBatch {
-    let skills = subscribers
-        .skills
-        .into_iter()
-        .map(|subscriber| {
-            let plan = SkillRequest {
-                source_uid: subscriber.owner_uid,
-                skill_id: subscriber.skill_id,
-            };
-            let output = RuleOp::Skill(SkillInvocation {
-                plan,
-                condition_key: Some(subscriber.key.definition),
-                reaction_multiplicity_key: Some(subscriber.key.multiplicity_policy),
-                condition_slot: subscriber.slot_index,
-                phase: subscriber.key.phase,
-                target: crate::engine::skill::action::SkillTarget::Inherited,
-                card_enchants: event.and_then(current_card_enchants).unwrap_or_default(),
-                ..plan.into()
-            });
-            (subscriber, output)
-        })
-        .collect();
+    let skills = skill_invocations::outputs(subscribers.skills, managers, catalog, event);
     let buff_acts = subscribers
         .buff_acts
         .into_iter()
         .filter(|subscriber| buff_act::subscriber_kind(subscriber).is_some())
         .map(|subscriber| {
-            let output =
-                buff_act::try_rule_ops(managers, pool, catalog, determinism, &subscriber, event);
+            let output = buff_act::try_rule_ops(buff_act::registry::RuntimeContext {
+                managers,
+                pool,
+                catalog,
+                determinism,
+                subscriber: &subscriber,
+                event,
+                paid_assist_grants,
+            });
             (subscriber, output)
         })
         .collect();
@@ -193,6 +200,7 @@ fn output_passes(
     catalog: &SkillEffectCatalog,
     determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     event: &BattleEvent,
+    paid_assist_grants: &[i64],
 ) -> DispatchBatch {
     let passes = ordered_subscriber_passes(subscribers, event);
     let mut passes = passes.into_iter().map(|subscribers| {
@@ -203,6 +211,7 @@ fn output_passes(
             catalog,
             determinism,
             Some(event),
+            paid_assist_grants,
         )
     });
     let mut first = passes.next().unwrap_or_default();
@@ -278,16 +287,6 @@ fn ordered_subscriber_passes(
     }
 }
 
-fn current_card_enchants(event: &BattleEvent) -> Option<Vec<i32>> {
-    match event.skill_action_event() {
-        Some(action) => Some(action.card_enchants.clone()),
-        None => match event {
-            BattleEvent::AllyAction(action) => Some(action.card_enchants.clone()),
-            _ => None,
-        },
-    }
-}
-
 #[cfg(test)]
 pub fn dispatch_event(
     pool: &TargetPool,
@@ -332,8 +331,10 @@ pub(crate) fn discover_selected_event(
                     .retain(|subscriber| owners.contains(&subscriber.owner_uid));
             }
         }
-        Ok(subscribers)
-    } else if let Some(owner_uids) = owner_uids {
+        return Ok(subscribers);
+    }
+
+    let mut subscribers = if let Some(owner_uids) = owner_uids {
         subscriber::for_compiled_owner_events(
             pool,
             managers,
@@ -343,7 +344,28 @@ pub(crate) fn discover_selected_event(
         )
     } else {
         subscriber::for_compiled_events(pool, managers, catalog, event.subscription_kinds())
+    }?;
+    if let Some(owners) = owner_uids {
+        subscribers
+            .buff_acts
+            .extend(defeating_hit::excluded_receipts(managers, event, owners));
     }
+    if let BattleEvent::EntityEntered {
+        target_uid,
+        entry: crate::engine::event::payload::EntityEntry::Reserve,
+    } = event
+        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
+        && pool
+            .team_type(*target_uid)
+            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
+    {
+        subscribers.skills.retain(|subscriber| {
+            let key = subscriber.key.definition;
+            !crate::engine::skill::condition::registry::find_key(key.opcode, key.type_name)
+                .is_some_and(|definition| definition.defers_defender_entry())
+        });
+    }
+    Ok(subscribers)
 }
 
 pub(crate) fn dispatch_selected_event(
@@ -360,7 +382,16 @@ pub(crate) fn dispatch_selected_event(
         let released_target_hit = matches!(selection.lane, Some(ReactionLane::Skills))
             && selection.hit_passives_pending
             && matches!(event, BattleEvent::Hit(_));
-        retain_publication(&mut subscribers, publication, released_target_hit);
+        retain_publication(
+            &mut subscribers,
+            publication,
+            released_target_hit,
+            |subscriber| {
+                crate::engine::skill::condition::registry::publication::phase(
+                    subscriber, event, managers, catalog,
+                )
+            },
+        );
     }
     if let Some((owner_uid, skill_id)) = selection.completing_skill
         && subscribers
@@ -430,7 +461,16 @@ pub(crate) fn dispatch_selected_skill_event(
                 && action.mode.completes_action()
         });
     } else {
-        retain_publication(&mut subscribers, selection.publication, false);
+        retain_publication(
+            &mut subscribers,
+            selection.publication,
+            false,
+            |subscriber| {
+                crate::engine::skill::condition::registry::publication::phase(
+                    subscriber, event, managers, catalog,
+                )
+            },
+        );
     }
     retain_reaction_timing(&mut subscribers, selection.timing, event, false, false);
     Ok(dispatch_subscribers(
@@ -478,7 +518,15 @@ fn dispatch_subscribers(
                 .collect::<Vec<_>>(),
         );
     }
-    output_passes(subscribers, managers, pool, catalog, determinism, event)
+    output_passes(
+        subscribers,
+        managers,
+        pool,
+        catalog,
+        determinism,
+        event,
+        &[],
+    )
 }
 
 fn dispatch_subscribers_with_multiplicity(
@@ -521,8 +569,17 @@ fn dispatch_subscribers_with_multiplicity(
             }
         }
     });
+    let paid_assist_grants = multiplicity.paid_assist_grants;
     let BattleEvent::Hit(hit) = event else {
-        return output_passes(subscribers, managers, pool, catalog, determinism, event);
+        return output_passes(
+            subscribers,
+            managers,
+            pool,
+            catalog,
+            determinism,
+            event,
+            paid_assist_grants,
+        );
     };
     let claim = |subscriber: &BuffActSubscriber| {
         use buff_act::registry::RuntimeEventMultiplicity;
@@ -552,7 +609,15 @@ fn dispatch_subscribers_with_multiplicity(
                 multiplicity.once_per_batch_target.insert(key)
             }
         });
-    let mut batch = output_passes(subscribers, managers, pool, catalog, determinism, event);
+    let mut batch = output_passes(
+        subscribers,
+        managers,
+        pool,
+        catalog,
+        determinism,
+        event,
+        paid_assist_grants,
+    );
     let claims = &mut multiplicity.once_per_action_target;
     for dispatches in std::iter::once(&mut batch.buff_acts)
         .chain(batch.following.iter_mut().map(|pass| &mut pass.buff_acts))
@@ -800,14 +865,7 @@ pub fn dispatch_owner_event(
     event: &BattleEvent,
     owner_uids: &[i64],
 ) -> Result<DispatchBatch, SubscriberError> {
-    subscriber::for_compiled_owner_events(
-        pool,
-        managers,
-        catalog,
-        event.subscription_kinds(),
-        owner_uids,
-    )
-    .map(|subscribers| {
+    discover_selected_event(pool, managers, catalog, event, Some(owner_uids)).map(|subscribers| {
         dispatch_subscribers(subscribers, pool, managers, catalog, determinism, event)
     })
 }
@@ -816,6 +874,7 @@ fn retain_publication(
     subscribers: &mut subscriber::EventSubscribers,
     publication: crate::engine::event::subscription::PublicationPhase,
     released_target_hit: bool,
+    subscriber_phase: impl Fn(&SkillSubscriber) -> crate::engine::event::subscription::PublicationPhase,
 ) {
     use crate::engine::event::subscription::{PublicationPhase, ReactionTiming};
 
@@ -826,11 +885,11 @@ fn retain_publication(
         match publication {
             PublicationPhase::BeforePublish => {
                 subscriber.key.timing == ReactionTiming::Immediate
-                    && subscriber.key.publication == PublicationPhase::BeforePublish
+                    && subscriber_phase(subscriber) == PublicationPhase::BeforePublish
             }
             PublicationPhase::AfterPublish => {
                 subscriber.key.timing != ReactionTiming::Immediate
-                    || subscriber.key.publication == PublicationPhase::AfterPublish
+                    || subscriber_phase(subscriber) == PublicationPhase::AfterPublish
             }
         }
     });
@@ -955,7 +1014,8 @@ fn compiled_setup_outputs(subscribers: Vec<SetupSubscriber>) -> Vec<(SetupSubscr
                 RuleOp::Skill(SkillInvocation {
                     plan,
                     condition_key: Some(subscriber.key),
-                    condition_slot: Some(subscriber.slot_index),
+                    condition_slots: Some(subscriber.slot_index).into(),
+                    passive_source: subscriber.passive_source,
                     ..plan.into()
                 }),
             )
@@ -975,7 +1035,8 @@ fn setup_outputs(subscribers: Vec<SetupSubscriber>) -> Vec<(SetupSubscriber, Rul
             let output = RuleOp::Skill(SkillInvocation {
                 plan,
                 condition_key: Some(subscriber.key),
-                condition_slot: Some(subscriber.slot_index),
+                condition_slots: Some(subscriber.slot_index).into(),
+                passive_source: subscriber.passive_source,
                 ..plan.into()
             });
             (subscriber, output)

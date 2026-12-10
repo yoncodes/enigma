@@ -1,6 +1,163 @@
 use super::*;
 
 #[test]
+fn regen_granted_at_opening_ticks_once_on_the_first_defender_round_start() {
+    init_config();
+    let defender = |uid, position, current_hp, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                defender(-1, 1, 8_000, vec![5230291]),
+                defender(-2, 2, 6_000, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext {
+        current_round: 1,
+        ..Default::default()
+    };
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(&mut managers, &pool, &catalog, &mut determinism, context),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    for (uid, hp) in [(-1, 8_000), (-2, 6_000)] {
+        let buff = managers
+            .buff
+            .active_for(uid)
+            .find(|buff| buff.buff_id == Some(90031))
+            .unwrap();
+        assert_eq!(buff.layer, Some(1));
+        assert_eq!(managers.hp.current(uid), hp);
+    }
+    assert!(!managers.buff.has_buff_id(10, 90031));
+
+    let mut settle = |managers: &mut BattleManagers| {
+        run_before_ai_round_start(
+            BattleAccess::new(managers, &pool, &catalog, &mut determinism, context),
+            2,
+            &[],
+            Some(2),
+        )
+        .unwrap()
+    };
+    let mut mixed_managers = managers.clone();
+    mixed_managers
+        .buff
+        .add(&mixed_managers.hp, -1, -2, 108300002, 0)
+        .unwrap();
+    let uid = mixed_managers.buff.buff_id_uid(-2, 108300002).unwrap();
+    mixed_managers
+        .buff
+        .execute(
+            &mixed_managers.hp,
+            BuffCommand::SetInternalState(crate::engine::manager::buff::BuffSetState {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1059, "FictionHp"),
+                },
+                target_uid: -2,
+                buff_uid: uid,
+                ex_info: None,
+                params: None,
+                act_info: Some(vec![sonettobuf::BuffActInfo {
+                    act_id: Some(1059),
+                    param: vec![5_000],
+                    ..Default::default()
+                }]),
+            }),
+        )
+        .unwrap();
+    let mixed = settle(&mut mixed_managers);
+    let event_frame = mixed
+        .frames
+        .iter()
+        .find(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartEvent))
+        .unwrap();
+    let [FrameItem::Child(event)] = event_frame.items.as_slice() else {
+        panic!("mixed round start retains its event owner");
+    };
+    let buff_act_keys = event
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Child(frame) => match frame.owner {
+                FrameOwner::BuffAct { key, .. } => Some(key),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        buff_act_keys,
+        [
+            buff_act::registry::PERIODIC_CURE_KEY,
+            buff_act::registry::PERIODIC_CURE_KEY,
+            DefinitionKey::new(1059, "FictionHp"),
+        ]
+    );
+    assert!(mixed_managers.hp.current(-2) < 6_000);
+
+    let settlement = settle(&mut managers);
+    let heal_owners = settlement
+        .frames
+        .iter()
+        .filter(|frame| frame.owner == FrameOwner::Command)
+        .flat_map(|frame| &frame.items)
+        .filter_map(|item| match item {
+            FrameItem::Child(frame) => match frame.owner {
+                FrameOwner::BuffAct {
+                    owner_uid,
+                    buff_id: 90031,
+                    key: buff_act::registry::PERIODIC_CURE_KEY,
+                    ..
+                } => Some(owner_uid),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(heal_owners, [-1, -2]);
+    assert_eq!(managers.hp.current(-1), 8_100);
+    assert_eq!(managers.hp.current(-2), 6_100);
+    assert_eq!(managers.hp.current(10), 1_000);
+}
+
+#[test]
 fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() {
     init_config();
     let fight = Fight {

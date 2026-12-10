@@ -390,6 +390,44 @@ fn target_234_selects_the_sources_allied_assist_boss() {
 }
 
 #[test]
+fn target_234_selects_the_player_assist_boss_for_an_enemy_source() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    assert_eq!(
+        TargetResolver::resolve(
+            &TargetRequest {
+                code: 234,
+                raw: Vec::new(),
+            },
+            104335004,
+            -2,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            Default::default()
+        ),
+        vec![-1]
+    );
+}
+
+#[test]
 fn status_targets_partition_allies_from_configured_buff_status() {
     init_config();
     let fight = Fight {
@@ -563,4 +601,53 @@ fn lowest_moxie_ignores_a_defeated_source_kept_for_attribution() {
     assert_eq!(select(&managers), vec![20]);
     managers.hp.lose(20, 100, 0, None);
     assert!(select(&managers).is_empty());
+}
+
+#[test]
+fn target_6_selects_the_emitter_only_after_it_is_created() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let resolve = |managers: &BattleManagers| {
+        TargetResolver::resolve(
+            &TargetRequest {
+                code: 6,
+                raw: Vec::new(),
+            },
+            105300203,
+            10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            Some(managers),
+            Default::default(),
+        )
+    };
+
+    assert!(resolve(&managers).is_empty());
+
+    managers.execute_emitter(crate::engine::manager::emitter::EmitterCommand {
+        origin: crate::engine::skill::rule::CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+            key: crate::engine::skill::rule::DefinitionKey::new(875, "EmitterTag"),
+        },
+        operation: crate::engine::manager::emitter::EmitterOperation::Enable(
+            crate::engine::mechanic::impromptu::ImpromptuDefinition::new(11, 22, 150),
+        ),
+    });
+
+    assert_eq!(
+        resolve(&managers),
+        vec![crate::engine::manager::emitter::UID]
+    );
 }

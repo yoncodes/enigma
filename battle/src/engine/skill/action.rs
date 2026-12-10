@@ -1,9 +1,23 @@
 mod payment;
 pub use payment::ActionPayment;
 
+use std::{num::NonZeroI32, sync::Arc};
+
 use crate::engine::damage::DamageRateComposition;
 use crate::engine::entity::attr::AttrId;
 use crate::engine::skill::rule::{CommandOrigin, DefinitionKey};
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DirectCriticals {
+    pub(crate) damage: bool,
+    pub(crate) heal: bool,
+}
+
+impl DirectCriticals {
+    pub(crate) fn count(self) -> i32 {
+        i32::from(self.damage) + i32::from(self.heal)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SkillPhase {
@@ -94,8 +108,16 @@ pub enum SkillLifecycle {
     ActionCompleted(ActionEvent),
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AttackAfflatus {
+    pub primary: Option<NonZeroI32>,
+    pub additional: Option<NonZeroI32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillActionEvent {
+    pub attack_afflatus: AttackAfflatus,
+    pub trigger: SkillTrigger,
     pub source_uid: i64,
     pub card_index: i32,
     pub skill_id: i32,
@@ -121,7 +143,7 @@ pub struct SkillActionEvent {
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,
     pub card_enchants: Vec<i32>,
-    pub buff_additions: Vec<BuffAddition>,
+    pub buff_additions: Box<[BuffAddition]>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -166,6 +188,9 @@ pub struct ActionEvent {
     pub damage_amount: i32,
     pub kill_count: i32,
     pub crit_count: i32,
+    pub(crate) direct_criticals: DirectCriticals,
+    pub(crate) status_applications:
+        Option<Arc<Vec<super::buff_act::probability_status_grant::Application>>>,
     pub teammate_injury_count: i32,
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,
@@ -193,6 +218,7 @@ impl ActionEvent {
         context.action_dealt_damage = self.damage_amount > 0;
         context.action_kill_count = self.kill_count;
         context.action_crit_count = self.crit_count;
+        context.action_direct_criticals = self.direct_criticals;
         context.active_skill_assassinate = self.assassinate;
         context.teammate_injury_count = self.teammate_injury_count;
         context.teammate_injury_count_not_reset = self.teammate_injury_count_not_reset;
@@ -216,6 +242,8 @@ pub enum SkillTrigger {
     None,
     Inherited,
     AssassinationReward,
+    UltimateRepeat,
+    RoundEndHeal,
     Explicit(i32),
 }
 
@@ -233,9 +261,11 @@ pub struct SkillInvocation {
     pub moxie_spent: i32,
     pub(crate) paid_ultimate: Option<PaidUltimate>,
     pub condition_key: Option<DefinitionKey>,
+    pub(crate) passive_source: crate::engine::entity::passive::PassiveSourceKind,
     pub(crate) reaction_multiplicity_key: Option<DefinitionKey>,
-    pub condition_slot: Option<usize>,
+    pub condition_slots: ConditionSlots,
     pub(crate) reaction_batch_id: Option<u64>,
+    pub(crate) reaction_occurrence: i32,
     pub(crate) reaction_action_path: Option<Vec<usize>>,
     pub phase: Option<SkillPhase>,
     pub target: SkillTarget,
@@ -260,6 +290,44 @@ pub struct SkillInvocation {
     pub(crate) round_cap: Option<BuffActRoundCap>,
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub enum ConditionSlots {
+    #[default]
+    All,
+    One(usize),
+    Sequence(Vec<usize>),
+}
+
+impl ConditionSlots {
+    pub(crate) fn includes(&self, index: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::One(selected) => *selected == index,
+            Self::Sequence(selected) => selected.contains(&index),
+        }
+    }
+
+    pub(crate) fn settles_before_next(&self, index: usize) -> bool {
+        matches!(
+            self,
+            Self::Sequence(selected) if selected.last().is_some_and(|&last| index < last)
+        )
+    }
+
+    pub(crate) fn single(&self) -> Option<usize> {
+        match self {
+            Self::One(index) => Some(*index),
+            _ => None,
+        }
+    }
+}
+
+impl From<Option<usize>> for ConditionSlots {
+    fn from(slot: Option<usize>) -> Self {
+        slot.map_or(Self::All, Self::One)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BuffActRoundCap {
     pub owner_uid: i64,
@@ -277,9 +345,11 @@ impl From<SkillRequest> for SkillInvocation {
             moxie_spent: 0,
             paid_ultimate: None,
             condition_key: None,
+            passive_source: Default::default(),
             reaction_multiplicity_key: None,
-            condition_slot: None,
+            condition_slots: ConditionSlots::All,
             reaction_batch_id: None,
+            reaction_occurrence: 0,
             reaction_action_path: None,
             phase: None,
             target: SkillTarget::Configured,

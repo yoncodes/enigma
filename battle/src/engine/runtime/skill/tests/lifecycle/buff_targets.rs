@@ -72,6 +72,8 @@ fn hit_bound_target_301_add_buff_stays_on_attacked_enemies() {
     invocation.phase = Some(SkillPhase::AfterDamage);
     invocation.mode = SkillExecutionMode::Active;
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 6190237,
@@ -97,7 +99,7 @@ fn hit_bound_target_301_add_buff_stays_on_attacked_enemies() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
     let ops = emit_all_ops(
         invocation,
@@ -128,6 +130,8 @@ fn hit_bound_self_target_add_buff_stays_on_the_owner() {
     invocation.phase = Some(SkillPhase::AfterDamage);
     invocation.mode = SkillExecutionMode::Active;
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30060117,
@@ -153,7 +157,7 @@ fn hit_bound_self_target_add_buff_stays_on_the_owner() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
     let ops = emit_all_ops(
         invocation,
@@ -296,6 +300,64 @@ fn configured_after_damage_buff_targets_every_resolved_action_target() {
 }
 
 #[test]
+fn literary_imagery_uses_its_hits_when_defeating_the_remaining_enemies() {
+    crate::test_support::init_config();
+    for (enemies, narrative, other) in [(1, 31140111, 31140112), (2, 31140112, 31140111)] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: (1..=enemies)
+                    .map(|position| FightEntityInfo {
+                        uid: Some(-i64::from(position)),
+                        position: Some(position),
+                        team_type: Some(2),
+                        current_hp: Some(1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 31140121,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-1);
+        crate::engine::runtime::drain::run(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            crate::engine::skill::effect::catalog::global(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        assert!((1..=enemies).all(|position| managers.hp.current(-i64::from(position)) == 0));
+        assert_eq!(managers.buff.max_id_or_type_layer(10, narrative), 5);
+        assert_eq!(managers.buff.max_id_or_type_layer(10, other), 0);
+    }
+}
+
+#[test]
 fn aggregate_buff_count_with_target_999_applies_to_the_action_targets() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
@@ -414,6 +476,8 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         })
         .collect();
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30620121,
@@ -439,7 +503,7 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
     let catalog =
         SkillEffectCatalog::from_roots(config::configs::get(), [30620144, 823100141, 1183003], []);
@@ -504,6 +568,8 @@ fn after_damage_reaction_requires_an_action_for_other_skills() {
     invocation.phase = Some(SkillPhase::AfterDamage);
     invocation.mode = SkillExecutionMode::Active;
     let action = crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 30060151,
@@ -529,7 +595,7 @@ fn after_damage_reaction_requires_an_action_for_other_skills() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     };
     for (skill_id, mode, grants) in [
         (30060151, SkillExecutionMode::Nested, false),
@@ -553,4 +619,63 @@ fn after_damage_reaction_requires_an_action_for_other_skills() {
         .unwrap();
         assert_eq!(buff_grant_targets(&ops, 119381141).contains(&10), grants);
     }
+}
+
+#[test]
+fn each_random_ally_slot_uses_its_own_seeded_choice_in_order() {
+    crate::test_support::init_config();
+    let ally = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(10_000),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                ally(10, vec![725400122]),
+                ally(11, Vec::new()),
+                ally(12, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![ally(-1, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_skill_target_choices([12, 11, 12].map(|target| {
+        crate::engine::runtime::determinism::SkillTargetChoice {
+            skill_id: 725400122,
+            source_uid: 10,
+            target_code: 106,
+            targets: vec![target],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }
+    }));
+    crate::engine::runtime::drain::run_setup_stage(
+        &mut managers,
+        &pool,
+        crate::engine::skill::effect::catalog::global(),
+        &mut determinism,
+        TargetContext::default(),
+        crate::engine::skill::rule::SetupStage::RoundStart,
+        -1,
+    )
+    .unwrap();
+
+    for (buff_id, holder) in [(72540007, 12), (72540008, 11), (72540009, 12)] {
+        assert!(managers.buff.has_buff_id(holder, buff_id), "{buff_id}");
+    }
+    assert!(
+        determinism
+            .take_skill_target_choice(725400122, 10, 106)
+            .is_none()
+    );
 }

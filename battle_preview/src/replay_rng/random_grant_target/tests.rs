@@ -3,6 +3,57 @@ use sonettobuf::BuffInfo;
 use super::{super::skill_target_choices, *};
 
 #[test]
+fn opening_imports_a_distinct_random_enemy_grant() {
+    use sonettobuf::{ActEffect, Fight, FightEntityInfo, FightTeam};
+
+    crate::init_test_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                passive_skill: vec![118353060],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let cast = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(118353060),
+        from_id: Some(-1),
+        to_id: Some(-1),
+        act_effect: vec![ActEffect {
+            effect_type: Some(EffectType::Buffadd as i32),
+            target_id: Some(14),
+            effect_num: Some(118353061),
+            buff: Some(BuffInfo {
+                buff_id: Some(118353061),
+                from_uid: Some(-1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let choice = |fight_step| {
+        super::super::opening_determinism(
+            config::configs::get(),
+            &fight,
+            &FightRound {
+                fight_step,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .take_skill_target_choice(118353060, -1, 206)
+    };
+    assert_eq!(choice(vec![cast.clone()]).unwrap().targets, [14]);
+    assert!(choice(vec![cast.clone(), cast]).is_none());
+}
+
+#[test]
 fn opening_grant_imports_only_the_unambiguous_random_ally() {
     use sonettobuf::{ActEffect, Fight};
 
@@ -156,4 +207,61 @@ fn random_grant_target_ignores_a_direct_same_buff_replacement() {
     assert_eq!(direct_target(&step, -5, 3180001), None);
     step.act_effect[0].effect_type = Some(EffectType::Buffdelnoeffect as i32);
     assert_eq!(direct_target(&step, -5, 3180001), None);
+}
+
+#[test]
+fn opening_stage_cast_imports_each_random_ally_slot_in_order() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [725400122], []);
+    let grant = |buff_id, target_id| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_id),
+        buff: Some(BuffInfo {
+            buff_id: Some(buff_id),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let round = |effects| FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(725400122),
+            act_effect: effects,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let picked = opening_choices(
+        &catalog,
+        &round(vec![
+            grant(72540007, 12),
+            grant(72540008, 11),
+            grant(72540009, 12),
+        ]),
+    );
+    assert_eq!(
+        picked
+            .iter()
+            .map(|choice| (
+                choice.skill_id,
+                choice.source_uid,
+                choice.target_code,
+                choice.targets.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [12, 11, 12].map(|target| (725400122, 0, 106, vec![target]))
+    );
+
+    let missing = round(vec![grant(72540007, 12), grant(72540009, 12)]);
+    assert!(opening_choices(&catalog, &missing).is_empty());
+    let repeated = round(vec![
+        grant(72540007, 12),
+        grant(72540008, 11),
+        grant(72540008, 12),
+        grant(72540009, 12),
+    ]);
+    assert!(opening_choices(&catalog, &repeated).is_empty());
 }

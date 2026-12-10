@@ -1,5 +1,7 @@
+use super::defeat_order::{death_event, in_formation_order};
+use crate::engine::fight::rules::Side;
 use crate::engine::{
-    event::payload::{BattleEvent, EntityDiedEvent},
+    event::payload::BattleEvent,
     manager::{entity::EntityManager, hp::PendingDeath},
     runtime::executor::RuleOutcome,
 };
@@ -59,43 +61,12 @@ pub(super) fn group(
         for &death in cohort {
             let event = death_event(death);
             grouped.push(vec![BattleEvent::EntityDied(event)]);
-            if entities.team_type(event.target_uid) == Some(1) {
+            if Side::Attacker.is(entities.team_type(event.target_uid)) {
                 allied_defeats.push(death);
             }
         }
     }
     (grouped, allied_defeats)
-}
-
-fn death_event(death: PendingDeath) -> EntityDiedEvent {
-    let death = death.transition();
-    EntityDiedEvent {
-        source_uid: death.source_uid,
-        target_uid: death.target_uid,
-    }
-}
-
-fn in_formation_order(
-    deaths: &[PendingDeath],
-    entities: &EntityManager,
-) -> Option<Vec<PendingDeath>> {
-    let mut ordered = Vec::with_capacity(deaths.len());
-    let mut previous_position = 0;
-    for uid in entities.ordered_uids() {
-        let Some(death) = deaths
-            .iter()
-            .find(|death| death.transition().target_uid == uid)
-        else {
-            continue;
-        };
-        let position = entities.identity(uid)?.position?;
-        if position <= previous_position || !entities.is_main_combatant(uid) {
-            return None;
-        }
-        previous_position = position;
-        ordered.push(*death);
-    }
-    (ordered.len() == deaths.len()).then_some(ordered)
 }
 
 #[cfg(test)]

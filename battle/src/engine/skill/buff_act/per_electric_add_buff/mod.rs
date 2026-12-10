@@ -36,7 +36,7 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<RuleOp>> {
-    let BattleEvent::FieldTransferred { team, amount } = event else {
+    let BattleEvent::FieldTransferred { team, amount, .. } = event else {
         return None;
     };
     let &[threshold, buff_id, layers] = subscriber.args.as_slice() else {

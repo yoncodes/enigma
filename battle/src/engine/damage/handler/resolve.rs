@@ -130,6 +130,7 @@ pub fn resolve_attack_command(
         assassinate: plan.assassinate,
         ignore_riposte: false,
         hurt: resolved.hurt,
+        leech: None,
     });
     Some(ResolvedAttack {
         command,
@@ -166,6 +167,7 @@ pub fn resolve_avoided_attack_command(
             hurt_effect_type: EffectType::Miss as i32,
             display_amount: None,
         },
+        leech: None,
     })
 }
 
@@ -235,6 +237,7 @@ pub fn resolve_configured_replacement_damage_command(
             hurt_effect_type,
             display_amount: None,
         },
+        leech: None,
     }))
 }
 
@@ -675,27 +678,34 @@ pub(super) fn direct_damage(
             )
         })
         .sum::<i32>();
+    let cast_attack_rate = attack_attribute_delta(AttrId::Attack);
     let base_attack = attributes.base(source.uid, AttrId::Attack);
-    let flat_attack =
-        crate::engine::manager::snapshotted_attribute_delta(buffs, hp, source.uid, AttrId::Attack)
-            .saturating_add(buffs.fixed_attribute_delta(source.uid, AttrId::Attack))
-            .saturating_add(attack_bonus)
-            .saturating_add(base_attack * attack_only_rate / 1000)
-            .saturating_add(if source.uid == crate::engine::manager::emitter::UID {
-                runtime.emitter.map_or(0, |emitter| {
-                    crate::engine::manager::emitter::average_ally_fixed_attribute(
-                        emitter,
-                        buffs,
-                        AttrId::Attack,
-                    )
-                })
-            } else {
-                0
-            });
+    let flat_attack = crate::engine::manager::flat_feature_attribute_delta(
+        buffs,
+        attributes,
+        &source_active_features,
+        source.uid,
+        AttrId::Attack,
+    )
+    .saturating_add(buffs.fixed_attribute_delta(source.uid, AttrId::Attack))
+    .saturating_add(attack_bonus)
+    .saturating_add(base_attack * attack_only_rate / 1000)
+    .saturating_add(base_attack * cast_attack_rate / 1000)
+    .saturating_add(if source.uid == crate::engine::manager::emitter::UID {
+        runtime.emitter.map_or(0, |emitter| {
+            crate::engine::manager::emitter::average_ally_flat_attack(
+                emitter,
+                attributes,
+                buffs,
+                &source_active_features,
+            )
+        })
+    } else {
+        0
+    });
     let attack_rate = 1000
         + attributes.get(source.uid, AttrId::Attack)
         + attribute_delta(source, AttrId::Attack)
-        + attack_attribute_delta(AttrId::Attack)
         + attack_local_attribute(AttrId::Attack)
         - attack_only_rate;
     let attack_input_replacement = attack_replacement.map(|replacement| replacement.amount);
@@ -1004,14 +1014,15 @@ pub(super) fn direct_damage(
                         )
                     };
                     let fixed_attack = buffs.fixed_attribute_delta(*uid, AttrId::Attack);
-                    let snapshotted_attack = crate::engine::manager::snapshotted_attribute_delta(
+                    let feature_attack = crate::engine::manager::flat_feature_attribute_delta(
                         buffs,
-                        hp,
+                        attributes,
+                        &source_active_features,
                         *uid,
                         AttrId::Attack,
                     );
                     format!(
-                        "uid={uid} attack[base/stored/ordinary/fixed/snapshot]={}/{}/{}/{fixed_attack}/{snapshotted_attack} critical_rate[stored/ordinary/fixed/derived]={:?} critical_dmg[stored/ordinary/fixed/derived]={:?} damage[stored/ordinary/fixed/derived]={:?} incantation_might[stored/ordinary/fixed/derived]={:?} ultimate_might[stored/ordinary/fixed/derived]={:?} penetration[stored/ordinary/fixed/derived]={:?} final[stored/ordinary/fixed/derived]={:?} playmode[stored/ordinary/fixed/derived]={:?}",
+                        "uid={uid} attack[base/stored/ordinary/fixed/feature]={}/{}/{}/{fixed_attack}/{feature_attack} critical_rate[stored/ordinary/fixed/derived]={:?} critical_dmg[stored/ordinary/fixed/derived]={:?} damage[stored/ordinary/fixed/derived]={:?} incantation_might[stored/ordinary/fixed/derived]={:?} ultimate_might[stored/ordinary/fixed/derived]={:?} penetration[stored/ordinary/fixed/derived]={:?} final[stored/ordinary/fixed/derived]={:?} playmode[stored/ordinary/fixed/derived]={:?}",
                         attributes.base(*uid, AttrId::Attack),
                         attributes.get(*uid, AttrId::Attack),
                         buffs.attribute_delta(*uid, AttrId::Attack),

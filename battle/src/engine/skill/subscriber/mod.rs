@@ -1,4 +1,7 @@
 use crate::engine::fight::versions::FightVersion;
+
+mod sources;
+pub(crate) mod stack_cast;
 use crate::engine::{
     entity::passive::PassiveSourceKind,
     event::{kind::EventKind, subscription::SubscriptionKey},
@@ -12,6 +15,7 @@ use crate::engine::{
         target::{TargetEntity, TargetPool},
     },
 };
+use sources::{additional_skill_owners, opening_skill_owners};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SkillSubscriber {
@@ -25,6 +29,7 @@ pub struct SkillSubscriber {
 pub struct SetupSubscriber {
     pub owner_uid: i64,
     pub skill_id: i32,
+    pub(crate) passive_source: PassiveSourceKind,
     pub occurrence: usize,
     pub enemy_array_side_uid: Option<i64>,
     pub slot_index: usize,
@@ -551,11 +556,11 @@ fn push_skill_subscribers(
                 condition_registry::find_key(key.timing_policy.opcode, key.timing_policy.type_name)
             {
                 let slot = slot_index.and_then(|index| catalog.get(skill_id)?.slots.get(index));
-                key = key.with_timing(
-                    definition
-                        .reaction_timing
-                        .resolve_slot(passive_source, slot),
-                );
+                key = key.with_timing(definition.reaction_timing.resolve_slot(
+                    passive_source,
+                    slot,
+                    definition.key,
+                ));
             }
             let subscriber = SkillSubscriber {
                 owner_uid,
@@ -697,17 +702,23 @@ fn collect_setup_stage(
     if !split_array_sync && stage == SetupStage::DefenderArraySync {
         return Ok(Vec::new());
     }
-    let preserve_occurrences =
-        stage == SetupStage::EnterFight && managers.fight_version() == FightVersion::V7;
+    let version_seven = managers.fight_version() == FightVersion::V7;
+    let opening_entry = stage == SetupStage::EnterFight && version_seven;
     let opposing_array = round_start_team
         .filter(|_| {
-            managers.fight_version() == FightVersion::V7 && stage == SetupStage::RoundStartLate
+            version_seven
+                && matches!(
+                    stage,
+                    SetupStage::RoundStartCondition | SetupStage::RoundStartLate
+                )
         })
         .and_then(|team| magic_circle::opposing_round_start_skills(team, managers));
     let mut skills = Vec::new();
     for entity in subscriber_entities(pool) {
-        let mut sources = if split_array_sync || preserve_occurrences {
+        let mut sources = if split_array_sync || opening_entry {
             entity_skill_sources(entity, pool, managers)
+        } else if version_seven {
+            setup_skill_owners(entity, pool, managers, catalog, stage, priority)
         } else {
             entity_skill_owners(entity, pool, managers)
         };
@@ -739,10 +750,23 @@ fn collect_setup_stage(
         }
         skills.extend(sources);
     }
-    skills.extend(
+    let extra_owners = if opening_entry {
+        opening_skill_owners(pool, managers)
+    } else {
         additional_skill_owners(pool, managers)
+    };
+    skills.extend(
+        extra_owners
             .into_iter()
-            .map(|(owner_uid, skill_id, _)| OwnedSkill::passive(owner_uid, skill_id)),
+            .map(|(owner_uid, skill_id, source)| OwnedSkill {
+                owner_uid,
+                skill_id,
+                source: if source == PassiveSourceKind::Tuning {
+                    SkillSource::Tuning
+                } else {
+                    SkillSource::Passive
+                },
+            }),
     );
     let array_skills = split_array_sync
         .then(|| defender_array_skills(&skills, &pool.defender_action_owner_uids(&managers.hp)));
@@ -762,8 +786,7 @@ fn collect_setup_stage(
             skill_id,
         })?;
         check_conditions(catalog, skill_id)?;
-        let owned_occurrence = if preserve_occurrences && skill.source == SkillSource::EntityPassive
-        {
+        let owned_occurrence = if version_seven && skill.source == SkillSource::EntityPassive {
             let next = occurrences.entry((owner_uid, skill_id)).or_insert(0);
             let occurrence = *next;
             *next += 1;
@@ -780,14 +803,20 @@ fn collect_setup_stage(
                 {
                     continue;
                 }
-                let occurrence = if key == condition_registry::ENTER_FIGHT_KEY {
-                    owned_occurrence
-                } else {
-                    0
-                };
+                let occurrence =
+                    if key == condition_registry::ENTER_FIGHT_KEY || repeats_owned_setup(key) {
+                        owned_occurrence
+                    } else {
+                        0
+                    };
                 let subscriber = SetupSubscriber {
                     owner_uid,
                     skill_id,
+                    passive_source: if skill.source == SkillSource::Tuning {
+                        PassiveSourceKind::Tuning
+                    } else {
+                        PassiveSourceKind::Unknown
+                    },
                     occurrence,
                     enemy_array_side_uid: match skill.source {
                         SkillSource::EnemyArray(side_uid) => Some(side_uid),
@@ -817,6 +846,7 @@ fn subscriber_entities(pool: &TargetPool) -> impl Iterator<Item = &TargetEntity>
 enum SkillSource {
     EntityPassive,
     Passive,
+    Tuning,
     Array,
     EnemyArray(i64),
 }
@@ -872,6 +902,36 @@ fn entity_skill_owners(
     skills
 }
 
+fn setup_skill_owners(
+    entity: &TargetEntity,
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    stage: SetupStage,
+    priority: i32,
+) -> Vec<OwnedSkill> {
+    let mut skills = entity_skill_sources(entity, pool, managers);
+    let mut seen = std::collections::HashSet::new();
+    skills.retain(|skill| {
+        seen.insert(skill.identity())
+            || (skill.source == SkillSource::EntityPassive
+                && catalog.get(skill.skill_id).is_some_and(|effect| {
+                    effect.slots.iter().any(|slot| {
+                        slot.setup_keys(stage, priority)
+                            .into_iter()
+                            .any(repeats_owned_setup)
+                    })
+                }))
+    });
+    skills
+}
+
+fn repeats_owned_setup(key: DefinitionKey) -> bool {
+    condition_registry::find_key(key.opcode, key.type_name).is_some_and(|definition| {
+        definition.setup_multiplicity == condition_registry::SetupMultiplicity::PerOwnedPassiveV7
+    })
+}
+
 fn entity_skill_sources(
     entity: &TargetEntity,
     pool: &TargetPool,
@@ -908,49 +968,6 @@ fn entity_skill_sources(
             .map(|link| OwnedSkill::passive(link.owner_uid, link.skill_id)),
     );
     skills
-}
-
-fn additional_skill_owners(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-) -> Vec<(i64, i32, PassiveSourceKind)> {
-    managers
-        .entity
-        .passive_overrides()
-        .filter(|(owner_uid, _)| {
-            pool.entity(*owner_uid).is_none() && managers.hp.current(*owner_uid) > 0
-        })
-        .flat_map(|(owner_uid, passive_skills)| {
-            passive_skills
-                .iter()
-                .map(move |&skill_id| (owner_uid, skill_id, PassiveSourceKind::Unknown))
-        })
-        .chain(
-            managers
-                .buff
-                .passive_skill_links()
-                .into_iter()
-                .filter(|link| pool.is_virtual_entity(link.owner_uid))
-                .map(|link| (link.owner_uid, link.skill_id, PassiveSourceKind::Unknown)),
-        )
-        .chain(
-            managers
-                .battle_rule
-                .owned_skills()
-                .map(|(owner_uid, skill_id)| (owner_uid, skill_id, PassiveSourceKind::BattleRule)),
-        )
-        .chain(
-            managers
-                .summon
-                .skill_owners(|summoned_id| managers.catalog().summoned_unique_skills(summoned_id))
-                .into_iter()
-                .map(|(owner_uid, skill_id)| (owner_uid, skill_id, PassiveSourceKind::Unknown)),
-        )
-        .chain(
-            pool.assist_boss_skill_owners()
-                .map(|(owner_uid, skill_id)| (owner_uid, skill_id, PassiveSourceKind::Unknown)),
-        )
-        .collect()
 }
 
 #[cfg(test)]

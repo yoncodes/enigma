@@ -88,6 +88,7 @@ fn assert_welding_grant(welding_id: i32, arc_id: i32) {
                         hurt_effect_type: 0,
                         display_amount: None,
                     },
+                    leech: None,
                 },
             )))],
         )

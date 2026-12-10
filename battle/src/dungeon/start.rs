@@ -8,7 +8,7 @@ pub struct BuiltFight {
     pub player_level: i32,
     pub ex_attributes: Vec<(i64, sonettobuf::HeroExAttribute)>,
     pub sp_attributes: Vec<(i64, sonettobuf::HeroSpAttribute)>,
-    pub(crate) battle_rule_skills: Vec<crate::engine::fight::rules::OwnedBattleSkill>,
+    pub(crate) tower_rules: crate::tower::ExtraRules,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -71,7 +71,7 @@ pub fn build_fight(
         },
         ex_attributes: attacker.ex_attributes,
         sp_attributes: attacker.sp_attributes,
-        battle_rule_skills: Vec::new(),
+        tower_rules: crate::tower::ExtraRules::default(),
     })
 }
 
@@ -87,25 +87,9 @@ fn apply_battle_rules(
         battle_id: Some(battle_id),
         ..Default::default()
     };
-    let mut attacker_rules = Vec::new();
-    let mut defender_rules = Vec::new();
-    for rule in catalog.battle_rules(&fight) {
-        if rule.rule_type == crate::engine::fight::rules::AdditionRuleType::FightSkill {
-            continue;
-        }
-        match rule.side {
-            crate::engine::fight::rules::BattleRuleSide::Attacker => {
-                attacker_rules.push(rule.skill_id)
-            }
-            crate::engine::fight::rules::BattleRuleSide::Defender => {
-                defender_rules.push(rule.skill_id)
-            }
-            crate::engine::fight::rules::BattleRuleSide::Both => {
-                attacker_rules.push(rule.skill_id);
-                defender_rules.push(rule.skill_id);
-            }
-        }
-    }
+    use crate::engine::fight::rules::{Side, roster_passives};
+
+    let rules = catalog.battle_rules(&fight);
 
     for entity in attacker
         .entitys
@@ -114,18 +98,24 @@ fn apply_battle_rules(
         .chain(&mut attacker.sp_entitys)
         .chain(&mut attacker.sp_fight_entities)
     {
-        entity.passive_skill.extend(attacker_rules.iter().copied());
+        entity
+            .passive_skill
+            .extend(roster_passives(&rules, Side::Attacker));
     }
     for entity in defender
         .entitys
         .iter_mut()
         .chain(&mut defender.sub_entitys)
-        .chain(&mut defender.sp_entitys)
         .chain(&mut defender.sp_fight_entities)
     {
         entity
             .passive_skill
-            .splice(0..0, defender_rules.iter().copied());
+            .splice(0..0, roster_passives(&rules, Side::Defender));
+    }
+    for entity in &mut defender.sp_entitys {
+        entity
+            .passive_skill
+            .extend(roster_passives(&rules, Side::Defender));
     }
     Ok(())
 }
@@ -147,6 +137,7 @@ mod tests {
         };
         let mut defender = sonettobuf::FightTeam {
             entitys: vec![entity()],
+            sp_entitys: vec![entity()],
             ..Default::default()
         };
 
@@ -166,6 +157,10 @@ mod tests {
         assert_eq!(
             defender.entitys[0].passive_skill,
             vec![370_003_003, 22_301_962, 370_003_013, 99]
+        );
+        assert_eq!(
+            defender.sp_entitys[0].passive_skill,
+            [99, 370_003_003, 22_301_962, 370_003_013]
         );
     }
 }

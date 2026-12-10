@@ -58,6 +58,11 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddGenerated(add) => hand::add_generated(manager, add)?,
         CardCommand::AddHedone(add) => hand::add_hedone(manager, add)?,
         CardCommand::AddUniversal(add) => hand::add_universal(manager, add)?,
+        CardCommand::RemoveByTuning {
+            origin,
+            index,
+            team_type,
+        } => hand::remove_by_tuning(manager, origin, index, team_type)?,
         CardCommand::RedealKeepRanks { .. } => return Err(CardCommandError::InvalidCommand),
         CardCommand::ApplyRedealKeepRanks(redeal) => {
             draw::apply_redeal_keep_ranks(manager, redeal)?
@@ -65,6 +70,11 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddTemporary(add) => temporary::add_temporary(manager, add)?,
         CardCommand::AddCrystal(add) => temporary::add_crystal(manager, add)?,
         CardCommand::AddPrecast(add) => temporary::add_precast(manager, add)?,
+        CardCommand::AddTuningPrecast {
+            origin,
+            card,
+            team_type,
+        } => temporary::add_tuning_precast(manager, origin, card, team_type)?,
         CardCommand::AddSelectedPrecast(add) => temporary::add_selected_precast(manager, add)?,
         CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,
@@ -86,7 +96,10 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::SetAiQueue(set) => ai::set_ai_queue(manager, set),
         CardCommand::RecordAiCast(record) => ai::record_ai_cast(manager, record),
         CardCommand::SetTeamCards(set) => ai::set_team_cards(manager, set),
-        CardCommand::RemoveOwner(remove) => hand::remove_owner(manager, remove)?,
+        CardCommand::RemoveOwner(remove) => hand::remove_owner(manager, remove, &[])?,
+        CardCommand::RemoveDefeatedAiOwner { owner, defeated } => {
+            hand::remove_owner(manager, owner, &defeated)?
+        }
         CardCommand::InvalidateAiOwner(invalidate) => ai::invalidate_ai_owner(manager, invalidate)?,
         CardCommand::ReplaceOwnerSkills(replace) => {
             hand::replace_owner_skills(manager, replace, CardChangeKind::OwnerSkillsReplaced)?
@@ -96,10 +109,12 @@ pub(in crate::engine::manager::card) fn execute(
         }
         CardCommand::InvalidatePlayed(invalid) => queue::invalidate_played(manager, invalid)?,
         CardCommand::ComposeAdjacent { origin } => hand::compose_adjacent(manager, origin),
+        CardCommand::ComposeOpeningPair { origin } => hand::compose_opening_pair(manager, origin),
         CardCommand::AllocateEnergy(allocation) => energy::allocate_energy(manager, allocation)?,
         CardCommand::ChangeBasicEnergy(change) => energy::change_basic_energy(manager, change)?,
         CardCommand::ClearEnergy { origin } => energy::clear_energy(manager, origin),
         CardCommand::ChangeHandLimit(change) => hand::change_hand_limit(manager, change)?,
+        CardCommand::SetTuningHandLimit(change) => hand::set_tuning_hand_limit(manager, change)?,
         CardCommand::ClearHandLimit {
             origin,
             dealt_slots,
@@ -134,6 +149,13 @@ pub(in crate::engine::manager::card) fn execute(
             queue::remove_cast_channel(manager, origin, buff_uid)?
         }
         CardCommand::QueueUseCard(queue) => queue::queue_use_card(manager, queue)?,
+        CardCommand::QueueAssistAction { origin, card } => {
+            let assist_action = Some(manager.queue_assist_action(card));
+            CardChanges {
+                assist_action,
+                ..CardChanges::new(Some(origin), CardChangeKind::AssistActionQueued)
+            }
+        }
     };
     let after = manager.hand().to_vec();
     manager.record_opening_deal_change(
@@ -161,6 +183,7 @@ impl CardChanges {
             composed_owners: Vec::new(),
             operation: None,
             queued_use_card: None,
+            assist_action: None,
             rank_results: Vec::new(),
             consumed_indices: Vec::new(),
             expired_indices: Vec::new(),

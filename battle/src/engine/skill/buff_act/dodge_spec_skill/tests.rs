@@ -205,6 +205,7 @@ fn counted_damage_type_dodge_removes_its_depleted_buff() {
             .unwrap();
     let event = BattleEvent::BuffFeatureTriggered(
         crate::engine::event::payload::BuffFeatureTriggeredEvent {
+            action_skill_id: 0,
             owner_uid: -1,
             source_uid: -1,
             target_uid: -1,

@@ -3,6 +3,8 @@ use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute, HeroExAttribu
 use super::*;
 use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
 
+mod regrant;
+
 #[test]
 fn warning_smoke_uses_each_recipients_settled_missing_hp() {
     crate::test_support::init_config();
@@ -61,7 +63,6 @@ fn warning_smoke_uses_each_recipients_settled_missing_hp() {
     };
 
     for (opcode, type_name, args) in [
-        (20017, "AddBuffRound2", vec![buff_id, 3]),
         (1210001, "AddBuff", vec![buff_id]),
         (1210002, "AddBuff", vec![buff_id]),
     ] {
@@ -283,6 +284,7 @@ fn personal_shield_breaks_when_the_hit_reaches_hp() {
                     hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Origindamage as i32,
                     display_amount: None,
                 },
+                leech: None,
             }))
             .unwrap();
         assert_eq!(hit.shield_absorbed.unwrap().buff_uid, 1_002);

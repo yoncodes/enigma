@@ -93,6 +93,23 @@ fn hero_skin_catalog_excludes_basic_and_insight_skins() {
     ));
 }
 
+#[test]
+fn hero_skin_catalog_lists_store_garments_by_garment_name() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let tables = config::configs::get();
+
+    let all = entries_for_kind(tables, MaterialKind::Skin, None);
+    let name = |id: i32| {
+        all.iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| serde_json::to_value(entry).unwrap()["name"].clone())
+    };
+
+    assert_eq!(name(310504), Some("Atomic Alarm".into()));
+    assert_eq!(name(304002), Some("The Pawn's Promotional Waltz".into()));
+}
+
 #[tokio::test]
 async fn hero_upgrade_catalog_reports_only_owned_current_progression() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));

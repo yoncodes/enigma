@@ -47,6 +47,8 @@ fn skill_cast_publishes_the_feature_without_owning_carrier_consumption() {
 
 fn attack() -> crate::engine::skill::action::SkillActionEvent {
     crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         target_uid: -1,
@@ -72,7 +74,7 @@ fn attack() -> crate::engine::skill::action::SkillActionEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     }
 }
 
@@ -134,6 +136,7 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         ..attack()
     });
     let ops = add_to_target(&mut RuntimeContext {
+        paid_assist_grants: &[],
         managers: &managers,
         catalog: &catalog,
         pool: &pool,
@@ -153,6 +156,7 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         .find(|buff| buff.act_type == "Bullet")
         .unwrap();
     let ops = reaction(&mut RuntimeContext {
+        paid_assist_grants: &[],
         managers: &managers,
         catalog: &catalog,
         pool: &pool,

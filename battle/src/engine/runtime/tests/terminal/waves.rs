@@ -632,3 +632,34 @@ fn round_start_wave_clear_at_the_round_cap_does_not_prepare_or_deal_again() {
             .any(|effect| effect.effect_type == Some(EffectType::Dealcard1 as i32))
     );
 }
+
+#[test]
+fn be_attacked_reaction_ignores_a_holder_that_was_not_hit() {
+    let (mut runtime, _) = wave_clear_runtime(Vec::new());
+    runtime.managers.hp.set_max(10, 1_000_000);
+    runtime.managers.hp.heal(10, 999_900, 0);
+    let enemies = runtime
+        .fight
+        .defender
+        .as_ref()
+        .unwrap()
+        .entitys
+        .iter()
+        .map(|entity| entity.uid.unwrap())
+        .collect::<Vec<_>>();
+    install_be_attacked_enemy_kill(&mut runtime, enemies[1], 9_900_080, 9_900_081);
+    seed_ai_turn(
+        &mut runtime,
+        vec![crate::engine::runtime::determinism::AiSkillChoice {
+            source_uid: enemies[0],
+            skill_id: 30230111,
+            target_uid: 10,
+        }],
+    );
+
+    runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+
+    assert!(runtime.managers.hp.current(10) > 0);
+}

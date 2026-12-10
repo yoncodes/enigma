@@ -185,6 +185,153 @@ fn replacement_roster_inherits_entity_battle_rule_passives() {
     );
 }
 
+fn summon_fixture() -> (Fight, EntityCommand) {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(9_000_261),
+        episode_id: Some(90_002_601),
+        defender: Some(FightTeam {
+            sp_entitys: vec![FightEntityInfo {
+                uid: Some(-7),
+                model_id: Some(900_026_101),
+                team_type: Some(2),
+                position: Some(SPECIAL_POSITION),
+                current_hp: Some(100),
+                passive_skill: vec![523_004_901, 523_004_902, 370_003_002, 370_003_012],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let summon = EntityCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60008, "Summon"),
+        },
+        source_uid: -7,
+        target_uid: -7,
+        operation: EntityOperation::SummonCombatant {
+            model_id: 900_026_102,
+            position: 1,
+        },
+    };
+    (fight, summon)
+}
+
+#[test]
+fn combatant_summon_appends_its_configured_battle_rules() {
+    let (fight, summon) = summon_fixture();
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let summoned = managers.execute_entity(summon).unwrap();
+
+    let expected = &[2307, 523_005_001, 370_003_002, 370_003_012][..];
+    assert_eq!(summoned.entity.passive_skill, expected);
+    let uid = summoned.entity.uid.unwrap();
+    assert_eq!(managers.entity.passive_skills(uid), Some(expected));
+    assert_eq!(
+        managers.entity.passive_source(uid, 370_003_002),
+        PassiveSourceKind::BattleRule
+    );
+}
+
+#[test]
+fn summon_uses_active_opposing_array_skills() {
+    use crate::engine::manager::field::{FieldCommand, FieldDefinition, FieldOperation};
+
+    let (fight, summon) = summon_fixture();
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(50019, "AddMagicCircle"),
+    };
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 22_100_003,
+                    duration: 2,
+                },
+                create_uid: 1,
+                initial_level: 0,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    let active = managers.execute_entity(summon).unwrap();
+    let uid = active.entity.uid.unwrap();
+    let native = [2307, 523_005_001, 370_003_002, 370_003_012];
+    assert_eq!(managers.entity.passive_skills(uid), Some(native.as_slice()));
+    assert_eq!(
+        active.entity.passive_skill,
+        [2307, 523_005_001, 370_003_002, 370_003_012, 30_980_151]
+    );
+
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::Remove,
+        })
+        .unwrap();
+    let next = managers
+        .execute_entity(EntityCommand {
+            operation: EntityOperation::SummonCombatant {
+                model_id: 900_026_102,
+                position: 2,
+            },
+            ..summon
+        })
+        .unwrap();
+    assert_eq!(next.entity.passive_skill, native);
+}
+
+#[test]
+fn tower_passives_follow_the_defender_roster_into_summons_and_replacements() {
+    let (fight, summon) = summon_fixture();
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    managers
+        .entity
+        .extend_battle_rule_passives(Side::Defender, vec![370_001_020]);
+    let tower_summon = managers.execute_entity(summon).unwrap();
+    assert_eq!(
+        tower_summon.entity.passive_skill,
+        [2307, 523_005_001, 370_003_002, 370_003_012, 370_001_020]
+    );
+    assert_eq!(
+        managers
+            .entity
+            .passive_source(tower_summon.entity.uid.unwrap(), 370_001_020),
+        PassiveSourceKind::BattleRule,
+    );
+
+    managers.entity.replace_team_roster(
+        crate::catalog::BattleCatalog::new(config::configs::get()),
+        Side::Defender.team_type(),
+        &[FightEntityInfo {
+            uid: Some(-100),
+            team_type: Some(Side::Defender.team_type()),
+            passive_skill: vec![2307, 523_005_001],
+            ..Default::default()
+        }],
+        &[],
+    );
+    assert_eq!(
+        managers.entity.passive_skills(-100),
+        Some(&[370_003_002, 370_003_012, 370_001_020, 2307, 523_005_001][..]),
+    );
+    assert_eq!(
+        managers.entity.passive_source(-100, 370_001_020),
+        PassiveSourceKind::BattleRule
+    );
+}
+
 #[test]
 fn configured_ultimate_kind_applies_only_to_the_current_ultimate() {
     let fight = Fight {

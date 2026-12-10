@@ -18,6 +18,7 @@ pub mod additional_damage;
 pub mod adrenaline_add_card;
 pub mod assassinate_create_additional_damage;
 pub mod assassination;
+pub mod assist_cooldown;
 pub mod attack_skill_rate_up;
 pub mod attr;
 pub mod attr_and_layer_attr;
@@ -25,6 +26,7 @@ pub(crate) mod attr_as_halo;
 pub mod attr_by_damage_type;
 pub mod attr_by_heat_scale;
 pub mod attr_by_hero_id;
+pub(crate) mod attr_by_layer;
 pub mod attr_by_lost_hp;
 pub mod attr_by_shield;
 pub mod attr_by_skill_target_count;
@@ -102,11 +104,13 @@ pub mod ex_point_fix;
 pub mod ex_point_overflow_bank;
 pub mod fantasy;
 pub mod fiction_hp;
+pub(crate) mod fix_attr_add_from;
 pub mod fix_attr_by_sub_buff_layer;
 pub mod fix_attr_by_teammate_injury_count;
 pub mod fix_attr_team_energy;
 pub mod fix_electric_upgrade;
 pub mod fix_temp_attr_by_buff_layer;
+pub mod fixed_damage;
 pub mod fixed_hurt;
 pub mod forbid;
 pub mod foundation;
@@ -131,9 +135,11 @@ pub(crate) mod moxie_might_field;
 pub mod must_crit_and_fix_temp_attr;
 pub mod nuo_di_ka_cast_channel;
 mod overflow_power_add_buff;
+mod owner_attack_expiry;
 pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
+pub(crate) mod probability_status_grant;
 pub(crate) mod rank_judgment;
 pub mod raspberry;
 pub mod real_damage_kill;
@@ -141,6 +147,7 @@ pub mod rebound;
 pub mod record_replace_magic_circle;
 pub mod red_or_blue_count;
 pub mod registry;
+mod repeat_poison;
 pub mod revive;
 pub mod riposte;
 pub(crate) mod ripple_accrual;
@@ -342,6 +349,7 @@ pub enum BuffActFrameScope {
     ParentFrame,
     SubscriberFrame,
     ActionFrame,
+    ActionOrSubscriberFrame,
     IndependentEvent,
 }
 
@@ -374,6 +382,7 @@ pub struct BuffActRuleOp {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffActRuleError {
+    MissingAssistCooldown(i64),
     ChargeSovereignCard(charge_sovereign_card::ChargeError),
     UnlockSovereignCard(unlock_sovereign_card::UnlockError),
     CreateSovereignCard(create_sovereign_card::CreateSovereignCardError),
@@ -535,30 +544,27 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: Option<&BattleEvent>,
 ) -> Option<Vec<BuffActRuleOp>> {
-    try_rule_ops(managers, pool, catalog, determinism, subscriber, event)
-        .ok()
-        .flatten()
-}
-
-pub fn try_rule_ops(
-    managers: &BattleManagers,
-    pool: &crate::engine::skill::target::TargetPool,
-    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
-    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-    event: Option<&BattleEvent>,
-) -> Result<Option<Vec<BuffActRuleOp>>, BuffActRuleError> {
-    let Some(definition) = registry::find(subscriber.key.definition.opcode, &subscriber.act_type)
-    else {
-        return Ok(None);
-    };
-    let mut context = registry::RuntimeContext {
+    try_rule_ops(registry::RuntimeContext {
         managers,
         pool,
         catalog,
         determinism,
         subscriber,
         event,
+        paid_assist_grants: &[],
+    })
+    .ok()
+    .flatten()
+}
+
+pub fn try_rule_ops(
+    mut context: registry::RuntimeContext<'_>,
+) -> Result<Option<Vec<BuffActRuleOp>>, BuffActRuleError> {
+    let subscriber = context.subscriber;
+    let event = context.event;
+    let Some(definition) = registry::find(subscriber.key.definition.opcode, &subscriber.act_type)
+    else {
+        return Ok(None);
     };
     let ops = if let Some(handler) = definition.runtime.handler {
         let Some(ops) = handler(&mut context) else {

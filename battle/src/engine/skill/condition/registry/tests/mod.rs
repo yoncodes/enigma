@@ -6,6 +6,7 @@ use crate::engine::skill::condition::{
 
 mod mane;
 
+mod buff_frames;
 mod event_routes;
 mod portrait;
 mod predicates;

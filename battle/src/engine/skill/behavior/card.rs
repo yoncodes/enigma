@@ -273,25 +273,22 @@ fn enchant_hand_ops(
     mut context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
-    let [enchant_id, duration, 3, count] = behavior.args.as_slice() else {
-        return None;
-    };
-    let enchant = EnchantedType::try_from(*enchant_id).ok()?;
-    let mut candidates = context
-        .managers
-        .card
-        .hand()
+    let (enchant, duration, count) = enchant_args(behavior)?;
+    let hand = context.managers.card.hand();
+    let mut candidates = hand
         .iter()
         .enumerate()
         .filter(|(_, card)| !card.temp_card.unwrap_or_default())
         .map(|(index, _)| index)
         .collect::<Vec<_>>();
-    let indices = choose_hand_indices(
-        &mut context,
-        behavior,
-        &mut candidates,
-        usize::try_from(*count).ok()?,
-    )?;
+    let action = SkillRequest {
+        source_uid: context.source_uid,
+        skill_id: context.active_skill_id,
+    };
+    let indices = context
+        .determinism
+        .take_hand_enchant(action, hand, &candidates, count)
+        .or_else(|| choose_hand_indices(&mut context, behavior, &mut candidates, count))?;
     (!indices.is_empty()).then(|| {
         vec![RuleOp::Command(BattleCommand::Card(
             CardCommand::EnchantHand(CardEnchantHand {
@@ -299,7 +296,7 @@ fn enchant_hand_ops(
                     .expect("registered card enchant has an origin"),
                 indices,
                 enchant,
-                duration: *duration,
+                duration,
                 team_type: 1,
             }),
         ))]
@@ -615,11 +612,15 @@ pub(super) fn supports_around_change_rank(behavior: &ParsedBehavior) -> bool {
 }
 
 pub(super) fn supports_enchant_hand(behavior: &ParsedBehavior) -> bool {
-    matches!(
-        behavior.args.as_slice(),
-        [enchant_id, _, 3, count]
-            if EnchantedType::try_from(*enchant_id).is_ok() && *count > 0
-    )
+    enchant_args(behavior).is_some()
+}
+
+pub(crate) fn enchant_args(behavior: &ParsedBehavior) -> Option<(EnchantedType, i32, usize)> {
+    let [enchant_id, duration, 3, count] = behavior.args.as_slice() else {
+        return None;
+    };
+    let enchant = EnchantedType::try_from(*enchant_id).ok()?;
+    (*count > 0).then_some((enchant, *duration, *count as usize))
 }
 
 pub(super) fn supports_remove_buff_to_enchant(behavior: &ParsedBehavior) -> bool {

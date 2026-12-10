@@ -1,5 +1,7 @@
 use super::*;
 
+mod hand_enchant;
+
 #[test]
 fn buff_layers_enchant_owned_basic_cards_before_allied_cards() {
     use crate::engine::runtime::determinism::{HandCardChoice, RoundDeterminism};

@@ -180,20 +180,16 @@ pub(super) fn finish(
                 frame_owner: None,
             });
         }
-        for feature in &damage.avoided {
+        for (feature, markers) in &damage.avoided {
             let act_id = feature
                 .act_id()
                 .ok_or_else(|| SkillOpError::UnregisteredBuffAct {
                     opcode: 0,
                     type_name: feature.act_type.clone(),
                 })?;
-            let ops = crate::engine::skill::buff_act::dodge_spec_skill::trigger_rule_ops(feature)
-                .ok_or_else(|| SkillOpError::UnregisteredBuffAct {
-                opcode: act_id,
-                type_name: feature.act_type.clone(),
-            })?;
             execution.record_triggered_buff_feature(
                 crate::engine::event::payload::BuffFeatureTriggeredEvent {
+                    action_skill_id: invocation.plan.skill_id,
                     owner_uid: feature.owner_uid,
                     source_uid: feature.source_uid,
                     target_uid: feature.owner_uid,
@@ -202,7 +198,7 @@ pub(super) fn finish(
                     act_id,
                 },
             );
-            outputs.extend(ops.into_iter().map(|op| SkillEmissionOp {
+            outputs.extend(markers.iter().cloned().map(|op| SkillEmissionOp {
                 op,
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
@@ -226,15 +222,22 @@ pub(super) fn finish(
                 frame_owner: None,
             });
         }
-        outputs.extend(damage.avoided.into_iter().map(|feature| SkillEmissionOp {
-            op: RuleOp::Publish(crate::engine::event::payload::BattleEvent::AttackAvoided {
-                source_uid: invocation.plan.source_uid,
-                target_uid: feature.owner_uid,
-            }),
-            owner: behavior::registry::OutputOwner::Skill,
-            consequence: ConsequencePolicy::Default,
-            frame_owner: None,
-        }));
+        outputs.extend(
+            damage
+                .avoided
+                .into_iter()
+                .map(|(feature, _)| SkillEmissionOp {
+                    op: RuleOp::Publish(
+                        crate::engine::event::payload::BattleEvent::AttackAvoided {
+                            source_uid: invocation.plan.source_uid,
+                            target_uid: feature.owner_uid,
+                        },
+                    ),
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: None,
+                }),
+        );
     }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage) {
         let additional_damage_commands = execution.take_additional_damage();
@@ -247,18 +250,18 @@ pub(super) fn finish(
             });
         }
         for additional in &execution.modifiers.additional_damage {
-            let Some((feature, _)) = crate::engine::skill::buff_act::additional_damage::configured(
+            let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
                 managers.catalog(),
                 additional.buff_id,
                 invocation.plan.source_uid,
                 invocation.plan.source_uid,
-            ) else {
-                continue;
-            };
-            let Some(origin) = crate::engine::skill::buff_act::feature_command_origin(&feature)
-            else {
-                continue;
-            };
+            )
+            .ok_or(SkillOpError::MissingAdditionalDamageBuff(
+                additional.buff_id,
+            ))?;
+            let origin = crate::engine::skill::buff_act::feature_command_origin(&feature).ok_or(
+                SkillOpError::MissingAdditionalDamageBuff(additional.buff_id),
+            )?;
             outputs.push(SkillEmissionOp {
                 op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Deactivate(BuffRemove {
                     origin,
@@ -334,6 +337,23 @@ pub(super) fn finish(
         invocation.condition_key.is_none() && !matches!(trigger, SkillOpTrigger::Setup { .. });
 
     if publishes_lifecycle && active_phase == Some(SkillPhase::SourceOpening) {
+        let source_uid = invocation.plan.source_uid;
+        if managers
+            .card
+            .is_assist_action(source_uid, invocation.card_index)
+            && managers.assist_cooldown.starts_on_cast(source_uid)
+        {
+            outputs.push(SkillEmissionOp {
+                op: RuleOp::Command(BattleCommand::AssistCooldown(
+                    crate::engine::manager::assist_cooldown::AssistCooldownCommand::Start {
+                        source_uid,
+                    },
+                )),
+                owner: behavior::registry::OutputOwner::Skill,
+                consequence: ConsequencePolicy::Default,
+                frame_owner: None,
+            });
+        }
         outputs.push(phase_completed_op(
             invocation,
             managers,
@@ -486,6 +506,8 @@ pub(super) fn finish(
                         damage_amount: execution.context.action_damage_amount,
                         kill_count: execution.context.action_kill_count,
                         crit_count: execution.context.action_crit_count,
+                        direct_criticals: Default::default(),
+                        status_applications: None,
                         teammate_injury_count: execution.teammate_injury_count,
                         teammate_injury_count_not_reset: execution.teammate_injury_count,
                         team_injury_count_round: execution.team_injury_count_round,

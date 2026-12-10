@@ -44,7 +44,7 @@ fn molten_scar_adds_only_the_captured_conduit_damage_bonus() {
 }
 
 #[test]
-fn test_carrier_keeps_each_configured_damage_lane() {
+fn carrier_keeps_each_configured_damage_lane() {
     assert_eq!(
         incoming_attributes(&managers(115390006), -1, true),
         vec![(AttrId::DmgBonus, 150), (AttrId::DmgTakenReduction, -150),]

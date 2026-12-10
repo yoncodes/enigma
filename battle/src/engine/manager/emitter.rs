@@ -4,7 +4,12 @@ use sonettobuf::{CardInfo, EnhanceInfoBox, Fight, FightEntityInfo, HeroAttribute
 
 use crate::engine::{
     entity::attr::AttrId,
-    manager::{buff::BuffManager, card::PlayedCard, hp::HpManager},
+    manager::{
+        attribute::AttributeManager,
+        buff::{ActiveBuffFeature, BuffManager},
+        card::PlayedCard,
+        hp::HpManager,
+    },
     mechanic::impromptu::ImpromptuDefinition,
     skill::buff_act::{is_kind, registry::BuffActKind},
 };
@@ -140,6 +145,10 @@ impl EmitterManager {
             enabled_before,
             enabled_after: self.definition.is_some(),
         }
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.definition.is_some()
     }
 
     pub fn enable(&mut self, definition: ImpromptuDefinition) {
@@ -326,10 +335,11 @@ pub fn average_ally_attribute_delta(
     delta.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
-pub fn average_ally_fixed_attribute(
+pub(crate) fn average_ally_flat_attack(
     emitter: &EmitterManager,
+    attributes: &AttributeManager,
     buffs: &BuffManager,
-    attr_id: AttrId,
+    features: &[ActiveBuffFeature],
 ) -> i32 {
     if emitter.ally_uids.is_empty() {
         return 0;
@@ -337,8 +347,15 @@ pub fn average_ally_fixed_attribute(
     emitter
         .ally_uids
         .iter()
-        .map(|uid| buffs.fixed_attribute_delta(*uid, attr_id))
-        .map(i64::from)
+        .map(|uid| {
+            i64::from(buffs.fixed_attribute_delta(*uid, AttrId::Attack))
+                + i64::from(crate::engine::skill::buff_act::fix_attr_add_from::credit(
+                    attributes,
+                    features,
+                    *uid,
+                    AttrId::Attack,
+                ))
+        })
         .sum::<i64>()
         .checked_div(emitter.ally_uids.len() as i64)
         .unwrap_or_default() as i32

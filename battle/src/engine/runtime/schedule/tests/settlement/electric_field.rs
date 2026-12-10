@@ -108,3 +108,109 @@ fn electric_field_finishes_removal_before_the_next_team_ticks() {
         last.frames
     );
 }
+
+#[test]
+fn terminal_field_transfer_reward_stays_with_its_owner_settlement() {
+    use crate::engine::{
+        round::outcome::BattleOutcome,
+        runtime::{change::BattleChange, record::FrameItem},
+    };
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![2270001],
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(100),
+                        from_uid: Some(10),
+                        buff_id: Some(90071),
+                        layer: Some(20),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(101),
+                        from_uid: Some(10),
+                        buff_id: Some(31350211),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let thresholds = managers.catalog().magic_circle_thresholds();
+    let definition = thresholds
+        .iter()
+        .find(|field| field.level == 1)
+        .unwrap()
+        .definition;
+    managers
+        .execute_field(FieldCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(50019, "AddMagicCircle"),
+            },
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition,
+                create_uid: 10,
+                initial_level: 1,
+                thresholds,
+            },
+        })
+        .unwrap();
+    assert!(managers.commit_terminal(BattleOutcome::Victory));
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let result = run_finished_attacker_settlement(
+        &mut managers,
+        &TargetPool::from_fight(&fight),
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(managers.buff.buff_id_amount(10, 31350131), 5);
+
+    let settlement = result
+        .frames
+        .iter()
+        .flat_map(|root| &root.items)
+        .find_map(|item| match item {
+            FrameItem::Child(frame)
+                if frame.owner == FrameOwner::EventRule
+                    && frame.items.iter().any(|item| {
+                        matches!(
+                            item,
+                            FrameItem::Child(skill) if matches!(skill.owner, FrameOwner::Skill {
+                                source_uid: 10, skill_id: 2270001, ..
+                            })
+                        )
+                    }) =>
+            {
+                Some(frame)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(settlement.items.iter().any(|item| matches!(
+        item,
+        FrameItem::Change(change) if matches!(
+            change.as_ref(),
+            BattleChange::Buff(grant) if grant.change.added.as_ref().is_some_and(
+                |added| added.buff.buff_id == Some(31350131)
+            )
+        )
+    )));
+}

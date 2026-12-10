@@ -13,6 +13,7 @@ fn played(uid: i64, skill_id: i32) -> PlayedCard {
         },
         caster_uid: uid,
         card_index: 1,
+        history_index: 0,
         hand_index: None,
         hand_anchor: None,
         skill_id,

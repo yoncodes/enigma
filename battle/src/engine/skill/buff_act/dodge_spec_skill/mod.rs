@@ -100,36 +100,22 @@ pub fn rule_ops(
             ))),
         )]);
     }
-    let expires = match super::subscriber_kind(subscriber) {
-        Some(BuffActKind::DodgeSpecSkill) => true,
-        Some(BuffActKind::DodgeDamageType) => managers
-            .catalog()
-            .buff_expires_after_owner_attack(subscriber.buff_id),
+    match super::subscriber_kind(subscriber) {
+        Some(BuffActKind::DodgeDamageType) => {
+            return super::owner_attack_expiry::rule_ops(managers, subscriber, event);
+        }
+        Some(BuffActKind::DodgeSpecSkill) => {}
         _ => return None,
-    };
-    if !expires {
-        return Some(Vec::new());
     }
     let BattleEvent::AllyAction(action) = event else {
         return Some(Vec::new());
     };
-    if action.source_uid != subscriber.owner_uid
-        || (super::subscriber_is_kind(subscriber, BuffActKind::DodgeDamageType)
-            && !action.is_attack)
-    {
+    if action.source_uid != subscriber.owner_uid {
         return Some(Vec::new());
     }
-    Some(vec![super::BuffActRuleOp::subscriber(RuleOp::Command(
-        BattleCommand::Buff(crate::engine::manager::buff::BuffCommand::ExpireAction(
-            crate::engine::manager::buff::BuffRemove {
-                origin: super::command_origin(subscriber)?,
-                target_uid: subscriber.owner_uid,
-                selector: crate::engine::manager::buff::BuffRemoveSelector::Uid(
-                    subscriber.buff_uid,
-                ),
-            },
-        )),
-    ))])
+    Some(vec![super::BuffActRuleOp::subscriber(
+        super::owner_attack_expiry::expire(subscriber)?,
+    )])
 }
 
 fn configured_trigger_count(managers: &BattleManagers, buff_id: i32) -> bool {

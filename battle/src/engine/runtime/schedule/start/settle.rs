@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::fight::rules::Side;
 
 pub(super) fn round_start_setup_owner_uids(owner_uids: &[i64], team: i32) -> Vec<i64> {
     let mut setup_owner_uids = owner_uids.to_vec();
@@ -84,7 +85,7 @@ pub fn run_before_ai_round_start(
         &owner_uids,
         false,
         wave_entry_condition_uids,
-        action_phase_team.is_some(),
+        action_phase_team,
         &[],
     )?;
     append(&mut result, conditions.result);
@@ -99,10 +100,12 @@ pub fn run_before_ai_round_start(
             context,
             &round_start_duration_snapshot,
         )?;
+        let split = Side::Defender.is(team) && managers.fight_version() == FightVersion::V7;
         let late_setup = drain::run_side_round_start_late(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             team,
             &setup_owner_uids,
+            split.then_some(drain::DefenderRoundStartPart::BeforePowerClear),
         )?;
         let mut action_phase = begin_round_phase(RoundPhase::ActionPhaseStart { team });
         append_round_phase(&mut action_phase, duration);
@@ -112,7 +115,18 @@ pub fn run_before_ai_round_start(
             run_action_phase_start(managers, pool, catalog, determinism, context, team)?,
         );
         append(&mut result, action_phase);
-        if team == 2 && managers.field.get(team).is_some() {
+        if split {
+            append(
+                &mut result,
+                drain::run_side_round_start_late(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    team,
+                    &setup_owner_uids,
+                    Some(drain::DefenderRoundStartPart::AfterPowerClear),
+                )?,
+            );
+        }
+        if Side::Defender.is(team) && managers.field.get(team).is_some() {
             append(
                 &mut result,
                 drain::run_defender_array_sync(BattleAccess::new(
@@ -233,7 +247,7 @@ pub(crate) fn settle_round_start(
         &owner_uids,
         true,
         &[],
-        false,
+        None,
         &defender_round_start_owner_uids,
     )?;
     let mut granted_timers = conditions.granted_timers;
@@ -311,17 +325,6 @@ pub(crate) fn settle_round_start(
         scheduled_card_cleanup.extend(settled_death_uids(&event_setup));
     }
     append_round_phase(&mut settlement, event_setup);
-    if fight_version == FightVersion::V7 {
-        append_round_phase(
-            &mut settlement,
-            drain::run_skill_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                ROUND_START_THRESHOLD_SETUP,
-                None,
-                drain::SetupFrameContainer::Standalone,
-            )?,
-        );
-    }
     if fight_version == FightVersion::V7 {
         append_round_phase(
             &mut settlement,
@@ -405,6 +408,15 @@ pub(crate) fn settle_round_start(
     let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
     append_round_phase(&mut sync_phase, sync_setup);
     let deferred_settlement_setup = if fight_version == FightVersion::V7 {
+        append_round_phase(
+            &mut sync_phase,
+            drain::run_skill_setup_schedule(
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+                ROUND_START_THRESHOLD_SETUP,
+                None,
+                drain::SetupFrameContainer::Standalone,
+            )?,
+        );
         drain::run_skill_setup_schedule(
             drain::BattleAccess::new(managers, pool, catalog, determinism, context),
             ROUND_START_SETTLEMENT_SETUP,
@@ -421,7 +433,7 @@ pub(crate) fn settle_round_start(
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
     for uid in scheduled_card_cleanup {
-        if managers.entity.team_type(uid) == Some(2)
+        if Side::Defender.is(managers.entity.team_type(uid))
             && !defeated_defenders.contains(&uid)
             && !managers
                 .entity

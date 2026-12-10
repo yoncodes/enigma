@@ -124,6 +124,25 @@ fn synchronization_gain_uses_the_resource_wire_identity() {
 }
 
 #[test]
+fn synchronization_kill_grant_is_owned_by_the_lethal_action() {
+    use crate::engine::skill::{
+        behavior::registry, condition::registry::ReactionFrameScope, rule::DefinitionKey,
+    };
+    let synchronization = registry::find_key(100014, "EzioAddSynchronization").unwrap();
+    let kill = crate::engine::skill::condition::registry::SKILL_KILL_COUNT;
+    assert_eq!(
+        synchronization.reaction_scope(kill),
+        Some(ReactionFrameScope::Causing)
+    );
+    assert_eq!(
+        synchronization.reaction_scope(DefinitionKey::new(100, "None")),
+        None
+    );
+    let moxie = registry::find_key(20002, "AddExPoint").unwrap();
+    assert_eq!(moxie.reaction_scope(kill), None);
+}
+
+#[test]
 fn exact_red_or_blue_behavior_updates_its_registered_carrier() {
     crate::test_support::init_config();
     let fight = Fight {

@@ -31,6 +31,8 @@ fn subscriber() -> BuffActSubscriber {
 
 fn cast(effect_tag: i32, target_uids: Vec<i64>) -> BattleEvent {
     BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: 10,
         card_index: 0,
         skill_id: 1,
@@ -56,7 +58,7 @@ fn cast(effect_tag: i32, target_uids: Vec<i64>) -> BattleEvent {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     })
 }
 

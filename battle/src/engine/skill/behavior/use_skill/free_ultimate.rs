@@ -6,12 +6,12 @@ use crate::engine::skill::{
 
 pub(super) fn cast(context: BehaviorOpContext<'_>) -> Option<Vec<RuleOp>> {
     let caster = context.pool.entity(context.target_uid)?;
-    if caster.ex_skill <= 0 {
+    let Some(skill_id) = caster.normal_ultimate() else {
         return Some(Vec::new());
-    }
+    };
     let mut invocation = SkillInvocation::from(SkillRequest {
         source_uid: caster.uid,
-        skill_id: caster.ex_skill,
+        skill_id,
     });
     invocation.mode = SkillExecutionMode::Direct;
     Some(vec![RuleOp::Skill(invocation)])

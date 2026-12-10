@@ -1,14 +1,58 @@
 use super::*;
 
 #[test]
-fn rouge2_card_copy_listens_for_the_committed_action_queue() {
+fn hit_recipient_condition_preserves_non_modifier_skill_action() {
+    init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [110321207], []);
+    let slot = catalog
+        .get(110321207)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::DisperseForce2)
+        .unwrap();
+
+    assert_eq!(
+        slot.compiled_subscriptions().unwrap()[0].event,
+        crate::engine::event::kind::EventKind::SkillAction
+    );
+}
+
+#[test]
+fn round_end_ultimate_uses_its_authored_tag_and_chance() {
+    use crate::engine::event::kind::EventKind;
+
+    init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [103335110, 103335190], []);
+    for (skill_id, tag) in [(103335110, 101), (103335190, 102)] {
+        let slot = &catalog.get(skill_id).unwrap().slots[0];
+        assert_eq!(slot.behavior.spec.kind, BehaviorKind::FreeUltimate);
+        assert_eq!(
+            slot.compiled_subscriptions().unwrap()[0].event,
+            EventKind::RoundEndEntitySettlement
+        );
+        assert!(
+            slot.conditions
+                .iter()
+                .any(|condition| condition.kind == ParsedConditionKind::RoundEndUltimateTag(tag))
+        );
+        assert!(slot.conditions.iter().any(|condition| {
+            condition.kind == ParsedConditionKind::Rouge2AttributeRandom { multiplier: 12 }
+        }));
+        assert_eq!(catalog.round_end_ultimate_chance(skill_id), Some(1022303));
+    }
+}
+
+#[test]
+fn rouge2_card_copy_listens_for_the_submitted_action_queue() {
     init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
     let slot = &catalog.get(103335020).unwrap().slots[0];
 
     assert_eq!(
         slot.compiled_subscriptions().unwrap()[0].event,
-        crate::engine::event::kind::EventKind::ActionQueueCommitted
+        crate::engine::event::kind::EventKind::ActionQueueSubmitted
     );
     assert_eq!(slot.behavior.spec.kind, BehaviorKind::UseCardCopy);
 }
@@ -45,7 +89,7 @@ fn shared_rouge2_battle_tag_does_not_invent_a_round_end_trigger() {
 }
 
 #[test]
-fn device_ultimate_compound_uses_the_activation_driver_in_either_order() {
+fn device_ultimate_compound_uses_the_device_cast_driver_in_either_order() {
     init_config();
 
     for raw in ["25208&792208", "792208&25208"] {
@@ -76,8 +120,8 @@ fn device_ultimate_compound_uses_the_activation_driver_in_either_order() {
             Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(
                 crate::engine::skill::rule::route::ConditionTrigger {
                     key: crate::engine::skill::rule::DefinitionKey::new(792208, "UseDeviceSkill",),
-                    event: crate::engine::event::kind::EventKind::ConduitActivated,
-                    phase: None,
+                    event: crate::engine::event::kind::EventKind::SkillAction,
+                    phase: Some(crate::engine::skill::action::SkillPhase::AfterDamage),
                 },
             ))
         );
@@ -423,4 +467,66 @@ fn preparation_index_removes_the_last_supported_observer_on_replacement() {
     }
     catalog.insert(replacement);
     assert!(!catalog.has_preparation_observers());
+}
+
+#[test]
+fn resonance_energy_chance_is_recognized_with_its_mark() {
+    init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [103370088, 103377012], []);
+    let marks = catalog.active_use_chance_marks();
+    assert!(marks.contains(&(103370088, 552203, 103370081)));
+    assert!(!marks.iter().any(|(skill_id, ..)| *skill_id == 103377012));
+}
+
+#[test]
+fn replay_chance_requires_a_tagged_incantation_self_buff() {
+    use crate::engine::skill::{condition::parse_conditions, rule::route::ConditionRoute};
+
+    init_config();
+    let data = config::configs::get();
+    let mut catalog = SkillEffectCatalog::from_roots(data, [103377009, 103377012], []);
+    assert_eq!(
+        catalog.incantation_chance_grant(103377012),
+        Some((1022203, 90011))
+    );
+    assert_eq!(catalog.incantation_chance_grant(103377009), None);
+
+    let mut untagged = catalog.get(103377012).unwrap().clone();
+    let slot = &mut untagged.slots[0];
+    slot.conditions = parse_conditions(data, "502203#0&1022203#12");
+    slot.compiled_route =
+        ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+    assert!(slot.compiled_route.is_ok());
+    catalog.insert(untagged);
+
+    assert_eq!(catalog.incantation_chance_grant(103377012), None);
+}
+
+#[test]
+fn unverified_relic_chance_stays_unsupported_without_breaking_the_route() {
+    use crate::engine::skill::{
+        condition::conditions_match,
+        target::{TargetContext, TargetPool},
+    };
+
+    init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [103336060], []);
+    let slot = &catalog.get(103336060).unwrap().slots[0];
+    assert!(slot.compiled_subscriptions().is_ok());
+
+    let chance = slot
+        .conditions
+        .iter()
+        .find(|condition| condition.opcode == 1022203)
+        .unwrap();
+    assert!(matches!(chance.kind, ParsedConditionKind::Unsupported(_)));
+    assert!(!conditions_match(
+        std::slice::from_ref(chance),
+        0,
+        &[],
+        None,
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
 }

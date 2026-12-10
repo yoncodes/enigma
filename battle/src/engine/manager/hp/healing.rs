@@ -4,24 +4,83 @@ use crate::engine::{
     manager::HpExecution,
 };
 
-pub(crate) fn resolved_amount(command: HpCommand) -> Option<i32> {
+pub(crate) struct ResolvedHeal {
+    amount: i32,
+    kind: HpHealKind,
+}
+
+pub(in crate::engine::manager) fn resolved_heal(command: HpCommand) -> Option<ResolvedHeal> {
     let HpCommand::Heal(heal) = command else {
         return None;
     };
-    matches!(heal.kind, HpHealKind::Normal | HpHealKind::Critical).then_some(heal.amount)
+    matches!(heal.kind, HpHealKind::Normal | HpHealKind::Critical).then_some(ResolvedHeal {
+        amount: heal.amount,
+        kind: heal.kind,
+    })
 }
 
 impl HpExecution {
+    pub(crate) fn parts(&self) -> impl Iterator<Item = &Self> {
+        self.redirected.as_deref().into_iter().chain([self])
+    }
+
+    pub(crate) fn take_deaths(&mut self) -> Vec<super::PendingDeath> {
+        let mut deaths = self
+            .redirected
+            .iter_mut()
+            .flat_map(|hit| hit.changes.take_deaths_with_shares())
+            .collect::<Vec<_>>();
+        deaths.extend(self.changes.take_deaths_with_shares());
+        deaths
+    }
+
+    pub(crate) fn critical_heal(&self) -> bool {
+        self.changes.hp.is_some()
+            && self
+                .resolved_heal
+                .as_ref()
+                .is_some_and(|heal| heal.kind == HpHealKind::Critical)
+    }
+
     pub(crate) fn events(&self) -> Vec<BattleEvent> {
-        let mut events = self.changes.events();
-        if let Some(amount) = self.resolved_heal {
+        let mut events: Vec<_> = self
+            .redirected
+            .iter()
+            .flat_map(|hit| hit.events())
+            .chain(
+                self.injury_bank
+                    .iter()
+                    .flat_map(|settlement| settlement.events()),
+            )
+            .collect();
+        events.extend(self.changes.events());
+        if let Some(heal) = &self.resolved_heal {
             events.push(BattleEvent::HealResolved(HealResolvedEvent {
                 source_uid: self.changes.source_uid,
                 target_uid: self.changes.target_uid,
-                amount,
+                amount: heal.amount,
                 cast: None,
             }));
         }
+        events.extend(self.leech_events());
         events
+    }
+
+    // The hit's leech heal settles after the hit, as its own event group.
+    pub(crate) fn event_groups(&self) -> Vec<Vec<BattleEvent>> {
+        let mut events = self.events();
+        let leech = events.split_off(events.len() - self.leech_events().len());
+        [events, leech]
+            .into_iter()
+            .filter(|events| !events.is_empty())
+            .collect()
+    }
+
+    fn leech_events(&self) -> Vec<BattleEvent> {
+        self.changes
+            .leech
+            .iter()
+            .flat_map(|leech| leech.events())
+            .collect()
     }
 }

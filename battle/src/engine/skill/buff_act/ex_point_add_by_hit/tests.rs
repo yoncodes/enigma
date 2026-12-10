@@ -168,6 +168,7 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });

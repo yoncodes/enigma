@@ -171,3 +171,62 @@ async fn completed_battle_routes_defeated_enemies_to_activity233_tasks() {
         database::db::game::tasks::TaskType::ActBp.id()
     );
 }
+
+#[tokio::test]
+async fn pneuma_clear_counts_in_the_day_it_settles_in_both_reset_orders() {
+    let now = common::time::ServerTime::now_ms();
+    let previous_day = common::time::ServerTime::server_day_start_ms(now) - 1;
+    for (player_id, reset_before_clear) in [(908, false), (909, true)] {
+        let (mut ctx, _packets) = test_context(player_id).await;
+        let pool = ctx.state.db;
+        database::db::starter_data::load_all_starter_data(pool, player_id)
+            .await
+            .unwrap();
+        ctx.player_mut().unwrap().state.last_daily_reset_time = Some(previous_day);
+        let episode = configs::get().episode.get(60106).unwrap();
+        let chapter_type = dungeon::entry::analysis_chapter_type(episode.chapter_id).unwrap();
+        sqlx::query(
+            "INSERT INTO user_chapter_type_nums
+             (user_id, chapter_type, today_pass_num, today_total_num, last_reset_date)
+             VALUES (?, ?, 2, 2, ?)",
+        )
+        .bind(player_id)
+        .bind(chapter_type)
+        .bind(previous_day)
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut active = ActiveBattle {
+            chapter_id: episode.chapter_id,
+            episode_id: episode.id,
+            battle_id: episode.battle_id,
+            multiplication: Some(4),
+            start_request: Some(StartDungeonRequest::default()),
+            ..Default::default()
+        };
+        active
+            .activate(pool, player_id, &Default::default())
+            .await
+            .unwrap();
+        if reset_before_clear {
+            reconcile_analysis_day(&mut ctx, episode.chapter_id)
+                .await
+                .unwrap();
+        }
+        let settlement = settle_dungeon_victory(&mut ctx, player_id, &active)
+            .await
+            .unwrap();
+        let [daily] = settlement.dungeon_update.chapter_type_nums.as_slice() else {
+            panic!("expected the shared daily counter");
+        };
+        assert_eq!(daily.today_pass_num, Some(4));
+        reconcile_analysis_day(&mut ctx, episode.chapter_id)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        let cost = dungeon::entry::cost(&mut tx, player_id, episode, 4)
+            .await
+            .unwrap();
+        assert_eq!(cost.currencies, [(4, 100)]);
+    }
+}

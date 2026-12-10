@@ -63,10 +63,16 @@ pub(super) fn condition_repeat_count(
         ParsedConditionKind::PerKillCount { divisor } => {
             Some(context.action_kill_count / (*divisor).max(1))
         }
+        ParsedConditionKind::PerTeamEntityCritical => Some(context.action_direct_criticals.count()),
         ParsedConditionKind::IdleEnemyCount => {
             managers.map(|managers| super::super::no_action_unit::count(source_uid, managers, pool))
         }
         ParsedConditionKind::ShareDamage => Some(context.damage_shared_count.max(1)),
+        ParsedConditionKind::PerStatusCategoryTypeCount { statuses } => managers.map(|managers| {
+            managers
+                .buff
+                .status_category_type_count(condition_targets, statuses)
+        }),
         ParsedConditionKind::PerTeamBuffStatusTypeCount {
             status_ids,
             divisor,
@@ -79,10 +85,10 @@ pub(super) fn condition_repeat_count(
             .clamp(0, *max_count)
         }),
         ParsedConditionKind::PerFieldAllyStatusTypeCount {
-            status_ids,
+            statuses,
             divisor,
             max_count,
-        } => buff::field_ally_status_type_count(source_uid, status_ids, pool, managers)
+        } => buff::field_ally_status_type_count(source_uid, statuses, pool, managers)
             .map(|count| (count / *divisor).min(*max_count)),
         ParsedConditionKind::PerConduitCounter {
             kind,
@@ -169,6 +175,14 @@ pub(super) fn condition_repeat_count(
                 )
                 .current
         }),
+        ParsedConditionKind::AssistBossLostPowerDifference { baseline } => {
+            Some(super::super::resource::assist_boss_power_above_baseline(
+                *baseline,
+                source_uid,
+                condition_targets,
+                context,
+            ))
+        }
         ParsedConditionKind::PowerConsumed {
             power_id,
             max_count,
@@ -228,6 +242,12 @@ pub(super) fn condition_repeat_count(
                 })
                 .unwrap_or_default(),
         ),
+        ParsedConditionKind::PerEnemyBuffLayers { buff_id, divisor } => managers.map(|managers| {
+            super::super::team_buff_layers::count(source_uid, *buff_id, *divisor, pool, managers)
+        }),
+        ParsedConditionKind::PerBuffEntry(ids) => {
+            managers.map(|managers| managers.buff.count_matching_entries(condition_targets, ids))
+        }
         ParsedConditionKind::AccBuffAddedCount { .. } => Some(
             managers
                 .map(|managers| {

@@ -246,45 +246,52 @@ fn depleted_stacked_consume_keeps_the_last_visible_layer_in_the_delete_snapshot(
 }
 
 #[test]
-fn depleted_capped_stack_reports_zero_in_the_delete_snapshot() {
+fn depleted_capped_stack_keeps_only_the_last_single_layer_in_the_removal() {
     crate::test_support::init_config();
-    let mut manager = BuffManager::default();
-    manager.seed(&Fight {
-        attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                buffs: vec![BuffInfo {
-                    buff_id: Some(116330001),
-                    uid: Some(20),
-                    layer: Some(7),
+    for (before_layer, removed_layer) in [(1, 1), (7, 0)] {
+        let mut manager = BuffManager::default();
+        manager.seed(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(116330001),
+                        uid: Some(20),
+                        layer: Some(before_layer),
+                        ..Default::default()
+                    }],
                     ..Default::default()
                 }],
                 ..Default::default()
-            }],
-            ..Default::default()
-        }),
-        ..Default::default()
-    });
-
-    let changes = manager
-        .execute(
-            &HpManager::default(),
-            BuffCommand::Consume(BuffConsume {
-                origin: CommandOrigin {
-                    domain: RuleDomain::Behavior,
-                    key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
-                },
-                target_uid: 10,
-                selector: BuffSelector::IdOrType(116330001),
-                amount: 10,
-                depleted: DepletedBuff::Remove,
             }),
-        )
-        .unwrap();
+            ..Default::default()
+        });
 
-    assert!(manager.snapshot(10, 20).is_none());
-    assert_eq!(changes.change.removed[0].before_amount, 7);
-    assert_eq!(changes.change.removed[0].buff.layer, Some(0));
+        let changes = manager
+            .execute(
+                &HpManager::default(),
+                BuffCommand::Consume(BuffConsume {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                    },
+                    target_uid: 10,
+                    selector: BuffSelector::IdOrType(116330001),
+                    amount: 10,
+                    depleted: DepletedBuff::Remove,
+                }),
+            )
+            .unwrap();
+
+        assert!(manager.snapshot(10, 20).is_none());
+        assert_eq!(changes.change.removed[0].before_amount, before_layer);
+        assert_eq!(changes.change.removed[0].buff.layer, Some(removed_layer));
+        assert!(matches!(
+            changes.events().as_slice(),
+            [BattleEvent::BuffRemoved(event)]
+                if event.before_amount == before_layer && event.after_amount == 0
+        ));
+    }
 }
 
 #[test]

@@ -8,14 +8,15 @@ impl BattleManagers {
         skill_id: i32,
         command: ExPointCommand,
     ) -> Result<(ExPointChanges, Option<UltimateMoxiePaidEvent>), ExPointCommandError> {
-        let changes = self.execute_ex_point(command, false)?;
-        let paid = if let ExPointChanges::Value { change, .. } = &changes
+        let mut changes = self.execute_ex_point(command, false)?;
+        let paid = if let ExPointChanges::Value { change, .. } = &mut changes
             && change.kind == ExPointKind::Common
             && change.target_uid == payer
             && change.applied_delta < 0
             && self.catalog().skill_is_big(skill_id)
             && let Some(team) = self.entity.team_type(payer)
         {
+            change.spent = true;
             let amount = change.applied_delta.saturating_neg();
             self.ex_point.record_ultimate_spend(team, amount);
             Some(UltimateMoxiePaidEvent {

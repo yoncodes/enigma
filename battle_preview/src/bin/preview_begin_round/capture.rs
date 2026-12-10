@@ -1,7 +1,11 @@
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
 };
+
+use battle::tooling::replay::FightWireSchema;
+use battle_preview::capture_timeline_packet;
 
 /// The capture files of one battle, in replay order.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -12,6 +16,12 @@ pub(super) struct CapturedBattle {
     pub metadata: PathBuf,
     pub start_cloth: Vec<CapturedCloth>,
     pub rounds: Vec<CapturedRound>,
+    pub wire_schema: FightWireSchema,
+}
+
+pub(super) struct SessionSelection {
+    pub battle: CapturedBattle,
+    pub replies: Vec<(i32, PathBuf)>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -87,10 +97,10 @@ impl CapturedBattle {
             metadata: round_path.to_path_buf(),
             start_cloth: cloth_inputs(parent, 0)?,
             rounds,
+            wire_schema: FightWireSchema::default(),
         })
     }
 
-    /// Every battle in a session timeline, read in place from its timestamped packets.
     pub(super) fn from_session(dir: &Path) -> anyhow::Result<Vec<Self>> {
         let mut files = fs::read_dir(dir)?
             .filter_map(Result::ok)
@@ -104,8 +114,27 @@ impl CapturedBattle {
         Ok(split_session(&files))
     }
 
-    /// The session battle and round selected by one timestamped reply.
-    pub(super) fn from_session_reply(path: &Path) -> anyhow::Result<(Self, i32)> {
+    pub(super) fn from_session_replies(paths: &[PathBuf]) -> anyhow::Result<Vec<SessionSelection>> {
+        let mut battles = BTreeMap::new();
+        for path in paths {
+            let (battle, index) = Self::from_session_reply(path)?;
+            battles
+                .entry(fs::canonicalize(&battle.start)?)
+                .or_insert_with(|| SessionSelection {
+                    battle,
+                    replies: Vec::new(),
+                })
+                .replies
+                .push((index, path.clone()));
+        }
+        for selection in battles.values_mut() {
+            selection.replies.sort();
+            selection.replies.dedup_by_key(|(index, _)| *index);
+        }
+        Ok(battles.into_values().collect())
+    }
+
+    fn from_session_reply(path: &Path) -> anyhow::Result<(Self, i32)> {
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
         Self::from_session(parent)?
             .into_iter()
@@ -127,15 +156,8 @@ impl CapturedRound {
             return false;
         }
         let paths = [&auto.request, &auto.reply, &self.request, &self.reply];
-        let sequence = paths.map(|path| {
-            command(path)?;
-            path.file_stem()?
-                .to_str()?
-                .split('_')
-                .nth(3)?
-                .parse::<u32>()
-                .ok()
-        });
+        let sequence =
+            paths.map(|path| capture_timeline_packet(path).map(|packet| packet.sequence));
         let [Some(start), Some(planned), Some(submitted), Some(finished)] = sequence else {
             return false;
         };
@@ -326,16 +348,8 @@ fn is_start_reply(command: &str) -> bool {
     )
 }
 
-// Timeline packets are named `<date>_<time>_<millis>_<sequence>_<Command>.json`.
 fn command(path: &Path) -> Option<&str> {
-    let stem = path.file_stem()?.to_str()?;
-    let mut parts = stem.splitn(5, '_');
-    let prefix = [parts.next()?, parts.next()?, parts.next()?, parts.next()?];
-    prefix
-        .iter()
-        .all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
-        .then(|| parts.next())
-        .flatten()
+    Some(capture_timeline_packet(path)?.command)
 }
 
 #[cfg(test)]

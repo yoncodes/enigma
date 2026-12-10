@@ -74,6 +74,14 @@ pub enum RuleIssueReason {
     MissingBehavior,
     MissingBuff,
     MissingSummoned,
+    UnsupportedConditionBehavior {
+        condition: DefinitionKey,
+        required: DefinitionKey,
+    },
+    MissingConditionDriver {
+        condition: DefinitionKey,
+        event: EventKind,
+    },
     StandaloneConditionRequired {
         condition: DefinitionKey,
         required: DefinitionKey,
@@ -83,7 +91,19 @@ pub enum RuleIssueReason {
 
 impl RuleIssueReason {
     pub const fn is_blocking(self) -> bool {
-        !matches!(self, Self::UnsupportedBehavior)
+        !matches!(self, Self::UnsupportedBehavior) && self.unsupported_condition().is_none()
+    }
+
+    pub const fn unsupported_condition(self) -> Option<(DefinitionKey, &'static str)> {
+        match self {
+            Self::MissingConditionDriver { condition, .. } => {
+                Some((condition, "missing required event driver"))
+            }
+            Self::UnsupportedConditionBehavior { condition, .. } => {
+                Some((condition, "unsupported behavior context"))
+            }
+            _ => None,
+        }
     }
 
     pub(crate) const fn is_condition_error(self) -> bool {
@@ -259,6 +279,138 @@ impl SkillEffectCatalog {
         skills
     }
 
+    pub fn incantation_chance_grant(&self, skill_id: i32) -> Option<(i32, i32)> {
+        let [slot] = self.get(skill_id)?.slots.as_slice() else {
+            return None;
+        };
+        if !self.issues(skill_id).is_empty()
+            || !slot
+                .compiled_route
+                .as_ref()
+                .is_ok_and(|route| route.branches.len() == 1)
+            || !crate::engine::skill::behavior::is_slot_supported(slot)
+            || slot.behavior.spec.kind != BehaviorKind::AddBuff
+            || slot.target.code != crate::engine::skill::target::request::SOURCE_TARGET_CODE
+            || slot.target_from_condition
+        {
+            return None;
+        }
+        query::find(&slot.conditions, &|condition| {
+            matches!(
+                condition.kind,
+                ParsedConditionKind::ActiveUseSkill {
+                    scope: crate::engine::skill::condition::parse::ActiveUseScope::Incantation,
+                    ..
+                }
+            )
+        })?;
+        let random = query::find(&slot.conditions, &|condition| {
+            matches!(
+                condition.kind,
+                ParsedConditionKind::Rouge2AttributeRandom { .. }
+            )
+        })?;
+        let buff_id = slot.behavior.arg(0).filter(|id| *id > 0)?;
+        Some((random.opcode, buff_id))
+    }
+
+    // (skill, random opcode, mark) for "active non-Ultimate cast, chance to add a mark" reactions.
+    pub fn active_use_chance_marks(&self) -> Vec<(i32, i32, i32)> {
+        let mut marks = self
+            .effects
+            .values()
+            .map(|entry| &entry.parsed)
+            .filter_map(|effect| {
+                effect.slots.iter().find_map(|slot| {
+                    query::find(&slot.conditions, &|condition| {
+                        matches!(
+                            condition.kind,
+                            ParsedConditionKind::ActiveUseSkill { slot: 4, .. }
+                        )
+                    })?;
+                    let random = query::find(&slot.conditions, &query::is_random)?;
+                    if slot.behavior.spec.kind != BehaviorKind::AddBuff {
+                        return None;
+                    }
+                    let buff_id = slot.behavior.arg(0).filter(|id| *id > 0)?;
+                    Some((effect.skill_id, random.opcode, buff_id))
+                })
+            })
+            .collect::<Vec<_>>();
+        marks.sort_unstable();
+        marks
+    }
+
+    pub fn round_end_ultimate_chance(&self, skill_id: i32) -> Option<i32> {
+        self.round_end_ultimate_check(skill_id)
+            .map(|(_, opcode)| opcode)
+    }
+
+    pub(crate) fn round_end_ultimate_check(&self, skill_id: i32) -> Option<(i32, i32)> {
+        use crate::engine::skill::condition::registry::ROUND_END_ROUGE2_CHANCE_KEY;
+
+        let [slot] = self.get(skill_id)?.slots.as_slice() else {
+            return None;
+        };
+        let subscriptions = slot.compiled_subscriptions().ok()?;
+        let [subscription] = subscriptions.as_slice() else {
+            return None;
+        };
+        if !self.issues(skill_id).is_empty()
+            || slot.behavior.spec.kind != BehaviorKind::FreeUltimate
+            || subscription.event != EventKind::RoundEndEntitySettlement
+            || slot.target.code != crate::engine::skill::target::request::SOURCE_TARGET_CODE
+        {
+            return None;
+        }
+        let tag = query::find(&slot.conditions, &|condition| {
+            matches!(condition.kind, ParsedConditionKind::RoundEndUltimateTag(_))
+        })?;
+        let ParsedConditionKind::RoundEndUltimateTag(tag) = tag.kind else {
+            return None;
+        };
+        let chance = query::find(&slot.conditions, &|condition| {
+            ROUND_END_ROUGE2_CHANCE_KEY.matches(condition.opcode, &condition.type_name)
+                && query::is_random(condition)
+        })?;
+        Some((tag, chance.opcode))
+    }
+
+    pub fn is_ultimate_repeat(&self, skill_id: i32) -> bool {
+        use crate::engine::skill::behavior::use_skill::ultimate_repeat::UltimateRepeat;
+
+        let Some(effect) = self.get(skill_id) else {
+            return false;
+        };
+        let [slot] = effect.slots.as_slice() else {
+            return false;
+        };
+        self.issues(skill_id).is_empty() && UltimateRepeat::from_slot(slot).is_some()
+    }
+
+    pub fn random_shown_cast_skills(&self) -> Vec<(i32, i32)> {
+        let mut skills = self
+            .effects
+            .values()
+            .map(|entry| &entry.parsed)
+            .filter_map(|effect| {
+                effect.slots.iter().find_map(|slot| {
+                    query::find(&slot.conditions, &|condition| {
+                        crate::engine::skill::condition::registry::find_key(
+                            condition.opcode,
+                            &condition.type_name,
+                        )
+                        .is_some_and(|definition| definition.shows_empty_cast)
+                    })?;
+                    query::find(&slot.conditions, &query::is_random)
+                        .map(|random| (effect.skill_id, random.opcode))
+                })
+            })
+            .collect::<Vec<_>>();
+        skills.sort_unstable();
+        skills
+    }
+
     pub fn random_skill_choice_references(&self, skill_id: i32) -> Vec<i32> {
         let Some(effect) = self.get(skill_id) else {
             return Vec::new();
@@ -334,7 +486,11 @@ impl SkillEffectCatalog {
     }
 
     pub fn grants_resource_on_card_play(&self, skill_id: i32) -> bool {
-        !self.get(skill_id).is_some_and(|effect| {
+        !self.prepares_action_queue(skill_id)
+    }
+
+    pub(crate) fn prepares_action_queue(&self, skill_id: i32) -> bool {
+        self.get(skill_id).is_some_and(|effect| {
             effect.slots.iter().any(|slot| {
                 crate::engine::skill::behavior::registry::find(&slot.behavior).is_some_and(
                     |definition| {
@@ -626,7 +782,9 @@ fn alternative_life_less_threshold(slot: &SkillEffectSlot) -> Option<i32> {
     let [condition] = slot.conditions.as_slice() else {
         return None;
     };
-    if condition.type_name != "LifeLess" || !matches!(condition.opcode, 1104 | 1209 | 1304) {
+    if !crate::engine::skill::condition::registry::find_key(condition.opcode, &condition.type_name)
+        .is_some_and(|definition| definition.shares_limit_with_equal_threshold)
+    {
         return None;
     }
     match condition.kind {

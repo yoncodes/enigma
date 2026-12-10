@@ -343,3 +343,55 @@ fn preceding_child_allocation_satisfies_the_explicit_layer_reservation() {
     assert_eq!(marker.change.added.unwrap().buff.uid, Some(1172));
     assert_eq!(layered.change.added.unwrap().buff.uid, Some(1173));
 }
+
+#[test]
+fn kept_permanent_buff_regrant_consumes_one_normal_uid() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let grant = || {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 12510021,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let initial_uid = manager
+        .execute(&HpManager::default(), grant())
+        .unwrap()
+        .change
+        .added
+        .expect("initial overflow bank")
+        .buff
+        .uid
+        .expect("overflow bank uid");
+
+    let changes = manager.execute(&HpManager::default(), grant()).unwrap();
+    let following = manager
+        .add(&HpManager::default(), 10, 10, 31340007, 0)
+        .unwrap();
+
+    assert!(changes.change.added.is_none());
+    assert!(changes.change.removed.is_empty());
+    assert_eq!(following.buff.uid, Some(initial_uid + 4));
+}

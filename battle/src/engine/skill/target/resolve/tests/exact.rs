@@ -164,6 +164,83 @@ fn selected_attack_rejects_an_ally_without_changing_non_attack_selection() {
 }
 
 #[test]
+fn delegated_ultimate_draws_a_random_enemy_when_the_card_selected_an_ally() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1), entity_at(-2, 2), entity_at(-3, 3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let delegated = TargetContext {
+        runtime_target_uid: 11,
+        active_skill_id: 1001,
+        active_skill_source_uid: 10,
+        active_skill_is_attack: true,
+        active_skill_mode: crate::engine::skill::action::SkillExecutionMode::DirectBig,
+        ..Default::default()
+    };
+    let action = |determinism: &mut RoundDeterminism, context| {
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 1,
+                raw: Vec::new(),
+            },
+            1001,
+            10,
+            &pool,
+            determinism,
+            None,
+            context,
+        )
+    };
+    let recorded = || {
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_skill_target_choices([SkillTargetChoice {
+            skill_id: 1001,
+            source_uid: 10,
+            target_code: 1,
+            targets: vec![-3],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]);
+        determinism
+    };
+
+    assert_eq!(action(&mut recorded(), delegated), vec![-3]);
+    assert_eq!(
+        action(
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                runtime_target_uid: -2,
+                ..delegated
+            }
+        ),
+        vec![-2]
+    );
+    assert_eq!(
+        action(
+            &mut recorded(),
+            TargetContext {
+                active_skill_is_attack: false,
+                ..delegated
+            }
+        ),
+        vec![11]
+    );
+    assert_eq!(
+        resolve_code_with_context(1, 10, &pool, &mut recorded(), delegated),
+        vec![-1]
+    );
+}
+
+#[test]
 fn ally_single_target_opcodes_keep_their_exact_selection_rules() {
     init_config();
     let mut first = entity_stats(10, 1, 40, 100, 0);
@@ -534,6 +611,12 @@ fn highest_moxie_action_prefers_selected_ally_only_when_tied() {
     };
     // The tie order without a usable selection is unproven, so it is not pinned here.
     assert_eq!(resolve(&request, 311401511, 12, &managers), vec![12]);
+    assert!(TargetResolver::tied_highest_moxie(
+        &request, 0, 12, 11, &pool, &managers
+    ));
+    assert!(!TargetResolver::tied_highest_moxie(
+        &request, 0, 12, 10, &pool, &managers
+    ));
     managers.ex_point.set(10, 10, 0, 0);
     assert_eq!(resolve(&bare, 31140151, 12, &managers), vec![12]);
     // Effect slots have no selection of their own; the action's target must not
@@ -555,6 +638,9 @@ fn highest_moxie_action_prefers_selected_ally_only_when_tied() {
     assert_eq!(effect(12), effect(-1));
     managers.ex_point.set(12, 12, 1, 0);
     assert_eq!(resolve(&request, 311401511, 12, &managers), vec![11]);
+    assert!(!TargetResolver::tied_highest_moxie(
+        &request, 0, 11, 12, &pool, &managers
+    ));
 }
 #[test]
 fn bound_ally_target_requires_the_sources_completed_contract() {

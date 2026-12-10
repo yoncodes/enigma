@@ -17,17 +17,28 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<BuffActRuleOp>> {
-    if !super::subscriber_is_kind(
-        subscriber,
-        super::registry::BuffActKind::ExPointOverflowBank,
-    ) {
+    let kind = super::registry::BuffActKind::ExPointOverflowBank;
+    if !super::subscriber_is_kind(subscriber, kind) {
+        return Some(Vec::new());
+    }
+    let capacity = subscriber
+        .args
+        .first()?
+        .saturating_mul(subscriber.amount.max(1));
+    if managers
+        .buff
+        .buff_act_argument_by_instance(subscriber.owner_uid, kind, 0)
+        .any(|(_, other)| other > capacity)
+    {
         return Some(Vec::new());
     }
     match event {
         BattleEvent::Kind(EventKind::PostActionRefill) => {
             replenishment_rule_ops(managers, subscriber)
         }
-        BattleEvent::ExPointOverflow(change) => store_rule_ops(managers, subscriber, change),
+        BattleEvent::ExPointOverflow(change) => {
+            store_rule_ops(managers, subscriber, change, capacity)
+        }
         BattleEvent::ExPointChanged(change) => consume_rule_ops(managers, subscriber, change),
         _ => Some(Vec::new()),
     }
@@ -45,10 +56,7 @@ fn replenishment_rule_ops(
     if stored <= 0
         || !subscriber.owner_alive
         || managers.ex_point.is_full(subscriber.owner_uid)
-        || managers.buff.has_buff_act_kind(
-            subscriber.owner_uid,
-            super::registry::BuffActKind::ExPointCantAdd,
-        )
+        || managers.moxie_gain_blocked(subscriber.owner_uid)
         || managers.buff.has_buff_act_kind(
             subscriber.owner_uid,
             super::registry::BuffActKind::TransferAddExPoint,
@@ -73,6 +81,7 @@ fn store_rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
     change: &crate::engine::event::payload::ExPointChangeEvent,
+    capacity: i32,
 ) -> Option<Vec<BuffActRuleOp>> {
     if change.overflow <= 0
         || change.origin == super::command_origin(subscriber)?
@@ -82,7 +91,6 @@ fn store_rule_ops(
     {
         return Some(Vec::new());
     }
-    let capacity = subscriber.args.first().copied()? * subscriber.amount.max(1);
     let buff = managers
         .buff
         .snapshot(subscriber.owner_uid, subscriber.buff_uid)?;

@@ -1,11 +1,21 @@
-use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
+use sonettobuf::{
+    BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute,
+    fight_hurt_info::ImmunityFromType,
+};
 
 use crate::engine::{
+    fight::versions::{FightVersion, FightWireSchema, WireProfile},
     manager::{
         BattleManagers,
         hp::{
-            DamageEffectKind, HpCommand, HpCommandError, HpDamage, HurtDamageFromType, HurtInfoData,
+            DamageEffectKind, DamageImmunity, HpChanges, HpCommand, HpCommandError, HpDamage,
+            HurtDamageFromType, HurtInfoData,
         },
+    },
+    packet::timeline,
+    runtime::{
+        change::BattleChange,
+        record::{FrameOwner, FrameTrigger, push_change, push_root},
     },
     skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
 };
@@ -76,11 +86,47 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 
     let small = managers.execute_rule_hp(hit(10, 799)).unwrap();
     assert_eq!(small.changes.applied_damage(), 0);
+    assert_eq!(
+        small.changes.damage_immunity,
+        Some(DamageImmunity::RippleBalance)
+    );
+    let immunity_field = |changes: &HpChanges, schema| {
+        let mut frames = Vec::new();
+        let frame = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+        push_change(
+            &mut frames,
+            &frame,
+            BattleChange::Hp(Box::new(changes.clone())),
+        );
+        let steps = timeline::project(
+            &frames,
+            WireProfile {
+                version: FightVersion::V7,
+                schema,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        steps[0].act_effect[0]
+            .hurt_info
+            .as_ref()
+            .unwrap()
+            .immunity_from_type
+    };
+    assert_eq!(
+        immunity_field(&small.changes, FightWireSchema::Legacy),
+        None
+    );
+    assert_eq!(
+        immunity_field(&small.changes, FightWireSchema::V3_9),
+        Some(ImmunityFromType::Narcissus as i32)
+    );
     assert_eq!(managers.hp.current(10), 10_000);
     assert!(small.before_hp_markers.is_empty());
     assert_eq!(
@@ -116,6 +162,11 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
     };
     assert_eq!(equal.before_hp_markers[0].params, [0]);
     assert_eq!(equal.changes.applied_damage(), 560);
+    assert_eq!(equal.changes.damage_immunity, None);
+    assert_eq!(
+        immunity_field(&equal.changes, FightWireSchema::V3_9),
+        Some(ImmunityFromType::None as i32)
+    );
     assert_eq!(next.changes.applied_damage(), 800);
     assert_eq!(managers.hp.current(10), 8_640);
     let removed = equal.changes.post_damage_expiry.as_ref().unwrap();

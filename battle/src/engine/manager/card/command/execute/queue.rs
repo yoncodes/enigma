@@ -31,11 +31,26 @@ pub(super) fn rank_up_queued(
     if after_card_index <= 0 || count <= 0 || levels <= 0 {
         return Err(CardCommandError::InvalidCommand);
     }
-    manager.rank_up_played_after(after_card_index, count, levels);
-    Ok(CardChanges::new(
-        Some(origin),
-        CardChangeKind::QueuedRankChanged,
-    ))
+    let following = manager
+        .played()
+        .iter()
+        .filter(|played| played.card_index > after_card_index)
+        .take(count as usize)
+        .map(|played| played.card_index)
+        .collect::<Vec<_>>();
+    let rank_results = following
+        .into_iter()
+        .map(
+            |card_index| match manager.change_queued_skill_rank(card_index, levels) {
+                Ok(applied) => CardRankResult::Changed(Box::new(applied)),
+                Err(failure) => CardRankResult::Failed(failure),
+            },
+        )
+        .collect();
+    Ok(CardChanges {
+        rank_results,
+        ..CardChanges::new(Some(origin), CardChangeKind::QueuedRanksChanged)
+    })
 }
 
 pub(super) fn rewrite_queued_ranks(

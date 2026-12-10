@@ -6,6 +6,7 @@ use crate::engine::manager::card::CardOpType;
 pub enum PlayerQueuedAction {
     Card(Box<CardInfo>),
     Conduit,
+    AssistBoss(Box<CardInfo>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,7 +26,7 @@ impl PlayerActionQueue {
             .iter()
             .filter_map(|action| match action {
                 PlayerQueuedAction::Card(card) => Some(card.as_ref().clone()),
-                PlayerQueuedAction::Conduit => None,
+                PlayerQueuedAction::Conduit | PlayerQueuedAction::AssistBoss(_) => None,
             })
             .collect()
     }

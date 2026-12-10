@@ -47,6 +47,32 @@ pub fn per_eureka(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKin
     args.is_empty().then_some(ParsedConditionKind::PerEureka)
 }
 
+pub fn assist_boss_lost_power_difference(
+    _: i32,
+    _: &str,
+    args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [step, baseline] = parse_fixed(args)?;
+    (step == 1 && matches!(baseline, 0 | 3))
+        .then_some(ParsedConditionKind::AssistBossLostPowerDifference { baseline })
+}
+
+pub(super) fn assist_boss_power_above_baseline(
+    baseline: i32,
+    source_uid: i64,
+    condition_targets: &[i64],
+    context: TargetContext,
+) -> i32 {
+    if context.active_skill_source_uid == source_uid && condition_targets.contains(&source_uid) {
+        context
+            .assist_boss_power_spent
+            .saturating_sub(baseline)
+            .max(0)
+    } else {
+        0
+    }
+}
+
 pub fn ex_point_decrease(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::ExPointDecrease {
         threshold: first_i32(args)?,

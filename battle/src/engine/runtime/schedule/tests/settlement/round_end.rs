@@ -694,7 +694,10 @@ fn wangqi_return_uses_its_lifecycle_frame_after_final_settlement() {
                 == Some(sonettobuf::effect_type_enum::EffectType::Magiccircleadd as i32)
         })
         .unwrap();
-    assert_eq!(returned.magic_circle.as_ref().unwrap().electric_level, None);
+    assert_eq!(
+        returned.magic_circle.as_ref().unwrap().electric_level,
+        Some(0)
+    );
 }
 
 #[test]

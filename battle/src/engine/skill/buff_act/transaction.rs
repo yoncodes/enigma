@@ -13,12 +13,7 @@ pub fn transaction_publication(
     }
     if let BattleEvent::BuffRemoved(change) = event
         && let BuffExpiry::Duration(stage) = change.expiry
-        && let Some(phase) = registry::expiry_publication(
-            &feature.values,
-            &feature.act_type,
-            stage,
-            managers.fight_version(),
-        )
+        && let Some(phase) = registry::expiry_publication(&feature.values, &feature.act_type, stage)
     {
         return Some(phase);
     }

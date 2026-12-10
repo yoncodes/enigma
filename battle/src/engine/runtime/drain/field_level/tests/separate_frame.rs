@@ -9,10 +9,7 @@ use crate::engine::{
         record::{push_child, push_root},
         skill::SkillOpTrigger,
     },
-    skill::{
-        condition::registry::ADD_MAGIC_CIRCLE_KEY,
-        rule::{DefinitionKey, output::RuleOp},
-    },
+    skill::rule::{DefinitionKey, output::RuleOp},
 };
 
 #[test]
@@ -71,8 +68,11 @@ fn field_reward_waits_for_grant_even_when_the_gain_uses_another_frame() {
             FrameTrigger::Active,
         );
         let mut subscriber = SubscriberContext::for_skill(10, 31350161);
-        subscriber.field_level =
-            super::super::grant_scope(ADD_MAGIC_CIRCLE_KEY, &level, Some(&owner));
+        subscriber.field_level = super::super::grant_scope(
+            crate::engine::skill::rule::DefinitionKey::new(711039, "AddMagicCircle"),
+            &level,
+            Some(&owner),
+        );
         assert!(super::super::grant_scope(origin.key, &level, Some(&owner)).is_none());
         super::super::start_grant(&mut subscriber.field_level, &grant_frame);
         let gain_frame = if gain_uses_separate_frame {

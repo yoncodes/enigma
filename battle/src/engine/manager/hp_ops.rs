@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) mod injury_bank;
+
 pub(super) struct HpPlan {
     command: hp::HpCommand,
     fake_hp: Option<crate::engine::skill::buff_act::lost_hp_to_fake_hp::DamagePlan>,
@@ -7,15 +9,38 @@ pub(super) struct HpPlan {
     team_shared_buff: Option<BuffPlan>,
     shield_break: Option<BuffPlan>,
     share: Option<ShareHurtPlan>,
+    leech: Option<LeechPlan>,
     foundation_counter: Option<FoundationCounterPlan>,
-    ripple: Option<ripple::BalancePlan>,
+    ripple: ripple::Preparation,
     hp_loss_state: Vec<HpLossStatePlan>,
+    injury_bank: Vec<injury_bank::Plan>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
 }
 
 struct ShareHurtPlan {
     consume: BuffPlan,
     shares: Vec<hp::HpCommand>,
+}
+
+struct LeechPlan {
+    heal: hp::HpHeal,
+    leech: hp::HpLeech,
+    holder_amount: i32,
+}
+
+impl LeechPlan {
+    fn commit(&self, hp: &mut HpManager, amount: i32) -> Option<Box<hp::HpChanges>> {
+        let amount = self.leech.amount(amount);
+        (amount > 0).then(|| {
+            Box::new(hp.commit_validated_command(
+                hp::HpCommand::Heal(hp::HpHeal {
+                    amount,
+                    ..self.heal
+                }),
+                hp::DamageSettlement::default(),
+            ))
+        })
+    }
 }
 
 struct HpLossStatePlan {
@@ -31,11 +56,15 @@ struct FoundationCounterPlan {
 
 impl HpPlan {
     fn commit_damage(&self, hp: &mut HpManager) -> hp::HpChanges {
-        hp.commit_validated_command(
-            self.command,
-            self.team_shared,
-            self.fake_hp.as_ref().and_then(|plan| plan.loss_limit),
-        )
+        hp.commit_validated_command(self.command, self.settlement())
+    }
+
+    fn settlement(&self) -> hp::DamageSettlement {
+        hp::DamageSettlement {
+            team_shared: self.team_shared,
+            loss_limit: self.fake_hp.as_ref().and_then(|plan| plan.loss_limit),
+            split: self.share.is_some(),
+        }
     }
 }
 
@@ -44,32 +73,42 @@ impl BattleManagers {
         &mut self,
         command: hp::HpCommand,
     ) -> Result<hp::HpChanges, hp::HpCommandError> {
-        self.execute_hp_commit_with_target_count(command, 1)
-            .map(|commit| commit.changes)
+        let plan = self.prepare_hp_commit(command, 1)?;
+        if !plan.injury_bank.is_empty() {
+            return Err(hp::HpCommandError::MissingInjuryBankOutcome);
+        }
+        Ok(self.commit_hp(plan).changes)
     }
 
     pub(crate) fn execute_rule_hp(
         &mut self,
         command: hp::HpCommand,
     ) -> Result<HpExecution, hp::HpCommandError> {
-        let commit = self.execute_hp_commit_with_target_count(command, 1)?;
+        let plan = self.prepare_hp_commit(command, 1)?;
+        let commit = self.commit_hp(plan);
+        Ok(self.finish_hp_execution(commit))
+    }
+
+    pub(super) fn finish_hp_execution(&mut self, commit: HpCommit) -> HpExecution {
         let indicator = self
             .record_damage_indicator(commit.changes.target_uid, commit.changes.applied_damage());
-        Ok(HpExecution {
+        HpExecution {
+            redirected: None,
             changes: commit.changes,
             resolved_heal: commit.resolved_heal,
+            injury_bank: commit.injury_bank,
             before_hp_markers: commit.before_hp_markers,
             after_hp_markers: commit.after_hp_markers,
             shield_counter_credits: commit.shield_counter_credits,
             indicator,
-        })
+        }
     }
 
-    fn execute_hp_commit_with_target_count(
-        &mut self,
+    fn prepare_hp_commit(
+        &self,
         command: hp::HpCommand,
         target_count: usize,
-    ) -> Result<HpCommit, hp::HpCommandError> {
+    ) -> Result<HpPlan, hp::HpCommandError> {
         let mut plan = self.plan_hp(
             command,
             target_count,
@@ -79,17 +118,19 @@ impl BattleManagers {
         )?;
         let mut staged = self.clone();
         staged.prepare_damage_state(&mut plan)?;
-        Ok(self.commit_hp(plan))
+        Ok(plan)
     }
 
     pub(super) fn plan_hp(
         &self,
-        mut command: hp::HpCommand,
+        command: hp::HpCommand,
         target_count: usize,
         hp: &HpManager,
         shared_values: &mut HashMap<i64, i32>,
         share_spent: &mut HashMap<i64, i32>,
     ) -> Result<HpPlan, hp::HpCommandError> {
+        let mut command =
+            crate::engine::skill::buff_act::fixed_hurt::resolve_command(&self.buff, hp, command);
         let ripple = ripple::prepare(
             self,
             hp,
@@ -126,6 +167,32 @@ impl BattleManagers {
         } else {
             None
         };
+        let leech = match command {
+            hp::HpCommand::Damage(damage) => damage.leech.map(|leech| (leech, damage)),
+            _ => None,
+        }
+        .map(|(leech, damage)| {
+            let heal = hp::HpHeal {
+                origin: damage.origin,
+                source_uid: damage.source_uid,
+                target_uid: damage.source_uid,
+                amount: 1,
+                config_effect: 0,
+                kind: hp::HpHealKind::Bloodlust,
+            };
+            hp.validate_command(hp::HpCommand::Heal(heal))?;
+            Ok(LeechPlan {
+                heal,
+                leech,
+                // An unshared hit leeches on the hit as the skill resolved it; a shared one per piece.
+                holder_amount: if share.is_some() {
+                    damage.amount
+                } else {
+                    leech.hit_amount
+                },
+            })
+        })
+        .transpose()?;
         let damage_cap = if let hp::HpCommand::Damage(damage)
         | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
         {
@@ -197,7 +264,9 @@ impl BattleManagers {
                     damage.amount = damage.amount.min(cap);
                 }
             }
-            hp::HpCommand::Lose(loss) | hp::HpCommand::PayCost(loss) => {
+            hp::HpCommand::Lose(loss)
+            | hp::HpCommand::OriginDamage(loss)
+            | hp::HpCommand::PayCost(loss) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -250,9 +319,11 @@ impl BattleManagers {
             team_shared_buff,
             shield_break: None,
             share,
+            leech,
             foundation_counter,
             ripple,
             hp_loss_state: Vec::new(),
+            injury_bank: Vec::new(),
             shield_counter_credits: Vec::new(),
         })
     }
@@ -261,13 +332,16 @@ impl BattleManagers {
         &mut self,
         plan: &mut HpPlan,
     ) -> Result<(), hp::HpCommandError> {
-        let mut hp = self.hp.clone();
-        let mut losses = Vec::new();
-        for command in plan.share.iter().flat_map(|share| &share.shares) {
-            let changes = hp.commit_validated_command(*command, None, None);
-            losses.extend(hp_loss(&changes).map(|(uid, amount)| (uid, amount, None)));
-        }
-        let changes = plan.commit_damage(&mut hp);
+        let injury_bank::Projection {
+            shares,
+            changes,
+            banks,
+        } = injury_bank::settle(self, plan)?;
+        plan.injury_bank = banks;
+        let mut losses: Vec<_> = shares
+            .into_iter()
+            .map(|(uid, amount)| (uid, amount, None))
+            .collect();
         losses.push((
             changes.target_uid,
             hp_loss(&changes).map_or(0, |(_, amount)| amount),
@@ -297,31 +371,39 @@ impl BattleManagers {
     }
 
     pub(super) fn commit_hp_preview(&mut self, plan: &HpPlan) {
+        for bank in &plan.injury_bank {
+            bank.project_heals(&mut self.hp);
+        }
         if let Some(state) = &plan.foundation_counter {
             self.commit_buff(state.buff.clone());
         }
-        if let Some(ripple) = &plan.ripple {
+        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
             self.commit_buff(ripple.reset.clone());
         }
         for share in plan.share.iter().flat_map(|share| &share.shares) {
-            self.hp.commit_validated_command(*share, None, None);
+            self.hp
+                .commit_validated_command(*share, hp::DamageSettlement::default());
         }
         plan.commit_damage(&mut self.hp);
         if let Some(shield_break) = &plan.shield_break {
             self.commit_buff(shield_break.clone());
         }
-        if let Some(ripple) = &plan.ripple {
+        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
             self.commit_buff(ripple.remove.clone());
         }
     }
 
     pub(super) fn commit_hp(&mut self, plan: HpPlan) -> HpCommit {
+        let settlement = plan.settlement();
         let mut before_hp_markers = Vec::new();
-        let ripple_expiry = plan.ripple.map(|ripple| {
+        let immune = matches!(plan.ripple, ripple::Preparation::Immune);
+        let ripple_expiry = if let ripple::Preparation::Consume(ripple) = plan.ripple {
             self.commit_buff(ripple.reset);
             before_hp_markers.push(ripple.marker);
-            ripple.remove
-        });
+            Some(ripple.remove)
+        } else {
+            None
+        };
         if let Some(state) = plan.foundation_counter {
             self.commit_buff(state.buff);
             before_hp_markers.push(state.marker);
@@ -335,15 +417,24 @@ impl BattleManagers {
                 before_hp_markers.push(state.marker);
             }
         }
-        let loss_limit = plan.fake_hp.as_ref().and_then(|plan| plan.loss_limit);
+        let injury_bank = plan
+            .injury_bank
+            .into_iter()
+            .map(|bank| bank.commit(self))
+            .collect();
         let shared_hurt = plan.share.map(|share| {
             let consumed = self.commit_buff(share.consume);
             let shares = share
                 .shares
                 .into_iter()
                 .map(|share| {
-                    let changes = self.hp.commit_validated_command(share, None, None);
+                    let mut changes = self
+                        .hp
+                        .commit_validated_command(share, hp::DamageSettlement::default());
                     crate::engine::damage::export::settlement(share, &changes, &self.hp, None);
+                    if let (Some(leech), hp::HpCommand::Lose(loss)) = (&plan.leech, share) {
+                        changes.leech = leech.commit(&mut self.hp, loss.amount);
+                    }
                     changes
                 })
                 .collect();
@@ -382,9 +473,8 @@ impl BattleManagers {
         {
             damage.hurt.display_amount.get_or_insert(damage.amount);
         }
-        let mut changes = self
-            .hp
-            .commit_validated_command(command, plan.team_shared, loss_limit);
+        let mut changes = self.hp.commit_validated_command(command, settlement);
+        changes.damage_immunity = immune.then_some(hp::DamageImmunity::RippleBalance);
         changes.fake_hp_consumed = plan.fake_hp.map(|plan| plan.consumption);
         changes.toughness = toughness;
         changes.team_shared_shield_removed = team_shared_shield_removed;
@@ -400,10 +490,26 @@ impl BattleManagers {
             changes.shield_broken = shield::commit_break(self, shield_break, absorption);
         }
         changes.post_damage_expiry = ripple_expiry.map(|remove| Box::new(self.commit_buff(remove)));
-        crate::engine::damage::export::settlement(command, &changes, &self.hp, loss_limit);
+        if changes.next_segment.is_some() {
+            let entity = self
+                .entity_snapshot(changes.target_uid)
+                .expect("a settled HP segment must have a registered entity");
+            changes.next_segment = Some(hp::HpSegmentAdvance::Snapshot(Box::new(entity)));
+        }
+        changes.leech = plan
+            .leech
+            .as_ref()
+            .and_then(|leech| leech.commit(&mut self.hp, leech.holder_amount));
+        crate::engine::damage::export::settlement(
+            command,
+            &changes,
+            &self.hp,
+            settlement.loss_limit,
+        );
         HpCommit {
             changes,
-            resolved_heal: hp::healing::resolved_amount(command),
+            resolved_heal: hp::healing::resolved_heal(command),
+            injury_bank,
             shield_counter_credits: plan.shield_counter_credits,
             before_hp_markers,
             after_hp_markers,

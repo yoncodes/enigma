@@ -32,6 +32,7 @@ use crate::engine::{
 use crate::engine::manager::BattleManagers;
 use sonettobuf::effect_type_enum::EffectType;
 
+pub(crate) mod assist_payment;
 mod conduit_power;
 pub(super) mod harmonization;
 

@@ -158,6 +158,13 @@ impl EntityManager {
             .any(|(_, _, side)| side == team)
     }
 
+    pub(crate) fn defeated_main_uids(&self, team_type: i32, hp: &HpManager) -> Vec<i64> {
+        self.roster_uids(team_type, RosterLane::Main)
+            .into_iter()
+            .filter(|&uid| hp.current(uid) <= 0)
+            .collect()
+    }
+
     fn pending_reserve_promotions(
         &self,
         hp: &HpManager,
@@ -166,9 +173,9 @@ impl EntityManager {
         [1, 2]
             .into_iter()
             .flat_map(|team_type| {
-                self.roster_uids(team_type, RosterLane::Main)
+                self.defeated_main_uids(team_type, hp)
                     .into_iter()
-                    .filter(move |uid| hp.current(*uid) <= 0 && promotes(*uid, team_type))
+                    .filter(move |uid| promotes(*uid, team_type))
                     .zip(
                         self.roster_uids(team_type, RosterLane::Reserve)
                             .into_iter()

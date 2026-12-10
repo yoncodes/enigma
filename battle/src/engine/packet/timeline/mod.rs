@@ -58,6 +58,7 @@ pub(crate) fn project_wire_fixture(
         WireProfile {
             version,
             absorb: AbsorbHurtMapLayout::default(),
+            ..WireProfile::default()
         },
     )
 }
@@ -362,9 +363,7 @@ fn project_change(
             )]
         }
         BattleChange::CrystalSelected(choice) => vec![EffectPacket::crystal_selected(*choice)],
-        BattleChange::Hp(changes) => {
-            hp::project_hp(changes, writes_reduce_hp, wire.version, wire.absorb)
-        }
+        BattleChange::Hp(changes) => hp::project_hp(changes, writes_reduce_hp, wire),
         BattleChange::Death(death) => vec![EffectPacket::dead(death.target_uid)],
         BattleChange::NuoDiKaHit(hit) => vec![EffectPacket::nuo_di_ka_hit(*hit)],
         BattleChange::Injury(change) => {
@@ -425,6 +424,12 @@ fn project_change(
             )]
         }
         BattleChange::Eureka(_) => Vec::new(),
+        BattleChange::AssistCooldown(remaining) => vec![ActEffect {
+            effect_type: Some(sonettobuf::effect_type_enum::EffectType::Assistbossskillcd as i32),
+            effect_num: Some(*remaining),
+            target_id: Some(0),
+            ..Default::default()
+        }],
         BattleChange::Gauge(change) => gauge::project_gauge(change)?,
         BattleChange::Emitter(change) => (!change.enabled_before && change.enabled_after)
             .then(EffectPacket::emitter_create)
@@ -670,7 +675,7 @@ fn magic_circle_snapshot(
                 magic_circle_id: Some(state.definition.field_id),
                 round: Some(state.definition.duration),
                 create_uid: Some(state.create_uid),
-                electric_level: (state.level > 0).then_some(state.level),
+                electric_level: Some(state.level),
                 electric_progress: Some(state.progress),
                 max_electric_progress: Some(state.next_upgrade_progress),
             },

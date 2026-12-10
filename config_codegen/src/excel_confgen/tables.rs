@@ -82,6 +82,7 @@ pub const FILTER_TABLES: &[&str] = &[
     "arcade_monster",
     "arcade_reward",
     "arcade_talent",
+    "atomic_talent",
     "achievement",
     "achievement_task",
     "bgm_switch",

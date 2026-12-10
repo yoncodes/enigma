@@ -31,6 +31,7 @@ pub fn resolve_additional_damage_command(
         assassinate,
         ignore_riposte: false,
         hurt: resolved.hurt,
+        leech: None,
     }))
 }
 
@@ -118,6 +119,7 @@ pub fn resolve_proportional_additional_damage_command(
             },
             display_amount: None,
         },
+        leech: None,
     }))
 }
 

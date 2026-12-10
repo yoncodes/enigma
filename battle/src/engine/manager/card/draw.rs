@@ -38,6 +38,34 @@ pub fn draw_guaranteed_by_uid<R: Rng + ?Sized>(
     out
 }
 
+// A deal that has room for every basic shows each one at least once; missing basics
+// take the rightmost slot held by a non-basic or a repeated card.
+pub fn cover_basics(basics: &[CardInfo], cards: &mut [CardInfo]) {
+    if basics.len() > cards.len() {
+        return;
+    }
+    for basic in basics {
+        if cards.iter().any(|card| same_card(card, basic)) {
+            continue;
+        }
+        if let Some(index) = (0..cards.len()).rev().find(|index| {
+            let candidate = &cards[*index];
+            !basics.iter().any(|basic| same_card(basic, candidate))
+                || cards
+                    .iter()
+                    .filter(|card| same_card(card, candidate))
+                    .count()
+                    > 1
+        }) {
+            cards[index] = basic.clone();
+        }
+    }
+}
+
+pub(crate) fn same_card(left: &CardInfo, right: &CardInfo) -> bool {
+    left.uid == right.uid && left.skill_id == right.skill_id
+}
+
 fn pick_non_touching<'a, R: Rng + ?Sized, I>(
     options: I,
     previous: Option<&CardInfo>,

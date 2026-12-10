@@ -144,14 +144,24 @@ fn status_immunity_rejects_the_grant_and_consumes_its_charge() {
         .unwrap();
 
     assert_eq!(
-        changes
-            .change
-            .rejected
-            .as_ref()
-            .map(|result| result.blocker_buff_id),
-        Some(31270408)
+        changes.change.rejected.as_ref().map(|result| result.reason),
+        Some(BuffRejection::TimedImmunity {
+            buff_id: 31270408,
+            carrier_uid: 20,
+            act: DefinitionKey::new(1069, "ImmunityTimes"),
+        })
     );
     assert_eq!(changes.change.removed.len(), 1);
+    assert!(
+        changes
+            .immunity_charge_in_causing_action(manager.catalog())
+            .is_none()
+    );
+    assert!(matches!(
+        changes.events().as_slice(),
+        [crate::engine::event::payload::BattleEvent::BuffRemoved(charge), crate::engine::event::payload::BattleEvent::BuffRejected(rejected)]
+            if (charge.buff_uid, rejected.buff_id) == (20, 4010)
+    ));
     assert!(!manager.has_buff_id(-1, 31270408));
     assert!(!manager.has_buff_id(-1, 4010));
 }
@@ -199,7 +209,7 @@ fn static_control_immunity_rejects_without_consuming_the_carrier() {
             .change
             .rejected
             .as_ref()
-            .map(|result| result.blocker_buff_id),
+            .map(|result| result.blocker_buff_id()),
         Some(5140006)
     );
     assert!(changes.change.removed.is_empty());
@@ -255,7 +265,7 @@ fn full_daze_resistance_resists_daze_like_immunity() {
             .change
             .rejected
             .as_ref()
-            .is_some_and(|rejected| rejected.resisted)
+            .is_some_and(|rejected| rejected.reason == BuffRejection::Resisted)
     );
     assert!(!manager.has_buff_id(-1, 4011));
     assert!(matches!(
@@ -330,7 +340,7 @@ fn team_status_immunity_consumes_the_shared_carrier_budget() {
                 .change
                 .rejected
                 .as_ref()
-                .map(|result| result.blocker_buff_id),
+                .map(|result| result.blocker_buff_id()),
             Some(31430144)
         );
         assert!(!manager.has_buff_id(11, 4010));

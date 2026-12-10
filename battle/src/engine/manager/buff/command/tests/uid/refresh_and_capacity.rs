@@ -628,7 +628,7 @@ fn ally_action_grants_use_the_configured_uid_for_special_self_layers() {
 }
 
 #[test]
-fn related_child_grants_refresh_configured_count_on_the_existing_uid() {
+fn repeated_configured_grants_refresh_count_on_the_existing_uid() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
     manager.seed(&Fight {
@@ -645,20 +645,17 @@ fn related_child_grants_refresh_configured_count_on_the_existing_uid() {
     });
     let hp = HpManager::default();
     let grant = |buff_id| {
-        BuffCommand::GrantRelated(RelatedBuffGrant {
-            grant: BuffGrant {
-                origin: CommandOrigin {
-                    domain: RuleDomain::Behavior,
-                    key: DefinitionKey::new(1, "AddBuff"),
-                },
-                source_uid: 10,
-                target_uid: 10,
-                buff_id,
-                amount: None,
-                occurrences: 1,
-                child_uid_reservations: 0,
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
             },
-            relation: BuffGrantRelation::Child,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
         })
     };
 

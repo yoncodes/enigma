@@ -13,9 +13,10 @@ pub fn behavior_is_owned_by_buff_act(
     source_uid: i64,
     managers: &BattleManagers,
 ) -> bool {
-    if slot.behavior.spec.key.opcode != 1
-        || slot.behavior.spec.key.type_name != "AddBuff"
-        || slot.behavior.spec.kind != BehaviorKind::AddBuff
+    if !crate::engine::skill::behavior::registry::ADD_BUFF_KEY.matches(
+        slot.behavior.spec.key.opcode,
+        &slot.behavior.spec.key.type_name,
+    ) || slot.behavior.spec.kind != BehaviorKind::AddBuff
     {
         return false;
     }

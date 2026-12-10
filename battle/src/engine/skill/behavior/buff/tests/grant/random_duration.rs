@@ -271,6 +271,7 @@ fn enemy_burn_conversion_uses_the_settlement_transaction() {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         },
     ]);
@@ -347,7 +348,10 @@ fn add_buff_round_extends_existing_type_family_without_granting_a_new_buff() {
         panic!("expected one duration change");
     };
 
-    assert_eq!(change.selector, BuffSelector::IdOrType(31080131));
+    assert_eq!(
+        change.selector,
+        BuffDurationSelector::Buff(BuffSelector::IdOrType(31080131))
+    );
     assert_eq!(
         change.origin.key,
         crate::engine::skill::rule::DefinitionKey::new(20005, "AddBuffRound")

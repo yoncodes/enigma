@@ -39,6 +39,9 @@ pub fn setup_rule_ops(
                     .collect(),
             )
         }
+        SetupStage::Unconditional if managers.fight_version() == FightVersion::V7 => {
+            Some(Vec::new())
+        }
         SetupStage::Unconditional | SetupStage::RoundStart => Some(
             buff_act::feature_command_origin(feature)
                 .and_then(|origin| {
@@ -118,3 +121,6 @@ pub fn rule_ops(
     };
     Some(ops.into_iter().map(BuffActRuleOp::causing).collect())
 }
+
+#[cfg(test)]
+mod tests;

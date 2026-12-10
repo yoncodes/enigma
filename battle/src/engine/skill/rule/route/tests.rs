@@ -3,6 +3,20 @@ use crate::engine::skill::condition::parse_conditions;
 use crate::test_support::init_config;
 
 #[test]
+fn living_teammate_count_qualifies_the_explicit_round_start_marker() {
+    init_config();
+    let db = config::configs::get();
+    for (raw, driver) in [
+        ("73102#3&102", DefinitionKey::new(102, "None")),
+        ("73102#3", DefinitionKey::new(73102, "TeammateAliveNum")),
+    ] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver_key(), Some(driver));
+    }
+}
+
+#[test]
 fn completed_effect_tag_route_rejects_malformed_arguments() {
     init_config();
     let db = config::configs::get();
@@ -22,6 +36,34 @@ fn completed_effect_tag_route_rejects_malformed_arguments() {
             }),
         );
     }
+}
+
+#[test]
+fn buff_absence_for_allied_reactions_requires_an_allied_action_driver() {
+    init_config();
+    let db = config::configs::get();
+    let condition = DefinitionKey::new(57212, "NoBuffId");
+
+    for raw in ["57212#12520201", "103&57212#12520201"] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MissingConditionDriver {
+                condition,
+                event: EventKind::AllyAction,
+            }),
+            "{raw}"
+        );
+    }
+
+    let raw = "501212&542212#1251001&25212&57212#12520201";
+    let route = ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+    assert_eq!(
+        route.branches[0].driver_key(),
+        Some(DefinitionKey::new(501212, "UseHurtSkill"))
+    );
+    let subscriptions = route.branches[0].subscriptions();
+    assert_eq!(subscriptions.len(), 1);
+    assert_eq!(subscriptions[0].event, EventKind::AllyAction);
 }
 
 #[test]
@@ -486,6 +528,25 @@ fn entity_count_event_comes_from_its_exact_definition() {
 }
 
 #[test]
+fn round_interval_owns_timing_when_qualified_by_a_living_teammate() {
+    init_config();
+    let db = config::configs::get();
+    for skill_id in [212000242, 1163855126] {
+        let row = db.skill_effect.get(skill_id).unwrap();
+        let expected = Some(ConditionDriver::Setup(ConditionSetup {
+            key: DefinitionKey::new(45102, "HeroRoundInterval"),
+            stage: SetupStage::RoundTransitionStart,
+            priority: 0,
+        }));
+        for raw in [&row.condition1, &row.condition2] {
+            let route =
+                ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+            assert_eq!(route.branches[0].driver, expected);
+        }
+    }
+}
+
+#[test]
 fn common_lifecycle_and_buff_gate_routes_compile_exactly() {
     init_config();
     let setup = ConditionRoute::compile(
@@ -616,6 +677,58 @@ fn hp_threshold_stays_a_predicate_on_the_attacked_driver() {
         }))
     );
     assert_eq!(route.branches[0].conditions.len(), 2);
+}
+
+#[test]
+fn reality_attack_routes_the_grant_without_resubscribing_the_modifier() {
+    init_config();
+    let db = config::configs::get();
+    let row = db.skill_effect.get(1163855086).unwrap();
+    let modifier = BehaviorSpec::new(10004, "AttrFix");
+    let grant = BehaviorSpec::new(1, "AddBuff");
+    let modifier_route =
+        ConditionRoute::compile_for_behavior(&parse_conditions(db, &row.condition1), &modifier)
+            .unwrap();
+    let grant_route =
+        ConditionRoute::compile_for_behavior(&parse_conditions(db, &row.condition2), &grant)
+            .unwrap();
+
+    assert!(modifier_route.branches[0].subscriptions().is_empty());
+    assert_eq!(
+        grant_route.branches[0].subscriptions(),
+        [ConditionTrigger {
+            key: DefinitionKey::new(20204, "HurtReal"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }]
+    );
+    let explicit_hit = ConditionRoute::compile_for_behavior(
+        &parse_conditions(db, &db.skill_effect.get(512011202).unwrap().condition1),
+        &BehaviorSpec::new(30005, "LostLife"),
+    )
+    .unwrap();
+    assert_eq!(
+        explicit_hit.branches[0].subscriptions(),
+        [ConditionTrigger {
+            key: DefinitionKey::new(22204, "BeAttacked"),
+            event: EventKind::TargetAttacked,
+            phase: None,
+        }]
+    );
+    for (raw, output) in [
+        (
+            &db.skill_effect.get(811446).unwrap().condition1,
+            BehaviorSpec::new(20002, "AddExPoint"),
+        ),
+        (
+            &db.skill_effect.get(1194008).unwrap().condition2,
+            BehaviorSpec::new(30004, "Disperse2"),
+        ),
+    ] {
+        let route =
+            ConditionRoute::compile_for_behavior(&parse_conditions(db, raw), &output).unwrap();
+        assert!(route.branches[0].subscriptions().is_empty());
+    }
 }
 
 #[test]

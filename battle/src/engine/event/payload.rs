@@ -49,7 +49,14 @@ pub struct BuffChangeEvent {
     pub act_value: i32,
     pub replaced_fixed_max_hp: Option<i32>,
     pub replaced_buff_id: Option<i32>,
+    pub depleted_by: Option<BuffDepletion>,
     pub expiry: BuffExpiry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffDepletion {
+    Count(CommandOrigin),
+    AttackCharge,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +103,7 @@ pub struct BuffRejectedEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffFeatureTriggeredEvent {
+    pub action_skill_id: i32,
     pub owner_uid: i64,
     pub source_uid: i64,
     pub target_uid: i64,
@@ -118,6 +126,7 @@ pub struct HitEvent {
     pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub share_count: i32,
     pub received_share_count: i32,
+    pub defeat: Option<crate::engine::manager::hp::PendingDeath>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
 }
@@ -155,12 +164,14 @@ pub struct HealResolvedEvent {
 pub enum HealCast {
     Direct(i32),
     Reaction(i32),
+    Passive,
 }
 
 impl HealCast {
-    pub fn skill_id(self) -> i32 {
+    pub fn skill_id(self) -> Option<i32> {
         match self {
-            Self::Direct(skill_id) | Self::Reaction(skill_id) => skill_id,
+            Self::Direct(skill_id) | Self::Reaction(skill_id) => Some(skill_id),
+            Self::Passive => None,
         }
     }
 }
@@ -314,6 +325,7 @@ pub enum BattleEvent {
         team: i32,
         emitter_uid: i64,
         cards: Vec<CardInfo>,
+        action_count: usize,
     },
     ActionQueueCommitted {
         team: i32,
@@ -362,6 +374,7 @@ pub enum BattleEvent {
         source_uid: i64,
         target_uid: i64,
         recipients: Vec<ShareRecipient>,
+        action_receipts: Vec<ShareRecipient>,
         amount: i32,
         share_count: i32,
         damage_from: crate::engine::manager::hp::HurtDamageFromType,
@@ -401,6 +414,7 @@ pub enum BattleEvent {
     FieldTransferred {
         team: i32,
         amount: i32,
+        at_max_level: bool,
     },
     SummonChanged(SummonChangeEvent),
     ShellChanged(ShellChangeEvent),
@@ -647,6 +661,7 @@ mod tests {
             act_value: 0,
             replaced_fixed_max_hp: None,
             replaced_buff_id: None,
+            depleted_by: None,
             expiry: BuffExpiry::None,
         };
 

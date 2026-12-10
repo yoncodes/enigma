@@ -155,6 +155,7 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
                 hurt_effect_type: EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         });
         let mut frames = Vec::new();
         let path = push_root(

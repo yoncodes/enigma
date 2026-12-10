@@ -135,11 +135,10 @@ fn static_status_predicate_keeps_its_exact_source_side_route() {
     assert_eq!(definition.attack_modifier_side, None);
     assert_eq!(
         parse(18201, "HasBuff", &["1".into(), "5".into()]),
-        Some(ParsedConditionKind::BuffStatusCount {
-            status_ids: vec![1, 5],
-            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
-            threshold: 1,
-        })
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            crate::engine::manager::buff::BuffStatus::StatsUp,
+            crate::engine::manager::buff::BuffStatus::PositiveStatus,
+        ]))
     );
     assert!(find_key(18201, "HasBuffId").is_none());
 }
@@ -201,7 +200,7 @@ fn after_damage_status_absence_keeps_every_configured_category() {
 }
 
 #[test]
-fn control_status_round_start_gate_keeps_its_setup_lane() {
+fn control_status_round_end_gate_fires_at_small_round_end() {
     assert_eq!(
         parse(18301, "HasBuff", &["4".into()]),
         Some(ParsedConditionKind::BuffStatusCount {
@@ -210,12 +209,12 @@ fn control_status_round_start_gate_keeps_its_setup_lane() {
             threshold: 1,
         })
     );
-    let definition = find_key(18301, "HasBuff").unwrap();
+    let definition = find_key(18301, "HasBuff").expect("18301 is registered");
     assert_eq!(
         definition.role,
-        ConditionRole::Setup {
-            stage: SetupStage::RoundStartCondition,
-            priority: 101,
+        ConditionRole::Trigger {
+            event: crate::engine::event::kind::EventKind::SmallRoundEnd,
+            phase: None,
         }
     );
     assert!(definition.filters_behavior_targets);
@@ -499,6 +498,8 @@ fn post_hit_status_ceiling_is_inclusive() {
 
 #[test]
 fn team_status_type_groups_keep_divisor_cap_and_categories() {
+    use crate::engine::manager::buff::BuffStatus;
+
     assert_eq!(
         parse(
             539301,
@@ -506,7 +507,13 @@ fn team_status_type_groups_keep_divisor_cap_and_categories() {
             &["3".into(), "5".into(), "1,3,5,7,14".into()]
         ),
         Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
-            status_ids: vec![1, 3, 5, 7, 14],
+            statuses: vec![
+                BuffStatus::StatsUp,
+                BuffStatus::Counter,
+                BuffStatus::PositiveStatus,
+                BuffStatus::Shield,
+                BuffStatus::Channel,
+            ],
             divisor: 3,
             max_count: 5,
         })
@@ -785,6 +792,28 @@ fn damaging_skill_post_hit_gate_keeps_its_exact_lane() {
             phase: Some(SkillPhase::AfterHit),
         })
     );
+}
+
+#[test]
+fn ally_action_buff_absence_is_a_gate_without_its_own_subscription() {
+    let definition = find_key(57212, "NoBuffId").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert!(definition.dependencies.is_empty());
+    assert_eq!(
+        parse(57212, "NoBuffId", &["4001,4002".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Absent,
+            buff_ids: vec![4001, 4002],
+        })
+    );
+    for args in [
+        vec![],
+        vec!["4001,0".into()],
+        vec!["4001,".into()],
+        vec!["4001".into(), "4002".into()],
+    ] {
+        assert_eq!(parse(57212, "NoBuffId", &args), None);
+    }
 }
 
 #[test]

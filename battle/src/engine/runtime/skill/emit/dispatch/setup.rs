@@ -73,7 +73,8 @@ pub(super) fn prepare<'a>(
             crate::engine::skill::buff_act::rank_judgment::rank(managers, invocation.plan)
         });
     }
-    if (invocation.condition_key.is_some() || invocation.condition_slot.is_some())
+    if (invocation.condition_key.is_some()
+        || invocation.condition_slots != crate::engine::skill::action::ConditionSlots::All)
         && matches!(trigger, SkillOpTrigger::Active)
     {
         return Err(SkillOpError::MissingTriggerContext(
@@ -85,6 +86,7 @@ pub(super) fn prepare<'a>(
     }
 
     execution.context.active_skill_id = invocation.plan.skill_id;
+    execution.context.active_skill_passive_source = invocation.passive_source;
     execution.context.active_skill_source_uid = invocation.plan.source_uid;
     if matches!(trigger, SkillOpTrigger::Active) && catalog.is_attack(effect_skill_id) {
         execution.opening_target_buffs.get_or_insert_with(|| {
@@ -143,7 +145,7 @@ pub(super) fn prepare<'a>(
             execution.context.active_skill_type = execution.context.damage_target_count_kind;
             execution.context.active_skill_effect_tag = catalog.effect_tag(effect_skill_id);
         }
-        if let Some(slot) = conduit_ultimate_slot(invocation, managers) {
+        if let Some(slot) = conduit_action_slot(invocation, managers) {
             execution.context.active_skill_slot = slot;
         }
         execution.context.additional_moxie = invocation.additional_moxie;
@@ -167,6 +169,8 @@ pub(super) fn prepare<'a>(
     if let SkillOpTrigger::Event(event) = trigger {
         apply_event_context(managers, catalog, &mut execution.context, event);
     } else {
+        execution.context.action_hit_target_count = matches!(trigger, SkillOpTrigger::Active)
+            .then_some(execution.attacked_targets.len() as i32);
         execution.context.main_burn_overflow =
             crate::engine::skill::action::main_burn_overflow(&execution.buff_additions);
     }
@@ -207,7 +211,13 @@ pub(super) fn prepare<'a>(
             .any(|subscriber| subscriber.key.phase == Some(SkillPhase::SourceOpening));
         Some(match invocation.phase {
             Some(phase) => phase,
-            None if has_source_opening_subscriber
+            None if (managers
+                .card
+                .is_assist_action(invocation.plan.source_uid, invocation.card_index)
+                && managers
+                    .assist_cooldown
+                    .starts_on_cast(invocation.plan.source_uid))
+                || has_source_opening_subscriber
                 || skill_runs_in_phase(
                     &effect.slots,
                     SkillPhase::SourceOpening,
@@ -261,6 +271,18 @@ pub(super) fn prepare<'a>(
         let configured_targets = if defers_configured_targets {
             Vec::new()
         } else {
+            if let Some(observed) = execution.conduit_aim.take()
+                && execution.context.active_skill_is_attack
+                && request.code == crate::engine::skill::target::request::ALL_ENEMIES_TARGET_CODE
+                && request.raw.is_empty()
+                && let Some(aim) = observed.target(
+                    pool.enemies(invocation.plan.source_uid, true)
+                        .iter()
+                        .map(|enemy| enemy.uid),
+                )
+            {
+                execution.context.runtime_target_uid = aim;
+            }
             TargetResolver::resolve_action_targets(
                 request,
                 invocation.plan.skill_id,
@@ -383,15 +405,7 @@ pub(super) fn prepare<'a>(
         });
     }
     let has_healing = effect.slots.iter().any(|slot| {
-        matches!(
-            slot.behavior.spec.kind,
-            BehaviorKind::Heal
-                | BehaviorKind::HealCantCrit
-                | BehaviorKind::HealByTwoAttr
-                | BehaviorKind::HealOrAddBuffByHp
-                | BehaviorKind::FakeHpToHeal
-                | BehaviorKind::NuoDiKaDamage
-        )
+        behavior::registry::find(&slot.behavior).is_some_and(|definition| definition.heals)
     });
     if (active_phase == Some(SkillPhase::Immediate) || matches!(trigger, SkillOpTrigger::Event(_)))
         && has_healing

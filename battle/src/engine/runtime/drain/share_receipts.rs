@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use crate::engine::{event::payload::BattleEvent, manager::hp::HurtDamageFromType};
+use crate::engine::{
+    event::payload::{BattleEvent, ShareRecipient},
+    manager::hp::HurtDamageFromType,
+};
 
 #[derive(Default)]
 pub(super) struct ShareReceipts(HashMap<i64, i32>);
@@ -26,12 +29,21 @@ impl ShareReceipts {
     pub(super) fn bind(&self, events: &mut [BattleEvent]) {
         for event in events {
             match event {
-                BattleEvent::DamageShared { recipients, .. } => {
+                BattleEvent::DamageShared {
+                    recipients,
+                    action_receipts,
+                    ..
+                } => {
                     for recipient in recipients {
                         if let Some(count) = self.0.get(&recipient.uid) {
                             recipient.action_count = *count;
                         }
                     }
+                    *action_receipts = self
+                        .0
+                        .iter()
+                        .map(|(&uid, &action_count)| ShareRecipient { uid, action_count })
+                        .collect();
                 }
                 BattleEvent::Hit(hit) => {
                     if let Some(count) = self.0.get(&hit.target_uid) {

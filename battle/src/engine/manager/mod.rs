@@ -1,8 +1,10 @@
 use crate::engine::fight::versions::FightVersion;
+pub mod assist_cooldown;
 pub mod attribute;
 pub mod battle_rule;
 pub mod buff;
 pub mod card;
+pub(crate) mod cloth_skill;
 pub mod conduit;
 mod configured_rule_progress;
 pub mod contract;
@@ -63,12 +65,14 @@ pub struct BattleManagers {
     catalog_data: Option<crate::catalog::BattleCatalog>,
     fight_version: FightVersion,
     terminal_outcome: Option<crate::engine::round::outcome::BattleOutcome>,
+    pub(crate) assist_cooldown: assist_cooldown::AssistCooldown,
     pub attribute: AttributeManager,
     pub(crate) outgoing_loss_rate:
         crate::engine::skill::buff_act::attr_by_lost_hp::OutgoingEvaluation,
     pub battle_rule: battle_rule::BattleRuleManager,
     pub(crate) buff: BuffManager,
     pub card: CardManager,
+    pub(crate) cloth_skill: cloth_skill::ClothSkillManager,
     pub conduit: ConduitManager,
     pub contract: contract::ContractManager,
     pub emitter: EmitterManager,
@@ -161,14 +165,14 @@ pub(crate) fn persistent_attribute_delta(
         + buff_act::attr_as_halo::team_delta(buffs, hp, &active_features, uid, attr_id)
 }
 
-pub(crate) fn snapshotted_attribute_delta(
+pub(crate) fn flat_feature_attribute_delta(
     buffs: &BuffManager,
-    hp: &HpManager,
+    attributes: &attribute::AttributeManager,
+    features: &[buff::ActiveBuffFeature],
     uid: i64,
     attr_id: crate::engine::entity::attr::AttrId,
 ) -> i32 {
-    buffs
-        .active_features(hp)
+    let snapshots = features
         .iter()
         .filter(|feature| feature.owner_uid == uid)
         .map(|feature| {
@@ -176,12 +180,17 @@ pub(crate) fn snapshotted_attribute_delta(
                 feature, attr_id, buffs,
             )
         })
-        .sum()
+        .sum::<i32>();
+    snapshots.saturating_add(crate::engine::skill::buff_act::fix_attr_add_from::credit(
+        attributes, features, uid, attr_id,
+    ))
 }
 
 pub(crate) struct HpExecution {
+    pub(crate) redirected: Option<Box<HpExecution>>,
     pub changes: hp::HpChanges,
-    pub(super) resolved_heal: Option<i32>,
+    pub(super) resolved_heal: Option<hp::healing::ResolvedHeal>,
+    pub(crate) injury_bank: Vec<hp_ops::injury_bank::Settlement>,
     pub before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
@@ -190,7 +199,8 @@ pub(crate) struct HpExecution {
 
 struct HpCommit {
     changes: hp::HpChanges,
-    resolved_heal: Option<i32>,
+    resolved_heal: Option<hp::healing::ResolvedHeal>,
+    injury_bank: Vec<hp_ops::injury_bank::Settlement>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
@@ -252,8 +262,12 @@ impl BattleManagers {
             AttrId::Attack | AttrId::RealityDef | AttrId::MentalDef | AttrId::CriticalTechnique => {
                 let base = i64::from(self.attribute.base(uid, attr_id));
                 let flat = i64::from(self.buff.fixed_attribute_delta(uid, attr_id))
-                    + i64::from(snapshotted_attribute_delta(
-                        &self.buff, &self.hp, uid, attr_id,
+                    + i64::from(flat_feature_attribute_delta(
+                        &self.buff,
+                        &self.attribute,
+                        &self.buff.active_features(&self.hp),
+                        uid,
+                        attr_id,
                     ));
                 let delta = i64::from(
                     self.attribute.get(uid, attr_id)
@@ -294,7 +308,13 @@ impl BattleManagers {
             })
             .sum::<i32>();
         let flat = self.buff.fixed_attribute_delta(uid, attack)
-            + snapshotted_attribute_delta(&self.buff, &self.hp, uid, attack);
+            + flat_feature_attribute_delta(
+                &self.buff,
+                &self.attribute,
+                &active_features,
+                uid,
+                attack,
+            );
         let rate = 1000
             + self.attribute.get(uid, attack)
             + self.buff.attribute_delta(uid, attack)
@@ -449,8 +469,10 @@ impl BattleManagers {
         let mut managers = Self {
             catalog_data: Some(catalog),
             fight_version,
+            player: player::BattlePlayerManager::seed(catalog, fight),
             ..Self::default()
         };
+        managers.assist_cooldown = assist_cooldown::AssistCooldown::seed(fight);
         managers.attribute.seed_with_catalog(catalog, fight);
         managers.emitter.seed(fight);
         managers.battle_rule = battle_rule::BattleRuleManager::seed(catalog, fight);
@@ -476,8 +498,10 @@ impl BattleManagers {
         crate::engine::skill::buff_act::each_change_attr::seed(&mut managers);
         managers.card.set_catalog(catalog);
         managers.card.seed(fight);
+        managers.cloth_skill = cloth_skill::ClothSkillManager::seed(fight);
         managers.conduit = ConduitManager::configured(catalog, fight);
         managers.entity = entity::EntityManager::configured(catalog, fight);
+        managers.entity.seed_defender_entries(fight, &managers.hp);
         managers.fight_progress.seed(fight);
         managers.fight_task = fight_task::FightTaskManager::seed(catalog, fight)?;
         managers.wave = wave::WaveManager::seed_with_catalog(catalog, fight);

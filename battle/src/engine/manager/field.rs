@@ -184,8 +184,20 @@ impl FieldManager {
         let Some(entity_team) = pool.team_type(uid) else {
             return 0;
         };
+        self.team_attributes(catalog, entity_team)
+            .filter_map(|(configured_attr, delta)| {
+                (configured_attr == attr_id as i32).then_some(delta)
+            })
+            .sum()
+    }
+
+    pub(crate) fn team_attributes(
+        &self,
+        catalog: crate::catalog::BattleCatalog,
+        entity_team: i32,
+    ) -> impl Iterator<Item = (i32, i32)> + '_ {
         self.states()
-            .filter_map(|state| {
+            .filter_map(move |state| {
                 let definition = catalog.magic_circle(state.definition.field_id)?;
                 Some(if state.team == entity_team {
                     definition.allied_attributes
@@ -194,10 +206,6 @@ impl FieldManager {
                 })
             })
             .flatten()
-            .filter_map(|(configured_attr, delta)| {
-                (configured_attr == attr_id as i32).then_some(delta)
-            })
-            .sum()
     }
 
     pub(crate) fn plan_command(

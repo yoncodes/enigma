@@ -1,0 +1,106 @@
+use crate::engine::{
+    event::{kind::EventKind, payload::BattleEvent},
+    manager::{
+        BattleManagers,
+        buff::{BuffCommand, BuffGrant},
+        hp::HpCommand,
+    },
+    runtime::determinism::RoundDeterminism,
+    skill::{
+        buff_act::{self, BuffActFrameSource},
+        effect::SkillEffectCatalog,
+        rule::{
+            CommandOrigin, DefinitionKey, RuleDomain,
+            output::{BattleCommand, RuleOp},
+        },
+        subscriber::active_buffs_for_owners,
+        target::TargetPool,
+    },
+};
+use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute};
+
+#[test]
+fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1_000, 1_000), entity(11, 1_000, 2_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 10_000, 1_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    let mut grant = |source_uid, buff_id, occurrences| {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid,
+                target_uid: -1,
+                buff_id,
+                amount: None,
+                occurrences,
+                child_uid_reservations: 0,
+            }))
+            .unwrap()
+            .change
+            .added
+            .unwrap()
+            .buff
+            .uid
+            .unwrap()
+    };
+    let poison_uids = [grant(10, 31420000, 1), grant(11, 31420000, 1)];
+    let repeat_uid = grant(11, 31420002, 2);
+    let subscribers = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-1]);
+    let carrier = subscribers
+        .iter()
+        .find(|entry| entry.buff_uid == repeat_uid)
+        .expect("Spirit Repellent should subscribe at round end");
+    let ops = buff_act::rule_ops(
+        &managers,
+        &TargetPool::from_fight(&fight),
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        carrier,
+        Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+    )
+    .unwrap();
+
+    let mut hits = Vec::new();
+    for op in ops {
+        assert_eq!(op.source, BuffActFrameSource::Applier);
+        let RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) = op.op else {
+            panic!("expected Poison HP settlement");
+        };
+        let hurt = loss.hurt.unwrap();
+        assert_eq!(hurt.from_uid, loss.source_uid);
+        assert_eq!((hurt.buff_act_id, hurt.buff_uid), (1110, repeat_uid));
+        hits.push((loss.source_uid, loss.amount));
+        managers.hp.execute_command(HpCommand::Lose(loss)).unwrap();
+    }
+
+    hits.sort_unstable();
+    assert_eq!(hits, [(10, 400), (10, 400), (11, 800), (11, 800)]);
+    assert_eq!(managers.hp.current(-1), 7_600);
+    for uid in poison_uids {
+        assert_eq!(managers.buff.snapshot(-1, uid).unwrap().duration, Some(2));
+    }
+}

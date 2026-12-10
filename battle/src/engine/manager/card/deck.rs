@@ -299,33 +299,65 @@ impl CardDeck {
     }
 
     pub fn compose_adjacent(&mut self, rank_up: &HashMap<(i64, i32), i32>) -> Vec<i64> {
+        self.compose_adjacent_for(rank_up, |_| true)
+    }
+
+    pub(super) fn compose_adjacent_for(
+        &mut self,
+        rank_up: &HashMap<(i64, i32), i32>,
+        can_compose: impl Fn(i64) -> bool,
+    ) -> Vec<i64> {
         let mut owners = Vec::new();
         let mut index = 0;
         let catalog = self.catalog();
         while index + 1 < self.hand.len() {
-            let left = &self.hand[index];
-            let right = &self.hand[index + 1];
-            let owner_uid = left.uid.unwrap_or_default();
-            let Some(next_skill_id) = composable_next(catalog, left, right, rank_up) else {
+            let owner_uid = self.hand[index].uid.unwrap_or_default();
+            if !can_compose(owner_uid) {
                 index += 1;
                 continue;
-            };
-
-            let right = self.hand[index + 1].clone();
-            self.hand[index].skill_id = Some(next_skill_id);
-            self.hand[index].temp_card = Some(false);
-            self.hand[index].energy = Some(
-                self.hand[index]
-                    .energy
-                    .unwrap_or_default()
-                    .saturating_add(right.energy.unwrap_or_default()),
-            );
-            merge_enchants(catalog, &mut self.hand[index].enchants, &right.enchants);
-            self.remove_card(index + 1);
-            owners.push(owner_uid);
-            index = index.saturating_sub(1);
+            }
+            if let Some(owner_uid) = self.compose_pair(index, catalog, rank_up) {
+                owners.push(owner_uid);
+                index = index.saturating_sub(1);
+            } else {
+                index += 1;
+            }
         }
         owners
+    }
+
+    pub(super) fn compose_opening_pair(
+        &mut self,
+        rank_up: &HashMap<(i64, i32), i32>,
+    ) -> Option<i64> {
+        let catalog = self.catalog();
+        (0..self.hand.len().saturating_sub(1))
+            .find_map(|index| self.compose_pair(index, catalog, rank_up))
+    }
+
+    fn compose_pair(
+        &mut self,
+        index: usize,
+        catalog: Option<crate::catalog::BattleCatalog>,
+        rank_up: &HashMap<(i64, i32), i32>,
+    ) -> Option<i64> {
+        let left = &self.hand[index];
+        let right = &self.hand[index + 1];
+        let next_skill_id = composable_next(catalog, left, right, rank_up)?;
+        let owner_uid = left.uid?;
+        let right = right.clone();
+
+        let left = &mut self.hand[index];
+        left.skill_id = Some(next_skill_id);
+        left.temp_card = Some(false);
+        left.energy = Some(
+            left.energy
+                .unwrap_or_default()
+                .saturating_add(right.energy.unwrap_or_default()),
+        );
+        merge_enchants(catalog, &mut left.enchants, &right.enchants);
+        self.remove_card(index + 1);
+        Some(owner_uid)
     }
 
     pub fn add_temp_card(

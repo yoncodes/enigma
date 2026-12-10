@@ -162,7 +162,7 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
         target: &mut target,
     };
     let mut events = crate::engine::event::bus::EventBus::default();
-    for op in catapult_ops(&mut context, &poison).unwrap() {
+    for op in catapult::emit(&mut context, &poison).unwrap() {
         crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
             .unwrap();
     }

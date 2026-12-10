@@ -92,6 +92,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -128,6 +129,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 typed_attack: None,
                 share_count: 0,
                 received_share_count: 0,
+                defeat: changes.death,
                 assassinate: false,
                 ignore_riposte: true,
             }),
@@ -138,7 +140,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
         ]
     );
     assert_eq!(hp.current(10), 0);
-    assert_eq!(hp.total_damage_dealt(1), 70);
+    assert_eq!(hp.total_damage_dealt(1), 80);
     assert_eq!(hp.total_damage_taken(10), 70);
 }
 
@@ -182,6 +184,7 @@ fn accumulated_damage_settlement_changes_hp_without_publishing_a_second_hit() {
                 hurt_effect_type: 2,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -235,6 +238,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -256,6 +260,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })]
@@ -334,6 +339,7 @@ fn round_skill_damage_ledger_counts_committed_skill_damage_only() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         })
     };
 
@@ -390,6 +396,7 @@ fn shielded_buff_damage_does_not_publish_another_hit() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Origindamage as i32,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 
@@ -494,9 +501,49 @@ fn max_hp_adjustment_mutates_current_and_max_without_hp_loss() {
             after_current: 70,
             after_max: 120,
             replaced_removal: false,
+            source_max_hp: None,
         })
     );
     assert!(changes.events().is_empty());
+}
+
+#[test]
+fn borrowed_max_hp_reports_live_source_without_mutating_it() {
+    for (current, expected_observation) in [(44, Some(140)), (0, None)] {
+        let mut hp = HpManager::default();
+        let source = HpState {
+            current,
+            max: 140,
+            base_max: 100,
+        };
+        hp.states.insert(10, source);
+        hp.states.insert(
+            20,
+            HpState {
+                current: 50,
+                max: 100,
+                base_max: 100,
+            },
+        );
+        let result = hp
+            .execute_command(HpCommand::GrantBorrowedMax {
+                adjustment: MaxHpAdjust {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::BuffAct,
+                        key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+                    },
+                    source_uid: 10,
+                    target_uid: 20,
+                    delta: 8,
+                },
+                restore_current: false,
+            })
+            .unwrap();
+        assert_eq!(hp.get(10), source);
+        let max_hp = result.max_hp.unwrap();
+        assert_eq!(max_hp.source_max_hp, expected_observation);
+        assert_eq!((max_hp.after_current, max_hp.after_max), (58, 108));
+    }
 }
 
 #[test]
@@ -646,6 +693,91 @@ fn set_current_reports_the_new_absolute_hp() {
     let change = changes.hp.unwrap();
     assert_eq!((change.before, change.delta, change.after), (80, -30, 50));
     assert_eq!(change.display_amount, Some(50));
+}
+
+#[test]
+fn a_lethal_hit_consumes_one_hp_segment_until_the_last_bar() {
+    let mut hp = HpManager::default();
+    let attr = sonettobuf::HeroAttribute {
+        hp: Some(100),
+        multi_hp_idx: Some(0),
+        multi_hp_num: Some(3),
+        ..Default::default()
+    };
+    let mut entity = FightEntityInfo {
+        uid: Some(10),
+        current_hp: Some(30),
+        attr: Some(attr),
+        base_attr: Some(attr),
+        ..Default::default()
+    };
+    hp.register(&entity);
+    let hit = HpDamage {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "Damage"),
+        },
+        source_uid: 1,
+        target_uid: 10,
+        amount: 175,
+        config_effect: -1,
+        effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
+        assassinate: false,
+        ignore_riposte: false,
+        hurt: HurtInfoData {
+            from_uid: 1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 0,
+            skill_id: 0,
+            damage_from: HurtDamageFromType::Skill,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        },
+        leech: None,
+    };
+    let first = hp.execute_command(HpCommand::Damage(hit)).unwrap();
+    assert_eq!(first.applied_damage(), 30);
+    assert!(matches!(
+        first.next_segment,
+        Some(HpSegmentAdvance::Settled)
+    ));
+    assert!(!first.caused_death());
+    assert!(first.death.is_none());
+    hp.sync_entity(&mut entity);
+    assert_eq!(entity.current_hp, Some(100));
+    assert_eq!(entity.attr.unwrap().multi_hp_idx, Some(1));
+    assert_eq!(entity.base_attr.unwrap().multi_hp_idx, Some(1));
+
+    let second = hp
+        .execute_command(HpCommand::OriginDamage(HpLoss {
+            origin: hit.origin,
+            source_uid: hit.source_uid,
+            target_uid: hit.target_uid,
+            amount: hit.amount,
+            config_effect: hit.config_effect,
+            hurt: Some(HurtInfoData {
+                damage_from: HurtDamageFromType::SkillEffect,
+                ..hit.hurt
+            }),
+        }))
+        .unwrap();
+    assert_eq!(second.applied_damage(), 100);
+    assert!(second.next_segment.is_some());
+    assert!(!second.caused_death());
+    hp.sync_entity(&mut entity);
+    assert_eq!(entity.current_hp, Some(100));
+    assert_eq!(entity.attr.unwrap().multi_hp_idx, Some(2));
+
+    let last = hp.execute_command(HpCommand::Damage(hit)).unwrap();
+    assert_eq!(last.applied_damage(), 100);
+    assert!(last.next_segment.is_none());
+    assert!(last.caused_death());
+    assert_eq!(last.death.unwrap().transition().target_uid, 10);
 }
 
 #[test]

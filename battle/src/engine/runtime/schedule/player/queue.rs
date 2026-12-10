@@ -1,14 +1,18 @@
 use super::*;
 
 pub(in super::super) fn run_action_queue_committed(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     mut queue: crate::engine::round::command::PlayerActionQueue,
     selections: &selection::Selection,
+    submitted_actions: &[QueuedPlayerAction],
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     if !selections.is_empty() {
         queue
             .actions
@@ -46,6 +50,7 @@ pub(in super::super) fn run_action_queue_committed(
                 team,
                 emitter_uid,
                 cards: cards.clone(),
+                action_count,
             },
         )?,
     );
@@ -53,6 +58,13 @@ pub(in super::super) fn run_action_queue_committed(
         &mut result,
         selections.commit(managers, pool, catalog, determinism, context)?,
     );
+    let durations = super::super::duration::action_queue_durations(managers, pool, team);
+    let commit = BattleEvent::ActionQueueCommitted {
+        team,
+        emitter_uid,
+        cards,
+        action_count,
+    };
     append(
         &mut result,
         drain::run_event(
@@ -61,12 +73,22 @@ pub(in super::super) fn run_action_queue_committed(
             catalog,
             determinism,
             context,
-            BattleEvent::ActionQueueCommitted {
-                team,
-                emitter_uid,
-                cards,
-                action_count,
-            },
+            commit.clone(),
+        )?,
+    );
+    let preparation = queue_preparation_ops(managers, pool, catalog, context, submitted_actions);
+    if !preparation.is_empty() {
+        append(
+            &mut result,
+            drain::run(managers, pool, catalog, determinism, context, preparation)?,
+        );
+    }
+    append(
+        &mut result,
+        drain::run_event_durations(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            &commit,
+            durations,
         )?,
     );
     Ok(result)
@@ -94,7 +116,7 @@ pub fn run_player_action_queue(
         None,
         &[],
     )
-    .map(|(drain, ..)| drain)
+    .map(|result| result.drain)
 }
 
 pub(super) fn player_ops_from_commands(
@@ -143,7 +165,7 @@ pub(super) fn player_ops_from_commands(
         .collect()
 }
 
-pub(super) fn queue_preparation_ops(
+fn queue_preparation_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,

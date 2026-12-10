@@ -56,6 +56,7 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -177,6 +178,7 @@ fn hurt_skill_reactions_are_once_per_attacked_owner_per_action() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         })
@@ -298,6 +300,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
                 typed_attack: None,
                 share_count: 3,
                 received_share_count: 0,
+                defeat: None,
                 assassinate: false,
                 ignore_riposte: false,
             }),
@@ -308,6 +311,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
                 recipients: [10, 11, 12]
                     .map(crate::engine::event::payload::ShareRecipient::new)
                     .to_vec(),
+                action_receipts: Vec::new(),
                 amount: 25,
                 share_count: 3,
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
@@ -421,7 +425,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
             ) => Some((
                 queued.trigger,
                 invocation.condition_key,
-                invocation.condition_slot,
+                invocation.condition_slots.single(),
                 invocation.reaction_batch_id,
             )),
             _ => None,

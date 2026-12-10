@@ -192,6 +192,8 @@ fn terminal_attacker_settlement_does_not_enter_defender_card_cleanup() {
 
 #[test]
 fn version_seven_terminal_round_does_not_advance_to_an_unplayed_round() {
+    use sonettobuf::effect_type_enum::EffectType;
+
     crate::test_support::init_config();
     let entity = |uid, hp, team_type| FightEntityInfo {
         uid: Some(uid),
@@ -199,11 +201,34 @@ fn version_seven_terminal_round_does_not_advance_to_an_unplayed_round() {
         current_hp: Some(hp),
         ..Default::default()
     };
+    let carrier = sonettobuf::BuffInfo {
+        uid: Some(1002),
+        buff_id: Some(30950113),
+        from_uid: Some(10),
+        duration: Some(2),
+        layer: Some(4),
+        r#type: Some(1),
+        ..Default::default()
+    };
+    let linked = sonettobuf::BuffInfo {
+        uid: Some(1003),
+        r#type: Some(2),
+        ..carrier.clone()
+    };
     let mut runtime = runtime(Fight {
         cur_round: Some(3),
         version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![entity(10, 100, 1)],
+            entitys: vec![
+                FightEntityInfo {
+                    buffs: vec![carrier],
+                    ..entity(10, 100, 1)
+                },
+                FightEntityInfo {
+                    buffs: vec![linked.clone()],
+                    ..entity(20, 100, 1)
+                },
+            ],
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -238,6 +263,19 @@ fn version_seven_terminal_round_does_not_advance_to_an_unplayed_round() {
     assert!(round.team_a_cards1.is_empty());
     assert!(round.before_cards2.is_empty());
     assert!(round.team_a_cards2.is_empty());
+    let [layers, hand] = round.next_round_begin_step.as_slice() else {
+        panic!("expected the final layer and hand snapshots");
+    };
+    let [layer] = layers.act_effect.as_slice() else {
+        panic!("expected only the linked halo snapshot");
+    };
+    assert_eq!(layer.effect_type, Some(EffectType::Layerhalosync as i32));
+    assert_eq!(layer.target_id, Some(20));
+    assert_eq!(layer.buff.as_ref(), Some(&linked));
+    assert_eq!(
+        hand.act_effect[0].effect_type,
+        Some(EffectType::Cardspush as i32)
+    );
 }
 
 #[test]
@@ -731,7 +769,7 @@ fn configured_wave_advances_before_the_next_round_cue() {
     });
     runtime.catalog = SkillEffectCatalog::default();
     runtime.managers.card.set_deck_num(44);
-    runtime.round_state.power = 31;
+    runtime.managers.player.set_power(31);
     runtime.managers.hp.lose(-1, i32::MAX, 10, None);
     runtime.managers.hp.lose(-2, i32::MAX, 10, None);
 

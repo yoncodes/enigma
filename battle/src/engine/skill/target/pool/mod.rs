@@ -1,10 +1,11 @@
+use crate::engine::fight::rules::Side;
 use std::collections::{HashMap, HashSet};
 
 use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
 use crate::engine::{
     manager::{BattleManagers, entity::RosterLane},
-    skill::action::SkillExecutionMode,
+    skill::action::{AttackAfflatus, DirectCriticals, SkillExecutionMode},
 };
 
 mod buff;
@@ -70,6 +71,16 @@ pub struct TargetEntity {
     buffs: Vec<TargetBuff>,
 }
 
+impl TargetEntity {
+    pub(crate) fn has_ultimate_tag(&self, tag: i32) -> bool {
+        self.normal_ultimate().is_some() && self.battle_tags.contains(&tag)
+    }
+
+    pub(crate) fn normal_ultimate(&self) -> Option<i32> {
+        (self.ex_skill > 0).then_some(self.ex_skill)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TargetContext {
     pub battle_id: i32,
@@ -82,6 +93,7 @@ pub struct TargetContext {
     pub logic_target: i32,
     pub active_skill_id: i32,
     pub active_skill_source_uid: i64,
+    pub(crate) active_skill_passive_source: crate::engine::entity::passive::PassiveSourceKind,
     pub(crate) active_skill_primary_target: Option<i64>,
     pub active_card_index: i32,
     pub recorded_skill_id: i32,
@@ -91,6 +103,7 @@ pub struct TargetContext {
     pub active_skill_slot: i32,
     pub action_order: i32,
     pub active_skill_is_attack: bool,
+    pub(crate) active_attack_afflatus: AttackAfflatus,
     pub active_skill_rank: i32,
     pub(crate) judged_skill_rank: Option<i32>,
     pub active_skill_type: i32,
@@ -108,9 +121,11 @@ pub struct TargetContext {
     pub ex_point_changed_uid: i64,
     pub ex_point_delta: i32,
     pub action_start_ex_point: Option<i32>,
+    pub(crate) action_moxie_cost: Option<i32>,
     pub additional_moxie: i32,
     pub lost_power_id: i32,
     pub lost_power_amount: i32,
+    pub(crate) assist_boss_power_spent: i32,
     pub hit_source_uid: i64,
     pub hit_skill_is_attack: Option<bool>,
     pub hit_target_uid: i64,
@@ -122,7 +137,6 @@ pub struct TargetContext {
     pub teammate_injury_count: i32,
     pub teammate_injury_count_not_reset: i32,
     pub team_injury_count_round: i32,
-    pub multi_hp_segment: i32,
     pub magic_circle_id: i32,
     pub magic_circle_source_uid: i64,
     pub added_magic_circle_id: i32,
@@ -146,7 +160,9 @@ pub struct TargetContext {
     pub direct_skill_body: bool,
     pub action_dealt_damage: bool,
     pub action_damage_amount: i32,
+    pub action_hit_target_count: Option<i32>,
     pub action_crit_count: i32,
+    pub(crate) action_direct_criticals: DirectCriticals,
     pub critical_action_count: i32,
     pub action_kill_count: i32,
     pub action_guard_break_count: i32,
@@ -556,8 +572,8 @@ impl TargetPool {
 
     pub fn team_type(&self, uid: i64) -> Option<i32> {
         match uid {
-            crate::engine::fight::rules::ATTACKER_SIDE_UID => Some(1),
-            crate::engine::fight::rules::DEFENDER_SIDE_UID => Some(2),
+            crate::engine::fight::rules::ATTACKER_SIDE_UID => Some(Side::Attacker.team_type()),
+            crate::engine::fight::rules::DEFENDER_SIDE_UID => Some(Side::Defender.team_type()),
             _ => self
                 .teams
                 .iter()
@@ -571,16 +587,16 @@ impl TargetPool {
             .iter()
             .filter_map(|&(uid, entity_team)| (entity_team == team).then_some(uid))
             .collect::<Vec<_>>();
-        uids.push(if team == 1 {
-            crate::engine::fight::rules::ATTACKER_SIDE_UID
+        uids.push(if Side::Attacker.is(team) {
+            Side::Attacker.side_uid()
         } else {
-            crate::engine::fight::rules::DEFENDER_SIDE_UID
+            Side::Defender.side_uid()
         });
         uids
     }
 
     pub fn source_is_attacker(&self, source_uid: i64) -> bool {
-        self.team_type(source_uid) == Some(1)
+        Side::Attacker.is(self.team_type(source_uid))
     }
 }
 
@@ -770,6 +786,11 @@ impl TargetEntity {
 
     pub(super) fn has_monster_label(&self, label: i32) -> bool {
         self.model_label == label || self.buffs.iter().any(|buff| buff.has_monster_label(label))
+    }
+
+    pub(crate) fn has_battle_tag(&self, tag: i32, managers: Option<&BattleManagers>) -> bool {
+        self.battle_tags.contains(&tag)
+            || managers.is_some_and(|managers| managers.buff.has_granted_battle_tag(self.uid, tag))
     }
 
     pub fn has_career(&self, career: i32) -> bool {

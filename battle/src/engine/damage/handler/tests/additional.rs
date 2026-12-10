@@ -411,6 +411,7 @@ fn proportional_additional_damage_uses_the_credited_sources_career() {
             hurt_effect_type: EffectType::Crit as i32,
             display_amount: None,
         },
+        leech: None,
     };
 
     let command = resolve_proportional_additional_damage_command(
@@ -493,6 +494,7 @@ fn proportional_additional_damage_scales_the_unrounded_main_hit() {
             hurt_effect_type: EffectType::Damage as i32,
             display_amount: None,
         },
+        leech: None,
     };
 
     let command = resolve_proportional_additional_damage_command(

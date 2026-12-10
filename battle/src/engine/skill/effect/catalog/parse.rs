@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::skill::behavior::registry::BehaviorConfigError;
+use crate::engine::skill::{behavior::registry::BehaviorConfigError, rule::route::RouteError};
 
 pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
     raw.split(|character: char| !character.is_ascii_digit() && character != '-')
@@ -9,25 +9,19 @@ pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
 }
 
 pub fn configured_extra_kind(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_extra_kind(skill_id))
-        .unwrap_or_default()
+    crate::catalog::BattleCatalog::global().skill_extra_kind(skill_id)
 }
 
 pub fn configured_big_skill_point(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::try_global()
-        .map(|catalog| catalog.skill_big_skill_point(skill_id))
-        .unwrap_or_default()
+    crate::catalog::BattleCatalog::global().skill_big_skill_point(skill_id)
 }
 
 pub fn configured_is_big_skill(skill_id: i32) -> bool {
-    crate::catalog::BattleCatalog::try_global()
-        .is_some_and(|catalog| catalog.skill_is_big(skill_id))
+    crate::catalog::BattleCatalog::global().skill_is_big(skill_id)
 }
 
 pub fn configured_is_attack(skill_id: i32) -> bool {
-    crate::catalog::BattleCatalog::try_global()
-        .is_some_and(|catalog| catalog.skill_is_attack(skill_id))
+    crate::catalog::BattleCatalog::global().skill_is_attack(skill_id)
 }
 
 pub(super) fn rule_issue(db: &GameDB, effect_id: i32, slot: u8, raw: &str) -> RuleIssue {
@@ -100,6 +94,10 @@ pub(super) enum SlotParseError {
     StandaloneCondition {
         condition: DefinitionKey,
         required: DefinitionKey,
+    },
+    UnsupportedCondition {
+        condition: DefinitionKey,
+        reason: RuleIssueReason,
     },
     Target {
         raw: String,
@@ -188,7 +186,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         &conditions,
         &behavior,
     );
-    if let Err(crate::engine::skill::rule::route::RouteError::StandaloneConditionRequired {
+    if let Err(RouteError::StandaloneConditionRequired {
         condition,
         required,
         ..
@@ -197,6 +195,28 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         return Err(SlotParseError::StandaloneCondition {
             condition: *condition,
             required: *required,
+        });
+    }
+    if let Err(RouteError::MissingConditionDriver { condition, event }) = &compiled_route {
+        return Err(SlotParseError::UnsupportedCondition {
+            condition: *condition,
+            reason: RuleIssueReason::MissingConditionDriver {
+                condition: *condition,
+                event: *event,
+            },
+        });
+    }
+    if let Err(RouteError::UnsupportedConditionBehavior {
+        condition,
+        required,
+    }) = &compiled_route
+    {
+        return Err(SlotParseError::UnsupportedCondition {
+            condition: *condition,
+            reason: RuleIssueReason::UnsupportedConditionBehavior {
+                condition: *condition,
+                required: *required,
+            },
         });
     }
     let parsed_condition_target =

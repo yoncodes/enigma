@@ -91,6 +91,7 @@ fn hit(target_uid: i64, damage_from: HurtDamageFromType) -> HpDamage {
             hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
             display_amount: None,
         },
+        leech: None,
     }
 }
 
@@ -126,6 +127,20 @@ fn a_hit_on_the_holder_is_split_before_it_lands() {
     for uid in [10, 11, 12, 13] {
         assert_eq!(managers.hp.current(uid), 10_000 - 525);
     }
+}
+
+#[test]
+fn a_lethal_split_credits_only_the_damage_applied() {
+    let mut managers = managers(&[], 3);
+    managers.hp.lose(10, 9_900, 0, None).unwrap();
+
+    let changes = managers
+        .execute_hp(HpCommand::Damage(hit(10, HurtDamageFromType::Skill)))
+        .unwrap();
+
+    assert!(changes.caused_death());
+    assert_eq!(shares(&changes), vec![(11, 525), (12, 525), (13, 525)]);
+    assert_eq!(managers.hp.total_damage_dealt(-1), 1_675);
 }
 
 #[test]
@@ -311,5 +326,59 @@ fn an_ally_killed_by_a_share_reaches_death_settlement() {
             .map(|death| death.transition().target_uid)
             .collect::<Vec<_>>(),
         vec![11]
+    );
+}
+
+#[test]
+fn a_leeching_hit_heals_the_attacker_after_every_piece() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut managers = managers(&[], 3);
+    managers.hp.lose(-1, 5_000, 0, None).unwrap();
+    let damage = HpDamage {
+        leech: Some(crate::engine::manager::hp::HpLeech {
+            rate: 300,
+            efficacy: 1000,
+            hit_amount: 2102,
+        }),
+        ..hit(10, HurtDamageFromType::Skill)
+    };
+
+    let changes = managers.execute_hp(HpCommand::Damage(damage)).unwrap();
+
+    assert_eq!(managers.hp.current(-1), 5_000 + 4 * 157);
+    assert_eq!(
+        changes
+            .leech
+            .as_ref()
+            .and_then(|leech| leech.hp)
+            .map(|hp| hp.delta),
+        Some(157)
+    );
+    let effects = crate::engine::packet::timeline::project_change_for_test(
+        &crate::engine::runtime::change::BattleChange::Hp(Box::new(changes)),
+    )
+    .unwrap()
+    .into_iter()
+    .filter(|effect| effect.effect_type != Some(EffectType::Buffupdate as i32))
+    .map(|effect| (effect.effect_type.unwrap_or_default(), effect.target_id))
+    .collect::<Vec<_>>();
+    let piece = |kind: EffectType, uid: i64| {
+        [
+            (kind as i32, Some(uid)),
+            (EffectType::Bloodlust as i32, Some(-1)),
+        ]
+    };
+    assert_eq!(
+        effects,
+        [
+            piece(EffectType::Sharehurt, 11),
+            piece(EffectType::Sharehurt, 12),
+            piece(EffectType::Sharehurt, 13),
+        ]
+        .concat()
+        .into_iter()
+        .chain([(EffectType::Damage as i32, Some(10))])
+        .collect::<Vec<_>>()
     );
 }

@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn unsupported_lethal_hp_route_preserves_first_segment() {
+    crate::test_support::init_config();
+    let segment = sonettobuf::HeroAttribute {
+        hp: Some(100),
+        multi_hp_idx: Some(0),
+        multi_hp_num: Some(2),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                attr: Some(segment),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60015, "Kill"),
+    };
+
+    assert_eq!(
+        managers.execute_hp(HpCommand::Kill(crate::engine::manager::hp::HpKill {
+            origin,
+            source_uid: 10,
+            target_uid: -1,
+            config_effect: origin.key.opcode,
+        })),
+        Err(
+            crate::engine::manager::hp::HpCommandError::UnsupportedSegmentLoss {
+                target_uid: -1,
+                origin,
+            }
+        )
+    );
+    assert_eq!(managers.hp.current(-1), 100);
+    assert_eq!(managers.hp.segment(-1), Some(1));
+}
+
+#[test]
 fn lock_hp_caps_damage_and_hp_loss_at_the_configured_max_hp_floor() {
     crate::test_support::init_config();
     let target = |uid, buff_uid| {
@@ -56,6 +101,7 @@ fn lock_hp_caps_damage_and_hp_loss_at_the_configured_max_hp_floor() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
 

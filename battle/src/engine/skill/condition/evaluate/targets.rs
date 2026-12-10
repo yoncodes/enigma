@@ -91,12 +91,13 @@ pub(super) fn battle_tag_count(
     compare: &ConditionCompare,
     threshold: &i32,
     source_uid: i64,
+    managers: Option<&BattleManagers>,
     pool: &TargetPool,
 ) -> bool {
     compare_value(
         pool.allies(source_uid)
             .iter()
-            .filter(|entity| entity.battle_tags.contains(tag_id))
+            .filter(|entity| entity.has_battle_tag(*tag_id, managers))
             .count() as i32,
         *compare,
         *threshold,
@@ -106,12 +107,24 @@ pub(super) fn battle_tag_count(
 pub(super) fn target_battle_tag(
     tag_id: &i32,
     condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
     pool: &TargetPool,
 ) -> bool {
     condition_targets
         .iter()
         .filter_map(|uid| pool.entity(*uid))
-        .any(|entity| entity.battle_tags.contains(tag_id))
+        .any(|entity| entity.has_battle_tag(*tag_id, managers))
+}
+
+pub(super) fn round_end_ultimate_tag(
+    tag_id: &i32,
+    condition_targets: &[i64],
+    pool: &TargetPool,
+) -> bool {
+    condition_targets
+        .iter()
+        .filter_map(|uid| pool.entity(*uid))
+        .any(|entity| entity.has_ultimate_tag(*tag_id))
 }
 
 pub(super) fn target_identity(
@@ -163,10 +176,17 @@ pub(super) fn entity_count_matches(
             .count()
     };
     let count = match scope {
-        EntityCountScope::EnemyTargets
-        | EntityCountScope::AliveEnemies
-        | EntityCountScope::AliveEnemiesIncludeSp => alive_count(pool.enemies(source_uid, false)),
-        EntityCountScope::AliveTeammates => alive_count(pool.allies(source_uid)),
+        EntityCountScope::AliveEnemies | EntityCountScope::AliveEnemiesIncludeSp => {
+            alive_count(pool.enemies(source_uid, false))
+        }
+        EntityCountScope::LivingFieldTeammate => pool
+            .field_allies(source_uid)
+            .iter()
+            .filter(|ally| {
+                ally.uid != source_uid
+                    && managers.is_none_or(|managers| managers.hp.current(ally.uid) > 0)
+            })
+            .count(),
         EntityCountScope::AliveOtherTeammates => pool
             .allies(source_uid)
             .iter()

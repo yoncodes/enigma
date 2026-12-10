@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sonettobuf::{CardInfo, FightEntityInfo};
 
 use crate::engine::skill::rule::{DefinitionKey, RuleDomain};
@@ -5,7 +7,7 @@ use crate::engine::{event::payload::BattleEvent, skill::rule::CommandOrigin};
 
 use super::{
     CardChange, CardManager, CardPlayChoice, CardPrepareAiSkill, EnchantedType, PlayedCard,
-    PreparedAiSkill, SovereignEnhancement,
+    PreparedAiSkill, QueuedAssistAction, SovereignEnhancement,
 };
 
 mod execute;
@@ -494,6 +496,11 @@ pub enum CardCommand {
         team_type: i32,
     },
     AddUniversal(CardAddUniversal),
+    RemoveByTuning {
+        origin: CommandOrigin,
+        index: usize,
+        team_type: i32,
+    },
     RedealKeepRanks {
         origin: CommandOrigin,
     },
@@ -501,6 +508,11 @@ pub enum CardCommand {
     AddTemporary(CardAddTemporary),
     AddCrystal(CardAddCrystal),
     AddPrecast(CardAddPrecast),
+    AddTuningPrecast {
+        origin: CommandOrigin,
+        card: CardInfo,
+        team_type: i32,
+    },
     AddSelectedPrecast(CardAddPrecast),
     AddMissingPrecast(CardAddMissingPrecast),
     ChangeToTemporary(CardChangeToTemporary),
@@ -526,11 +538,18 @@ pub enum CardCommand {
     RecordAiCast(CardRecordAiCast),
     SetTeamCards(CardSetTeamCards),
     RemoveOwner(CardRemoveOwner),
+    RemoveDefeatedAiOwner {
+        owner: CardRemoveOwner,
+        defeated: Arc<[i64]>,
+    },
     InvalidateAiOwner(CardInvalidateAiOwner),
     ReplaceOwnerSkills(CardReplaceOwnerSkills),
     ReplaceUpgradeSkills(CardReplaceOwnerSkills),
     InvalidatePlayed(CardInvalidatePlayed),
     ComposeAdjacent {
+        origin: CommandOrigin,
+    },
+    ComposeOpeningPair {
         origin: CommandOrigin,
     },
     AllocateEnergy(CardEnergyAllocation),
@@ -539,6 +558,7 @@ pub enum CardCommand {
         origin: CommandOrigin,
     },
     ChangeHandLimit(CardHandLimitChange),
+    SetTuningHandLimit(CardHandLimitChange),
     ClearHandLimit {
         origin: CommandOrigin,
         dealt_slots: usize,
@@ -579,6 +599,10 @@ pub enum CardCommand {
         buff_uid: i64,
     },
     QueueUseCard(CardQueueUse),
+    QueueAssistAction {
+        origin: CommandOrigin,
+        card: CardInfo,
+    },
 }
 
 impl CardCommand {
@@ -603,6 +627,8 @@ pub enum CardChangeKind {
     OwnedGeneratedAdded,
     HedoneAdded,
     UniversalAdded,
+    TuningRemoved,
+    TuningPrecastAdded,
     RedealtKeepRanks,
     GenericTemporaryAdded,
     TemporaryAdded,
@@ -637,7 +663,6 @@ pub enum CardChangeKind {
     EnergyCleared,
     HandLimitChanged,
     HandLimitCleared,
-    QueuedRankChanged,
     QueuedRanksChanged,
     HandRankChanged,
     DeckTopRanksChanged,
@@ -648,6 +673,7 @@ pub enum CardChangeKind {
     CastChannelResolved,
     CastChannelRemoved,
     UseCardQueued,
+    AssistActionQueued,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -662,6 +688,7 @@ pub struct CardChanges {
     pub composed_owners: Vec<i64>,
     pub operation: Option<CardChange>,
     pub queued_use_card: Option<QueuedUseCard>,
+    pub assist_action: Option<QueuedAssistAction>,
     pub rank_results: Vec<CardRankResult>,
     pub consumed_indices: Vec<usize>,
     pub expired_indices: Vec<usize>,

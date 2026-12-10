@@ -323,7 +323,7 @@ fn action_queue_stops_when_the_configured_win_target_dies() {
 #[test]
 fn lethal_skill_cost_settles_before_damage_and_stops_later_behaviors() {
     init_config();
-    let fight = Fight {
+    let mut fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -351,62 +351,73 @@ fn lethal_skill_cost_settles_before_damage_and_stops_later_behaviors() {
         }),
         ..Default::default()
     };
-    let pool = TargetPool::from_fight(&fight);
-    let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [119381126], []);
+    for version in [FightVersion::V6, FightVersion::V7] {
+        fight.version = Some(version.as_i32());
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
 
-    let result = run_ai_actions(
-        &fight,
-        BattleAccess::new(
-            &mut managers,
-            &pool,
-            &catalog,
-            &mut RoundDeterminism::default(),
-            TargetContext::default(),
-        ),
-        [AiSkillChoice {
-            source_uid: -1,
-            skill_id: 119381126,
-            target_uid: 10,
-        }],
-        &[],
-    )
-    .unwrap();
-
-    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
-    let skill = steps
-        .iter()
-        .find_map(|step| find_skill(step, 119381126))
-        .unwrap();
-    let death = skill
-        .act_effect
-        .iter()
-        .position(|effect| {
-            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
-                && effect.target_id == Some(-1)
-        })
-        .unwrap();
-    let damage = skill
-        .act_effect
-        .iter()
-        .position(|effect| {
-            matches!(
-                effect.effect_type,
-                Some(kind)
-                    if kind == sonettobuf::effect_type_enum::EffectType::Damage as i32
-                        || kind == sonettobuf::effect_type_enum::EffectType::Crit as i32
-            ) && effect.target_id == Some(10)
-        })
+        let result = run_ai_actions(
+            &fight,
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [AiSkillChoice {
+                source_uid: -1,
+                skill_id: 119381126,
+                target_uid: 10,
+            }],
+            &[],
+        )
         .unwrap();
 
-    assert!(death < damage);
-    assert!(!skill.act_effect.iter().any(|effect| {
-        effect
-            .buff
-            .as_ref()
-            .and_then(|buff| buff.buff_id)
-            .is_some_and(|buff_id| matches!(buff_id, 4101 | 5112))
-    }));
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        let skill = steps
+            .iter()
+            .find_map(|step| find_skill(step, 119381126))
+            .unwrap();
+        let death = skill
+            .act_effect
+            .iter()
+            .position(|effect| {
+                effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
+                    && effect.target_id == Some(-1)
+            })
+            .unwrap();
+        let damage = skill
+            .act_effect
+            .iter()
+            .position(|effect| {
+                matches!(
+                    effect.effect_type,
+                    Some(kind)
+                        if kind == sonettobuf::effect_type_enum::EffectType::Damage as i32
+                            || kind == sonettobuf::effect_type_enum::EffectType::Crit as i32
+                ) && effect.target_id == Some(10)
+            })
+            .unwrap();
+
+        assert!(death < damage);
+        assert!(!skill.act_effect.iter().any(|effect| {
+            effect
+                .buff
+                .as_ref()
+                .and_then(|buff| buff.buff_id)
+                .is_some_and(|buff_id| matches!(buff_id, 4101 | 5112))
+        }));
+        assert_eq!(
+            contains_effect(
+                skill,
+                sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32,
+                -1,
+            ),
+            version == FightVersion::V7
+        );
+    }
 }
 
 #[test]

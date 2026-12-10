@@ -10,7 +10,7 @@ use crate::engine::{
     mechanic::shell::ShellClaim,
     runtime::record::{FrameOwner, FramePath},
     skill::{
-        action::SkillStart,
+        action::{DirectCriticals, SkillStart},
         rule::{
             DefinitionKey,
             output::{DeathEventGroup, RuleOp},
@@ -58,20 +58,23 @@ pub(super) struct DrainState {
     open_actions: HashSet<FramePath>,
     completed_actions: HashSet<FramePath>,
     pub(super) shield_counter: super::shield_counter::Tally,
+    pub(super) assist_actions: super::assist_action::Chains,
     action_reactions: HashMap<FramePath, ActionReactions>,
     action_shared_damage: HashMap<FramePath, ShareReceipts>,
+    pub(super) status_grants: crate::engine::skill::buff_act::probability_status_grant::Tally,
     action_skill_reaction_frames: HashMap<(FramePath, i64, i32), FramePath>,
     event_batch_reactions: HashMap<u64, HashSet<ActionReactionKey>>,
     next_event_batch_id: u64,
     injuries: HashMap<FramePath, Vec<i64>>,
+    direct_criticals: HashMap<FramePath, DirectCriticals>,
     deaths: HashMap<FramePath, Vec<PendingDeath>>,
     completed_death_event_groups: Vec<DeathEventGroup>,
     target_modifiers: HashMap<FramePath, i32>,
     budget: DrainBudget,
     context: TargetContext,
     depth: usize,
-    death_settlement_depth: usize,
-    death_settlement_roots: Vec<PendingDeath>,
+    pub(super) defeats: super::defeat::Settlements,
+    pub(super) defeating_hit_charges: super::defeating_hit::ChargeReceipts,
     defender_card_cleanup_owner: DefenderCardCleanupOwner,
 }
 
@@ -113,28 +116,6 @@ impl DrainState {
 
     pub(super) fn consume_budget(&mut self) -> Result<(), DrainError> {
         self.budget.consume(self.depth)
-    }
-
-    pub(super) fn enter_death_settlement(&mut self, deaths: &[PendingDeath]) {
-        if self.death_settlement_depth == 0 {
-            self.death_settlement_roots.extend_from_slice(deaths);
-        }
-        self.death_settlement_depth += 1;
-    }
-
-    pub(super) fn leave_death_settlement(&mut self) {
-        self.death_settlement_depth -= 1;
-        if self.death_settlement_depth == 0 {
-            self.death_settlement_roots.clear();
-        }
-    }
-
-    pub(super) fn death_settlement_in_progress(&self) -> bool {
-        self.death_settlement_depth > 0
-    }
-
-    pub(super) fn is_primary_death(&self, death: PendingDeath) -> bool {
-        !self.death_settlement_in_progress() || self.death_settlement_roots.contains(&death)
     }
 
     pub(super) fn defer_after_hit(&mut self, action_path: Option<&[usize]>, queued: Vec<QueuedOp>) {
@@ -366,8 +347,10 @@ impl DrainState {
         &mut self,
         action_path: &FramePath,
     ) -> Vec<(Option<FrameOwner>, QueuedOp)> {
+        let _ = self.status_grants.take(action_path);
         self.open_actions.remove(action_path);
         self.completed_actions.insert(action_path.clone());
+        self.direct_criticals.remove(action_path);
         self.action_reactions.remove(action_path);
         self.action_shared_damage.remove(action_path);
         let mut casts = self
@@ -435,9 +418,12 @@ impl DrainState {
 
     pub(super) fn cancel_action(&mut self, action_path: &FramePath) -> Vec<QueuedOp> {
         self.shield_counter.close(action_path);
+        self.assist_actions.cancel(action_path);
+        let _ = self.status_grants.take(action_path);
         self.open_actions.remove(action_path);
         self.completed_actions.insert(action_path.clone());
         self.injuries.remove(action_path);
+        self.direct_criticals.remove(action_path);
         self.deaths.remove(action_path);
         self.target_modifiers.remove(action_path);
         self.action_reactions.remove(action_path);
@@ -483,6 +469,36 @@ impl DrainState {
     // Only an action that will still complete releases held casts; otherwise they run at once.
     pub(super) fn action_in_progress(&self, action_path: &[usize]) -> bool {
         self.open_actions.contains(action_path)
+    }
+
+    pub(super) fn innermost_open_action(&self, path: &[usize]) -> Option<FramePath> {
+        (1..=path.len())
+            .rev()
+            .map(|depth| &path[..depth])
+            .take_while(|prefix| !self.completed_actions.contains(*prefix))
+            .find(|prefix| self.open_actions.contains(*prefix))
+            .map(<[usize]>::to_vec)
+    }
+
+    pub(super) fn record_direct_criticals(
+        &mut self,
+        action_path: &FramePath,
+        criticals: DirectCriticals,
+    ) {
+        if criticals.count() > 0 && self.open_actions.contains(action_path) {
+            let current = self
+                .direct_criticals
+                .entry(action_path.clone())
+                .or_default();
+            current.damage |= criticals.damage;
+            current.heal |= criticals.heal;
+        }
+    }
+
+    pub(super) fn take_direct_criticals(&mut self, action_path: &[usize]) -> DirectCriticals {
+        self.direct_criticals
+            .remove(action_path)
+            .unwrap_or_default()
     }
 
     pub(super) fn action_chain(&self, path: &[usize]) -> Option<FramePath> {

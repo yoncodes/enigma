@@ -27,18 +27,36 @@ pub(super) fn can_use_skill(skill_ids: &[i32], context: TargetContext) -> bool {
     context.active_skill_id != 0 && skill_ids.contains(&context.active_skill_id)
 }
 
-pub(super) fn active_use_skill(slot: &i32, pool: &TargetPool, context: TargetContext) -> bool {
+pub(super) fn active_use_skill(
+    slot: &i32,
+    scope: crate::engine::skill::condition::parse::ActiveUseScope,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> bool {
+    use crate::engine::skill::{action::SkillExecutionMode, condition::parse::ActiveUseScope};
+
+    let active = match context.active_skill_mode {
+        SkillExecutionMode::Active | SkillExecutionMode::DirectBig | SkillExecutionMode::Device => {
+            true
+        }
+        SkillExecutionMode::DeviceCard => scope == ActiveUseScope::Action,
+        _ => false,
+    };
     context.direct_skill_body
-        && matches!(
-            context.active_skill_mode,
-            crate::engine::skill::action::SkillExecutionMode::Active
-                | crate::engine::skill::action::SkillExecutionMode::DirectBig
-                | crate::engine::skill::action::SkillExecutionMode::Device
-                | crate::engine::skill::action::SkillExecutionMode::DeviceCard
-        )
+        && active
         && context.extra_skill_kind == 0
         && active_skill_has_real_source(pool, context)
-        && (*slot == 0 || context.active_skill_slot == *slot)
+        && active_use_slot_matches(*slot, context.active_skill_slot)
+}
+
+// Arg 4 is "Incantation 1, Incantation 2, or a Conduit skill" (Resonance Energy), i.e. any
+// non-Ultimate slot.
+fn active_use_slot_matches(slot: i32, active_slot: i32) -> bool {
+    match slot {
+        0 => true,
+        4 => matches!(active_slot, 1 | 2),
+        slot => active_slot == slot,
+    }
 }
 
 pub(super) fn active_use_skill_by_source(
@@ -86,6 +104,11 @@ pub(super) fn use_skill_rank(ranks: &[i32], source_uid: i64, context: TargetCont
     context.active_skill_source_uid == source_uid
         && context.active_skill_rank != 0
         && ranks.contains(&context.active_skill_rank)
+}
+
+pub(super) fn device_cast(source_uid: i64, context: TargetContext) -> bool {
+    context.active_skill_source_uid == source_uid
+        && context.active_skill_mode == crate::engine::skill::action::SkillExecutionMode::Device
 }
 
 pub(super) fn use_device_skill(pool: &TargetPool, context: TargetContext) -> bool {
@@ -144,7 +167,7 @@ pub(super) fn action_ultimate(
         || active_assist_ultimate(context.active_skill_source_uid, managers, pool, context)
 }
 
-pub(super) fn after_ultimate(
+pub(super) fn cast_ultimate(
     source_uid: i64,
     managers: Option<&BattleManagers>,
     pool: &TargetPool,
@@ -152,8 +175,8 @@ pub(super) fn after_ultimate(
 ) -> bool {
     use crate::engine::skill::action::SkillExecutionMode;
 
-    let caster_uid = action_owner(source_uid, context);
     if context.active_skill_mode == SkillExecutionMode::Device {
+        let caster_uid = action_owner(source_uid, context);
         managers.is_some_and(|managers| {
             managers
                 .conduit
@@ -161,8 +184,17 @@ pub(super) fn after_ultimate(
         })
     } else {
         card_ultimate(source_uid, pool, managers, context)
-            || active_assist_ultimate(caster_uid, managers, pool, context)
     }
+}
+
+pub(super) fn after_ultimate(
+    source_uid: i64,
+    managers: Option<&BattleManagers>,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> bool {
+    cast_ultimate(source_uid, managers, pool, context)
+        || active_assist_ultimate(action_owner(source_uid, context), managers, pool, context)
 }
 
 fn active_assist_ultimate(

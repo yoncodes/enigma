@@ -31,7 +31,6 @@ impl ReflectedDamage {
             managers.hp.validate_command(command)?;
             return Ok(None);
         }
-        let command = super::fixed_hurt::resolve_command(&managers.buff, &managers.hp, command);
         managers.execute_rule_hp(command).map(Some)
     }
 }
@@ -100,6 +99,7 @@ pub fn rule_ops(
         assassinate: false,
         ignore_riposte: false,
         hurt: reflected_hurt(subscriber, amount),
+        leech: None,
     });
     let mut ops = (0..reflected_hits(managers, subscriber, *mode))
         .flat_map(|_| {

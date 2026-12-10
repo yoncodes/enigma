@@ -144,6 +144,7 @@ fn a_hit_publishes_after_the_hp_change_and_the_trim_is_not_a_hit() {
                 hurt_effect_type: 0,
                 display_amount: None,
             },
+            leech: None,
         }))
         .unwrap();
     assert!(hit.before_hp_markers.is_empty());

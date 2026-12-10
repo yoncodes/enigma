@@ -150,6 +150,58 @@ fn configured_trial_uses_configured_attributes_without_roster_metadata() {
 }
 
 #[test]
+fn configured_story_aid_uses_runtime_monster_attributes() {
+    crate::init_test_config();
+    let directory = test_directory("story-aid");
+    let path = directory.join("StartDungeonReply.json");
+    let mut fight = fight(-1);
+    fight.battle_id = Some(11021);
+    fight.attacker.as_mut().unwrap().entitys[0] = FightEntityInfo {
+        uid: Some(-1),
+        model_id: Some(110205),
+        entity_type: Some(2),
+        position: Some(1),
+        team_type: Some(1),
+        level: Some(1),
+        ..Default::default()
+    };
+
+    let (ex, sp) = preview_attributes(&fight, &path, StartRequestSource::Discover).unwrap();
+    assert!(ex.is_empty() && sp.is_empty());
+    assert!(loadout_diffs(&fight, &path).is_ok());
+
+    let entity = &mut fight.attacker.as_mut().unwrap().entitys[0];
+    entity.model_id = Some(110204);
+    assert!(
+        preview_attributes(&fight, &path, StartRequestSource::Discover)
+            .unwrap_err()
+            .to_string()
+            .contains("mismatch")
+    );
+    assert!(loadout_diffs(&fight, &path).is_err());
+
+    let entity = &mut fight.attacker.as_mut().unwrap().entitys[0];
+    entity.model_id = Some(110205);
+    entity.uid = Some(-3);
+    assert!(
+        loadout_diffs(&fight, &path)
+            .unwrap_err()
+            .to_string()
+            .contains("uid -3 is not declared by the battle")
+    );
+
+    fight.battle_id = Some(116320061);
+    fight.attacker.as_mut().unwrap().entitys[0].uid = Some(-1);
+    assert!(
+        preview_attributes(&fight, &path, StartRequestSource::Discover)
+            .unwrap_err()
+            .to_string()
+            .contains("uid -1 is not declared by the battle")
+    );
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn sorted_updates_override_roster_build_metadata() {
     crate::init_test_config();
     let uid = 42;

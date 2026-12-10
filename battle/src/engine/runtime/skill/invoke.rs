@@ -100,6 +100,8 @@ pub(super) fn apply_event_context(
 ) {
     let catalog = managers.catalog();
     context.event_source_uid = event.source_uid().unwrap_or_default();
+    context.action_hit_target_count =
+        active_skill_hit_targets(event).map(|targets| targets.len() as i32);
     context.main_burn_overflow = 0;
     if let Some(action) = event.skill_action_event() {
         context.main_burn_overflow =
@@ -109,6 +111,7 @@ pub(super) fn apply_event_context(
         context.active_skill_source_uid = action.source_uid;
         context.active_skill_slot = action.skill_slot;
         context.active_skill_is_attack = action.is_attack;
+        context.active_attack_afflatus = action.attack_afflatus;
         context.active_skill_rank = action.rank;
         context.active_skill_type = action.skill_type;
         context.damage_target_count_kind = action.skill_type;
@@ -243,9 +246,6 @@ pub(super) fn apply_event_context(
         }
         BattleEvent::ConduitActivated(change) => {
             context.runtime_target_uid = change.source_uid;
-            context.active_skill_source_uid = change.source_uid;
-            context.active_skill_id = change.skill_id;
-            context.active_skill_mode = crate::engine::skill::action::SkillExecutionMode::Device;
         }
         BattleEvent::GaugeChanged(change) => match change.key.kind {
             crate::engine::manager::gauge::GaugeKind::Bloodtithe => {

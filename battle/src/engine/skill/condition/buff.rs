@@ -295,6 +295,10 @@ pub fn per_buff_id(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditi
     })
 }
 
+pub fn per_buff_entry(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::PerBuffEntry(parse_buff_ids(raw_args)?))
+}
+
 pub fn buff_id_at_least(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::BuffIdThreshold {
         buff_ids: parse_buff_ids(raw_args.get(..1)?)?,
@@ -549,7 +553,7 @@ pub fn per_field_ally_status_type_count(
     Some(ParsedConditionKind::PerFieldAllyStatusTypeCount {
         divisor,
         max_count,
-        status_ids,
+        statuses: status_categories(status_ids)?,
     })
 }
 
@@ -564,6 +568,21 @@ fn status_type_count_args(raw_args: &[String]) -> Option<(i32, i32, Vec<i32>)> {
         return None;
     }
     Some((divisor, max_count, status_ids))
+}
+
+pub fn status_category_type_count(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::PerStatusCategoryTypeCount {
+        statuses: status_categories(parse_buff_ids(raw_args)?)?,
+    })
+}
+
+fn status_categories(ids: Vec<i32>) -> Option<Vec<BuffStatus>> {
+    let statuses = ids.into_iter().map(BuffStatus::from_id).collect::<Vec<_>>();
+    (!statuses.contains(&BuffStatus::Unknown)).then_some(statuses)
 }
 
 pub fn per_distinct_status_type_count(
@@ -661,6 +680,17 @@ pub fn positive_buff_absent(_: i32, _: &str, raw_args: &[String]) -> Option<Pars
             if buff_ids.iter().all(|buff_id| *buff_id > 0)
     )
     .then_some(condition)
+}
+
+pub fn buff_list_absent(
+    opcode: i32,
+    type_name: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    if raw_args.len() != 1 {
+        return None;
+    }
+    positive_buff_absent(opcode, type_name, raw_args)
 }
 
 fn buff_presence(raw_args: &[String], mode: BuffConditionMode) -> Option<ParsedConditionKind> {

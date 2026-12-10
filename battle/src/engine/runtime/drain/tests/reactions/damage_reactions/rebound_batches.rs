@@ -69,6 +69,7 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            defeat: None,
             assassinate: false,
             ignore_riposte: false,
         });
@@ -167,6 +168,7 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        defeat: None,
         assassinate: false,
         ignore_riposte: false,
     });
@@ -266,6 +268,7 @@ fn an_ignored_hit_does_not_consume_the_casts_rebound() {
                 hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
                 display_amount: None,
             },
+            leech: None,
         })))
     };
     let remove_ignore = RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {

@@ -230,6 +230,8 @@ fn assist_boss_attack_passive_resolves_from_the_derived_skill_cast_event() {
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
         source_uid: -1,
         card_index: 0,
         skill_id: 370_001_002,
@@ -255,7 +257,7 @@ fn assist_boss_attack_passive_resolves_from_the_derived_skill_cast_event() {
         teammate_injury_count_not_reset: 0,
         team_injury_count_round: 0,
         card_enchants: Vec::new(),
-        buff_additions: Vec::new(),
+        buff_additions: Default::default(),
     });
 
     run_event(

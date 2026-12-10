@@ -1,7 +1,7 @@
 macro_rules! buff_act_definitions {
     (
         $(
-            ($id:expr, $type_name:literal) => $kind:ident
+            ($id:literal $(as $name:ident)?, $type_name:literal) => $kind:ident
             $(, effect_time_subscription: $effect_time_subscription:expr)?
             $(, event: $event:expr)?
             $(, phase: $phase:ident)?
@@ -22,9 +22,10 @@ macro_rules! buff_act_definitions {
             $(, timing: $timing:ident)?
             $(, timings: [$($timing_event:expr => $event_timing:ident),*])?
             $(, timing_override: $timing_override:expr)?
-            $(, opening_health_effect_time: $opening_health_effect_time:expr)?
+            $(, opening_round_start: $opening_round_start:expr)?
             $(, multiplicity: $multiplicity:ident)?
             $(, trigger_child_uid: $trigger_child_uid:expr)?
+            $(, defeating_hit_receipt: $receipt_event:expr => $defeating_hit_receipt:expr)?
             $(, owns_duration: $owns_duration:expr)?
             $(, non_attack_duration: ($duration_stage:expr, $duration_phase:ident))?
             $(, stat_read: $stat_read:ident)?
@@ -46,14 +47,25 @@ macro_rules! buff_act_definitions {
             $(, riposte_damage: ($riposte_time:expr, $riposte_condition:expr))?
             $(, reserve_promotion: $reserve_event:path => $reserve_promotion:expr)?
             $(, state_consumer: $state_consumer:expr)?
+            $(, card_block: $card_block:ident)?
+            $(, blocks_passive_rules: $blocks_passive_rules:expr)?
+            $(, blocks_ex_skill_gain: $blocks_ex_skill_gain:expr)?
+            $(, reapply_uid_reservations: $reapply_uid_reservations:literal)?
+            $(, timed_apply_uid_reservations: $timed_apply_uid_reservations:literal)?
+            $(, initial_common_params: $initial_common_params:literal)?
+            $(, grant_params: $grant_params:ident)?
+            $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
+            $(, defeating_hit_charge: $defeating_hit_charge:expr)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
             $(, initial_state: $initial_state:ident)?
             $(, description_required: $description_required:expr)?
+            $(, carrier_support: $carrier_support:expr)?
             $(, completion_gap: $completion_gap:literal)?
             $(, wire: ($wire:expr))?
         );*
         $(;)?
     ) => {
+        $($(pub(crate) const $name: DefinitionKey = DefinitionKey::new($id, $type_name);)?)*
         pub(super) const DEFINITIONS: &[BuffActDefinition] = &[
             $(BuffActDefinition {
                 key: DefinitionKey::new($id, $type_name),
@@ -72,9 +84,10 @@ macro_rules! buff_act_definitions {
                     reaction_timing: buff_act_definitions!(@timing $($timing)?),
                     timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
                     timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
-                    opening_health_effect_time: buff_act_definitions!(@opening_health_effect_time $($opening_health_effect_time)?),
+                    opening_round_start: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
                     event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
+                    defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
                     owns_duration: buff_act_definitions!(@owns_duration $($owns_duration)?),
                     non_attack_duration: buff_act_definitions!(@non_attack_duration $($duration_stage => $duration_phase)?),
                     marker: buff_act_definitions!(@runtime_marker $($marker_position($marker_target $(, $marker_effect_type)?))?),
@@ -105,6 +118,15 @@ macro_rules! buff_act_definitions {
                     riposte_damage: buff_act_definitions!(@riposte_damage $(($riposte_time, $riposte_condition))?),
                     reserve_promotion: buff_act_definitions!(@reserve_promotion $($reserve_event => $reserve_promotion)?),
                     consumer: buff_act_definitions!(@state_consumer $($state_consumer)?),
+                    card_block: buff_act_definitions!(@card_block $($card_block)?),
+                    blocks_passive_rules: buff_act_definitions!(@flag $($blocks_passive_rules)?),
+                    blocks_ex_skill_gain: buff_act_definitions!(@flag $($blocks_ex_skill_gain)?),
+                    reapply_uid_reservations: buff_act_definitions!(@count $($reapply_uid_reservations)?),
+                    timed_apply_uid_reservations: buff_act_definitions!(@count $($timed_apply_uid_reservations)?),
+                    initial_common_params: buff_act_definitions!(@some $($initial_common_params)?),
+                    grant_params: buff_act_definitions!(@grant_params $($grant_params)?),
+                    settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
+                    defeating_hit_charge: buff_act_definitions!(@some_fn $($defeating_hit_charge)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
                 },
                 supports: buff_act_definitions!(@supports $($supports)?),
@@ -113,6 +135,7 @@ macro_rules! buff_act_definitions {
                 references: buff_act_definitions!(@references $($references)?),
                 effect_route: buff_act_definitions!(@effect_route $(($route_time, $route_condition))?),
                 description_required: buff_act_definitions!(@description_required $($description_required)?),
+                carrier_support: buff_act_definitions!(@carrier_support $($carrier_support)?),
                 completion_gap: buff_act_definitions!(@completion_gap $($completion_gap)?),
                 wire: buff_act_definitions!(@wire $($wire)?),
             }),*
@@ -143,14 +166,18 @@ macro_rules! buff_act_definitions {
     (@timing) => { ReactionTiming::Immediate };
     (@timing_override $handler:expr) => { Some($handler) };
     (@timing_override) => { None };
-    (@opening_health_effect_time $value:expr) => { Some($value) };
-    (@opening_health_effect_time) => { None };
+    (@opening_round_start $value:expr) => { $value };
+    (@opening_round_start) => { OpeningRoundStart::Standard };
     (@owns_duration $handler:expr) => { Some($handler) };
     (@owns_duration) => { None };
     (@multiplicity $multiplicity:ident) => { RuntimeEventMultiplicity::$multiplicity };
     (@multiplicity) => { RuntimeEventMultiplicity::EveryEvent };
     (@trigger_child_uid $value:expr) => { $value };
     (@trigger_child_uid) => { false };
+    (@defeating_hit_receipt $event:expr => $accepts:expr) => {
+        Some(DefeatingHitReceipt { subscription: $event, accepts: $accepts })
+    };
+    (@defeating_hit_receipt) => { None };
     (@non_attack_duration $stage:expr => $phase:ident) => {
         Some(($stage, crate::engine::skill::action::SkillPhase::$phase))
     };
@@ -187,6 +214,8 @@ macro_rules! buff_act_definitions {
     (@references) => { empty_references };
     (@description_required $value:expr) => { $value };
     (@description_required) => { false };
+    (@carrier_support $value:expr) => { Some($value) };
+    (@carrier_support) => { None };
     (@completion_gap $gap:literal) => { Some($gap) };
     (@completion_gap) => { None };
     (@attack_replacement $handler:expr) => { Some($handler) };
@@ -201,6 +230,18 @@ macro_rules! buff_act_definitions {
     (@reserve_promotion) => { None };
     (@state_consumer $value:expr) => { $value };
     (@state_consumer) => { false };
+    (@card_block $rule:ident) => { Some(CardBlock::$rule) };
+    (@card_block) => { None };
+    (@flag $value:expr) => { $value };
+    (@flag) => { false };
+    (@count $value:literal) => { $value };
+    (@count) => { 0 };
+    (@some $value:literal) => { Some($value) };
+    (@some) => { None };
+    (@some_fn $value:expr) => { Some($value) };
+    (@some_fn) => { None };
+    (@grant_params $value:ident) => { Some(GrantParams::$value) };
+    (@grant_params) => { None };
     (@effect_route ($time:expr, $condition:expr)) => { Some(($time, $condition)) };
     (@effect_route) => { None };
     (@initial_state $rule:ident) => { Some(BuffActInitialStateRule::$rule) };

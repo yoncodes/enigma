@@ -63,6 +63,18 @@ impl BuffManager {
                                             values, &active.buff, attr_id,
                                         )
                                     }
+                                    Some(BuffActKind::AttrByLayer) => {
+                                        crate::engine::skill::buff_act::attr_by_layer::attribute_delta(
+                                            values,
+                                            active.buff.layer.unwrap_or_default(),
+                                            attr_id,
+                                        )
+                                    }
+                                    Some(BuffActKind::FixAttrAddFrom) => {
+                                        crate::engine::skill::buff_act::fix_attr_add_from::holder_rate(
+                                            values, attr_id,
+                                        )
+                                    }
                                     _ => 0,
                                 }
                             })

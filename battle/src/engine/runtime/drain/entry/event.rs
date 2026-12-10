@@ -55,35 +55,6 @@ pub fn run_group_event(
     )
 }
 
-pub fn run_round_start_card_event(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
-    owner_uids: &[i64],
-) -> Result<DrainResult, DrainError> {
-    let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
-    let advances = crate::engine::skill::buff_act::effect_time::ROUND_START_CARD_STAGES
-        .into_iter()
-        .filter_map(|take_stage| {
-            super::round_start_card::duration_snapshot(managers, owner_uids, take_stage)
-        })
-        .collect::<Vec<_>>();
-    let mut result = run_group_event_lanes(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        event,
-        &[ReactionLane::BuffActs, ReactionLane::Skills],
-        Some(owner_uids),
-    )?;
-    let duration =
-        run_round_start_card_duration(managers, pool, catalog, determinism, context, advances)?;
-    result.outcomes.extend(duration.outcomes);
-    result.events.extend(duration.events);
-    result.frames.extend(duration.frames);
-    Ok(result)
-}
-
 pub(crate) fn run_round_start_card_duration(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -92,7 +63,25 @@ pub(crate) fn run_round_start_card_duration(
     context: TargetContext,
     advances: impl IntoIterator<Item = BuffDurationAdvance>,
 ) -> Result<DrainResult, DrainError> {
-    let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
+    run_event_durations(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &BattleEvent::Kind(EventKind::RoundStartCard),
+        advances,
+    )
+}
+
+pub(crate) fn run_event_durations(
+    battle: BattleAccess<'_>,
+    event: &BattleEvent,
+    advances: impl IntoIterator<Item = BuffDurationAdvance>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result = DrainResult::default();
     for advance in advances {
         let mut frames = Vec::new();
@@ -101,31 +90,47 @@ pub(crate) fn run_round_start_card_duration(
             FrameOwner::EventRule,
             FrameTrigger::Event(event.clone()),
         );
-        let mut queue = VecDeque::from([QueuedOp {
-            op: RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
-                crate::engine::manager::buff::BuffCommand::AdvanceDuration(advance),
-            )),
-            trigger: SkillOpTrigger::Event(event.clone()),
-            skill_execution: None,
-            frame_path: Some(scope),
-            parent_path: None,
-            frame_group: None,
-            independent_parent_group: None,
-            frame_owner: None,
-            subscriber: None,
-            caster_frame: None,
-        }]);
-        let settled = drain_queue(
+        let settled = drain_duration_at(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            &mut queue,
+            event,
+            advance,
+            scope,
             frames,
-            DefenderCardCleanupOwner::DeathAction,
         )?;
         result.outcomes.extend(settled.outcomes);
         result.events.extend(settled.events);
         result.frames.extend(settled.frames);
     }
     Ok(result)
+}
+
+pub(super) fn drain_duration_at(
+    battle: BattleAccess<'_>,
+    event: &BattleEvent,
+    advance: BuffDurationAdvance,
+    scope: FramePath,
+    frames: Vec<SemanticFrame>,
+) -> Result<DrainResult, DrainError> {
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
+            crate::engine::manager::buff::BuffCommand::AdvanceDuration(advance),
+        )),
+        trigger: SkillOpTrigger::Event(event.clone()),
+        skill_execution: None,
+        frame_path: Some(scope),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
+    drain_queue(
+        battle,
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
 }
 
 pub fn run_group_event_lanes(
@@ -174,6 +179,34 @@ fn drain_group_event(
     owner_uids: Option<&[i64]>,
     cleanup_owner: DefenderCardCleanupOwner,
 ) -> Result<DrainResult, DrainError> {
+    let mut result = DrainResult::default();
+    let root = push_root(
+        &mut result.frames,
+        FrameOwner::Command,
+        FrameTrigger::Active,
+    );
+    let mut result = drain_group_event_at(
+        battle,
+        &event,
+        lanes,
+        owner_uids,
+        result,
+        &root,
+        cleanup_owner,
+    )?;
+    result.events.insert(0, event);
+    Ok(result)
+}
+
+pub(super) fn drain_group_event_at(
+    battle: BattleAccess<'_>,
+    event: &BattleEvent,
+    lanes: &[ReactionLane],
+    owner_uids: Option<&[i64]>,
+    mut result: DrainResult,
+    root: &FramePath,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -181,12 +214,6 @@ fn drain_group_event(
         determinism,
         context,
     } = battle;
-    let mut frames = Vec::new();
-    let root = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
-    let mut result = DrainResult {
-        frames,
-        ..Default::default()
-    };
     for &lane in lanes {
         if lane == ReactionLane::Skills
             && let Some(owner_uids) = owner_uids
@@ -194,13 +221,13 @@ fn drain_group_event(
             for owner_uid in owner_uids {
                 let scope = push_child(
                     &mut result.frames,
-                    &root,
+                    root,
                     FrameOwner::EventRule,
                     FrameTrigger::Event(event.clone()),
                 );
                 let next = drain_group_event_lane(
                     BattleAccess::new(managers, pool, catalog, determinism, context),
-                    &event,
+                    event,
                     lane,
                     Some(std::slice::from_ref(owner_uid)),
                     &scope,
@@ -216,7 +243,7 @@ fn drain_group_event(
         let scope = match lane {
             ReactionLane::Skills => push_child(
                 &mut result.frames,
-                &root,
+                root,
                 FrameOwner::EventRule,
                 FrameTrigger::Event(event.clone()),
             ),
@@ -224,11 +251,12 @@ fn drain_group_event(
             | ReactionLane::BuffActsBeforeSettlement
             | ReactionLane::BuffActsAfterSettlement
             | ReactionLane::OpeningHealthSettlement
+            | ReactionLane::OpeningBeforeSkills
             | ReactionLane::OpeningBuffActsBeforeSettlement => root.clone(),
         };
         let next = drain_group_event_lane(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            &event,
+            event,
             lane,
             owner_uids,
             &scope,
@@ -239,8 +267,6 @@ fn drain_group_event(
         result.events.extend(next.events);
         result.frames = next.frames;
     }
-    result.events.insert(0, event);
-
     Ok(result)
 }
 

@@ -33,7 +33,7 @@ pub async fn restore_active_fight(
                     .episode
                     .get(episode_id)
                     .ok_or(AppError::InvalidRequest)?;
-                failure_refund(episode, multiplication)
+                failure_refund(episode, multiplication)?
             } else {
                 serde_json::from_str(&entry_cost)
                     .map_err(|error| AppError::InvalidBattleCheckpoint(error.to_string()))?

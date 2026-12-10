@@ -77,6 +77,7 @@ impl SkillEffectCatalog {
                 }
             }
         }
+        skills.extend(crate::catalog::tuning_passive(db, fight));
         skills.extend(
             crate::catalog::rouge2_entry_rule_skills(db, fight)
                 .into_iter()
@@ -365,6 +366,19 @@ impl SkillEffectCatalog {
                     issue.raw = condition.to_owned();
                     self.issues.entry(row.id).or_default().push(issue);
                 }
+                Err(SlotParseError::UnsupportedCondition {
+                    condition: key,
+                    reason,
+                }) => {
+                    self.issues.entry(row.id).or_default().push(RuleIssue {
+                        effect_id: row.id,
+                        slot: index as u8 + 1,
+                        opcode: Some(key.opcode),
+                        type_name: Some(key.type_name.to_owned()),
+                        raw: condition.to_owned(),
+                        reason,
+                    });
+                }
                 Err(SlotParseError::Target {
                     raw,
                     opcode,
@@ -450,6 +464,17 @@ impl SkillEffectCatalog {
                 continue;
             }
             for issue in issues {
+                if issue.reason.unsupported_condition().is_some() {
+                    tracing::warn!(
+                        skill_effect_id = issue.effect_id,
+                        slot = issue.slot,
+                        condition_opcode = ?issue.opcode,
+                        condition_type = ?issue.type_name,
+                        reason = ?issue.reason,
+                        "unsupported condition route in current battle"
+                    );
+                    continue;
+                }
                 tracing::warn!(
                     skill_effect_id = issue.effect_id,
                     slot = issue.slot,
@@ -604,6 +629,16 @@ impl SkillEffectCatalog {
                         act_type = %act.r#type,
                         raw,
                         "malformed buff act arguments in current battle"
+                    );
+                } else if definition
+                    .is_some_and(|definition| !definition.supports_carrier(db, buff))
+                {
+                    tracing::warn!(
+                        buff_id,
+                        act_id = act.id,
+                        act_type = %act.r#type,
+                        raw,
+                        "unsupported buff act carrier in current battle"
                     );
                 } else if crate::engine::skill::buff_act::registry::destination_for_feature(
                     Some(db),
