@@ -153,6 +153,15 @@ impl GameDB {
             .find_map(|(kind, value)| (kind == "2").then(|| value.parse().ok()).flatten())
     }
 
+    pub fn character_rank_passives(&self, hero_id: i32, rank: i32) -> impl Iterator<Item = i32> {
+        self.character_rank
+            .iter()
+            .filter(move |row| row.hero_id == hero_id && row.rank <= rank)
+            .flat_map(|row| row.effect.split('|'))
+            .filter_map(|entry| entry.split_once('#'))
+            .filter_map(|(kind, value)| (kind == "5").then(|| value.parse().ok()).flatten())
+    }
+
     pub fn destiny_level_passives(
         &self,
         facets_id: i32,

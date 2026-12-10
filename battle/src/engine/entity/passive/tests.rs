@@ -77,6 +77,37 @@ fn euphoria_exchanges_the_portrait_upgraded_passive() {
     assert!(!skills.contains(&30941141));
 }
 
+#[test]
+fn rank_passives_reach_owned_heroes_once() {
+    init_config();
+    let game = crate::test_support::game_data();
+    let owned = |hero_id| {
+        Passive::for_build(
+            game,
+            &HeroBuildInput {
+                hero_id,
+                rank: 3,
+                level: 1,
+                ..Default::default()
+            },
+            &[],
+            None,
+        )
+        .into_iter()
+        .map(|passive| passive.skill_id)
+        .collect::<Vec<_>>()
+    };
+    assert!(owned(3126).contains(&31260191));
+    let trial = Passive::ranked(game, 3146, 3, 2, None, None);
+    assert_eq!(
+        trial
+            .iter()
+            .filter(|passive| passive.skill_id == 31460142)
+            .count(),
+        1
+    );
+}
+
 fn destiny_build_skills(hero_id: i32, destiny_stone: i32, destiny_rank: i32) -> Vec<i32> {
     Passive::for_build(
         crate::test_support::game_data(),

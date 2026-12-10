@@ -176,6 +176,7 @@ impl Passive {
         let mut passives = Self::configured_roots(game, hero_id)
             .map(|(_, passive)| passive)
             .collect::<Vec<_>>();
+        Self::push_rank_passives(game, &mut passives, hero_id, i32::MAX);
         Self::apply_upgrades(
             game,
             &mut passives,
@@ -222,21 +223,6 @@ impl Passive {
         destiny: Option<(i32, i32)>,
     ) -> Vec<PassiveSkill> {
         let mut passives = Self::at_rank(game, hero_id, rank);
-        passives.extend(
-            game.character_rank
-                .iter()
-                .filter(|row| row.hero_id == hero_id && row.rank < rank)
-                .flat_map(|row| row.effect.split('|'))
-                .filter_map(|effect| effect.split_once('#'))
-                .filter_map(|(kind, skill_id)| {
-                    (kind == "5").then(|| skill_id.parse().ok()).flatten()
-                })
-                .map(|skill_id| PassiveSkill {
-                    skill_id,
-                    source: PassiveSource::new(PassiveSourceKind::Rank),
-                }),
-        );
-
         let (destiny_stone, destiny_rank) = destiny.unwrap_or_default();
         let destiny = Destiny::exchanges(game, destiny_stone, destiny_rank);
         Self::apply_upgrades(
@@ -296,7 +282,25 @@ impl Passive {
             }
             passives.push(passive);
         }
+        Self::push_rank_passives(game, &mut passives, hero_id, rank);
         passives
+    }
+
+    fn push_rank_passives(
+        game: &config::GameDB,
+        passives: &mut Vec<PassiveSkill>,
+        hero_id: i32,
+        rank: i32,
+    ) {
+        // Newer heroes also list their rank passive as the level-0 root.
+        for skill_id in game.character_rank_passives(hero_id, rank) {
+            if !passives.iter().any(|passive| passive.skill_id == skill_id) {
+                passives.push(PassiveSkill {
+                    skill_id,
+                    source: PassiveSource::new(PassiveSourceKind::Rank),
+                });
+            }
+        }
     }
 
     fn configured_roots(
