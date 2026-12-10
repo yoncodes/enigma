@@ -151,6 +151,15 @@ fn marcus_euphoria_levels_add_their_unlinked_passives() {
 }
 
 #[test]
+fn isolde_euphoria_adds_interlude_and_intermezzo_passives() {
+    init_config();
+    let at = |rank| destiny_build_skills(3081, 308101, rank);
+    assert!(!at(1).contains(&30810251));
+    assert!(at(2).contains(&30810251) && !at(2).contains(&30810301));
+    assert!(at(4).contains(&30810251) && at(4).contains(&30810301));
+}
+
+#[test]
 fn mercuria_euphoria_two_adds_the_round_start_rank_passive() {
     init_config();
     assert!(!destiny_build_skills(3095, 309501, 1).contains(&309501511));
