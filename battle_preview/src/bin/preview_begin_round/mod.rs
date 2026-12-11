@@ -6,7 +6,7 @@ use std::{
 use anyhow::Context;
 use battle::tooling::{
     damage_tracing_enabled,
-    replay::{ClothSkillType, ReplayBattle, seed_observed_redeal},
+    replay::{ClothSkillType, ReplayBattle, resync_observed_state, seed_observed_redeal},
     scan::effect_catalog,
 };
 use battle_preview::{
@@ -822,9 +822,7 @@ fn resync_round(
     index: i32,
     captured: &FightRound,
 ) -> anyhow::Result<bool> {
-    let changes = runtime
-        .resync_observed_state(captured)
-        .map_err(io::Error::other)?;
+    let changes = resync_observed_state(runtime, captured).map_err(io::Error::other)?;
     for change in &changes {
         eprintln!("  resync after round {index}: {change}");
     }
@@ -874,9 +872,7 @@ fn replay_cloth_input(
             });
         }
         if resync && let Some(captured) = captured.as_ref() {
-            let changes = runtime
-                .resync_observed_state(captured)
-                .map_err(io::Error::other)?;
+            let changes = resync_observed_state(runtime, captured).map_err(io::Error::other)?;
             for change in &changes {
                 eprintln!("  resync after cloth {}: {change}", input.request.display());
             }

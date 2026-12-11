@@ -131,6 +131,13 @@ pub mod replay {
     ) -> Result<(), String> {
         runtime.seed_observed_redeal(hand)
     }
+
+    pub fn resync_observed_state(
+        runtime: &mut ReplayBattle,
+        captured: &sonettobuf::FightRound,
+    ) -> Result<Vec<String>, String> {
+        runtime.resync_observed_state(captured)
+    }
 }
 
 pub mod scan {
