@@ -279,6 +279,10 @@ impl BehaviorSpec {
         let kind = classify(key.opcode, &key.type_name);
         Self { key, kind }
     }
+
+    pub(crate) fn is(&self, key: crate::engine::skill::rule::DefinitionKey) -> bool {
+        key.matches(self.key.opcode, &self.key.type_name)
+    }
 }
 
 #[cfg(test)]

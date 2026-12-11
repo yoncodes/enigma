@@ -456,30 +456,42 @@ pub(super) fn supports_big_skill_end(behavior: &ParsedBehavior) -> bool {
 }
 
 fn damage_rate(behavior: &ParsedBehavior, current_hp: i32, max_hp: i32) -> Option<(i32, i32)> {
-    match (
-        behavior.spec.key.opcode,
-        behavior.spec.kind,
-        behavior.args.as_slice(),
-    ) {
-        (100001, BehaviorKind::EzioBigSkillType1, [base, bonus, threshold]) => Some((
-            *base
-                + if current_hp.saturating_mul(1000) < max_hp.saturating_mul(*threshold) {
-                    *bonus
-                } else {
-                    0
-                },
-            EffectType::Eziobigskilldamage as i32,
-        )),
-        (100002, BehaviorKind::EzioBigSkillType2, [base, bonus, threshold]) => Some((
-            *base
-                + if current_hp.saturating_mul(1000) >= max_hp.saturating_mul(*threshold) {
-                    *bonus
-                } else {
-                    0
-                },
-            EffectType::Eziobigskilldamage as i32,
-        )),
-        (100003, BehaviorKind::EzioBigSkillEnd, [rate]) => {
+    match (behavior.spec.kind, behavior.args.as_slice()) {
+        (BehaviorKind::EzioBigSkillType1, [base, bonus, threshold])
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::EZIO_BIG_SKILL_TYPE1_KEY) =>
+        {
+            Some((
+                *base
+                    + if current_hp.saturating_mul(1000) < max_hp.saturating_mul(*threshold) {
+                        *bonus
+                    } else {
+                        0
+                    },
+                EffectType::Eziobigskilldamage as i32,
+            ))
+        }
+        (BehaviorKind::EzioBigSkillType2, [base, bonus, threshold])
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::EZIO_BIG_SKILL_TYPE2_KEY) =>
+        {
+            Some((
+                *base
+                    + if current_hp.saturating_mul(1000) >= max_hp.saturating_mul(*threshold) {
+                        *bonus
+                    } else {
+                        0
+                    },
+                EffectType::Eziobigskilldamage as i32,
+            ))
+        }
+        (BehaviorKind::EzioBigSkillEnd, [rate])
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::EZIO_BIG_SKILL_END_KEY) =>
+        {
             Some((*rate, EffectType::Eziobigskilldamage as i32))
         }
         _ => None,

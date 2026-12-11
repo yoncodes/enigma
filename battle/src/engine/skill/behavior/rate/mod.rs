@@ -255,10 +255,10 @@ impl BehaviorHandler for Handler {
         context: AttackModifierContext<'_>,
         behavior: &ParsedBehavior,
     ) -> bool {
-        if matches!(
-            (behavior.spec.key.opcode, behavior.spec.kind),
-            (10004, BehaviorKind::AttrFix)
-        ) {
+        if behavior
+            .spec
+            .is(crate::engine::skill::behavior::registry::ATTR_FIX_KEY)
+        {
             let op = context.operation;
             attr_fix(
                 op.modifiers,
@@ -393,20 +393,35 @@ pub fn emit(
     behavior: &ParsedBehavior,
 ) -> bool {
     let opcode = behavior.spec.key.opcode;
-    let amount = match (opcode, behavior.spec.kind) {
-        (40001, BehaviorKind::CritRateAlter) => {
+    let amount = match behavior.spec.kind {
+        BehaviorKind::CritRateAlter
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::CRIT_RATE_ALTER_KEY) =>
+        {
             modifiers.standard_crit_conversion_rate = modifiers
                 .standard_crit_conversion_rate
                 .saturating_add(behavior.arg(0).unwrap_or_default());
             return true;
         }
-        (100023 | 60228, BehaviorKind::CritRateAlter2) => {
+        BehaviorKind::CritRateAlter2
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::CRIT_RATE_ALTER2_KEY)
+                || behavior
+                    .spec
+                    .is(crate::engine::skill::behavior::registry::CRIT_RATE_ALTER2_60228_KEY) =>
+        {
             modifiers.excess_crit_conversion_rate = modifiers
                 .excess_crit_conversion_rate
                 .saturating_add(behavior.arg(0).unwrap_or_default());
             return true;
         }
-        (10004, BehaviorKind::AttrFix) => {
+        BehaviorKind::AttrFix
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::ATTR_FIX_KEY) =>
+        {
             attr_fix(
                 modifiers,
                 active_skill_id,
@@ -415,15 +430,43 @@ pub fn emit(
             );
             return true;
         }
-        (10001, BehaviorKind::SkillRateUp) => behavior.args.first().copied().unwrap_or_default(),
-        (10002, BehaviorKind::SkillRateUp1) => managers
-            .map(|managers| status_skill_rate(&managers.buff, source_uid, behavior))
-            .unwrap_or_default(),
-        (60067, BehaviorKind::SkillRateUpCardLevel) => managers
-            .map(|managers| card_rank_skill_rate(managers, behavior))
-            .unwrap_or_default(),
-        (60234, BehaviorKind::AddSkillRateByTargetCount) => behavior.arg(0).unwrap_or_default(),
-        (60182, BehaviorKind::SkillRateUpBySelfBuffType) => {
+        BehaviorKind::SkillRateUp
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY) =>
+        {
+            behavior.args.first().copied().unwrap_or_default()
+        }
+        BehaviorKind::SkillRateUp1
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::SKILL_RATE_UP1_KEY) =>
+        {
+            managers
+                .map(|managers| status_skill_rate(&managers.buff, source_uid, behavior))
+                .unwrap_or_default()
+        }
+        BehaviorKind::SkillRateUpCardLevel
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::SKILL_RATE_UP_CARD_LEVEL_KEY) =>
+        {
+            managers
+                .map(|managers| card_rank_skill_rate(managers, behavior))
+                .unwrap_or_default()
+        }
+        BehaviorKind::AddSkillRateByTargetCount
+            if behavior.spec.is(
+                crate::engine::skill::behavior::registry::ADD_SKILL_RATE_BY_TARGET_COUNT_KEY,
+            ) =>
+        {
+            behavior.arg(0).unwrap_or_default()
+        }
+        BehaviorKind::SkillRateUpBySelfBuffType
+            if behavior.spec.is(
+                crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY,
+            ) =>
+        {
             let [buff_type, rate] = behavior.args.as_slice() else {
                 return true;
             };
@@ -432,7 +475,11 @@ pub fn emit(
                 .unwrap_or_default();
             rate * count
         }
-        (60174, BehaviorKind::ConsumeExPointAddAttr) => {
+        BehaviorKind::ConsumeExPointAddAttr
+            if behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::CONSUME_EX_POINT_ADD_ATTR_KEY) =>
+        {
             let [
                 attr_id,
                 per_point,
