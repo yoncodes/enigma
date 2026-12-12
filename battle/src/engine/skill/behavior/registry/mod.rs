@@ -1004,8 +1004,8 @@ behavior_definitions! {
     [60244] "CrystalAddCardRank" => super::rate::Handler, CrystalAddCardRank, Immediate, destination;
     [60086] "BulletCritRateAlter" => super::rate::Handler, BulletCritRateAlter, Immediate, context_modifier, super::rate::supports_bullet_crit_rate;
     [40001 as CRIT_RATE_ALTER_KEY] "CritRateAlter" => super::rate::Handler, CritRateAlter, Immediate, modifier, super::rate::supports_crit_rate_alter;
-    [100023 as CRIT_RATE_ALTER2_KEY] "CritRateAlter2" => super::rate::Handler, CritRateAlter2, Immediate, modifier, super::rate::supports_crit_rate_alter;
-    [60228 as CRIT_RATE_ALTER2_60228_KEY] "CritRateAlter2" => super::rate::Handler, CritRateAlter2, Immediate, modifier, super::rate::supports_crit_rate_alter;
+    [100023] "CritRateAlter2" => super::rate::Handler, CritRateAlter2, Immediate, modifier, super::rate::supports_crit_rate_alter;
+    [60228] "CritRateAlter2" => super::rate::Handler, CritRateAlter2, Immediate, modifier, super::rate::supports_crit_rate_alter;
     [60229] "EnhanceSkill" => super::enhance_skill::Handler, EnhanceSkill, Immediate, destination, super::enhance_skill::supports;
     [60069] "MustCrit" => super::skill_modifier::Handler, MustCrit, Immediate, modifier, arguments::none;
     [60054] "IgnoreBeatBack" => super::skill_modifier::Handler, IgnoreBeatBack, Immediate, modifier, arguments::none;
@@ -1017,8 +1017,8 @@ behavior_definitions! {
     [60146 as ORIGIN_DAMAGE_BY_TEAM_ATTR_KEY] "OriginDamageByTeamAttr" => crate::engine::damage::handler::Handler, OriginDamageByTeamAttr, AfterDamage, plain, crate::engine::damage::handler::supports_team_attr_damage;
     [60127 as ORIGIN_DAMAGE_BY_ATTR_AND_BUFF_GROUP_SIZE_KEY] "OriginDamageByAttrAndBuffGroupSize" => crate::engine::damage::handler::Handler, OriginDamageByAttrAndBuffGroupSize, AfterDamage, primary_hit_destination, crate::engine::damage::handler::supports_buff_group_damage;
     [60282 as BUTTERFLY_DAMAGE_KEY] "ButterflyDamage" => crate::engine::damage::handler::Handler, ButterflyDamage, AfterDamage, destination, crate::engine::damage::handler::supports_butterfly_damage;
-    [20001 as HEAL_KEY] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
-    [90001 as HEAL_90001_KEY] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
+    [20001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
+    [90001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
     [20016 as HEAL_CANT_CRIT_KEY] "HealCantCrit" => crate::engine::damage::handler::Handler, HealCantCrit, AfterDamage, transfer, @flags[Heals], crate::engine::damage::handler::supports_attr_heal;
     [20018] "HealCantCrit" => crate::engine::damage::handler::fatal_heal::Handler, HealCantCrit, Immediate, destination, @flags[Heals];
     [60232 as HEAL_BY_TWO_ATTR_KEY] "HealByTwoAttr" => crate::engine::damage::handler::Handler, HealByTwoAttr, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_two_attr_heal;

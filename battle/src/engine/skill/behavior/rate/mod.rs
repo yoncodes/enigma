@@ -405,12 +405,7 @@ pub fn emit(
             return true;
         }
         BehaviorKind::CritRateAlter2
-            if behavior
-                .spec
-                .is(crate::engine::skill::behavior::registry::CRIT_RATE_ALTER2_KEY)
-                || behavior
-                    .spec
-                    .is(crate::engine::skill::behavior::registry::CRIT_RATE_ALTER2_60228_KEY) =>
+            if crate::engine::skill::behavior::registry::find(behavior).is_some() =>
         {
             modifiers.excess_crit_conversion_rate = modifiers
                 .excess_crit_conversion_rate

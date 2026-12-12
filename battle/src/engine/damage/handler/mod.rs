@@ -170,12 +170,7 @@ impl BehaviorHandler for Handler {
             }
         };
         match behavior.spec.kind {
-            BehaviorKind::Heal
-                if behavior.spec.is(crate::engine::skill::behavior::registry::HEAL_KEY)
-                    || behavior
-                        .spec
-                        .is(crate::engine::skill::behavior::registry::HEAL_90001_KEY) =>
-            {
+            BehaviorKind::Heal if crate::engine::skill::behavior::registry::find(behavior).is_some() => {
                 let is_crit = !heal::is_full_restore(behavior)
                     && context.determinism.roll_hidden_crit(
                         context.active_skill_id,
