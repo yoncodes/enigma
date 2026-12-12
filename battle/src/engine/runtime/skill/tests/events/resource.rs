@@ -32,6 +32,121 @@ fn condition(opcode: i32, type_name: &str, args: &[&str]) -> ParsedCondition {
     }
 }
 
+#[test]
+fn round_end_key_receipt_requires_exact_subscription() {
+    crate::test_support::init_config();
+
+    for driver in [302, 306] {
+        let behavior = ParsedBehavior::from_spec(
+            ParsedBehavior::new(60205, "AddBuffAndAddSpecialCount", vec![90071, 5, 1]).spec,
+            vec![90071, 5, 1],
+            vec![
+                "90071".into(),
+                "5".into(),
+                "1".into(),
+                "31070111,31070121,31070131".into(),
+            ],
+        );
+
+        let mut slot = SkillEffectSlot::new(behavior, TargetRequest::self_only());
+        slot.conditions = vec![condition(driver, "None", &[])];
+        slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &slot.conditions,
+            Default::default(),
+        );
+
+        let key = DefinitionKey::new(driver, "None");
+        assert!(
+            slot.compiled_subscriptions()
+                .unwrap()
+                .iter()
+                .any(|subscription| subscription.definition == key
+                    && subscription.event == EventKind::RoundEnd)
+        );
+
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 100,
+            slots: vec![slot],
+        });
+
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    current_hp: Some(1000),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(1),
+                            from_uid: Some(10),
+                            buff_id: Some(90071),
+                            layer: Some(5),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(2),
+                            from_uid: Some(10),
+                            buff_id: Some(31070111),
+                            layer: Some(1),
+                            act_common_params: Some("1003#1".into()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.field.record_transfer(1);
+
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        });
+        invocation.condition_key = Some(key);
+
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Event(BattleEvent::Kind(EventKind::RoundEnd)),
+        )
+        .unwrap();
+
+        let mut commands = Vec::new();
+        for op in ops {
+            match op {
+                RuleOp::Command(BattleCommand::Buff(command)) => commands.push(command),
+                _ => panic!("unexpected rule op"),
+            }
+        }
+        assert_eq!(commands.len(), 2);
+        assert!(matches!(commands[0], BuffCommand::Grant(_)));
+        assert!(matches!(commands[1], BuffCommand::AddSpecialCount(_)));
+
+        let mut last_result = None;
+        for command in commands {
+            last_result = Some(managers.execute_buff(command).unwrap());
+        }
+
+        let result = last_result.unwrap();
+        assert_eq!(result.change.refreshed.len(), 1);
+        assert_eq!(
+            result.decryption_key.is_some(),
+            driver == 302,
+            "RoundEnd driver {driver} must own the receipt"
+        );
+    }
+}
+
 fn eureka_event(delta: i32) -> BattleEvent {
     let before = if delta < 0 { 2 } else { 1 };
     BattleEvent::EurekaChanged(crate::engine::event::payload::EurekaChangeEvent {

@@ -397,7 +397,7 @@ fn round_end_decryption_key_receipt_requires_committed_analysis() {
         let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
         let mut modifiers = SkillModifiers::default();
         let mut target = TargetContext::default();
-        let ops = Handler::emit_ops(
+        let ops = Handler::emit_ops_with_round_end_publication(
             BehaviorOpContext {
                 source_uid: 10,
                 source_team: 1,
@@ -412,6 +412,7 @@ fn round_end_decryption_key_receipt_requires_committed_analysis() {
                 target: &mut target,
             },
             &behavior,
+            SpecialCountPublication::DecryptionKey,
         )
         .unwrap();
         let items = ops

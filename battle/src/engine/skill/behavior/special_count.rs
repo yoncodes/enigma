@@ -6,9 +6,10 @@ use crate::engine::{
     manager::{buff::SpecialCountPublication, field::FieldChangeKind},
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-        effect::ParsedBehavior,
+        condition::registry::ROUND_END_KEY,
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::{
-            RuleReferences,
+            DefinitionKey, RuleReferences,
             output::{BattleCommand, RuleOp},
         },
     },
@@ -48,8 +49,12 @@ pub(super) fn supports_rate(behavior: &ParsedBehavior) -> bool {
     )
 }
 
-impl BehaviorHandler for Handler {
-    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+impl Handler {
+    fn emit_ops_with_round_end_publication(
+        context: BehaviorOpContext<'_>,
+        behavior: &ParsedBehavior,
+        round_end_publication: SpecialCountPublication,
+    ) -> Option<Vec<RuleOp>> {
         let origin = super::command_origin(behavior)?;
         match behavior.spec.kind {
             BehaviorKind::AddBuffAndAddSpecialCount => {
@@ -81,10 +86,6 @@ impl BehaviorHandler for Handler {
                     )));
                 }
                 if special_count > 0 && !marker_ids.is_empty() {
-                    let publication = match context.event.map(|event| event.kind()) {
-                        Some(EventKind::RoundEnd) => SpecialCountPublication::DecryptionKey,
-                        _ => SpecialCountPublication::CountOnly,
-                    };
                     ops.push(RuleOp::Command(BattleCommand::Buff(
                         crate::engine::manager::buff::BuffCommand::AddSpecialCount(
                             crate::engine::manager::buff::BuffSpecialCount {
@@ -92,7 +93,7 @@ impl BehaviorHandler for Handler {
                                 target_uid: context.target_uid,
                                 marker_ids,
                                 count: special_count,
-                                publication,
+                                publication: round_end_publication,
                             },
                         ),
                     )));
@@ -154,6 +155,31 @@ impl BehaviorHandler for Handler {
             }
             _ => None,
         }
+    }
+}
+
+impl BehaviorHandler for Handler {
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        Self::emit_ops_with_round_end_publication(
+            context,
+            behavior,
+            SpecialCountPublication::CountOnly,
+        )
+    }
+
+    fn emit_resolved_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        _catalog: &SkillEffectCatalog,
+        condition_key: Option<DefinitionKey>,
+    ) -> Option<Vec<RuleOp>> {
+        let publication = match (condition_key, context.event.map(BattleEvent::kind)) {
+            (Some(ROUND_END_KEY), Some(EventKind::RoundEnd)) => {
+                SpecialCountPublication::DecryptionKey
+            }
+            _ => SpecialCountPublication::CountOnly,
+        };
+        Self::emit_ops_with_round_end_publication(context, &slot.behavior, publication)
     }
 
     fn references(behavior: &ParsedBehavior) -> RuleReferences {

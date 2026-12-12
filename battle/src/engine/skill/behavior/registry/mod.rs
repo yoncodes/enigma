@@ -249,6 +249,15 @@ pub trait BehaviorHandler {
         Self::emit_ops(context, &slot.behavior)
     }
 
+    fn emit_resolved_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        catalog: &SkillEffectCatalog,
+        _condition_key: Option<DefinitionKey>,
+    ) -> Option<Vec<RuleOp>> {
+        Self::emit_runtime_ops(context, slot, catalog)
+    }
+
     fn collect_attack_modifier(
         context: AttackModifierContext<'_>,
         behavior: &ParsedBehavior,
@@ -709,7 +718,8 @@ macro_rules! behavior_definitions {
             BehaviorOpContext<'a>,
             &SkillEffectSlot,
             &SkillEffectCatalog,
-        ) -> Option<Vec<RuleOp>>] = &[$(<$handler as BehaviorHandler>::emit_runtime_ops),+];
+            Option<DefinitionKey>,
+        ) -> Option<Vec<RuleOp>>] = &[$(<$handler as BehaviorHandler>::emit_resolved_runtime_ops),+];
         $($(pub(crate) const $name: DefinitionKey = DefinitionKey::new($opcode, $type_name);)?)+
     };
     (@maybe_support $mode:ident, $handler:ty, $opcode:expr, $type_name:literal, $kind:ident, $phase:ident, @route($route:expr), $supports:path) => {
@@ -806,11 +816,12 @@ pub(crate) fn emit_runtime_ops(
     context: BehaviorOpContext<'_>,
     slot: &SkillEffectSlot,
     catalog: &SkillEffectCatalog,
+    condition_key: Option<DefinitionKey>,
 ) -> Option<Vec<RuleOp>> {
     let index = DEFINITIONS
         .iter()
         .position(|candidate| std::ptr::eq(candidate, definition))?;
-    RUNTIME_EMITTERS[index](context, slot, catalog)
+    RUNTIME_EMITTERS[index](context, slot, catalog, condition_key)
 }
 
 behavior_definitions! {

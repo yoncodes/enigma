@@ -622,6 +622,7 @@ pub(super) fn emit(
                     },
                     slot,
                     catalog,
+                    condition_key,
                 )
                 .ok_or(SkillOpError::MissingBehaviorOp {
                     skill_id: invocation.plan.skill_id,
