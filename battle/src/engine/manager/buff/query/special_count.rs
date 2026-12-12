@@ -4,9 +4,10 @@ impl BuffManager {
     pub fn special_count_outputs(&self, hp: &HpManager) -> Vec<SpecialCountOutput> {
         let mut outputs = Vec::new();
         for marker in self.buffs.iter().filter(|active| active.effective) {
-            let Some((_, count)) = marker.special_count_state() else {
+            let Some(state) = marker.special_count_state() else {
                 continue;
             };
+            let count = state.value;
             if marker.owner_uid == 0 || count <= 0 {
                 continue;
             }
@@ -102,7 +103,7 @@ impl BuffManager {
                         .iter()
                         .any(|id| *id == active.type_id || active.buff.buff_id == Some(*id))
             })
-            .filter_map(|active| active.special_count_state().map(|(_, value)| value))
+            .filter_map(|active| active.special_count_state().map(|state| state.value))
             .sum()
     }
 }

@@ -201,6 +201,66 @@ fn special_count_is_stored_on_the_marker_buff() {
 }
 
 #[test]
+fn special_count_commit_clamps_each_configured_owner_and_refreshes_at_ceiling() {
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+    init_config();
+    let marker_ids = [31070131, 31070111, 228002, 228003];
+    let start = ["1002#8", "1003#9", "1002#5", "1003#5"];
+    let expected = ["1002#10", "1003#10", "1002#6", "1003#6"];
+    let buffs = marker_ids
+        .into_iter()
+        .zip(start)
+        .enumerate()
+        .map(|(idx, (buff_id, params))| BuffInfo {
+            uid: Some(idx as i64 + 1),
+            from_uid: Some(10),
+            buff_id: Some(buff_id),
+            layer: Some(1),
+            act_common_params: Some(params.into()),
+            ..Default::default()
+        })
+        .collect();
+    let mut managers = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    for _ in 0..2 {
+        let changes = managers
+            .execute_buff(BuffCommand::AddSpecialCount(BuffSpecialCount {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60204, "AddBuffSpecialCount"),
+                },
+                target_uid: 10,
+                marker_ids: marker_ids.to_vec(),
+                count: 5,
+                publication: SpecialCountPublication::FieldLevelDecryptionKey,
+            }))
+            .unwrap();
+        assert_eq!(
+            changes.decryption_key,
+            Some(DecryptionKeyReceipt::FieldLevel(10))
+        );
+        let values: Vec<_> = changes
+            .change
+            .refreshed
+            .iter()
+            .map(|change| change.after.act_common_params.as_deref().unwrap())
+            .collect();
+        assert_eq!(values, expected, "configured special-count ceilings");
+    }
+}
+
+#[test]
 fn active_features_fall_back_to_stack_layer_when_count_is_zero() {
     init_config();
     let fight = Fight {
