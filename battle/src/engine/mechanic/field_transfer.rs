@@ -109,7 +109,7 @@ pub(crate) fn execute(
                 target_uid: command.target_uid,
                 selector: BuffSelector::Uid(extra.buff_uid),
                 amount: extra.consumed_layers,
-                depleted: DepletedBuff::Remove,
+                depleted: DepletedBuff::RemoveWithZeroLayer,
             }),
             crate::engine::manager::buff::GrantInputs::default(),
         )?;

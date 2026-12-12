@@ -95,6 +95,7 @@ fn transfer_commits_buff_consumption_and_field_progress_together() {
 fn transfer_consumes_configured_extra_value_and_adds_it_to_progress() {
     crate::test_support::init_config();
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -170,6 +171,18 @@ fn transfer_consumes_configured_extra_value_and_adds_it_to_progress() {
     assert_eq!(managers.buff.buff_id_or_type_amount(10, 31430141), 0);
     assert_eq!(managers.field.get(1).unwrap().progress, 11);
     assert_eq!(changes.buffs.len(), 2);
+    assert_eq!(changes.buffs[0].change.removed.len(), 1);
+    assert_eq!(changes.buffs[1].change.removed.len(), 1);
+    let normal_dynamo_delete = crate::engine::packet::effect::EffectPacket::buff_delete(
+        &changes.buffs[0].change.removed[0],
+    );
+    let ciphertext_delete = crate::engine::packet::effect::EffectPacket::buff_delete(
+        &changes.buffs[1].change.removed[0],
+    );
+    assert_eq!(normal_dynamo_delete.buff.as_ref().unwrap().uid, Some(2));
+    assert_eq!(normal_dynamo_delete.buff.as_ref().unwrap().layer, Some(0));
+    assert_eq!(ciphertext_delete.buff.as_ref().unwrap().uid, Some(3));
+    assert_eq!(ciphertext_delete.buff.as_ref().unwrap().layer, Some(0));
     assert_eq!(changes.field.applied_delta, 11);
 }
 
