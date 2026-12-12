@@ -9,7 +9,11 @@ pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
 }
 
 pub fn configured_extra_kind(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::global().skill_extra_kind(skill_id)
+    crate::catalog::BattleCatalog::global()
+        .skill_extra_kind(skill_id)
+        .unwrap_or_else(|| {
+            panic!("missing skill_effect metadata for skill {skill_id} (extra kind)")
+        })
 }
 
 pub fn configured_big_skill_point(skill_id: i32) -> i32 {

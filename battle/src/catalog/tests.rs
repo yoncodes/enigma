@@ -439,7 +439,7 @@ fn normalizes_card_skill_metadata() {
     assert_eq!(catalog.skill_big_skill_point(30020131), 5);
     assert!(catalog.skill_is_big(30020131));
     assert_eq!(catalog.skill_effect_tag(30020131), 3);
-    assert_eq!(catalog.skill_extra_kind(30020131), 0);
+    assert_eq!(catalog.skill_extra_kind(30020131), Some(0));
     assert_eq!(catalog.skill_type(30020131), 0);
     assert!(catalog.skill_is_attack(30020131));
     assert_eq!(catalog.skill_big_skill_point(30610131), 5);
@@ -455,9 +455,18 @@ fn normalizes_card_skill_metadata() {
     assert_eq!(catalog.skill_big_skill_point(-1), 0);
     assert!(!catalog.skill_is_big(-1));
     assert_eq!(catalog.skill_effect_tag(-1), 0);
-    assert_eq!(catalog.skill_extra_kind(-1), 0);
+    assert_eq!(catalog.skill_extra_kind(-1), None);
+    assert_eq!(catalog.skill_extra_kind(31340152), Some(2));
     assert_eq!(catalog.skill_type(-1), 0);
     assert!(!catalog.skill_is_attack(-1));
+}
+
+#[test]
+#[should_panic(expected = "missing skill_effect metadata for skill 2147483647 (extra kind)")]
+fn configured_extra_kind_rejects_missing_skill_effect() {
+    crate::test_support::init_config();
+
+    crate::engine::skill::effect::catalog::configured_extra_kind(i32::MAX);
 }
 
 #[test]
