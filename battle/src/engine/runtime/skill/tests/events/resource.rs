@@ -147,6 +147,114 @@ fn round_end_key_receipt_requires_exact_subscription() {
     }
 }
 
+#[test]
+fn field_level_key_receipt_requires_exact_subscription() {
+    crate::test_support::init_config();
+    for (driver, name, expression, should_publish) in [
+        (711039, "AddMagicCircle", "711039#30003", true),
+        (
+            712040,
+            "RemoveMagicCircle",
+            "712040#30002|711039#30003",
+            false,
+        ),
+    ] {
+        let key = DefinitionKey::new(driver, name);
+        let args = vec![5];
+        let spec = ParsedBehavior::new(60204, "AddBuffSpecialCount", args.clone()).spec;
+        let behavior = ParsedBehavior::from_spec(
+            spec,
+            args,
+            vec!["5".into(), "31070111,31070121,31070131".into()],
+        );
+        let mut slot = SkillEffectSlot::new(behavior, TargetRequest::self_only());
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), expression);
+        slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &slot.conditions,
+            Default::default(),
+        );
+        assert!(
+            slot.compiled_subscriptions()
+                .unwrap()
+                .iter()
+                .any(|subscription| subscription.definition == key
+                    && subscription.event == EventKind::FieldChanged)
+        );
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 100,
+            slots: vec![slot],
+        });
+        let marker = BuffInfo {
+            uid: Some(2),
+            from_uid: Some(10),
+            buff_id: Some(31070111),
+            layer: Some(1),
+            act_common_params: Some("1003#3".into()),
+            ..Default::default()
+        };
+        let entity = FightEntityInfo {
+            uid: Some(10),
+            position: Some(1),
+            current_hp: Some(1000),
+            buffs: vec![marker],
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![entity],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let event = BattleEvent::FieldChanged(crate::engine::event::payload::FieldChangeEvent {
+            origin: FIELD_ORIGIN,
+            team: 1,
+            kind: crate::engine::manager::field::FieldChangeKind::Level,
+            field_id: 30003,
+            before_level: 2,
+            after_level: 3,
+            before_progress: 80,
+            after_progress: 100,
+            overflow: 0,
+        });
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        });
+        invocation.condition_key = Some(key);
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Event(event),
+        )
+        .unwrap();
+        let [RuleOp::Command(BattleCommand::Buff(BuffCommand::AddSpecialCount(count)))]: [RuleOp;
+            1] = ops.try_into().ok().unwrap()
+        else {
+            panic!("expected routed special count for field driver {driver}");
+        };
+        assert_eq!((count.count, count.target_uid), (5, 10));
+        let changes = managers
+            .execute_buff(BuffCommand::AddSpecialCount(count))
+            .unwrap();
+        assert_eq!(changes.change.refreshed.len(), 1);
+        assert_eq!(managers.buff.special_count(10, &[31070111]), 8);
+        assert_eq!(
+            changes.decryption_key.is_some(),
+            should_publish,
+            "Field driver {driver} receipt ownership"
+        );
+    }
+}
+
 fn eureka_event(delta: i32) -> BattleEvent {
     let before = if delta < 0 { 2 } else { 1 };
     BattleEvent::EurekaChanged(crate::engine::event::payload::EurekaChangeEvent {

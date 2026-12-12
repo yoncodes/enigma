@@ -275,7 +275,7 @@ fn field_level_decryption_key_receipt_is_ordinary() {
             ..Default::default()
         };
         let mut managers = BattleManagers::seeded(&fight);
-        let operations = super::super::rule_ops(
+        let operations = Handler::emit_ops_with_publication(
             BehaviorOpContext {
                 source_uid: 10,
                 source_team: 1,
@@ -290,6 +290,11 @@ fn field_level_decryption_key_receipt_is_ordinary() {
                 target: &mut TargetContext::default(),
             },
             &behavior,
+            if event.is_some() {
+                SpecialCountPublication::FieldLevelDecryptionKey
+            } else {
+                SpecialCountPublication::CountOnly
+            },
         )
         .unwrap();
         let [RuleOp::Command(BattleCommand::Buff(command))]: [RuleOp; 1] =
@@ -397,7 +402,7 @@ fn round_end_decryption_key_receipt_requires_committed_analysis() {
         let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
         let mut modifiers = SkillModifiers::default();
         let mut target = TargetContext::default();
-        let ops = Handler::emit_ops_with_round_end_publication(
+        let ops = Handler::emit_ops_with_publication(
             BehaviorOpContext {
                 source_uid: 10,
                 source_team: 1,
