@@ -24,6 +24,7 @@ pub struct BuffChanges {
     pub publish_part: BuffPublishPart,
     pub replaced_uids: Vec<i64>,
     pub leading_pre_markers: bool,
+    pub decryption_key_target: Option<i64>,
     wire_visible: bool,
 }
 
@@ -230,6 +231,7 @@ impl BuffChanges {
             publish_part: BuffPublishPart::Whole,
             replaced_uids: Vec::new(),
             leading_pre_markers: false,
+            decryption_key_target: None,
             wire_visible: true,
         }
     }

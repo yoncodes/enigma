@@ -302,21 +302,29 @@ impl BuffManager {
                     ..Default::default()
                 },
             ),
-            BuffPlanAction::AddSpecialCount(plan) => BuffChanges::new(
-                catalog,
-                origin,
-                BuffReplaceResult {
-                    removed: Vec::new(),
-                    added: None,
-                    refreshed: self.add_special_count(
-                        plan.target_uid,
-                        &plan.marker_ids,
-                        plan.count,
-                    ),
-                    rejected: None,
-                    fanout: Vec::new(),
-                },
-            ),
+            BuffPlanAction::AddSpecialCount(plan) => {
+                let refreshed =
+                    self.add_special_count(plan.target_uid, &plan.marker_ids, plan.count);
+                let decryption_key_target = match plan.publication {
+                    SpecialCountPublication::DecryptionKey if !refreshed.is_empty() => {
+                        Some(plan.target_uid)
+                    }
+                    _ => None,
+                };
+                let mut changes = BuffChanges::new(
+                    catalog,
+                    origin,
+                    BuffReplaceResult {
+                        removed: Vec::new(),
+                        added: None,
+                        refreshed,
+                        rejected: None,
+                        fanout: Vec::new(),
+                    },
+                );
+                changes.decryption_key_target = decryption_key_target;
+                changes
+            }
             BuffPlanAction::ReserveChildUids(plan) => {
                 for uid in plan.uids {
                     super::uid_policy::commit(self, plan.target_uid, uid);

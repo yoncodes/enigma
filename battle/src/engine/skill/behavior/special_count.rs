@@ -1,3 +1,5 @@
+use crate::engine::event::kind::EventKind;
+use crate::engine::manager::buff::SpecialCountPublication;
 use crate::engine::skill::{
     behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
     effect::ParsedBehavior,
@@ -74,6 +76,10 @@ impl BehaviorHandler for Handler {
                     )));
                 }
                 if special_count > 0 && !marker_ids.is_empty() {
+                    let publication = match context.event.map(|event| event.kind()) {
+                        Some(EventKind::RoundEnd) => SpecialCountPublication::DecryptionKey,
+                        _ => SpecialCountPublication::CountOnly,
+                    };
                     ops.push(RuleOp::Command(BattleCommand::Buff(
                         crate::engine::manager::buff::BuffCommand::AddSpecialCount(
                             crate::engine::manager::buff::BuffSpecialCount {
@@ -81,6 +87,7 @@ impl BehaviorHandler for Handler {
                                 target_uid: context.target_uid,
                                 marker_ids,
                                 count: special_count,
+                                publication,
                             },
                         ),
                     )));
@@ -105,6 +112,7 @@ impl BehaviorHandler for Handler {
                             target_uid: context.target_uid,
                             marker_ids,
                             count,
+                            publication: SpecialCountPublication::CountOnly,
                         },
                     ),
                 ))])

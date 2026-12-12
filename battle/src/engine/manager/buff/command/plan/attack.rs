@@ -578,6 +578,7 @@ impl BuffManager {
                         target_uid: update.target_uid,
                         marker_ids: update.marker_ids,
                         count: update.count,
+                        publication: update.publication,
                     }),
                 )
             }

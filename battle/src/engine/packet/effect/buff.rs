@@ -157,6 +157,14 @@ impl EffectPacket {
             changes,
             changes.pre_add_refreshes..change.refreshed.len(),
         ));
+        if let Some(target_uid) = changes.decryption_key_target {
+            effects.push(Self::buff_marker(&BuffMarkerResult {
+                target_uid,
+                effect_type: EffectType::Getsecretkey as i32,
+                effect_num: 0,
+                buff_act_id: 0,
+            }));
+        }
         effects
     }
 

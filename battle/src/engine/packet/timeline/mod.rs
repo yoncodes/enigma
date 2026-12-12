@@ -100,13 +100,29 @@ fn project_frame(
             skill_id,
             card_index,
             target_uid,
-        } => Ok(Some(normalize_framed_step(EffectPacket::skill_fight_step(
-            *skill_id,
-            *source_uid,
-            target_uid.unwrap_or_default(),
-            *card_index,
-            effects,
-        )))),
+        } => {
+            let mut step = normalize_framed_step(EffectPacket::skill_fight_step(
+                *skill_id,
+                *source_uid,
+                target_uid.unwrap_or_default(),
+                *card_index,
+                effects,
+            ));
+            let reports_key_gain = frame.items.iter().any(|item| {
+                let FrameItem::Change(change) = item else {
+                    return false;
+                };
+                matches!(
+                    change.as_ref(),
+                    BattleChange::Buff(changes)
+                        if changes.is_wire_visible() && changes.decryption_key_target.is_some()
+                )
+            });
+            if reports_key_gain {
+                step.fake_timeline = Some(true);
+            }
+            Ok(Some(step))
+        }
         FrameOwner::ConduitSkill {
             source_uid,
             skill_id,

@@ -209,3 +209,129 @@ fn configured_special_count_transfer_unit_is_not_collapsed_to_one() {
         )) if change.count == 5
     ));
 }
+
+#[test]
+fn round_end_decryption_key_receipt_requires_committed_analysis() {
+    use crate::engine::{
+        event::{kind::EventKind, payload::BattleEvent},
+        packet::timeline::project_test,
+        runtime::{
+            change::BattleChange,
+            record::{FrameItem, FrameOwner, FrameTrigger, SemanticFrame},
+        },
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let spec = ParsedBehavior::new(60205, "AddBuffAndAddSpecialCount", vec![90071, 5, 1]).spec;
+    let behavior = ParsedBehavior::from_spec(
+        spec,
+        vec![90071, 5, 1],
+        vec![
+            "90071".into(),
+            "5".into(),
+            "1".into(),
+            "31070111,31070121".into(),
+        ],
+    );
+    let event = BattleEvent::Kind(EventKind::RoundEnd);
+    for marker_ids in [&[][..], &[31070111, 31070121][..]] {
+        let mut buffs = vec![BuffInfo {
+            uid: Some(1),
+            from_uid: Some(10),
+            buff_id: Some(90071),
+            layer: Some(5),
+            ..Default::default()
+        }];
+        buffs.extend(
+            marker_ids
+                .iter()
+                .enumerate()
+                .map(|(index, &buff_id)| BuffInfo {
+                    uid: Some(index as i64 + 2),
+                    from_uid: Some(10),
+                    buff_id: Some(buff_id),
+                    layer: Some(1),
+                    act_common_params: Some("1003#1".into()),
+                    ..Default::default()
+                }),
+        );
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::default();
+        let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+        let mut modifiers = SkillModifiers::default();
+        let mut target = TargetContext::default();
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 31070143,
+                transfer_count: 2,
+                event: Some(&event),
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+        let items = ops
+            .into_iter()
+            .map(|op| {
+                let RuleOp::Command(BattleCommand::Buff(command)) = op else {
+                    panic!("expected a buff command");
+                };
+                let changes = managers.execute_buff(command).unwrap();
+                FrameItem::Change(Box::new(BattleChange::Buff(Box::new(changes))))
+            })
+            .collect();
+        let steps = project_test(&[SemanticFrame {
+            owner: FrameOwner::Skill {
+                source_uid: 10,
+                skill_id: 31070143,
+                card_index: 0,
+                target_uid: Some(10),
+            },
+            trigger: FrameTrigger::Event(event.clone()),
+            items,
+        }])
+        .unwrap();
+        let [step] = steps.as_slice() else {
+            panic!("expected one skill frame");
+        };
+        let effects = &step.act_effect;
+        let gains_key = !marker_ids.is_empty();
+        assert_eq!(step.fake_timeline, Some(gains_key));
+        assert_eq!(effects.len(), 1 + marker_ids.len() + usize::from(gains_key));
+        assert_eq!(effects[0].effect_type, Some(EffectType::Buffupdate as i32));
+        let dynamo = effects[0].buff.as_ref().unwrap();
+        assert_eq!(dynamo.buff_id, Some(90071));
+        assert_eq!(dynamo.layer, Some(15));
+        for (&marker_id, effect) in marker_ids.iter().zip(&effects[1..]) {
+            assert_eq!(effect.effect_type, Some(EffectType::Buffupdate as i32));
+            let buff = effect.buff.as_ref().unwrap();
+            assert_eq!(buff.buff_id, Some(marker_id));
+            assert_eq!(buff.act_common_params.as_deref(), Some("1003#3"));
+        }
+        if gains_key {
+            let receipt = effects.last().unwrap();
+            assert_eq!(receipt.effect_type, Some(EffectType::Getsecretkey as i32));
+            assert_eq!(receipt.target_id, Some(10));
+        }
+    }
+}

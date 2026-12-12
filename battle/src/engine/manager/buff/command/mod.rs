@@ -307,12 +307,19 @@ pub struct BuffRefreshDurationBySelector {
     pub minimum_duration: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpecialCountPublication {
+    CountOnly,
+    DecryptionKey,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuffSpecialCount {
     pub origin: CommandOrigin,
     pub target_uid: i64,
     pub marker_ids: Vec<i32>,
     pub count: i32,
+    pub publication: SpecialCountPublication,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -882,6 +889,7 @@ struct SpecialCountPlan {
     target_uid: i64,
     marker_ids: Vec<i32>,
     count: i32,
+    publication: SpecialCountPublication,
 }
 
 #[derive(Debug, Clone)]

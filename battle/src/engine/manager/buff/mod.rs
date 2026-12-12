@@ -43,6 +43,7 @@ pub use command::{
     BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
     BuffReplacementParts, BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount,
     DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant, SourceRelativeBuffGrant,
+    SpecialCountPublication,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
