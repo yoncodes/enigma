@@ -58,6 +58,10 @@ pub(crate) fn state(
         .transpose()
 }
 
+pub(crate) fn held(buffs: &crate::engine::manager::buff::BuffManager, owner_uid: i64) -> bool {
+    buffs.has_buff_act_kind(owner_uid, BuffActKind::LostHpToFakeHp)
+}
+
 fn feature(
     managers: &BattleManagers,
     owner_uid: i64,

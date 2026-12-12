@@ -227,9 +227,9 @@ impl BattleManagers {
                     damage.target_uid,
                 )
                 .is_some()
-                || self.buff.has_buff_act_kind(
+                || crate::engine::skill::buff_act::lost_hp_to_fake_hp::held(
+                    &self.buff,
                     damage.target_uid,
-                    crate::engine::skill::buff_act::registry::BuffActKind::LostHpToFakeHp,
                 )
                 || !self
                     .team_shared_shield_plans(hp, damage.target_uid, target_count)
@@ -455,9 +455,9 @@ impl BattleManagers {
         };
         if let Some(crossing) = toughness
             && crossing.point_delta > 0
-            && self.buff.has_buff_act_kind(
+            && crate::engine::skill::buff_act::toughness::records_overflow(
+                &self.buff,
                 crossing.target_uid,
-                crate::engine::skill::buff_act::registry::BuffActKind::ToughnessOverflowRecord,
             )
         {
             self.toughness.record_crossing(crossing);
@@ -557,19 +557,13 @@ impl BattleManagers {
             .buff
             .active_features(hp)
             .into_iter()
-            .filter(|feature| {
-                feature.team_type == team
-                    && feature.owner_alive
-                    && crate::engine::skill::buff_act::is_kind(
-                        feature,
-                        crate::engine::skill::buff_act::registry::BuffActKind::TeamShareShield,
-                    )
-            })
+            .filter(|feature| feature.team_type == team && feature.owner_alive)
             .filter_map(|feature| {
-                let block_rate = crate::engine::skill::buff_act::team_share_shield::block_rate(
-                    feature.values.get(1..)?,
-                    target_count,
-                )?;
+                let block_rate =
+                    crate::engine::skill::buff_act::team_share_shield::feature_block_rate(
+                        &feature,
+                        target_count,
+                    )?;
                 let buff_act_id = feature.act_id()?;
                 let current = self
                     .buff
