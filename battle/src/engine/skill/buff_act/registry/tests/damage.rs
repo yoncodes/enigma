@@ -333,3 +333,23 @@ fn rapport_scaled_critical_defense_is_an_exact_add_only_consumer() {
     assert!(find(1029, "AddAttrByOtherBuffLayer").is_some());
     assert!(find(1036, "AddAttrByOtherBuffLayer").is_some());
 }
+
+#[test]
+fn healing_taken_terms_are_declared_on_burn_injury_and_missing_hp_cure() {
+    assert!(matches!(
+        crate::engine::skill::buff_act::registry::healing_taken(726, "Burn"),
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::Lowest(_))
+    ));
+    assert!(matches!(
+        crate::engine::skill::buff_act::registry::healing_taken(601, "Injury"),
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::Sum(
+            _
+        ))
+    ));
+    assert!(matches!(
+        crate::engine::skill::buff_act::registry::healing_taken(1011, "CureUpByLostHp"),
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::Sum(
+            _
+        ))
+    ));
+}

@@ -52,7 +52,7 @@ buff_act_definitions! {
         supports: buff_act::revive::supports_dying_heal, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1010, "DyingHealDisperse1"), &[EffectType::None as i32]));
     (1011, "CureUpByLostHp") => CureUpByLostHp,
         supports: |args| matches!(args, [base, per_step, max_steps, step_size] if *base >= 0 && *per_step >= 0 && *max_steps >= 0 && *step_size > 0),
-        state_consumer: true,
+        state_consumer: true, healing_taken: buff_act::registry::HealingTaken::Sum(buff_act::cure_up_by_lost_hp::healing_taken),
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1011, "CureUpByLostHp"), &[EffectType::Cureupbylosthp as i32]));
     (1019, "LostHpCountAddBuff") => LostHpCountAddBuff,
         events: [EventKind::HpLost],

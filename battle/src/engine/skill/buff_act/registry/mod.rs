@@ -210,6 +210,10 @@ pub(crate) fn defeating_hit_charge(opcode: i32, type_name: &str) -> Option<Defea
     find(opcode, type_name)?.state.defeating_hit_charge
 }
 
+pub(crate) fn healing_taken(opcode: i32, type_name: &str) -> Option<HealingTaken> {
+    find(opcode, type_name)?.state.healing_taken
+}
+
 #[cfg(test)]
 pub fn has_destination(opcode: i32, type_name: &str, args: &[i32]) -> bool {
     destination(None, opcode, type_name, args, None).is_some()

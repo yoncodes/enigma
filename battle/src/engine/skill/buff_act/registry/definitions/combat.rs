@@ -153,7 +153,7 @@ buff_act_definitions! {
             .with_untagged_grant_marker());
     (726, "Burn") => Burn, stat_read: OnTrigger,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
+        supports: |_| true, healing_taken: buff_act::registry::HealingTaken::Lowest(buff_act::damage_over_time::burn_healing_taken), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
     (728, "ChangeRemoveBuffUseSkillParam") => ChangeRemoveBuffUseSkillParam,
         effect_time_subscription: false,
         supports: buff_act::change_remove_buff_use_skill_param::supports,

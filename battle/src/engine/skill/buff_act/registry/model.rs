@@ -70,6 +70,14 @@ pub type SetupHandler = for<'a> fn(&SetupContext<'a>) -> Option<Vec<RuleOp>>;
 pub type SupportsHandler = fn(&[i32]) -> bool;
 
 pub type DefeatingHitCharge = fn(&BattleManagers, &ActiveBuffFeature) -> Option<RuleOp>;
+pub type HealingTakenReader = fn(&ActiveBuffFeature, i32) -> Option<i32>;
+
+#[derive(Debug, Clone, Copy)]
+pub enum HealingTaken {
+    Sum(HealingTakenReader),
+    Lowest(HealingTakenReader),
+}
+
 pub type CarrierSupport = fn(&config::GameDB, &config::skill_buff::SkillBuff) -> bool;
 pub type RawSupportsHandler = fn(Option<&config::GameDB>, &str) -> bool;
 pub type FeatureParser = fn(&[String]) -> Option<Vec<i32>>;
@@ -261,6 +269,7 @@ pub struct BuffActStateDefinition {
     pub grant_params: Option<GrantParams>,
     pub settles_outside_round_start_frame: bool,
     pub(crate) defeating_hit_charge: Option<DefeatingHitCharge>,
+    pub(crate) healing_taken: Option<HealingTaken>,
     pub initial: Option<BuffActInitialStateRule>,
 }
 

@@ -7,7 +7,6 @@ use crate::engine::{
     },
     skill::{
         behavior::BehaviorOpContext,
-        buff_act::{is_kind, registry::BuffActKind},
         effect::ParsedBehavior,
         rule::{
             CommandOrigin,
@@ -159,53 +158,35 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
     } else {
         0
     };
-    let injury = injury_rate(target_uid, managers);
-    let healing_taken: i32 = managers
+    let mut sum = 0_i32;
+    let mut lowest: Option<i32> = None;
+    for feature in managers
         .buff
         .active_features(&managers.hp)
         .into_iter()
-        .filter(|feature| {
-            feature.owner_uid == target_uid && is_kind(feature, BuffActKind::CureUpByLostHp)
-        })
-        .filter_map(|feature| {
-            let [_, base, per_bucket, max_buckets, bucket_size, ..] = feature.values.as_slice()
-            else {
-                return None;
-            };
-            Some(
-                base + per_bucket
-                    * (missing_permille / (*bucket_size).max(1)).min((*max_buckets).max(0)),
-            )
-        })
-        .sum::<i32>()
-        - burn_healing_taken_reduction(target_uid, managers);
-    let healing_taken = healing_taken.saturating_sub(injury);
+        .filter(|feature| feature.owner_uid == target_uid)
+    {
+        let Some(term) = feature.act_id().and_then(|opcode| {
+            crate::engine::skill::buff_act::registry::healing_taken(opcode, &feature.act_type)
+        }) else {
+            continue;
+        };
+        match term {
+            crate::engine::skill::buff_act::registry::HealingTaken::Sum(read) => {
+                sum += read(&feature, missing_permille).unwrap_or_default();
+            }
+            crate::engine::skill::buff_act::registry::HealingTaken::Lowest(read) => {
+                if let Some(value) = read(&feature, missing_permille) {
+                    lowest = Some(lowest.map_or(value, |current| current.min(value)));
+                }
+            }
+        }
+    }
+    let healing_taken = sum.saturating_add(lowest.unwrap_or_default());
     (
         1000_i32.saturating_add(healing_done).max(0),
         1000_i32.saturating_add(healing_taken).max(0),
     )
-}
-
-// Burn's first argument is its Healing Taken reduction, which does not stack.
-fn burn_healing_taken_reduction(target_uid: i64, managers: &BattleManagers) -> i32 {
-    managers
-        .buff
-        .active_features(&managers.hp)
-        .into_iter()
-        .filter(|feature| feature.owner_uid == target_uid && is_kind(feature, BuffActKind::Burn))
-        .filter_map(|feature| feature.values.get(1).copied())
-        .max()
-        .unwrap_or_default()
-}
-
-fn injury_rate(target_uid: i64, managers: &BattleManagers) -> i32 {
-    managers
-        .buff
-        .active_features(&managers.hp)
-        .into_iter()
-        .filter(|feature| feature.owner_uid == target_uid && is_kind(feature, BuffActKind::Injury))
-        .filter_map(|feature| feature.values.get(1).copied())
-        .sum()
 }
 
 pub(super) fn amount(

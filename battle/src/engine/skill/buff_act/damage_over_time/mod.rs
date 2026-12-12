@@ -388,5 +388,13 @@ fn settled_layer(kind: DamageOverTimeKind, args: &[i32], current: i32) -> Option
     }
 }
 
+// Burn's first argument is its Healing Taken reduction, which does not stack.
+pub(crate) fn burn_healing_taken(
+    feature: &crate::engine::manager::buff::ActiveBuffFeature,
+    _missing_permille: i32,
+) -> Option<i32> {
+    feature.values.get(1).map(|value| value.saturating_neg())
+}
+
 #[cfg(test)]
 mod tests;

@@ -192,6 +192,6 @@ buff_act_definitions! {
         supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(520, "RealHarmFix"), &[EffectType::Realharmfix as i32]));
     (522, "RealHarmSkillEffectFix") => RealHarmSkillEffectFix, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(522, "RealHarmSkillEffectFix"), &[EffectType::Realharmskilleffectfix as i32]));
     (601, "Injury") => Injury, effect_time_subscription: false,
-        supports: |args| matches!(args, [value] if *value != 0), state_consumer: true,
+        supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, healing_taken: buff_act::registry::HealingTaken::Sum(buff_act::injury::healing_taken),
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(601, "Injury"), &[EffectType::Injury as i32]));
 }
