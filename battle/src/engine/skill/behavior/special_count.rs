@@ -1,12 +1,15 @@
 use crate::engine::{
     event::{
         kind::EventKind,
-        payload::{BattleEvent, FieldChangeEvent},
+        payload::{BattleEvent, BuffChangeEvent, FieldChangeEvent},
     },
     manager::{buff::SpecialCountPublication, field::FieldChangeKind},
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-        condition::registry::{ROUND_END_KEY, find_key},
+        condition::{
+            ParsedConditionKind,
+            registry::{BUFF_ID_ADD_KEY, FIELD_PRESENT_PREDICATE_KEY, ROUND_END_KEY, find_key},
+        },
         effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::{
             DefinitionKey, RuleReferences,
@@ -47,6 +50,38 @@ pub(super) fn supports_rate(behavior: &ParsedBehavior) -> bool {
         (Some(rate), Some(marker_ids))
             if rate != 0 && marker_ids.iter().all(|marker_id| *marker_id > 0)
     )
+}
+
+fn supports_analysis_entry_receipt(
+    context: &BehaviorOpContext<'_>,
+    slot: &SkillEffectSlot,
+    gain: &BuffChangeEvent,
+) -> bool {
+    let Some(field) = context.managers.field.get(context.source_team) else {
+        return false;
+    };
+    gain.target_uid == context.source_uid
+        && gain.target_uid == context.target_uid
+        && gain.after_amount > gain.before_amount
+        && slot
+            .behavior
+            .arg_list(1)
+            .is_some_and(|ids| ids == [gain.buff_id])
+        && slot.conditions.iter().any(|condition| {
+            BUFF_ID_ADD_KEY.matches(condition.opcode, &condition.type_name)
+                && matches!(
+                    &condition.kind,
+                    ParsedConditionKind::BuffAdded(ids) if ids.as_slice() == [gain.buff_id]
+                )
+        })
+        && slot.conditions.iter().any(|condition| {
+            FIELD_PRESENT_PREDICATE_KEY.matches(condition.opcode, &condition.type_name)
+                && matches!(
+                    &condition.kind,
+                    ParsedConditionKind::InMagicCircleId(ids)
+                        if ids.contains(&field.definition.field_id)
+                )
+        })
 }
 
 impl Handler {
@@ -178,6 +213,15 @@ impl BehaviorHandler for Handler {
                     .is_some_and(|rule| rule.opens_field_level_grant) =>
             {
                 SpecialCountPublication::FieldLevelDecryptionKey
+            }
+            (
+                BehaviorKind::AddBuffSpecialCount,
+                Some(BUFF_ID_ADD_KEY),
+                Some(BattleEvent::BuffAdded(gain)),
+            ) if supports_analysis_entry_receipt(&context, slot, gain) => {
+                SpecialCountPublication::AnalysisEntryDecryptionKey {
+                    marker_uid: gain.buff_uid,
+                }
             }
             _ => SpecialCountPublication::CountOnly,
         };

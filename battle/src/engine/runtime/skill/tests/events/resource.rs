@@ -255,6 +255,155 @@ fn field_level_key_receipt_requires_exact_subscription() {
     }
 }
 
+#[test]
+fn analysis_entry_decryption_key_receipt_is_routed() {
+    use crate::engine::{
+        event::payload::{BuffChangeEvent, BuffExpiry},
+        manager::field::{FieldCommand, FieldDefinition, FieldOperation},
+    };
+    crate::test_support::init_config();
+    for (marker_id, prefix, field_id, field_gate, seeded, added, expect_count, expect_receipt) in [
+        (31070111, 1003, 0, true, true, true, false, false),
+        (31070111, 1003, 30002, true, true, true, false, false),
+        (31070111, 1003, 30003, true, true, false, false, false),
+        (31070111, 1003, 30003, false, true, true, true, false),
+        (31070111, 1003, 30003, true, false, true, true, false),
+        (31070111, 1003, 30003, true, true, true, true, true),
+        (31070121, 1003, 30003, true, true, true, true, true),
+        (31070131, 1002, 30003, true, true, true, true, true),
+    ] {
+        let args = vec![5];
+        let spec = ParsedBehavior::new(60204, "AddBuffSpecialCount", args.clone()).spec;
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::from_spec(spec, args, vec!["5".into(), marker_id.to_string()]),
+            TargetRequest::self_only(),
+        );
+        let expression = if field_gate {
+            format!("10#{marker_id}&542004#30003")
+        } else {
+            format!("10#{marker_id}")
+        };
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), &expression);
+        slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &slot.conditions,
+            Default::default(),
+        );
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 31070141,
+            slots: vec![slot],
+        });
+        let buffs = seeded
+            .then(|| BuffInfo {
+                uid: Some(2),
+                from_uid: Some(10),
+                buff_id: Some(marker_id),
+                layer: Some(1),
+                act_common_params: Some(format!("{prefix}#0")),
+                ..Default::default()
+            })
+            .into_iter()
+            .collect();
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    current_hp: Some(1000),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        if field_id != 0 {
+            managers
+                .execute_field(FieldCommand {
+                    origin: FIELD_ORIGIN,
+                    team: 1,
+                    operation: FieldOperation::DeployIfAbsent {
+                        definition: FieldDefinition {
+                            field_id,
+                            duration: 3,
+                        },
+                        create_uid: 10,
+                        initial_level: if field_id == 30003 { 3 } else { 2 },
+                        thresholds: Vec::new(),
+                    },
+                })
+                .unwrap();
+        }
+        let gain = BuffChangeEvent {
+            source_uid: 10,
+            target_uid: 10,
+            buff_uid: 2,
+            buff_id: marker_id,
+            before_amount: i32::from(!added),
+            after_amount: 1,
+            added_type_total: None,
+            act_id: 0,
+            act_value: 0,
+            replaced_fixed_max_hp: None,
+            replaced_buff_id: None,
+            depleted_by: None,
+            expiry: BuffExpiry::None,
+        };
+        let event = if added {
+            BattleEvent::BuffAdded(gain)
+        } else {
+            BattleEvent::BuffChanged(gain)
+        };
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: 10,
+            skill_id: 31070141,
+        });
+        invocation.condition_key = Some(DefinitionKey::new(10, "BuffIdAdd"));
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Event(event),
+        )
+        .unwrap();
+        if !expect_count {
+            assert!(
+                ops.is_empty(),
+                "{expression}, field {field_id}, added {added}"
+            );
+            continue;
+        }
+        let [RuleOp::Command(BattleCommand::Buff(BuffCommand::AddSpecialCount(count)))]: [RuleOp;
+            1] = ops.try_into().ok().unwrap()
+        else {
+            panic!("expected routed special count");
+        };
+        assert_eq!(
+            (count.count, count.target_uid, count.marker_ids.as_slice()),
+            (5, 10, &[marker_id][..])
+        );
+        let changes = managers
+            .execute_buff(BuffCommand::AddSpecialCount(count))
+            .unwrap();
+        assert_eq!(changes.change.refreshed.len(), usize::from(seeded));
+        assert_eq!(
+            managers.buff.special_count(10, &[marker_id]),
+            if seeded { 5 } else { 0 }
+        );
+        assert_eq!(
+            changes.decryption_key.map(|receipt| receipt.target_uid()),
+            expect_receipt.then_some(10),
+            "Analysis-entry receipt for {marker_id}, field {field_id}, gate {field_gate}"
+        );
+    }
+}
+
 fn eureka_event(delta: i32) -> BattleEvent {
     let before = if delta < 0 { 2 } else { 1 };
     BattleEvent::EurekaChanged(crate::engine::event::payload::EurekaChangeEvent {

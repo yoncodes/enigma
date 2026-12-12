@@ -313,6 +313,12 @@ impl BuffManager {
                     (SpecialCountPublication::FieldLevelDecryptionKey, false) => {
                         Some(DecryptionKeyReceipt::FieldLevel(plan.target_uid))
                     }
+                    (SpecialCountPublication::AnalysisEntryDecryptionKey { marker_uid }, false) => {
+                        refreshed
+                            .iter()
+                            .any(|refresh| refresh.after.uid == Some(marker_uid))
+                            .then_some(DecryptionKeyReceipt::AnalysisEntry(plan.target_uid))
+                    }
                 };
                 let mut changes = BuffChanges::new(
                     catalog,

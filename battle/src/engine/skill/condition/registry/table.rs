@@ -422,13 +422,13 @@ condition_definitions! {
     [542203, 542903] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [542210] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542402] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
-    [542004] "InMagicCircleId" => magic_circle::present, predicate(&[EventKind::FieldChanged]);
+    [542004 as FIELD_PRESENT_PREDICATE_KEY] "InMagicCircleId" => magic_circle::present, predicate(&[EventKind::FieldChanged]);
     [542212] "InMagicCircleId" => magic_circle::active, strict_arguments(predicate(&[EventKind::AllyAction]));
     [542301] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [542304] "InMagicCircleId" => magic_circle::present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [711039] "AddMagicCircle" => magic_circle::added, opens_field_level_grant(timed_array_deployment(event_trigger(EventKind::FieldChanged, None)));
     [712040] "RemoveMagicCircle" => magic_circle::removed, event_trigger(EventKind::FieldChanged, None);
-    [10] "BuffIdAdd" => buff::buff_added, enemy_buff_family_self_grant(reactivates_on(event_trigger(EventKind::BuffChanged, None), &[EventKind::BuffAdded]));
+    [10 as BUFF_ID_ADD_KEY] "BuffIdAdd" => buff::buff_added, enemy_buff_family_self_grant(reactivates_on(event_trigger(EventKind::BuffChanged, None), &[EventKind::BuffAdded]));
     [88] "BuffTypeAdd" => buff::buff_type_added, event_trigger(EventKind::BuffAdded, None);
     [49] "BuffIdDel" => buff::buff_removed, event_trigger(EventKind::BuffRemoved, None);
     [515005] "BuffIdExpireOnly" => buff::buff_expired, reaction_targets_owner_on_side(in_event_sibling_frame(event_trigger(EventKind::BuffRemoved, None)));
