@@ -392,6 +392,7 @@ pub struct HandCardRankUp {
     pub origin: CommandOrigin,
     pub owner_uid: i64,
     pub hand_index: usize,
+    pub target_rank: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

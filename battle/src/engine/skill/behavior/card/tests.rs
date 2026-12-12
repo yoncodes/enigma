@@ -650,6 +650,7 @@ fn card_level_change_rejects_unsupported_mode_three_variants() {
         vec![2, 1, 1],
         vec![3, 1],
         vec![3, 1, 1, 1],
+        vec![1, 0, 1],
     ] {
         let behavior = ParsedBehavior::new(50011, "CardLevelChange", args);
         assert!(!supports_card_level_change(&behavior));

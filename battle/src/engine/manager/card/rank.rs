@@ -309,6 +309,7 @@ impl CardManager {
         &mut self,
         owner_uid: i64,
         hand_index: usize,
+        target_rank: Option<i32>,
     ) -> Result<CardRankChange, CardCommandError> {
         let card = self
             .deck
@@ -317,15 +318,27 @@ impl CardManager {
             .filter(|card| card.uid == Some(owner_uid) && !card.temp_card.unwrap_or_default())
             .ok_or(CardCommandError::InvalidCommand)?;
         let skill_id = card.skill_id.ok_or(CardCommandError::InvalidCommand)?;
-        let next_skill_id = self
-            .rank_up
-            .get(&(owner_uid, skill_id))
-            .copied()
-            .ok_or(CardCommandError::InvalidCommand)?;
-        let rank_delta = self.skill_rank(next_skill_id) - self.skill_rank(skill_id);
-        if rank_delta <= 0 {
+        let original_skill_id = skill_id;
+        let mut skill_id = skill_id;
+        let mut rank_delta = 0;
+        while let Some(next) = self.rank_up.get(&(owner_uid, skill_id)).copied() {
+            let next_rank = self.skill_rank(next);
+            if next_rank <= self.skill_rank(skill_id) {
+                break;
+            }
+            if target_rank.is_some_and(|target| next_rank > target) {
+                break;
+            }
+            rank_delta += next_rank - self.skill_rank(skill_id);
+            skill_id = next;
+            if target_rank.is_none() {
+                break;
+            }
+        }
+        if skill_id == original_skill_id {
             return Err(CardCommandError::InvalidCommand);
         }
+        let next_skill_id = skill_id;
         let card = self
             .deck
             .hand_mut()

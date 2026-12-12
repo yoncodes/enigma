@@ -342,9 +342,11 @@ pub(super) fn rank_up_hand(
     manager: &mut CardManager,
     change: HandCardRankUp,
 ) -> Result<CardChanges, CardCommandError> {
-    let rank_results = vec![CardRankResult::Changed(Box::new(
-        manager.rank_up_hand(change.owner_uid, change.hand_index)?,
-    ))];
+    let rank_results = vec![CardRankResult::Changed(Box::new(manager.rank_up_hand(
+        change.owner_uid,
+        change.hand_index,
+        change.target_rank,
+    )?))];
     Ok(CardChanges {
         rank_results,
         ..CardChanges::new(Some(change.origin), CardChangeKind::HandRankChanged)

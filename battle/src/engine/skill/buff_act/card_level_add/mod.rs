@@ -72,6 +72,7 @@ pub fn rule_ops(context: &mut super::registry::RuntimeContext<'_>) -> Option<Vec
                 origin,
                 owner_uid: context.subscriber.owner_uid,
                 hand_index,
+                target_rank: None,
             }),
         )));
         candidates.swap_remove(chosen);
