@@ -268,6 +268,10 @@ fn initializes_common_params_for_stateful_buff_acts() {
         "1003#0"
     );
     assert_eq!(
+        initial_act_common_params(config::get(), "1002#31070151#1#202#1#10"),
+        "1002#0"
+    );
+    assert_eq!(
         initial_act_common_params(config::get(), "10000"),
         "10000#1,0,0"
     );

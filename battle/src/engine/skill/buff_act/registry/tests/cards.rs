@@ -244,7 +244,7 @@ fn grant_policies_are_declared_by_their_own_acts() {
     );
     assert_eq!(
         declared(|definition| definition.state.initial_common_params == Some("0")),
-        [770, 806, 1003, 1004]
+        [770, 806, 1002, 1003, 1004]
     );
     assert_eq!(
         declared(|definition| definition.state.initial_common_params == Some("1,0,0")),

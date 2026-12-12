@@ -62,9 +62,12 @@ impl BuffManager {
             }) else {
                 continue;
             };
+            let Some((act_id, value)) = active.special_count_state() else {
+                continue;
+            };
             let before = active.buff.clone();
-            let value = special_count_value(active.buff.act_common_params.as_deref()) + count;
-            active.buff.act_common_params = Some(format!("{}#{value}", special_count_act_id()));
+            let value = value + count;
+            active.buff.act_common_params = Some(format!("{act_id}#{value}"));
             changed.push(BuffUpdateResult {
                 source_uid: before.from_uid.unwrap_or_default(),
                 target_uid: owner_uid,
@@ -339,26 +342,42 @@ impl BuffManager {
     }
 }
 
-pub(super) fn special_count_value(raw: Option<&str>) -> i32 {
-    let Some((act_id, value)) = raw.and_then(|raw| raw.split_once('#')) else {
-        return 0;
-    };
-    if act_id.trim().parse() != Ok(special_count_act_id()) {
-        return 0;
-    }
-    value
-        .trim()
-        .parse()
-        .expect("special count params hold an integer count")
-}
+impl ActiveBuff {
+    pub(super) fn special_count_state(&self) -> Option<(i32, i32)> {
+        use crate::engine::skill::buff_act::registry::BuffActKind;
 
-fn special_count_act_id() -> i32 {
-    crate::engine::skill::buff_act::registry::definitions()
-        .find(|definition| {
-            definition.kind
-                == crate::engine::skill::buff_act::registry::BuffActKind::SpecialCountContinueChannelBuff
-        })
-        .expect("the special count act is registered")
-        .key
-        .opcode
+        let mut owners = self
+            .definition
+            .as_ref()?
+            .features()
+            .iter()
+            .filter(|feature| {
+                feature.arguments_supported
+                    && matches!(
+                        feature.kind,
+                        Some(
+                            BuffActKind::SpecialCountCastChannel
+                                | BuffActKind::SpecialCountContinueChannelBuff
+                        )
+                    )
+            });
+        let act_id = owners.next()?.values.first().copied()?;
+        if owners.next().is_some() {
+            return None;
+        }
+        let Some(raw) = self
+            .buff
+            .act_common_params
+            .as_deref()
+            .map(str::trim)
+            .filter(|raw| !raw.is_empty())
+        else {
+            return Some((act_id, 0));
+        };
+        let (owner, value) = raw.split_once('#')?;
+        if owner.trim().parse::<i32>().ok()? != act_id {
+            return None;
+        }
+        Some((act_id, value.trim().parse().ok()?))
+    }
 }

@@ -26,7 +26,8 @@ fn special_count_rate_is_emitted_as_a_skill_modifier() {
                 uid: Some(10),
                 buffs: vec![BuffInfo {
                     uid: Some(1),
-                    buff_id: Some(90071),
+                    buff_id: Some(31070131),
+                    act_common_params: Some("1002#3".into()),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -35,16 +36,15 @@ fn special_count_rate_is_emitted_as_a_skill_modifier() {
         }),
         ..Default::default()
     };
-    let mut managers = BattleManagers::seeded(&fight);
-    managers.buff.add_special_count(10, &[90071], 3);
+    let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::default();
     let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
     let parsed = ParsedBehavior::from_spec(
-        ParsedBehavior::new(60202, "AddSkillRateBySpecialCount", vec![250, 90071]).spec,
-        vec![250, 90071],
-        vec!["250".into(), "90071".into()],
+        ParsedBehavior::new(60202, "AddSkillRateBySpecialCount", vec![1000, 31070131]).spec,
+        vec![1000, 31070131],
+        vec!["1000".into(), "31070131".into()],
     );
 
     let ops = Handler::emit_ops(
@@ -66,7 +66,7 @@ fn special_count_rate_is_emitted_as_a_skill_modifier() {
 
     assert_eq!(ops, Some(Vec::new()));
     assert_eq!(modifiers.rates.len(), 1);
-    assert_eq!(modifiers.rates[0].fixed_value(), Some(750));
+    assert_eq!(modifiers.rates[0].fixed_value(), Some(3000));
     assert_eq!(modifiers.rates[0].target_uid, 0);
 }
 

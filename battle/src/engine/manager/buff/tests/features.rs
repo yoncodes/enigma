@@ -151,33 +151,53 @@ fn visible_stacked_status_count_uses_direct_categories_and_type_ten_layers() {
 
 #[test]
 fn special_count_is_stored_on_the_marker_buff() {
+    init_config();
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
-                buffs: vec![BuffInfo {
-                    uid: Some(1),
-                    buff_id: Some(777),
-                    act_common_params: Some("1003#2".into()),
-                    ..Default::default()
-                }],
+                buffs: vec![
+                    BuffInfo {
+                        buff_id: Some(31070132),
+                        uid: Some(1),
+                        act_common_params: Some("1002#2".into()),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(31070121),
+                        uid: Some(2),
+                        act_common_params: Some("1003#4".into()),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(90071),
+                        uid: Some(3),
+                        act_common_params: Some("1003#70".into()),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             }],
             ..Default::default()
         }),
         ..Default::default()
     };
-    let mut manager = BuffManager::default();
-    manager.seed(&fight);
+    let mut manager = BattleManagers::seeded(&fight).buff;
 
-    let changes = manager.add_special_count(10, &[777], 3);
+    let changes = manager.add_special_count(10, &[31070131, 31070121, 90071], 3);
 
-    assert_eq!(changes.len(), 1);
-    assert_eq!(manager.special_count(10, &[777]), 5);
     assert_eq!(
         changes[0].after.act_common_params.as_deref(),
-        Some("1003#5")
+        Some("1002#5")
     );
+    assert_eq!(
+        changes[1].after.act_common_params.as_deref(),
+        Some("1003#7")
+    );
+    assert_eq!(changes.len(), 2);
+    assert_eq!(manager.special_count(10, &[31070131, 31070121]), 12);
+    assert_eq!(manager.special_count(10, &[90071]), 0);
 }
 
 #[test]

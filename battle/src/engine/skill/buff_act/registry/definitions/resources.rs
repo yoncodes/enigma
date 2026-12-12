@@ -159,6 +159,7 @@ buff_act_definitions! {
         scoped_runtime: |context| buff_act::special_count_cast_channel::scoped_rule_ops(context.subscriber, context.event?, context.catalog),
         supports: |args| matches!(args, [skill_id, ..] if *skill_id > 0),
         references: references_for_feature,
+        initial_common_params: "0",
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[]));
     (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount, initial_common_params: "0";
     (1031, "ConsumeBuffAddBuffContinueChannel") => ConsumeBuffAddBuffContinueChannel,
