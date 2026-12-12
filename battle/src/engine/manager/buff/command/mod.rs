@@ -311,6 +311,22 @@ pub struct BuffRefreshDurationBySelector {
 pub enum SpecialCountPublication {
     CountOnly,
     DecryptionKey,
+    FieldLevelDecryptionKey,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecryptionKeyReceipt {
+    RoundEnd(i64),
+    FieldLevel(i64),
+}
+
+impl DecryptionKeyReceipt {
+    pub fn target_uid(self) -> i64 {
+        match self {
+            DecryptionKeyReceipt::RoundEnd(target_uid)
+            | DecryptionKeyReceipt::FieldLevel(target_uid) => target_uid,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

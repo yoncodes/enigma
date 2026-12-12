@@ -12,6 +12,7 @@ use sonettobuf::{ActEffect, FightStep, MagicCircleInfo};
 use crate::engine::{
     fight::versions::{FightVersion, WireProfile},
     manager::{
+        buff::DecryptionKeyReceipt,
         card::CardChangeKind,
         eureka::EurekaChanges,
         ex_point::ExPointChanges,
@@ -115,7 +116,11 @@ fn project_frame(
                 matches!(
                     change.as_ref(),
                     BattleChange::Buff(changes)
-                        if changes.is_wire_visible() && changes.decryption_key_target.is_some()
+                        if changes.is_wire_visible()
+                            && matches!(
+                                changes.decryption_key,
+                                Some(DecryptionKeyReceipt::RoundEnd(_))
+                            )
                 )
             });
             if reports_key_gain {

@@ -1,11 +1,16 @@
-use crate::engine::event::kind::EventKind;
-use crate::engine::manager::buff::SpecialCountPublication;
-use crate::engine::skill::{
-    behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-    effect::ParsedBehavior,
-    rule::{
-        RuleReferences,
-        output::{BattleCommand, RuleOp},
+use crate::engine::{
+    event::{
+        kind::EventKind,
+        payload::{BattleEvent, FieldChangeEvent},
+    },
+    manager::{buff::SpecialCountPublication, field::FieldChangeKind},
+    skill::{
+        behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
+        effect::ParsedBehavior,
+        rule::{
+            RuleReferences,
+            output::{BattleCommand, RuleOp},
+        },
     },
 };
 
@@ -105,6 +110,17 @@ impl BehaviorHandler for Handler {
                 if count <= 0 || marker_ids.is_empty() {
                     return None;
                 }
+                let publication = match context.event {
+                    Some(BattleEvent::FieldChanged(FieldChangeEvent {
+                        kind: FieldChangeKind::Level,
+                        before_level,
+                        after_level,
+                        ..
+                    })) if after_level > before_level => {
+                        SpecialCountPublication::FieldLevelDecryptionKey
+                    }
+                    _ => SpecialCountPublication::CountOnly,
+                };
                 Some(vec![RuleOp::Command(BattleCommand::Buff(
                     crate::engine::manager::buff::BuffCommand::AddSpecialCount(
                         crate::engine::manager::buff::BuffSpecialCount {
@@ -112,7 +128,7 @@ impl BehaviorHandler for Handler {
                             target_uid: context.target_uid,
                             marker_ids,
                             count,
-                            publication: SpecialCountPublication::CountOnly,
+                            publication,
                         },
                     ),
                 ))])

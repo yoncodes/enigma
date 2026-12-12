@@ -42,8 +42,8 @@ pub use command::{
     BuffGrantUidReservation, BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration,
     BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
     BuffReplacementParts, BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount,
-    DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant, SourceRelativeBuffGrant,
-    SpecialCountPublication,
+    DecryptionKeyReceipt, DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant,
+    SourceRelativeBuffGrant, SpecialCountPublication,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;

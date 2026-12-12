@@ -305,11 +305,14 @@ impl BuffManager {
             BuffPlanAction::AddSpecialCount(plan) => {
                 let refreshed =
                     self.add_special_count(plan.target_uid, &plan.marker_ids, plan.count);
-                let decryption_key_target = match plan.publication {
-                    SpecialCountPublication::DecryptionKey if !refreshed.is_empty() => {
-                        Some(plan.target_uid)
+                let decryption_key = match (plan.publication, refreshed.is_empty()) {
+                    (_, true) | (SpecialCountPublication::CountOnly, false) => None,
+                    (SpecialCountPublication::DecryptionKey, false) => {
+                        Some(DecryptionKeyReceipt::RoundEnd(plan.target_uid))
                     }
-                    _ => None,
+                    (SpecialCountPublication::FieldLevelDecryptionKey, false) => {
+                        Some(DecryptionKeyReceipt::FieldLevel(plan.target_uid))
+                    }
                 };
                 let mut changes = BuffChanges::new(
                     catalog,
@@ -322,7 +325,7 @@ impl BuffManager {
                         fanout: Vec::new(),
                     },
                 );
-                changes.decryption_key_target = decryption_key_target;
+                changes.decryption_key = decryption_key;
                 changes
             }
             BuffPlanAction::ReserveChildUids(plan) => {
