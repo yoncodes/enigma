@@ -10,7 +10,7 @@ use crate::engine::{
     },
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-        buff_act::{is_kind, registry::BuffActKind},
+        buff_act::registry::BuffActKind,
         effect::ParsedBehavior,
         rule::output::{BattleCommand, RuleOp},
     },
@@ -265,7 +265,6 @@ impl BehaviorHandler for Handler {
                     origin::OriginRuntime {
                         managers: context.managers,
                         pool: context.pool,
-                        skill_id: context.active_skill_id,
                         performs_extra_action,
                     },
                     &context.modifiers.attack_attributes,
@@ -340,7 +339,6 @@ impl BehaviorHandler for Handler {
                     origin::OriginRuntime {
                         managers: context.managers,
                         pool: context.pool,
-                        skill_id: context.active_skill_id,
                         performs_extra_action,
                     },
                     &context.modifiers.attack_attributes,
@@ -388,7 +386,6 @@ impl BehaviorHandler for Handler {
                     origin::OriginRuntime {
                         managers: context.managers,
                         pool: context.pool,
-                        skill_id: context.active_skill_id,
                         performs_extra_action,
                     },
                     behavior,
@@ -563,16 +560,9 @@ impl BehaviorHandler for Handler {
                 if *replacement_buff_id <= 0 || *count_scope != 3 || *rate_per_character <= 0 {
                     return None;
                 }
-                let mut feature = context
-                    .managers
-                    .buff
-                    .definition_features(*replacement_buff_id)
-                    .into_iter()
-                    .find(|feature| is_kind(feature, BuffActKind::AttrOnlyCalDamageReplaceAttr))?;
-                feature.owner_uid = source_uid;
-                feature.source_uid = source_uid;
-                let replacement = crate::engine::skill::buff_act::attack_replacement_rule(
-                    &feature,
+                let replacement = crate::engine::skill::buff_act::attr_only_cal_damage_replace_attr_ad_creator::configured_skill_replacement(
+                    context.managers.buff.definition_features(*replacement_buff_id),
+                    source_uid,
                     &context.managers.hp,
                 )?;
                 let character_count = context
@@ -709,7 +699,6 @@ impl BehaviorHandler for Handler {
                 origin::OriginRuntime {
                     managers: context.managers,
                     pool: context.pool,
-                    skill_id: context.active_skill_id,
                     performs_extra_action,
                 },
                 &context.modifiers.attack_attributes,

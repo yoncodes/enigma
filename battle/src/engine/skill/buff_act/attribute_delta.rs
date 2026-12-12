@@ -81,6 +81,24 @@ pub fn incoming_target_attack_attributes(
         .collect()
 }
 
+pub fn extra_action_performer_attribute_delta(
+    feature: &ActiveBuffFeature,
+    attr_id: AttrId,
+    attributes: &crate::engine::manager::attribute::AttributeManager,
+    buffs: &crate::engine::manager::buff::BuffManager,
+    hp: &crate::engine::manager::hp::HpManager,
+) -> i32 {
+    match feature_kind(feature) {
+        Some(registry::BuffActKind::MustCritAndFixTempAttr) => {
+            must_crit_and_fix_temp_attr::attribute_delta(feature, attr_id, attributes, buffs, hp)
+        }
+        Some(registry::BuffActKind::FixTempAttrByBuffLayer) => {
+            fix_temp_attr_by_buff_layer::attribute_delta(feature, attr_id, buffs)
+        }
+        _ => 0,
+    }
+}
+
 pub fn calculated_attack_attribute_delta_for_skill(
     feature: &ActiveBuffFeature,
     attr_id: AttrId,
@@ -97,20 +115,11 @@ pub fn calculated_attack_attribute_delta_for_skill(
     } = scope;
     // Gust Force Field bonuses share the field's own "performs an extra action" clause.
     match feature_kind(feature) {
-        Some(registry::BuffActKind::MustCritAndFixTempAttr) if performs_extra_action => {
-            return must_crit_and_fix_temp_attr::attribute_delta(
-                feature, attr_id, attributes, buffs, hp,
-            );
-        }
-        Some(registry::BuffActKind::FixTempAttrByBuffLayer) if performs_extra_action => {
-            return attack_attribute_delta_for_skill(
-                feature,
-                attr_id,
-                buffs,
-                hp,
-                is_big_skill,
-                true,
-            );
+        Some(
+            registry::BuffActKind::MustCritAndFixTempAttr
+            | registry::BuffActKind::FixTempAttrByBuffLayer,
+        ) if performs_extra_action => {
+            return extra_action_performer_attribute_delta(feature, attr_id, attributes, buffs, hp);
         }
         Some(registry::BuffActKind::AttrOnlyCalDamageInExtra) => {
             return if source_performs_extra_action {

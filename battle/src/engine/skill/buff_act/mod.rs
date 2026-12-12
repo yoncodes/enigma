@@ -740,6 +740,7 @@ pub use attribute_delta::attack_attribute_delta;
 pub use attribute_delta::attack_attribute_delta_for_skill;
 pub use attribute_delta::calculated_attack_attribute_delta_for_skill;
 pub use attribute_delta::dynamic_attribute_delta;
+pub use attribute_delta::extra_action_performer_attribute_delta;
 pub use attribute_delta::hp_loss_state_updates;
 #[cfg(test)]
 pub use attribute_delta::incoming_target_attack_attribute_delta;

@@ -15,7 +15,6 @@ use crate::engine::{
         hp::{DamageEffectKind, HpCommand, HpDamage, HpManager, HurtDamageFromType, HurtInfoData},
     },
     skill::{
-        buff_act::{is_kind, registry::BuffActKind},
         rule::CommandOrigin,
         target::{TargetEntity, TargetPool},
     },
@@ -179,15 +178,12 @@ pub fn resolve_configured_replacement_damage_command(
     config_effect: i32,
     hurt_effect_type: i32,
 ) -> Option<HpCommand> {
-    let mut feature = runtime
-        .buffs
-        .definition_features(replacement_buff_id)
-        .into_iter()
-        .find(|feature| is_kind(feature, BuffActKind::AttrOnlyCalDamageReplaceAttr))?;
-    feature.owner_uid = request.source_uid;
-    feature.source_uid = request.source_uid;
     let replacement =
-        crate::engine::skill::buff_act::attack_replacement_rule(&feature, runtime.hp)?;
+        crate::engine::skill::buff_act::attr_only_cal_damage_replace_attr_ad_creator::configured_skill_replacement(
+            runtime.buffs.definition_features(replacement_buff_id),
+            request.source_uid,
+            runtime.hp,
+        )?;
     let source = runtime.pool.entity(request.source_uid)?;
     let target = runtime.pool.entity(request.target_uid)?;
     let active_features = runtime.buffs.active_features(runtime.hp);
@@ -519,23 +515,11 @@ pub(super) fn direct_damage(
                 active_features
                     .iter()
                     .filter(|feature| feature.owner_uid == entity.uid)
-                    .filter_map(|feature| {
-                        use crate::engine::skill::buff_act::add_attr_by_other_buff_layer::LayerScope;
-
-                        let scope = if is_kind(feature, BuffActKind::AddAttrByOtherBuffLayer) {
-                            LayerScope::SourceOrOwner
-                        } else if is_kind(feature, BuffActKind::AddAttrBySourceBuffLayer) {
-                            LayerScope::Source
-                        } else {
-                            return None;
-                        };
-                        Some(
-                            crate::engine::skill::buff_act::add_attr_by_other_buff_layer::attribute_delta(
-                                feature,
-                                attr_id,
-                                entity_buffs,
-                                scope,
-                            ),
+                    .map(|feature| {
+                        crate::engine::skill::buff_act::add_attr_by_other_buff_layer::layer_attribute_delta(
+                            feature,
+                            attr_id,
+                            entity_buffs,
                         )
                     })
                     .sum::<i32>(),
@@ -545,7 +529,6 @@ pub(super) fn direct_damage(
                 active_features
                     .iter()
                     .filter(|feature| feature.owner_uid == entity.uid)
-                    .filter(|feature| is_kind(feature, BuffActKind::FixAttrBySubBuffLayer))
                     .map(|feature| {
                         crate::engine::skill::buff_act::fix_attr_by_sub_buff_layer::attribute_delta(
                             feature,
@@ -667,16 +650,8 @@ pub(super) fn direct_damage(
     };
     let attack_only_rate = source_active_features
         .iter()
-        .filter(|feature| {
-            feature.owner_uid == source.uid
-                && is_kind(feature, BuffActKind::AttrOnlyCalDamageAttack)
-        })
-        .map(|feature| {
-            crate::engine::skill::buff_act::attr_only_cal_damage_attack::attribute_delta(
-                feature,
-                AttrId::Attack,
-            )
-        })
+        .filter(|feature| feature.owner_uid == source.uid)
+        .map(crate::engine::skill::buff_act::attr_only_cal_damage_attack::attack_only_rate)
         .sum::<i32>();
     let cast_attack_rate = attack_attribute_delta(AttrId::Attack);
     let base_attack = attributes.base(source.uid, AttrId::Attack);

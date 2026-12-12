@@ -113,36 +113,22 @@ pub(crate) fn persistent_attribute_delta(
     attr_id: crate::engine::entity::attr::AttrId,
     dynamic: DynamicAttributes,
 ) -> i32 {
-    use crate::engine::skill::buff_act::{
-        self, attr_by_lost_hp::OutgoingEvaluation, registry::BuffActKind,
-    };
+    use crate::engine::skill::buff_act::{self, attr_by_lost_hp::OutgoingEvaluation};
 
     let active_features = buffs.active_features(hp);
     buffs.attribute_delta(uid, attr_id)
         + active_features
             .iter()
-            .filter_map(|feature| {
-                if feature.owner_uid != uid {
-                    return None;
-                }
-                let scope = if buff_act::is_kind(feature, BuffActKind::AddAttrByOtherBuffLayer) {
-                    buff_act::add_attr_by_other_buff_layer::LayerScope::SourceOrOwner
-                } else if buff_act::is_kind(feature, BuffActKind::AddAttrBySourceBuffLayer) {
-                    buff_act::add_attr_by_other_buff_layer::LayerScope::Source
-                } else {
-                    return None;
-                };
-                Some(buff_act::add_attr_by_other_buff_layer::attribute_delta(
-                    feature, attr_id, buffs, scope,
-                ))
+            .filter(|feature| feature.owner_uid == uid)
+            .map(|feature| {
+                buff_act::add_attr_by_other_buff_layer::layer_attribute_delta(
+                    feature, attr_id, buffs,
+                )
             })
             .sum::<i32>()
         + active_features
             .iter()
-            .filter(|feature| {
-                feature.owner_uid == uid
-                    && buff_act::is_kind(feature, BuffActKind::FixAttrBySubBuffLayer)
-            })
+            .filter(|feature| feature.owner_uid == uid)
             .map(|feature| {
                 buff_act::fix_attr_by_sub_buff_layer::attribute_delta(feature, attr_id, buffs)
             })
