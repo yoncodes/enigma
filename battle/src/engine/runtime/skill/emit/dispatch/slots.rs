@@ -157,6 +157,7 @@ pub(super) fn emit(
                         *priority,
                         managers.fight_version(),
                         Some(source_team),
+                        invocation.passive_source,
                     )
                     .map_err(|route| SkillOpError::UncompiledRoute {
                         skill_id: invocation.plan.skill_id,

@@ -132,7 +132,18 @@ pub fn run_start(
             .extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     }
     for (stage, priority) in START.iter().copied() {
-        if fight_version == FightVersion::V7 && (stage, priority) == (SetupStage::RoundStart, -1) {
+        let opening_round_start =
+            fight_version == FightVersion::V7 && (stage, priority) == (SetupStage::RoundStart, -1);
+        if opening_round_start {
+            append(
+                &mut result,
+                drain::run_skill_setup_schedule(
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
+                    &[(SetupStage::OpeningRoundStart, -2)],
+                    None,
+                    drain::SetupFrameContainer::Standalone,
+                )?,
+            );
             append(
                 &mut result,
                 opening_fields.deploy(
@@ -556,7 +567,11 @@ pub fn run_start(
                 catalog,
                 determinism,
                 context,
-                stage,
+                if opening_round_start {
+                    SetupStage::OpeningRoundStart
+                } else {
+                    stage
+                },
                 priority,
             )?
         };

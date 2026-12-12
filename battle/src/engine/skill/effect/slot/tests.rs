@@ -296,7 +296,13 @@ fn defender_entry_condition_routes_each_behavior_to_the_same_activation() {
                 SetupStage::DefenderEntryActivation,
             ] {
                 let keys = slot
-                    .compiled_setup_keys_for_owner(candidate, 0, version, Some(side.team_type()))
+                    .compiled_setup_keys_for_owner(
+                        candidate,
+                        0,
+                        version,
+                        Some(side.team_type()),
+                        crate::engine::entity::passive::PassiveSourceKind::Unknown,
+                    )
                     .unwrap();
                 if candidate == stage {
                     assert_eq!(

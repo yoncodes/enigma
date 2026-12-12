@@ -639,13 +639,14 @@ pub fn for_setup_stage(
         stage,
         priority,
         None,
-        |slot, route_stage, team| {
+        |slot, route_stage, team, source| {
             Ok(slot
                 .compiled_setup_keys_for_owner(
                     route_stage,
                     priority,
                     managers.fight_version(),
                     team,
+                    source,
                 )
                 .unwrap_or_default())
         },
@@ -668,12 +669,13 @@ pub fn for_compiled_setup_stage(
         stage,
         priority,
         round_start_team,
-        |slot, route_stage, team| {
+        |slot, route_stage, team, source| {
             slot.compiled_setup_keys_for_owner(
                 route_stage,
                 priority,
                 managers.fight_version(),
                 team,
+                source,
             )
         },
     )
@@ -690,6 +692,7 @@ fn collect_setup_stage(
         &SkillEffectSlot,
         SetupStage,
         Option<i32>,
+        PassiveSourceKind,
     ) -> Result<Vec<DefinitionKey>, RouteError>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
     let route_stage = match stage {
@@ -794,8 +797,13 @@ fn collect_setup_stage(
         } else {
             0
         };
+        let passive_source = if skill.source == SkillSource::Tuning {
+            PassiveSourceKind::Tuning
+        } else {
+            PassiveSourceKind::Unknown
+        };
         for (slot_index, slot) in effect.slots.iter().enumerate() {
-            for key in keys(slot, route_stage, pool.team_type(owner_uid))
+            for key in keys(slot, route_stage, pool.team_type(owner_uid), passive_source)
                 .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
             {
                 if matches!(skill.source, SkillSource::EnemyArray(_))
@@ -812,11 +820,7 @@ fn collect_setup_stage(
                 let subscriber = SetupSubscriber {
                     owner_uid,
                     skill_id,
-                    passive_source: if skill.source == SkillSource::Tuning {
-                        PassiveSourceKind::Tuning
-                    } else {
-                        PassiveSourceKind::Unknown
-                    },
+                    passive_source,
                     occurrence,
                     enemy_array_side_uid: match skill.source {
                         SkillSource::EnemyArray(side_uid) => Some(side_uid),

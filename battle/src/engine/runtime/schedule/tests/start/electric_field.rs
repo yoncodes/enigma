@@ -18,6 +18,7 @@ fn electric_field_precedes_both_sides_early_opening_rules() {
     let fight = Fight {
         version: Some(7),
         attacker: Some(FightTeam {
+            cloth_id: Some(6),
             entitys: vec![entity(10, 1, vec![31350161, 116331900])],
             ..Default::default()
         }),
@@ -55,6 +56,25 @@ fn electric_field_precedes_both_sides_early_opening_rules() {
         0,
     )
     .unwrap();
+
+    let receipts = opening
+        .outcomes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, outcome)| match outcome {
+            RuleOutcome::Card(change) if change.hand_limit == Some((0, 5)) => Some(index),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let field = opening.outcomes.iter().position(|outcome| matches!(
+        outcome, RuleOutcome::Field(change) if change.kind == FieldChangeKind::Deployed && change.after.is_some_and(|state| state.definition.field_id == 30001)
+    )).expect("missing committed opening electric field");
+    assert_eq!(receipts.len(), 1);
+    assert_eq!(managers.card.tuning_hand_limit_bonus(), 1);
+    assert!(
+        receipts[0] < field,
+        "tuning limit committed after the opening field"
+    );
 
     let deployment = opening
         .events

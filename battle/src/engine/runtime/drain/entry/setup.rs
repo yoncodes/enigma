@@ -362,7 +362,11 @@ pub(super) fn run_skill_then_buff_act_setup_stage_filtered(
         append_buff_act_setup_stage(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             crate::engine::runtime::drain::entry::setup::SetupSelection {
-                stage,
+                stage: if stage == SetupStage::OpeningRoundStart {
+                    SetupStage::RoundStart
+                } else {
+                    stage
+                },
                 priority,
                 owner_uids,
                 excluded_owner_uids,

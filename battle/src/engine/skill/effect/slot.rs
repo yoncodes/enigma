@@ -1,3 +1,4 @@
+use crate::engine::entity::passive::PassiveSourceKind;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::subscription::{PublicationPhase, SubscriptionKey},
@@ -318,6 +319,24 @@ impl SkillEffectSlot {
         Ok((key.definition == trigger).then_some(*key))
     }
 
+    pub(crate) fn is_tuning_hand_limit(&self, source: PassiveSourceKind) -> bool {
+        use crate::engine::skill::{
+            behavior::registry::{ADD_ACT_AND_CARD_LIMIT_KEY, find},
+            target::request::SOURCE_TARGET_CODE,
+        };
+
+        source == PassiveSourceKind::Tuning
+            && find(&self.behavior)
+                .is_some_and(|definition| definition.key == ADD_ACT_AND_CARD_LIMIT_KEY)
+            && matches!(self.conditions.as_slice(), [condition]
+                if condition.opcode == registry::ROUND_START_KEY.opcode
+                    && condition.type_name == registry::ROUND_START_KEY.type_name
+                    && condition.raw_args.is_empty())
+            && [&self.condition_target, &self.target]
+                .into_iter()
+                .all(|target| target.code == SOURCE_TARGET_CODE && target.raw.is_empty())
+    }
+
     pub fn setup_keys(
         &self,
         stage: SetupStage,
@@ -332,7 +351,7 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
-        self.compiled_setup_keys_at(stage, priority, None)
+        self.compiled_setup_keys_at(stage, priority, None, PassiveSourceKind::Unknown)
     }
 
     pub(crate) fn compiled_setup_keys_for_owner(
@@ -341,11 +360,13 @@ impl SkillEffectSlot {
         priority: i32,
         fight_version: FightVersion,
         owner_team: Option<i32>,
+        source: PassiveSourceKind,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         self.compiled_setup_keys_at(
             stage,
             priority,
             owner_team.map(|team| (fight_version, team)),
+            source,
         )
     }
 
@@ -354,6 +375,7 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
         owner: Option<(FightVersion, i32)>,
+        source: PassiveSourceKind,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         let Some(route) = self.usable_route()? else {
             return Ok(Vec::new());
@@ -368,6 +390,16 @@ impl SkillEffectSlot {
         ) {
             return Ok(Vec::new());
         }
+        let (stage, priority) = match (stage, priority) {
+            (SetupStage::OpeningRoundStart, -2) if self.is_tuning_hand_limit(source) => {
+                (SetupStage::RoundStart, -1)
+            }
+            (SetupStage::OpeningRoundStart, -1) if !self.is_tuning_hand_limit(source) => {
+                (SetupStage::RoundStart, -1)
+            }
+            (SetupStage::OpeningRoundStart, _) => return Ok(Vec::new()),
+            coordinate => coordinate,
+        };
         let mut keys = route
             .setup_drivers(stage, priority, owner)
             .collect::<Vec<_>>();

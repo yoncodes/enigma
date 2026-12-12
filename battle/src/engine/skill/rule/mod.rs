@@ -44,6 +44,7 @@ pub enum SetupStage {
     EnterFight,
     RoundStartCondition,
     RoundStart,
+    OpeningRoundStart,
     RoundStartLate,
     RoundTransitionStart,
     EnterBattleStatic,
