@@ -151,9 +151,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         }
     }
 
-    let raw_arity = behavior.matches('#').count();
-    let mut behavior = ParsedBehavior::from_spec(spec, behavior_args, behavior_values);
-    behavior.raw_arity = raw_arity;
+    let behavior = ParsedBehavior::from_spec(spec, behavior_args, behavior_values);
     let target_error = |raw: &str| SlotParseError::Target {
         raw: raw.to_owned(),
         opcode: behavior.spec.key.opcode,
@@ -161,6 +159,9 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
     };
     let definition = crate::engine::skill::behavior::registry::find(&behavior)
         .ok_or(SlotParseError::Behavior)?;
+    if !definition.supports_argument_cells(&behavior) {
+        return Err(SlotParseError::Behavior);
+    }
     if definition
         .supports
         .is_some_and(|supports| !supports(&behavior))
@@ -317,11 +318,7 @@ pub(super) fn parse_i32_list(raw: &str) -> Vec<i32> {
 }
 
 fn parse_parts(raw: &str) -> Vec<String> {
-    raw.split('#')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .map(str::to_owned)
-        .collect()
+    raw.split('#').map(str::trim).map(str::to_owned).collect()
 }
 
 pub(super) fn monster_model_skills(db: &GameDB, model_id: i32) -> Vec<i32> {

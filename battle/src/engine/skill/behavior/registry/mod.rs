@@ -154,6 +154,7 @@ pub struct BehaviorDefinition {
     pub setup_only: bool,
     pub completed_action_actor_only: bool,
     pub supports: Option<fn(&ParsedBehavior) -> bool>,
+    allows_trailing_empty_argument: bool,
     pub unsupported_args: fn(&ParsedBehavior) -> bool,
     pub validate_config: fn(&config::GameDB, &ParsedBehavior) -> Result<(), BehaviorConfigError>,
     pub validate_slot: fn(&SkillEffectSlot, &str) -> Result<(), BehaviorConfigError>,
@@ -161,6 +162,17 @@ pub struct BehaviorDefinition {
 }
 
 impl BehaviorDefinition {
+    pub(crate) fn supports_argument_cells(&self, behavior: &ParsedBehavior) -> bool {
+        let mut cells = behavior.raw_args.as_slice();
+        if self.allows_trailing_empty_argument
+            && let [prefix @ .., last] = cells
+            && last.trim().is_empty()
+        {
+            cells = prefix;
+        }
+        cells.iter().all(|cell| !cell.trim().is_empty())
+    }
+
     pub(crate) fn reaction_scope(
         &self,
         condition: DefinitionKey,
@@ -328,6 +340,7 @@ pub const fn definition<H: BehaviorHandler>(
         } else {
             None
         },
+        allows_trailing_empty_argument: false,
         unsupported_args: H::unsupported_args,
         validate_config: H::validate_config,
         validate_slot: H::validate_slot,
@@ -350,6 +363,7 @@ pub enum BehaviorFlag {
     AfterHitCastCleanup,
     ReplacesGenericLeech,
     DefersSelfOverflowStorage,
+    AllowsTrailingEmptyArgument,
 }
 
 pub const fn with_flags(
@@ -371,6 +385,9 @@ pub const fn with_flags(
             BehaviorFlag::AfterHitCastCleanup => definition.after_hit_consequence = Some(
                 crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCastCleanup,
             ),
+            BehaviorFlag::AllowsTrailingEmptyArgument => {
+                definition.allows_trailing_empty_argument = true
+            }
         }
         index += 1;
     }
@@ -951,7 +968,7 @@ behavior_definitions! {
     [60018] "Kill" => super::kill::Handler, LethalHpLoss, Immediate, destination, super::kill::supports;
     [60178] "ClearMonsterSub" => super::clear_reserves::Handler, ClearMonsterSub, Immediate, destination;
     [60019] "KillTargets" => super::kill::Handler, KillTargets, AfterDamage, destination, super::kill::supports_targets;
-    [40006] "MonsterChange" => super::monster_change::Handler, MonsterChange, Immediate, destination, super::monster_change::supports;
+    [40006] "MonsterChange" => super::monster_change::Handler, MonsterChange, Immediate, destination, @flags[AllowsTrailingEmptyArgument], super::monster_change::supports;
     [40008] "MonsterChangeClearSelfCard" => super::monster_change::Handler, MonsterChangeClearSelfCard, Immediate, destination, super::monster_change::supports_clear_self_card;
     [40020] "ImmediatelyMonster" => super::general::ImmediatelyMonsterHandler, ImmediatelyMonster, Immediate, once_destination, arguments::none;
     [60074] "CatapultBuff" => super::poison::Handler, CatapultBuff, AfterDamage, destination;

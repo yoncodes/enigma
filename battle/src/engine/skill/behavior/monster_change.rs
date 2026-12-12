@@ -11,6 +11,14 @@ use crate::engine::{
 pub(super) struct Handler;
 
 pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
+    if behavior
+        .raw_args
+        .last()
+        .is_some_and(|cell| cell.trim().is_empty())
+    {
+        return behavior.raw_args.len() == 4
+            && matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0);
+    }
     matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
 }
 

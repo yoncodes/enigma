@@ -750,6 +750,107 @@ fn slot_parser_applies_registry_contract_to_numeric_behaviors() {
 }
 
 #[test]
+fn immediately_monster_and_transform_keep_exact_argument_cells() {
+    init_config();
+    let db = config::configs::get();
+    let parse = |behavior| {
+        parse_slot(
+            db,
+            RawSlot {
+                behavior,
+                target: "103",
+                condition: "5",
+                condition_target: "103",
+                logic_target: "103",
+                limit: 0,
+                round_limit: 0,
+            },
+        )
+    };
+
+    let row = db.skill_effect.get(116362010).unwrap();
+    assert!(row.behavior1 == "40020");
+    assert!(parse("40020").is_ok());
+    for raw in ["40020#", "40020#1"] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
+    let mut trailing = row.clone();
+    trailing.behavior1 = "40020#".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &trailing);
+    let [issue] = catalog.issues(trailing.id) else {
+        panic!("expected one issue for the trailing empty cell");
+    };
+    assert_eq!(issue.slot, 1);
+    assert_eq!(issue.opcode, Some(40020));
+    assert_eq!(issue.raw, "40020#");
+    assert_eq!(issue.reason, RuleIssueReason::MalformedBehavior);
+
+    for id in 119381131..=119381135 {
+        let row = db.skill_effect.get(id).unwrap();
+        assert!(
+            parse_slot(
+                db,
+                RawSlot {
+                    behavior: &row.behavior1,
+                    target: &row.behavior_target1,
+                    condition: &row.condition1,
+                    condition_target: &row.condition_target1,
+                    logic_target: &row.logic_target,
+                    limit: row.limit1,
+                    round_limit: row.round_limit1,
+                }
+            )
+            .is_ok(),
+            "{id}"
+        );
+        let catalog = SkillEffectCatalog::from_roots(db, [id], []);
+        let [slot] = catalog.get(id).unwrap().slots.as_slice() else {
+            panic!("expected one slot for {id}");
+        };
+        let behavior = &slot.behavior;
+        assert_eq!(behavior.raw_args.len(), 4, "{id}");
+        assert_eq!(behavior.raw_args[3], "", "{id}");
+        assert_eq!(
+            behavior.arg(0),
+            row.behavior1.split('#').nth(1).and_then(|v| v.parse().ok()),
+            "{id}"
+        );
+        assert_eq!(behavior.arg(1), Some(1000), "{id}");
+        assert_eq!(behavior.arg(2), Some(1), "{id}");
+        assert_eq!(behavior.arg(3), None, "{id}");
+        assert_eq!(behavior.raw_arity, 4, "{id}");
+    }
+
+    let row = db.skill_effect.get(119381131).unwrap();
+    let catalog = SkillEffectCatalog::from_roots(db, [row.id], []);
+    let behavior = &catalog.get(row.id).unwrap().slots[0].behavior;
+    assert_eq!(behavior.raw_args, vec!["119381111", "1000", "1", ""]);
+
+    assert!(parse("40006#119381111#1000#1").is_ok());
+    for raw in [
+        "#40006#119381111#1000#1",
+        "40006#119381111#1000#1##",
+        "40006#119381111##1#",
+    ] {
+        assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
+    }
+
+    let row = db.skill_effect.get(30830111).unwrap();
+    assert!(
+        row.behavior1 == "50018#30830111#1#3#30830171,30830172,30830173,30830174,30830175#20,40,40"
+    );
+    assert!(row.logic_target == "1");
+    let catalog = SkillEffectCatalog::from_roots(db, [row.id], []);
+    let behavior = &catalog.get(row.id).unwrap().slots[0].behavior;
+    assert_eq!(behavior.raw_arity, 5);
+    assert_eq!(
+        behavior.arg_list(3),
+        Some(vec![30830171, 30830172, 30830173, 30830174, 30830175])
+    );
+}
+
+#[test]
 fn from_game_db_keeps_slot_round_limits() {
     init_config();
 
