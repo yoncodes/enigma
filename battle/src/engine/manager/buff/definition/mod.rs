@@ -1,7 +1,10 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 use crate::engine::entity::attr::AttrId;
-use crate::engine::skill::buff_act::{effect_time::NO_DURATION_STAGE, registry::BuffActKind};
+use crate::engine::skill::buff_act::{
+    effect_time::{NO_DURATION_STAGE, ROUND_START_AFTER_REACTION_DURATION},
+    registry::BuffActKind,
+};
 
 use super::{BuffStatus, feature::ResolvedBuffFeature};
 
@@ -1034,6 +1037,17 @@ impl BuffDefinition {
                 && !self.has_features
                 && (self.cannot_remove || self.take_act.is_empty())
                 && self.has_include_type(BuffIncludeType::ReplaceExisting))
+    }
+
+    pub(super) fn retains_existing_analysis_channel(&self) -> bool {
+        self.status == BuffStatus::Channel
+            && self.take_stage == ROUND_START_AFTER_REACTION_DURATION
+            && self.duration > 0
+            && self.include_entries.is_empty()
+            && self.features().iter().any(|feature| {
+                feature.kind == Some(BuffActKind::SpecialCountContinueChannelBuff)
+                    && feature.arguments_supported
+            })
     }
 
     pub(super) fn retains_existing_permanent_buff(&self) -> bool {

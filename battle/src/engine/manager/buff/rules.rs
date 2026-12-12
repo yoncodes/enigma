@@ -149,7 +149,9 @@ impl BuffPolicy {
             definition.uses_shared_type_family() && definition.status != BuffStatus::Shield;
         let keep_existing_type_family = definition.keeps_existing_type_family();
         let type_family_match = shared_type_replacement || keep_existing_type_family;
-        let separate_copies = !type_family_match && definition.reapplies_as_new();
+        let keep_existing_analysis_channel = definition.retains_existing_analysis_channel();
+        let separate_copies =
+            !type_family_match && !keep_existing_analysis_channel && definition.reapplies_as_new();
         let storage = Self::storage_for(definition, separate_copies);
         let match_existing = if type_family_match {
             ExistingBuffMatch::SharedTypeFamily
@@ -168,7 +170,7 @@ impl BuffPolicy {
         } else {
             ExistingBuffMatch::SameId
         };
-        let on_duplicate = if keep_existing_type_family {
+        let on_duplicate = if keep_existing_type_family || keep_existing_analysis_channel {
             DuplicateGrant::KeepExisting
         } else if separate_copies {
             DuplicateGrant::AddSeparateCopy
