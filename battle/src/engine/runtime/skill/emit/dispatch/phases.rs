@@ -263,11 +263,13 @@ pub(super) fn finish(
                 SkillOpError::MissingAdditionalDamageBuff(additional.buff_id),
             )?;
             outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Deactivate(BuffRemove {
-                    origin,
-                    target_uid: invocation.plan.source_uid,
-                    selector: BuffRemoveSelector::ExactId(additional.buff_id),
-                }))),
+                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
+                    BuffRemove {
+                        origin,
+                        target_uid: invocation.plan.source_uid,
+                        selector: BuffRemoveSelector::ExactId(additional.buff_id),
+                    },
+                ))),
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: Some(crate::engine::runtime::record::FrameOwner::BuffAct {

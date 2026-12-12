@@ -465,6 +465,7 @@ pub enum BuffCommand {
     EndChannel(BuffRemove),
     CompleteSelection(BuffRemove),
     Deactivate(BuffRemove),
+    DeactivateCastLocalDamage(BuffRemove),
     ExpireAction(BuffRemove),
     Dispel(BuffDispel),
     SetAmount(BuffSetAmount),
@@ -839,6 +840,7 @@ struct RemovePlan {
 enum RemoveSnapshot {
     Preserve,
     ClearAmount,
+    ClearLayerAndCount,
     ClearCount,
     ClearDuration,
     MarkExpired,

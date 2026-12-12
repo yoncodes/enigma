@@ -129,6 +129,10 @@ impl BuffManager {
                                     RemoveSnapshot::ClearAmount => {
                                         result.buff.layer = Some(0);
                                     }
+                                    RemoveSnapshot::ClearLayerAndCount => {
+                                        result.buff.layer = Some(0);
+                                        result.buff.count = Some(0);
+                                    }
                                     RemoveSnapshot::ClearCount => {
                                         result.buff.count = Some(0);
                                     }

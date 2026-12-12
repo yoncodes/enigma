@@ -403,6 +403,15 @@ impl BuffManager {
                     RemoveSnapshot::ClearAmount,
                 )?),
             ),
+            BuffCommand::DeactivateCastLocalDamage(remove) => (
+                remove.origin,
+                BuffPlanAction::Remove(self.plan_remove(
+                    remove,
+                    0,
+                    false,
+                    RemoveSnapshot::ClearLayerAndCount,
+                )?),
+            ),
             BuffCommand::ExpireAction(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(

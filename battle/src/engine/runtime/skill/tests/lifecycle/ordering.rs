@@ -339,6 +339,151 @@ fn exact_active_buff_subscription_keeps_its_required_after_damage_phase() {
 }
 
 #[test]
+fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(31200111),
+                        from_uid: Some(10),
+                        count: Some(1),
+                        layer: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        count: Some(1),
+                        layer: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 31200114,
+        slots: Vec::new(),
+    });
+    catalog.insert_damage_rate(31200114, 1_000);
+    catalog.insert_logic_target(31200114, 1);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.phase = Some(SkillPhase::AdditionalDamage);
+
+    let mut execution = SkillExecution::new(TargetContext::default());
+    execution.modifiers.additional_damage.push(
+        crate::engine::skill::action::AdditionalDamageModifier {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60206, "CreateAdditionalDamageAddBuff"),
+            },
+            buff_id: 31200111,
+        },
+    );
+
+    let emission = emit_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+
+    // Burn control runs before the cast count assertion.
+    let burn_command = BuffCommand::Deactivate(BuffRemove {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(0, "TestBurnControl"),
+        },
+        target_uid: 10,
+        selector: BuffRemoveSelector::Uid(21),
+    });
+    let burn_changes = managers.execute_buff(burn_command).unwrap();
+    let burn_removed = &burn_changes.change.removed;
+    assert_eq!(burn_removed.len(), 1);
+    let burn_packet = crate::engine::packet::effect::EffectPacket::buff_delete(&burn_removed[0]);
+    let burn_buff = burn_packet
+        .buff
+        .as_ref()
+        .expect("burn buff_delete should carry buff");
+    assert_eq!(burn_buff.buff_id, Some(4150001));
+    assert_eq!(burn_buff.count, Some(1));
+    assert_eq!(burn_buff.layer, Some(0));
+
+    // Extract the cast-local cleanup command without matching a specific variant.
+    let mut commands: Vec<_> = emission
+        .ops
+        .into_iter()
+        .filter_map(|emission| match emission.op {
+            RuleOp::Command(BattleCommand::Buff(cmd)) => Some(cmd),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        commands.len(),
+        1,
+        "cast-local cleanup should emit exactly one Buff command"
+    );
+    let cleanup_command = commands.remove(0);
+    assert!(commands.is_empty());
+
+    let changes = managers.execute_buff(cleanup_command).unwrap();
+    let removed = &changes.change.removed;
+    assert_eq!(removed.len(), 1);
+    let packet = crate::engine::packet::effect::EffectPacket::buff_delete(&removed[0]);
+    assert_eq!(
+        packet.effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+    );
+    assert_eq!(packet.target_id, Some(10));
+    let buff = packet.buff.as_ref().expect("buff_delete should carry buff");
+    assert_eq!(buff.uid, Some(20));
+    assert_eq!(buff.buff_id, Some(31200111));
+    assert_eq!(buff.count, Some(0));
+    assert_eq!(buff.layer, Some(0));
+    assert!(managers.buff.snapshot(10, 20).is_none());
+}
+
+#[test]
 fn additional_damage_activation_consumes_source_count_before_temporary_buff() {
     crate::test_support::init_config();
     let fight = Fight {
