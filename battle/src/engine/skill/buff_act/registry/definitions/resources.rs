@@ -83,7 +83,7 @@ buff_act_definitions! {
         timings: [EventKind::BuffRemoved => AfterAction],
         scoped_runtime: |context| buff_act::monitor_continue_channel::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         transaction: buff_act::monitor_continue_channel::depleted_charge_ops,
-        supports: |args| args.get(1).is_some_and(|skill_id| *skill_id > 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1024, "MonitorContinueChannel"), &[EffectType::None as i32]));
+        supports: |args| matches!(args, [lock_buff_id, skill_id, prerequisite_buff_id, reward_buff_id] if *lock_buff_id > 0 && *skill_id > 0 && *prerequisite_buff_id > 0 && *reward_buff_id > 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1024, "MonitorContinueChannel"), &[EffectType::None as i32]));
     (1025, "LifeAttackFixRate") => LifeAttackFixRate,
         effect_time_subscription: false,
         supports: buff_act::life_attack_fix_rate::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1025, "LifeAttackFixRate"), &[EffectType::None as i32]));
