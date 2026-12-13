@@ -6,7 +6,7 @@ use crate::engine::{
     skill::{
         action::{
             AttackAfflatus, SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle,
-            SkillPhase,
+            SkillPhase, SkillTarget,
         },
         behavior::registry::OutputOwner,
         condition::registry::ConsequencePolicy,
@@ -180,10 +180,21 @@ fn action_event(
         source_uid: invocation.plan.source_uid,
         card_index: invocation.card_index,
         skill_id: invocation.plan.skill_id,
-        target_uid: execution
-            .primary_target_uid
-            .or_else(|| execution.configured_targets.as_ref()?.first().copied())
-            .unwrap_or(execution.context.runtime_target_uid),
+        target_uid: match invocation.target {
+            SkillTarget::Explicit(selected)
+                if !execution.configured_target_replaces(
+                    invocation.target,
+                    invocation.plan.source_uid,
+                    pool,
+                ) =>
+            {
+                selected
+            }
+            _ => execution
+                .primary_target_uid
+                .or_else(|| execution.configured_targets.as_ref()?.first().copied())
+                .unwrap_or(execution.context.runtime_target_uid),
+        },
         target_uids: execution.affected_targets.clone(),
         attacked_target_uids: execution.attacked_targets.clone(),
         phase,
