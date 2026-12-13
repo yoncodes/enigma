@@ -1,22 +1,12 @@
 use crate::engine::skill::{
-    behavior::classify::BehaviorKind, condition::ParsedConditionKind,
-    effect::slot::SkillEffectSlot, subscriber::SetupSubscriber,
+    condition::registry::{
+        self as condition_registry, ConditionRole, ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY,
+    },
+    effect::slot::SkillEffectSlot,
+    subscriber::SetupSubscriber,
 };
 
 use super::*;
-
-fn owns(slot: &SkillEffectSlot, catalog: crate::catalog::BattleCatalog) -> bool {
-    let [circle_id, level] = slot.behavior.args.as_slice() else {
-        return false;
-    };
-    slot.behavior.spec.kind == BehaviorKind::AddMagicCircle
-        && !slot.conditions.is_empty()
-        && slot
-            .conditions
-            .iter()
-            .all(|condition| matches!(condition.kind, ParsedConditionKind::NotInMagicCircleId(_)))
-        && catalog.is_initial_electric_field(*circle_id, *level)
-}
 
 #[derive(Default)]
 pub(crate) struct OpeningFields {
@@ -35,8 +25,14 @@ impl OpeningFields {
     ) -> Result<DrainResult, DrainError> {
         let assigned = RefCell::new(&mut self.assigned);
         let battle_catalog = managers.catalog();
+        let key = ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY;
+        let definition = condition_registry::find_key(key.opcode, key.type_name)
+            .expect("opening field absence rule is registered");
+        let ConditionRole::Setup { stage, priority } = definition.role else {
+            unreachable!("opening field absence rule must remain a setup route");
+        };
         let select = |subscriber: &SetupSubscriber, slot: &SkillEffectSlot| {
-            if !owns(slot, battle_catalog) {
+            if !slot.admits_opening_electric_field(subscriber.key, battle_catalog) {
                 return false;
             }
             assigned.borrow_mut().push(*subscriber);
@@ -45,8 +41,8 @@ impl OpeningFields {
         run_skill_then_buff_act_setup_stage_filtered(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             crate::engine::runtime::drain::entry::setup::SetupSelection {
-                stage: SetupStage::RoundStartCondition,
-                priority: 100,
+                stage,
+                priority,
                 owner_uids: Some(owner_uids),
                 excluded_owner_uids: &[],
             },

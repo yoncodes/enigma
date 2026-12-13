@@ -415,7 +415,7 @@ condition_definitions! {
     [1008101] "Synchronization" => resource::synchronization, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [526203, 526210] "ExpointLessThan" => resource::ex_point_at_most, predicate(&[EventKind::ExPointChanged]);
     [544005] "NotInMagicCircleId" => magic_circle::absent, setup_route(SetupStage::EnterFight, 0, &[]);
-    [544100] "NotInMagicCircleId" => magic_circle::absent, qualifies_driver(setup_route(SetupStage::RoundStartCondition, 100, &[EventKind::FieldChanged]), ROUND_INTERVAL_KEY);
+    [544100 as ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY] "NotInMagicCircleId" => magic_circle::absent, qualifies_driver(setup_route(SetupStage::RoundStartCondition, 100, &[EventKind::FieldChanged]), ROUND_INTERVAL_KEY);
     [544203] "NotInMagicCircleId" => magic_circle::absent, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [544402] "NotInMagicCircleId" => magic_circle::absent, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542103, 542104] "InMagicCircleId" => magic_circle::present, setup_route(SetupStage::RoundStart, 1, &[EventKind::FieldChanged]);

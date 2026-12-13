@@ -5,7 +5,7 @@ use crate::engine::{
     skill::{
         action::SkillPhase,
         behavior::classify::{BehaviorKind, BehaviorSpec},
-        condition::{ParsedCondition, registry},
+        condition::{ParsedCondition, ParsedConditionKind, registry},
         rule::{
             SetupStage,
             route::{ConditionRoute, RouteError},
@@ -317,6 +317,41 @@ impl SkillEffectSlot {
             return Ok(None);
         };
         Ok((key.definition == trigger).then_some(*key))
+    }
+
+    pub(crate) fn admits_opening_electric_field(
+        &self,
+        driver: crate::engine::skill::rule::DefinitionKey,
+        catalog: crate::catalog::BattleCatalog,
+    ) -> bool {
+        use crate::engine::skill::{
+            behavior::registry::ADD_MAGIC_CIRCLE_KEY,
+            condition::registry::ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY,
+            target::request::SOURCE_TARGET_CODE,
+        };
+        let [circle_id, level] = self.behavior.args.as_slice() else {
+            return false;
+        };
+        if driver != ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY
+            || !self.behavior.spec.is(ADD_MAGIC_CIRCLE_KEY)
+            || self.behavior.raw_arity != 2
+            || !catalog.is_initial_electric_field(*circle_id, *level)
+            || ![&self.condition_target, &self.target]
+                .into_iter()
+                .all(|target| target.code == SOURCE_TARGET_CODE && target.raw.is_empty())
+        {
+            return false;
+        }
+        let thresholds = catalog.magic_circle_thresholds();
+        self.conditions.len() == thresholds.len()
+            && thresholds.iter().all(|threshold| {
+                self.conditions.iter().any(|condition| {
+                    ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY
+                        .matches(condition.opcode, &condition.type_name)
+                        && matches!(&condition.kind, ParsedConditionKind::NotInMagicCircleId(ids)
+                            if ids.as_slice() == [threshold.definition.field_id])
+                })
+            })
     }
 
     pub(crate) fn is_tuning_hand_limit(&self, source: PassiveSourceKind) -> bool {
