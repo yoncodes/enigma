@@ -262,6 +262,14 @@ fn analysis_entry_decryption_key_receipt_is_routed() {
         manager::field::{FieldCommand, FieldDefinition, FieldOperation},
     };
     crate::test_support::init_config();
+    let authored_catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let level_grant = authored_catalog
+        .get(31070141)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.slot == 6)
+        .unwrap();
     for (marker_id, prefix, field_id, field_gate, seeded, added, expect_count, expect_receipt) in [
         (31070111, 1003, 0, true, true, true, false, false),
         (31070111, 1003, 30002, true, true, true, false, false),
@@ -271,6 +279,8 @@ fn analysis_entry_decryption_key_receipt_is_routed() {
         (31070111, 1003, 30003, true, true, true, true, true),
         (31070121, 1003, 30003, true, true, true, true, true),
         (31070131, 1002, 30003, true, true, true, true, true),
+        (228002, 1002, 30003, true, true, true, true, false),
+        (228003, 1003, 30003, true, true, true, true, false),
     ] {
         let args = vec![5];
         let spec = ParsedBehavior::new(60204, "AddBuffSpecialCount", args.clone()).spec;
@@ -292,7 +302,7 @@ fn analysis_entry_decryption_key_receipt_is_routed() {
         let mut catalog = SkillEffectCatalog::default();
         catalog.insert(ParsedSkillEffect {
             skill_id: 31070141,
-            slots: vec![slot],
+            slots: vec![slot, level_grant.clone()],
         });
         let buffs = seeded
             .then(|| BuffInfo {

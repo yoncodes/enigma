@@ -950,7 +950,7 @@ behavior_definitions! {
     [60261] "PerBuffTypeIdAddRateBuffId" => super::buff::Handler, PerBuffTypeIdAddRateBuffId, Immediate, destination, super::buff::supports_team_layer;
     [60203] "AddBuffWhenTeamLostPower" => super::team_moxie::Handler, AddBuffWhenTeamLostPower, Immediate, owner_destination;
     [60205] "AddBuffAndAddSpecialCount" => super::special_count::Handler, AddBuffAndAddSpecialCount, Immediate, transfer, super::special_count::supports_add_buff_and_count;
-    [60204] "AddBuffSpecialCount" => super::special_count::Handler, AddBuffSpecialCount, Immediate, transfer, super::special_count::supports_add_count;
+    [60204 as ADD_BUFF_SPECIAL_COUNT_KEY] "AddBuffSpecialCount" => super::special_count::Handler, AddBuffSpecialCount, Immediate, transfer, super::special_count::supports_add_count;
     [60202] "AddSkillRateBySpecialCount" => super::special_count::Handler, AddSkillRateBySpecialCount, Immediate, modifier, super::special_count::supports_rate;
     [60190] "BloodPoolMaxChange" => super::gauge::Handler, BloodPoolMaxChange, Immediate, parent_destination, super::gauge::supports_shared_pool_mutation;
     [60191] "BloodPoolValueChange" => super::gauge::Handler, BloodPoolValueChange, AfterDamage, parent_destination, super::gauge::supports_shared_pool_mutation;
