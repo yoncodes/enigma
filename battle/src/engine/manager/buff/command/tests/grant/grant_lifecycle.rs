@@ -1,6 +1,60 @@
 use super::*;
 
 #[test]
+fn precision_region_grant_acknowledges_its_held_carrier() {
+    use crate::engine::skill::buff_act::registry;
+
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 222001,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+
+    assert!(manager.has_buff_id_or_type(10, 222001));
+    let added = changes.change.added.unwrap();
+    assert_eq!(added.buff.buff_id, Some(222001));
+    assert_eq!(
+        added.markers.len(),
+        1,
+        "Precision carrier grant must emit its activation"
+    );
+    let marker = &added.markers[0];
+    assert_eq!(marker.target_uid, 10);
+    assert_eq!(
+        marker.effect_type,
+        sonettobuf::effect_type_enum::EffectType::Precisionregion as i32
+    );
+    assert_eq!(marker.effect_num, 0);
+    assert_eq!(marker.buff_act_id, 0);
+    assert!(added.buff.act_info.is_empty());
+
+    let valid = registry::resolve_feature(config::try_get(), "831").unwrap();
+    assert!(valid.arguments_supported);
+    assert_eq!(
+        registry::destination_for_feature(config::try_get(), &valid),
+        Some(registry::BuffActDestination::StateConsumer)
+    );
+    let malformed = registry::resolve_feature(config::try_get(), "831#1").unwrap();
+    assert!(!malformed.arguments_supported);
+    assert!(registry::destination_for_feature(config::try_get(), &malformed).is_none());
+    assert!(registry::find(831, "WrongPrecisionRegion").is_none());
+}
+
+#[test]
 fn passive_attribute_copies_preserve_marker_regrant() {
     use crate::engine::entity::attr::AttrId;
 

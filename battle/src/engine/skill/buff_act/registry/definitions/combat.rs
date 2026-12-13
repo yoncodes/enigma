@@ -198,6 +198,10 @@ buff_act_definitions! {
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(810, "LockPoison"), &[EffectType::Lockpoison as i32])
             .with_untagged_grant_marker());
+    (831, "PrecisionRegion") => PrecisionRegion,
+        effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(831, "PrecisionRegion"), &[EffectType::Precisionregion as i32])
+            .with_untagged_grant_marker());
     (809, "ProbabilityAddBuff") => ProbabilityStatusGrant,
         event: EventKind::AllyAction, source: Owner, team: Same,
         scoped_runtime: buff_act::probability_status_grant::rule_ops,

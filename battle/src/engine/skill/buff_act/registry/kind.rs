@@ -230,6 +230,7 @@ pub enum BuffActKind {
     Poison,
     RepeatPoison,
     LockPoison,
+    PrecisionRegion,
     PoisonSettleCanCrit,
     ProbabilityStatusGrant,
     Provoke,
