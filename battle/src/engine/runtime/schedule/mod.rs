@@ -43,6 +43,7 @@ use crate::engine::{
 };
 use crate::engine::{fight::versions::FightVersion, runtime::drain::BattleAccess};
 
+#[cfg(test)]
 pub const START: &[(SetupStage, i32)] = &[
     (SetupStage::BattleStart, setup_priority::DEFAULT),
     (SetupStage::EnterFight, setup_priority::DEFAULT),
