@@ -325,17 +325,15 @@ impl SkillEffectSlot {
         catalog: crate::catalog::BattleCatalog,
     ) -> bool {
         use crate::engine::skill::{
-            behavior::registry::ADD_MAGIC_CIRCLE_KEY,
+            behavior::magic_circle::parse_initial_electric_field_args,
             condition::registry::ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY,
             target::request::SOURCE_TARGET_CODE,
         };
-        let [circle_id, level] = self.behavior.args.as_slice() else {
+        let Some((circle_id, level)) = parse_initial_electric_field_args(&self.behavior) else {
             return false;
         };
         if driver != ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY
-            || !self.behavior.spec.is(ADD_MAGIC_CIRCLE_KEY)
-            || self.behavior.raw_arity != 2
-            || !catalog.is_initial_electric_field(*circle_id, *level)
+            || !catalog.is_initial_electric_field(circle_id, level)
             || ![&self.condition_target, &self.target]
                 .into_iter()
                 .all(|target| target.code == SOURCE_TARGET_CODE && target.raw.is_empty())

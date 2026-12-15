@@ -16,7 +16,7 @@ use crate::engine::{
         behavior::{
             BehaviorOpContext,
             classify::BehaviorKind,
-            registry::{BehaviorHandler, OutputOwner},
+            registry::{ADD_MAGIC_CIRCLE_KEY, BehaviorHandler, OutputOwner},
         },
         condition::conditions_match,
         effect::ParsedBehavior,
@@ -114,6 +114,16 @@ pub fn deploy_rule_ops(
             .map(|buff_id| grant(emitter::UID, buff_id)),
     );
     Some(ops)
+}
+
+pub(crate) fn parse_initial_electric_field_args(behavior: &ParsedBehavior) -> Option<(i32, i32)> {
+    if !behavior.spec.is(ADD_MAGIC_CIRCLE_KEY) || behavior.raw_arity != 2 {
+        return None;
+    }
+    let [circle_id, level] = behavior.args.as_slice() else {
+        return None;
+    };
+    Some((*circle_id, *level))
 }
 
 fn remove_rule_ops(
