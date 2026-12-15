@@ -346,7 +346,7 @@ fn round_end_decryption_key_receipt_requires_committed_analysis() {
         packet::timeline::project_test,
         runtime::{
             change::BattleChange,
-            record::{FrameItem, FrameOwner, FrameTrigger, SemanticFrame},
+            record::{FrameItem, FrameOwner, FrameTrigger, RoundCue, SemanticFrame},
         },
     };
     use sonettobuf::effect_type_enum::EffectType;
@@ -420,16 +420,24 @@ fn round_end_decryption_key_receipt_requires_committed_analysis() {
             SpecialCountPublication::DecryptionKey,
         )
         .unwrap();
-        let items = ops
-            .into_iter()
-            .map(|op| {
-                let RuleOp::Command(BattleCommand::Buff(command)) = op else {
-                    panic!("expected a buff command");
-                };
-                let changes = managers.execute_buff(command).unwrap();
-                FrameItem::Change(Box::new(BattleChange::Buff(Box::new(changes))))
-            })
-            .collect();
+        let mut items = Vec::new();
+        for op in ops {
+            let RuleOp::Command(BattleCommand::Buff(command)) = op else {
+                panic!("expected a buff command");
+            };
+            let changes = managers.execute_buff(command).unwrap();
+            let fake_timeline = changes.is_wire_visible()
+                && matches!(
+                    changes.decryption_key,
+                    Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
+                );
+            items.push(FrameItem::Change(Box::new(BattleChange::Buff(Box::new(
+                changes,
+            )))));
+            if fake_timeline {
+                items.push(FrameItem::Cue(RoundCue::FakeTimeline));
+            }
+        }
         let steps = project_test(&[SemanticFrame {
             owner: FrameOwner::Skill {
                 source_uid: 10,

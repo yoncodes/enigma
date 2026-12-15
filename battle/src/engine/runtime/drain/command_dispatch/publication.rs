@@ -169,7 +169,23 @@ pub(super) fn record(
             }
             _ => None,
         };
+        let fake_timeline = matches!(
+            &change,
+            crate::engine::runtime::change::BattleChange::Buff(changes)
+                if changes.is_wire_visible()
+                    && matches!(
+                        changes.decryption_key,
+                        Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
+                    )
+        );
         push_change(&mut result.frames, frame_path, change);
+        if fake_timeline {
+            crate::engine::runtime::record::push_frame_cue(
+                &mut result.frames,
+                frame_path,
+                crate::engine::runtime::record::RoundCue::FakeTimeline,
+            );
+        }
         if let Some(charge) = charge {
             push_change(
                 &mut result.frames,

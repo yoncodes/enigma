@@ -453,3 +453,77 @@ fn lifecycle_mechanic_projects_as_nested_fake_timeline() {
         Some(EffectType::Toughnessreset as i32)
     );
 }
+
+#[test]
+fn skill_frame_fake_timeline_follows_committed_cue_not_buff_receipt() {
+    use crate::engine::{
+        manager::{
+            BattleManagers,
+            buff::{BuffCommand, BuffSpecialCount, SpecialCountPublication},
+        },
+        runtime::record::RoundCue,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                buffs: vec![BuffInfo {
+                    uid: Some(2),
+                    from_uid: Some(10),
+                    buff_id: Some(31070111),
+                    layer: Some(1),
+                    act_common_params: Some("1003#1".into()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let receipt = managers
+        .execute_buff(BuffCommand::AddSpecialCount(BuffSpecialCount {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60205, "AddBuffAndAddSpecialCount"),
+            },
+            target_uid: 10,
+            marker_ids: vec![31070111],
+            count: 1,
+            publication: SpecialCountPublication::DecryptionKey,
+        }))
+        .unwrap();
+    assert!(receipt.decryption_key.is_some());
+
+    let skill_frame = |with_cue| SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 31070143,
+            card_index: 0,
+            target_uid: Some(10),
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: if with_cue {
+            vec![
+                FrameItem::Change(Box::new(BattleChange::Buff(Box::new(receipt.clone())))),
+                FrameItem::Cue(RoundCue::FakeTimeline),
+            ]
+        } else {
+            vec![FrameItem::Change(Box::new(BattleChange::Buff(Box::new(
+                receipt.clone(),
+            ))))]
+        },
+    };
+
+    let without_cue = project_test(&[skill_frame(false)]).unwrap();
+    assert_eq!(without_cue[0].fake_timeline, Some(false));
+
+    let with_cue = project_test(&[skill_frame(true)]).unwrap();
+    assert_eq!(with_cue[0].fake_timeline, Some(true));
+}

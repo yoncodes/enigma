@@ -128,6 +128,7 @@ pub enum FrameTrigger {
 pub enum RoundCue {
     // A committed cast can have a step even when it changes nothing.
     CastStep,
+    FakeTimeline,
     EnterFightDeal,
     ClearUniversalCard,
     DealCard1,

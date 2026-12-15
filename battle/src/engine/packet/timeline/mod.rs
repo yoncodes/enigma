@@ -12,7 +12,6 @@ use sonettobuf::{ActEffect, FightStep, MagicCircleInfo};
 use crate::engine::{
     fight::versions::{FightVersion, WireProfile},
     manager::{
-        buff::DecryptionKeyReceipt,
         card::CardChangeKind,
         eureka::EurekaChanges,
         ex_point::ExPointChanges,
@@ -109,21 +108,11 @@ fn project_frame(
                 *card_index,
                 effects,
             ));
-            let reports_key_gain = frame.items.iter().any(|item| {
-                let FrameItem::Change(change) = item else {
-                    return false;
-                };
-                matches!(
-                    change.as_ref(),
-                    BattleChange::Buff(changes)
-                        if changes.is_wire_visible()
-                            && matches!(
-                                changes.decryption_key,
-                                Some(DecryptionKeyReceipt::RoundEnd(_))
-                            )
-                )
-            });
-            if reports_key_gain {
+            if frame
+                .items
+                .iter()
+                .any(|item| matches!(item, FrameItem::Cue(RoundCue::FakeTimeline)))
+            {
                 step.fake_timeline = Some(true);
             }
             Ok(Some(step))
@@ -706,7 +695,7 @@ fn magic_circle_snapshot(
 
 fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
     match cue {
-        RoundCue::CastStep => Vec::new(),
+        RoundCue::CastStep | RoundCue::FakeTimeline => Vec::new(),
         RoundCue::EnterFightDeal => vec![CardPacket::enter_fight_deal()],
         RoundCue::ClearUniversalCard => vec![EffectPacket::clear_universal_card()],
         RoundCue::DealCard1 => vec![CardPacket::deal_card1()],
