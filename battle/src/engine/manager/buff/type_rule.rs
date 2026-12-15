@@ -42,7 +42,7 @@ buff_type_rules! {
     30940191 => BuffTypeRule::Refuse(&[4150001]);
     /// Refuse Absolute Defense: "Gains immunity to [Absolute Mental Defense] and [Absolute Reality Defense]."
     8092 => BuffTypeRule::Refuse(&[1026, 1027]);
-    /// Refuse Chorus (buff 30485, granted by skill effects 30483/30484): name-only evidence; no description states it.
+    /// Refuse Chorus (buff 30485, granted by skill effects 30483/30484): "Refuse Chorus Stack 1 time."
     8304 => BuffTypeRule::Refuse(&[8111]);
     /// Doctrine: "Cannot gain [Assertiveness]."
     31210132 => BuffTypeRule::Refuse(&[31210131]);
