@@ -46,8 +46,6 @@ buff_type_rules! {
     8304 => BuffTypeRule::Refuse(&[8111]);
     /// Doctrine: "Cannot gain [Assertiveness]."
     31210132 => BuffTypeRule::Refuse(&[31210131]);
-    /// Blood Debt refusing Blood Quelled is capture-observed; no description states it (needs evidence).
-    116330041 => BuffTypeRule::Refuse(&[116330040]);
     /// Rhiannon Babble-Gabble: ATK +12/13/14% for 3 rounds, one copy across ranks.
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
@@ -86,11 +84,33 @@ mod tests {
 
     #[test]
     fn every_rule_states_its_description_evidence() {
+        const UNPROVEN_MARKERS: &[&str] = &[
+            "no description",
+            "needs evidence",
+            "name-only",
+            "capture-observed",
+            "inferred",
+            "todo",
+            "unknown",
+        ];
         for (type_id, docs) in TYPE_DOCS {
+            let combined = docs
+                .iter()
+                .map(|doc| doc.trim())
+                .filter(|doc| !doc.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
             assert!(
-                docs.iter().any(|doc| !doc.trim().is_empty()),
+                !combined.is_empty(),
                 "rule key {type_id} has no description evidence"
             );
+            let lower = combined.to_ascii_lowercase();
+            for marker in UNPROVEN_MARKERS {
+                assert!(
+                    !lower.contains(marker),
+                    "rule key {type_id} contains unproven evidence marker {marker:?}: {combined}"
+                );
+            }
         }
     }
 

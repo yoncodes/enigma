@@ -250,9 +250,7 @@ fn a_refusing_buff_type_rejects_its_described_types_only_while_held() {
 }
 
 #[test]
-fn blood_debt_rejects_blood_quelled_until_it_expires() {
-    use crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT;
-
+fn blood_quelled_converts_to_blood_debt_without_unproven_refusal() {
     init_config();
     let mut manager = BuffManager::default();
     manager.seed(&Fight {
@@ -276,19 +274,11 @@ fn blood_debt_rejects_blood_quelled_until_it_expires() {
     }
     assert!(manager.has_buff_id(-1, 116330041));
 
-    let rejected = grant_stack(&mut manager).rejected.unwrap();
-    assert_eq!(rejected.blocker_buff_id(), 116330041);
-    assert_eq!(rejected.buff.layer, Some(1));
-    assert!(!manager.has_buff_id(-1, 116330040));
-
-    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
-    assert!(grant_stack(&mut manager).rejected.is_some());
-    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
-
-    assert!(!manager.has_buff_id(-1, 116330041));
-    let added = grant_stack(&mut manager).added.unwrap();
-    assert_eq!(added.buff.buff_id, Some(116330040));
-    assert_eq!(added.buff.layer, Some(1));
+    // Live V7 battle=116330001 (episode=13500418) emits BUFFREJECT for 116330040 under 116330041,
+    // but config and skill descriptions omit any exclusion; keep unblocked here until proven (#321).
+    let result = grant_stack(&mut manager);
+    assert!(result.rejected.is_none());
+    assert!(manager.has_buff_id(-1, 116330040));
 }
 
 #[test]
