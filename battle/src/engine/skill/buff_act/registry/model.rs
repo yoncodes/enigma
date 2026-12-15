@@ -178,6 +178,27 @@ pub enum OpeningRoundStart {
     LaterRoundsOnly,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpeningRoundStartLane {
+    BeforeSkills,
+    HealthSettlement,
+    BeforeSettlement,
+}
+
+impl OpeningRoundStart {
+    pub(crate) fn lane_for(self, effect_time: Option<i32>) -> Option<OpeningRoundStartLane> {
+        match self {
+            Self::Standard => Some(OpeningRoundStartLane::BeforeSettlement),
+            Self::BeforeSettlementAt(authored) if effect_time == Some(authored) => {
+                Some(OpeningRoundStartLane::HealthSettlement)
+            }
+            Self::BeforeSettlementAt(_) => Some(OpeningRoundStartLane::BeforeSettlement),
+            Self::BeforeSkills => Some(OpeningRoundStartLane::BeforeSkills),
+            Self::LaterRoundsOnly => None,
+        }
+    }
+}
+
 type RuntimeTiming = fn(crate::catalog::BattleCatalog, i32, &[i32]) -> Option<ReactionTiming>;
 
 #[derive(Debug, Clone, Copy)]

@@ -60,6 +60,19 @@ pub enum SetupStage {
     AfterRoundStart,
 }
 
+pub mod setup_priority {
+    pub const DEFAULT: i32 = 0;
+    pub const OPENING_TUNING: i32 = -2;
+    pub const EARLY_ROUND_START: i32 = -1;
+    pub const ROUND_START_SKILL: i32 = 1;
+    pub const ROUND_START_BUFF_ACT: i32 = 2;
+    pub const ROUND_START_POST_SYNC: i32 = 3;
+    pub const ROUND_START_THRESHOLD: i32 = 4;
+    pub const CONDITION_OPENING: i32 = 100;
+    pub const CONDITION_ACTOR_DURATION: i32 = 101;
+    pub const CONDITION_BEFORE_DURATION: i32 = 102;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RuleDescriptor {
     pub domain: RuleDomain,

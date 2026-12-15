@@ -278,3 +278,28 @@ fn only_be_attacked_attr_calculation_charges_on_a_defeating_hit() {
         )]
     );
 }
+
+#[test]
+fn opening_round_start_lane_resolution_matches_registry_semantics() {
+    assert_eq!(
+        OpeningRoundStart::Standard.lane_for(None),
+        Some(OpeningRoundStartLane::BeforeSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSettlementAt(103).lane_for(Some(103)),
+        Some(OpeningRoundStartLane::HealthSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSettlementAt(103).lane_for(Some(102)),
+        Some(OpeningRoundStartLane::BeforeSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSettlementAt(103).lane_for(None),
+        Some(OpeningRoundStartLane::BeforeSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSkills.lane_for(Some(102)),
+        Some(OpeningRoundStartLane::BeforeSkills)
+    );
+    assert_eq!(OpeningRoundStart::LaterRoundsOnly.lane_for(Some(102)), None);
+}

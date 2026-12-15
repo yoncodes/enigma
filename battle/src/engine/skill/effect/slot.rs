@@ -9,6 +9,7 @@ use crate::engine::{
         rule::{
             SetupStage,
             route::{ConditionRoute, RouteError},
+            setup_priority,
         },
         target::TargetRequest,
     },
@@ -424,11 +425,15 @@ impl SkillEffectSlot {
             return Ok(Vec::new());
         }
         let (stage, priority) = match (stage, priority) {
-            (SetupStage::OpeningRoundStart, -2) if self.is_tuning_hand_limit(source) => {
-                (SetupStage::RoundStart, -1)
+            (SetupStage::OpeningRoundStart, setup_priority::OPENING_TUNING)
+                if self.is_tuning_hand_limit(source) =>
+            {
+                (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START)
             }
-            (SetupStage::OpeningRoundStart, -1) if !self.is_tuning_hand_limit(source) => {
-                (SetupStage::RoundStart, -1)
+            (SetupStage::OpeningRoundStart, setup_priority::EARLY_ROUND_START)
+                if !self.is_tuning_hand_limit(source) =>
+            {
+                (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START)
             }
             (SetupStage::OpeningRoundStart, _) => return Ok(Vec::new()),
             coordinate => coordinate,

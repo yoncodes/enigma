@@ -6,7 +6,10 @@ use crate::engine::{
     manager::BattleManagers,
     skill::{
         action::{SkillInvocation, SkillRequest},
-        buff_act::{self, registry::OpeningRoundStart},
+        buff_act::{
+            self,
+            registry::{OpeningRoundStart, OpeningRoundStartLane},
+        },
         effect::SkillEffectCatalog,
         rule::{SetupStage, output::RuleOp},
         subscriber::{self, BuffActSubscriber, SetupSubscriber, SkillSubscriber, SubscriberError},
@@ -73,18 +76,15 @@ impl ReactionLane {
                     .map_or(OpeningRoundStart::Standard, |definition| {
                         definition.runtime.opening_round_start
                     });
-                let phase = match opening {
-                    OpeningRoundStart::Standard => Self::OpeningBuffActsBeforeSettlement,
-                    OpeningRoundStart::BeforeSettlementAt(authored)
-                        if effect_time == Some(authored) =>
-                    {
-                        Self::OpeningHealthSettlement
-                    }
-                    OpeningRoundStart::BeforeSettlementAt(_) => {
+                let Some(lane) = opening.lane_for(effect_time) else {
+                    return false;
+                };
+                let phase = match lane {
+                    OpeningRoundStartLane::BeforeSkills => Self::OpeningBeforeSkills,
+                    OpeningRoundStartLane::HealthSettlement => Self::OpeningHealthSettlement,
+                    OpeningRoundStartLane::BeforeSettlement => {
                         Self::OpeningBuffActsBeforeSettlement
                     }
-                    OpeningRoundStart::BeforeSkills => Self::OpeningBeforeSkills,
-                    OpeningRoundStart::LaterRoundsOnly => return false,
                 };
                 timing != ReactionTiming::AfterSettlement && self == phase
             }
