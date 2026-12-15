@@ -221,7 +221,7 @@ fn only_periodic_cure(
             subscriber.key.definition.opcode,
             subscriber.key.definition.type_name,
         )
-        .is_some_and(|definition| definition.state.settles_outside_round_start_frame)
+        .is_some_and(|definition| definition.runtime.settles_outside_round_start_frame)
             && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
     };
     pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)

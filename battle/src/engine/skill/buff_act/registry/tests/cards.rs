@@ -255,7 +255,7 @@ fn grant_policies_are_declared_by_their_own_acts() {
 #[test]
 fn only_periodic_cure_settles_outside_the_round_start_frame() {
     let settling = crate::engine::skill::buff_act::registry::definitions()
-        .filter(|definition| definition.state.settles_outside_round_start_frame)
+        .filter(|definition| definition.runtime.settles_outside_round_start_frame)
         .map(|definition| definition.key)
         .collect::<Vec<_>>();
     assert_eq!(

@@ -23,6 +23,7 @@ macro_rules! buff_act_definitions {
             $(, timings: [$($timing_event:expr => $event_timing:ident),*])?
             $(, timing_override: $timing_override:expr)?
             $(, opening_round_start: $opening_round_start:expr)?
+            $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
             $(, multiplicity: $multiplicity:ident)?
             $(, trigger_child_uid: $trigger_child_uid:expr)?
             $(, defeating_hit_receipt: $receipt_event:expr => $defeating_hit_receipt:expr)?
@@ -54,7 +55,6 @@ macro_rules! buff_act_definitions {
             $(, timed_apply_uid_reservations: $timed_apply_uid_reservations:literal)?
             $(, initial_common_params: $initial_common_params:literal)?
             $(, grant_params: $grant_params:ident)?
-            $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
             $(, defeating_hit_charge: $defeating_hit_charge:expr)?
             $(, healing_taken: $healing_taken:expr)?
             $(, effect_route: ($route_time:expr, $route_condition:expr))?
@@ -86,6 +86,7 @@ macro_rules! buff_act_definitions {
                     timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
                     timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
                     opening_round_start: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
+                    settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
                     event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
                     defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
@@ -126,7 +127,6 @@ macro_rules! buff_act_definitions {
                     timed_apply_uid_reservations: buff_act_definitions!(@count $($timed_apply_uid_reservations)?),
                     initial_common_params: buff_act_definitions!(@some $($initial_common_params)?),
                     grant_params: buff_act_definitions!(@grant_params $($grant_params)?),
-                    settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
                     defeating_hit_charge: buff_act_definitions!(@some_fn $($defeating_hit_charge)?),
                     healing_taken: buff_act_definitions!(@some_fn $($healing_taken)?),
                     initial: buff_act_definitions!(@initial_state $($initial_state)?),
