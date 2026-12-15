@@ -910,3 +910,54 @@ fn include_type_two_grant_never_prolongs_a_permanent_family_member() {
             .any(|buff| buff.buff_id == Some(801650341) && buff.duration.unwrap_or_default() == 0)
     );
 }
+
+#[test]
+fn timed_channel_with_empty_include_types_retains_existing_without_uid_reservation() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(2),
+                    from_uid: Some(10),
+                    buff_id: Some(31200193),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let before = manager.snapshot(10, 2).unwrap();
+    let repeat = manager.add_replacing_excluded(&hp, 10, 10, 31200193, 0);
+    assert!(repeat.added.is_none());
+    assert!(repeat.removed.is_empty() && repeat.refreshed.is_empty());
+    assert!(repeat.rejected.is_none());
+    assert_eq!(manager.snapshot(10, 2), Some(before));
+
+    // Kept timed Channel re-grants must not consume a normal UID (matches Battle12 UIDs 1540..1545).
+    // Seeded UID 2 sets NORMAL_UID_STEP=2 allocator to 4 without any reservation on the repeat.
+    let next = manager.add_replacing_excluded(&hp, 10, 10, 101, 0);
+    assert_eq!(next.added.unwrap().buff.uid, Some(4));
+
+    // Negative control: includeTypes=1 replaces existing Channel.
+    manager.add_replacing_excluded(&hp, 10, 10, 31280115, 0);
+    let replaced = manager.add_replacing_excluded(&hp, 10, 10, 31280115, 0);
+    assert!(replaced.added.is_some());
+    assert_eq!(replaced.removed.len(), 1);
+
+    // Negative control: includeTypes=2 prolongs existing Channel in place.
+    manager.add_replacing_excluded(&hp, 10, 10, 31320114, 0);
+    let prolonged = manager.add_replacing_excluded(&hp, 10, 10, 31320114, 0);
+    assert!(prolonged.added.is_none());
+    assert!(prolonged.removed.is_empty());
+    assert_eq!(prolonged.refreshed.len(), 1);
+}
