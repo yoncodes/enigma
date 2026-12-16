@@ -127,9 +127,9 @@ pub(super) fn run_round_start_before_duration(
         )?,
     );
     let lane = if split_settlement && managers.fight_version() == FightVersion::V7 {
-        drain::ReactionLane::BuffActsBeforeSettlementExcludingAfterReaction
+        drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
     } else {
-        drain::ReactionLane::BuffActsBeforeSettlement
+        drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement)
     };
     let periodic_defender_settlement = Side::Defender.is(team)
         && Side::Defender.is(action_phase_team)
@@ -225,8 +225,10 @@ fn only_periodic_cure(
             subscriber.key.definition.opcode,
             subscriber.key.definition.type_name,
         )
-        .is_some_and(|definition| definition.runtime.settles_outside_round_start_frame)
-            && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
+        .is_some_and(|definition| {
+            definition.runtime.round_start.recurring
+                == buff_act::registry::RecurringRoundStart::OutsideRoundStartFrame
+        }) && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
     };
     pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)
 }
@@ -267,8 +269,10 @@ pub(super) fn run_round_start_loss_mechanics(
     );
     if matches!(
         lane,
-        drain::ReactionLane::OpeningHealthSettlement
-            | drain::ReactionLane::OpeningBuffActsBeforeSettlement
+        drain::ReactionLane::Opening(
+            drain::OpeningRoundStartLane::HealthSettlement
+                | drain::OpeningRoundStartLane::BeforeSettlement
+        )
     ) {
         active_features.retain(|feature| {
             feature.act_id().is_some_and(|opcode| {

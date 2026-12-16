@@ -45,7 +45,7 @@ buff_act_definitions! {
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1056, "AttrByLostHp"), &[EffectType::None as i32]));
     (201 as PERIODIC_CURE_KEY, "Cure") => Cure,
         opening_round_start: OpeningRoundStart::LaterRoundsOnly,
-        settles_outside_round_start_frame: true,
+        recurring_round_start: RecurringRoundStart::OutsideRoundStartFrame,
         runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
         supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,

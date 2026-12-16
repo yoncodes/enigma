@@ -255,7 +255,9 @@ fn grant_policies_are_declared_by_their_own_acts() {
 #[test]
 fn only_periodic_cure_settles_outside_the_round_start_frame() {
     let settling = crate::engine::skill::buff_act::registry::definitions()
-        .filter(|definition| definition.runtime.settles_outside_round_start_frame)
+        .filter(|definition| {
+            definition.runtime.round_start.recurring == RecurringRoundStart::OutsideRoundStartFrame
+        })
         .map(|definition| definition.key)
         .collect::<Vec<_>>();
     assert_eq!(
@@ -302,4 +304,59 @@ fn opening_round_start_lane_resolution_matches_registry_semantics() {
         Some(OpeningRoundStartLane::BeforeSkills)
     );
     assert_eq!(OpeningRoundStart::LaterRoundsOnly.lane_for(Some(102)), None);
+}
+
+#[test]
+fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
+    use crate::engine::event::dispatcher::{ReactionLane, RoundStartBuffLane};
+    use crate::engine::event::subscription::ReactionTiming;
+
+    let before = ReactionLane::RoundStart(RoundStartBuffLane::BeforeReactionDuration);
+    let after = ReactionLane::RoundStart(RoundStartBuffLane::AfterReactionDuration);
+    let all_before = ReactionLane::RoundStart(RoundStartBuffLane::AllBeforeSettlement);
+
+    assert!(!before.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(after.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(all_before.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(before.accepts_buff_act(201, "Cure", Some(102), ReactionTiming::Immediate));
+    assert!(!after.accepts_buff_act(201, "Cure", Some(102), ReactionTiming::Immediate));
+    assert!(
+        !ReactionLane::Opening(OpeningRoundStartLane::BeforeSettlement).accepts_buff_act(
+            201,
+            "Cure",
+            Some(102),
+            ReactionTiming::Immediate
+        )
+    );
+    assert!(
+        ReactionLane::Opening(OpeningRoundStartLane::HealthSettlement).accepts_buff_act(
+            1042,
+            "Raspberry",
+            Some(103),
+            ReactionTiming::Immediate
+        )
+    );
+    assert!(
+        ReactionLane::Opening(OpeningRoundStartLane::BeforeSkills).accepts_buff_act(
+            1059,
+            "FictionHp",
+            Some(102),
+            ReactionTiming::Immediate
+        )
+    );
 }

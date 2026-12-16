@@ -427,7 +427,8 @@ pub(super) struct ReactionBatch {
     pub(super) after_action: Vec<QueuedOp>,
 }
 
-pub use crate::engine::event::dispatcher::ReactionLane;
+pub use crate::engine::event::dispatcher::{ReactionLane, RoundStartBuffLane};
+pub use crate::engine::skill::buff_act::registry::OpeningRoundStartLane;
 
 impl ReactionBatch {
     pub(super) fn append(&mut self, mut other: Self) {

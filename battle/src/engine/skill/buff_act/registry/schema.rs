@@ -23,8 +23,7 @@ macro_rules! buff_act_definitions {
             $(, timings: [$($timing_event:expr => $event_timing:ident),*])?
             $(, timing_override: $timing_override:expr)?
             $(, opening_round_start: $opening_round_start:expr)?
-            $(, round_start_after_reaction: $round_start_after_reaction:expr)?
-            $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
+            $(, recurring_round_start: $recurring_round_start:expr)?
             $(, multiplicity: $multiplicity:ident)?
             $(, trigger_child_uid: $trigger_child_uid:expr)?
             $(, defeating_hit_receipt: $receipt_event:expr => $defeating_hit_receipt:expr)?
@@ -86,9 +85,10 @@ macro_rules! buff_act_definitions {
                     reaction_timing: buff_act_definitions!(@timing $($timing)?),
                     timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
                     timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
-                    opening_round_start: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
-                    round_start_after_reaction: buff_act_definitions!(@flag $($round_start_after_reaction)?),
-                    settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
+                    round_start: RoundStartSchedule {
+                        opening: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
+                        recurring: buff_act_definitions!(@recurring_round_start $($recurring_round_start)?),
+                    },
                     event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
                     defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
@@ -172,6 +172,8 @@ macro_rules! buff_act_definitions {
     (@timing_override) => { None };
     (@opening_round_start $value:expr) => { $value };
     (@opening_round_start) => { OpeningRoundStart::Standard };
+    (@recurring_round_start $value:expr) => { $value };
+    (@recurring_round_start) => { RecurringRoundStart::BeforeSettlement };
     (@owns_duration $handler:expr) => { Some($handler) };
     (@owns_duration) => { None };
     (@multiplicity $multiplicity:ident) => { RuntimeEventMultiplicity::$multiplicity };

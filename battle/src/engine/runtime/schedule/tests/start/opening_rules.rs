@@ -362,8 +362,8 @@ fn opening_resets_conduit_after_shadow_cloak_before_baby_tooth() {
 fn opening_health_lane_requires_authored_effect_time() {
     use crate::engine::event::subscription::ReactionTiming;
 
-    let before_clear = drain::ReactionLane::OpeningHealthSettlement;
-    let after_clear = drain::ReactionLane::OpeningBuffActsBeforeSettlement;
+    let before_clear = drain::ReactionLane::Opening(drain::OpeningRoundStartLane::HealthSettlement);
+    let after_clear = drain::ReactionLane::Opening(drain::OpeningRoundStartLane::BeforeSettlement);
     let admits = |lane: drain::ReactionLane, effect_time| {
         lane.accepts_buff_act(
             1042,

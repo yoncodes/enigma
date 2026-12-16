@@ -248,7 +248,7 @@ fn run_start_v7(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::RoundStart,
             &state.owner_uids,
-            drain::ReactionLane::OpeningBeforeSkills,
+            drain::ReactionLane::Opening(drain::OpeningRoundStartLane::BeforeSkills),
         )?,
     );
     append_opening_round_phase(
@@ -286,7 +286,7 @@ fn run_start_v7(
 
     let (mut losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
-        drain::ReactionLane::OpeningBuffActsBeforeSettlement,
+        drain::ReactionLane::Opening(drain::OpeningRoundStartLane::BeforeSettlement),
         None,
     )?;
     if !losses.frames.is_empty() {
@@ -497,7 +497,7 @@ fn run_start_v6(
     append_opening_settlement(&mut settlement, stage_result, FightVersion::V6);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
-        drain::ReactionLane::BuffActsBeforeSettlement,
+        drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement),
         None,
     )?;
     append_opening_settlement(&mut settlement, losses, FightVersion::V6);

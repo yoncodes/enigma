@@ -8,7 +8,7 @@ use crate::engine::{
         action::{SkillInvocation, SkillRequest},
         buff_act::{
             self,
-            registry::{OpeningRoundStart, OpeningRoundStartLane},
+            registry::{OpeningRoundStartLane, RecurringRoundStart},
         },
         effect::SkillEffectCatalog,
         rule::{SetupStage, output::RuleOp},
@@ -46,16 +46,19 @@ impl DispatchBatch {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundStartBuffLane {
+    AllBeforeSettlement,
+    BeforeReactionDuration,
+    AfterReactionDuration,
+    AfterSettlement,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReactionLane {
     Skills,
     BuffActs,
-    BuffActsBeforeSettlement,
-    BuffActsBeforeSettlementExcludingAfterReaction,
-    BuffActsAfterReactionDuration,
-    BuffActsAfterSettlement,
-    OpeningHealthSettlement,
-    OpeningBeforeSkills,
-    OpeningBuffActsBeforeSettlement,
+    RoundStart(RoundStartBuffLane),
+    Opening(OpeningRoundStartLane),
 }
 
 impl ReactionLane {
@@ -66,37 +69,27 @@ impl ReactionLane {
         effect_time: Option<i32>,
         timing: ReactionTiming,
     ) -> bool {
+        let schedule = buff_act::registry::round_start_schedule(opcode, type_name);
         match self {
             Self::Skills => false,
             Self::BuffActs => true,
-            Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
-            Self::BuffActsBeforeSettlementExcludingAfterReaction => {
+            Self::RoundStart(RoundStartBuffLane::AllBeforeSettlement) => {
                 timing != ReactionTiming::AfterSettlement
-                    && !buff_act::registry::is_round_start_after_reaction(opcode, type_name)
             }
-            Self::BuffActsAfterReactionDuration => {
+            Self::RoundStart(RoundStartBuffLane::BeforeReactionDuration) => {
                 timing != ReactionTiming::AfterSettlement
-                    && buff_act::registry::is_round_start_after_reaction(opcode, type_name)
+                    && schedule.recurring != RecurringRoundStart::AfterReactionDuration
             }
-            Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
-            Self::OpeningHealthSettlement
-            | Self::OpeningBeforeSkills
-            | Self::OpeningBuffActsBeforeSettlement => {
-                let opening = buff_act::registry::find(opcode, type_name)
-                    .map_or(OpeningRoundStart::Standard, |definition| {
-                        definition.runtime.opening_round_start
-                    });
-                let Some(lane) = opening.lane_for(effect_time) else {
-                    return false;
-                };
-                let phase = match lane {
-                    OpeningRoundStartLane::BeforeSkills => Self::OpeningBeforeSkills,
-                    OpeningRoundStartLane::HealthSettlement => Self::OpeningHealthSettlement,
-                    OpeningRoundStartLane::BeforeSettlement => {
-                        Self::OpeningBuffActsBeforeSettlement
-                    }
-                };
-                timing != ReactionTiming::AfterSettlement && self == phase
+            Self::RoundStart(RoundStartBuffLane::AfterReactionDuration) => {
+                timing != ReactionTiming::AfterSettlement
+                    && schedule.recurring == RecurringRoundStart::AfterReactionDuration
+            }
+            Self::RoundStart(RoundStartBuffLane::AfterSettlement) => {
+                timing == ReactionTiming::AfterSettlement
+            }
+            Self::Opening(lane) => {
+                timing != ReactionTiming::AfterSettlement
+                    && schedule.opening.lane_for(effect_time) == Some(lane)
             }
         }
     }
@@ -104,10 +97,12 @@ impl ReactionLane {
     pub(crate) fn batches_round_start_losses(self) -> bool {
         matches!(
             self,
-            Self::BuffActsBeforeSettlement
-                | Self::BuffActsBeforeSettlementExcludingAfterReaction
-                | Self::OpeningHealthSettlement
-                | Self::OpeningBuffActsBeforeSettlement
+            Self::RoundStart(
+                RoundStartBuffLane::AllBeforeSettlement
+                    | RoundStartBuffLane::BeforeReactionDuration
+            ) | Self::Opening(
+                OpeningRoundStartLane::HealthSettlement | OpeningRoundStartLane::BeforeSettlement
+            )
         )
     }
 }

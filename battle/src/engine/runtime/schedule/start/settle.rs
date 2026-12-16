@@ -401,7 +401,7 @@ fn settle_round_start_with_cues(
             drain::run_group_event(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 BattleEvent::RoundStart,
-                drain::ReactionLane::BuffActsAfterReactionDuration,
+                drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AfterReactionDuration),
                 Some(&owner_uids),
             )?,
         );
@@ -561,7 +561,7 @@ pub(in super::super) fn run_round_start_owner_settlement(
                 drain::run_group_event(
                     BattleAccess::new(managers, pool, catalog, determinism, context),
                     BattleEvent::RoundStart,
-                    drain::ReactionLane::BuffActsAfterSettlement,
+                    drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AfterSettlement),
                     Some(std::slice::from_ref(&owner_uid)),
                 )?,
             );

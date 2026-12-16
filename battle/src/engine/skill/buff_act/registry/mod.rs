@@ -214,8 +214,10 @@ pub(crate) fn healing_taken(opcode: i32, type_name: &str) -> Option<HealingTaken
     find(opcode, type_name)?.state.healing_taken
 }
 
-pub(crate) fn is_round_start_after_reaction(opcode: i32, type_name: &str) -> bool {
-    find(opcode, type_name).is_some_and(|definition| definition.runtime.round_start_after_reaction)
+pub(crate) fn round_start_schedule(opcode: i32, type_name: &str) -> RoundStartSchedule {
+    find(opcode, type_name).map_or_else(RoundStartSchedule::default, |definition| {
+        definition.runtime.round_start
+    })
 }
 
 #[cfg(test)]

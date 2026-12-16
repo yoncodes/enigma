@@ -247,14 +247,9 @@ pub(super) fn drain_group_event_at(
                 FrameOwner::EventRule,
                 FrameTrigger::Event(event.clone()),
             ),
-            ReactionLane::BuffActs
-            | ReactionLane::BuffActsBeforeSettlement
-            | ReactionLane::BuffActsBeforeSettlementExcludingAfterReaction
-            | ReactionLane::BuffActsAfterReactionDuration
-            | ReactionLane::BuffActsAfterSettlement
-            | ReactionLane::OpeningHealthSettlement
-            | ReactionLane::OpeningBeforeSkills
-            | ReactionLane::OpeningBuffActsBeforeSettlement => root.clone(),
+            ReactionLane::BuffActs | ReactionLane::RoundStart(_) | ReactionLane::Opening(_) => {
+                root.clone()
+            }
         };
         let next = drain_group_event_lane(
             BattleAccess::new(managers, pool, catalog, determinism, context),

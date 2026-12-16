@@ -199,6 +199,20 @@ impl OpeningRoundStart {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RecurringRoundStart {
+    #[default]
+    BeforeSettlement,
+    OutsideRoundStartFrame,
+    AfterReactionDuration,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RoundStartSchedule {
+    pub opening: OpeningRoundStart,
+    pub recurring: RecurringRoundStart,
+}
+
 type RuntimeTiming = fn(crate::catalog::BattleCatalog, i32, &[i32]) -> Option<ReactionTiming>;
 
 #[derive(Debug, Clone, Copy)]
@@ -220,9 +234,7 @@ pub struct BuffActRuntimeDefinition {
     pub team_scope: RuntimeTeamScope,
     pub actor_scope: RuntimeActorScope,
     pub reaction_timing: ReactionTiming,
-    pub opening_round_start: OpeningRoundStart,
-    pub round_start_after_reaction: bool,
-    pub settles_outside_round_start_frame: bool,
+    pub round_start: RoundStartSchedule,
     pub(super) timings: &'static [(EventKind, ReactionTiming)],
     pub(super) timing_override: Option<RuntimeTiming>,
     pub event_multiplicity: RuntimeEventMultiplicity,
