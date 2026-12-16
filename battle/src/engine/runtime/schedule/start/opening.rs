@@ -1,3 +1,4 @@
+use super::policy::RoundStartVersionPolicy;
 use super::*;
 
 pub(super) struct OpeningState {
@@ -15,13 +16,13 @@ impl OpeningState {
     pub(super) fn new(
         managers: &BattleManagers,
         pool: &TargetPool,
-        fight_version: FightVersion,
+        policy: RoundStartVersionPolicy,
     ) -> Self {
         let owner_uids = living_attacker_uids(managers, pool);
         let setup_owner_uids = round_start_setup_owner_uids(&owner_uids, 1);
         let existing_duration_snapshot = duration_snapshot(managers, &owner_uids);
         let mut condition_owner_uids = setup_owner_uids.clone();
-        if fight_version == FightVersion::V7 {
+        if policy.include_assist_boss_in_opening_conditions {
             condition_owner_uids
                 .extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
         }
@@ -202,7 +203,7 @@ pub(super) fn run_opening_card_setup(
     opening_ultimate_cards: &[sonettobuf::CardInfo],
     card_setup: OpeningSource,
     hand_size: usize,
-    fight_version: FightVersion,
+    policy: RoundStartVersionPolicy,
 ) -> Result<OpeningCardDeal, DrainError> {
     let BattleAccess {
         managers,
@@ -216,13 +217,14 @@ pub(super) fn run_opening_card_setup(
         OpeningSource::Configured(setup) => (setup, true),
     };
     let card_mechanic = crate::engine::mechanic::card::CardMechanic;
-    let opening_ultimate_cards = match fight_version {
-        FightVersion::V7 => deal::v7_opening_ultimates(managers, pool, opening_ultimate_cards),
-        FightVersion::V6 => opening_ultimate_cards.to_vec(),
+    let opening_ultimate_cards = if policy.resolve_v7_opening_ultimates {
+        deal::v7_opening_ultimates(managers, pool, opening_ultimate_cards)
+    } else {
+        opening_ultimate_cards.to_vec()
     };
     let (opening_team_cards, opening_dealt_ultimates): (Vec<_>, Vec<_>) =
         opening_ultimate_cards.into_iter().partition(|card| {
-            fight_version != FightVersion::V7
+            policy.partition_limit_ignoring_ultimates
                 && card_mechanic.ultimate_ignores_limit(
                     managers,
                     card.uid.unwrap_or_default(),
@@ -291,7 +293,7 @@ pub(super) fn run_opening_card_setup(
             cards: supplemental,
             normal_deck_draws,
         });
-    let dealt_cards = if fight_version == FightVersion::V7 {
+    let dealt_cards = if policy.settle_opening_deal_phase {
         push_cue(&mut result.frames, RoundCue::EnterFightDeal);
         let (deal, cards) = super::refill::settle_opening_deal(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -345,7 +347,7 @@ pub(super) fn run_opening_card_setup(
                 )?,
             );
         }
-        managers.card.begin_opening_deal(fight_version);
+        managers.card.begin_opening_deal(policy.version);
         let cards = managers.card.hand().to_vec();
         push_cue(&mut result.frames, RoundCue::EnterFightDeal);
         let mut deck_counts = Vec::new();
@@ -385,7 +387,7 @@ pub(super) fn run_opening_post_deal_tail(
     battle: BattleAccess<'_>,
     result: &mut DrainResult,
     mut deal: OpeningCardDeal,
-    fight_version: FightVersion,
+    policy: RoundStartVersionPolicy,
 ) -> Result<Vec<sonettobuf::CardInfo>, DrainError> {
     let BattleAccess {
         managers,
@@ -405,7 +407,7 @@ pub(super) fn run_opening_post_deal_tail(
             draws: deal.opening_draws,
         },
     )?;
-    let dealt_slots = if deal.hand_limit.skill_slots != 0 && fight_version == FightVersion::V7 {
+    let dealt_slots = if deal.hand_limit.skill_slots != 0 && policy.track_borrowed_skill_slots {
         deal.hand_limit.dealt_skill_slots(
             crate::engine::mechanic::card::CardMechanic.refill_hand_len(managers, pool),
             0,
@@ -416,12 +418,12 @@ pub(super) fn run_opening_post_deal_tail(
     determinism.clear_card_draws();
     append(result, opening_refill);
     let owner_uids = living_attacker_uids(managers, pool);
-    let reaction_duration = if fight_version == FightVersion::V7 {
+    let reaction_duration = if policy.track_opening_card_durations {
         drain::opening_round_start_card_duration(managers, &owner_uids)
     } else {
         None
     };
-    let card_duration = if fight_version == FightVersion::V7 {
+    let card_duration = if policy.track_opening_card_durations {
         buff_act::add_sp_temp_card::opening_duration(managers, &owner_uids)
     } else {
         None

@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::fight::versions::FightVersion;
+use policy::RoundStartVersionPolicy;
 
 #[derive(Default)]
 pub(super) struct RoundStartSettlementPlan {
@@ -59,9 +60,9 @@ impl RoundStartSettlementPlan {
 fn append_opening_settlement(
     settlement: &mut DrainResult,
     next: DrainResult,
-    fight_version: FightVersion,
+    policy: RoundStartVersionPolicy,
 ) {
-    if fight_version == FightVersion::V7 {
+    if policy.append_opening_round_phase {
         append_opening_round_phase(settlement, next);
     } else {
         append_round_phase(settlement, next);
@@ -86,26 +87,27 @@ pub fn run_start(
         determinism,
         context,
     } = battle;
-    let fight_version = managers.fight_version();
+    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut result = DrainResult::default();
     opening::run_conduit_initializations(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut result,
     )?;
-    let mut state = opening::OpeningState::new(managers, pool, fight_version);
+    let mut state = opening::OpeningState::new(managers, pool, policy);
     opening::run_prelude_stages(
         battle_catalog,
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut state,
         &mut result,
     )?;
-    let card_deal = match fight_version {
+    let card_deal = match policy.version {
         FightVersion::V7 => run_start_v7(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             &mut state,
             &mut result,
             card_setup.into(),
             hand_size,
+            policy,
         )?,
         FightVersion::V6 => run_start_v6(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -113,13 +115,14 @@ pub fn run_start(
             &mut result,
             card_setup.into(),
             hand_size,
+            policy,
         )?,
     };
     let dealt_cards = opening::run_opening_post_deal_tail(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &mut result,
         card_deal,
-        fight_version,
+        policy,
     )?;
     Ok((result, dealt_cards))
 }
@@ -130,6 +133,7 @@ fn run_start_v7(
     result: &mut DrainResult,
     card_setup: OpeningSource,
     hand_size: usize,
+    policy: RoundStartVersionPolicy,
 ) -> Result<opening::OpeningCardDeal, DrainError> {
     let BattleAccess {
         managers,
@@ -339,7 +343,7 @@ fn run_start_v7(
                 context,
                 &state.owner_uids,
             )?,
-            FightVersion::V7,
+            policy,
         );
         append(result, settlement);
     }
@@ -401,7 +405,7 @@ fn run_start_v7(
         &state.opening_ultimate_cards,
         card_setup,
         hand_size,
-        FightVersion::V7,
+        policy,
     )?;
     append(
         result,
@@ -436,6 +440,7 @@ fn run_start_v6(
     result: &mut DrainResult,
     card_setup: OpeningSource,
     hand_size: usize,
+    policy: RoundStartVersionPolicy,
 ) -> Result<opening::OpeningCardDeal, DrainError> {
     let BattleAccess {
         managers,
@@ -494,13 +499,13 @@ fn run_start_v6(
         &state.owner_uids,
     )?;
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-    append_opening_settlement(&mut settlement, stage_result, FightVersion::V6);
+    append_opening_settlement(&mut settlement, stage_result, policy);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement),
         None,
     )?;
-    append_opening_settlement(&mut settlement, losses, FightVersion::V6);
+    append_opening_settlement(&mut settlement, losses, policy);
     if settlement_plan.capacity_groups.is_empty() {
         let after_loss = run_round_start_after_loss_mechanics(
             managers,
@@ -511,7 +516,7 @@ fn run_start_v6(
             &state.owner_uids,
             settlement_plan,
         )?;
-        append_opening_settlement(&mut settlement, after_loss, FightVersion::V6);
+        append_opening_settlement(&mut settlement, after_loss, policy);
     } else {
         append(result, settlement);
         let mut capacity_sync = begin_round_phase(RoundPhase::RoundStartCapacitySync);
@@ -539,7 +544,7 @@ fn run_start_v6(
                 context,
                 &state.owner_uids,
             )?,
-            FightVersion::V6,
+            policy,
         );
         settlement = next_settlement;
     }
@@ -637,7 +642,7 @@ fn run_start_v6(
         &state.opening_ultimate_cards,
         card_setup,
         hand_size,
-        FightVersion::V6,
+        policy,
     )?;
     append(
         result,
@@ -670,6 +675,7 @@ mod before_duration;
 mod deal;
 mod opening;
 mod opening_health;
+mod policy;
 mod settle;
 
 #[cfg(test)]

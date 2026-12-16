@@ -1,3 +1,4 @@
+use super::policy::RoundStartVersionPolicy;
 use super::*;
 use crate::engine::fight::rules::Side;
 
@@ -126,7 +127,8 @@ pub(super) fn run_round_start_before_duration(
             &setup_owner_uids,
         )?,
     );
-    let lane = if split_settlement && managers.fight_version() == FightVersion::V7 {
+    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
+    let lane = if split_settlement && policy.defer_after_reaction_channel_to_stage_104 {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
     } else {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement)
