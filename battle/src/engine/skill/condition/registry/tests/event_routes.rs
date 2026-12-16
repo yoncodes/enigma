@@ -39,6 +39,42 @@ fn active_extra_action_kind_keeps_its_exact_after_hit_route() {
 }
 
 #[test]
+fn active_extra_action_after_damage_kind_keeps_its_exact_route() {
+    assert_eq!(
+        parse(
+            626208,
+            "ActionSkillExtraType",
+            &["1".into(), "2".into(), "3".into()],
+        ),
+        Some(ParsedConditionKind::ExtraAction {
+            mode: super::super::super::extra::ExtraActionConditionMode::ActiveAction,
+            kinds: vec![1, 2, 3],
+        })
+    );
+    let definition = find_key(626208, "ActionSkillExtraType").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert_eq!(
+        definition.behavior_target_source,
+        BehaviorTargetSource::ActiveSkillTargets
+    );
+    for invalid in [
+        vec![],
+        vec!["1,2".into()],
+        vec!["3".into()],
+        vec!["1,2,3".into()],
+        vec!["1".into(), "2".into()],
+    ] {
+        assert_eq!(parse(626208, "ActionSkillExtraType", &invalid), None);
+    }
+}
+
+#[test]
 fn exact_life_less_uses_the_default_hp_lost_reaction_lane() {
     let definition = find_key(1, "LifeLess").unwrap();
 

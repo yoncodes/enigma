@@ -1157,3 +1157,90 @@ fn combustion_ignores_attacks_by_other_allies() {
 fn combustion_skips_a_target_the_attack_killed() {
     assert!(combustion_steps(1, vec![108280046], Vec::new()).is_empty());
 }
+
+#[test]
+fn truth_tempered_extra_attack_grants_disguise_dissolved_via_626208() {
+    crate::test_support::init_config();
+    let entity = |uid, buffs| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let run = |extra_kind| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![entity(
+                    10,
+                    vec![BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(31350141),
+                        from_uid: Some(11),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                )],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, Vec::new())],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [31090111], [31350141]);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 31090111,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        match extra_kind {
+            Some(kind) => invocation.extra_skill_kind = Some(kind),
+            None => invocation.mode = SkillExecutionMode::Active,
+        }
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        let layer = managers.buff.buff_id_amount(-1, 31350151);
+        let has_step = crate::engine::packet::timeline::project_test(&result.frames)
+            .unwrap()
+            .into_iter()
+            .find(|step| step.act_id == Some(31090111))
+            .is_some_and(|step| {
+                step.act_effect.iter().any(|effect| {
+                    effect
+                        .fight_step
+                        .as_ref()
+                        .is_some_and(|child| child.act_id == Some(31350191))
+                })
+            });
+        (layer, has_step)
+    };
+
+    assert_eq!(
+        run(Some(
+            crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction
+        )),
+        (4, true)
+    );
+    assert_eq!(run(None), (2, false));
+}
