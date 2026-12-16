@@ -1297,3 +1297,90 @@ fn single_target_skill_with_logic_target_245_triggers_skill_type_one_psychube() 
 
     assert_eq!(managers.buff.buff_id_amount(10, 435711), 1);
 }
+
+#[test]
+fn ally_attacked_22213_runs_after_hit_skills_of_the_attack() {
+    crate::test_support::init_config();
+    let entity = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, Vec::new()), entity(11, vec![31430152])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                power_infos: vec![PowerInfo {
+                    power_id: Some(9),
+                    num: Some(0),
+                    max: Some(4),
+                }],
+                ..entity(-1, vec![109320107])
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [103374111, 109320107, 31430152],
+        [],
+    );
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 103374111,
+    }
+    .into();
+    invocation.card_index = 1;
+    invocation.target = SkillTarget::Explicit(10);
+    invocation.mode = SkillExecutionMode::Active;
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .into_iter()
+        .find(|step| step.act_id == Some(103374111))
+        .expect("attack step missing");
+    let children: Vec<_> = attack
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref().and_then(|step| step.act_id))
+        .collect();
+    let after_hit_pos = children
+        .iter()
+        .position(|&act_id| act_id == 109320107)
+        .expect("109320107 AfterHit skill missing");
+    let observer_pos = children
+        .iter()
+        .position(|&act_id| act_id == 31430152)
+        .expect("31430152 22213 observer missing");
+    assert!(
+        after_hit_pos < observer_pos,
+        "AfterHit skill 109320107 must project before 22213 observer 31430152: {children:?}"
+    );
+}

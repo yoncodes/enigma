@@ -358,7 +358,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
             target_uid: -1,
             target_uids: vec![-1],
             attacked_target_uids: vec![-1],
-            phase: crate::engine::skill::action::SkillPhase::HitPassives,
+            phase: crate::engine::skill::action::SkillPhase::AfterHit,
             skill_slot: 1,
             is_attack: true,
             rank: 1,
@@ -389,6 +389,7 @@ fn be_attacked_reaction_commits_before_same_hit_threshold() {
     }
     .into();
     invocation.target = SkillTarget::Explicit(11);
+    invocation.mode = SkillExecutionMode::Active;
     let result = run(
         &mut managers,
         &pool,

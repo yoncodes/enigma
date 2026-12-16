@@ -443,7 +443,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         key: crate::engine::event::subscription::SubscriptionKey::at_phase(
             EventKind::SkillAction,
             DefinitionKey::new(22213, "BeAttacked"),
-            Some(crate::engine::skill::action::SkillPhase::HitPassives),
+            Some(crate::engine::skill::action::SkillPhase::AfterHit),
         ),
     };
     let mut action = crate::engine::skill::action::SkillActionEvent {
@@ -455,7 +455,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         target_uid: 10,
         target_uids: vec![10, 11],
         attacked_target_uids: vec![10, 11],
-        phase: crate::engine::skill::action::SkillPhase::HitPassives,
+        phase: crate::engine::skill::action::SkillPhase::AfterHit,
         skill_slot: 1,
         is_attack: true,
         rank: 1,

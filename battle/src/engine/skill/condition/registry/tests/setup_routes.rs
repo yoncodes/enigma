@@ -1118,7 +1118,7 @@ fn force_field_condition_keeps_its_exact_psychube_route() {
 #[test]
 fn loop_chain_thresholds_keep_their_three_exact_events() {
     for (opcode, event) in [
-        (535214, EventKind::TargetAttacked),
+        (535214, EventKind::AllyAction),
         (535215, EventKind::AllyAction),
         (535303, EventKind::RoundEndEntitySettlement),
     ] {
@@ -1127,6 +1127,11 @@ fn loop_chain_thresholds_keep_their_three_exact_events() {
             Some(ConditionRole::Trigger { event, phase: None })
         );
     }
+    assert_eq!(
+        find_key(535214, "TypeIdBuffCountMoreThan")
+            .map(|definition| definition.skill_action_observer),
+        Some(SkillActionObserver::OpposingTeam)
+    );
     assert!(find_key(535216, "TypeIdBuffCountMoreThan").is_none());
 }
 

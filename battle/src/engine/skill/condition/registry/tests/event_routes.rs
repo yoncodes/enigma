@@ -1189,7 +1189,7 @@ fn trigger_families_reject_unconfigured_ids_and_wrong_types() {
         find_key(22213, "BeAttacked").map(|definition| definition.role),
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,
-            phase: Some(SkillPhase::HitPassives),
+            phase: Some(SkillPhase::AfterHit),
         })
     );
     assert_eq!(
@@ -1198,7 +1198,12 @@ fn trigger_families_reject_unconfigured_ids_and_wrong_types() {
     );
     assert_eq!(
         find_key(22213, "BeAttacked").map(|definition| definition.publication),
-        Some(PublicationPhase::BeforePublish)
+        Some(PublicationPhase::AfterPublish)
+    );
+    assert_eq!(
+        find_key(22213, "BeAttacked")
+            .map(|definition| definition.reaction_timing.resolve(Default::default())),
+        Some(ReactionTiming::AfterHitObservers)
     );
     assert_eq!(
         find_key(1001212, "Assassinate").map(|definition| {

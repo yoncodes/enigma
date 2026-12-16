@@ -150,7 +150,7 @@ condition_definitions! {
     [535212] "TypeIdBuffCountMoreThan" => buff::any_target_buff_type_at_least, event_trigger(EventKind::AllyAction, None);
     [535203] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
     [535104] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStartLate, 0, &[]);
-    [535214] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
+    [535214] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, opposing_team_observes(event_trigger(EventKind::AllyAction, None));
     [535215] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::AllyAction, None);
     [535303] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::RoundEndEntitySettlement, None);
     [535304] "TypeIdBuffCountMoreThan" => buff::buff_type_pair_at_least, predicate(&[]);
@@ -358,7 +358,7 @@ condition_definitions! {
     [22202, 22204] "BeAttacked" => trigger::parse_target_attacked, after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
     [22211] "BeAttacked" => trigger::parse_target_attacked, released_target_hit(event_trigger(EventKind::TargetAttacked, None));
     [22209] "BeAttacked" => trigger::parse_target_attacked, psychube_after_hit_observers(event_trigger(EventKind::TargetAttacked, None));
-    [22213] "BeAttacked" => trigger::parse_ally_attacked, before_publish(ally_of_attacked_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives))));
+    [22213] "BeAttacked" => trigger::parse_ally_attacked, after_hit_observers(ally_of_attacked_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))));
     [695213] "ShareDamage" => trigger::parse_share_damage, repeats_per_share_recipient(once_per_event_batch(event_trigger(EventKind::DamageShared, None)));
     [1001203] "Assassinate" => trigger::parse_assassinate, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [1001204] "Assassinate" => trigger::parse_assassinate, event_trigger(EventKind::SkillAction, None);
