@@ -407,10 +407,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             reactions
                 .after_publish
                 .extend(queued_entity_entry_followups(
+                    managers,
+                    pool,
                     event,
                     entry_halo_scope,
                     parent_path,
-                ));
+                )?);
         }
     }
     Ok(reactions)
@@ -554,7 +556,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(
         ReactionFrame::for_event(event),
         None,
     )?;
-    reactions.extend(queued_entity_entry_followups(event, None, None));
+    let lifecycle_pool =
+        matches!(event, BattleEvent::EntityEntered { .. }).then(|| pool.runtime_view(managers));
+    let entry_pool = lifecycle_pool.as_ref().unwrap_or(pool);
+    reactions.extend(queued_entity_entry_followups(
+        managers, entry_pool, event, None, None,
+    )?);
     assign_subscriber_death_groups(&mut [&mut reactions]);
     Ok(reactions)
 }

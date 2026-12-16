@@ -741,6 +741,135 @@ fn combatant_entry_runs_its_enter_fight_passives() {
 }
 
 #[test]
+fn add_buff_to_enter_grants_opposing_summoned_combatant_after_entry_halo() {
+    use crate::engine::runtime::record::FrameItem;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(315701),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(31570011),
+                    uid: Some(1001),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(116330001),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(109320111),
+                    uid: Some(1101),
+                    from_uid: Some(-1),
+                    layer: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let summoned =
+        crate::engine::fight::defender::Defender::test_monster(116330100, -2, 3, 2).unwrap();
+    let mut catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        summoned.passive_skill,
+        std::iter::empty(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(
+                BehaviorSpec::new(60008, "Summon"),
+                vec![116330100],
+                vec!["116330100".to_owned()],
+            ),
+            TargetRequest::self_only(),
+        )],
+    });
+
+    let result = run_skill(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        entry_halo_summon(),
+        Default::default(),
+    )
+    .unwrap();
+
+    let entered_uid = result
+        .events
+        .iter()
+        .find_map(|event| match event {
+            BattleEvent::EntityEntered { target_uid, .. } => Some(*target_uid),
+            _ => None,
+        })
+        .expect("summon enters");
+    let grants: Vec<_> = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::BuffAdded(change) if change.target_uid == entered_uid => {
+                Some((change.buff_id, change.source_uid))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        grants,
+        [
+            (109320106, entered_uid),
+            (109330114, entered_uid),
+            (109320111, -1),
+            (31570012, 10),
+        ]
+    );
+    let skill = result
+        .frames
+        .iter()
+        .find(|frame| matches!(frame.owner, FrameOwner::Skill { skill_id: 100, .. }))
+        .expect("active summon frame");
+    let halo_pos = skill
+        .items
+        .iter()
+        .position(|item| matches!(item, FrameItem::Child(child) if matches!(child.owner, FrameOwner::BuffRule { .. })))
+        .expect("halo entry child");
+    let entry_grant_pos = skill
+        .items
+        .iter()
+        .position(|item| matches!(item, FrameItem::Change(change) if matches!(change.as_ref(), crate::engine::runtime::change::BattleChange::Buff(buff) if buff.change.added.as_ref().is_some_and(|added| added.buff.buff_id == Some(31570012)))))
+        .expect("direct 31570012 grant inside causing frame");
+    assert!(halo_pos < entry_grant_pos);
+}
+
+#[test]
 fn special_entry_runs_its_enter_fight_passives() {
     crate::test_support::init_config();
     let fight = Fight {

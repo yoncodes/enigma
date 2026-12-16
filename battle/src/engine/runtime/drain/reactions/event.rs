@@ -31,14 +31,16 @@ const ULTIMATE_AVAILABILITY_ORIGIN: CommandOrigin = CommandOrigin {
 };
 
 pub(super) fn queued_entity_entry_followups(
+    managers: &BattleManagers,
+    pool: &TargetPool,
     event: &BattleEvent,
     entry_scope: Option<&[usize]>,
     parent_path: Option<&[usize]>,
-) -> Vec<QueuedOp> {
+) -> Result<Vec<QueuedOp>, DrainError> {
     use crate::engine::event::payload::EntityEntry;
 
     let BattleEvent::EntityEntered { target_uid, entry } = event else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let (frame_path, parent_path) = match entry_scope {
         Some(entry_scope) => (Some(entry_scope), None),
@@ -50,11 +52,19 @@ pub(super) fn queued_entity_entry_followups(
     let array = (*entry == EntityEntry::Summoned).then_some(BattleCommand::ArrayEntry {
         target_uid: *target_uid,
     });
-    [Some(halo), array]
+    let entry_grants = crate::engine::skill::buff_act::add_buff_to_enter::entry_rule_ops(
+        managers,
+        pool,
+        *target_uid,
+    )
+    .map_err(DrainError::MissingBuffActOp)?;
+    Ok([Some(halo), array]
         .into_iter()
         .flatten()
-        .map(|command| QueuedOp {
-            op: RuleOp::Command(command),
+        .map(RuleOp::Command)
+        .chain(entry_grants)
+        .map(|op| QueuedOp {
+            op,
             trigger: SkillOpTrigger::Event(event.clone()),
             skill_execution: None,
             frame_path: frame_path.map(<[usize]>::to_vec),
@@ -65,7 +75,7 @@ pub(super) fn queued_entity_entry_followups(
             subscriber: None,
             caster_frame: None,
         })
-        .collect()
+        .collect())
 }
 
 fn queued_invalid_ultimate_removal(
