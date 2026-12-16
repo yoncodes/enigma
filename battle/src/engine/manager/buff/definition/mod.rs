@@ -834,8 +834,7 @@ impl BuffDefinition {
             || (before_layer != Some(1)
                 && !self.is_no_show
                 && self.cannot_remove
-                && self.has_include_type(BuffIncludeType::Stacked)
-                && self.stack_max_layer() > 0)
+                && self.has_include_type(BuffIncludeType::Stacked))
     }
 
     pub(super) fn uses_typed_count(&self) -> bool {

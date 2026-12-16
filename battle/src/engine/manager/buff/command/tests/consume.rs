@@ -295,6 +295,55 @@ fn depleted_capped_stack_keeps_only_the_last_single_layer_in_the_removal() {
 }
 
 #[test]
+fn depleted_uncapped_stack_keeps_only_the_last_single_layer_in_the_removal() {
+    crate::test_support::init_config();
+    for (before_layer, removed_layer) in [(1, 1), (2, 0)] {
+        let mut manager = BuffManager::default();
+        manager.seed(&Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-4),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(109390001),
+                        uid: Some(1155),
+                        layer: Some(before_layer),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        let changes = manager
+            .execute(
+                &HpManager::default(),
+                BuffCommand::Consume(BuffConsume {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                    },
+                    target_uid: -4,
+                    selector: BuffSelector::IdOrType(109390001),
+                    amount: 99,
+                    depleted: DepletedBuff::Remove,
+                }),
+            )
+            .unwrap();
+
+        assert!(manager.snapshot(-4, 1155).is_none());
+        assert_eq!(changes.change.removed[0].before_amount, before_layer);
+        assert_eq!(changes.change.removed[0].buff.layer, Some(removed_layer));
+        assert!(matches!(
+            changes.events().as_slice(),
+            [BattleEvent::BuffRemoved(event)]
+                if event.before_amount == before_layer && event.after_amount == 0
+        ));
+    }
+}
+
+#[test]
 fn explicit_zero_layer_removal_clears_a_depleted_stack_snapshot() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
