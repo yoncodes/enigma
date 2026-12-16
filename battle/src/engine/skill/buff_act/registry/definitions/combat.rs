@@ -24,7 +24,10 @@ buff_act_definitions! {
         scoped_runtime: buff_act::be_attack_add_buff::rule_ops,
         supports: buff_act::be_attack_add_buff::supports,
         references: buff_act::be_attack_add_buff::references,
-        effect_route: (209, 0), description_required: true;
+        effect_route: (209, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1038, "BeAttackAddBuff"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1153, "NarcissusCounterDamageImmune") => RippleBalance,
         effect_time_subscription: false, supports: buff_act::ripple_balance::supports,
         state_consumer: true, initial_state: ZeroInteger,
