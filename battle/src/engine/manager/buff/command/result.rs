@@ -317,6 +317,7 @@ impl BuffChanges {
         mut self,
         catalog: crate::catalog::BattleCatalog,
     ) -> Self {
+        let origin = self.origin;
         self.state_snapshot_wire = self
             .change
             .refreshed
@@ -329,8 +330,17 @@ impl BuffChanges {
                 )
                 .into_iter()
                 .flat_map(move |definition| {
-                    definition
-                        .state_snapshot_wire(refresh.after.act_common_params.as_deref())
+                    let wire_markers = if origin.domain
+                        == crate::engine::skill::rule::RuleDomain::BuffAct
+                    {
+                        definition.state_snapshot_wire_for_buff_act(
+                            origin.key,
+                            refresh.after.act_common_params.as_deref(),
+                        )
+                    } else {
+                        definition.state_snapshot_wire(refresh.after.act_common_params.as_deref())
+                    };
+                    wire_markers
                         .into_iter()
                         .map(move |(effect_type, reserve_str)| BuffStateSnapshotWire {
                             refresh_index,

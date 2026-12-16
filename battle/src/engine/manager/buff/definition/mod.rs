@@ -390,6 +390,24 @@ impl BuffDefinition {
             .collect()
     }
 
+    pub(super) fn state_snapshot_wire_for_buff_act(
+        &self,
+        key: crate::engine::skill::rule::DefinitionKey,
+        params: Option<&str>,
+    ) -> Vec<(i32, Option<String>)> {
+        self.features
+            .iter()
+            .filter_map(|feature| feature.wire)
+            .filter(|wire| wire.key == key)
+            .flat_map(|wire| {
+                wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Refresh)
+                    .iter()
+                    .copied()
+                    .map(move |effect_type| (effect_type, wire.snapshot_reserve_str(params)))
+            })
+            .collect()
+    }
+
     pub(super) fn state_snapshot_effect_num(
         &self,
         effect_type: i32,

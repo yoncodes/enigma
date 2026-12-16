@@ -519,3 +519,66 @@ fn a_status_exclusion_grant_keeps_a_resident_that_cannot_be_removed() {
     assert!(manager.has_buff_id(-1, 229103));
     assert!(manager.has_buff_id(-1, 3120006));
 }
+
+#[test]
+fn ex_point_overflow_snapshot_omits_sibling_attr_marker() {
+    init_config();
+    use crate::engine::{
+        packet::effect::EffectPacket,
+        skill::rule::{DefinitionKey, RuleDomain},
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1011),
+                    buff_id: Some(31570005),
+                    from_uid: Some(10),
+                    act_common_params: Some(String::new()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let changes = managers
+        .execute_buff(BuffCommand::BankExPointOverflow(BuffBankExPointOverflow {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(806, "ExPointOverflowBank"),
+            },
+            target_uid: 10,
+            buff_uid: 1011,
+            overflow: 1,
+            capacity: 5,
+        }))
+        .unwrap();
+
+    assert_eq!(changes.state_snapshot_wire.len(), 1);
+    assert_eq!(
+        changes.state_snapshot_wire[0].effect_type,
+        EffectType::Expointoverflowbank as i32
+    );
+    assert_eq!(changes.state_snapshot_wire[0].effect_num, 1);
+
+    let recorded = EffectPacket::recorded_buff_changes(&changes);
+    assert_eq!(
+        recorded
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::Expointoverflowbank as i32]
+    );
+}
