@@ -122,7 +122,7 @@ pub fn incoming_attribute_delta(
         Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttackedType) => {
             match feature.values.as_slice() {
                 [_, _, raw_attr, value, _] if AttrId::from_raw(*raw_attr) == Some(attr_id) => {
-                    value.saturating_mul(feature.amount)
+                    *value
                 }
                 _ => 0,
             }
