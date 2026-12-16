@@ -163,7 +163,7 @@ buff_act_definitions! {
         supports: buff_act::emitter_rend_target::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(924, "EmitterRendTarget"), &[]));
     (926, "ExPointAddByHit") => ExPointAddByHit,
         events: [EventKind::AttackAvoided],
-        source: Applier,
+        source: Applier, timing: AfterHitPassives,
         runtime: |context| buff_act::ex_point_add_by_hit::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(926, "ExPointAddByHit"), &[EffectType::None as i32]));
     (927, "AddBuffByOtherExSkill") => AddBuffByOtherExSkill,

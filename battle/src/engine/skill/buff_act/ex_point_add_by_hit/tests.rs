@@ -255,3 +255,79 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
     assert_eq!(managers.buff.snapshot(-1, 20).unwrap().layer, Some(1));
     assert_eq!(managers.ex_point.get(11), 1);
 }
+
+#[test]
+fn hit_runs_passion_drain_after_be_attacked_passive() {
+    use crate::engine::{
+        fight::defender::Defender,
+        runtime::{determinism::RoundDeterminism, drain, executor::RuleOutcome},
+        skill::{
+            action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+    let attacker = Defender::test_monster(100109, 10, 1, 1).unwrap();
+    let mut defender = Defender::test_monster(100108, -1, 1, 2).unwrap();
+    defender.current_hp = Some(100_000);
+    if let Some(attr) = defender.attr.as_mut() {
+        attr.hp = Some(100_000);
+    }
+    defender.passive_skill.push(109390013);
+    defender.buffs.push(BuffInfo {
+        uid: Some(22),
+        buff_id: Some(30620111),
+        from_uid: Some(10),
+        layer: Some(1),
+        ..Default::default()
+    });
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let invocation = SkillInvocation {
+        mode: SkillExecutionMode::Active,
+        target: SkillTarget::Explicit(-1),
+        ..SkillRequest {
+            source_uid: 10,
+            skill_id: 30230112,
+        }
+        .into()
+    };
+    let result = drain::run(
+        &mut managers,
+        &pool,
+        crate::engine::skill::effect::catalog::global(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let corrode = result.outcomes.iter().position(|outcome| match outcome {
+        RuleOutcome::Buff(change) => change
+            .change
+            .added
+            .as_ref()
+            .is_some_and(|added| added.buff.buff_id == Some(420404)),
+        _ => false,
+    });
+    let award = result
+        .outcomes
+        .iter()
+        .position(|outcome| matches!(outcome, RuleOutcome::HitMoxieAward(..)));
+    assert!(matches!((corrode, award), (Some(corrode), Some(award)) if corrode < award));
+    assert_eq!(managers.ex_point.get(10), 1);
+    assert!(managers.buff.snapshot(-1, 22).is_none());
+}
