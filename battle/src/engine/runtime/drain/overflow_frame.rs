@@ -35,7 +35,10 @@ pub(super) fn storage_scope<'a>(
         }
         FrameTrigger::Event(event)
             if critical_owner(event) == Some(owner)
-                || matches!(event, BattleEvent::AllyAction(_)) =>
+                || matches!(
+                    event,
+                    BattleEvent::AllyAction(_) | BattleEvent::BuffFeatureTriggered(_)
+                ) =>
         {
             let parent = &path[..path.len() - 1];
             active_skill_scope_path(frames, path)
