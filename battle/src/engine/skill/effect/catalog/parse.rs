@@ -16,10 +16,6 @@ pub fn configured_extra_kind(skill_id: i32) -> i32 {
         })
 }
 
-pub fn configured_big_skill_point(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::global().skill_big_skill_point(skill_id)
-}
-
 pub fn configured_is_big_skill(skill_id: i32) -> bool {
     crate::catalog::BattleCatalog::global().skill_is_big(skill_id)
 }

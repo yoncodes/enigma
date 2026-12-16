@@ -799,10 +799,7 @@ fn alternative_life_less_threshold(slot: &SkillEffectSlot) -> Option<i32> {
 mod build;
 mod parse;
 
-pub use parse::{
-    configured_big_skill_point, configured_extra_kind, configured_is_attack,
-    configured_is_big_skill, global,
-};
+pub use parse::{configured_extra_kind, configured_is_attack, configured_is_big_skill, global};
 #[cfg(test)]
 use parse::{parse_i32_list, parse_target};
 

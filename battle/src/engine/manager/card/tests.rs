@@ -1114,6 +1114,129 @@ fn refill_keeps_drawing_after_compositions_until_the_hand_is_full() {
     assert!(cards.hand().iter().any(|card| card.skill_id == Some(32)));
 }
 
+#[test]
+fn enemy_ai_uses_entity_ex_point_max_over_big_skill_point() {
+    crate::test_support::init_config();
+    let fight = |moxie| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(109390002),
+                current_hp: Some(100),
+                ex_point: Some(moxie),
+                ex_point_max: Some(2),
+                ex_skill: Some(109390012),
+                skill_group1: vec![109390011],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    for (moxie, expected) in [(1, 109390011), (2, 109390012)] {
+        let fight = fight(moxie);
+        let mut ex_point = crate::engine::manager::ex_point::ExPointManager::default();
+        ex_point.seed(&fight);
+        let eureka = crate::engine::manager::eureka::EurekaManager::default();
+        let mut rng = StdRng::seed_from_u64(1);
+        assert_eq!(
+            ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng)[0].skill_id,
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn enemy_ai_applies_ex_skill_point_change_and_ignores_expoint_max_add() {
+    let fight = |moxie, expoint_max_add, ex_skill_point_change| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ex_point: Some(moxie),
+                ex_point_max: Some(5),
+                expoint_max_add: Some(expoint_max_add),
+                ex_skill_point_change: Some(ex_skill_point_change),
+                ex_skill: Some(900),
+                skill_group1: vec![100],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let select = |moxie, max_add, cost_change| {
+        let fight = fight(moxie, max_add, cost_change);
+        let mut ex_point = crate::engine::manager::ex_point::ExPointManager::default();
+        ex_point.seed(&fight);
+        let eureka = crate::engine::manager::eureka::EurekaManager::default();
+        let mut rng = StdRng::seed_from_u64(1);
+        ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng)[0].skill_id
+    };
+
+    assert_eq!(select(1, 0, -4), Some(900));
+    assert_eq!(select(2, -3, 0), Some(100));
+}
+
+#[test]
+fn enemy_ai_skips_ultimate_when_entity_ex_point_max_is_zero_without_boss_power() {
+    crate::test_support::init_config();
+    let fight = |moxie| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(109390001),
+                current_hp: Some(100),
+                ex_point: Some(moxie),
+                ex_point_max: Some(0),
+                ex_skill: Some(109390003),
+                skill_group1: vec![109390001],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    for moxie in [0, 5] {
+        let fight = fight(moxie);
+        let mut ex_point = crate::engine::manager::ex_point::ExPointManager::default();
+        ex_point.seed(&fight);
+        let eureka = crate::engine::manager::eureka::EurekaManager::default();
+        let mut rng = StdRng::seed_from_u64(1);
+        assert_eq!(
+            ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng)[0].skill_id,
+            Some(109390001)
+        );
+    }
+}
+
 fn card(uid: i64, skill_id: i32) -> CardInfo {
     CardInfo {
         uid: Some(uid),

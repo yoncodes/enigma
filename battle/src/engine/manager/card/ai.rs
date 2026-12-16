@@ -5,7 +5,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         eureka::{EurekaManager, PowerType},
-        ex_point::ExPointManager,
+        ex_point::{ExPointKind, ExPointManager},
     },
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -203,16 +203,18 @@ fn select_skill(
         };
     }
 
-    let current_ex_point = ex_point.get(uid);
-    let required = ultimate
-        .map(crate::engine::skill::effect::catalog::configured_big_skill_point)
-        .filter(|cost| *cost > 0)
-        .unwrap_or(5)
-        .saturating_add(entity.expoint_max_add.unwrap_or_default());
-    if let Some(ultimate) = ultimate
-        && current_ex_point >= required
-    {
-        return Some(ultimate);
+    if let Some(ultimate) = ultimate {
+        let base_max = ex_point
+            .base_maximum(uid)
+            .unwrap_or_else(|| ExPointKind::Common.default_max());
+        if base_max > 0 {
+            let required = base_max
+                .saturating_add(entity.ex_skill_point_change.unwrap_or_default())
+                .max(0);
+            if ex_point.get(uid) >= required {
+                return Some(ultimate);
+            }
+        }
     }
 
     entity
