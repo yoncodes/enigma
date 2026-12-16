@@ -64,12 +64,14 @@ pub fn marker_effect_type(feature: &ActiveBuffFeature) -> Option<i32> {
 }
 
 pub fn trigger_rule_ops(feature: &ActiveBuffFeature) -> Option<Vec<RuleOp>> {
-    Some(vec![RuleOp::BuffFeatureMarker {
-        target_uid: feature.owner_uid,
-        effect_type: marker_effect_type(feature)?,
-        effect_num: feature.buff_id,
-        buff_act_id: feature.act_id()?,
-    }])
+    Some(vec![RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            feature.owner_uid,
+            marker_effect_type(feature)?,
+            feature.buff_id,
+            feature.act_id()?,
+        ),
+    )])
 }
 
 pub fn rule_ops(

@@ -494,12 +494,12 @@ fn terminal_skips_unstarted_losing_subscribers_by_presentation_frame_owner() {
         let path = push_root(&mut frames, owner.clone(), frame_trigger(&trigger));
         let mut queue = VecDeque::from([
             QueuedOp {
-                op: RuleOp::BuffFeatureMarker {
-                    target_uid: -1,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Realdamagekill as i32,
-                    effect_num: 9999,
-                    buff_act_id: 0,
-                },
+                op: RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+                    -1,
+                    sonettobuf::effect_type_enum::EffectType::Realdamagekill as i32,
+                    9999,
+                    0,
+                )),
                 trigger: trigger.clone(),
                 skill_execution: None,
                 frame_path: None,

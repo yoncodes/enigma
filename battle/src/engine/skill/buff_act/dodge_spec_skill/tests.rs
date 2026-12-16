@@ -193,11 +193,11 @@ fn counted_damage_type_dodge_removes_its_depleted_buff() {
 
     assert!(matches!(
         trigger_rule_ops(&feature).unwrap().as_slice(),
-        [RuleOp::BuffFeatureMarker {
+        [RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
             effect_type,
             buff_act_id: 507,
             ..
-        }] if *effect_type
+        })] if *effect_type
             == sonettobuf::effect_type_enum::EffectType::Dodgespecskill2 as i32
     ));
     let subscriber =

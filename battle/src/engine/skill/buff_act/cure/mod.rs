@@ -37,12 +37,14 @@ pub fn round_start(
     let Some(heal) = heal_command(managers, subscriber, config_effect) else {
         return Some(Vec::new());
     };
-    let activation = publishes_activation.then_some(RuleOp::BuffFeatureMarker {
-        target_uid: subscriber.owner_uid,
-        effect_type: EffectType::Cure as i32,
-        effect_num: subscriber.buff_id,
-        buff_act_id: opcode,
-    });
+    let activation = publishes_activation.then_some(RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            subscriber.owner_uid,
+            EffectType::Cure as i32,
+            subscriber.buff_id,
+            opcode,
+        ),
+    ));
     Some(
         activation
             .into_iter()

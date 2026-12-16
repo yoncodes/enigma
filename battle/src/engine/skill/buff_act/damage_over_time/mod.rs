@@ -105,12 +105,14 @@ pub fn damage_rule_ops(
                 .or_else(|| wire.markers(super::wire::WirePhase::Add).first())
         })
     {
-        ops.push(RuleOp::BuffFeatureMarker {
-            target_uid: subscriber.owner_uid,
-            effect_type: *effect_type,
-            effect_num: subscriber.buff_id,
-            buff_act_id: subscriber.key.definition.opcode,
-        });
+        ops.push(RuleOp::BuffFeatureMarker(
+            crate::engine::manager::buff::BuffMarkerResult::new(
+                subscriber.owner_uid,
+                *effect_type,
+                subscriber.buff_id,
+                subscriber.key.definition.opcode,
+            ),
+        ));
     }
     ops.push(damage);
     ops

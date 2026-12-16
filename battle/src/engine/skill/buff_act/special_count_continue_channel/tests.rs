@@ -44,11 +44,8 @@ fn marker_channel_emits_only_its_configured_targets() {
     assert_eq!(ops.len(), 5);
     assert!(matches!(
         ops.first(),
-        Some(RuleOp::BuffFeatureTeamMarker {
-            target_uid: 10,
-            team_type: 2,
-            ..
-        })
+        Some(RuleOp::BuffFeatureMarker(marker))
+            if marker.target_uid == 10 && marker.team_type == 2
     ));
     assert_eq!(
         ops.iter()
@@ -101,10 +98,7 @@ fn ally_marker_channel_emits_ally_team_type() {
 
     assert!(matches!(
         ops.first(),
-        Some(RuleOp::BuffFeatureTeamMarker {
-            target_uid: 10,
-            team_type: 1,
-            ..
-        })
+        Some(RuleOp::BuffFeatureMarker(marker))
+            if marker.target_uid == 10 && marker.team_type == 1
     ));
 }

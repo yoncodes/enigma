@@ -93,10 +93,12 @@ fn runtime_marker_op(
             .copied()
             .unwrap_or(sonettobuf::effect_type_enum::EffectType::None as i32)
     });
-    Some(RuleOp::BuffFeatureMarker {
-        target_uid,
-        effect_type,
-        effect_num: buff_id,
-        buff_act_id: definition.key.opcode,
-    })
+    Some(RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            target_uid,
+            effect_type,
+            buff_id,
+            definition.key.opcode,
+        ),
+    ))
 }

@@ -264,7 +264,12 @@ fn configured_transaction_emits_one_hp_change_and_five_ordered_markers() {
     ));
     assert!(ops[2..].iter().all(|(_, op)| matches!(
         op,
-        RuleOp::BuffFeatureMarker { effect_type, effect_num: 0, buff_act_id: 0, .. }
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+            effect_type,
+            effect_num: 0,
+            buff_act_id: 0,
+            ..
+        })
             if *effect_type == sonettobuf::effect_type_enum::EffectType::None as i32
     )));
 }

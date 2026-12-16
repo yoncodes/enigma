@@ -613,8 +613,7 @@ fn drain_state_queue(
             | RuleOp::DebitUltimate { .. }
             | RuleOp::PayDelegatedUltimate { .. }
             | RuleOp::PaidSkillStarted(_)
-            | RuleOp::BuffFeatureMarker { .. }
-            | RuleOp::BuffFeatureTeamMarker { .. }
+            | RuleOp::BuffFeatureMarker(_)
             | RuleOp::EffectMarker { .. }
             | RuleOp::CopyPreview { .. }
             | RuleOp::SceneChange { .. }

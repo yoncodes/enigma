@@ -163,7 +163,7 @@ fn attr_refresh_transaction_emits_state_change_before_all_markers() {
     assert_eq!(
         attr_ops
             .iter()
-            .filter(|op| matches!(op, RuleOp::BuffFeatureMarker { .. }))
+            .filter(|op| matches!(op, RuleOp::BuffFeatureMarker(_)))
             .count(),
         2
     );

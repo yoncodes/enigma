@@ -389,12 +389,9 @@ fn subscriber_group_finishes_before_death_settlement() {
     };
     let mut reactions = ReactionBatch {
         after_publish: vec![
-            queued(RuleOp::BuffFeatureMarker {
-                target_uid: -1,
-                effect_type: 137,
-                effect_num: 1,
-                buff_act_id: 701,
-            }),
+            queued(RuleOp::BuffFeatureMarker(
+                crate::engine::manager::buff::BuffMarkerResult::new(-1, 137, 1, 701),
+            )),
             queued(RuleOp::Command(BattleCommand::Hp(
                 crate::engine::manager::hp::HpCommand::Kill(crate::engine::manager::hp::HpKill {
                     origin: CommandOrigin {
@@ -431,12 +428,9 @@ fn subscriber_group_finishes_before_death_settlement() {
                 }),
             ))),
         ],
-        after_settlement: vec![queued(RuleOp::BuffFeatureMarker {
-            target_uid: -1,
-            effect_type: 357,
-            effect_num: 2,
-            buff_act_id: 702,
-        })],
+        after_settlement: vec![queued(RuleOp::BuffFeatureMarker(
+            crate::engine::manager::buff::BuffMarkerResult::new(-1, 357, 2, 702),
+        ))],
         ..Default::default()
     };
     reactions.assign_subscriber_death_groups(None);

@@ -80,9 +80,16 @@ fn round_start_gain_uses_the_holder() {
         Some(&BattleEvent::Kind(EventKind::RoundStartCard)),
     )
     .unwrap();
-    assert!(matches!(ops[0].op, RuleOp::BuffFeatureMarker {
-        target_uid: 10, effect_num: 22300962, buff_act_id: 823, effect_type,
-    } if effect_type == EffectType::Expointadd as i32));
+    assert!(matches!(
+        ops[0].op,
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+            target_uid: 10,
+            effect_num: 22300962,
+            buff_act_id: 823,
+            effect_type,
+            ..
+        }) if effect_type == EffectType::Expointadd as i32
+    ));
     let result = drain::run_round_start_card_event(
         &mut managers,
         &pool,

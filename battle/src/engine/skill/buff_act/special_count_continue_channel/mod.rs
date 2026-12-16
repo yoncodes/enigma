@@ -1,7 +1,7 @@
 use crate::engine::{
     manager::{
         BattleManagers,
-        buff::{BuffCommand, BuffGrantChild},
+        buff::{BuffCommand, BuffGrantChild, BuffMarkerResult},
     },
     skill::{
         rule::output::{BattleCommand, RuleOp},
@@ -33,13 +33,15 @@ pub fn rule_ops(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Ve
         .buff
         .team_type(outputs[0].target_uid)
         .unwrap_or_default();
-    let mut ops = vec![RuleOp::BuffFeatureTeamMarker {
-        target_uid: subscriber.owner_uid,
-        effect_type: sonettobuf::effect_type_enum::EffectType::Triggeranalysis as i32,
-        effect_num: 0,
-        buff_act_id: 0,
-        team_type,
-    }];
+    let mut ops = vec![RuleOp::BuffFeatureMarker(
+        BuffMarkerResult::new(
+            subscriber.owner_uid,
+            sonettobuf::effect_type_enum::EffectType::Triggeranalysis as i32,
+            0,
+            0,
+        )
+        .with_team_type(team_type),
+    )];
     for output in outputs {
         let Some(origin) = managers.catalog().buff_act_origin(
             output.output_act_id,
@@ -58,12 +60,12 @@ pub fn rule_ops(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Ve
                 act_info: None,
             }),
         )));
-        ops.push(RuleOp::BuffFeatureMarker {
-            target_uid: output.target_uid,
-            effect_type: sonettobuf::effect_type_enum::EffectType::Attr as i32,
-            effect_num: 0,
-            buff_act_id: 0,
-        });
+        ops.push(RuleOp::BuffFeatureMarker(BuffMarkerResult::new(
+            output.target_uid,
+            sonettobuf::effect_type_enum::EffectType::Attr as i32,
+            0,
+            0,
+        )));
     }
     ops
 }

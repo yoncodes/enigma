@@ -164,12 +164,8 @@ pub(crate) fn execute(
         let key = command.origin.key;
         wire::find(key.opcode, key.type_name)
             .and_then(|definition| definition.markers(wire::WirePhase::Static).first())
-            .map(|&effect_type| BuffMarkerResult {
-                target_uid: command.target_uid,
-                effect_type,
-                effect_num: command.buff_id,
-                buff_act_id: key.opcode,
-                team_type: 0,
+            .map(|&effect_type| {
+                BuffMarkerResult::new(command.target_uid, effect_type, command.buff_id, key.opcode)
             })
     } else {
         None

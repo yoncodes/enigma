@@ -114,12 +114,14 @@ fn grants(
             if (!marker_per_target || !emitted_marker)
                 && let Some(effect_type) = marker_effect_type
             {
-                ops.push(RuleOp::BuffFeatureMarker {
-                    target_uid: subscriber.owner_uid,
-                    effect_type,
-                    effect_num: subscriber.buff_id,
-                    buff_act_id: subscriber.key.definition.opcode,
-                });
+                ops.push(RuleOp::BuffFeatureMarker(
+                    crate::engine::manager::buff::BuffMarkerResult::new(
+                        subscriber.owner_uid,
+                        effect_type,
+                        subscriber.buff_id,
+                        subscriber.key.definition.opcode,
+                    ),
+                ));
                 emitted_marker = true;
             }
             if kind == BuffActKind::AddToAttacker {

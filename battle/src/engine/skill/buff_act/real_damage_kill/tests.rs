@@ -64,12 +64,12 @@ fn kill_emits_hp_loss_then_its_owned_wire_marker() {
                 target_uid: -1,
                 ..
             }))),
-            RuleOp::BuffFeatureMarker {
+            RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                 target_uid: -1,
                 effect_type,
                 effect_num: 9999,
                 ..
-            }
+            })
         ] if *effect_type == EffectType::Realdamagekill as i32
     ));
 }

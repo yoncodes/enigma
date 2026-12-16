@@ -140,13 +140,9 @@ pub(super) fn completes_receipt(
         return false;
     }
     match op {
-        RuleOp::BuffFeatureMarker {
-            target_uid,
-            buff_act_id,
-            ..
-        } => {
-            target_uid == owner_uid
-                && *buff_act_id == key.opcode
+        RuleOp::BuffFeatureMarker(marker) => {
+            marker.target_uid == *owner_uid
+                && marker.buff_act_id == key.opcode
                 && registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
                     event
                         .subscription_kinds()

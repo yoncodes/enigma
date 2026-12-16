@@ -93,12 +93,8 @@ pub(crate) fn execute(
         let key = award.origin.key;
         super::wire::find(key.opcode, key.type_name)
             .and_then(|definition| definition.markers(super::wire::WirePhase::Static).first())
-            .map(|&effect_type| BuffMarkerResult {
-                target_uid: award.recipient_uid,
-                effect_type,
-                effect_num: award.buff_id,
-                buff_act_id: key.opcode,
-                team_type: 0,
+            .map(|&effect_type| {
+                BuffMarkerResult::new(award.recipient_uid, effect_type, award.buff_id, key.opcode)
             })
     } else {
         None

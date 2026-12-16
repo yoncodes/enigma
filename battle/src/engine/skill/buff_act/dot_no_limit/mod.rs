@@ -33,12 +33,14 @@ pub fn rule_ops(
     if hit.target_uid != subscriber.owner_uid || hit.damage_from == HurtDamageFromType::Additional {
         return Some(Vec::new());
     }
-    let marker = super::BuffActRuleOp::subscriber_from_applier(RuleOp::BuffFeatureMarker {
-        target_uid: subscriber.owner_uid,
-        effect_type: EffectType::Dot as i32,
-        effect_num: subscriber.buff_id,
-        buff_act_id: subscriber.key.definition.opcode,
-    });
+    let marker = super::BuffActRuleOp::subscriber_from_applier(RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            subscriber.owner_uid,
+            EffectType::Dot as i32,
+            subscriber.buff_id,
+            subscriber.key.definition.opcode,
+        ),
+    ));
     let attr_uid = match mode {
         0 => subscriber.source_uid,
         1 => subscriber.owner_uid,

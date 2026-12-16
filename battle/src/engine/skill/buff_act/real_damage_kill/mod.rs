@@ -62,12 +62,12 @@ pub fn rule_ops(
             config_effect: 0,
             hurt: Some(hurt(subscriber)),
         }))),
-        RuleOp::BuffFeatureMarker {
-            target_uid: subscriber.owner_uid,
-            effect_type: EffectType::Realdamagekill as i32,
-            effect_num: 9999,
-            buff_act_id: 0,
-        },
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+            subscriber.owner_uid,
+            EffectType::Realdamagekill as i32,
+            9999,
+            0,
+        )),
     ])
 }
 

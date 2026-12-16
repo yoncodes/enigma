@@ -831,13 +831,12 @@ fn team_shared_shield_stacks_on_its_buff_act_state() {
     assert_eq!(added.pre_markers[0].params, vec![4]);
     assert_eq!(
         added.markers[0],
-        BuffMarkerResult {
-            target_uid: 1,
-            effect_type: sonettobuf::effect_type_enum::EffectType::None as i32,
-            effect_num: 2_800,
-            buff_act_id: 0,
-            team_type: 0,
-        }
+        BuffMarkerResult::new(
+            1,
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+            2_800,
+            0,
+        )
     );
     let second = execute(&mut managers, command).unwrap();
     assert!(second.buff.is_none());

@@ -48,13 +48,12 @@ impl EffectPacket {
                     marker::refresh_markers(refreshed.after.buff_id.unwrap_or_default())
                         .into_iter()
                         .map(|marker| {
-                            Self::buff_marker(&BuffMarkerResult {
-                                target_uid: refreshed.target_uid,
-                                effect_type: marker.effect_type,
-                                effect_num: 0,
-                                buff_act_id: 0,
-                                team_type: 0,
-                            })
+                            Self::buff_marker(&BuffMarkerResult::new(
+                                refreshed.target_uid,
+                                marker.effect_type,
+                                0,
+                                0,
+                            ))
                         }),
                 );
             }
@@ -159,13 +158,12 @@ impl EffectPacket {
             changes.pre_add_refreshes..change.refreshed.len(),
         ));
         if let Some(receipt) = changes.decryption_key {
-            effects.push(Self::buff_marker(&BuffMarkerResult {
-                target_uid: receipt.target_uid(),
-                effect_type: EffectType::Getsecretkey as i32,
-                effect_num: 0,
-                buff_act_id: 0,
-                team_type: 0,
-            }));
+            effects.push(Self::buff_marker(&BuffMarkerResult::new(
+                receipt.target_uid(),
+                EffectType::Getsecretkey as i32,
+                0,
+                0,
+            )));
         }
         effects
     }

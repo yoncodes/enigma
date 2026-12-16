@@ -93,12 +93,12 @@ fn repeated_buff_ids_emit_one_marker_and_sequential_grants() {
     assert_eq!(ops.len(), 4);
     assert!(matches!(
         ops[0],
-        RuleOp::BuffFeatureMarker {
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
             target_uid: 1,
             buff_act_id: 503,
             effect_num: 31020111,
             ..
-        }
+        })
     ));
     for op in &ops[1..] {
         assert!(matches!(
@@ -240,12 +240,13 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
         ops.as_slice(),
         [
             super::super::BuffActRuleOp {
-                op: RuleOp::BuffFeatureMarker {
+                op: RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                     target_uid: -1,
                     effect_type,
                     effect_num: 500110,
                     buff_act_id: 305,
-                },
+                    ..
+                }),
                 source: super::super::BuffActFrameSource::Owner,
                 ..
             },
@@ -398,12 +399,12 @@ fn frames_come_from_applier_and_grants_from_carrier() {
     );
     assert!(matches!(
         &ops[0].op,
-        RuleOp::BuffFeatureMarker {
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
             target_uid: 1,
             buff_act_id: 503,
             effect_num: 31350141,
             ..
-        }
+        })
     ));
     for op in &ops[1..] {
         assert!(matches!(

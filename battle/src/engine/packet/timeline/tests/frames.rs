@@ -182,13 +182,12 @@ fn attr_max_hp_wire_follows_applier_and_real_current_hp_changes() {
 
 #[test]
 fn semantic_buff_marker_projects_real_damage_kill() {
-    let effects = project_change_for_test(&BattleChange::BuffFeatureMarker(BuffMarkerResult {
-        target_uid: -1,
-        effect_type: EffectType::Realdamagekill as i32,
-        effect_num: 9999,
-        buff_act_id: 0,
-        team_type: 0,
-    }))
+    let effects = project_change_for_test(&BattleChange::BuffFeatureMarker(BuffMarkerResult::new(
+        -1,
+        EffectType::Realdamagekill as i32,
+        9999,
+        0,
+    )))
     .unwrap();
 
     assert_eq!(effects[0].target_id, Some(-1));

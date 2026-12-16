@@ -155,15 +155,16 @@ impl BuffChanges {
                             definition
                                 .command_refresh_wire_markers(transaction_event)
                                 .into_iter()
-                                .map(|effect_type| BuffMarkerResult {
-                                    target_uid: refresh.target_uid,
-                                    effect_type,
-                                    effect_num: definition.marker_effect_num(
+                                .map(|effect_type| {
+                                    BuffMarkerResult::new(
+                                        refresh.target_uid,
                                         effect_type,
-                                        refresh.after.act_common_params.as_deref(),
-                                    ),
-                                    buff_act_id: 0,
-                                    team_type: 0,
+                                        definition.marker_effect_num(
+                                            effect_type,
+                                            refresh.after.act_common_params.as_deref(),
+                                        ),
+                                        0,
+                                    )
                                 })
                                 .collect()
                         })

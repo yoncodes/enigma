@@ -56,8 +56,7 @@ pub fn run_command_group_as(
                 | RuleOp::DebitUltimate { .. }
                 | RuleOp::PayDelegatedUltimate { .. }
                 | RuleOp::PaidSkillStarted(_)
-                | RuleOp::BuffFeatureMarker { .. }
-                | RuleOp::BuffFeatureTeamMarker { .. }
+                | RuleOp::BuffFeatureMarker(_)
                 | RuleOp::EffectMarker { .. }
                 | RuleOp::CopyPreview { .. }
                 | RuleOp::SceneChange { .. }

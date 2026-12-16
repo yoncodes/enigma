@@ -437,13 +437,12 @@ fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {
     {
         added.markers.insert(
             0,
-            BuffMarkerResult {
-                target_uid: gain.owner_uid,
-                effect_type: sonettobuf::effect_type_enum::EffectType::None as i32,
-                effect_num: gain.after,
-                buff_act_id: 0,
-                team_type: 0,
-            },
+            BuffMarkerResult::new(
+                gain.owner_uid,
+                sonettobuf::effect_type_enum::EffectType::None as i32,
+                gain.after,
+                0,
+            ),
         );
     }
     ShieldChanges {
