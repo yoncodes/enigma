@@ -128,7 +128,7 @@ buff_act_definitions! {
         supports: buff_act::electric_transform::supports_record, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1128, "RecordTeamExElectricTransConsumeValue"), &[EffectType::None as i32]));
     (1129, "ExtraValueElectricTransform") => ExtraValueElectricTransform,
         effect_time_subscription: false,
-        supports: buff_act::electric_transform::supports_extra_value, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1129, "ExtraValueElectricTransform"), &[EffectType::None as i32]));
+        supports: buff_act::electric_transform::supports_extra_value, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(1129, "ExtraValueElectricTransform"), &[EffectType::None as i32]));
     (1130, "DeviceCostReduce") => DeviceCostReduce,
         effect_time_subscription: false,
         supports: buff_act::device_cost_reduce::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1130, "DeviceCostReduce"), &[EffectType::None as i32]));
