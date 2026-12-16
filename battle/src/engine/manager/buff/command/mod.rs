@@ -483,6 +483,7 @@ pub enum BuffCommand {
     ReplaceAndResetDuration(BuffReplace),
     Remove(BuffRemove),
     RemoveDetonated(BuffRemove),
+    RemoveConsumedRiposte(BuffRemove),
     ForceExpire(BuffRemove),
     BreakShield(BuffRemove),
     RemoveAfterTrigger(BuffRemove),

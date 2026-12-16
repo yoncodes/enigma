@@ -251,11 +251,13 @@ fn holder_counter_only_answers_hits_on_its_owner() {
     assert!(matches!(
         ally_hit.as_slice(),
         [
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-                target_uid: 10,
-                selector: BuffRemoveSelector::ExactId(31210121),
-                ..
-            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedRiposte(
+                BuffRemove {
+                    target_uid: 10,
+                    selector: BuffRemoveSelector::ExactId(31210121),
+                    ..
+                }
+            ))),
             RuleOp::Skill(invocation),
         ] if invocation.plan.skill_id == 31210132
             && invocation.target == SkillTarget::Explicit(-1)

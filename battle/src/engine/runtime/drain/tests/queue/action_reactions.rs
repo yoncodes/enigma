@@ -594,6 +594,117 @@ fn a_riposte_follows_the_attack_inside_its_own_buff_step() {
 }
 
 #[test]
+fn held_be_attacked_cast_precedes_consumed_riposte_and_clears_duration() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    passive_skill: vec![31572141],
+                    buffs: vec![BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(31570003),
+                        from_uid: Some(10),
+                        layer: Some(1),
+                        ..Default::default()
+                    }],
+                    ..entity(10)
+                },
+                FightEntityInfo {
+                    buffs: vec![BuffInfo {
+                        uid: Some(31),
+                        buff_id: Some(312101246),
+                        from_uid: Some(11),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..entity(11)
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31090111, 31572141, 31570124, 312101143],
+        [],
+    );
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 31090111,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(10);
+    invocation.mode = SkillExecutionMode::Active;
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    let attack = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .into_iter()
+        .find(|step| step.act_id == Some(31090111))
+        .expect("the attack projects a step");
+    let children = attack
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .collect::<Vec<_>>();
+    let held_cast = children
+        .iter()
+        .position(|step| step.act_id == Some(31572141))
+        .expect("the 22213 reaction projects a held cast step");
+    let riposte_pos = children
+        .iter()
+        .position(|step| step.act_id == Some(312101246))
+        .expect("the consumed riposte projects a step");
+    assert!(
+        held_cast < riposte_pos,
+        "held cast must run before after-action riposte: {children:?}"
+    );
+    let buff_del = children[riposte_pos]
+        .act_effect
+        .iter()
+        .find(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+        })
+        .expect("the consumed riposte removes its holder buff");
+    assert_eq!(buff_del.config_effect, Some(0));
+    assert_eq!(
+        buff_del.buff.as_ref().and_then(|buff| buff.duration),
+        Some(0)
+    );
+}
+
+#[test]
 fn an_assassination_synchronization_gain_lands_in_the_attack_step() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {

@@ -782,10 +782,10 @@ pub(super) fn drain_command(
             }],
         );
     }
-    // Buff acts waiting on the action, then held casts, follow its own reactions.
-    insert_after_frame(queue, &frame_path, after_action);
-    insert_after_frame(queue, &frame_path, claimed_counters);
+    // Held casts and claimed counters follow the action's own reactions, then after-action buff acts.
     insert_after_frame(queue, &frame_path, held_casts);
+    insert_after_frame(queue, &frame_path, claimed_counters);
+    insert_after_frame(queue, &frame_path, after_action);
     prepend(queue, after_publish);
 
     Ok(())

@@ -322,7 +322,7 @@ impl BuffManager {
                     RemoveSnapshot::Preserve,
                 )?),
             ),
-            BuffCommand::RemoveDetonated(remove) => (
+            BuffCommand::RemoveDetonated(remove) | BuffCommand::RemoveConsumedRiposte(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(
                     remove,
