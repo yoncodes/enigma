@@ -200,7 +200,7 @@ condition_definitions! {
     [1007204] "FromBuffAndToBuff" => buff::from_and_to_buff, incoming_attack_modifier(predicate(&[EventKind::BuffChanged]));
     [701201] "HasMasterHalo" => buff::master_halo, predicate(&[EventKind::BuffChanged]);
     [701203] "HasMasterHalo" => buff::master_halo, predicate(&[EventKind::BuffChanged]);
-    [701210 as AFTER_HIT_MASTER_HALO_KEY] "HasMasterHalo" => buff::master_halo, predicate(&[EventKind::BuffChanged]);
+    [701210] "HasMasterHalo" => buff::master_halo, predicate(&[EventKind::BuffChanged]);
     [701212] "HasMasterHalo" => buff::master_halo, predicate(&[EventKind::BuffChanged]);
     [501203] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [501201] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));

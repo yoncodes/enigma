@@ -241,7 +241,6 @@ pub enum SkillTrigger {
     #[default]
     None,
     Inherited,
-    AssassinationReward,
     UltimateRepeat,
     RoundEndHeal,
     Explicit(i32),
