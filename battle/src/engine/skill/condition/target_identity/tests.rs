@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn target_include_hero_595002_is_an_enter_fight_gate() {
+fn enter_fight_target_include_hero_gate() {
     assert!(matches!(
         target_model(595002, "TargetIncludeHero", &["3091".into()]),
         Some(ParsedConditionKind::TargetIdentity {
@@ -12,7 +12,7 @@ fn target_include_hero_595002_is_an_enter_fight_gate() {
 }
 
 #[test]
-fn ex_skill_level_751210_parses_strict_rank_sets() {
+fn after_hit_ex_skill_level_parses_strict_rank_sets() {
     assert_eq!(
         ex_skill_levels(751210, "ExSkillLevel", &["0,1,2,3,4".into()]),
         Some(ParsedConditionKind::ExSkillLevels(vec![0, 1, 2, 3, 4]))
@@ -39,7 +39,7 @@ fn ex_skill_level_751210_parses_strict_rank_sets() {
 }
 
 #[test]
-fn target_include_hero_595101_requires_one_positive_model() {
+fn round_start_target_include_hero_requires_positive_model() {
     assert!(matches!(
         positive_target_model(595101, "TargetIncludeHero", &["3102".into()]),
         Some(ParsedConditionKind::TargetIdentity {
@@ -56,7 +56,7 @@ fn target_include_hero_595101_requires_one_positive_model() {
 }
 
 #[test]
-fn target_include_hero_595210_requires_one_positive_active_source_model() {
+fn after_hit_target_include_hero_requires_positive_model() {
     assert!(matches!(
         positive_active_skill_source_model(595210, "TargetIncludeHero", &["3102".into()]),
         Some(ParsedConditionKind::TargetIdentity {

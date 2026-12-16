@@ -12,7 +12,7 @@ use crate::engine::{
 use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 
 #[test]
-fn repeated_target_buff_ids_emit_one_marker_and_sequential_grants() {
+fn repeated_buff_ids_emit_one_marker_and_sequential_grants() {
     crate::test_support::init_config();
     let subscriber = BuffActSubscriber {
         owner_uid: 1,
@@ -315,7 +315,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
 }
 
 #[test]
-fn add_to_target_frames_come_from_the_applier_and_grant_from_the_carrier() {
+fn frames_come_from_applier_and_grants_from_carrier() {
     crate::test_support::init_config();
     let subscriber = BuffActSubscriber {
         owner_uid: 1,
@@ -420,7 +420,7 @@ fn add_to_target_frames_come_from_the_applier_and_grant_from_the_carrier() {
 }
 
 #[test]
-fn multi_target_attack_with_truth_tempered_projects_applier_frame_and_sequential_carrier_grants() {
+fn multi_target_attack_projects_applier_frame_and_sequential_grants() {
     crate::test_support::init_config();
     let entity = |uid, buffs| FightEntityInfo {
         uid: Some(uid),

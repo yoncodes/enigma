@@ -78,7 +78,7 @@ fn only_a_self_owned_round_end_bank_releases_the_skill_frame() {
 }
 
 #[test]
-fn ally_action_self_overflow_hoists_under_active_parent_only_for_empty_delta() {
+fn ally_action_self_overflow_hoists_only_on_empty_delta() {
     let owner = 10;
     let mut frames = Vec::new();
     let active_parent = push_root(

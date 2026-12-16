@@ -594,7 +594,7 @@ fn a_riposte_follows_the_attack_inside_its_own_buff_step() {
 }
 
 #[test]
-fn held_be_attacked_cast_precedes_consumed_riposte_and_clears_duration() {
+fn held_be_attacked_cast_precedes_riposte_and_clears_duration() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {
         uid: Some(uid),
@@ -845,7 +845,7 @@ fn a_one_target_assassination_satisfies_skill_type_one() {
 }
 
 #[test]
-fn allied_assassination_reactions_follow_the_attacks_after_hit_reactions() {
+fn allied_assassination_reactions_follow_after_hit_reactions() {
     let result = ezio_card_with_passives(vec![312301533, 435115]);
 
     let attack = crate::engine::packet::timeline::project_test(&result.frames)
@@ -1159,7 +1159,7 @@ fn combustion_skips_a_target_the_attack_killed() {
 }
 
 #[test]
-fn truth_tempered_extra_attack_grants_disguise_dissolved_via_626208() {
+fn extra_attack_grants_disguise_dissolved_after_damage() {
     crate::test_support::init_config();
     let entity = |uid, buffs| FightEntityInfo {
         uid: Some(uid),
@@ -1246,7 +1246,7 @@ fn truth_tempered_extra_attack_grants_disguise_dissolved_via_626208() {
 }
 
 #[test]
-fn single_target_skill_with_logic_target_245_triggers_skill_type_one_psychube() {
+fn fallback_single_target_skill_triggers_single_target_psychube() {
     crate::test_support::init_config();
     let entity = |uid, passive_skill| FightEntityInfo {
         uid: Some(uid),
@@ -1299,7 +1299,7 @@ fn single_target_skill_with_logic_target_245_triggers_skill_type_one_psychube() 
 }
 
 #[test]
-fn ally_attacked_22213_runs_after_hit_skills_of_the_attack() {
+fn ally_attacked_reaction_runs_after_hit_skills() {
     crate::test_support::init_config();
     let entity = |uid, passive_skill| FightEntityInfo {
         uid: Some(uid),

@@ -181,7 +181,7 @@ fn ultimate_level_matches_each_resolved_entity_snapshot() {
 }
 
 #[test]
-fn after_hit_ultimate_level_751210_matches_the_captured_rank_set() {
+fn after_hit_ultimate_level_matches_configured_rank_set() {
     let pool = TargetPool::from_fight(&Fight {
         attacker: Some(FightTeam {
             entitys: vec![

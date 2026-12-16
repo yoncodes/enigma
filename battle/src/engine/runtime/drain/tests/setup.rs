@@ -741,7 +741,7 @@ fn combatant_entry_runs_its_enter_fight_passives() {
 }
 
 #[test]
-fn add_buff_to_enter_grants_opposing_summoned_combatant_after_entry_halo() {
+fn entry_grants_apply_to_opposing_summoned_combatant_after_halo() {
     use crate::engine::runtime::record::FrameItem;
 
     crate::test_support::init_config();

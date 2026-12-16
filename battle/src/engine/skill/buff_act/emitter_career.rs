@@ -18,7 +18,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn emitter_career_comes_from_its_own_opcode_876_feature() {
+    fn emitter_career_reads_its_own_career_feature() {
         assert_eq!(
             super::super::registry::destination(None, 876, "EmitterCareerChange", &[2], None),
             Some(super::super::registry::BuffActDestination::StateConsumer)

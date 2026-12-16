@@ -58,7 +58,7 @@ fn round_start_resets_the_configured_team_control_immunity_budget() {
 }
 
 #[test]
-fn prolonging_team_immunity_buff_projects_initial_state_marker_with_reserved_uid() {
+fn prolonging_team_immunity_projects_initial_state_with_reserved_uid() {
     crate::test_support::init_config();
     use crate::engine::{
         manager::buff::BuffGrant,

@@ -146,7 +146,7 @@ fn attack_consumption_keeps_first_hit_entity_order() {
 }
 
 #[test]
-fn rousing_morale_consumes_before_status_count_be_attacked_reaction() {
+fn rousing_morale_consumes_before_status_count_reaction() {
     crate::test_support::init_config();
     let mut buffs = [
         31450171, 31450141, 31450143, 30250001, 31440116, 31450111, 31450132,
@@ -367,7 +367,7 @@ fn target_bullet_proc_spends_a_charge_after_granting_the_debuff() {
 }
 
 #[test]
-fn big_skill_attack_charge_consumes_inline_after_damage_before_reactions() {
+fn big_skill_attack_charge_consumes_inline_before_reactions() {
     crate::test_support::init_config();
     let fight = Fight {
         version: Some(7),
@@ -530,7 +530,7 @@ fn big_skill_attack_charge_consumes_inline_after_damage_before_reactions() {
 }
 
 #[test]
-fn hit_passives_interleave_attacked_skills_and_hp_thresholds_per_target() {
+fn hit_passives_interleave_attacked_and_threshold_skills_per_target() {
     crate::test_support::init_config();
     let fight = Fight {
         version: Some(7),

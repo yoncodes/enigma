@@ -361,7 +361,7 @@ fn pre_effect_publication_owns_same_phase_action_conditions() {
 }
 
 #[test]
-fn exact_condition_214_keeps_parent_specific_timing() {
+fn shell_deploy_condition_keeps_parent_specific_timing() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "214");
 

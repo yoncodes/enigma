@@ -362,7 +362,7 @@ fn round_end_paid_ultimate_spends_before_hitting_the_marked_enemy() {
 }
 
 #[test]
-fn paid_ultimate_runs_skill_action_immediate_reactions_before_payment_reactions() {
+fn paid_ultimate_runs_immediate_skill_reactions_before_payment() {
     use crate::engine::skill::action::ActionPayment;
 
     crate::test_support::init_config();

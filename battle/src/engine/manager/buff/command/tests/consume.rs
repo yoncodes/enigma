@@ -295,7 +295,7 @@ fn depleted_capped_stack_keeps_only_the_last_single_layer_in_the_removal() {
 }
 
 #[test]
-fn depleted_uncapped_stack_keeps_only_the_last_single_layer_in_the_removal() {
+fn depleted_uncapped_stack_keeps_last_layer_in_removal() {
     crate::test_support::init_config();
     for (before_layer, removed_layer) in [(1, 1), (2, 0)] {
         let mut manager = BuffManager::default();
@@ -1036,7 +1036,7 @@ fn dispel_exclusions_preserve_matching_ids_or_types() {
 }
 
 #[test]
-fn limited_dispel_counts_distinct_buff_types_and_removes_all_matching_instances() {
+fn limited_dispel_counts_distinct_buff_types_and_clears_all_copies() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
     manager.seed(&Fight {

@@ -89,7 +89,7 @@ fn bullet_reactions_wait_for_the_attacking_skills_stat_grants() {
 }
 
 #[test]
-fn bullet_charge_consumes_before_after_hit_and_triggers_before_after_hit_passives() {
+fn bullet_charge_spends_before_after_hit_and_triggers_before_passives() {
     use crate::engine::fight::versions::FightVersion;
 
     crate::test_support::init_config();

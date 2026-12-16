@@ -261,7 +261,7 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
 }
 
 #[test]
-fn ripple_mitigates_buff_genesis_dot_and_places_reset_marker_in_parent_frame() {
+fn ripple_mitigates_buff_genesis_dot_with_parent_reset_marker() {
     crate::test_support::init_config();
     use crate::engine::{
         event::{kind::EventKind, payload::BattleEvent},
