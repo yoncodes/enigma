@@ -1114,6 +1114,35 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
         ))
         .unwrap();
 
+    let mut normal = runtime.clone();
+    normal
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                    key: crate::engine::skill::rule::DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: Vec::new(),
+            },
+        ))
+        .unwrap();
+    let normal = normal.advance_round(BeginRoundRequest::default()).unwrap();
+    let normal_change_round = normal
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert!(normal_change_round.act_effect.iter().all(|effect| {
+        effect.effect_type
+            != Some(sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32)
+    }));
+
     let round = runtime
         .use_cloth_skill(UseClothSkillRequest {
             skill_id: Some(0),
@@ -1152,6 +1181,7 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
     assert!(round.fight_step[0].act_effect.iter().any(|effect| {
         effect.effect_type
             == Some(sonettobuf::effect_type_enum::EffectType::Buffactinfoupdate as i32)
+            && effect.team_type == Some(0)
             && effect
                 .buff_act_info
                 .as_ref()
@@ -1231,6 +1261,50 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
         })
         .unwrap();
     assert_eq!(extra.cur_round, Some(active_round));
+    let extra_use_card = &extra.fight_step[1];
+    assert_eq!(extra_use_card.act_id, Some(0));
+    let inner_effect = extra_use_card.act_effect[0].fight_step.as_ref().unwrap();
+    assert_eq!(inner_effect.from_id, Some(10));
+    assert_eq!(inner_effect.to_id, Some(10));
+    assert_eq!(inner_effect.act_id, Some(31460143));
+    assert_eq!(
+        inner_effect.act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Addusecard as i32)
+    );
+    assert_eq!(inner_effect.act_effect[0].effect_num, Some(3));
+    assert_eq!(inner_effect.act_effect[0].team_type, Some(1));
+    assert_eq!(
+        inner_effect.act_effect[0]
+            .card_info
+            .as_ref()
+            .and_then(|card| card.skill_id),
+        Some(31460183)
+    );
+    let change_round_step = extra
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        change_round_step
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type.unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            sonettobuf::effect_type_enum::EffectType::Changeround as i32,
+            sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32,
+        ]
+    );
+    assert_eq!(
+        change_round_step.act_effect[1].reserve_str.as_deref(),
+        Some("18#1")
+    );
     let feast = extra
         .fight_step
         .iter()
@@ -1262,6 +1336,11 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
             .iter()
             .any(|step| { step.from_id == Some(-1) && step.act_id == Some(109390002) })
     );
+    assert!(next.fight_step.iter().all(|step| {
+        step.act_effect
+            .iter()
+            .all(|effect| effect.reserve_str.as_deref() != Some("18#1"))
+    }));
 }
 
 #[test]

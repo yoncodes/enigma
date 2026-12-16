@@ -115,6 +115,7 @@ pub fn run_player_action_queue(
         emitter_uid,
         None,
         &[],
+        None,
     )
     .map(|result| result.drain)
 }

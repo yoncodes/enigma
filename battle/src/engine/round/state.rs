@@ -4,9 +4,9 @@ use sonettobuf::{CardInfo, Fight, FightHeroSpAttributeInfo, FightRound};
 
 use crate::engine::{
     manager::BattleManagers,
+    mechanic::extra_round::ExtraRoundGrant,
     runtime::determinism::RoundDeterminism,
     skill::{
-        action::SkillRequest,
         buff_act::add_action_point,
         effect::SkillEffectCatalog,
         target::{TargetContext, TargetPool},
@@ -22,7 +22,7 @@ pub enum RoundCardSnapshotPolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ActionRound {
     Standard,
-    AlliedExtra(SkillRequest),
+    AlliedExtra(ExtraRoundGrant),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -33,7 +33,7 @@ pub struct RoundState {
     pub cur_round: i32,
     pub hero_sp_attributes: Vec<FightHeroSpAttributeInfo>,
     pub last_change_hero_uid: Option<i64>,
-    pub(crate) extra_rounds: VecDeque<SkillRequest>,
+    pub(crate) extra_rounds: VecDeque<ExtraRoundGrant>,
     pub(crate) defender_starts: i32,
 }
 
@@ -49,8 +49,8 @@ impl RoundState {
         }
     }
 
-    pub(crate) fn grant_extra_round(&mut self, skill: SkillRequest) {
-        self.extra_rounds.push_back(skill);
+    pub(crate) fn grant_extra_round(&mut self, grant: ExtraRoundGrant) {
+        self.extra_rounds.push_back(grant);
     }
 
     pub(crate) fn next_round_number(&self) -> i32 {

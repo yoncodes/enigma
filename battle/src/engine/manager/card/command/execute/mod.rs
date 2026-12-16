@@ -171,6 +171,13 @@ pub(in crate::engine::manager::card) fn execute(
 }
 
 impl CardChanges {
+    pub(crate) fn use_card_queued(queued: QueuedUseCard) -> Self {
+        Self {
+            queued_use_card: Some(queued),
+            ..Self::new(None, CardChangeKind::UseCardQueued)
+        }
+    }
+
     fn new(origin: Option<CommandOrigin>, kind: CardChangeKind) -> Self {
         Self {
             origin,

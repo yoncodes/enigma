@@ -14,9 +14,10 @@ pub(in crate::engine::runtime) fn run_extra_round_skill(
         determinism,
         context,
     } = battle;
-    let ActionRound::AlliedExtra(skill) = round else {
+    let ActionRound::AlliedExtra(grant) = round else {
         return Ok(DrainResult::default());
     };
+    let skill = grant.skill;
     if managers.hp.current(skill.source_uid) <= 0
         || crate::engine::round::outcome::battle_ended(fight, pool, managers)
     {

@@ -202,6 +202,52 @@ pub(crate) fn settle_round_start(
     context: TargetContext,
     entering_uids: &[i64],
 ) -> Result<RoundStart, DrainError> {
+    settle_round_start_with_cues(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        entering_uids,
+        [RoundCue::ChangeRound {
+            round: context.current_round,
+        }],
+    )
+}
+
+pub(crate) fn settle_extra_round_start(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    entering_uids: &[i64],
+) -> Result<RoundStart, DrainError> {
+    settle_round_start_with_cues(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        entering_uids,
+        [
+            RoundCue::ChangeRound {
+                round: context.current_round,
+            },
+            RoundCue::ExtraRoundGranted,
+        ],
+    )
+}
+
+fn settle_round_start_with_cues(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    entering_uids: &[i64],
+    round_cues: impl IntoIterator<Item = RoundCue>,
+) -> Result<RoundStart, DrainError> {
     // These mechanics are the first actions of the next round, even though they are projected in
     // the preceding BeginRound reply. Their reactions use the next round's fresh quotas.
     managers.begin_reaction_round();
@@ -216,12 +262,7 @@ pub(crate) fn settle_round_start(
     let round_start_duration_snapshot = duration_snapshot(managers, &owner_uids);
     let fight_version = managers.fight_version();
     let mut fight_steps = DrainResult::default();
-    push_cue(
-        &mut fight_steps.frames,
-        RoundCue::ChangeRound {
-            round: context.current_round,
-        },
-    );
+    push_cues(&mut fight_steps.frames, round_cues);
     if !entering_uids.is_empty() {
         append(
             &mut fight_steps,
