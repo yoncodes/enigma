@@ -213,9 +213,16 @@ pub(in super::super) fn prepare(
             None,
             None,
         )?;
-        before_reactions
-            .before_publish
-            .append(&mut started_reactions.after_publish);
+        let (mut skill_action_reactions, mut other_started_reactions): (Vec<_>, Vec<_>) =
+            started_reactions.after_publish.drain(..).partition(|op| {
+                matches!(
+                    op.trigger,
+                    SkillOpTrigger::Event(BattleEvent::SkillAction(_))
+                )
+            });
+        skill_action_reactions.append(&mut before_reactions.before_publish);
+        skill_action_reactions.append(&mut other_started_reactions);
+        before_reactions.before_publish = skill_action_reactions;
         before_reactions.assign_subscriber_death_groups(action_scope);
         started_after_reactions = Some(started_reactions);
     }

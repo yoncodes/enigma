@@ -360,3 +360,146 @@ fn round_end_paid_ultimate_spends_before_hitting_the_marked_enemy() {
         }
     }
 }
+
+#[test]
+fn paid_ultimate_runs_skill_action_immediate_reactions_before_payment_reactions() {
+    use crate::engine::skill::action::ActionPayment;
+
+    crate::test_support::init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [311401351, 311401441, 434425], []);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ex_skill: Some(311401351),
+                ex_point: Some(5),
+                ex_point_max: Some(5),
+                passive_skill: vec![311401441, 434425],
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(311401111),
+                    from_uid: Some(10),
+                    layer: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_round_action(
+        BattleAccess::new(
+            &mut managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+        ),
+        [],
+        Some(ActionPayment {
+            cost: ExPointCommand::Spend(ExPointChange {
+                origin: CARD_PLAY_ORIGIN,
+                source_uid: 10,
+                target_uid: 10,
+                delta: -5,
+                config_effect: 0,
+                effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
+            }),
+            composition: Vec::new(),
+        }),
+        SkillInvocation {
+            mode: SkillExecutionMode::Active,
+            card_index: 1,
+            target: SkillTarget::Explicit(-1),
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 311401351,
+            }
+            .into()
+        },
+    )
+    .unwrap();
+
+    let prep = result.events.iter().position(|event| {
+        matches!(
+            event,
+            BattleEvent::BuffAdded(change) if change.buff_id == 311401431 && change.target_uid == 10
+        )
+    });
+    let crit_stack = result.events.iter().position(|event| {
+        matches!(
+            event,
+            BattleEvent::BuffAdded(change) if change.buff_id == 434425 && change.target_uid == 10
+        )
+    });
+    assert!(
+        matches!(
+            (prep, crit_stack),
+            (Some(prep), Some(crit_stack)) if prep < crit_stack
+        ),
+        "expected SkillAction immediate reaction before BeforePublish payment reaction: prep={prep:?} crit_stack={crit_stack:?}"
+    );
+
+    fn flatten_effects<'a>(
+        steps: &'a [sonettobuf::FightStep],
+        out: &mut Vec<&'a sonettobuf::ActEffect>,
+    ) {
+        for step in steps {
+            for effect in &step.act_effect {
+                out.push(effect);
+                if let Some(child) = effect.fight_step.as_ref() {
+                    flatten_effects(std::slice::from_ref(child), out);
+                }
+            }
+        }
+    }
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let mut wire = Vec::new();
+    flatten_effects(&steps, &mut wire);
+    let wire_prep = wire
+        .iter()
+        .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(311401431));
+    let wire_crit = wire
+        .iter()
+        .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(434425));
+    let wire_spend = wire.iter().position(|effect| {
+        effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+            && effect.target_id == Some(10)
+            && effect.effect_num == Some(-5)
+    });
+    assert!(
+        matches!(
+            (wire_prep, wire_crit, wire_spend),
+            (Some(prep), Some(crit), Some(spend)) if prep < crit && crit < spend
+        ),
+        "expected wire order prep < crit < spend, got wire_prep={wire_prep:?} wire_crit={wire_crit:?} wire_spend={wire_spend:?}"
+    );
+}
