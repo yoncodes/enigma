@@ -632,8 +632,11 @@ impl BuffManager {
             matches!(action, GrantAction::Add | GrantAction::ReplaceExisting),
         );
         let grant_values = self.plan_grant_values(&definition, route.source_uid);
-        let initial_act_info =
-            definition.initial_planned_act_info(inputs.source_attack, &grant_values);
+        let initial_act_info = definition.initial_planned_act_info(
+            inputs.source_attack,
+            hp.get(route.target_uid).max,
+            &grant_values,
+        );
         let initial_params = self
             .plan_grant_params(&definition, route.source_uid)
             .or_else(|| {

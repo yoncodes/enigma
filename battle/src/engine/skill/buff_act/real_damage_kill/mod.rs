@@ -20,12 +20,24 @@ pub fn supports(args: &[i32]) -> bool {
     matches!(args, [_, raw_attr_id, _] if AttrId::from_raw(*raw_attr_id).is_some())
 }
 
-pub fn initial_source_attack_threshold(source_attack: i32, args: &[i32]) -> Option<i64> {
-    let [_, raw_attr_id, attr_rate_permille] = args else {
+pub fn initial_source_attack_threshold(
+    source_attack: i32,
+    target_max_hp: i32,
+    args: &[i32],
+) -> Option<i64> {
+    let [threshold_permille, raw_attr_id, attr_rate_permille] = args else {
         return None;
     };
-    (AttrId::from_raw(*raw_attr_id) == Some(AttrId::Attack))
-        .then_some(scaled_source_threshold(source_attack, *attr_rate_permille))
+    if AttrId::from_raw(*raw_attr_id) != Some(AttrId::Attack) {
+        return None;
+    }
+    let source_cap = scaled_source_threshold(source_attack, *attr_rate_permille);
+    if target_max_hp > 0 {
+        let hp_threshold = i64::from(target_max_hp) * i64::from(*threshold_permille) / 1000;
+        Some(source_cap.min(hp_threshold))
+    } else {
+        Some(source_cap)
+    }
 }
 
 pub fn rule_ops(

@@ -768,7 +768,11 @@ impl BuffManager {
         let grant_values = self.plan_grant_values(&spec.definition, spec.route.source_uid);
         let mut initial_act_info = spec
             .definition
-            .initial_planned_act_info(spec.source_attack, &grant_values)
+            .initial_planned_act_info(
+                spec.source_attack,
+                hp.get(spec.route.target_uid).max,
+                &grant_values,
+            )
             .unwrap_or_default();
         initial_act_info.extend(spec.initial_act_info.iter().cloned());
         let mut child = self.add_one_with_uid(

@@ -590,6 +590,7 @@ impl BuffDefinition {
     pub(super) fn initial_planned_act_info(
         &self,
         source_attack: Option<i32>,
+        target_max_hp: i32,
         grant_values: &[(i32, i32)],
     ) -> Option<Vec<sonettobuf::BuffActInfo>> {
         let values = self
@@ -607,6 +608,7 @@ impl BuffDefinition {
                         str_param: Some(
                             crate::engine::skill::buff_act::real_damage_kill::initial_source_attack_threshold(
                                 source_attack?,
+                                target_max_hp,
                                 feature.values.get(1..)?,
                             )?
                             .to_string(),
