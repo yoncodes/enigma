@@ -33,7 +33,10 @@ pub(super) fn storage_scope<'a>(
         FrameTrigger::Event(BattleEvent::Kind(EventKind::RoundEnd)) => {
             round_end_owner_scope(frames, path)
         }
-        FrameTrigger::Event(event) if critical_owner(event) == Some(owner) => {
+        FrameTrigger::Event(event)
+            if critical_owner(event) == Some(owner)
+                || matches!(event, BattleEvent::AllyAction(_)) =>
+        {
             let parent = &path[..path.len() - 1];
             active_skill_scope_path(frames, path)
                 .filter(|active| active == parent)
