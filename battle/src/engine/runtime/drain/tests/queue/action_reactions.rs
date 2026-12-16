@@ -1244,3 +1244,56 @@ fn truth_tempered_extra_attack_grants_disguise_dissolved_via_626208() {
     );
     assert_eq!(run(None), (2, false));
 }
+
+#[test]
+fn single_target_skill_with_logic_target_245_triggers_skill_type_one_psychube() {
+    crate::test_support::init_config();
+    let entity = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, vec![435711])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31320151, 435711], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31320151,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.mode = SkillExecutionMode::Direct;
+
+    run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    assert_eq!(managers.buff.buff_id_amount(10, 435711), 1);
+}

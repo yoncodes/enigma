@@ -7,6 +7,8 @@ fn normalizes_target_counts() {
 
     assert_eq!(catalog.target_count(1), 1);
     assert_eq!(catalog.damage_target_count_kind(1), 1);
+    assert_eq!(catalog.damage_target_count_kind(245), 1);
+    assert_eq!(catalog.damage_target_count_kind(247), 1);
     assert_eq!(catalog.damage_target_count_kind(201), 2);
     assert_eq!(catalog.damage_target_count_kind(202), 2);
     assert_eq!(catalog.target_count(i32::MAX), 0);
