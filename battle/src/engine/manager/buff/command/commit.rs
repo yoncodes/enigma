@@ -456,6 +456,10 @@ impl BuffManager {
             .excluded_uids
             .iter()
             .flat_map(|uid| self.delete(plan.route.target_uid, *uid))
+            .map(|mut removed| {
+                removed.buff.duration = Some(0);
+                removed
+            })
             .collect::<Vec<_>>();
         planned_removed.extend(
             plan.replacement_uids
