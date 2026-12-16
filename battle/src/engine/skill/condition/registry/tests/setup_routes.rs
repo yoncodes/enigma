@@ -818,6 +818,11 @@ fn round_start_buff_type_thresholds_keep_their_exact_late_lanes() {
             priority: 0,
         })
     );
+    assert_eq!(
+        find_key(537104, "HasTypeIdBuffTotalCountMoreThan")
+            .map(|definition| definition.defender_setup_after_power_clear),
+        Some(true)
+    );
 }
 
 #[test]
