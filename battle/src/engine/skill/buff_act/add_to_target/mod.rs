@@ -73,10 +73,24 @@ fn grants(
         BuffActKind::AddToAttacker => subscriber.args.as_slice(),
         _ => subscriber.args.get(1..)?,
     };
-    let mut counts = BTreeMap::new();
-    for &buff_id in buff_ids.iter().filter(|buff_id| **buff_id > 0) {
-        *counts.entry(buff_id).or_insert(0) += 1;
-    }
+    let positive_ids = buff_ids
+        .iter()
+        .copied()
+        .filter(|&buff_id| buff_id > 0)
+        .collect::<Vec<_>>();
+    let marker_per_target = kind == BuffActKind::AddToTarget;
+    let entries = if marker_per_target {
+        positive_ids
+            .into_iter()
+            .map(|buff_id| (buff_id, 1))
+            .collect::<Vec<_>>()
+    } else {
+        let mut counts = BTreeMap::new();
+        for buff_id in positive_ids {
+            *counts.entry(buff_id).or_insert(0) += 1;
+        }
+        counts.into_iter().collect()
+    };
     let targets = match scope {
         RecipientScope::Primary if target_uid == 0 => &[],
         RecipientScope::Primary => std::slice::from_ref(&target_uid),
@@ -92,17 +106,21 @@ fn grants(
             .copied();
     let mut ops = Vec::new();
     for target_uid in targets {
-        for (&buff_id, &layer) in &counts {
+        let mut emitted_marker = false;
+        for &(buff_id, layer) in &entries {
             let Some(command) = grant_command(subscriber, target_uid, buff_id, layer) else {
                 continue;
             };
-            if let Some(effect_type) = marker_effect_type {
+            if (!marker_per_target || !emitted_marker)
+                && let Some(effect_type) = marker_effect_type
+            {
                 ops.push(RuleOp::BuffFeatureMarker {
                     target_uid: subscriber.owner_uid,
                     effect_type,
                     effect_num: subscriber.buff_id,
                     buff_act_id: subscriber.key.definition.opcode,
                 });
+                emitted_marker = true;
             }
             if kind == BuffActKind::AddToAttacker {
                 ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
@@ -141,11 +159,15 @@ pub(super) fn scoped_rule_ops(
     pool: &crate::engine::skill::target::TargetPool,
     scope: RecipientScope,
 ) -> Option<Vec<super::BuffActRuleOp>> {
-    grants(managers, subscriber, event, catalog, pool, scope).map(|ops| {
-        ops.into_iter()
-            .map(super::BuffActRuleOp::subscriber_from_owner)
-            .collect()
-    })
+    let wrap = if registry::kind(subscriber.key.definition.opcode, &subscriber.act_type)
+        == Some(BuffActKind::AddToTarget)
+    {
+        super::BuffActRuleOp::subscriber_from_applier
+    } else {
+        super::BuffActRuleOp::subscriber_from_owner
+    };
+    grants(managers, subscriber, event, catalog, pool, scope)
+        .map(|ops| ops.into_iter().map(wrap).collect())
 }
 
 fn matches(subscriber: &BuffActSubscriber) -> bool {
@@ -173,7 +195,9 @@ fn grant_command(
     layer: i32,
 ) -> Option<BuffCommand> {
     let source_uid = match registry::kind(subscriber.key.definition.opcode, &subscriber.act_type) {
-        Some(BuffActKind::AddToAttacker | BuffActKind::AddToAttackTargets) => subscriber.owner_uid,
+        Some(
+            BuffActKind::AddToAttacker | BuffActKind::AddToTarget | BuffActKind::AddToAttackTargets,
+        ) => subscriber.owner_uid,
         _ => subscriber.source_uid,
     };
     Some(BuffCommand::Grant(BuffGrant {
