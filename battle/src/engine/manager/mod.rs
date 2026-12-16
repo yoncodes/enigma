@@ -179,6 +179,7 @@ pub(crate) struct HpExecution {
     pub(crate) injury_bank: Vec<hp_ops::injury_bank::Settlement>,
     pub before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
+    pub parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
     pub(crate) shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
 }
@@ -190,6 +191,7 @@ struct HpCommit {
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
+    parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
 }
 
 fn hp_loss(changes: &hp::HpChanges) -> Option<(i64, i32)> {

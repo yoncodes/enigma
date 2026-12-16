@@ -144,6 +144,8 @@ impl RuleOutcome {
             Self::MonsterChangeCleanup(changes) => {
                 transform_cleanup_changes(Some(changes.toughness), changes.cards.as_ref())
             }
+            Self::Hp(execution) => parent_hp_markers(std::slice::from_ref(execution.as_ref())),
+            Self::HpBatch(executions) => parent_hp_markers(executions),
             _ => Vec::new(),
         }
     }
@@ -418,4 +420,18 @@ impl RuleOutcome {
             Self::ActiveSkillTargetsModified(_) => Vec::new(),
         }
     }
+}
+
+fn parent_hp_markers(executions: &[HpExecution]) -> Vec<(OutputOwner, BattleChange)> {
+    executions
+        .iter()
+        .flat_map(HpExecution::parts)
+        .flat_map(|part| &part.parent_after_hp_markers)
+        .map(|marker| {
+            (
+                OutputOwner::Parent,
+                BattleChange::BuffActInfoMarker(marker.clone()),
+            )
+        })
+        .collect()
 }

@@ -99,6 +99,7 @@ impl BattleManagers {
             injury_bank: commit.injury_bank,
             before_hp_markers: commit.before_hp_markers,
             after_hp_markers: commit.after_hp_markers,
+            parent_after_hp_markers: commit.parent_after_hp_markers,
             shield_counter_credits: commit.shield_counter_credits,
             indicator,
         }
@@ -377,7 +378,9 @@ impl BattleManagers {
         if let Some(state) = &plan.foundation_counter {
             self.commit_buff(state.buff.clone());
         }
-        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
+        if let ripple::Preparation::ConsumeSkill(ripple)
+        | ripple::Preparation::ConsumeBuffLoss(ripple) = &plan.ripple
+        {
             self.commit_buff(ripple.reset.clone());
         }
         for share in plan.share.iter().flat_map(|share| &share.shares) {
@@ -388,7 +391,9 @@ impl BattleManagers {
         if let Some(shield_break) = &plan.shield_break {
             self.commit_buff(shield_break.clone());
         }
-        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
+        if let ripple::Preparation::ConsumeSkill(ripple)
+        | ripple::Preparation::ConsumeBuffLoss(ripple) = &plan.ripple
+        {
             self.commit_buff(ripple.remove.clone());
         }
     }
@@ -396,13 +401,20 @@ impl BattleManagers {
     pub(super) fn commit_hp(&mut self, plan: HpPlan) -> HpCommit {
         let settlement = plan.settlement();
         let mut before_hp_markers = Vec::new();
+        let mut parent_after_hp_markers = Vec::new();
         let immune = matches!(plan.ripple, ripple::Preparation::Immune);
-        let ripple_expiry = if let ripple::Preparation::Consume(ripple) = plan.ripple {
-            self.commit_buff(ripple.reset);
-            before_hp_markers.push(ripple.marker);
-            Some(ripple.remove)
-        } else {
-            None
+        let ripple_expiry = match plan.ripple {
+            ripple::Preparation::ConsumeSkill(ripple) => {
+                self.commit_buff(ripple.reset);
+                before_hp_markers.push(ripple.marker);
+                Some(ripple.remove)
+            }
+            ripple::Preparation::ConsumeBuffLoss(ripple) => {
+                self.commit_buff(ripple.reset);
+                parent_after_hp_markers.push(ripple.marker);
+                Some(ripple.remove)
+            }
+            ripple::Preparation::Unchanged | ripple::Preparation::Immune => None,
         };
         if let Some(state) = plan.foundation_counter {
             self.commit_buff(state.buff);
@@ -474,6 +486,22 @@ impl BattleManagers {
             damage.hurt.display_amount.get_or_insert(damage.amount);
         }
         let mut changes = self.hp.commit_validated_command(command, settlement);
+        if immune
+            && changes.damage.is_none()
+            && changes.hp.is_none()
+            && let hp::HpCommand::Lose(loss) = command
+            && let Some(hurt) = loss.hurt
+        {
+            changes.damage = Some(hp::DamageRecord {
+                amount: 0,
+                config_effect: loss.config_effect,
+                effect_kind: hp::DamageEffectKind::Genesis,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt,
+            });
+        }
         changes.damage_immunity = immune.then_some(hp::DamageImmunity::RippleBalance);
         changes.fake_hp_consumed = plan.fake_hp.map(|plan| plan.consumption);
         changes.toughness = toughness;
@@ -513,6 +541,7 @@ impl BattleManagers {
             shield_counter_credits: plan.shield_counter_credits,
             before_hp_markers,
             after_hp_markers,
+            parent_after_hp_markers,
         }
     }
 
