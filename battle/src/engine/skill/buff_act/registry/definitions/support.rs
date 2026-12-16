@@ -109,7 +109,7 @@ buff_act_definitions! {
         setup: [RoundStart(2)],
         setup_handler: |context| buff_act::team_immunity_times::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: buff_act::team_immunity_times::supports, initial_state: SecondArgument,
-        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1126, "TeamImmunityTimes"), &[EffectType::None as i32]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1126, "TeamImmunityTimes"), &[EffectType::None as i32]).with_initial_state_refresh_projection());
     (1102, "ToughnessRecover") => ToughnessRecover,
         effect_time_subscription: false, events: [EventKind::ToughnessBroken],
         setup: [RoundStartCondition(100)],

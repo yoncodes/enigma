@@ -482,18 +482,18 @@ impl BuffManager {
             && !crate::engine::buff::halo::carriers(self.catalog(), route.buff_id).is_empty();
         let capped_halo_refresh =
             halo_refresh && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }));
-        let layer_refresh_uid = (matches!(
-            layer_refresh,
-            Some(LayerRefreshPlan::PromoteRestored { .. })
-        ) || (matches!(
-            layer_refresh,
-            Some(LayerRefreshPlan::Update { .. })
-        ) && (policy.uid.reserve_on_layer_refresh
-            || partially_capped_layer_refresh
-            || halo_refresh
-            || (self.uses_shared_uid_lane()
-                && definition.is_stackable_type()
-                && definition.uses_child_uid())))
+        let layer_refresh_uid = (action == GrantAction::ProlongDuration
+            || matches!(
+                layer_refresh,
+                Some(LayerRefreshPlan::PromoteRestored { .. })
+            )
+            || (matches!(layer_refresh, Some(LayerRefreshPlan::Update { .. }))
+                && (policy.uid.reserve_on_layer_refresh
+                    || partially_capped_layer_refresh
+                    || halo_refresh
+                    || (self.uses_shared_uid_lane()
+                        && definition.is_stackable_type()
+                        && definition.uses_child_uid())))
             || (action == GrantAction::RefreshLayer
                 && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }))
                 && (halo_refresh

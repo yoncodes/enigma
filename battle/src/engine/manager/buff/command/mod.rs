@@ -779,7 +779,8 @@ impl GrantPlan {
         let Some(buff_uid) = self.layer_refresh_uid.map(|uid| uid.uid) else {
             return Vec::new();
         };
-        self.initial_act_info_markers
+        let mut markers: Vec<BuffActInfoMarkerResult> = self
+            .initial_act_info_markers
             .as_ref()
             .or(self.initial_act_info.as_ref())
             .into_iter()
@@ -798,7 +799,22 @@ impl GrantPlan {
                     team_type: 0,
                 })
             })
-            .collect()
+            .collect();
+        for marker in self
+            .definition
+            .initial_wire_states(self.route.target_uid, buff_uid, 0, 0)
+        {
+            if self
+                .definition
+                .projects_initial_state_on_refresh(marker.act_id)
+                && !markers
+                    .iter()
+                    .any(|existing| existing.act_id == marker.act_id)
+            {
+                markers.push(marker);
+            }
+        }
+        markers
     }
 }
 
