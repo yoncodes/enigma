@@ -966,6 +966,7 @@ pub fn dispatch_setup(
     ))
 }
 
+#[cfg(test)]
 pub fn dispatch_compiled_setup(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -974,7 +975,23 @@ pub fn dispatch_compiled_setup(
     priority: i32,
     round_start_team: Option<i32>,
 ) -> Result<Vec<(SetupSubscriber, RuleOp)>, SubscriberError> {
-    subscriber::for_compiled_setup_stage(pool, managers, catalog, stage, priority, round_start_team)
+    dispatch_compiled_setup_stages(
+        pool,
+        managers,
+        catalog,
+        &[(stage, priority)],
+        round_start_team,
+    )
+}
+
+pub fn dispatch_compiled_setup_stages(
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    stages: &[(SetupStage, i32)],
+    round_start_team: Option<i32>,
+) -> Result<Vec<(SetupSubscriber, RuleOp)>, SubscriberError> {
+    subscriber::for_compiled_setup_stages(pool, managers, catalog, stages, round_start_team)
         .map(compiled_setup_outputs)
 }
 

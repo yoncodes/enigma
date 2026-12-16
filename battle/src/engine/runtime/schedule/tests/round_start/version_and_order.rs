@@ -1143,3 +1143,103 @@ fn round_start_removes_hp_restored_above_the_dissonance_value() {
     assert_eq!(trims.len(), 1);
     assert_eq!((trims[0].before, trims[0].after), (900, 700));
 }
+
+#[test]
+fn v7_round_start_merges_round_start_and_buff_gate_passives_in_passive_order() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                passive_skill: vec![31430172, 31430144],
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(31430121),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let duration = managers.catalog().magic_circle(30003).unwrap().duration;
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(50019, "AddMagicCircle"),
+            },
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 30003,
+                    duration,
+                },
+                create_uid: 10,
+                initial_level: 3,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    let (round, _) = run_round_start_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        1,
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
+
+    fn collect_child_skill_containers(step: &sonettobuf::FightStep, out: &mut Vec<Vec<i32>>) {
+        let direct_skills: Vec<i32> = step
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref()?.act_id)
+            .filter(|id| *id == 31430172 || *id == 31430144)
+            .collect();
+        if !direct_skills.is_empty() {
+            out.push(direct_skills);
+        }
+        for effect in &step.act_effect {
+            if let Some(child) = effect.fight_step.as_ref() {
+                collect_child_skill_containers(child, out);
+            }
+        }
+    }
+
+    let mut containers = Vec::new();
+    for step in &steps {
+        collect_child_skill_containers(step, &mut containers);
+    }
+    let buff_gate_containers: Vec<_> = containers
+        .into_iter()
+        .filter(|skills| skills.contains(&31430172))
+        .collect();
+    assert_eq!(buff_gate_containers, vec![vec![31430172, 31430144]]);
+}

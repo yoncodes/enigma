@@ -410,14 +410,12 @@ fn run_owner_events_then_transitions(
 
     let mut result = DrainResult::default();
     for owner_uid in owner_uids {
-        let owner_result = run_setup_schedule(
+        let owner_result = run_combined_skill_then_buff_act_setup_stages(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             OWNER_SCHEDULE,
-            SetupScope {
-                owner_uids: Some(std::slice::from_ref(owner_uid)),
-                frame_container: SetupFrameContainer::RoundStartSettlement,
-                cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
-            },
+            Some(std::slice::from_ref(owner_uid)),
+            SetupFrameContainer::RoundStartSettlement,
+            DefenderCardCleanupOwner::ScheduledRoundPhase,
         )?;
         result.outcomes.extend(owner_result.outcomes);
         result.events.extend(owner_result.events);

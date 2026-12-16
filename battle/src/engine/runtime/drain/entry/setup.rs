@@ -378,6 +378,50 @@ pub(super) fn run_skill_then_buff_act_setup_stage_filtered(
     Ok(state.result)
 }
 
+pub(super) fn run_combined_skill_then_buff_act_setup_stages(
+    battle: BattleAccess<'_>,
+    stages: &[(SetupStage, i32)],
+    owner_uids: Option<&[i64]>,
+    frame_container: SetupFrameContainer,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let mut state = SetupStageState::default();
+    append_skill_setup_stages(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        stages,
+        SetupScopeFilter {
+            owner_uids,
+            excluded_owner_uids: &[],
+            include_both_sides_opening: false,
+            skill_filter: SetupSkillFilter::All,
+        },
+        frame_container,
+        cleanup_owner,
+        &mut state,
+    )?;
+    for &(stage, priority) in stages {
+        append_buff_act_setup_stage(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupSelection {
+                stage,
+                priority,
+                owner_uids,
+                excluded_owner_uids: &[],
+            },
+            cleanup_owner,
+            &mut state,
+        )?;
+    }
+    Ok(state.result)
+}
+
 pub(super) fn run_skill_setup_stage_filtered(
     battle: BattleAccess<'_>,
     selection: SetupSelection<'_>,
@@ -449,22 +493,54 @@ pub(super) fn run_buff_act_setup_stage_filtered(
     Ok(state.result)
 }
 
+struct SetupScopeFilter<'a> {
+    owner_uids: Option<&'a [i64]>,
+    excluded_owner_uids: &'a [i64],
+    include_both_sides_opening: bool,
+    skill_filter: SetupSkillFilter<'a>,
+}
+
 fn append_skill_setup_stage(
     battle: BattleAccess<'_>,
     selection: SetupSelection<'_>,
-
     include_both_sides_opening: bool,
     skill_filter: SetupSkillFilter<'_>,
     frame_container: SetupFrameContainer,
     cleanup_owner: DefenderCardCleanupOwner,
     state: &mut SetupStageState,
 ) -> Result<(), DrainError> {
-    let SetupSelection {
-        stage,
-        priority,
+    append_skill_setup_stages(
+        battle,
+        &[(selection.stage, selection.priority)],
+        SetupScopeFilter {
+            owner_uids: selection.owner_uids,
+            excluded_owner_uids: selection.excluded_owner_uids,
+            include_both_sides_opening,
+            skill_filter,
+        },
+        frame_container,
+        cleanup_owner,
+        state,
+    )
+}
+
+fn append_skill_setup_stages(
+    battle: BattleAccess<'_>,
+    stages: &[(SetupStage, i32)],
+    scope: SetupScopeFilter<'_>,
+    frame_container: SetupFrameContainer,
+    cleanup_owner: DefenderCardCleanupOwner,
+    state: &mut SetupStageState,
+) -> Result<(), DrainError> {
+    let Some(&(stage, priority)) = stages.first() else {
+        return Ok(());
+    };
+    let SetupScopeFilter {
         owner_uids,
         excluded_owner_uids,
-    } = selection;
+        include_both_sides_opening,
+        skill_filter,
+    } = scope;
     let BattleAccess {
         managers,
         pool,
@@ -480,12 +556,11 @@ fn append_skill_setup_stage(
         SetupSkillFilter::DefenderRoundStart(_) => Some(Side::Defender.team_type()),
         _ => None,
     };
-    let subscribers = dispatcher::dispatch_compiled_setup(
+    let subscribers = dispatcher::dispatch_compiled_setup_stages(
         &current_pool,
         managers,
         catalog,
-        stage,
-        priority,
+        stages,
         round_start_team,
     )?;
     let subscribers = subscribers.into_iter().filter(|(subscriber, _)| {
@@ -526,7 +601,7 @@ fn append_skill_setup_stage(
         )
         .map(|definition| definition.setup_frame_scope);
         let direct_grant = frame_container == SetupFrameContainer::RoundStartSettlement
-            && stage == SetupStage::RoundStart
+            && subscriber.stage == SetupStage::RoundStart
             && is_side_uid(subscriber.owner_uid)
             && managers
                 .battle_rule
