@@ -414,8 +414,8 @@ buff_act_definitions! {
     (827, "Bullet") => Bullet,
         events: [EventKind::BuffFeatureTriggered],
         source: Applier,
-        timing: AfterSkill,
-        timings: [EventKind::BuffFeatureTriggered => AfterHitObservers],
+        timing: AfterHitSkills,
+        timings: [EventKind::BuffFeatureTriggered => BeforeAfterHitObservers],
         scoped_runtime: buff_act::bullet::reaction,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
 }
