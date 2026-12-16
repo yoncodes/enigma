@@ -985,3 +985,75 @@ fn dispel_exclusions_preserve_matching_ids_or_types() {
     assert!(manager.has_buff_id(10, 4150001));
     assert!(!manager.has_buff_id(10, 303));
 }
+
+#[test]
+fn limited_dispel_counts_distinct_buff_types_and_removes_all_matching_instances() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                buffs: vec![
+                    BuffInfo {
+                        buff_id: Some(109390002),
+                        uid: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(109390002),
+                        uid: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(109390005),
+                        uid: Some(3),
+                        layer: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let dispel = BuffCommand::Dispel(BuffDispel {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(20020, "PurifyX"),
+        },
+        target_uid: 10,
+        statuses: vec![
+            super::super::BuffStatus::StatsDown,
+            super::super::BuffStatus::NegativeStatus,
+        ],
+        order: DispelOrder::Active,
+        excluded_ids_or_types: Vec::new(),
+        count: 1,
+    });
+
+    let first = manager
+        .execute(&HpManager::default(), dispel.clone())
+        .unwrap();
+    let first_removed: Vec<_> = first
+        .change
+        .removed
+        .iter()
+        .filter_map(|removed| removed.buff.uid)
+        .collect();
+    assert_eq!(first_removed, vec![1, 2]);
+    assert!(!manager.has_buff_id(10, 109390002));
+    assert!(manager.has_buff_id(10, 109390005));
+
+    let second = manager.execute(&HpManager::default(), dispel).unwrap();
+    let second_removed: Vec<_> = second
+        .change
+        .removed
+        .iter()
+        .filter_map(|removed| removed.buff.uid)
+        .collect();
+    assert_eq!(second_removed, vec![3]);
+    assert!(!manager.has_buff_id(10, 109390005));
+}
