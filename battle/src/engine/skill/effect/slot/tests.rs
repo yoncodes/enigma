@@ -380,3 +380,49 @@ fn unsupported_condition_disables_only_its_slot() {
             .is_empty()
     );
 }
+
+#[test]
+fn active_buff_presence_routes_purify_x_after_hit() {
+    crate::test_support::init_config();
+    let purify = |raw| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(20020, "PurifyX", vec![1, 2, 6]),
+            TargetRequest::self_only(),
+        );
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        slot.compiled_route =
+            ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+        slot
+    };
+
+    let standalone = purify("19210#31570007");
+    assert_eq!(standalone.active_phases().unwrap(), [SkillPhase::AfterHit]);
+    assert_eq!(
+        purify("19210#31570007&208").active_phases().unwrap(),
+        [SkillPhase::AfterDamage]
+    );
+    assert!(
+        purify("19210#31570007!")
+            .active_phases()
+            .unwrap()
+            .is_empty()
+    );
+
+    let mut catalog = crate::engine::skill::effect::SkillEffectCatalog::default();
+    catalog.extend_roots_and_warn(config::configs::get(), [31570124], []);
+    let effect = catalog.get(31570124).unwrap();
+    let slot_phases = effect
+        .slots
+        .iter()
+        .map(|slot| (slot.behavior.spec.key.opcode, slot.active_phases().unwrap()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        slot_phases,
+        vec![
+            (20001, vec![SkillPhase::AfterDamage]),
+            (20020, vec![SkillPhase::AfterHit]),
+            (50014, vec![SkillPhase::AfterHit]),
+        ]
+    );
+}
