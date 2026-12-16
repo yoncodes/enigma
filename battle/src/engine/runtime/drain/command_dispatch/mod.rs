@@ -646,12 +646,21 @@ pub(super) fn drain_command(
         if let Some(path) = action_scope.as_deref() {
             state.reactions(path).hit_passives_released = true;
         }
-        let mut released_hit_passives = state
-            .take_attacked_skills(action_scope.as_ref())
-            .unwrap_or_default();
-        if let Some(thresholds) = state.take_hp_thresholds(action_scope.as_ref()) {
-            released_hit_passives.extend(thresholds);
-        }
+        let target_order = match result.outcomes.last() {
+            Some(RuleOutcome::SkillLifecycle(
+                crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event),
+            )) => event.attacked_target_uids.as_slice(),
+            _ => &[],
+        };
+        let mut released_hit_passives = merge_hit_target_reactions(
+            target_order,
+            state
+                .take_attacked_skills(action_scope.as_ref())
+                .unwrap_or_default(),
+            state
+                .take_hp_thresholds(action_scope.as_ref())
+                .unwrap_or_default(),
+        );
         if let Some(hit_passives) = state.take_hit_passive_skills(action_scope.as_ref()) {
             released_hit_passives.extend(hit_passives);
         }
@@ -804,4 +813,38 @@ pub(super) fn drain_command(
     prepend(queue, after_publish);
 
     Ok(())
+}
+
+fn merge_hit_target_reactions(
+    target_order: &[i64],
+    mut attacked_skills: Vec<QueuedOp>,
+    mut hp_thresholds: Vec<QueuedOp>,
+) -> Vec<QueuedOp> {
+    if attacked_skills.is_empty() || hp_thresholds.is_empty() {
+        attacked_skills.extend(hp_thresholds);
+        return attacked_skills;
+    }
+    let mut owners = Vec::new();
+    for uid in target_order.iter().copied().chain(
+        attacked_skills
+            .iter()
+            .chain(hp_thresholds.iter())
+            .filter_map(|op| op.subscriber.as_ref().map(|sub| sub.owner_uid)),
+    ) {
+        if !owners.contains(&uid) {
+            owners.push(uid);
+        }
+    }
+    let mut merged = Vec::with_capacity(attacked_skills.len() + hp_thresholds.len());
+    for uid in owners {
+        merged.extend(attacked_skills.extract_if(.., |op| {
+            op.subscriber.as_ref().map(|sub| sub.owner_uid) == Some(uid)
+        }));
+        merged.extend(hp_thresholds.extract_if(.., |op| {
+            op.subscriber.as_ref().map(|sub| sub.owner_uid) == Some(uid)
+        }));
+    }
+    merged.extend(attacked_skills);
+    merged.extend(hp_thresholds);
+    merged
 }

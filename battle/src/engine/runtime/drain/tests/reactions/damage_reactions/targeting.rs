@@ -528,3 +528,128 @@ fn big_skill_attack_charge_consumes_inline_after_damage_before_reactions() {
     assert!(managers.buff.snapshot(10, 50).is_none());
     assert!(managers.buff.snapshot(10, 51).is_none());
 }
+
+#[test]
+fn hit_passives_interleave_attacked_skills_and_hp_thresholds_per_target() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    attack: Some(2_000),
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                skill_group1: vec![312101313],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![109390004, 103360262],
+                    buffs: vec![BuffInfo {
+                        uid: Some(60),
+                        buff_id: Some(109390001),
+                        layer: Some(3),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![109390013],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        SkillInvocation {
+            mode: SkillExecutionMode::Active,
+            target: SkillTarget::Explicit(-1),
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 312101313,
+            }
+            .into()
+        },
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let attack = steps
+        .iter()
+        .find_map(|step| crate::test_support::find_step(step, 312101313))
+        .unwrap();
+    let pos_boss_be_attacked = attack
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(109390004))
+        })
+        .unwrap();
+    let pos_boss_threshold = attack
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(103360262))
+        })
+        .unwrap();
+    let pos_second_be_attacked = attack
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(109390013))
+        })
+        .unwrap();
+
+    assert!(pos_boss_be_attacked < pos_boss_threshold);
+    assert!(pos_boss_threshold < pos_second_be_attacked);
+}
