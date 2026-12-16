@@ -25,11 +25,11 @@ fn hurt_to_progress_owns_the_pre_damage_hit_route() {
         Some(EventKind::BeAttacked)
     );
     assert_eq!(
-        definition.runtime.publication,
+        definition.runtime.schedule.publication,
         PublicationPhase::BeforePublish
     );
     assert_eq!(
-        definition.runtime.frame_scope,
+        definition.runtime.frame.frame_scope,
         RuntimeFrameScope::CausingFrame
     );
     let wire = definition.wire.unwrap();
@@ -315,7 +315,7 @@ fn rapport_scaled_critical_defense_is_an_exact_add_only_consumer() {
     let definition = find(1141, "AddAttrByOtherBuffLayer").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::AddAttrBySourceBuffLayer);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         definition.destination(),
         Some(BuffActDestination::StateConsumer)

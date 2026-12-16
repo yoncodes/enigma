@@ -144,7 +144,7 @@ fn round_start_gain_uses_the_holder() {
 fn exact_rule_keeps_round_start_and_runtime_marker() {
     let definition = registry::find(823, "ExPointAdd").unwrap();
     assert_eq!(
-        definition.runtime.event_override,
+        definition.runtime.subscription.event_override,
         Some(EventKind::RoundStartCard)
     );
     let supports = definition.supports.unwrap();

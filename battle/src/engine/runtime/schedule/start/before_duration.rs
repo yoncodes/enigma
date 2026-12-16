@@ -228,7 +228,7 @@ fn only_periodic_cure(
             subscriber.key.definition.type_name,
         )
         .is_some_and(|definition| {
-            definition.runtime.round_start.recurring
+            definition.runtime.schedule.round_start.recurring
                 == buff_act::registry::RecurringRoundStart::OutsideRoundStartFrame
         }) && subscriber.effect_time == effect_time::ROUND_START_BEFORE_CONDITION_DURATION
     };

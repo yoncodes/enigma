@@ -90,20 +90,23 @@ fn route_is_owned_by_the_applier_at_hit_passives() {
         Some(BuffActDestination::Runtime)
     );
     assert_eq!(
-        definition.runtime.event_override,
+        definition.runtime.subscription.event_override,
         Some(EventKind::SkillAction)
     );
     assert_eq!(
-        definition.runtime.phase_override,
+        definition.runtime.subscription.phase_override,
         Some(SkillPhase::HitPassives)
     );
-    assert_eq!(definition.runtime.frame_source, RuntimeFrameSource::Applier);
     assert_eq!(
-        definition.runtime.actor_scope,
+        definition.runtime.frame.frame_source,
+        RuntimeFrameSource::Applier
+    );
+    assert_eq!(
+        definition.runtime.subscription.actor_scope,
         RuntimeActorScope::OpposingTeam
     );
     assert_eq!(
-        definition.runtime.reaction_timing,
+        definition.runtime.schedule.reaction_timing,
         ReactionTiming::Immediate
     );
 }

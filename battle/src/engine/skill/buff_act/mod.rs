@@ -277,7 +277,7 @@ pub fn subscriber_from_feature(
         owner_alive: feature.owner_alive,
         amount: feature.amount,
         key: SubscriptionKey::new(event, definition.key)
-            .with_timing(definition.runtime.reaction_timing),
+            .with_timing(definition.runtime.schedule.reaction_timing),
         act_type: feature.act_type,
         effect_time: feature.effect_time,
         effect_condition: feature.effect_condition,
@@ -592,36 +592,39 @@ pub fn try_rule_ops(
     else {
         return Ok(None);
     };
-    let ops = if let Some(handler) = definition.runtime.handler {
-        let Some(ops) = handler(&mut context) else {
-            return Ok(None);
-        };
-        scoped_rule_ops(
-            definition.runtime.frame_scope,
-            definition.runtime.frame_source,
-            ops,
-        )
-    } else if let Some(handler) = definition.runtime.scoped_handler {
-        let Some(ops) = handler(&mut context) else {
-            return Ok(None);
-        };
-        ops
-    } else if let Some(handler) = definition.runtime.fallible_scoped_handler {
-        handler(&mut context)?
-    } else {
-        let Some(ops) = registry::linked_rule_ops(
-            subscriber.owner_uid,
-            subscriber.key.definition.opcode,
-            &subscriber.act_type,
-            &subscriber.args,
-        ) else {
-            return Ok(None);
-        };
-        scoped_rule_ops(
-            definition.runtime.frame_scope,
-            definition.runtime.frame_source,
-            ops,
-        )
+    let ops = match definition.runtime.execution.handler {
+        registry::RuntimeHandlerSpec::Simple(handler) => {
+            let Some(ops) = handler(&mut context) else {
+                return Ok(None);
+            };
+            scoped_rule_ops(
+                definition.runtime.frame.frame_scope,
+                definition.runtime.frame.frame_source,
+                ops,
+            )
+        }
+        registry::RuntimeHandlerSpec::Scoped(handler) => {
+            let Some(ops) = handler(&mut context) else {
+                return Ok(None);
+            };
+            ops
+        }
+        registry::RuntimeHandlerSpec::FallibleScoped(handler) => handler(&mut context)?,
+        registry::RuntimeHandlerSpec::None => {
+            let Some(ops) = registry::linked_rule_ops(
+                subscriber.owner_uid,
+                subscriber.key.definition.opcode,
+                &subscriber.act_type,
+                &subscriber.args,
+            ) else {
+                return Ok(None);
+            };
+            scoped_rule_ops(
+                definition.runtime.frame.frame_scope,
+                definition.runtime.frame.frame_source,
+                ops,
+            )
+        }
     };
     Ok(Some(with_runtime_marker(
         definition, subscriber, event, ops,

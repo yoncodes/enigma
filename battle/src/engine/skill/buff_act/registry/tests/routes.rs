@@ -27,7 +27,7 @@ fn field_replacement_record_keeps_its_round_end_runtime_and_add_only_wire_contra
     assert!(!definition.validate_arguments(None, &[1], None));
     assert_eq!(definition.destination(), Some(BuffActDestination::Runtime));
     assert_eq!(
-        definition.runtime.event_override,
+        definition.runtime.subscription.event_override,
         Some(EventKind::RoundEndAfterFinalSettlement)
     );
     let wire = definition.wire.unwrap();
@@ -56,12 +56,18 @@ fn state_carrying_buffs_mark_their_add_only() {
 #[test]
 fn rebound_modes_keep_their_frame_source_and_attacker_marker() {
     let rebound = find(303, "Rebound").unwrap();
-    assert_eq!(rebound.runtime.frame_source, RuntimeFrameSource::Applier);
-    assert!(rebound.runtime.marker.is_none());
+    assert_eq!(
+        rebound.runtime.frame.frame_source,
+        RuntimeFrameSource::Applier
+    );
+    assert!(rebound.runtime.frame.marker.is_none());
 
     let damage_based = find(743, "ReboundBasedOnDamage").unwrap();
-    assert_eq!(damage_based.runtime.frame_source, RuntimeFrameSource::Owner);
-    let marker = damage_based.runtime.marker.unwrap();
+    assert_eq!(
+        damage_based.runtime.frame.frame_source,
+        RuntimeFrameSource::Owner
+    );
+    let marker = damage_based.runtime.frame.marker.unwrap();
     assert_eq!(marker.position, RuntimeMarkerPosition::BeforeChanges);
     assert_eq!(marker.target, RuntimeMarkerTarget::EventSource);
     assert_eq!(damage_based.kind, BuffActKind::ReboundBasedOnDamage);
@@ -158,7 +164,11 @@ fn targeted_support_dispel_keeps_its_exact_skill_cast_route() {
         RuntimeActorScope::Team
     );
     assert_eq!(
-        find(804, "DisperseByTag").unwrap().runtime.frame_source,
+        find(804, "DisperseByTag")
+            .unwrap()
+            .runtime
+            .frame
+            .frame_source,
         RuntimeFrameSource::Applier
     );
     assert!(has_destination(804, "DisperseByTag", &[1, 4, 5, 6, 9]));

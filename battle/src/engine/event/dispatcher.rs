@@ -592,7 +592,7 @@ fn dispatch_subscribers_with_multiplicity(
         let policy =
             buff_act::registry::find(subscriber.key.definition.opcode, &subscriber.act_type)
                 .map_or(RuntimeEventMultiplicity::EveryEvent, |definition| {
-                    definition.runtime.event_multiplicity
+                    definition.runtime.subscription.event_multiplicity
                 });
         let key = (
             subscriber.owner_uid,

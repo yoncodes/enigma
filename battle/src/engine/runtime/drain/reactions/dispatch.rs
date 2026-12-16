@@ -159,7 +159,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         ) {
             continue;
         }
-        let timing = definition.runtime.timing_for(
+        let timing = definition.runtime.schedule.timing_for(
             managers.catalog(),
             feature.buff_id,
             feature.values.get(1..).unwrap_or_default(),
@@ -187,7 +187,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         {
             continue;
         }
-        let frame_scope = definition.runtime.frame_scope;
+        let frame_scope = definition.runtime.frame.frame_scope;
         let causing_path = reuse_path.or(parent_path);
         let (frame_path, parent_path) = match frame_scope {
             RuntimeFrameScope::CausingFrame => (causing_path.map(|path| path.to_vec()), None),

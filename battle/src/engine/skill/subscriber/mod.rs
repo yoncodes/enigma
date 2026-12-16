@@ -183,7 +183,7 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                     phase,
                     buff_act::registry::runtime_publication(act_id, &feature.act_type, event),
                 )
-                .with_timing(definition.runtime.timing_for(
+                .with_timing(definition.runtime.schedule.timing_for(
                     managers.catalog(),
                     feature.buff_id,
                     args,

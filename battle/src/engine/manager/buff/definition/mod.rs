@@ -791,7 +791,7 @@ impl BuffDefinition {
                     *feature.values.first()?,
                     &feature.act_type,
                 )?;
-                let (take_stage, phase) = act.runtime.non_attack_duration?;
+                let (take_stage, phase) = act.runtime.execution.non_attack_duration?;
                 (take_stage == self.take_stage).then_some(phase)
             })
     }

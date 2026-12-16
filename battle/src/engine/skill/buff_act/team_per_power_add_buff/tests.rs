@@ -57,6 +57,7 @@ fn route_and_arguments_are_exact() {
         find(1085, "TeamPerPowerAddBuff")
             .unwrap()
             .runtime
+            .frame
             .frame_scope,
         RuntimeFrameScope::CausingFrame
     );

@@ -272,15 +272,15 @@ fn riposte_registry_owns_phase_actor_and_argument_shape() {
 
     for definition in [dependent, holder] {
         assert_eq!(
-            definition.runtime.event_override,
+            definition.runtime.subscription.event_override,
             Some(EventKind::SkillAction)
         );
         assert_eq!(
-            definition.runtime.phase_override,
+            definition.runtime.subscription.phase_override,
             Some(SkillPhase::HitPassives)
         );
         assert_eq!(
-            definition.runtime.actor_scope,
+            definition.runtime.subscription.actor_scope,
             super::super::registry::RuntimeActorScope::OpposingTeam
         );
     }

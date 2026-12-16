@@ -72,32 +72,38 @@ macro_rules! buff_act_definitions {
                 key: DefinitionKey::new($id, $type_name),
                 kind: BuffActKind::$kind,
                 runtime: BuffActRuntimeDefinition {
-                    effect_time_subscription: buff_act_definitions!(@effect_time_subscription $($effect_time_subscription)?),
-                    event_override: buff_act_definitions!(@event $($event)?),
-                    phase_override: buff_act_definitions!(@phase $($phase)?),
-                    events: &[$($($events),*)?],
-                    publication: buff_act_definitions!(@publication $($publication)?),
-                    publications: &[$($(($publication_event, PublicationPhase::$event_phase)),*)?],
-                    frame_scope: buff_act_definitions!(@frame $($frame)?),
-                    frame_source: buff_act_definitions!(@source $($source)?),
-                    team_scope: buff_act_definitions!(@team $($team)?),
-                    actor_scope: buff_act_definitions!(@actor $($actor)?),
-                    reaction_timing: buff_act_definitions!(@timing $($timing)?),
-                    timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
-                    timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
-                    round_start: RoundStartSchedule {
-                        opening: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
-                        recurring: buff_act_definitions!(@recurring_round_start $($recurring_round_start)?),
+                    subscription: RuntimeSubscriptionSpec {
+                        effect_time_subscription: buff_act_definitions!(@effect_time_subscription $($effect_time_subscription)?),
+                        event_override: buff_act_definitions!(@event $($event)?),
+                        phase_override: buff_act_definitions!(@phase $($phase)?),
+                        events: &[$($($events),*)?],
+                        team_scope: buff_act_definitions!(@team $($team)?),
+                        actor_scope: buff_act_definitions!(@actor $($actor)?),
+                        event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     },
-                    event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
-                    reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
-                    defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
-                    owns_duration: buff_act_definitions!(@owns_duration $($owns_duration)?),
-                    non_attack_duration: buff_act_definitions!(@non_attack_duration $($duration_stage => $duration_phase)?),
-                    marker: buff_act_definitions!(@runtime_marker $($marker_position($marker_target $(, $marker_effect_type)?))?),
-                    handler: buff_act_definitions!(@runtime $($runtime)?),
-                    scoped_handler: buff_act_definitions!(@scoped_runtime $($scoped_runtime)?),
-                    fallible_scoped_handler: buff_act_definitions!(@fallible_scoped_runtime $($fallible_scoped_runtime)?),
+                    schedule: RuntimeScheduleSpec {
+                        publication: buff_act_definitions!(@publication $($publication)?),
+                        publications: &[$($(($publication_event, PublicationPhase::$event_phase)),*)?],
+                        reaction_timing: buff_act_definitions!(@timing $($timing)?),
+                        timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
+                        timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
+                        round_start: RoundStartSchedule {
+                            opening: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
+                            recurring: buff_act_definitions!(@recurring_round_start $($recurring_round_start)?),
+                        },
+                    },
+                    frame: RuntimeFrameSpec {
+                        frame_scope: buff_act_definitions!(@frame $($frame)?),
+                        frame_source: buff_act_definitions!(@source $($source)?),
+                        marker: buff_act_definitions!(@runtime_marker $($marker_position($marker_target $(, $marker_effect_type)?))?),
+                        reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),
+                    },
+                    execution: RuntimeExecutionSpec {
+                        handler: buff_act_definitions!(@runtime_handler ($($runtime)?) ($($scoped_runtime)?) ($($fallible_scoped_runtime)?)),
+                        defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
+                        owns_duration: buff_act_definitions!(@owns_duration $($owns_duration)?),
+                        non_attack_duration: buff_act_definitions!(@non_attack_duration $($duration_stage => $duration_phase)?),
+                    },
                 },
                 setup: BuffActSetupDefinition {
                     routes: buff_act_definitions!(@setup [$($($stage($priority)),*)?]),
@@ -200,12 +206,10 @@ macro_rules! buff_act_definitions {
     (@runtime_marker) => { None };
     (@marker_effect_type $effect_type:expr) => { Some($effect_type) };
     (@marker_effect_type) => { None };
-    (@runtime $handler:expr) => { Some($handler) };
-    (@runtime) => { None };
-    (@scoped_runtime $handler:expr) => { Some($handler) };
-    (@scoped_runtime) => { None };
-    (@fallible_scoped_runtime $handler:expr) => { Some($handler) };
-    (@fallible_scoped_runtime) => { None };
+    (@runtime_handler ($handler:expr) () ()) => { RuntimeHandlerSpec::Simple($handler) };
+    (@runtime_handler () ($handler:expr) ()) => { RuntimeHandlerSpec::Scoped($handler) };
+    (@runtime_handler () () ($handler:expr)) => { RuntimeHandlerSpec::FallibleScoped($handler) };
+    (@runtime_handler () () ()) => { RuntimeHandlerSpec::None };
     (@transaction $handler:expr) => { Some($handler) };
     (@transaction) => { None };
     (@setup_handler $handler:expr) => { Some($handler) };

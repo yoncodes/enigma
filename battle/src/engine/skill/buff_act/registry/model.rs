@@ -222,33 +222,45 @@ pub(super) struct DefeatingHitReceipt {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct BuffActRuntimeDefinition {
+pub enum RuntimeHandlerSpec {
+    None,
+    Simple(RuntimeHandler),
+    Scoped(ScopedRuntimeHandler),
+    FallibleScoped(FallibleScopedRuntimeHandler),
+}
+
+impl RuntimeHandlerSpec {
+    pub const fn is_some(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    pub const fn is_none(self) -> bool {
+        matches!(self, Self::None)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RuntimeSubscriptionSpec {
     pub effect_time_subscription: bool,
     pub event_override: Option<EventKind>,
     pub phase_override: Option<crate::engine::skill::action::SkillPhase>,
     pub events: &'static [EventKind],
-    pub publication: PublicationPhase,
-    pub publications: &'static [(EventKind, PublicationPhase)],
-    pub frame_scope: RuntimeFrameScope,
-    pub frame_source: RuntimeFrameSource,
     pub team_scope: RuntimeTeamScope,
     pub actor_scope: RuntimeActorScope,
+    pub event_multiplicity: RuntimeEventMultiplicity,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RuntimeScheduleSpec {
+    pub publication: PublicationPhase,
+    pub publications: &'static [(EventKind, PublicationPhase)],
     pub reaction_timing: ReactionTiming,
     pub round_start: RoundStartSchedule,
     pub(super) timings: &'static [(EventKind, ReactionTiming)],
     pub(super) timing_override: Option<RuntimeTiming>,
-    pub event_multiplicity: RuntimeEventMultiplicity,
-    pub reserves_trigger_child_uid: bool,
-    pub(super) defeating_hit_receipt: Option<DefeatingHitReceipt>,
-    pub owns_duration: Option<fn(i32) -> bool>,
-    pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,
-    pub marker: Option<RuntimeMarker>,
-    pub handler: Option<RuntimeHandler>,
-    pub scoped_handler: Option<ScopedRuntimeHandler>,
-    pub fallible_scoped_handler: Option<FallibleScopedRuntimeHandler>,
 }
 
-impl BuffActRuntimeDefinition {
+impl RuntimeScheduleSpec {
     pub(crate) fn timing_for(
         self,
         catalog: crate::catalog::BattleCatalog,
@@ -265,6 +277,30 @@ impl BuffActRuntimeDefinition {
             })
             .unwrap_or(self.reaction_timing)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RuntimeFrameSpec {
+    pub frame_scope: RuntimeFrameScope,
+    pub frame_source: RuntimeFrameSource,
+    pub marker: Option<RuntimeMarker>,
+    pub reserves_trigger_child_uid: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RuntimeExecutionSpec {
+    pub handler: RuntimeHandlerSpec,
+    pub(super) defeating_hit_receipt: Option<DefeatingHitReceipt>,
+    pub owns_duration: Option<fn(i32) -> bool>,
+    pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BuffActRuntimeDefinition {
+    pub subscription: RuntimeSubscriptionSpec,
+    pub schedule: RuntimeScheduleSpec,
+    pub frame: RuntimeFrameSpec,
+    pub execution: RuntimeExecutionSpec,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -450,10 +486,7 @@ impl BuffActDefinition {
     }
 
     pub(super) fn destination(&self) -> Option<BuffActDestination> {
-        if self.runtime.handler.is_some()
-            || self.runtime.scoped_handler.is_some()
-            || self.runtime.fallible_scoped_handler.is_some()
-        {
+        if self.runtime.execution.handler.is_some() {
             Some(BuffActDestination::Runtime)
         } else if self.transaction.handler.is_some() {
             Some(BuffActDestination::Transaction)

@@ -9,7 +9,7 @@ fn sovereign_card_generation_has_an_exact_runtime_route() {
         Some(EventKind::RoundStartCard)
     );
     assert!(definition.completion_gap.is_some());
-    assert!(definition.runtime.fallible_scoped_handler.is_some());
+    assert!(definition.runtime.execution.handler.is_some());
     for args in [
         &[31472131, 9, 31470001][..],
         &[31472131, 0, 31470001, 4],
@@ -84,7 +84,7 @@ fn emitter_card_allocation_is_an_exact_state_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::EmitterCardAllocateChange);
     assert!(definition.state.consumer);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         destination(None, 879, "EmitterCardAllocateChange", &args, None),
         Some(BuffActDestination::StateConsumer)
@@ -256,7 +256,8 @@ fn grant_policies_are_declared_by_their_own_acts() {
 fn only_periodic_cure_settles_outside_the_round_start_frame() {
     let settling = crate::engine::skill::buff_act::registry::definitions()
         .filter(|definition| {
-            definition.runtime.round_start.recurring == RecurringRoundStart::OutsideRoundStartFrame
+            definition.runtime.schedule.round_start.recurring
+                == RecurringRoundStart::OutsideRoundStartFrame
         })
         .map(|definition| definition.key)
         .collect::<Vec<_>>();
