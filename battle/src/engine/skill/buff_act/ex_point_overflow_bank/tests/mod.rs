@@ -315,3 +315,80 @@ fn blocked_or_self_overflowed_replenishment_keeps_bank_state() {
         .is_empty()
     );
 }
+
+#[test]
+fn equal_capacity_banks_defer_to_earlier_buff_uid() {
+    crate::test_support::init_config();
+    let earlier = BuffActSubscriber {
+        source_uid: 11,
+        buff_uid: 20,
+        buff_id: 31570005,
+        args: vec![5],
+        raw: "806#5".to_owned(),
+        ..subscriber(EventKind::ExPointOverflow)
+    };
+    let later = BuffActSubscriber {
+        source_uid: 10,
+        buff_uid: 21,
+        buff_id: 30920222,
+        ..earlier.clone()
+    };
+    let seeded = |ex_point| {
+        BattleManagers::seeded(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ex_point: Some(ex_point),
+                    buffs: [&earlier, &later]
+                        .into_iter()
+                        .map(|bank| BuffInfo {
+                            uid: Some(bank.buff_uid),
+                            buff_id: Some(bank.buff_id),
+                            from_uid: Some(bank.source_uid),
+                            act_common_params: Some("806#1".to_owned()),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    };
+    let overflow = BattleEvent::ExPointOverflow(ExPointChangeEvent {
+        spent: false,
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "AddExPoint"),
+        },
+        source_uid: 10,
+        target_uid: 10,
+        kind: ExPointKind::Common,
+        before: 5,
+        requested_delta: 2,
+        applied_delta: 0,
+        after: 5,
+        overflow: 2,
+    });
+    let full = seeded(5);
+    assert_eq!(rule_ops(&full, &earlier, &overflow).unwrap().len(), 1);
+    assert!(rule_ops(&full, &later, &overflow).unwrap().is_empty());
+
+    let refill = BattleEvent::Kind(EventKind::PostActionRefill);
+    let room = seeded(3);
+    let earlier_refill = BuffActSubscriber {
+        key: SubscriptionKey::new(
+            EventKind::PostActionRefill,
+            DefinitionKey::new(806, "ExPointOverflowBank"),
+        ),
+        ..earlier
+    };
+    let later_refill = BuffActSubscriber {
+        key: earlier_refill.key,
+        ..later
+    };
+    assert_eq!(rule_ops(&room, &earlier_refill, &refill).unwrap().len(), 1);
+    assert!(rule_ops(&room, &later_refill, &refill).unwrap().is_empty());
+}
