@@ -614,6 +614,7 @@ fn drain_state_queue(
             | RuleOp::PayDelegatedUltimate { .. }
             | RuleOp::PaidSkillStarted(_)
             | RuleOp::BuffFeatureMarker { .. }
+            | RuleOp::BuffFeatureTeamMarker { .. }
             | RuleOp::EffectMarker { .. }
             | RuleOp::CopyPreview { .. }
             | RuleOp::SceneChange { .. }

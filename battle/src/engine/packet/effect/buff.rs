@@ -53,6 +53,7 @@ impl EffectPacket {
                                 effect_type: marker.effect_type,
                                 effect_num: 0,
                                 buff_act_id: 0,
+                                team_type: 0,
                             })
                         }),
                 );
@@ -163,6 +164,7 @@ impl EffectPacket {
                 effect_type: EffectType::Getsecretkey as i32,
                 effect_num: 0,
                 buff_act_id: 0,
+                team_type: 0,
             }));
         }
         effects
@@ -359,7 +361,7 @@ impl EffectPacket {
             config_effect: Some(0),
             buff_act_id: Some(change.buff_act_id),
             reserve_id: Some(0),
-            team_type: Some(0),
+            team_type: Some(change.team_type),
             effect_num1: Some(0),
             ..Default::default()
         }

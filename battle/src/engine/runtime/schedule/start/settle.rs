@@ -395,17 +395,38 @@ fn settle_round_start_with_cues(
             &mut settlement,
             run_action_phase_start(managers, pool, catalog, determinism, context, 1)?,
         );
-        drain::run(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            duration_advance_rule(
-                effect_time::ROUND_START_AFTER_REACTION_DURATION,
-                &round_start_duration_snapshot,
-            ),
-        )?
+        let mut phase = begin_round_phase(RoundPhase::RoundStartAfterReactionDuration);
+        append_round_phase(
+            &mut phase,
+            drain::run_group_event(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                BattleEvent::RoundStart,
+                drain::ReactionLane::BuffActsAfterReactionDuration,
+                Some(&owner_uids),
+            )?,
+        );
+        append_round_phase(
+            &mut phase,
+            drain::run(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                duration_advance_rule(
+                    effect_time::ROUND_START_AFTER_REACTION_DURATION,
+                    &round_start_duration_snapshot,
+                ),
+            )?,
+        );
+        if phase
+            .frames
+            .first()
+            .is_some_and(|frame| frame.items.is_empty())
+        {
+            phase.frames.clear();
+        }
+        phase
     } else {
         DrainResult::default()
     };

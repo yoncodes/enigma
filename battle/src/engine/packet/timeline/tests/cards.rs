@@ -262,6 +262,7 @@ fn buff_act_hand_rank_change_projects_marker_then_card_change_with_zero_config()
                     effect_type: EffectType::Cardleveladd as i32,
                     effect_num: 5021,
                     buff_act_id: 701,
+                    team_type: 0,
                 },
             ))),
             FrameItem::Change(Box::new(BattleChange::Card(Box::new(changes)))),

@@ -153,6 +153,7 @@ buff_act_definitions! {
         runtime: |context| buff_act::crit_rate_alter_by_other_buff::supports(&context.subscriber.args).then(Vec::new),
         supports: buff_act::crit_rate_alter_by_other_buff::supports, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1030, "CritRateAlterByOtherBuff"), &[EffectType::None as i32]));
     (1003, "SpecialCountContinueChannelBuff") => SpecialCountContinueChannelBuff,
+        round_start_after_reaction: true,
         runtime: |context| Some(buff_act::special_count_continue_channel::rule_ops(context.managers, context.subscriber)),
         supports: |_| true, initial_common_params: "0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1003, "SpecialCountContinueChannelBuff"), &[EffectType::None as i32]));
     (1002, "SpecialCountCastChannel") => SpecialCountCastChannel,

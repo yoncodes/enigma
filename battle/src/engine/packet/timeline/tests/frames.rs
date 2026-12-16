@@ -187,6 +187,7 @@ fn semantic_buff_marker_projects_real_damage_kill() {
         effect_type: EffectType::Realdamagekill as i32,
         effect_num: 9999,
         buff_act_id: 0,
+        team_type: 0,
     }))
     .unwrap();
 

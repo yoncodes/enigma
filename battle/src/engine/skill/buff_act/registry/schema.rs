@@ -23,6 +23,7 @@ macro_rules! buff_act_definitions {
             $(, timings: [$($timing_event:expr => $event_timing:ident),*])?
             $(, timing_override: $timing_override:expr)?
             $(, opening_round_start: $opening_round_start:expr)?
+            $(, round_start_after_reaction: $round_start_after_reaction:expr)?
             $(, settles_outside_round_start_frame: $settles_outside_round_start_frame:expr)?
             $(, multiplicity: $multiplicity:ident)?
             $(, trigger_child_uid: $trigger_child_uid:expr)?
@@ -86,6 +87,7 @@ macro_rules! buff_act_definitions {
                     timings: &[$($(($timing_event, ReactionTiming::$event_timing)),*)?],
                     timing_override: buff_act_definitions!(@timing_override $($timing_override)?),
                     opening_round_start: buff_act_definitions!(@opening_round_start $($opening_round_start)?),
+                    round_start_after_reaction: buff_act_definitions!(@flag $($round_start_after_reaction)?),
                     settles_outside_round_start_frame: buff_act_definitions!(@flag $($settles_outside_round_start_frame)?),
                     event_multiplicity: buff_act_definitions!(@multiplicity $($multiplicity)?),
                     reserves_trigger_child_uid: buff_act_definitions!(@trigger_child_uid $($trigger_child_uid)?),

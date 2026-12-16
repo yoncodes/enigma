@@ -163,6 +163,7 @@ impl BuffChanges {
                                         refresh.after.act_common_params.as_deref(),
                                     ),
                                     buff_act_id: 0,
+                                    team_type: 0,
                                 })
                                 .collect()
                         })

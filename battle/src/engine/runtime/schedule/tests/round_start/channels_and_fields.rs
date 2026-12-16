@@ -880,3 +880,115 @@ fn round_transition_renews_timed_team_attributes_on_reserves() {
     let next = managers.buff.add(&managers.hp, 10, 10, 101, 1).unwrap();
     assert_eq!(next.buff.uid, Some(1006));
 }
+
+#[test]
+fn v7_round_start_runs_special_count_channel_inside_stage_104_with_trigger_analysis_team_type() {
+    init_config();
+    let entity = |uid, team_type, buffs| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(1),
+        current_hp: Some(100),
+        team_type: Some(team_type),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    1,
+                    vec![
+                        BuffInfo {
+                            uid: Some(20),
+                            buff_id: Some(31280112),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(21),
+                            buff_id: Some(31070111),
+                            from_uid: Some(10),
+                            duration: Some(3),
+                            ..Default::default()
+                        },
+                    ],
+                ),
+                entity(11, 1, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.buff.add_special_count(10, &[31070111], 3);
+
+    let (round, _) = run_round_start_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        1,
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
+
+    let settlement_index = steps
+        .iter()
+        .position(|step| {
+            step.act_effect
+                .iter()
+                .any(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31280112))
+        })
+        .expect("takeStage 103 settlement step");
+
+    use sonettobuf::effect_type_enum::EffectType;
+    let (stage_104_index, stage_104_step) = steps
+        .iter()
+        .enumerate()
+        .find(|(_, step)| {
+            step.act_effect.iter().any(|effect| {
+                effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|child| child.act_id == Some(31070111))
+            })
+        })
+        .expect("stage 104 container step for 31070111");
+    assert!(settlement_index < stage_104_index);
+    assert_eq!(stage_104_step.act_effect.len(), 2);
+
+    let channel_step = stage_104_step.act_effect[0]
+        .fight_step
+        .as_ref()
+        .expect("31070111 child frame");
+    assert_eq!(channel_step.act_id, Some(31070111));
+    let analysis = channel_step
+        .act_effect
+        .iter()
+        .find(|effect| effect.effect_type == Some(EffectType::Triggeranalysis as i32))
+        .expect("TRIGGERANALYSIS marker");
+    assert_eq!(analysis.target_id, Some(10));
+    assert_eq!(analysis.team_type, Some(2));
+
+    let duration_update = &stage_104_step.act_effect[1];
+    assert_eq!(
+        duration_update.effect_type,
+        Some(EffectType::Buffupdate as i32)
+    );
+    let updated_buff = duration_update.buff.as_ref().unwrap();
+    assert_eq!(updated_buff.buff_id, Some(31070111));
+    assert_eq!(updated_buff.duration, Some(2));
+}

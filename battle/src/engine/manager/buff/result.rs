@@ -87,6 +87,7 @@ pub struct BuffMarkerResult {
     pub effect_type: i32,
     pub effect_num: i32,
     pub buff_act_id: i32,
+    pub team_type: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

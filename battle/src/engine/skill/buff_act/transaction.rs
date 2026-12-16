@@ -8,7 +8,10 @@ pub fn transaction_publication(
 ) -> Option<crate::engine::event::subscription::PublicationPhase> {
     use crate::engine::event::{payload::BuffExpiry, subscription::PublicationPhase};
 
-    if matches!(op, RuleOp::BuffFeatureMarker { .. }) {
+    if matches!(
+        op,
+        RuleOp::BuffFeatureMarker { .. } | RuleOp::BuffFeatureTeamMarker { .. }
+    ) {
         return Some(PublicationPhase::AfterPublish);
     }
     if let BattleEvent::BuffRemoved(change) = event

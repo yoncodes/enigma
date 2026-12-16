@@ -142,6 +142,7 @@ fn run_owned_buff_act_groups(
                 | RuleOp::PayDelegatedUltimate { .. }
                 | RuleOp::PaidSkillStarted(_)
                 | RuleOp::BuffFeatureMarker { .. }
+                | RuleOp::BuffFeatureTeamMarker { .. }
                 | RuleOp::EffectMarker { .. }
                 | RuleOp::CopyPreview { .. }
                 | RuleOp::SceneChange { .. }

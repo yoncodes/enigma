@@ -831,6 +831,22 @@ pub(crate) fn execute_rule_op(
                 effect_type,
                 effect_num,
                 buff_act_id,
+                team_type: 0,
+            },
+        )),
+        RuleOp::BuffFeatureTeamMarker {
+            target_uid,
+            effect_type,
+            effect_num,
+            buff_act_id,
+            team_type,
+        } => Ok(RuleOutcome::BuffFeatureMarker(
+            crate::engine::manager::buff::BuffMarkerResult {
+                target_uid,
+                effect_type,
+                effect_num,
+                buff_act_id,
+                team_type,
             },
         )),
         RuleOp::EffectMarker {

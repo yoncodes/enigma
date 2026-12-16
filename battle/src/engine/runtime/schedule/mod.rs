@@ -321,6 +321,11 @@ fn append_round_phase_frames(
         } else if (flatten_setup_side && matches!(frame.owner, FrameOwner::SetupSide(_)))
             || (matches!(frame.owner, FrameOwner::Command)
                 && matches!(frame.trigger, FrameTrigger::Active))
+            || (matches!(
+                root.owner,
+                FrameOwner::RoundPhase(RoundPhase::RoundStartAfterReactionDuration)
+            ) && matches!(frame.owner, FrameOwner::EventRule)
+                && matches!(&frame.trigger, FrameTrigger::Event(BattleEvent::RoundStart)))
         {
             items.extend(frame.items);
         } else {

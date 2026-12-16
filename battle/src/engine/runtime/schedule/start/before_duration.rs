@@ -126,7 +126,11 @@ pub(super) fn run_round_start_before_duration(
             &setup_owner_uids,
         )?,
     );
-    let lane = drain::ReactionLane::BuffActsBeforeSettlement;
+    let lane = if split_settlement && managers.fight_version() == FightVersion::V7 {
+        drain::ReactionLane::BuffActsBeforeSettlementExcludingAfterReaction
+    } else {
+        drain::ReactionLane::BuffActsBeforeSettlement
+    };
     let periodic_defender_settlement = Side::Defender.is(team)
         && Side::Defender.is(action_phase_team)
         && only_periodic_cure(managers, owner_uids, lane);

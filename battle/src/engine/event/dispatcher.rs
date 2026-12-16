@@ -50,6 +50,8 @@ pub enum ReactionLane {
     Skills,
     BuffActs,
     BuffActsBeforeSettlement,
+    BuffActsBeforeSettlementExcludingAfterReaction,
+    BuffActsAfterReactionDuration,
     BuffActsAfterSettlement,
     OpeningHealthSettlement,
     OpeningBeforeSkills,
@@ -68,6 +70,14 @@ impl ReactionLane {
             Self::Skills => false,
             Self::BuffActs => true,
             Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
+            Self::BuffActsBeforeSettlementExcludingAfterReaction => {
+                timing != ReactionTiming::AfterSettlement
+                    && !buff_act::registry::is_round_start_after_reaction(opcode, type_name)
+            }
+            Self::BuffActsAfterReactionDuration => {
+                timing != ReactionTiming::AfterSettlement
+                    && buff_act::registry::is_round_start_after_reaction(opcode, type_name)
+            }
             Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
             Self::OpeningHealthSettlement
             | Self::OpeningBeforeSkills
@@ -95,6 +105,7 @@ impl ReactionLane {
         matches!(
             self,
             Self::BuffActsBeforeSettlement
+                | Self::BuffActsBeforeSettlementExcludingAfterReaction
                 | Self::OpeningHealthSettlement
                 | Self::OpeningBuffActsBeforeSettlement
         )

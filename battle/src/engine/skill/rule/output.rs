@@ -205,6 +205,13 @@ pub enum RuleOp {
         effect_num: i32,
         buff_act_id: i32,
     },
+    BuffFeatureTeamMarker {
+        target_uid: i64,
+        effect_type: i32,
+        effect_num: i32,
+        buff_act_id: i32,
+        team_type: i32,
+    },
     EffectMarker {
         target_uid: i64,
         effect_type: i32,

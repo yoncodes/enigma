@@ -98,6 +98,7 @@ pub(crate) fn execute(
                 effect_type,
                 effect_num: award.buff_id,
                 buff_act_id: key.opcode,
+                team_type: 0,
             })
     } else {
         None

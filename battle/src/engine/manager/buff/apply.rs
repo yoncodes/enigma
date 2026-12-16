@@ -222,6 +222,7 @@ impl BuffManager {
                     effect_num: definition
                         .marker_effect_num(effect_type, buff.act_common_params.as_deref()),
                     buff_act_id: 0,
+                    team_type: 0,
                 })
                 .collect();
             (pre_markers, pre_effects, markers)
@@ -843,6 +844,7 @@ impl BuffManager {
                         child.buff.act_common_params.as_deref(),
                     ),
                     buff_act_id: 0,
+                    team_type: 0,
                 })
                 .collect();
             child.markers.extend(
@@ -857,6 +859,7 @@ impl BuffManager {
                             child.buff.act_common_params.as_deref(),
                         ),
                         buff_act_id: 0,
+                        team_type: 0,
                     }),
             );
         }
@@ -924,6 +927,7 @@ impl BuffManager {
                     update.after.act_common_params.as_deref(),
                 ),
                 buff_act_id: 0,
+                team_type: 0,
             })
             .collect::<Vec<_>>();
         markers.extend(
@@ -939,6 +943,7 @@ impl BuffManager {
                         .definition
                         .marker_effect_num(effect_type, update.after.act_common_params.as_deref()),
                     buff_act_id: 0,
+                    team_type: 0,
                 }),
         );
         Some(BuffFanoutUpdateResult { update, markers })

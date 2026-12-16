@@ -442,6 +442,7 @@ fn commit(managers: &mut BattleManagers, plan: ShieldPlan) -> ShieldChanges {
                 effect_type: sonettobuf::effect_type_enum::EffectType::None as i32,
                 effect_num: gain.after,
                 buff_act_id: 0,
+                team_type: 0,
             },
         );
     }

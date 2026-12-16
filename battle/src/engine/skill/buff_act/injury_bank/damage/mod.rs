@@ -97,6 +97,7 @@ pub(crate) fn plan(
             effect_type: *marker,
             effect_num: stored,
             buff_act_id: 0,
+            team_type: 0,
         },
         heals: heal_commands,
         remaining_crossings: usize::try_from(remaining_crossings)

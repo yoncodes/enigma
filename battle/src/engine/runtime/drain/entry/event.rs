@@ -249,6 +249,8 @@ pub(super) fn drain_group_event_at(
             ),
             ReactionLane::BuffActs
             | ReactionLane::BuffActsBeforeSettlement
+            | ReactionLane::BuffActsBeforeSettlementExcludingAfterReaction
+            | ReactionLane::BuffActsAfterReactionDuration
             | ReactionLane::BuffActsAfterSettlement
             | ReactionLane::OpeningHealthSettlement
             | ReactionLane::OpeningBeforeSkills

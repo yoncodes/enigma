@@ -214,6 +214,10 @@ pub(crate) fn healing_taken(opcode: i32, type_name: &str) -> Option<HealingTaken
     find(opcode, type_name)?.state.healing_taken
 }
 
+pub(crate) fn is_round_start_after_reaction(opcode: i32, type_name: &str) -> bool {
+    find(opcode, type_name).is_some_and(|definition| definition.runtime.round_start_after_reaction)
+}
+
 #[cfg(test)]
 pub fn has_destination(opcode: i32, type_name: &str, args: &[i32]) -> bool {
     destination(None, opcode, type_name, args, None).is_some()

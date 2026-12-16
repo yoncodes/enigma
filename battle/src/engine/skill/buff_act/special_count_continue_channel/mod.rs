@@ -29,11 +29,16 @@ pub fn rule_ops(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> Ve
         return Vec::new();
     }
 
-    let mut ops = vec![RuleOp::BuffFeatureMarker {
+    let team_type = managers
+        .buff
+        .team_type(outputs[0].target_uid)
+        .unwrap_or_default();
+    let mut ops = vec![RuleOp::BuffFeatureTeamMarker {
         target_uid: subscriber.owner_uid,
         effect_type: sonettobuf::effect_type_enum::EffectType::Triggeranalysis as i32,
         effect_num: 0,
         buff_act_id: 0,
+        team_type,
     }];
     for output in outputs {
         let Some(origin) = managers.catalog().buff_act_origin(
