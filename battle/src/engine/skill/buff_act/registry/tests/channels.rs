@@ -141,3 +141,39 @@ fn buff_owned_charge_keeps_its_exact_state_route() {
     ));
     assert!(find(1139, "HeatScaleUseSkill").is_none());
 }
+
+#[test]
+fn consume_buff_continue_channel_keeps_its_exact_round_end_rule() {
+    let definition = find(825, "ConsumeBuffContinueChannel").unwrap();
+
+    assert_eq!(definition.kind, BuffActKind::ConsumeBuffContinueChannel);
+    assert_eq!(
+        runtime_event(825, "ConsumeBuffContinueChannel", 302),
+        Some(EventKind::RoundEnd)
+    );
+    assert!(has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 231, 31020111, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 231, 0, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 0, 231, 31020111, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 206, 31020111, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 231, 31020111, 1]
+    ));
+}

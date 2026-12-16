@@ -64,6 +64,13 @@ pub(crate) fn is_random_ally_by_rng(target_code: i32) -> bool {
     matches!(target_rule(target_code), Some(TargetRule::RandomAllyByRng))
 }
 
+pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {
+    matches!(
+        target_rule(target_code),
+        Some(TargetRule::BurnPriorityEnemy)
+    )
+}
+
 pub(crate) fn is_fixed_ally(code: i32) -> bool {
     matches!(
         target_rule(code),

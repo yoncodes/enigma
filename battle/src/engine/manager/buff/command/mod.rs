@@ -490,6 +490,10 @@ pub enum BuffCommand {
     ExpireArrayBuff(BuffRemove),
     LoseStack(BuffRemove),
     EndChannel(BuffRemove),
+    EndChannelIfBuffAbsent {
+        remove: BuffRemove,
+        required_buff_id: i32,
+    },
     CompleteSelection(BuffRemove),
     Deactivate(BuffRemove),
     DeactivateCastLocalDamage(BuffRemove),

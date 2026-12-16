@@ -229,3 +229,102 @@ fn bullet_charge_spends_before_after_hit_and_triggers_before_passives() {
     assert!(pos_diverse_expertise < pos_bullet_crit_dmg);
     assert!(pos_bullet_crit_dmg < pos_shrapnel);
 }
+
+#[test]
+fn consume_buff_continue_channel_removes_channel_in_sibling_frame_when_bullet_depletes() {
+    crate::test_support::init_config();
+    let entity = |uid, team, model_id, buffs| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(team),
+        position: Some(1),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(
+                10,
+                1,
+                3102,
+                vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(31020114),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(31020111),
+                        from_uid: Some(10),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
+            )],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1000, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [31020141], [31020114, 31020111]);
+    let result = crate::engine::runtime::drain::run_group_event(
+        crate::engine::runtime::drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        crate::engine::event::payload::BattleEvent::Kind(
+            crate::engine::event::kind::EventKind::RoundEnd,
+        ),
+        crate::engine::runtime::drain::ReactionLane::BuffActs,
+        Some(&[10]),
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_buff_id(10, 31020111));
+    assert!(!managers.buff.has_buff_id(10, 31020114));
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(steps.len(), 1);
+    let children = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .collect::<Vec<_>>();
+    assert_eq!(children.len(), 2);
+    assert_eq!(children[0].act_id, Some(31020114));
+    assert!(crate::test_support::find_step(children[0], 31020141).is_some());
+    assert_eq!(children[1].act_id, Some(31020114));
+    assert_eq!(
+        children[1]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![sonettobuf::effect_type_enum::EffectType::Buffdel as i32]
+    );
+    assert_eq!(
+        children[1].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(31020114)
+    );
+}

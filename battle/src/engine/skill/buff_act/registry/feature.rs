@@ -218,6 +218,9 @@ pub(super) fn references_for_feature(
             ) {
                 add_skill(&mut references, Some(skill.skill_id));
             }
+            if feature.kind == Some(BuffActKind::ConsumeBuffContinueChannel) {
+                add_buff(&mut references, feature.args.get(3).copied());
+            }
         }
         Some(BuffActKind::BeatBackDependOnAttackMe) => references.skills.extend(
             feature
