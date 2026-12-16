@@ -430,11 +430,14 @@ fn dispatch_event_batch_inner(
                 .iter()
                 .filter(|uid| owner_uids.is_none_or(|owners| owners.contains(uid)))
             {
-                for (feature, op) in crate::engine::skill::buff_act::attack_consumption_rule_ops(
-                    managers,
-                    *source_uid,
-                    current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
-                ) {
+                for (feature, op) in
+                    crate::engine::skill::buff_act::hit_observer_attack_consumption_rule_ops(
+                        managers,
+                        *source_uid,
+                        current_skill
+                            .is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
+                    )
+                {
                     reactions
                         .before_after_hit_observers
                         .push(queued_buff_act_feature_op(feature, op, event, parent_path)?);

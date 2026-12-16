@@ -364,3 +364,166 @@ fn target_bullet_proc_spends_a_charge_after_granting_the_debuff() {
         )));
     }
 }
+
+#[test]
+fn big_skill_attack_charge_consumes_inline_after_damage_before_reactions() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    attack: Some(1_000),
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                skill_group1: vec![311401351],
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(50),
+                        buff_id: Some(31210133),
+                        count: Some(1),
+                        layer: Some(4),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(51),
+                        buff_id: Some(301),
+                        count: Some(1),
+                        layer: Some(1),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![109390004],
+                    buffs: vec![BuffInfo {
+                        uid: Some(60),
+                        buff_id: Some(109390001),
+                        layer: Some(3),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(1),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![109390014],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        SkillInvocation {
+            mode: SkillExecutionMode::Active,
+            target: SkillTarget::Explicit(-1),
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 311401351,
+            }
+            .into()
+        },
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let attack = steps
+        .iter()
+        .find_map(|step| crate::test_support::find_step(step, 311401351))
+        .unwrap();
+    let effects = &attack.act_effect;
+    let last_damage = effects
+        .iter()
+        .rposition(|effect| effect.hurt_info.is_some())
+        .expect("Ultimate damage effect");
+    let big_skill_del = effects
+        .iter()
+        .position(|effect| {
+            effect.fight_step.is_none()
+                && effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                && effect
+                    .buff
+                    .as_ref()
+                    .is_some_and(|buff| buff.buff_id == Some(31210133) && buff.uid == Some(50))
+        })
+        .expect("bare inline BUFFDEL for 31210133");
+    let dead_pos = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
+                && effect.target_id == Some(-2)
+        })
+        .expect("DEAD for defeated target -2");
+    let be_attacked_step = effects
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(109390004))
+        })
+        .expect("BeAttacked child step 109390004");
+    let rousing_del_step = effects
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_id == Some(301)
+                    && step.act_effect.iter().any(|inner| {
+                        inner.effect_type
+                            == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                            && inner.buff.as_ref().is_some_and(|buff| buff.uid == Some(51))
+                    })
+            })
+        })
+        .expect("deferred 301 child step after hit reactions");
+
+    assert!(big_skill_del > last_damage);
+    assert!(big_skill_del < dead_pos);
+    assert!(big_skill_del < be_attacked_step);
+    assert!(rousing_del_step > be_attacked_step);
+    assert!(managers.buff.snapshot(10, 50).is_none());
+    assert!(managers.buff.snapshot(10, 51).is_none());
+}

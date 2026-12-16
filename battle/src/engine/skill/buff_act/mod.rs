@@ -285,32 +285,55 @@ pub fn subscriber_from_feature(
     })
 }
 
-pub fn attack_consumption_rule_ops(
+fn collect_attack_consumption_rule_ops(
     managers: &BattleManagers,
     source_uid: i64,
-    is_big_skill: bool,
+    select: impl Fn(&ActiveBuffFeature) -> Option<RuleOp>,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
     managers
         .buff
         .active_features(&managers.hp)
         .into_iter()
         .filter(|feature| feature.owner_uid == source_uid)
-        .filter_map(|feature| {
-            let op = match feature_kind(&feature)? {
-                registry::BuffActKind::AttrOnlyCalDamageAttack => {
-                    if !attr_only_cal_damage_attack::applies_to_skill(&feature, is_big_skill) {
-                        return None;
-                    }
-                    attr_only_cal_damage_attack::consume_rule_op(managers, &feature)?
-                }
-                registry::BuffActKind::AttrOnlyCalDamageAttackBigSkill if is_big_skill => {
-                    attr_only_cal_damage_attack::ultimate::consume(managers, &feature)?
-                }
-                _ => return None,
-            };
-            Some((feature, op))
-        })
+        .filter_map(|feature| select(&feature).map(|op| (feature, op)))
         .collect()
+}
+
+pub fn big_skill_attack_consumption_rule_ops(
+    managers: &BattleManagers,
+    source_uid: i64,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    collect_attack_consumption_rule_ops(managers, source_uid, |feature| {
+        (feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageAttackBigSkill))
+            .then(|| attr_only_cal_damage_attack::ultimate::consume(managers, feature))
+            .flatten()
+    })
+}
+
+pub fn hit_observer_attack_consumption_rule_ops(
+    managers: &BattleManagers,
+    source_uid: i64,
+    is_big_skill: bool,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    collect_attack_consumption_rule_ops(managers, source_uid, |feature| {
+        (feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageAttack)
+            && attr_only_cal_damage_attack::applies_to_skill(feature, is_big_skill))
+        .then(|| attr_only_cal_damage_attack::consume_rule_op(managers, feature))
+        .flatten()
+    })
+}
+
+#[cfg(test)]
+pub fn attack_consumption_rule_ops(
+    managers: &BattleManagers,
+    source_uid: i64,
+    is_big_skill: bool,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    let mut ops = hit_observer_attack_consumption_rule_ops(managers, source_uid, is_big_skill);
+    if is_big_skill {
+        ops.extend(big_skill_attack_consumption_rule_ops(managers, source_uid));
+    }
+    ops
 }
 
 pub fn be_attacked_consumption_rule_ops(
