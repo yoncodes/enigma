@@ -411,11 +411,6 @@ fn dispatch_event_batch_inner(
     let after_publish =
         publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish;
     let runs_buff_acts = !matches!(lane, Some(ReactionLane::Skills));
-    let attack_sources = if include_attack_consumption && after_publish && runs_buff_acts {
-        ordered_hit_entities(attack_events, |hit| hit.source_uid)
-    } else {
-        Vec::new()
-    };
     let attacked_targets = if include_attack_consumption && after_publish && runs_buff_acts {
         ordered_hit_entities(attack_events, |hit| hit.target_uid)
     } else {
@@ -436,23 +431,6 @@ fn dispatch_event_batch_inner(
         }
         if after_publish && !state.queued_attack_consumption && matches!(event, BattleEvent::Hit(_))
         {
-            for source_uid in attack_sources
-                .iter()
-                .filter(|uid| owner_uids.is_none_or(|owners| owners.contains(uid)))
-            {
-                for (feature, op) in
-                    crate::engine::skill::buff_act::hit_observer_attack_consumption_rule_ops(
-                        managers,
-                        *source_uid,
-                        current_skill
-                            .is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
-                    )
-                {
-                    reactions
-                        .before_after_hit_observers
-                        .push(queued_buff_act_feature_op(feature, op, event, parent_path)?);
-                }
-            }
             for target_uid in attacked_targets
                 .iter()
                 .filter(|uid| owner_uids.is_none_or(|owners| owners.contains(uid)))

@@ -146,19 +146,41 @@ fn attack_consumption_keeps_first_hit_entity_order() {
 }
 
 #[test]
-fn attack_consumption_waits_for_hit_reactions() {
+fn rousing_morale_consumes_before_status_count_be_attacked_reaction() {
     crate::test_support::init_config();
+    let mut buffs = [
+        31450171, 31450141, 31450143, 30250001, 31440116, 31450111, 31450132,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, buff_id)| BuffInfo {
+        uid: Some(index as i64 + 1),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        ..Default::default()
+    })
+    .collect::<Vec<_>>();
+    buffs.push(BuffInfo {
+        uid: Some(30),
+        buff_id: Some(301),
+        count: Some(1),
+        layer: Some(1),
+        from_uid: Some(10),
+        ..Default::default()
+    });
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
-                buffs: vec![BuffInfo {
-                    uid: Some(30),
-                    buff_id: Some(301),
-                    count: Some(1),
-                    from_uid: Some(10),
+                team_type: Some(1),
+                career: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    attack: Some(100),
+                    hp: Some(10_000),
                     ..Default::default()
-                }],
+                }),
+                buffs,
                 ..Default::default()
             }],
             ..Default::default()
@@ -166,6 +188,19 @@ fn attack_consumption_waits_for_hit_reactions() {
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(-1),
+                team_type: Some(2),
+                career: Some(1),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![103374114],
+                power_infos: vec![PowerInfo {
+                    power_id: Some(10),
+                    num: Some(10),
+                    max: Some(100),
+                }],
                 ..Default::default()
             }],
             ..Default::default()
@@ -173,76 +208,42 @@ fn attack_consumption_waits_for_hit_reactions() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let managers = BattleManagers::seeded(&fight);
-    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    let hit = BattleEvent::Hit(crate::engine::event::payload::HitEvent {
-        origin: CommandOrigin {
-            domain: RuleDomain::Skill,
-            key: DefinitionKey::new(1, "Damage"),
-        },
-        source_uid: 10,
-        target_uid: -1,
-        skill_id: 1,
-        amount: 100,
-        resolved_damage: 100,
-        shield_absorbed: 0,
-        career_restraint: false,
-        damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
-        typed_attack: None,
-        share_count: 0,
-        received_share_count: 0,
-        defeat: None,
-        assassinate: false,
-        ignore_riposte: false,
-    });
-    let mut frames = Vec::new();
-    let root = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+    let mut managers = BattleManagers::seeded(&fight);
+    assert_eq!(
+        managers.buff.visible_stacked_status_type_count(10, &[1, 5]),
+        6
+    );
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31090111, 103374114], []);
 
-    let reactions = dispatch_event_batch(
-        ReactionAccess {
-            pool: &pool,
-            managers: &managers,
-            catalog: &catalog,
-            determinism: &mut RoundDeterminism::default(),
-        },
-        &[hit],
-        EventFrame {
-            parent_path: &root,
-            reuse_path: &root,
-            action_path: Some(&root),
-            current_skill: Some((10, 1, Some(-1))),
-            entry_halo_scope: None,
-        },
-        ReactionSelection {
-            include_attack_consumption: true,
-            execute_unscoped_after_action: true,
-            publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
-            owner_uids: None,
-            lane: None,
+    run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        SkillInvocation {
+            mode: SkillExecutionMode::Active,
+            target: SkillTarget::Explicit(-1),
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: 31090111,
+            }
+            .into()
         },
     )
     .unwrap();
 
-    assert!(reactions.after_publish.is_empty());
     assert_eq!(
-        reactions
-            .before_after_hit_observers
-            .iter()
-            .filter(|queued| !matches!(queued.op, RuleOp::SubscriberGroupComplete))
-            .count(),
-        1
+        managers.buff.visible_stacked_status_type_count(10, &[1, 5]),
+        5
     );
-    assert!(matches!(
-        reactions.before_after_hit_observers[0].op,
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(_)))
-    ));
-    assert!(matches!(
-        reactions
-            .before_after_hit_observers
-            .last()
-            .map(|queued| &queued.op),
-        Some(RuleOp::SubscriberGroupComplete)
-    ));
+    assert!(managers.buff.snapshot(10, 30).is_none());
+    // Obscurity drops by 2 (BeAttacked) instead of 2 + 3 (HasTypeBuffMoreThan 6#1,5).
+    assert_eq!(managers.eureka.get(-1, 10).current, 8);
 }
 
 #[test]
@@ -521,9 +522,9 @@ fn big_skill_attack_charge_consumes_inline_after_damage_before_reactions() {
         .expect("deferred 301 child step after hit reactions");
 
     assert!(big_skill_del > last_damage);
-    assert!(big_skill_del < dead_pos);
-    assert!(big_skill_del < be_attacked_step);
-    assert!(rousing_del_step > be_attacked_step);
+    assert!(rousing_del_step > big_skill_del);
+    assert!(rousing_del_step < dead_pos);
+    assert!(rousing_del_step < be_attacked_step);
     assert!(managers.buff.snapshot(10, 50).is_none());
     assert!(managers.buff.snapshot(10, 51).is_none());
 }

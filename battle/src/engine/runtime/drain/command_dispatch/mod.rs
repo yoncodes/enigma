@@ -330,9 +330,8 @@ pub(super) fn drain_command(
     if let Some(path) = action_scope.as_deref() {
         state.record_action_shared_damage(path, &events);
     }
-    let big_skill_hit_sources = if matches!(&outcome, RuleOutcome::HpBatch(_))
-        && current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id))
-    {
+    let is_big_skill = current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id));
+    let attack_hit_sources = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
         reactions::ordered_hit_entities(&events, |hit| hit.source_uid)
             .into_iter()
             .filter_map(|source_uid| {
@@ -528,32 +527,48 @@ pub(super) fn drain_command(
         .and_then(|outcome| outcome.winning_team())
         .map(|winning_team| base_pool.team_uids(winning_team));
 
-    if !big_skill_hit_sources.is_empty() {
+    if !attack_hit_sources.is_empty() {
         let mut inline_ops = VecDeque::new();
-        for (source_uid, hit_event) in big_skill_hit_sources {
+        for (source_uid, hit_event) in attack_hit_sources {
             if !terminal_owner_uids
                 .as_deref()
                 .is_none_or(|owners| owners.contains(&source_uid))
             {
                 continue;
             }
+            if is_big_skill {
+                for (feature, op) in
+                    crate::engine::skill::buff_act::big_skill_attack_consumption_rule_ops(
+                        managers, source_uid,
+                    )
+                {
+                    inline_ops.push_back(QueuedOp {
+                        op,
+                        trigger: SkillOpTrigger::Event(hit_event.clone()),
+                        skill_execution: None,
+                        frame_path: Some(frame_path.clone()),
+                        parent_path: None,
+                        frame_group: None,
+                        independent_parent_group: None,
+                        frame_owner: None,
+                        subscriber: Some(SubscriberContext::new(feature.owner_uid)),
+                        caster_frame: None,
+                    });
+                }
+            }
             for (feature, op) in
-                crate::engine::skill::buff_act::big_skill_attack_consumption_rule_ops(
-                    managers, source_uid,
+                crate::engine::skill::buff_act::hit_observer_attack_consumption_rule_ops(
+                    managers,
+                    source_uid,
+                    is_big_skill,
                 )
             {
-                inline_ops.push_back(QueuedOp {
+                inline_ops.push_back(reactions::queued_buff_act_feature_op(
+                    feature,
                     op,
-                    trigger: SkillOpTrigger::Event(hit_event.clone()),
-                    skill_execution: None,
-                    frame_path: Some(frame_path.clone()),
-                    parent_path: None,
-                    frame_group: None,
-                    independent_parent_group: None,
-                    frame_owner: None,
-                    subscriber: Some(SubscriberContext::new(feature.owner_uid)),
-                    caster_frame: None,
-                });
+                    &hit_event,
+                    &frame_path,
+                )?);
             }
         }
         if !inline_ops.is_empty() {
