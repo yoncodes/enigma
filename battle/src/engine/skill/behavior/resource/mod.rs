@@ -621,7 +621,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                     target_uid: context.target_uid,
                     selector: BuffSelector::ExactId(parsed.consumed_buff_id),
                     amount: parsed.consume_amount,
-                    depleted: DepletedBuff::Remove,
+                    depleted: DepletedBuff::RemoveWithZeroLayer,
                 },
             ))));
             ops.extend(buff_owned_charge_ops(
