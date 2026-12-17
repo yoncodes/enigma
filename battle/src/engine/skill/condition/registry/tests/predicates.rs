@@ -384,7 +384,7 @@ fn after_damage_status_threshold_checks_the_actor() {
 }
 
 #[test]
-fn active_skill_status_thresholds_preserve_strictness() {
+fn active_skill_status_thresholds_use_inclusive_bounds() {
     assert_eq!(
         parse(42203, "HasTypeBuffMoreThan", &["6".into(), "1,5".into()]),
         Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
@@ -397,7 +397,7 @@ fn active_skill_status_thresholds_preserve_strictness() {
         parse(43203, "HasTypeBuffLessThan", &["6".into(), "1,5".into()]),
         Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
             status_ids: vec![1, 5],
-            compare: crate::engine::skill::condition::ConditionCompare::LessThan,
+            compare: crate::engine::skill::condition::ConditionCompare::LessThanOrEqual,
             threshold: 6,
         })
     );
