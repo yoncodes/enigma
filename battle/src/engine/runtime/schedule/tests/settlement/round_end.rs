@@ -1242,3 +1242,117 @@ fn defender_round_end_settlement_includes_summoned_defenders_and_keeps_held_time
     // so the next normal grant lands at initial_uid + 6.
     assert_eq!(following.buff.uid, Some(initial_uid + 6));
 }
+
+#[test]
+fn round_end_entity_settlement_runs_buff_acts_before_skills_regardless_of_owner_order() {
+    init_config();
+    let entity = |uid, team_type, model_id, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        model_id: Some(model_id),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    // Enigma (condition 303 skill 31430152) is in an earlier slot than Ulrich (effectTime 303 buff act 1002 on 31070131).
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 3143, vec![31430152], Vec::new()),
+                entity(
+                    20,
+                    1,
+                    3107,
+                    Vec::new(),
+                    vec![BuffInfo {
+                        uid: Some(200),
+                        buff_id: Some(31070131),
+                        from_uid: Some(20),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1000, Vec::new(), Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let settled = run_entity_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        &[10, 20],
+        SettlementSide::Attacker,
+    )
+    .unwrap();
+
+    assert_eq!(
+        settled
+            .output
+            .events
+            .iter()
+            .filter(|event| event.kind() == EventKind::RoundEndEntitySettlement)
+            .count(),
+        1
+    );
+    assert!(!managers.buff.has_buff_id(20, 31070131));
+    assert!(managers.buff.has_buff_id(10, 31430155));
+
+    let steps = crate::engine::packet::timeline::project_test(&settled.output.frames).unwrap();
+    assert_eq!(steps.len(), 1, "steps={steps:#?}");
+    let children = &steps[0].act_effect;
+    let ulrich_cast = children
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_id == Some(31070131) && find_step(step, 31070151).is_some()
+            })
+        })
+        .expect("Ulrich channel cast step");
+    let ulrich_remove = children
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_id == Some(31070131)
+                    && step.act_effect.iter().any(|inner| {
+                        inner.effect_type
+                            == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                            && inner.buff.as_ref().and_then(|buff| buff.uid) == Some(200)
+                    })
+            })
+        })
+        .expect("Ulrich channel buff removal step");
+    let enigma_skill = children
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| find_step(step, 31430152).is_some())
+        })
+        .expect("Enigma 303 passive step");
+    assert!(
+        ulrich_cast < ulrich_remove && ulrich_remove < enigma_skill,
+        "expected BuffActs ({ulrich_cast}, {ulrich_remove}) before Skills ({enigma_skill}): {children:#?}"
+    );
+}

@@ -560,28 +560,22 @@ pub fn run_entity_settlement(
                     }
                     append(&mut result, tail);
                     result
-                } else {
-                    let mut result = drain::run_grouped_owner_event_lanes_with_cleanup(
+                } else if *kind == EventKind::RoundEndEntitySettlement {
+                    drain::run_grouped_owner_event_lanes_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
-                        event.clone(),
+                        event,
+                        &active_owner_uids,
+                        &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+                        cleanup,
+                    )?
+                } else {
+                    drain::run_grouped_owner_event_lanes_with_cleanup(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        event,
                         &active_owner_uids,
                         &[drain::ReactionLane::Skills],
                         cleanup,
-                    )?;
-                    if *kind == EventKind::RoundEndEntitySettlement {
-                        let mut buff_acts = drain::run_grouped_owner_event_lanes_with_cleanup(
-                            BattleAccess::new(managers, pool, catalog, determinism, context),
-                            event.clone(),
-                            &active_owner_uids,
-                            &[drain::ReactionLane::BuffActs],
-                            cleanup,
-                        )?;
-                        if buff_acts.events.first() == Some(&event) {
-                            buff_acts.events.remove(0);
-                        }
-                        append(&mut result, buff_acts);
-                    }
-                    result
+                    )?
                 }
             }
             SettlementStep::Settlement => {
