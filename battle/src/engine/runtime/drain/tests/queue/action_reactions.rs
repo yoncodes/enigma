@@ -1544,3 +1544,145 @@ fn ally_attacked_reaction_runs_after_hit_skills() {
         "AfterHit skill 109320107 must project before 22213 observer 31430152: {children:?}"
     );
 }
+
+#[test]
+fn pickles_ultimate_career_check_buff_emits_in_after_damage_before_after_hit() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let run_case = |front_career: i32| {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(10),
+                        model_id: Some(3114),
+                        team_type: Some(1),
+                        position: Some(1),
+                        career: Some(front_career),
+                        current_hp: Some(10_000),
+                        attr: Some(HeroAttribute {
+                            hp: Some(10_000),
+                            attack: Some(1_000),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(11),
+                        model_id: Some(3063),
+                        team_type: Some(1),
+                        position: Some(2),
+                        career: Some(5),
+                        current_hp: Some(10_000),
+                        ex_point: Some(0),
+                        attr: Some(HeroAttribute {
+                            hp: Some(10_000),
+                            attack: Some(2_000),
+                            ..Default::default()
+                        }),
+                        buffs: vec![BuffInfo {
+                            buff_id: Some(30631),
+                            uid: Some(100),
+                            from_uid: Some(11),
+                            count: Some(2),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    career: Some(4),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30630183], []);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 11,
+            skill_id: 30630183,
+        }
+        .into();
+        invocation.card_index = 1;
+        invocation.target = SkillTarget::Explicit(-1);
+        invocation.mode = SkillExecutionMode::Active;
+
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+
+        crate::engine::packet::timeline::project_test(&result.frames).unwrap()
+    };
+
+    let find_positions = |steps: &[sonettobuf::FightStep], expected_buff_id: i32| {
+        let attack = steps
+            .iter()
+            .find(|step| step.act_id == Some(30630183))
+            .expect("30630183 step missing");
+        let mut moxie_gain = None;
+        let mut career_buff = None;
+        let mut clarified_topic_step = None;
+        for (index, effect) in attack.act_effect.iter().enumerate() {
+            if effect.effect_type == Some(EffectType::Expointchange as i32)
+                && effect.config_effect == Some(20002)
+            {
+                moxie_gain = Some(index);
+            }
+            if effect.effect_type == Some(EffectType::Buffadd as i32)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(expected_buff_id)
+            {
+                career_buff = Some(index);
+            }
+            if effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(30631))
+            {
+                clarified_topic_step = Some(index);
+            }
+        }
+        (moxie_gain, career_buff, clarified_topic_step)
+    };
+
+    let same_career_steps = run_case(5);
+    let (Some(moxie), Some(same_buff), Some(clarified)) =
+        find_positions(&same_career_steps, 30630117)
+    else {
+        panic!("expected 20002 moxie gain, 30630117 buff add, and 30631 after-hit step");
+    };
+    assert!(moxie < same_buff && same_buff < clarified);
+
+    let other_career_steps = run_case(3);
+    let (Some(moxie), Some(other_buff), Some(clarified)) =
+        find_positions(&other_career_steps, 30630116)
+    else {
+        panic!("expected 20002 moxie gain, 30630116 buff add, and 30631 after-hit step");
+    };
+    assert!(moxie < other_buff && other_buff < clarified);
+}

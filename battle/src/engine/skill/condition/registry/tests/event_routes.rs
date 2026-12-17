@@ -1371,3 +1371,18 @@ fn attacked_reactions_count_only_skill_hits() {
         );
     }
 }
+
+#[test]
+fn career_check_after_damage_uses_exact_skill_action_phase() {
+    let definition = find_key(508208, "CareerCheck").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert!(definition.dependencies.is_empty());
+    assert!(!definition.filters_behavior_targets);
+    assert!(find_key(508208, "TargetCareer").is_none());
+}

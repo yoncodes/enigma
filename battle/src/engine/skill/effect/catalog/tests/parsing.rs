@@ -297,6 +297,7 @@ fn predicate_grants_after_an_after_damage_slot_follow_its_reactions() {
             .map(|slot| slot.active_phases().unwrap())
             .collect::<Vec<_>>()
     };
+    let after_damage = vec![crate::engine::skill::action::SkillPhase::AfterDamage];
     let after_hit = vec![crate::engine::skill::action::SkillPhase::AfterHit];
 
     assert_eq!(phases(30870331)[4], after_hit);
@@ -304,7 +305,7 @@ fn predicate_grants_after_an_after_damage_slot_follow_its_reactions() {
         phases(308801211)[1..],
         [after_hit.clone(), after_hit.clone()]
     );
-    assert_eq!(phases(30630181)[3..5], [after_hit.clone(), after_hit]);
+    assert_eq!(phases(30630181)[3..5], [after_damage.clone(), after_damage]);
     assert!(phases(30030209).iter().all(Vec::is_empty));
 }
 
