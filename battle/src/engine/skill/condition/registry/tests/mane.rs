@@ -36,7 +36,7 @@ fn attacked_reactions_follow_their_passive_source() {
 
     assert_eq!(
         timing.resolve(PassiveSourceKind::Psychube),
-        ReactionTiming::AfterHitObservers
+        ReactionTiming::AttackedSkills
     );
     assert_eq!(
         timing.resolve(PassiveSourceKind::Insight),
@@ -132,12 +132,17 @@ fn buff_and_obscurity_conditions_keep_their_exact_routes() {
 
 #[test]
 fn share_damage_observes_the_share_hurt_split() {
+    let definition = find_key(695213, "ShareDamage").unwrap();
     assert_eq!(
-        find_key(695213, "ShareDamage").map(|definition| definition.role),
-        Some(ConditionRole::Trigger {
+        definition.role,
+        ConditionRole::Trigger {
             event: EventKind::DamageShared,
             phase: None,
-        })
+        }
+    );
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::AfterHitObservers)
     );
 }
 

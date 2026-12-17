@@ -357,9 +357,9 @@ condition_definitions! {
     [661307] "NoActionUnit" => no_action_unit::parse, reaction_targets_owner(event_trigger(EventKind::RoundEndFinalSettlement, None));
     [22202, 22204] "BeAttacked" => trigger::parse_target_attacked, after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
     [22211] "BeAttacked" => trigger::parse_target_attacked, released_target_hit(event_trigger(EventKind::TargetAttacked, None));
-    [22209] "BeAttacked" => trigger::parse_target_attacked, psychube_after_hit_observers(event_trigger(EventKind::TargetAttacked, None));
+    [22209] "BeAttacked" => trigger::parse_target_attacked, battle_rule_after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
     [22213] "BeAttacked" => trigger::parse_ally_attacked, after_hit_observers(ally_of_attacked_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))));
-    [695213] "ShareDamage" => trigger::parse_share_damage, repeats_per_share_recipient(once_per_event_batch(event_trigger(EventKind::DamageShared, None)));
+    [695213] "ShareDamage" => trigger::parse_share_damage, after_hit_observers(repeats_per_share_recipient(once_per_event_batch(event_trigger(EventKind::DamageShared, None))));
     [1001203] "Assassinate" => trigger::parse_assassinate, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [1001204] "Assassinate" => trigger::parse_assassinate, event_trigger(EventKind::SkillAction, None);
     [1001208] "Assassinate" => trigger::parse_assassinate, in_causing_frame(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));

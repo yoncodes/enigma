@@ -237,7 +237,9 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             }
             ReactionTiming::HpThresholds => &mut reactions.hp_thresholds,
             ReactionTiming::BeforeAfterHitObservers => &mut reactions.before_after_hit_observers,
-            ReactionTiming::AfterHitObservers => &mut reactions.after_hit_skills,
+            ReactionTiming::AfterHitObservers if action_path.is_some() => {
+                &mut reactions.after_hit_skills
+            }
             ReactionTiming::AfterHitShell => &mut reactions.after_hit_shell,
             ReactionTiming::AfterSettlement => &mut reactions.after_settlement,
             _ if publication == PublicationPhase::BeforePublish => &mut reactions.before_publish,
@@ -331,40 +333,39 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     reactions.after_publish.extend(after_hit_settlements);
-    for (timing, destination) in [
-        (
-            ReactionTiming::AfterSettlement,
-            &mut reactions.after_settlement,
-        ),
-        (ReactionTiming::AfterSkill, &mut reactions.after_skill),
-        (ReactionTiming::AfterHitSkills, &mut reactions.after_hit),
-        (
-            ReactionTiming::AttackedSkills,
-            if action_path.is_some() {
-                &mut reactions.attacked_skills
-            } else {
-                &mut reactions.after_publish
-            },
-        ),
-        (ReactionTiming::HpThresholds, &mut reactions.hp_thresholds),
-        (
-            ReactionTiming::BeforeAfterHitObservers,
-            &mut reactions.before_after_hit_observers,
-        ),
-        (
-            ReactionTiming::AfterHitObservers,
-            &mut reactions.after_hit_skills,
-        ),
-        (
-            ReactionTiming::AfterHitShell,
-            &mut reactions.after_hit_shell,
-        ),
-        (
-            ReactionTiming::AfterSharedHit,
-            &mut reactions.shared_hit_skills,
-        ),
-        (ReactionTiming::AfterAction, &mut reactions.after_action),
+    for timing in [
+        ReactionTiming::AfterSettlement,
+        ReactionTiming::AfterSkill,
+        ReactionTiming::AfterHitSkills,
+        ReactionTiming::AttackedSkills,
+        ReactionTiming::HpThresholds,
+        ReactionTiming::BeforeAfterHitObservers,
+        ReactionTiming::AfterHitObservers,
+        ReactionTiming::AfterHitShell,
+        ReactionTiming::AfterSharedHit,
+        ReactionTiming::AfterAction,
     ] {
+        let destination = match timing {
+            ReactionTiming::AfterSettlement => &mut reactions.after_settlement,
+            ReactionTiming::AfterSkill => &mut reactions.after_skill,
+            ReactionTiming::AfterHitSkills => &mut reactions.after_hit,
+            ReactionTiming::AttackedSkills if action_path.is_some() => {
+                &mut reactions.attacked_skills
+            }
+            ReactionTiming::HpThresholds => &mut reactions.hp_thresholds,
+            ReactionTiming::BeforeAfterHitObservers => &mut reactions.before_after_hit_observers,
+            ReactionTiming::AfterHitObservers if action_path.is_some() => {
+                &mut reactions.after_hit_skills
+            }
+            ReactionTiming::AfterHitShell => &mut reactions.after_hit_shell,
+            ReactionTiming::AfterSharedHit => &mut reactions.shared_hit_skills,
+            ReactionTiming::AfterAction => &mut reactions.after_action,
+            ReactionTiming::Immediate
+            | ReactionTiming::AfterHitPassives
+            | ReactionTiming::ReleasedTargetHit
+            | ReactionTiming::AttackedSkills
+            | ReactionTiming::AfterHitObservers => &mut reactions.after_publish,
+        };
         for publication in [
             PublicationPhase::BeforePublish,
             PublicationPhase::AfterPublish,

@@ -379,10 +379,12 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
 
     let queued = |mut reactions: ReactionBatch| {
         let attacked = std::mem::take(&mut reactions.attacked_skills);
+        let after_hit_skills = std::mem::take(&mut reactions.after_hit_skills);
         reactions
             .into_ordered()
             .into_iter()
             .chain(attacked)
+            .chain(after_hit_skills)
             .collect::<Vec<_>>()
     };
     let first = queued(first);

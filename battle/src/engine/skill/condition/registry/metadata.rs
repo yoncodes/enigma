@@ -359,9 +359,9 @@ pub const fn psychube_after_action(mut metadata: ConditionMetadata) -> Condition
     metadata
 }
 
-pub const fn psychube_after_hit_observers(mut metadata: ConditionMetadata) -> ConditionMetadata {
+pub const fn battle_rule_after_shared_hit(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::ByPassiveSource {
-        psychube: ReactionTiming::AfterHitObservers,
+        psychube: ReactionTiming::AttackedSkills,
         battle_rule: ReactionTiming::AfterSharedHit,
         fallback: ReactionTiming::AttackedSkills,
     };
