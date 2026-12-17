@@ -300,6 +300,10 @@ fn post_damage_and_buff_id_conditions_keep_exact_route_roles() {
         find_key(19004, "HasBuffId").map(|definition| definition.dependencies),
         Some(&[EventKind::BuffAdded, EventKind::BuffChanged][..])
     );
+    assert_eq!(
+        find_key(19004, "HasBuffId").map(|definition| definition.buff_event_observer),
+        Some(BuffEventObserver::DirectBuffAddition)
+    );
     assert!(parse(210, "HasBuffId", &[]).is_none());
 }
 
@@ -325,6 +329,10 @@ fn static_buff_id_conditions_keep_their_exact_dependencies() {
     assert_eq!(
         find_key(19003, "HasBuffId").map(|definition| definition.dependencies),
         Some(&[EventKind::BuffAdded, EventKind::BuffChanged][..])
+    );
+    assert_eq!(
+        find_key(19003, "HasBuffId").map(|definition| definition.buff_event_observer),
+        Some(BuffEventObserver::Default)
     );
 }
 

@@ -991,3 +991,147 @@ fn committed_hit_discovers_target_attacked_skill_and_be_attacked_buff_act() {
             ))
     }));
 }
+
+#[test]
+fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases() {
+    use crate::engine::event::payload::{BuffChangeEvent, BuffExpiry};
+
+    crate::test_support::init_config();
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(60037, "NotifyUpgradeHero", vec![308665]),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 19004,
+        type_name: "HasBuffId".to_owned(),
+        kind: ParsedConditionKind::BuffId {
+            mode: crate::engine::skill::condition::buff::BuffConditionMode::Present,
+            buff_ids: vec![30860131],
+        },
+        raw_args: vec!["30860131".to_owned()],
+    }];
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![slot],
+    });
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    passive_skill: vec![100],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let change = |target_uid, buff_uid, buff_id, before_amount, after_amount| BuffChangeEvent {
+        source_uid: 10,
+        target_uid,
+        buff_uid,
+        buff_id,
+        before_amount,
+        after_amount,
+        added_type_total: None,
+        act_id: 0,
+        act_value: 0,
+        replaced_fixed_max_hp: None,
+        replaced_buff_id: None,
+        depleted_by: None,
+        expiry: BuffExpiry::None,
+    };
+    let dispatches_19004 = |managers: &BattleManagers, event: &BattleEvent| {
+        dispatch_event(
+            &pool,
+            managers,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            event,
+        )
+        .unwrap()
+        .skills
+        .iter()
+        .any(|(subscriber, _)| {
+            subscriber.skill_id == 100
+                && subscriber.key.definition == DefinitionKey::new(19004, "HasBuffId")
+        })
+    };
+
+    // Direct BuffAdded (including includeTypes=11 Loop Chain) and non-layer BuffChanged increase dispatch 19004.
+    assert!(dispatches_19004(
+        &managers,
+        &BattleEvent::BuffAdded(change(10, 500, 31430155, 0, 1))
+    ));
+    assert!(dispatches_19004(
+        &managers,
+        &BattleEvent::BuffChanged(change(10, 501, 90071, 10, 15))
+    ));
+
+    // Layer decrease (Dynamo 20 -> 5) and includeTypes=11 layer refresh (Loop Chain 1 -> 2) do not dispatch 19004.
+    assert!(!dispatches_19004(
+        &managers,
+        &BattleEvent::BuffChanged(change(10, 501, 90071, 20, 5))
+    ));
+    assert!(!dispatches_19004(
+        &managers,
+        &BattleEvent::BuffChanged(change(10, 500, 31430155, 1, 2))
+    ));
+
+    // Halo carrier grant emits carrier BuffAdded (direct) and fanout child BuffAdded (excluded).
+    let mut events = EventBus::default();
+    execute_test_rule_op(
+        &mut managers,
+        &mut events,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 109320111,
+                amount: Some(1),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))),
+    )
+    .unwrap();
+    let buff_events = events.drain_kind(EventKind::BuffAdded);
+    let carrier_added = buff_events
+        .iter()
+        .find(|event| {
+            matches!(
+                event,
+                BattleEvent::BuffAdded(ev) if ev.buff_id == 109320111 && ev.target_uid == 10
+            )
+        })
+        .expect("halo carrier BuffAdded event");
+    let fanout_added = buff_events
+        .iter()
+        .find(|event| {
+            matches!(
+                event,
+                BattleEvent::BuffAdded(ev) if ev.buff_id == 109320111 && ev.target_uid == 11
+            )
+        })
+        .expect("halo fanout BuffAdded event");
+    assert!(dispatches_19004(&managers, carrier_added));
+    assert!(!dispatches_19004(&managers, fanout_added));
+}

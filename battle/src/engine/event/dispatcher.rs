@@ -658,6 +658,27 @@ fn retain_observing_subscribers(
                 || event.target_uid() == Some(subscriber.owner_uid)
         })
     });
+    if let BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change) = event {
+        let is_buff_changed = matches!(event, BattleEvent::BuffChanged(_));
+        let is_direct_addition = !managers
+            .buff
+            .is_fanout_instance(change.target_uid, change.buff_uid)
+            && (!is_buff_changed
+                || (change.after_amount > change.before_amount
+                    && !managers.buff.is_layer_type(change.buff_id)));
+        if !is_direct_addition {
+            subscribers.skills.retain(|subscriber| {
+                crate::engine::skill::condition::registry::find_key(
+                    subscriber.key.definition.opcode,
+                    subscriber.key.definition.type_name,
+                )
+                .is_none_or(|definition| {
+                    definition.buff_event_observer
+                        != crate::engine::skill::condition::registry::BuffEventObserver::DirectBuffAddition
+                })
+            });
+        }
+    }
     if let Some(action) = event.skill_action_event() {
         subscribers.skills.retain(|subscriber| {
             skill_subscriber_observes_action(pool, subscriber, action)

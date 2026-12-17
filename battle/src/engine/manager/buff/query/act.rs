@@ -74,6 +74,11 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn is_layer_type(&self, buff_id: i32) -> bool {
+        super::super::BuffDefinition::configured(self.catalog().game_data(), buff_id)
+            .is_some_and(|definition| definition.is_layer_type())
+    }
+
     pub(crate) fn command_owns_attribute_refresh_markers(&self, buff_id: i32) -> bool {
         super::super::BuffDefinition::configured(self.catalog().game_data(), buff_id)
             .is_some_and(|definition| definition.command_owns_attribute_refresh_markers())

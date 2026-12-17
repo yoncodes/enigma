@@ -32,6 +32,7 @@ pub const fn definition(
         behavior_target_source: metadata.behavior_target_source,
         child_target_source: metadata.child_target_source,
         reaction_observer_scope: metadata.reaction_observer_scope,
+        buff_event_observer: metadata.buff_event_observer,
         reaction_frame_source: metadata.reaction_frame_source,
         reaction_frame_target: metadata.reaction_frame_target,
         reaction_frame_scope: metadata.reaction_frame_scope,
@@ -79,6 +80,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
         reaction_observer_scope: ReactionObserverScope::AnySubscriber,
+        buff_event_observer: BuffEventObserver::Default,
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
@@ -135,6 +137,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
         reaction_observer_scope: ReactionObserverScope::AnySubscriber,
+        buff_event_observer: BuffEventObserver::Default,
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
@@ -186,6 +189,7 @@ pub const fn setup_route(
         behavior_target_source: BehaviorTargetSource::Resolved,
         child_target_source: ChildTargetSource::Behavior,
         reaction_observer_scope: ReactionObserverScope::AnySubscriber,
+        buff_event_observer: BuffEventObserver::Default,
         reaction_frame_source: ReactionFrameSource::Subscriber,
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
@@ -515,6 +519,11 @@ pub const fn reaction_targets_event_source(mut metadata: ConditionMetadata) -> C
 
 pub const fn event_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_observer_scope = ReactionObserverScope::EventTarget;
+    metadata
+}
+
+pub(super) const fn direct_buff_addition(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.buff_event_observer = BuffEventObserver::DirectBuffAddition;
     metadata
 }
 
