@@ -22,15 +22,7 @@ pub(super) fn prepare<'a>(
                 )
             })
     });
-    let effect_skill_id = if invocation.extra_skill_kind
-        == Some(crate::engine::skill::condition::extra::ExtraSkillKind::Reinforced)
-    {
-        catalog
-            .reinforced_skill(invocation.plan.skill_id)
-            .unwrap_or(invocation.plan.skill_id)
-    } else {
-        invocation.plan.skill_id
-    };
+    let effect_skill_id = invocation.plan.skill_id;
     let issues = catalog.issues(effect_skill_id);
     for issue in issues.iter().filter(|issue| {
         issue.reason == crate::engine::skill::effect::catalog::RuleIssueReason::UnsupportedBehavior

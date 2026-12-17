@@ -19,11 +19,6 @@ impl SkillEffectCatalog {
                 catalog.insert_alias(skill.id, skill.skill_effect);
             }
         }
-        catalog.reinforced_skills.extend(
-            db.hero_upgrade_breaklevel
-                .iter()
-                .map(|row| (row.skill_id, row.upgrade_skill_id)),
-        );
 
         catalog
     }
@@ -157,16 +152,6 @@ impl SkillEffectCatalog {
                     continue;
                 }
                 skills.extend(crate::catalog::configured_card_choices(db, skill_id));
-                if let Some(reinforced) = db
-                    .hero_upgrade_breaklevel
-                    .iter()
-                    .find(|row| row.skill_id == skill_id)
-                    .map(|row| row.upgrade_skill_id)
-                    .filter(|id| *id > 0)
-                {
-                    self.reinforced_skills.insert(skill_id, reinforced);
-                    skills.push_back(reinforced);
-                }
                 let effect_id = db
                     .skill
                     .get(skill_id)

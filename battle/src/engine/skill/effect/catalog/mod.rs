@@ -38,7 +38,6 @@ pub struct SkillEffectCatalog {
     big_skill_points: HashMap<i32, i32>,
     big_skills: HashMap<i32, bool>,
     target_limits: HashMap<i32, i32>,
-    reinforced_skills: HashMap<i32, i32>,
     reachable_buffs: HashSet<i32>,
     assassination_stack_grants: std::collections::BTreeMap<(i32, i32), Vec<(i32, DefinitionKey)>>,
     issues: HashMap<i32, Vec<RuleIssue>>,
@@ -185,10 +184,6 @@ impl SkillEffectCatalog {
 
     pub fn insert_alias(&mut self, skill_id: i32, effect_id: i32) {
         self.aliases.insert(skill_id, effect_id);
-    }
-
-    pub fn reinforced_skill(&self, skill_id: i32) -> Option<i32> {
-        self.reinforced_skills.get(&skill_id).copied()
     }
 
     pub fn insert_effect_tag(&mut self, effect_id: i32, effect_tag: i32) {
