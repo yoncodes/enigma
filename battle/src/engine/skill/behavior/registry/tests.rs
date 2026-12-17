@@ -105,15 +105,17 @@ fn unnamed_client_effect_emits_configured_strengthen_layers() {
 
         assert!(matches!(
             ops.as_slice(),
-            [crate::engine::skill::rule::output::RuleOp::EffectMarker {
-                target_uid: -4,
-                effect_type,
-                effect_num: 1,
-                effect_num1: Some(actual_layers),
-                config_effect: 0,
-                reserve_id: None,
-                reserve_str: None,
-            }] if *effect_type
+            [crate::engine::skill::rule::output::RuleOp::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker {
+                    target_uid: -4,
+                    effect_type,
+                    effect_num: 1,
+                    effect_num1: Some(actual_layers),
+                    config_effect: 0,
+                    reserve_id: None,
+                    reserve_str: None,
+                },
+            )] if *effect_type
                 == sonettobuf::effect_type_enum::EffectType::Unnamedstrengthen as i32
                 && *actual_layers == layers
         ));

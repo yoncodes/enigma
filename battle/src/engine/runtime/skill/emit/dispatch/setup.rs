@@ -462,16 +462,15 @@ pub(super) fn prepare<'a>(
             }
         }
         if has_row_damage && plan::forces_critical(invocation, managers, execution) {
+            let mut marker = crate::engine::skill::rule::output::EffectMarker::new(
+                invocation.plan.source_uid,
+                sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
+                0,
+                0,
+            );
+            marker.reserve_id = execution.primary_target_uid;
             outputs.push(SkillEmissionOp {
-                op: RuleOp::EffectMarker {
-                    target_uid: invocation.plan.source_uid,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
-                    effect_num: 0,
-                    effect_num1: None,
-                    config_effect: 0,
-                    reserve_id: execution.primary_target_uid,
-                    reserve_str: None,
-                },
+                op: RuleOp::EffectMarker(marker),
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,

@@ -53,7 +53,7 @@ pub struct ThresholdSkillCommand {
     pub invocation: SkillInvocation,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EffectMarker {
     pub target_uid: i64,
     pub effect_type: i32,
@@ -62,6 +62,40 @@ pub struct EffectMarker {
     pub config_effect: i32,
     pub reserve_id: Option<i64>,
     pub reserve_str: Option<String>,
+}
+
+impl EffectMarker {
+    pub const fn new(
+        target_uid: i64,
+        effect_type: i32,
+        effect_num: i32,
+        config_effect: i32,
+    ) -> Self {
+        Self {
+            target_uid,
+            effect_type,
+            effect_num,
+            effect_num1: None,
+            config_effect,
+            reserve_id: None,
+            reserve_str: None,
+        }
+    }
+
+    pub const fn with_effect_num1(mut self, effect_num1: i32) -> Self {
+        self.effect_num1 = Some(effect_num1);
+        self
+    }
+
+    pub const fn with_reserve_id(mut self, reserve_id: i64) -> Self {
+        self.reserve_id = Some(reserve_id);
+        self
+    }
+
+    pub fn with_reserve_str(mut self, reserve_str: impl Into<String>) -> Self {
+        self.reserve_str = Some(reserve_str.into());
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -200,15 +234,7 @@ pub enum RuleOp {
     },
     PaidSkillStarted(SkillLifecycle),
     BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult),
-    EffectMarker {
-        target_uid: i64,
-        effect_type: i32,
-        effect_num: i32,
-        effect_num1: Option<i32>,
-        config_effect: i32,
-        reserve_id: Option<i64>,
-        reserve_str: Option<String>,
-    },
+    EffectMarker(EffectMarker),
     CopyPreview {
         target_uid: i64,
     },
@@ -282,5 +308,26 @@ mod tests {
             ),
             RuleOp::Skill(_)
         ));
+    }
+
+    #[test]
+    fn effect_marker_defaults_optional_fields_and_applies_builders() {
+        let marker = EffectMarker::new(10, 42, 7, 100);
+        assert_eq!(marker.target_uid, 10);
+        assert_eq!(marker.effect_type, 42);
+        assert_eq!(marker.effect_num, 7);
+        assert_eq!(marker.config_effect, 100);
+        assert_eq!(marker.effect_num1, None);
+        assert_eq!(marker.reserve_id, None);
+        assert_eq!(marker.reserve_str, None);
+
+        let populated = marker
+            .with_effect_num1(2)
+            .with_reserve_id(-1)
+            .with_reserve_str("extra");
+        assert_eq!(populated.effect_num1, Some(2));
+        assert_eq!(populated.reserve_id, Some(-1));
+        assert_eq!(populated.reserve_str.as_deref(), Some("extra"));
+        assert_eq!(EffectMarker::default().target_uid, 0);
     }
 }

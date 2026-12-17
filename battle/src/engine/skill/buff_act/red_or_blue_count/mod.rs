@@ -74,19 +74,20 @@ pub fn rule_ops(
                 ex_info: None,
             },
         ))),
-        RuleOp::EffectMarker {
-            target_uid: subscriber.owner_uid,
-            effect_type: EffectType::Redorbluecountexskill as i32,
-            effect_num: 0,
-            effect_num1: None,
-            config_effect: 0,
-            reserve_id: Some(i64::from(skill_id)),
-            reserve_str: Some(format!(
+        RuleOp::EffectMarker(
+            crate::engine::skill::rule::output::EffectMarker::new(
+                subscriber.owner_uid,
+                EffectType::Redorbluecountexskill as i32,
+                0,
+                0,
+            )
+            .with_reserve_id(i64::from(skill_id))
+            .with_reserve_str(format!(
                 "{}#{}",
                 decimal_half(justice_twice),
                 decimal_half(peace_twice)
             )),
-        },
+        ),
         RuleOp::Skill(SkillInvocation::from(SkillRequest {
             source_uid: subscriber.owner_uid,
             skill_id,

@@ -493,15 +493,12 @@ pub(crate) fn execute_rule_op(
                 .grant_power(amount)
                 .ok_or(RuleExecutionError::MissingClothPower)?;
             Ok(RuleOutcome::EffectMarker(
-                crate::engine::skill::rule::output::EffectMarker {
-                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
-                    effect_num: amount,
-                    effect_num1: None,
-                    config_effect: origin.key.opcode,
-                    reserve_id: None,
-                    reserve_str: None,
-                },
+                crate::engine::skill::rule::output::EffectMarker::new(
+                    crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    amount,
+                    origin.key.opcode,
+                ),
             ))
         }
         RuleOp::Command(BattleCommand::IncreaseClothPowerCap { origin, amount }) => {
@@ -510,15 +507,12 @@ pub(crate) fn execute_rule_op(
                 .increase_power_cap(amount)
                 .ok_or(RuleExecutionError::MissingClothPower)?;
             Ok(RuleOutcome::EffectMarker(
-                crate::engine::skill::rule::output::EffectMarker {
-                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
-                    effect_num: amount,
-                    effect_num1: None,
-                    config_effect: origin.key.opcode,
-                    reserve_id: None,
-                    reserve_str: None,
-                },
+                crate::engine::skill::rule::output::EffectMarker::new(
+                    crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    amount,
+                    origin.key.opcode,
+                ),
             ))
         }
         RuleOp::Command(BattleCommand::Card(mut command)) => {
@@ -821,25 +815,7 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::SkillLifecycle(lifecycle))
         }
         RuleOp::BuffFeatureMarker(marker) => Ok(RuleOutcome::BuffFeatureMarker(marker)),
-        RuleOp::EffectMarker {
-            target_uid,
-            effect_type,
-            effect_num,
-            effect_num1,
-            config_effect,
-            reserve_id,
-            reserve_str,
-        } => Ok(RuleOutcome::EffectMarker(
-            crate::engine::skill::rule::output::EffectMarker {
-                target_uid,
-                effect_type,
-                effect_num,
-                effect_num1,
-                config_effect,
-                reserve_id,
-                reserve_str,
-            },
-        )),
+        RuleOp::EffectMarker(marker) => Ok(RuleOutcome::EffectMarker(marker)),
         RuleOp::CopyPreview { target_uid } => Ok(RuleOutcome::CopyPreview { target_uid }),
         RuleOp::SceneChange { scene_id } => Ok(RuleOutcome::SceneChange { scene_id }),
         RuleOp::BuffActTrigger(trigger) => Ok(RuleOutcome::BuffActTrigger(trigger)),

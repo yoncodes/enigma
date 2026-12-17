@@ -57,7 +57,7 @@ pub fn run_command_group_as(
                 | RuleOp::PayDelegatedUltimate { .. }
                 | RuleOp::PaidSkillStarted(_)
                 | RuleOp::BuffFeatureMarker(_)
-                | RuleOp::EffectMarker { .. }
+                | RuleOp::EffectMarker(_)
                 | RuleOp::CopyPreview { .. }
                 | RuleOp::SceneChange { .. }
                 | RuleOp::BuffActTrigger(_)

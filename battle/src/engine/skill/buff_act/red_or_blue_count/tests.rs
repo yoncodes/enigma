@@ -74,12 +74,12 @@ fn captured_threshold_clears_state_marks_totals_and_casts_peace_skill() {
         ops.as_slice(),
         [
             RuleOp::Command(BattleCommand::Buff(BuffCommand::SetStateSnapshot(state))),
-            RuleOp::EffectMarker {
+            RuleOp::EffectMarker(crate::engine::skill::rule::output::EffectMarker {
                 effect_type,
                 reserve_id: Some(31100563),
                 reserve_str: Some(totals),
                 ..
-            },
+            }),
             RuleOp::Skill(invocation),
         ] if state.params.as_deref() == Some("")
             && *effect_type == EffectType::Redorbluecountexskill as i32

@@ -59,15 +59,14 @@ impl BehaviorHandler for Handler {
                 ));
             }
             return Some(vec![
-                crate::engine::skill::rule::output::RuleOp::EffectMarker {
-                    target_uid: context.source_uid,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Twinsupcount as i32,
-                    effect_num: consumed,
-                    effect_num1: None,
-                    config_effect: behavior.spec.key.opcode,
-                    reserve_id: None,
-                    reserve_str: None,
-                },
+                crate::engine::skill::rule::output::RuleOp::EffectMarker(
+                    crate::engine::skill::rule::output::EffectMarker::new(
+                        context.source_uid,
+                        sonettobuf::effect_type_enum::EffectType::Twinsupcount as i32,
+                        consumed,
+                        behavior.spec.key.opcode,
+                    ),
+                ),
             ]);
         }
         if behavior.spec.kind == BehaviorKind::CrystalAddSkillRate {

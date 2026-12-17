@@ -539,15 +539,15 @@ fn authored_critical_markers(
     commands.iter().filter_map(|command| match command {
         HpCommand::Damage(hit) if hit.effect_kind == DamageEffectKind::Critical => {
             Some(SkillEmissionOp {
-                op: RuleOp::EffectMarker {
-                    target_uid: hit.source_uid,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
-                    effect_num: 0,
-                    effect_num1: None,
-                    config_effect: 0,
-                    reserve_id: Some(hit.target_uid),
-                    reserve_str: None,
-                },
+                op: RuleOp::EffectMarker(
+                    crate::engine::skill::rule::output::EffectMarker::new(
+                        hit.source_uid,
+                        sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
+                        0,
+                        0,
+                    )
+                    .with_reserve_id(hit.target_uid),
+                ),
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,

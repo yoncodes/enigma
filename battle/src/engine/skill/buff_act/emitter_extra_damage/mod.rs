@@ -48,15 +48,16 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
         .join("#");
 
     Some(vec![
-        RuleOp::EffectMarker {
-            target_uid: subscriber.owner_uid,
-            effect_type: EffectType::Emitterextradamage as i32,
-            effect_num: i32::try_from(subscriber.buff_uid).ok()?,
-            effect_num1: Some(amount),
-            config_effect: 0,
-            reserve_id: None,
-            reserve_str: Some(attacked_targets),
-        },
+        RuleOp::EffectMarker(
+            crate::engine::skill::rule::output::EffectMarker::new(
+                subscriber.owner_uid,
+                EffectType::Emitterextradamage as i32,
+                i32::try_from(subscriber.buff_uid).ok()?,
+                0,
+            )
+            .with_effect_num1(amount)
+            .with_reserve_str(attacked_targets),
+        ),
         RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
             origin,
             source_uid: subscriber.source_uid,
