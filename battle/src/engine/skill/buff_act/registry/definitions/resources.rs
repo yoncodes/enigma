@@ -161,14 +161,14 @@ buff_act_definitions! {
         supports: |args| matches!(args, [skill_id, ..] if *skill_id > 0),
         references: references_for_feature,
         initial_common_params: "0",
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[EffectType::None as i32]));
     (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount, initial_common_params: "0";
     (1031, "ConsumeBuffAddBuffContinueChannel") => ConsumeBuffAddBuffContinueChannel,
         runtime: |context| buff_act::consume_buff_add_buff_continue_channel::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::consume_buff_add_buff_continue_channel::supports,
         references: references_for_feature,
         initial_state: StringCounter,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1031, "ConsumeBuffAddBuffContinueChannel"), &[])
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1031, "ConsumeBuffAddBuffContinueChannel"), &[EffectType::None as i32])
             .without_initial_state_marker());
     (1032, "FixElectricUpgrade") => FixElectricUpgrade,
         effect_time_subscription: false,

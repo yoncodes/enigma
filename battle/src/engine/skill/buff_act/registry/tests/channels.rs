@@ -177,3 +177,22 @@ fn consume_buff_continue_channel_keeps_its_exact_round_end_rule() {
         &[310201421, 1, 231, 31020111, 1]
     ));
 }
+
+#[test]
+fn channel_buff_acts_emit_none_only_on_add() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    use crate::engine::skill::buff_act::wire::{WirePhase, find as find_wire};
+
+    for (opcode, type_name, expects_initial_state_marker) in [
+        (1002, "SpecialCountCastChannel", true),
+        (1031, "ConsumeBuffAddBuffContinueChannel", false),
+        (1054, "ConsumeBuffLayerCastChannel", true),
+    ] {
+        let wire = find_wire(opcode, type_name).unwrap();
+        assert_eq!(wire.markers(WirePhase::Add), &[EffectType::None as i32]);
+        assert!(wire.markers(WirePhase::Static).is_empty());
+        assert!(wire.markers(WirePhase::Refresh).is_empty());
+        assert_eq!(wire.initial_state_marker, expects_initial_state_marker);
+    }
+}

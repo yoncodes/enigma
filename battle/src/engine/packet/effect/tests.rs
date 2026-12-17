@@ -776,3 +776,33 @@ fn scene_change_updates_the_scene_parameter_before_switching() {
     assert_eq!(change.effect_type, Some(EffectType::Changescene as i32));
     assert_eq!(change.effect_num, Some(14501));
 }
+
+#[test]
+fn channel_buff_grants_emit_add_none_marker_after_buff_add() {
+    use crate::engine::manager::{buff::BuffManager, hp::HpManager};
+
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    for buff_id in [31070131, 31280115, 31350122] {
+        let mut manager = BuffManager::default();
+        manager.seed(&sonettobuf::Fight {
+            version: Some(7),
+            ..Default::default()
+        });
+        let granted = manager.add_replacing_excluded(&hp, 10, 10, buff_id, 0);
+        let effects = EffectPacket::buff_changes(&granted);
+        assert_eq!(
+            effects
+                .iter()
+                .map(|effect| effect.effect_type)
+                .collect::<Vec<_>>(),
+            vec![
+                Some(EffectType::Buffadd as i32),
+                Some(EffectType::None as i32),
+            ],
+            "unexpected wire markers for buff {buff_id}"
+        );
+        assert_eq!(effects[1].target_id, Some(10));
+        assert_eq!(effects[1].config_effect, Some(0));
+    }
+}
