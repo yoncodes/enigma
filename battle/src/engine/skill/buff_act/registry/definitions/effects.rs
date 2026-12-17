@@ -168,7 +168,7 @@ buff_act_definitions! {
             EventKind::SkillCast => BeforePublish
         ],
         scoped_runtime: buff_act::bullet::add_to_target,
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(503, "AddToTarget"), &[EffectType::Addtotarget as i32]));
+        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(503, "AddToTarget"), &[EffectType::Addtotarget as i32]));
     (505, "DodgeSpecSkill") => DodgeSpecSkill, effect_time_subscription: false,
         events: [EventKind::AllyAction],
         scoped_runtime: |context| buff_act::dodge_spec_skill::rule_ops(context.managers, context.subscriber, context.event?),

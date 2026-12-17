@@ -662,6 +662,92 @@ fn one_counted_grant_emits_refresh_wire_markers_once_for_the_transaction() {
 }
 
 #[test]
+fn subsequent_counted_bullet_grants_do_not_reemit_add_only_wire_markers() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let grant = |buff_id, amount| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: Some(amount),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    // 31020111 (503 | 827): first grant emits Buffadd + Addtotarget + None;
+    // subsequent grants emit Buffupdate only (no Addtotarget / None).
+    let first_flaming = manager
+        .execute(&HpManager::default(), grant(31020111, 1))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&first_flaming)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Addtotarget as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::None as i32),
+        ]
+    );
+    let next_flaming = manager
+        .execute(&HpManager::default(), grant(31020111, 5))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&next_flaming)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32); 5]
+    );
+
+    // 30860122 (766 | 827): first grant emits Buffadd + None + None;
+    // subsequent grants emit Buffupdate only (no None).
+    let first_ammo = manager
+        .execute(&HpManager::default(), grant(30860122, 1))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&first_ammo)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::None as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::None as i32),
+        ]
+    );
+    let next_ammo = manager
+        .execute(&HpManager::default(), grant(30860122, 1))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&next_ammo)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![Some(
+            sonettobuf::effect_type_enum::EffectType::Buffupdate as i32
+        )]
+    );
+}
+
+#[test]
 fn coalesced_consume_plans_across_distinct_instances_atomically() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();

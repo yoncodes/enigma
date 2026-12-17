@@ -265,7 +265,8 @@ buff_act_definitions! {
             context.subscriber,
             context.event?,
         ),
-        supports: buff_act::add_to_buff_entity_2::supports;
+        supports: buff_act::add_to_buff_entity_2::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(766, "AddToBuffEntity2"), &[EffectType::None as i32]));
     (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false, stat_read: OnGrant,
         supports: |args| matches!(args, [attr, rate, base]
             if crate::engine::entity::attr::AttrId::from_raw(*attr)
@@ -428,5 +429,5 @@ buff_act_definitions! {
         timing: AfterHitSkills,
         timings: [EventKind::BuffFeatureTriggered => BeforeAfterHitObservers],
         scoped_runtime: buff_act::bullet::reaction,
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
+        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
 }

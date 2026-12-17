@@ -23,6 +23,17 @@ fn count_buff_emits_configured_feature_markers() {
             .collect::<Vec<_>>(),
         vec![EffectType::Addtotarget as i32, EffectType::None as i32]
     );
+    assert!(refresh_markers(31020111).is_empty());
+    assert!(static_markers(31020111).is_empty());
+    assert_eq!(
+        add_markers(30860122)
+            .into_iter()
+            .map(|marker| marker.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::None as i32, EffectType::None as i32]
+    );
+    assert!(refresh_markers(30860122).is_empty());
+    assert!(static_markers(30860122).is_empty());
     assert_eq!(
         add_markers(31020114)[0].effect_type,
         EffectType::None as i32
