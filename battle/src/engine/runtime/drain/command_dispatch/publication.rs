@@ -313,9 +313,26 @@ pub(super) fn dispatch_after(
     } = events;
     // AfterPublish reactions are partitioned by their declared release
     // lane; after-hit and after-action work stays action-scoped in state.
+    let mut reactions = if team_layer_settlements.is_empty() {
+        ReactionBatch::default()
+    } else {
+        super::team_buff_layers::reactions(
+            DrainAccess {
+                managers: &mut *managers,
+                pool,
+                catalog,
+                determinism: &mut *determinism,
+                result: &mut *result,
+                state: &mut *state,
+            },
+            scope,
+            team_layer_settlements,
+            terminal_owner_uids,
+        )?
+    };
     let reaction_parent =
         super::super::reactive_skill::parent_path(&result.frames, frame_path, event_scope, trigger);
-    let mut reactions = if was_skill_action_started {
+    reactions.append(if was_skill_action_started {
         started_after_reactions.unwrap_or_default()
     } else {
         dispatch_event_groups(
@@ -345,22 +362,7 @@ pub(super) fn dispatch_after(
             death_groups,
             field_transfer_owner,
         )?
-    };
-    if !team_layer_settlements.is_empty() {
-        reactions.append(super::team_buff_layers::reactions(
-            DrainAccess {
-                managers,
-                pool,
-                catalog,
-                determinism,
-                result,
-                state,
-            },
-            scope,
-            team_layer_settlements,
-            terminal_owner_uids,
-        )?);
-    }
+    });
     super::super::field_level::bind_reactions(
         field_level_grant,
         action_scope.map(Vec::as_slice),
