@@ -151,6 +151,25 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
         determinism,
         context,
     } = battle;
+    if part == Some(DefenderRoundStartPart::AfterPowerClear) {
+        let mut state = SetupStageState::default();
+        append_skill_setup_stages(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            &[(SetupStage::RoundStartLate, 0), (SetupStage::BuffSync, 0)],
+            SetupScopeFilter {
+                owner_uids: Some(owner_uids),
+                excluded_owner_uids: &[],
+                include_both_sides_opening: false,
+                skill_filter: SetupSkillFilter::DefenderRoundStart(
+                    DefenderRoundStartPart::AfterPowerClear,
+                ),
+            },
+            SetupFrameContainer::Standalone,
+            DefenderCardCleanupOwner::DeathAction,
+            &mut state,
+        )?;
+        return Ok(state.result);
+    }
     run_skill_then_buff_act_setup_stage_filtered(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         SetupSelection {

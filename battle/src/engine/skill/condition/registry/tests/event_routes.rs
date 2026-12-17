@@ -653,6 +653,10 @@ fn static_buff_gate_opcodes_have_distinct_setup_stages() {
         find_key(19104, "HasBuffId").map(|definition| definition.setup_frame_scope),
         Some(SetupFrameScope::Entity)
     );
+    assert_eq!(
+        find_key(19104, "HasBuffId").map(|definition| definition.defender_setup_after_power_clear),
+        Some(true)
+    );
 }
 
 #[test]

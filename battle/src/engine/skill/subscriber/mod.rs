@@ -719,7 +719,7 @@ fn collect_setup_stages(
     };
     let split_array_sync = stages
         .iter()
-        .all(|&(stage, _)| route_stage(stage) == SetupStage::BuffSync)
+        .any(|&(stage, _)| route_stage(stage) == SetupStage::BuffSync)
         && managers.field.get(2).is_some()
         && managers.fight_version() == FightVersion::V7;
     if !split_array_sync && stages.len() == 1 && primary_stage == SetupStage::DefenderArraySync {
@@ -801,12 +801,6 @@ fn collect_setup_stages(
     let mut occurrences = std::collections::HashMap::new();
     for skill in skills {
         let (owner_uid, skill_id) = skill.identity();
-        if let Some(array_skills) = &array_skills
-            && array_skills.contains(&(owner_uid, skill_id))
-                != (primary_stage == SetupStage::DefenderArraySync)
-        {
-            continue;
-        }
         let effect = catalog.get(skill_id).ok_or(SubscriberError::MissingSkill {
             owner_uid,
             skill_id,
@@ -828,6 +822,13 @@ fn collect_setup_stages(
         for (slot_index, slot) in effect.slots.iter().enumerate() {
             for &(stage, priority) in stages {
                 let route_stage = route_stage(stage);
+                if let Some(array_skills) = &array_skills
+                    && route_stage == SetupStage::BuffSync
+                    && array_skills.contains(&(owner_uid, skill_id))
+                        != (stage == SetupStage::DefenderArraySync)
+                {
+                    continue;
+                }
                 for key in keys(
                     slot,
                     route_stage,

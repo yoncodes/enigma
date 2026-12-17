@@ -79,7 +79,7 @@ condition_definitions! {
     [18301] "HasBuff" => buff::first_status_present, filters_behavior_targets(event_trigger(EventKind::SmallRoundEnd, None));
     [18302] "HasBuff" => buff::first_status_present, event_trigger(EventKind::RoundEnd, None);
     [18304] "HasBuff" => buff::primary_status_present, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
-    [19104] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::BuffSync, 0, &[]));
+    [19104] "HasBuffId" => buff::buff_present, defender_setup_after_power_clear(filters_behavior_targets(setup_route(SetupStage::BuffSync, 0, &[])));
     [19105] "HasBuffId" => buff::buff_present, late_round_start_card(filters_behavior_targets(setup_route(SetupStage::AfterRoundStart, 0, &[])), &[ADD_DEVICE_POWER_KEY]);
     [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19107] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::ActionQueueCommitted, None));

@@ -299,15 +299,74 @@ pub fn run_round_sync_setup_in_owner_order(
     context: TargetContext,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
-    run_sync_setup_in_owner_order(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        owner_uids,
-        &[(SetupStage::BuffSync, 0), (SetupStage::RoundStartLate, 0)],
-        SetupSkillFilter::SideRoundStart(1),
-        true,
-        SetupFrameContainer::RoundPhase,
-        DefenderCardCleanupOwner::ScheduledRoundPhase,
-    )
+    const SCHEDULE: &[(SetupStage, i32)] =
+        &[(SetupStage::BuffSync, 0), (SetupStage::RoundStartLate, 0)];
+
+    let mut result = DrainResult::default();
+    for owner_uid in owner_uids {
+        for &(stage, priority) in SCHEDULE {
+            let skill_filter = if stage == SetupStage::RoundStartLate {
+                SetupSkillFilter::SideRoundStart(1)
+            } else {
+                SetupSkillFilter::All
+            };
+            let owner_result = run_skill_then_buff_act_setup_stage_filtered(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                crate::engine::runtime::drain::entry::setup::SetupSelection {
+                    stage,
+                    priority,
+                    owner_uids: Some(std::slice::from_ref(owner_uid)),
+                    excluded_owner_uids: &[],
+                },
+                false,
+                skill_filter,
+                true,
+                SetupFrameContainer::RoundPhase,
+                DefenderCardCleanupOwner::ScheduledRoundPhase,
+            )?;
+            result.outcomes.extend(owner_result.outcomes);
+            result.events.extend(owner_result.events);
+            result.frames.extend(owner_result.frames);
+        }
+    }
+
+    let defender_action_owners = pool.defender_action_owner_uids(&managers.hp);
+    let exclude_settled_defender_buff_sync =
+        |subscriber: &crate::engine::skill::subscriber::SetupSubscriber,
+         _: &crate::engine::skill::effect::slot::SkillEffectSlot| {
+            !(defender_action_owners.contains(&subscriber.owner_uid)
+                && crate::engine::skill::condition::registry::find_key(
+                    subscriber.key.opcode,
+                    subscriber.key.type_name,
+                )
+                .is_some_and(|definition| definition.defender_setup_after_power_clear))
+        };
+
+    for &(stage, priority) in SCHEDULE {
+        let skill_filter = if stage == SetupStage::RoundStartLate {
+            SetupSkillFilter::SideRoundStart(1)
+        } else {
+            SetupSkillFilter::Select(&exclude_settled_defender_buff_sync)
+        };
+        let remaining = run_skill_then_buff_act_setup_stage_filtered(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            crate::engine::runtime::drain::entry::setup::SetupSelection {
+                stage,
+                priority,
+                owner_uids: (stage == SetupStage::RoundStartLate).then_some([].as_slice()),
+                excluded_owner_uids: owner_uids,
+            },
+            stage == SetupStage::RoundStartLate,
+            skill_filter,
+            true,
+            SetupFrameContainer::RoundPhase,
+            DefenderCardCleanupOwner::ScheduledRoundPhase,
+        )?;
+        result.outcomes.extend(remaining.outcomes);
+        result.events.extend(remaining.events);
+        result.frames.extend(remaining.frames);
+    }
+    Ok(result)
 }
 
 fn run_sync_setup_in_owner_order(
