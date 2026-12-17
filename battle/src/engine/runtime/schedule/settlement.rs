@@ -7,6 +7,15 @@ pub enum SettlementSide {
     Defender,
 }
 
+impl SettlementSide {
+    const fn defender_card_cleanup(self) -> drain::DefenderCardCleanupOwner {
+        match self {
+            Self::Attacker => drain::DefenderCardCleanupOwner::ScheduledRoundPhase,
+            Self::Defender => drain::DefenderCardCleanupOwner::DeathAction,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SettlementStep {
     OwnerEvent(EventKind),
@@ -57,13 +66,15 @@ pub fn run_attacker_round_end(
     let mut owners = entity_owners;
     owners.extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     owners.push(crate::engine::fight::rules::ATTACKER_SIDE_UID);
+    let cleanup = SettlementSide::Attacker.defender_card_cleanup();
     append(
         &mut result,
-        drain::run_grouped_owner_event_lanes(
+        drain::run_grouped_owner_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::SmallRoundEnd),
             &owners,
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+            cleanup,
         )?,
     );
     append(
@@ -80,11 +91,12 @@ pub fn run_attacker_round_end(
     );
     append(
         &mut result,
-        drain::run_group_event(
+        drain::run_group_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::RoundEnd),
-            drain::ReactionLane::BuffActs,
+            &[drain::ReactionLane::BuffActs],
             Some(&owners),
+            cleanup,
         )?,
     );
     append(
@@ -217,18 +229,21 @@ pub fn run_finished_attacker_settlement(
     let version = managers.fight_version();
     let access = BattleAccess::new(managers, pool, catalog, determinism, context);
     let small_round_end = BattleEvent::Kind(EventKind::SmallRoundEnd);
+    let cleanup = SettlementSide::Attacker.defender_card_cleanup();
     let mut result = match version {
-        FightVersion::V7 => drain::run_grouped_owner_event_lanes(
+        FightVersion::V7 => drain::run_grouped_owner_event_lanes_with_cleanup(
             access,
             small_round_end,
             &owners,
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+            cleanup,
         )?,
-        _ => drain::run_group_event(
+        _ => drain::run_group_event_lanes_with_cleanup(
             access,
             small_round_end,
-            drain::ReactionLane::BuffActs,
+            &[drain::ReactionLane::BuffActs],
             Some(&owners),
+            cleanup,
         )?,
     };
     append(
@@ -496,6 +511,7 @@ pub fn run_entity_settlement(
         SettlementSide::Attacker => ATTACKER_SETTLEMENT,
         SettlementSide::Defender => DEFENDER_SETTLEMENT,
     };
+    let cleanup = side.defender_card_cleanup();
     let mut result = DrainResult::default();
     let mut settlement_changes = Vec::new();
     let mut active_owner_uids = owner_uids
@@ -510,17 +526,19 @@ pub fn run_entity_settlement(
             SettlementStep::OwnerEvent(kind) => {
                 let event = BattleEvent::Kind(*kind);
                 if *kind == EventKind::RoundEndAfterSettlement {
-                    let mut result = drain::run_grouped_owner_event(
+                    let mut result = drain::run_grouped_owner_event_lanes_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
                         event.clone(),
                         &active_owner_uids,
-                        drain::ReactionLane::BuffActs,
+                        &[drain::ReactionLane::BuffActs],
+                        cleanup,
                     )?;
-                    let mut skills = drain::run_grouped_owner_event(
+                    let mut skills = drain::run_grouped_owner_event_lanes_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
                         event.clone(),
                         &active_owner_uids,
-                        drain::ReactionLane::Skills,
+                        &[drain::ReactionLane::Skills],
+                        cleanup,
                     )?;
                     if skills.events.first() == Some(&event) {
                         skills.events.remove(0);
@@ -532,30 +550,29 @@ pub fn run_entity_settlement(
                         .duration_targets(take_stage, &active_owner_uids);
                     append(
                         &mut result,
-                        drain::run_settlement_tail(
-                            managers,
-                            pool,
-                            catalog,
-                            determinism,
-                            context,
+                        drain::run_settlement_tail_with_cleanup(
+                            BattleAccess::new(managers, pool, catalog, determinism, context),
                             &active_owner_uids,
                             super::duration::owned_duration_ops(take_stage, targets),
+                            cleanup,
                         )?,
                     );
                     result
                 } else {
-                    let mut result = drain::run_grouped_owner_event(
+                    let mut result = drain::run_grouped_owner_event_lanes_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
                         event.clone(),
                         &active_owner_uids,
-                        drain::ReactionLane::Skills,
+                        &[drain::ReactionLane::Skills],
+                        cleanup,
                     )?;
                     if *kind == EventKind::RoundEndEntitySettlement {
-                        let mut buff_acts = drain::run_grouped_owner_event(
+                        let mut buff_acts = drain::run_grouped_owner_event_lanes_with_cleanup(
                             BattleAccess::new(managers, pool, catalog, determinism, context),
                             event.clone(),
                             &active_owner_uids,
-                            drain::ReactionLane::BuffActs,
+                            &[drain::ReactionLane::BuffActs],
+                            cleanup,
                         )?;
                         if buff_acts.events.first() == Some(&event) {
                             buff_acts.events.remove(0);

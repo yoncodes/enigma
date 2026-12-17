@@ -844,3 +844,215 @@ fn configured_wave_advances_before_the_next_round_cue() {
         .unwrap();
     assert!(wave < round);
 }
+
+#[test]
+fn attacker_round_end_buff_act_defeat_defers_defender_card_cleanup_until_after_deal() {
+    assert_deferred_round_end_defender_card_cleanup(false);
+}
+
+#[test]
+fn attacker_round_end_entity_settlement_defeat_defers_defender_card_cleanup_until_after_deal() {
+    assert_deferred_round_end_defender_card_cleanup(true);
+}
+
+fn assert_deferred_round_end_defender_card_cleanup(entity_settlement_passive: bool) {
+    crate::test_support::init_config();
+
+    let entity = |uid, team_type, position, current_hp, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(current_hp),
+        buffs,
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let attacker_buffs = if entity_settlement_passive {
+        Vec::new()
+    } else {
+        vec![sonettobuf::BuffInfo {
+            uid: Some(100),
+            buff_id: Some(31280115),
+            layer: Some(1),
+            duration: Some(2),
+            from_uid: Some(10),
+            ..Default::default()
+        }]
+    };
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        cur_round: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 100, attacker_buffs)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, 1, 10, Vec::new()),
+                entity(-2, 2, 2, 100, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let kill_slot = |conditions: Vec<ParsedCondition>| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
+            TargetRequest {
+                code: 210,
+                raw: Vec::new(),
+            },
+        );
+        slot.conditions = conditions;
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
+    let skill_id = if entity_settlement_passive {
+        let skill_id = 9_900_082;
+        runtime.catalog.insert(ParsedSkillEffect {
+            skill_id,
+            slots: vec![kill_slot(vec![ParsedCondition {
+                opcode: 303,
+                type_name: "None".to_owned(),
+                kind: ParsedConditionKind::None(NoneMode::RoundEndEntitySettlement),
+                raw_args: Vec::new(),
+            }])],
+        });
+        runtime.managers.battle_rule.extend_owned_skills([
+            crate::engine::fight::rules::OwnedBattleSkill {
+                owner_uid: 10,
+                skill_id,
+            },
+        ]);
+        skill_id
+    } else {
+        let skill_id = 31280151;
+        runtime.catalog.insert(ParsedSkillEffect {
+            skill_id,
+            slots: vec![kill_slot(Vec::new())],
+        });
+        skill_id
+    };
+    runtime.catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: Vec::new(),
+    });
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: Vec::new(),
+                draw_pile: vec![sonettobuf::CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(100),
+                    ..Default::default()
+                }],
+                deck_num: 1,
+            },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                    key: crate::engine::skill::rule::DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: [-1, -2]
+                    .into_iter()
+                    .map(|uid| sonettobuf::CardInfo {
+                        uid: Some(uid),
+                        skill_id: Some(100),
+                        target_uid: Some(10),
+                        ..Default::default()
+                    })
+                    .collect(),
+            },
+        ))
+        .unwrap();
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+
+    fn collect_effects(step: &sonettobuf::FightStep, out: &mut Vec<(Option<i32>, Option<i64>)>) {
+        for effect in &step.act_effect {
+            out.push((effect.effect_type, effect.target_id));
+            if let Some(nested) = effect.fight_step.as_ref() {
+                collect_effects(nested, out);
+            }
+        }
+    }
+
+    fn step_has_effect(
+        step: &sonettobuf::FightStep,
+        kind: sonettobuf::effect_type_enum::EffectType,
+        target_uid: i64,
+    ) -> bool {
+        step.act_effect.iter().any(|effect| {
+            (effect.effect_type == Some(kind as i32) && effect.target_id == Some(target_uid))
+                || effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|nested| step_has_effect(nested, kind, target_uid))
+        })
+    }
+
+    fn find_skill_step(
+        step: &sonettobuf::FightStep,
+        skill_id: i32,
+    ) -> Option<&sonettobuf::FightStep> {
+        if step.act_type == Some(1) && step.act_id == Some(skill_id) {
+            return Some(step);
+        }
+        step.act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .find_map(|nested| find_skill_step(nested, skill_id))
+    }
+
+    let kill_step = round
+        .fight_step
+        .iter()
+        .find_map(|step| find_skill_step(step, skill_id))
+        .expect("round-end kill skill executes");
+    assert!(step_has_effect(
+        kill_step,
+        sonettobuf::effect_type_enum::EffectType::Dead,
+        -1
+    ));
+    assert!(!step_has_effect(
+        kill_step,
+        sonettobuf::effect_type_enum::EffectType::Removeentitycards,
+        -1
+    ));
+
+    let mut effects = Vec::new();
+    for step in &round.fight_step {
+        collect_effects(step, &mut effects);
+    }
+    let deal = effects
+        .iter()
+        .position(|&(kind, _)| {
+            kind == Some(sonettobuf::effect_type_enum::EffectType::Dealcard2 as i32)
+        })
+        .expect("round emits DEALCARD2 before EntityCardCleanup");
+    let remove_cards = effects
+        .iter()
+        .position(|&(kind, target)| {
+            kind == Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32)
+                && target == Some(-1)
+        })
+        .expect("round emits deferred REMOVEENTITYCARDS for defeated defender");
+    assert!(deal < remove_cards);
+    assert_eq!(runtime.managers.hp.current(-1), 0);
+    assert!(runtime.managers.hp.current(-2) > 0);
+    assert!(!effects.iter().any(|&(kind, target)| {
+        kind == Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32)
+            && target == Some(-2)
+    }));
+}
