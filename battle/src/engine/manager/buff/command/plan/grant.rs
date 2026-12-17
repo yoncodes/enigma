@@ -191,21 +191,6 @@ impl BuffManager {
             .ok_or(BuffCommandError::UnsupportedOccurrences(
                 request.child_uid_reservations,
             ))?;
-        if semantic_grant_allowed
-            && args.layer_specified
-            && stack_layer > 0
-            && !repeated_stack
-            && policy.uid.reserve_before_explicit_layer_apply
-            && policy.uid.allocation.uses_child_for_apply(args)
-            && !super::super::uid_policy::last_was_child(self, route.target_uid)
-        {
-            reserve_before =
-                reserve_before
-                    .checked_add(1)
-                    .ok_or(BuffCommandError::UnsupportedOccurrences(
-                        request.child_uid_reservations,
-                    ))?;
-        }
         let repeat = if force_instance {
             0
         } else {
@@ -276,6 +261,23 @@ impl BuffManager {
             && self
                 .added_history_for_owner(route.target_uid)
                 .contains(&route.buff_id);
+        if !self.uses_shared_uid_lane()
+            && action == GrantAction::Add
+            && semantic_grant_allowed
+            && args.layer_specified
+            && stack_layer > 0
+            && !repeated_stack
+            && policy.uid.reserve_before_explicit_layer_apply
+            && policy.uid.allocation.uses_child_for_apply(args)
+            && !super::super::uid_policy::last_was_child(self, route.target_uid)
+        {
+            reserve_before =
+                reserve_before
+                    .checked_add(1)
+                    .ok_or(BuffCommandError::UnsupportedOccurrences(
+                        request.child_uid_reservations,
+                    ))?;
+        }
         if reserve_before == 0
             && !super::super::uid_policy::last_was_child(self, route.target_uid)
             && (readds_prior_instance || action == GrantAction::ReplaceExisting)
