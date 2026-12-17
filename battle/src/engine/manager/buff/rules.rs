@@ -214,7 +214,8 @@ impl BuffPolicy {
                 normal_reservations_before_reapply: definition.normal_reservations_before_reapply(),
                 normal_reservations_after_first_apply: definition
                     .normal_reservations_after_first_apply(),
-                reserve_normal_on_kept_reapply: definition.reserves_normal_uid_on_kept_reapply(),
+                reserve_normal_on_kept_reapply:
+                    super::uid_policy::reserves_normal_uid_on_kept_reapply(definition),
                 reserve_after_first_apply: definition.reserves_child_after_first_apply(),
                 reserve_before_explicit_layer_apply: definition
                     .reserves_child_before_explicit_layer_apply(),

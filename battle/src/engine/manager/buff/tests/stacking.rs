@@ -912,7 +912,7 @@ fn include_type_two_grant_never_prolongs_a_permanent_family_member() {
 }
 
 #[test]
-fn timed_channel_with_empty_include_types_retains_existing_without_uid_reservation() {
+fn timed_channel_with_empty_include_types_retains_existing_and_reserves_normal_uid() {
     init_config();
     let hp = HpManager::default();
     let mut manager = BuffManager::default();
@@ -943,10 +943,11 @@ fn timed_channel_with_empty_include_types_retains_existing_without_uid_reservati
     assert!(repeat.rejected.is_none());
     assert_eq!(manager.snapshot(10, 2), Some(before));
 
-    // Kept timed Channel re-grants must not consume a normal UID (matches Battle12 UIDs 1540..1545).
-    // Seeded UID 2 sets NORMAL_UID_STEP=2 allocator to 4 without any reservation on the repeat.
+    // Kept timed Channel re-grants reserve 1 normal UID (+2) on battle=116320001 round 3:
+    // 31200193 (1540) -> 31200142 child (1541) -> kept 31200193 (+2 -> 1543) -> 31200142 child (1544)
+    // -> 103370071 child (1545) -> 433031 normal (1547).
     let next = manager.add_replacing_excluded(&hp, 10, 10, 101, 0);
-    assert_eq!(next.added.unwrap().buff.uid, Some(4));
+    assert_eq!(next.added.unwrap().buff.uid, Some(6));
 
     // Negative control: includeTypes=1 replaces existing Channel.
     manager.add_replacing_excluded(&hp, 10, 10, 31280115, 0);
