@@ -1,7 +1,13 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::engine::skill::behavior::classify::{BehaviorKey, BehaviorSpec};
+use crate::engine::{
+    event::kind::EventKind,
+    skill::{
+        action::SkillPhase,
+        behavior::classify::{BehaviorKey, BehaviorKind, BehaviorSpec},
+    },
+};
 
 #[test]
 fn registry_has_unique_exact_keys() {
