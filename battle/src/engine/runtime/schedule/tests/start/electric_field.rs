@@ -232,3 +232,71 @@ fn electric_field_attached_after_the_early_pass_still_runs() {
     assert!(grant < deployment);
     assert_eq!(managers.field.get(1).unwrap().create_uid, 10);
 }
+
+#[test]
+fn electric_field_redeployment_precedes_early_round_start_rules_on_later_rounds() {
+    init_config();
+    let entity = |uid, team_type, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, vec![31320140])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, vec![103374116])],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+
+    let settled = crate::engine::runtime::schedule::start::settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 4,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+
+    let deployments = settled
+        .steps
+        .events
+        .iter()
+        .enumerate()
+        .filter_map(|(index, event)| match event {
+            BattleEvent::FieldChanged(change)
+                if change.kind == FieldChangeKind::Deployed && change.field_id == 30001 =>
+            {
+                Some(index)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(deployments.len(), 1);
+    let early_grant = settled
+        .steps
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 103374118),
+        )
+        .expect("missing early round-start marker 103374118");
+    assert!(
+        deployments[0] < early_grant,
+        "initial electric field redeployment must precede early round-start rules on later rounds"
+    );
+}

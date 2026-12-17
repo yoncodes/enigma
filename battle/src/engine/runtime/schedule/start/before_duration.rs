@@ -42,6 +42,22 @@ pub(super) fn run_round_start_before_duration(
         })
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
+    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
+    if Side::Attacker.is(team) && policy.version == crate::engine::fight::versions::FightVersion::V7
+    {
+        let mut initial_fields = drain::OpeningFields::default();
+        append(
+            &mut result,
+            initial_fields.deploy(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &setup_owner_uids,
+            )?,
+        );
+    }
     let defender_conditions = Side::Defender.is(team);
     let defender_condition_owners = defender_conditions
         .then(|| super::super::settlement::defender_round_owner_uids(pool, managers));
@@ -127,7 +143,6 @@ pub(super) fn run_round_start_before_duration(
             &setup_owner_uids,
         )?,
     );
-    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let lane = if split_settlement && policy.defer_after_reaction_channel_to_stage_104 {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
     } else {
