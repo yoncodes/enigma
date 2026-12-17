@@ -153,13 +153,32 @@ fn source_opening_and_pre_effect_reactions_precede_action_cost() {
         &SkillOpTrigger::Active,
     )
     .unwrap();
-    assert!(immediate.ops.iter().any(|emission| matches!(
-        &emission.op,
-        RuleOp::BeginSkillAction {
-            lifecycle: crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action),
-            cost: crate::engine::manager::ex_point::ExPointCommand::Spend(change),
-        } if action.phase == SkillPhase::Immediate && change.delta == -5
-    )));
+    let completed = immediate
+        .ops
+        .iter()
+        .position(|emission| {
+            matches!(
+                &emission.op,
+                RuleOp::SkillLifecycle(
+                    crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action)
+                ) if action.phase == SkillPhase::Immediate
+            )
+        })
+        .expect("immediate phase completion");
+    let payment = immediate
+        .ops
+        .iter()
+        .position(|emission| {
+            matches!(
+                &emission.op,
+                RuleOp::PaySkillAction {
+                    cost: crate::engine::manager::ex_point::ExPointCommand::Spend(change),
+                    ..
+                } if change.delta == -5
+            )
+        })
+        .expect("immediate payment op");
+    assert!(completed < payment);
     assert_eq!(execution.moxie_spent, 5);
 }
 
@@ -253,20 +272,32 @@ fn paid_skill_prepares_effects_between_immediate_commands_and_payment() {
             )
         })
         .unwrap();
-    let lifecycle = emission
+    let completed = emission
         .ops
         .iter()
         .position(|emission| {
             matches!(
                 &emission.op,
-                RuleOp::BeginSkillAction {
-                    lifecycle: crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action),
-                    cost: crate::engine::manager::ex_point::ExPointCommand::Spend(change),
-                } if action.phase == SkillPhase::Immediate && change.delta == -5
+                RuleOp::SkillLifecycle(
+                    crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action)
+                ) if action.phase == SkillPhase::Immediate
             )
         })
         .unwrap();
-    assert!(command < prepared && prepared < lifecycle);
+    let payment = emission
+        .ops
+        .iter()
+        .position(|emission| {
+            matches!(
+                &emission.op,
+                RuleOp::PaySkillAction {
+                    cost: crate::engine::manager::ex_point::ExPointCommand::Spend(change),
+                    ..
+                } if change.delta == -5
+            )
+        })
+        .unwrap();
+    assert!(command < completed && completed < prepared && prepared < payment);
 
     let continuation = emission.continuation.expect("Immediate phase continuation");
     let continuation_emission = emit_ops(
