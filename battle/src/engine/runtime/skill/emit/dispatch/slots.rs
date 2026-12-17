@@ -412,7 +412,12 @@ pub(super) fn emit(
                 inherits_action_targets,
             );
         let condition_uses_hit_targets = behavior_target_source
-            == crate::engine::skill::condition::registry::BehaviorTargetSource::HitTargets;
+            == crate::engine::skill::condition::registry::BehaviorTargetSource::HitTargets
+            || (behavior_target_source
+                == crate::engine::skill::condition::registry::BehaviorTargetSource::Resolved
+                && crate::engine::skill::condition::registry::conditions_use_hit_targets(
+                    &conditions,
+                ));
         let event_subject = (slot.target_from_condition
             && behavior_target_source
                 == crate::engine::skill::condition::registry::BehaviorTargetSource::EventSubject

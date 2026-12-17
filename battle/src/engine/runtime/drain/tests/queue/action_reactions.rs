@@ -1246,6 +1246,166 @@ fn extra_attack_grants_disguise_dissolved_after_damage() {
 }
 
 #[test]
+fn truth_tempered_extra_attack_skips_targets_killed_by_the_attack() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, buffs| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let truth_tempered = || BuffInfo {
+        uid: Some(30),
+        buff_id: Some(31350141),
+        from_uid: Some(11),
+        duration: Some(2),
+        ..Default::default()
+    };
+    let run_cast = |defenders: Vec<FightEntityInfo>, skill_id, explicit_target: Option<i64>| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![entity(10, 100_000, vec![truth_tempered()])],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: defenders,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], [31350141]);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        if let Some(target_uid) = explicit_target {
+            invocation.target = SkillTarget::Explicit(target_uid);
+        }
+        invocation.extra_skill_kind =
+            Some(crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction);
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        let has_step = crate::engine::packet::timeline::project_test(&result.frames)
+            .unwrap()
+            .into_iter()
+            .find(|step| step.act_id == Some(skill_id))
+            .is_some_and(|step| {
+                step.act_effect.iter().any(|effect| {
+                    effect
+                        .fight_step
+                        .as_ref()
+                        .is_some_and(|child| child.act_id == Some(31350191))
+                })
+            });
+        (managers, has_step)
+    };
+
+    let (single_managers, single_step) =
+        run_cast(vec![entity(-1, 1, Vec::new())], 31090111, Some(-1));
+    assert!(!single_step);
+    assert_eq!(single_managers.buff.buff_id_amount(-1, 31350151), 2);
+
+    let (mass_managers, mass_step) = run_cast(
+        vec![entity(-1, 100_000, Vec::new()), entity(-2, 1, Vec::new())],
+        31350152,
+        None,
+    );
+    assert!(mass_step);
+    assert_eq!(mass_managers.buff.buff_id_amount(-1, 31350151), 4);
+    assert_eq!(mass_managers.buff.buff_id_amount(-2, 31350151), 2);
+}
+
+#[test]
+fn direct_use_skill_two_inherits_configured_extra_action_for_626208() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, buffs| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let truth_tempered = BuffInfo {
+        uid: Some(30),
+        buff_id: Some(31350141),
+        from_uid: Some(11),
+        duration: Some(2),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 100_000, vec![truth_tempered])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 100_000, Vec::new()), entity(-2, 1, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30865143], [31350141]);
+    let invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30865143,
+    }
+    .into();
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+    let has_step = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .into_iter()
+        .find(|step| step.act_id == Some(30865143))
+        .is_some_and(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|child| child.act_id == Some(31350191))
+            })
+        });
+    assert!(has_step);
+    assert_eq!(managers.buff.buff_id_amount(-1, 31350151), 4);
+    assert_eq!(managers.buff.buff_id_amount(-2, 31350151), 2);
+}
+
+#[test]
 fn fallback_single_target_skill_triggers_single_target_psychube() {
     crate::test_support::init_config();
     let entity = |uid, passive_skill| FightEntityInfo {

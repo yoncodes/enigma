@@ -589,6 +589,15 @@ pub fn conditions_use_active_skill_target_group(conditions: &[ParsedCondition]) 
     .is_some()
 }
 
+pub fn conditions_use_hit_targets(conditions: &[ParsedCondition]) -> bool {
+    super::query::find(conditions, &|condition| {
+        find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
+            definition.behavior_target_source == BehaviorTargetSource::HitTargets
+        })
+    })
+    .is_some()
+}
+
 pub fn attack_modifier_side(conditions: &[ParsedCondition]) -> Option<AttackModifierSide> {
     conditions
         .iter()

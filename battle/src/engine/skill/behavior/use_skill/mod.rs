@@ -488,7 +488,7 @@ impl BehaviorHandler for Handler {
                 context.target_uid,
             )]),
             BehaviorKind::DirectUseSkill2 => {
-                let [skill_id, _, _, extra_kind] = behavior.args.as_slice() else {
+                let [skill_id, _, _, _] = behavior.args.as_slice() else {
                     return None;
                 };
                 if *skill_id <= 0 {
@@ -502,7 +502,6 @@ impl BehaviorHandler for Handler {
                     .into();
                 invocation.target =
                     crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
-                invocation.extra_skill_kind = skill_kind_from_is_extra(*extra_kind);
                 Some(vec![RuleOp::Skill(invocation)])
             }
             BehaviorKind::DirectUseSkillPrev => {

@@ -61,7 +61,7 @@ fn active_extra_action_after_damage_kind_keeps_its_exact_route() {
     );
     assert_eq!(
         definition.behavior_target_source,
-        BehaviorTargetSource::ActiveSkillTargets
+        BehaviorTargetSource::HitTargets
     );
     for invalid in [
         vec![],
