@@ -214,7 +214,7 @@ pub(super) fn run_player_card_ops(
         if let PlayerCardOp::Play(play) = &op {
             let card = managers
                 .card
-                .check_play_permission(play.hand_index, play.choice.as_ref())
+                .check_play_permission(play.hand_index, play.choice.as_deref())
                 .map_err(|error| DrainError::Command(error.into()))?;
             crate::engine::manager::card::CardPlay::check_choice(
                 card,

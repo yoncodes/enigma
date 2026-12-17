@@ -159,7 +159,7 @@ pub(super) fn player_ops_from_commands(
                 hand_index: card_index,
                 target_uid,
                 chosen_skill_id,
-                choice: determinism.take_card_play(),
+                choice: determinism.take_card_play().map(Box::new),
                 recorded_skill,
             }),
         })

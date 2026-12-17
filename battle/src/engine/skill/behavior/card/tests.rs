@@ -343,23 +343,25 @@ fn queued_skill_card_uses_committed_rank_threshold_and_next_queue_index() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Card(CardCommand::QueueUseCard(
-            CardQueueUse {
-                card_index: 5,
-                card,
-                team_type: 1,
-                action: Some(SkillInvocation {
-                    plan: SkillRequest {
-                        source_uid: -1,
-                        skill_id: 30970172,
-                    },
-                    mode: SkillExecutionMode::Active,
-                    target: crate::engine::skill::action::SkillTarget::Configured,
+        [RuleOp::Command(BattleCommand::Card(CardCommand::QueueUseCard(queue)))]
+            if matches!(
+                queue.as_ref(),
+                CardQueueUse {
+                    card_index: 5,
+                    card,
+                    team_type: 1,
+                    action: Some(SkillInvocation {
+                        plan: SkillRequest {
+                            source_uid: -1,
+                            skill_id: 30970172,
+                        },
+                        mode: SkillExecutionMode::Active,
+                        target: crate::engine::skill::action::SkillTarget::Configured,
+                        ..
+                    }),
                     ..
-                }),
-                ..
-            }
-        )))] if card.skill_id == Some(30970172) && card.hero_id == Some(1)
+                } if card.skill_id == Some(30970172) && card.hero_id == Some(1)
+            )
     ));
 }
 

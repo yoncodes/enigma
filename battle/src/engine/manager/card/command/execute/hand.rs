@@ -205,13 +205,13 @@ pub(super) fn play(
     {
         return Err(CardCommandError::InvalidPlaySkill);
     }
-    manager.check_play_permission(play.hand_index, play.choice.as_ref())?;
+    manager.check_play_permission(play.hand_index, play.choice.as_deref())?;
     let played = manager
         .play_card(
             play.hand_index,
             play.target_uid,
             play.chosen_skill_id,
-            play.choice,
+            play.choice.map(|choice| *choice),
             play.recorded_skill,
         )
         .ok_or(CardCommandError::PlayedCardNotFound)?;

@@ -199,7 +199,7 @@ pub struct CardPlay {
     pub hand_index: usize,
     pub target_uid: Option<i64>,
     pub chosen_skill_id: Option<i32>,
-    pub choice: Option<CardPlayChoice>,
+    pub choice: Option<Box<CardPlayChoice>>,
     pub recorded_skill: Option<crate::engine::skill::action::SkillRequest>,
 }
 
@@ -457,7 +457,6 @@ pub struct CardUnlockHedone {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
 pub enum CardCommand {
     Setup(CardSetup),
     PreserveRefillFloor,
@@ -599,7 +598,7 @@ pub enum CardCommand {
         origin: CommandOrigin,
         buff_uid: i64,
     },
-    QueueUseCard(CardQueueUse),
+    QueueUseCard(Box<CardQueueUse>),
     QueueAssistAction {
         origin: CommandOrigin,
         card: CardInfo,

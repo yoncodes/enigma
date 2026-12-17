@@ -18,12 +18,10 @@ fn positive_bloodtithe_gain_advances_the_configured_skill_threshold() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::ThresholdSkill(ThresholdSkillCommand {
-            threshold: 6000,
-            delta: 1000,
-            invocation,
-            ..
-        }))] if invocation.plan.skill_id == 31200192
+        [RuleOp::Command(BattleCommand::ThresholdSkill(command))]
+            if command.threshold == 6000
+                && command.delta == 1000
+                && command.invocation.plan.skill_id == 31200192
     ));
 }
 

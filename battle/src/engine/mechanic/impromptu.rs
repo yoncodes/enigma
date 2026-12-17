@@ -326,7 +326,7 @@ pub fn action_queue_committed_rule_ops(
         && let Some(origin) = buff_act::feature_command_origin(tag)
     {
         ops.push(RuleOp::Command(BattleCommand::Card(
-            CardCommand::QueueUseCard(CardQueueUse {
+            CardCommand::QueueUseCard(Box::new(CardQueueUse {
                 origin,
                 card_index: action_count as i32 + 1,
                 card: definition.card(emitter_uid),
@@ -334,7 +334,7 @@ pub fn action_queue_committed_rule_ops(
                 source_skill_id: 0,
                 reserve_id: 0,
                 action: None,
-            }),
+            })),
         )));
     }
     ops

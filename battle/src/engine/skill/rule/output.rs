@@ -99,7 +99,6 @@ impl EffectMarker {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
 pub enum BattleCommand {
     Buff(BuffCommand),
     BuffBatch(Vec<BuffCommand>),
@@ -178,7 +177,7 @@ pub enum BattleCommand {
     Upgrade(UpgradeCommand),
     ToughnessRecover(ToughnessRecover),
     ToughnessRecord(ToughnessRecord),
-    ThresholdSkill(ThresholdSkillCommand),
+    ThresholdSkill(Box<ThresholdSkillCommand>),
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendCommand),
 }
 
@@ -197,7 +196,6 @@ impl DeathEventGroup {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
 pub enum RuleOp {
     Command(BattleCommand),
     Publish(crate::engine::event::payload::BattleEvent),

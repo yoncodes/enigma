@@ -209,7 +209,6 @@ fn run_player_phase_inner(
     )
 }
 
-#[allow(clippy::large_enum_variant)]
 enum PlayerCardOp {
     Move {
         from_index: usize,

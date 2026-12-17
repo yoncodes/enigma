@@ -242,7 +242,7 @@ fn queued_skill_card_ops(
             action.card_index = card_index;
             action.mode = SkillExecutionMode::Active;
             Some(RuleOp::Command(BattleCommand::Card(
-                CardCommand::QueueUseCard(CardQueueUse {
+                CardCommand::QueueUseCard(Box::new(CardQueueUse {
                     origin: super::command_origin(behavior)?,
                     card_index,
                     card,
@@ -250,7 +250,7 @@ fn queued_skill_card_ops(
                     source_skill_id: 0,
                     reserve_id: 0,
                     action: Some(action),
-                }),
+                })),
             )))
         })
         .collect()
