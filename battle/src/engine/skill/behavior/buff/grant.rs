@@ -92,11 +92,13 @@ pub(super) fn expand_repeated_replace_grants(command: BuffCommand) -> Vec<BuffCo
         occurrences: 1,
         ..grant
     };
-    let single_command = match command {
+    let first = match command {
         BuffCommand::GrantOnDeath(_) => BuffCommand::GrantOnDeath(single),
         _ => BuffCommand::Grant(single),
     };
-    vec![single_command; grant.occurrences as usize]
+    std::iter::once(first)
+        .chain((1..grant.occurrences).map(|_| BuffCommand::GrantUsingChildUid(single)))
+        .collect()
 }
 
 #[derive(Clone, Copy)]

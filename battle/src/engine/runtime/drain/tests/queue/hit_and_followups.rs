@@ -1334,10 +1334,9 @@ fn repeated_replace_existing_grant_allocates_distinct_uids_and_triggers_reaction
         assert_eq!(buff.buff_id, Some(ADVANCEMENT));
         assert_eq!(buff.layer.unwrap_or_default(), 0);
     }
-    assert_ne!(
-        added[0].buff.as_ref().unwrap().uid,
-        added[1].buff.as_ref().unwrap().uid
-    );
+    let first_uid = added[0].buff.as_ref().unwrap().uid.unwrap();
+    let second_uid = added[1].buff.as_ref().unwrap().uid.unwrap();
+    assert_eq!(second_uid, first_uid + 1);
     assert_eq!(
         first_effects
             .iter()

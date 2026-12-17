@@ -507,11 +507,14 @@ fn add_buff_expands_repeated_non_stackable_replace_grants_without_expanding_stac
     };
 
     let replace_ops = emit(&ParsedBehavior::new(1, "AddBuff", vec![30860131]));
-    assert_eq!(replace_ops.len(), 2);
-    for op in &replace_ops {
-        let RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) = op else {
-            panic!("expected BuffCommand::Grant, got {op:?}");
-        };
+    let [
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(first))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantUsingChildUid(second))),
+    ] = replace_ops.as_slice()
+    else {
+        panic!("expected [Grant, GrantUsingChildUid], got {replace_ops:?}");
+    };
+    for grant in [first, second] {
         assert_eq!(grant.buff_id, 30860131);
         assert_eq!(grant.amount, None);
         assert_eq!(grant.occurrences, 1);
