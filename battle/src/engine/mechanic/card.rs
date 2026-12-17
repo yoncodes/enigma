@@ -525,12 +525,16 @@ impl CardMechanic {
             })
     }
 
-    pub(crate) fn carried_team_cards(&self, managers: &BattleManagers) -> Vec<(i64, i32)> {
+    pub(crate) fn carried_team_cards(
+        &self,
+        managers: &BattleManagers,
+        pool: &TargetPool,
+    ) -> Vec<(i64, i32)> {
         let team_cards = managers.card.team_cards();
         if team_cards.is_empty() {
             return Vec::new();
         }
-        let ignores_draw_limit = self.round_draw_waiver(managers);
+        let ignores_draw_limit = self.round_draw_waiver(managers, pool);
         team_cards
             .iter()
             .filter(|card| ignores_draw_limit(card))
@@ -538,18 +542,21 @@ impl CardMechanic {
             .collect()
     }
 
-    pub(crate) fn round_draw_waiver(
+    pub(crate) fn round_draw_waiver<'a>(
         &self,
-        managers: &BattleManagers,
-    ) -> impl Fn(&CardInfo) -> bool {
+        managers: &'a BattleManagers,
+        pool: &'a TargetPool,
+    ) -> impl Fn(&CardInfo) -> bool + 'a {
         use crate::engine::skill::buff_act::registry;
 
         let features = if managers.fight_version() == FightVersion::V7 {
             managers
                 .buff
                 .active_features_where(&managers.hp, |opcode, name, _| {
-                    opcode.and_then(|opcode| registry::kind(opcode, name))
-                        == Some(BuffActKind::CardNotCalSize)
+                    matches!(
+                        opcode.and_then(|opcode| registry::kind(opcode, name)),
+                        Some(BuffActKind::CardNotCalSize | BuffActKind::EntityExSkillNotCalSize)
+                    )
                 })
         } else {
             Vec::new()
@@ -559,7 +566,12 @@ impl CardMechanic {
                 .zip(card.skill_id)
                 .is_some_and(|(owner_uid, skill_id)| {
                     features.iter().any(|feature| {
-                        feature.owner_uid == owner_uid && card_ignores_limit(feature, skill_id)
+                        feature.owner_uid == owner_uid
+                            && (card_ignores_limit(feature, skill_id)
+                                || (is_kind(feature, BuffActKind::EntityExSkillNotCalSize)
+                                    && pool.entity(owner_uid).is_some_and(|entity| {
+                                        CardMechanic.is_ultimate(managers, card, entity)
+                                    })))
                     })
                 })
         }

@@ -23,7 +23,7 @@ pub(super) fn v7_opening_ultimates(
     early: &[CardInfo],
 ) -> Vec<CardInfo> {
     let exempt = CardMechanic.special_team_cards(pool, managers, early);
-    let waives_draw = CardMechanic.round_draw_waiver(managers);
+    let waives_draw = CardMechanic.round_draw_waiver(managers, pool);
     pool.attacker_main
         .iter()
         .filter_map(|entity| {

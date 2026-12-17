@@ -185,7 +185,7 @@ fn run_card_refill(
             stage,
             CardRefillStage::AfterActions | CardRefillStage::RoundStart
         ) {
-            let ignores_draw_limit = card_mechanic.round_draw_waiver(managers);
+            let ignores_draw_limit = card_mechanic.round_draw_waiver(managers, pool);
             card_mechanic
                 .special_team_cards(pool, managers, managers.card.hand())
                 .into_iter()
