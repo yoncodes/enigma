@@ -214,3 +214,184 @@ fn terminal_field_transfer_reward_stays_with_its_owner_settlement() {
         )
     )));
 }
+
+#[test]
+fn electric_field_round_end_runs_after_side_owner_final_expiry() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                passive_skill: vec![31430144],
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(31430142),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                passive_skill: vec![109320102, 109320112],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(50019, "AddMagicCircle"),
+            },
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 30003,
+                    duration: 1,
+                },
+                create_uid: 10,
+                initial_level: 3,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+    managers
+        .buff
+        .execute(
+            &managers.hp,
+            crate::engine::manager::buff::BuffCommand::Grant(
+                crate::engine::manager::buff::BuffGrant {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(1, "AddBuff"),
+                    },
+                    source_uid: -1,
+                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    buff_id: 109320001,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                },
+            ),
+        )
+        .unwrap();
+
+    let result = run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        Vec::new(),
+    )
+    .unwrap();
+
+    let removed_side = result
+        .events
+        .iter()
+        .position(|event| matches!(event, BattleEvent::BuffRemoved(change) if change.buff_id == 109320001))
+        .unwrap();
+    let added_next_side = result
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 109320002),
+        )
+        .unwrap();
+    let added_marker = result
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 109320112),
+        )
+        .unwrap();
+    let field_removed = result
+        .events
+        .iter()
+        .position(|event| matches!(event, BattleEvent::FieldChanged(change) if change.kind == FieldChangeKind::Removed))
+        .unwrap();
+    let removed_field_buff = result
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffRemoved(change) if change.buff_id == 31430142),
+        )
+        .unwrap();
+    assert!(
+        removed_side < added_next_side
+            && added_next_side < field_removed
+            && field_removed < removed_field_buff
+    );
+    assert!(added_marker < field_removed);
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(steps.len(), 2, "steps={steps:#?}");
+    let children = &steps[0].act_effect;
+    let side_expiry_del = children
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(109320001)
+        })
+        .expect("side buff 109320001 expiry step");
+    let skill_102 = children
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| crate::test_support::find_step(step, 109320102).is_some())
+        })
+        .expect("109320102 step");
+    let skill_112 = children
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| crate::test_support::find_step(step, 109320112).is_some())
+        })
+        .expect("109320112 step");
+    let magic_circle_delete = children
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_effect.iter().any(|inner| {
+                    inner.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Magiccircledelete as i32)
+                })
+            })
+        })
+        .expect("Pulsing Field deletion step");
+    let enigma_cleanup = children
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| crate::test_support::find_step(step, 31430144).is_some())
+        })
+        .expect("Enigma 31430144 field removal cleanup step");
+    assert!(
+        side_expiry_del < skill_102
+            && skill_102 < skill_112
+            && skill_112 < magic_circle_delete
+            && magic_circle_delete < enigma_cleanup,
+        "expected side expiry ({side_expiry_del}, {skill_102}, {skill_112}) before Pulsing Field expiry ({magic_circle_delete}, {enigma_cleanup})"
+    );
+}

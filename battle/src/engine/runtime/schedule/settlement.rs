@@ -663,22 +663,6 @@ pub fn run_round_end_final_settlement(
     )?;
     let mut result = begin_round_phase(RoundPhase::RoundEndFinalSettlement);
     append_round_phase(&mut result, initial);
-    for command in managers.field.electric_round_end(managers.catalog()) {
-        append_round_phase(
-            &mut result,
-            drain::run_owned_command_group(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                [(
-                    FrameOwner::ElectricFieldDuration,
-                    RuleOp::Command(BattleCommand::Field(command)),
-                )],
-            )?,
-        );
-    }
     for team in [1, 2] {
         if let Some(advance) = crate::engine::mechanic::array_lifetime::advance(managers, team) {
             append_round_phase(
@@ -736,6 +720,22 @@ pub fn run_round_end_final_settlement(
             side_expiring,
         )?,
     );
+    for command in managers.field.electric_round_end(managers.catalog()) {
+        append_round_phase(
+            &mut result,
+            drain::run_owned_command_group(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [(
+                    FrameOwner::ElectricFieldDuration,
+                    RuleOp::Command(BattleCommand::Field(command)),
+                )],
+            )?,
+        );
+    }
     append_round_phase(
         &mut result,
         drain::run_grouped_owner_event(
