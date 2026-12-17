@@ -555,12 +555,16 @@ impl BattleRuntime {
                 schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &ai);
                 fight_steps.extend(project_result(ai, wire)?);
             }
+            let defender_settlement_context = crate::engine::skill::target::TargetContext {
+                defender_start_round: defender_context.defender_start_round,
+                ..settlement_context
+            };
             let after_ai_round_end = schedule::run_after_ai_round_end(
                 &mut self.managers,
                 &pool,
                 catalog,
                 &mut self.determinism,
-                settlement_context,
+                defender_settlement_context,
             )
             .map_err(|error| format!("{error:?}"))?;
             fight_steps.extend(project_result(after_ai_round_end, wire)?);

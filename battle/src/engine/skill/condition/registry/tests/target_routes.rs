@@ -974,7 +974,7 @@ fn entity_settlement_interval_keeps_period_then_start_order() {
                 "HeroRoundInterval",
                 &[period.to_string(), start.to_string()],
             ),
-            Some(ParsedConditionKind::RoundInterval {
+            Some(ParsedConditionKind::RoundStartInterval {
                 start_round: start,
                 period,
             })
