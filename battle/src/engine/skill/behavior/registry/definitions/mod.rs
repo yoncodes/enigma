@@ -7,7 +7,7 @@ mod mechanics;
 mod resources;
 
 pub(crate) use {
-    buffs::{ADD_BUFF_KEY, DIRECT_DISPEL_KEY},
+    buffs::{ADD_BUFF_KEY, DIRECT_DISPEL_KEY, FORCE_DISPEL_KEY},
     cards::{ADD_ACT_AND_CARD_LIMIT_KEY, FREE_ULTIMATE_KEY},
     combat::{
         ADD_SKILL_RATE_BY_TARGET_COUNT_KEY, ATTR_FIX_KEY, BLOODLUST_KEY, BUTTERFLY_DAMAGE_KEY,

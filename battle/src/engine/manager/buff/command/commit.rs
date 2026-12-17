@@ -1,7 +1,10 @@
 use super::*;
 use crate::engine::{
     event::payload::BuffExpiry,
-    skill::{behavior::registry::DIRECT_DISPEL_KEY, rule::RuleDomain},
+    skill::{
+        behavior::registry::{DIRECT_DISPEL_KEY, FORCE_DISPEL_KEY},
+        rule::RuleDomain,
+    },
 };
 
 impl BuffManager {
@@ -114,7 +117,7 @@ impl BuffManager {
                                 return Vec::new();
                             };
                             let mut removed = if origin.domain == RuleDomain::Behavior
-                                && origin.key == DIRECT_DISPEL_KEY
+                                && matches!(origin.key, DIRECT_DISPEL_KEY | FORCE_DISPEL_KEY)
                             {
                                 self.dispel_at(index, plan.config_effect)
                             } else {

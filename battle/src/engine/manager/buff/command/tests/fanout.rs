@@ -408,6 +408,71 @@ fn direct_dispel_removes_master_before_linked_children() {
 }
 
 #[test]
+fn force_dispel_removes_master_before_linked_children() {
+    crate::test_support::init_config();
+    let entity = |uid, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        buffs,
+        ..Default::default()
+    };
+    let buff = |buff_uid, buff_id| BuffInfo {
+        uid: Some(buff_uid),
+        from_uid: Some(10),
+        buff_id: Some(buff_id),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, vec![buff(1141, 31430142), buff(1142, 31430143)]),
+                entity(11, vec![buff(1143, 31430143)]),
+                entity(12, vec![buff(1144, 31430143)]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Remove(BuffRemove {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60010, "DisperseForce2"),
+                },
+                target_uid: 10,
+                selector: BuffRemoveSelector::ExactId(31430142),
+            }),
+        )
+        .unwrap();
+
+    let receipts = changes
+        .change
+        .removed
+        .iter()
+        .map(|change| (change.buff.uid, change.config_effect))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        receipts,
+        [
+            (Some(1141), 60010),
+            (Some(1142), 0),
+            (Some(1143), 0),
+            (Some(1144), 0),
+        ]
+    );
+    assert!(!manager.has_buff_id(10, 31430142));
+    for owner_uid in [10, 11, 12] {
+        assert!(!manager.has_buff_id(owner_uid, 31430143));
+    }
+}
+
+#[test]
 fn defeated_halo_emitter_removes_opposing_team_children() {
     crate::test_support::init_config();
     let entity = |uid, team_type| FightEntityInfo {
