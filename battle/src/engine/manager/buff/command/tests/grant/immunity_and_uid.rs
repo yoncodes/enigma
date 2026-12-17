@@ -443,6 +443,57 @@ fn child_uid_grant_refreshes_an_existing_single_buff() {
 }
 
 #[test]
+fn child_uid_grant_replaces_an_existing_replace_existing_buff() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let command = || {
+        BuffCommand::GrantUsingChildUid(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60037, "NotifyUpgradeHero"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 30860191,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    let first = manager.execute(&hp, command()).unwrap();
+    let first_uid = first.change.added.unwrap().buff.uid.unwrap();
+    let second = manager.execute(&hp, command()).unwrap();
+
+    assert!(second.change.refreshed.is_empty());
+    assert_eq!(second.change.removed.len(), 1);
+    assert_eq!(second.change.removed[0].buff.uid, Some(first_uid));
+    assert_eq!(
+        second
+            .change
+            .added
+            .as_ref()
+            .and_then(|added| added.buff.uid),
+        Some(first_uid + 1)
+    );
+}
+
+#[test]
 fn grant_snapshots_attribute_from_current_injury_bank() {
     crate::test_support::init_config();
     let fight = Fight {

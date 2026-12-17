@@ -222,15 +222,7 @@ impl BuffManager {
         } else if resisted {
             GrantAction::Reject(BuffRejection::Resisted)
         } else {
-            let action =
-                self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer);
-            if matches!(request.input, GrantInput::ChildUid { .. })
-                && action == GrantAction::ReplaceExisting
-            {
-                GrantAction::RefreshExisting
-            } else {
-                action
-            }
+            self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer)
         };
         let reapply_uid_reservations = if action == GrantAction::ReplaceExisting {
             definition
