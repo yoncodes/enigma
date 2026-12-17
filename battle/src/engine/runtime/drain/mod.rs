@@ -140,6 +140,7 @@ fn split_active_hit_event_groups(
     post_damage_expiry: &[BattleEvent],
 ) -> (Vec<Vec<BattleEvent>>, Vec<Vec<BattleEvent>>) {
     let mut immediate_groups = Vec::new();
+    let mut toughness_groups = Vec::new();
     let mut deferred_groups = Vec::new();
     for events in event_groups {
         let defers_hp_loss = events.iter().any(|event| {
@@ -153,22 +154,36 @@ fn split_active_hit_event_groups(
                     )
             )
         });
-        let (deferred, immediate): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
-            matches!(event, BattleEvent::Hit(_))
-                || post_damage_expiry.contains(event)
+        let mut immediate = Vec::new();
+        let mut toughness = Vec::new();
+        let mut deferred = Vec::new();
+        for event in events {
+            let is_deferred = matches!(event, BattleEvent::Hit(_))
+                || post_damage_expiry.contains(&event)
                 || defers_hp_loss
                     && matches!(
                         event,
                         BattleEvent::HpLost { .. } | BattleEvent::DamageShared { .. }
-                    )
-        });
+                    );
+            if is_deferred {
+                deferred.push(event);
+            } else if matches!(event, BattleEvent::ToughnessBroken { .. }) {
+                toughness.push(event);
+            } else {
+                immediate.push(event);
+            }
+        }
         if !immediate.is_empty() {
             immediate_groups.push(immediate);
+        }
+        if !toughness.is_empty() {
+            toughness_groups.push(toughness);
         }
         if !deferred.is_empty() {
             deferred_groups.push(deferred);
         }
     }
+    immediate_groups.extend(toughness_groups);
     (immediate_groups, deferred_groups)
 }
 

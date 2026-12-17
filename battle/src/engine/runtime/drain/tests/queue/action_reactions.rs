@@ -1686,3 +1686,143 @@ fn pickles_ultimate_career_check_buff_emits_in_after_damage_before_after_hit() {
     };
     assert!(moxie < other_buff && other_buff < clarified);
 }
+
+#[test]
+fn multi_target_active_hit_settles_deaths_before_toughness_break_reactions() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3114),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(5_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(1_000_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![118350001],
+                    toughness_value: Some(100),
+                    toughness_point: Some(1),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(118350001),
+                        uid: Some(200),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }],
+                    power_infos: vec![PowerInfo {
+                        power_id: Some(9),
+                        num: Some(0),
+                        max: Some(9),
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![109390014],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [311401351, 118350001, 109390014],
+        [],
+    );
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 311401351,
+    }
+    .into();
+    invocation.card_index = 1;
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.mode = SkillExecutionMode::Active;
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let attack = steps
+        .iter()
+        .find(|step| step.act_id == Some(311401351))
+        .expect("311401351 attack step missing");
+
+    let mut death_reaction_pos = None;
+    let mut dead_pos = None;
+    let mut toughness_skill_pos = None;
+    let mut toughness_buff_act_pos = None;
+    for (index, effect) in attack.act_effect.iter().enumerate() {
+        if effect.effect_type == Some(EffectType::Dead as i32) && effect.target_id == Some(-4) {
+            dead_pos = Some(index);
+        }
+        if let Some(step) = &effect.fight_step {
+            if step.act_id == Some(109390014) && death_reaction_pos.is_none() {
+                death_reaction_pos = Some(index);
+            }
+            if step.act_id == Some(118350001) {
+                let is_buff_act = step
+                    .act_effect
+                    .iter()
+                    .any(|inner| inner.effect_type == Some(EffectType::Buffactinfoupdate as i32));
+                if is_buff_act && toughness_buff_act_pos.is_none() {
+                    toughness_buff_act_pos = Some(index);
+                } else if !is_buff_act && toughness_skill_pos.is_none() {
+                    toughness_skill_pos = Some(index);
+                }
+            }
+        }
+    }
+
+    let death_reaction = death_reaction_pos.expect("109390014 death reaction missing");
+    let dead = dead_pos.expect("DEAD @-4 missing");
+    let toughness_skill = toughness_skill_pos.expect("118350001 ToughnessBroken skill missing");
+    let toughness_buff_act =
+        toughness_buff_act_pos.expect("118350001 ToughnessRecover buff act missing");
+    assert!(
+        death_reaction < dead && dead < toughness_skill && dead < toughness_buff_act,
+        "deaths must settle before toughness breaks: death_reaction={death_reaction}, dead={dead}, toughness_skill={toughness_skill}, toughness_buff_act={toughness_buff_act}"
+    );
+}

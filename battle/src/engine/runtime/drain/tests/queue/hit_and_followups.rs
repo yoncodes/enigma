@@ -109,6 +109,61 @@ fn active_hit_deferral_carries_its_primary_skill_hp_transaction() {
 }
 
 #[test]
+fn active_hit_split_places_toughness_breaks_after_deaths() {
+    let origin = CommandOrigin {
+        domain: RuleDomain::Skill,
+        key: DefinitionKey::new(1, "SkillDamage"),
+    };
+    let hit = |target_uid| {
+        BattleEvent::Hit(crate::engine::event::payload::HitEvent {
+            origin,
+            source_uid: 10,
+            target_uid,
+            skill_id: 311401351,
+            amount: 100,
+            resolved_damage: 100,
+            shield_absorbed: 0,
+            career_restraint: false,
+            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
+            share_count: 0,
+            received_share_count: 0,
+            defeat: None,
+            assassinate: false,
+            ignore_riposte: false,
+        })
+    };
+    let toughness = |target_uid, target_defeated| BattleEvent::ToughnessBroken {
+        source_uid: 10,
+        target_uid,
+        skill_id: 311401351,
+        target_defeated,
+    };
+    let death = |target_uid| {
+        BattleEvent::EntityDied(crate::engine::event::payload::EntityDiedEvent {
+            source_uid: 10,
+            target_uid,
+        })
+    };
+
+    let groups = vec![
+        vec![toughness(-1, false), hit(-1)],
+        vec![toughness(-4, true), hit(-4), death(-4)],
+    ];
+    let (immediate, deferred) = split_active_hit_event_groups(groups, &[]);
+
+    assert_eq!(
+        immediate,
+        vec![
+            vec![death(-4)],
+            vec![toughness(-1, false)],
+            vec![toughness(-4, true)],
+        ]
+    );
+    assert_eq!(deferred, vec![vec![hit(-1)], vec![hit(-4)]]);
+}
+
+#[test]
 fn after_skill_reaction_waits_for_remaining_ops_in_the_skill_frame() {
     fn queued(
         skill_id: i32,
