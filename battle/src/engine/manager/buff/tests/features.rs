@@ -150,6 +150,95 @@ fn visible_stacked_status_count_uses_direct_categories_and_type_ten_layers() {
 }
 
 #[test]
+fn visible_stacked_status_count_includes_timed_independent_stacks_and_hidden_status_types() {
+    init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(31280112),
+                            uid: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31430171),
+                            uid: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(3),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(4),
+                            layer: Some(3),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(31280112),
+                            uid: Some(11),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31430171),
+                            uid: Some(12),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(13),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(14),
+                            layer: Some(3),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31430142),
+                            uid: Some(15),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31440114),
+                            uid: Some(16),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31450111),
+                            uid: Some(17),
+                            layer: Some(5),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    assert_eq!(manager.visible_stacked_status_type_count(10, &[1, 5]), 6);
+    assert_eq!(manager.visible_stacked_status_type_count(11, &[1, 5]), 8);
+}
+
+#[test]
 fn special_count_is_stored_on_the_marker_buff() {
     init_config();
     let fight = Fight {

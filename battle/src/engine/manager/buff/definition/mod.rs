@@ -774,6 +774,7 @@ impl BuffDefinition {
 
     pub(super) fn counts_stacked_layers_in_conditions(&self) -> bool {
         self.has_include_type(BuffIncludeType::Stacked)
+            || self.has_include_type(BuffIncludeType::TimedIndependentStacks)
     }
 
     pub(super) fn has_untimed_stack_cap(&self) -> bool {

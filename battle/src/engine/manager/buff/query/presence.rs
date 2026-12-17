@@ -364,7 +364,6 @@ impl BuffManager {
             let definition = active.definition.as_ref()?;
             (active.effective
                 && active.owner_uid == uid
-                && definition.is_visible()
                 && status_ids.contains(&definition.status_id))
             .then_some((active, definition))
         }) {
