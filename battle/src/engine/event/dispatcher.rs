@@ -286,21 +286,20 @@ fn ordered_subscriber_passes(
                 let definition = find_key(
                     subscriber.key.definition.opcode,
                     subscriber.key.definition.type_name,
-                );
-                if definition.is_some_and(|definition| {
-                    definition.reaction_observer_scope == ReactionObserverScope::EventTarget
-                }) {
-                    target_skills.push(subscriber);
-                } else if definition.is_some_and(|definition| {
-                    definition.reaction_frame_source == ReactionFrameSource::Side
-                }) {
-                    side_skills.push(subscriber);
-                } else if definition.is_some_and(|definition| {
-                    definition.reaction_observer_scope == ReactionObserverScope::ConditionTarget
-                }) {
-                    condition_target_skills.push(subscriber);
-                } else {
-                    broadcast_skills.push(subscriber);
+                )
+                .expect("compiled death subscriber is registered");
+                match (
+                    definition.reaction_observer_scope,
+                    definition.reaction_frame_source,
+                ) {
+                    (ReactionObserverScope::EventTarget, _) => target_skills.push(subscriber),
+                    (_, ReactionFrameSource::Side) => side_skills.push(subscriber),
+                    (ReactionObserverScope::ConditionTarget, _) => {
+                        condition_target_skills.push(subscriber);
+                    }
+                    (ReactionObserverScope::AnySubscriber, ReactionFrameSource::Subscriber) => {
+                        broadcast_skills.push(subscriber);
+                    }
                 }
             }
             vec![

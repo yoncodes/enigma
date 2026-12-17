@@ -7,7 +7,7 @@ pub(super) fn reactions(
     owner_uids: Option<&[i64]>,
 ) -> Result<ReactionBatch, DrainError> {
     let path = scope.frame_path;
-    let settlement = super::super::reactive_skill::parent_path(
+    let settlement = super::super::reaction_scope::parent_path(
         &access.result.frames,
         path,
         scope.event_scope,

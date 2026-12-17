@@ -331,7 +331,7 @@ pub(super) fn dispatch_after(
         )?
     };
     let reaction_parent =
-        super::super::reactive_skill::parent_path(&result.frames, frame_path, event_scope, trigger);
+        super::super::reaction_scope::parent_path(&result.frames, frame_path, event_scope, trigger);
     reactions.append(if was_skill_action_started {
         started_after_reactions.unwrap_or_default()
     } else {

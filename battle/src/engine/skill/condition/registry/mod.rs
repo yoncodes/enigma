@@ -30,6 +30,7 @@ pub(crate) mod publication;
 pub(crate) use publication::PublicationRule;
 mod psychube_cast;
 mod received_target_count;
+pub(crate) mod round_limit;
 
 use metadata::{
     defender_setup_after_power_clear, reaction_targets_delegated_anchor, received_target_count,

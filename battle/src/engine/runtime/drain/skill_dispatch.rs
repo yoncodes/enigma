@@ -361,19 +361,24 @@ pub(super) fn drain_skill(
             invocation.plan.source_uid,
             pool,
         );
-    for &(slot_index, condition_key, fire_count) in &emission.fired_rules {
+    for &fired_rule in &emission.fired_rules {
         managers.mark_rule_fired_times(
             invocation.plan.source_uid,
             invocation.plan.skill_id,
-            catalog.rule_limit_owner(invocation.plan.skill_id, slot_index),
-            fire_count,
+            catalog.rule_limit_owner(invocation.plan.skill_id, fired_rule.slot_index),
+            fired_rule.count,
         );
-        mark_reaction_fired(state, &invocation, slot_index, condition_key);
+        mark_reaction_fired(
+            state,
+            &invocation,
+            fired_rule.slot_index,
+            fired_rule.condition_key,
+        );
     }
-    if emission.fired_rules.iter().any(|&(_, condition_key, _)| {
+    if emission.fired_rules.iter().any(|fired_rule| {
         crate::engine::skill::condition::registry::find_key(
-            condition_key.opcode,
-            condition_key.type_name,
+            fired_rule.condition_key.opcode,
+            fired_rule.condition_key.type_name,
         )
         .is_some_and(|definition| definition.shows_empty_cast)
     }) {

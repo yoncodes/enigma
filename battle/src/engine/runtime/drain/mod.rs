@@ -46,6 +46,7 @@ mod fight_tasks;
 mod model;
 mod overflow_frame;
 mod paid_ultimate;
+mod reaction_scope;
 mod reactions;
 mod reactive_skill;
 mod round_start_loss;

@@ -416,14 +416,11 @@ pub(in crate::engine::runtime) fn run_settlement_tail_with_cleanup(
         determinism,
         context,
     } = battle;
-    let (result, root) = super::schedule::run_owned_command_group_as(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
+    let (result, root) = super::schedule::run_owned_command_group_as_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         FrameOwner::RoundPhase(RoundPhase::AfterOwnerSettlement),
         operations,
+        cleanup_owner,
     )?;
     run_grouped_owner_event_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),

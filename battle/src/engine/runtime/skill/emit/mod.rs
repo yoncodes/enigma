@@ -18,10 +18,16 @@ use crate::engine::{
 
 use super::SkillExecution;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::engine::runtime) struct FiredRule {
+    pub(in crate::engine::runtime) slot_index: usize,
+    pub(in crate::engine::runtime) condition_key: crate::engine::skill::rule::DefinitionKey,
+    pub(in crate::engine::runtime) count: i32,
+}
+
 pub(in crate::engine::runtime) struct SkillEmission {
     pub(in crate::engine::runtime) ops: Vec<SkillEmissionOp>,
-    pub(in crate::engine::runtime) fired_rules:
-        Vec<(usize, crate::engine::skill::rule::DefinitionKey, i32)>,
+    pub(in crate::engine::runtime) fired_rules: Vec<FiredRule>,
     pub(in crate::engine::runtime) continuation: Option<SkillInvocation>,
     pub(in crate::engine::runtime) target_uid: Option<i64>,
 }

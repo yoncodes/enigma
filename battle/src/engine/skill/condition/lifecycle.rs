@@ -1,7 +1,5 @@
-use crate::engine::skill::condition::{
-    ParsedCondition,
-    parse::{ParsedConditionKind, first_i32, parse_fixed, parse_i32},
-    query,
+use crate::engine::skill::condition::parse::{
+    ParsedConditionKind, first_i32, parse_fixed, parse_i32,
 };
 
 pub fn enter_fight(_: i32, _: &str, _: &[String]) -> Option<ParsedConditionKind> {
@@ -36,16 +34,6 @@ pub fn team_entity_exited(_: i32, _: &str, args: &[String]) -> Option<ParsedCond
     Some(ParsedConditionKind::TeamEntityExited { max_count })
 }
 
-pub fn team_entity_exit_limit(conditions: &[ParsedCondition]) -> Option<i32> {
-    query::find(conditions, &|condition| {
-        matches!(condition.kind, ParsedConditionKind::TeamEntityExited { .. })
-    })
-    .and_then(|condition| match condition.kind {
-        ParsedConditionKind::TeamEntityExited { max_count } if max_count > 0 => Some(max_count),
-        _ => None,
-    })
-}
-
 pub(crate) fn opposing_exit_count(
     source_uid: i64,
     managers: Option<&crate::engine::manager::BattleManagers>,
@@ -55,6 +43,7 @@ pub(crate) fn opposing_exit_count(
     if let Some(count) = context.team_entity_exit_count {
         return count.max(0);
     }
+    // Unit tests without an active exit batch fall back to inspecting target HP in the context.
     let exited = managers.is_some_and(|managers| {
         context.runtime_target_uid != 0
             && managers.hp.current(context.runtime_target_uid) <= 0

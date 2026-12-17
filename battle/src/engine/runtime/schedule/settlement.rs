@@ -238,12 +238,11 @@ pub fn run_finished_attacker_settlement(
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
             cleanup,
         )?,
-        _ => drain::run_group_event_lanes_with_cleanup(
+        _ => drain::run_group_event(
             access,
             small_round_end,
-            &[drain::ReactionLane::BuffActs],
+            drain::ReactionLane::BuffActs,
             Some(&owners),
-            cleanup,
         )?,
     };
     append(

@@ -120,6 +120,20 @@ pub(super) fn run_owned_command_group_as(
     owner: FrameOwner,
     operations: impl IntoIterator<Item = (FrameOwner, RuleOp)>,
 ) -> Result<(DrainResult, FramePath), DrainError> {
+    run_owned_command_group_as_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        owner,
+        operations,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+pub(super) fn run_owned_command_group_as_with_cleanup(
+    battle: BattleAccess<'_>,
+    owner: FrameOwner,
+    operations: impl IntoIterator<Item = (FrameOwner, RuleOp)>,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<(DrainResult, FramePath), DrainError> {
     let mut frames = Vec::new();
     let root = push_root(&mut frames, owner, FrameTrigger::Active);
     let mut queue = operations
@@ -140,13 +154,7 @@ pub(super) fn run_owned_command_group_as(
             }
         })
         .collect::<VecDeque<_>>();
-    drain_queue(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        &mut queue,
-        frames,
-        DefenderCardCleanupOwner::DeathAction,
-    )
-    .map(|result| (result, root))
+    drain_queue(battle, &mut queue, frames, cleanup_owner).map(|result| (result, root))
 }
 
 pub fn run_opening_settlement_skills_in_owner_order(

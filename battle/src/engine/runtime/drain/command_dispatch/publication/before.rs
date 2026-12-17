@@ -49,7 +49,7 @@ pub(in super::super) fn prepare(
         current_skill,
         ..
     } = scope;
-    let reaction_parent = super::super::super::reactive_skill::parent_path(
+    let reaction_parent = super::super::super::reaction_scope::parent_path(
         &result.frames,
         frame_path,
         event_scope,

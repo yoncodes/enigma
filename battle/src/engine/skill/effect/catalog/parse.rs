@@ -172,16 +172,10 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
     (definition.validate_config)(db, &behavior).map_err(SlotParseError::BehaviorConfig)?;
 
     let conditions = parse_conditions(db, condition);
-    let round_limit = crate::engine::skill::condition::lifecycle::team_entity_exit_limit(
+    let round_limit = crate::engine::skill::condition::registry::round_limit::effective_round_limit(
+        round_limit,
         &conditions,
-    )
-    .map_or(round_limit, |condition_limit| {
-        if round_limit > 0 {
-            round_limit.min(condition_limit)
-        } else {
-            condition_limit
-        }
-    });
+    );
     let compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile_configured(
         db,
         &conditions,

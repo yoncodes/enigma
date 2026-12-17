@@ -1134,7 +1134,7 @@ fn loop_chain_thresholds_keep_their_three_exact_events() {
     );
     assert_eq!(
         find_key(535214, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
-        Some(ReactionTimingPolicy::Fixed(ReactionTiming::AfterAction))
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::Immediate))
     );
     assert_eq!(
         find_key(535215, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
