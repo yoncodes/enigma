@@ -274,36 +274,46 @@ fn ordered_subscriber_passes(
             ]
         }
         BattleEvent::EntityDied(_) => {
-            let (target_skills, observer_skills): (Vec<_>, Vec<_>) =
-                subscribers.skills.into_iter().partition(|subscriber| {
-                    crate::engine::skill::condition::registry::find_key(
-                        subscriber.key.definition.opcode,
-                        subscriber.key.definition.type_name,
-                    )
-                    .is_some_and(|definition| {
-                        definition.reaction_observer_scope
-                            == crate::engine::skill::condition::registry::ReactionObserverScope::EventTarget
-                    })
-                });
-            let (subscriber_skills, side_skills) = observer_skills.into_iter().partition(
-                |subscriber| {
-                    crate::engine::skill::condition::registry::find_key(
-                        subscriber.key.definition.opcode,
-                        subscriber.key.definition.type_name,
-                    )
-                    .is_none_or(|definition| {
-                        definition.reaction_frame_source
-                            == crate::engine::skill::condition::registry::ReactionFrameSource::Subscriber
-                    })
-                },
-            );
+            use crate::engine::skill::condition::registry::{
+                ReactionFrameSource, ReactionObserverScope, find_key,
+            };
+
+            let mut target_skills = Vec::new();
+            let mut condition_target_skills = Vec::new();
+            let mut broadcast_skills = Vec::new();
+            let mut side_skills = Vec::new();
+            for subscriber in subscribers.skills {
+                let definition = find_key(
+                    subscriber.key.definition.opcode,
+                    subscriber.key.definition.type_name,
+                );
+                if definition.is_some_and(|definition| {
+                    definition.reaction_observer_scope == ReactionObserverScope::EventTarget
+                }) {
+                    target_skills.push(subscriber);
+                } else if definition.is_some_and(|definition| {
+                    definition.reaction_frame_source == ReactionFrameSource::Side
+                }) {
+                    side_skills.push(subscriber);
+                } else if definition.is_some_and(|definition| {
+                    definition.reaction_observer_scope == ReactionObserverScope::ConditionTarget
+                }) {
+                    condition_target_skills.push(subscriber);
+                } else {
+                    broadcast_skills.push(subscriber);
+                }
+            }
             vec![
                 subscriber::EventSubscribers {
                     skills: target_skills,
                     buff_acts: subscribers.buff_acts,
                 },
                 subscriber::EventSubscribers {
-                    skills: subscriber_skills,
+                    skills: condition_target_skills,
+                    buff_acts: Vec::new(),
+                },
+                subscriber::EventSubscribers {
+                    skills: broadcast_skills,
                     buff_acts: Vec::new(),
                 },
                 subscriber::EventSubscribers {

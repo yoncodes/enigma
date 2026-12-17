@@ -333,9 +333,9 @@ condition_definitions! {
     [560100] "CareerGroupHeroCountLE" => career::team_career_count_at_most, setup_route(SetupStage::RoundStartCondition, 100, &[]);
     [560304] "CareerGroupHeroCountLE" => career::team_career_count_at_most, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None));
     [573002] "PerTeamOtherEntityDmgType" => entity_count::other_ally_damage_type, setup_route(SetupStage::EnterFight, 0, &[]);
-    [17] "TeammateDead" => entity_count::teammate_dead, event_trigger(EventKind::EntityDied, None);
+    [17] "TeammateDead" => entity_count::teammate_dead, reaction_targets_owner(event_trigger(EventKind::EntityDied, None));
     [17012] "TeammateDead" => entity_count::teammate_dead, event_trigger(EventKind::EntityDied, None);
-    [86] "EnemyDead" => entity_count::enemy_dead, event_trigger(EventKind::EntityDied, None);
+    [86] "EnemyDead" => entity_count::enemy_dead, reaction_targets_owner(event_trigger(EventKind::EntityDied, None));
     [11210 as SKILL_KILL_COUNT] "SingleKillNum" => entity_count::single_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [99210] "PerKillNum" => entity_count::per_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [992101] "PerKillNum" => entity_count::per_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
