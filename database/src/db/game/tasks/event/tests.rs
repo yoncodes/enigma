@@ -24,7 +24,11 @@ async fn test_pool() -> SqlitePool {
 fn tower_mop_up_routes_to_current_pass_and_returner_tasks() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
-    let targets = event_task_targets(TaskEvent::TowerMopUp { count: 4 }, current_battle_pass_id());
+    let bp_id = super::super::current_battle_pass_id_at(
+        common::time::ServerTime::config_datetime_sec("2026-08-13 04:59:59").unwrap(),
+    );
+    assert!(bp_id.is_some());
+    let targets = event_task_targets(TaskEvent::TowerMopUp { count: 4 }, bp_id);
 
     assert!(
         targets
