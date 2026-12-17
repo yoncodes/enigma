@@ -348,6 +348,9 @@ pub(super) fn emit(
                 )
             })
         };
+        let tracks_team_exits =
+            crate::engine::skill::condition::lifecycle::team_entity_exit_limit(&conditions)
+                .is_some();
         let fire_count = (definition.resolve_fire_count)(
             behavior::registry::BehaviorFireCountContext {
                 managers,
@@ -356,6 +359,18 @@ pub(super) fn emit(
             &slot.behavior,
             fire_count,
         );
+        let fire_count = if tracks_team_exits {
+            managers
+                .remaining_round_rule_fires(
+                    invocation.plan.source_uid,
+                    invocation.plan.skill_id,
+                    catalog.rule_limit_owner(invocation.plan.skill_id, slot_index),
+                    slot.round_limit,
+                )
+                .map_or(fire_count, |remaining| fire_count.min(remaining))
+        } else {
+            fire_count
+        };
         if fire_count <= 0 {
             continue;
         }
@@ -701,7 +716,11 @@ pub(super) fn emit(
                 )
                 .is_some_and(|definition| definition.shows_empty_cast))
         {
-            fired_rules.push((slot_index, condition_key));
+            fired_rules.push((
+                slot_index,
+                condition_key,
+                if tracks_team_exits { fire_count } else { 1 },
+            ));
         }
         if outputs.len() == outputs_before {
             continue;

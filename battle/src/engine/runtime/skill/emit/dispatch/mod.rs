@@ -63,7 +63,7 @@ struct Prepared<'a> {
 
 struct SlotOutput {
     ops: Vec<SkillEmissionOp>,
-    fired_rules: Vec<(usize, crate::engine::skill::rule::DefinitionKey)>,
+    fired_rules: Vec<(usize, crate::engine::skill::rule::DefinitionKey, i32)>,
 }
 
 fn uses_action_targets(slot: &SkillEffectSlot, active_skill_target_condition: bool) -> bool {

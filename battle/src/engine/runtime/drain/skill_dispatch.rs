@@ -306,6 +306,17 @@ pub(super) fn drain_skill(
         }
     }
     let mut execution = skill_execution.unwrap_or_else(|| SkillExecution::new(context));
+    if matches!(trigger, SkillOpTrigger::Event(BattleEvent::EntityDied(_)))
+        && let Some(batch_id) = invocation.reaction_batch_id
+        && let Some(count) = state.team_exits.opposing_exit_count(
+            batch_id,
+            invocation.plan.source_uid,
+            base_pool,
+            managers,
+        )
+    {
+        execution.set_team_entity_exit_count(count);
+    }
     if matches!(trigger, SkillOpTrigger::Event(_)) {
         execution.set_causing_skill_target(
             active_skill_target_uid(&result.frames, &frame_path).unwrap_or_default(),
@@ -350,15 +361,16 @@ pub(super) fn drain_skill(
             invocation.plan.source_uid,
             pool,
         );
-    for &(slot_index, condition_key) in &emission.fired_rules {
-        managers.mark_rule_fired(
+    for &(slot_index, condition_key, fire_count) in &emission.fired_rules {
+        managers.mark_rule_fired_times(
             invocation.plan.source_uid,
             invocation.plan.skill_id,
             catalog.rule_limit_owner(invocation.plan.skill_id, slot_index),
+            fire_count,
         );
         mark_reaction_fired(state, &invocation, slot_index, condition_key);
     }
-    if emission.fired_rules.iter().any(|&(_, condition_key)| {
+    if emission.fired_rules.iter().any(|&(_, condition_key, _)| {
         crate::engine::skill::condition::registry::find_key(
             condition_key.opcode,
             condition_key.type_name,

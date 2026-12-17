@@ -177,6 +177,7 @@ pub struct TargetContext {
     pub emanation_crystals: [i32; 3],
     pub heat_scale_value: i32,
     pub heat_scale_raw_value: i32,
+    pub team_entity_exit_count: Option<i32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

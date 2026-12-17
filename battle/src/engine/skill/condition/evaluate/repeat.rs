@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::condition::lifecycle;
 
 pub(super) fn condition_repeat_count(
     condition: &ParsedCondition,
@@ -59,6 +60,14 @@ pub(super) fn condition_repeat_count(
         )),
         ParsedConditionKind::TeamInjuryCountRound { max_count } => {
             Some(context.team_injury_count_round.clamp(0, *max_count))
+        }
+        ParsedConditionKind::TeamEntityExited { max_count } => {
+            let count = lifecycle::opposing_exit_count(source_uid, managers, pool, context);
+            Some(if *max_count > 0 {
+                count.min(*max_count)
+            } else {
+                count
+            })
         }
         ParsedConditionKind::PerKillCount { divisor } => {
             Some(context.action_kill_count / (*divisor).max(1))

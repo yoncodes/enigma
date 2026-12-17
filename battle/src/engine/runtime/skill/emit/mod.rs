@@ -21,7 +21,7 @@ use super::SkillExecution;
 pub(in crate::engine::runtime) struct SkillEmission {
     pub(in crate::engine::runtime) ops: Vec<SkillEmissionOp>,
     pub(in crate::engine::runtime) fired_rules:
-        Vec<(usize, crate::engine::skill::rule::DefinitionKey)>,
+        Vec<(usize, crate::engine::skill::rule::DefinitionKey, i32)>,
     pub(in crate::engine::runtime) continuation: Option<SkillInvocation>,
     pub(in crate::engine::runtime) target_uid: Option<i64>,
 }

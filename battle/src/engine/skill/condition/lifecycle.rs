@@ -46,6 +46,24 @@ pub fn team_entity_exit_limit(conditions: &[ParsedCondition]) -> Option<i32> {
     })
 }
 
+pub(crate) fn opposing_exit_count(
+    source_uid: i64,
+    managers: Option<&crate::engine::manager::BattleManagers>,
+    pool: &crate::engine::skill::target::TargetPool,
+    context: crate::engine::skill::target::TargetContext,
+) -> i32 {
+    if let Some(count) = context.team_entity_exit_count {
+        return count.max(0);
+    }
+    let exited = managers.is_some_and(|managers| {
+        context.runtime_target_uid != 0
+            && managers.hp.current(context.runtime_target_uid) <= 0
+            && pool.source_is_attacker(source_uid)
+                != pool.source_is_attacker(context.runtime_target_uid)
+    });
+    i32::from(exited)
+}
+
 pub fn period_then_start(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     if args.len() != 2 {
         return None;

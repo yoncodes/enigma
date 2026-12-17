@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::condition::lifecycle;
 
 pub(super) fn condition_kind_matches(
     condition: &ParsedCondition,
@@ -475,12 +476,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::RejectedBuffIdOrType(id) => {
             context.rejected_buff_id == *id || context.rejected_buff_type_id == *id
         }
-        ParsedConditionKind::TeamEntityExited { .. } => managers.is_some_and(|managers| {
-            context.runtime_target_uid != 0
-                && managers.hp.current(context.runtime_target_uid) <= 0
-                && pool.source_is_attacker(source_uid)
-                    != pool.source_is_attacker(context.runtime_target_uid)
-        }),
+        ParsedConditionKind::TeamEntityExited { .. } => {
+            lifecycle::opposing_exit_count(source_uid, managers, pool, context) > 0
+        }
         ParsedConditionKind::MultiHpSegment(segment) => managers.is_some_and(|managers| {
             condition_targets
                 .iter()

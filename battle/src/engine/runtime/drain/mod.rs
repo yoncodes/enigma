@@ -54,6 +54,7 @@ mod shield_counter;
 mod skill_dispatch;
 mod state;
 mod summon_entry;
+mod team_exits;
 
 pub(crate) use access::BattleAccess;
 use command_dispatch::drain_command;

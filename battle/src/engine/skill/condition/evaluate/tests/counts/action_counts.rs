@@ -387,6 +387,29 @@ fn team_entity_exit_matches_a_dead_enemy_relative_to_the_source() {
 
     assert!(matches(10));
     assert!(!matches(-1));
+    let count = |team_entity_exit_count| {
+        conditions_fire_count(
+            &[ParsedCondition {
+                opcode: 613403,
+                type_name: "PerTeamEntityExitCount".into(),
+                kind: ParsedConditionKind::TeamEntityExited { max_count: 2 },
+                raw_args: vec!["2".into(), "2".into()],
+            }],
+            10,
+            &[-1],
+            Some(&managers),
+            &pool,
+            TargetContext {
+                runtime_target_uid: -1,
+                team_entity_exit_count,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(count(None), 1);
+    assert_eq!(count(Some(0)), 0);
+    assert_eq!(count(Some(2)), 2);
+    assert_eq!(count(Some(5)), 2);
 }
 
 #[test]

@@ -1196,3 +1196,26 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
         Some(AttackModifierSide::IncomingTarget)
     );
 }
+
+#[test]
+fn per_team_entity_exit_count_batches_after_settlement_and_targets_owner() {
+    for opcode in [613026, 613403] {
+        let definition = find_key(opcode, "PerTeamEntityExitCount").unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Trigger {
+                event: EventKind::EntityDied,
+                phase: None,
+            }
+        );
+        assert_eq!(
+            definition.reaction_timing,
+            ReactionTimingPolicy::Fixed(ReactionTiming::AfterSettlement)
+        );
+        assert_eq!(
+            definition.reaction_multiplicity,
+            ReactionMultiplicity::OncePerEventBatch
+        );
+        assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+    }
+}

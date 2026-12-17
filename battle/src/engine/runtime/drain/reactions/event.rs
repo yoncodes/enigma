@@ -229,8 +229,10 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
     } else {
         Vec::new()
     };
+    let batch_id = drain_state.next_event_batch_id();
+    drain_state.team_exits.record(batch_id, &all_events);
     let mut state = EventBatchState {
-        batch_id: drain_state.next_event_batch_id(),
+        batch_id,
         field_transfer_owner,
         paid_assist_grants: drain_state.assist_actions.grants(parent_path).to_vec(),
         settled_defeating_charges,

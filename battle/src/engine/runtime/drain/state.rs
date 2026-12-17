@@ -125,6 +125,7 @@ pub(super) struct DrainState {
     depth: usize,
     pub(super) defeats: super::defeat::Settlements,
     pub(super) defeating_hit_charges: super::defeating_hit::ChargeReceipts,
+    pub(super) team_exits: super::team_exits::BatchTeamExits,
     defender_card_cleanup_owner: DefenderCardCleanupOwner,
 }
 
