@@ -209,6 +209,16 @@ impl BuffManager {
         } else {
             self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer)
         };
+        if action == GrantAction::ReplaceExisting {
+            definition.duration =
+                super::super::super::family_priority::retained_equal_strength_duration(
+                    self,
+                    route,
+                    &definition,
+                    &policy,
+                );
+            policy.lifetime.duration = definition.duration;
+        }
         let reapply_uid_reservations = if action == GrantAction::ReplaceExisting {
             definition
                 .features()

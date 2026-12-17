@@ -7,20 +7,54 @@ pub(super) fn retains_stronger(
     incoming: &BuffDefinition,
     policy: &BuffPolicy,
 ) -> bool {
-    if policy.match_existing != ExistingBuffMatch::SharedTypeFamily {
-        return false;
-    }
-    let Some((attribute, value)) = static_attribute(incoming) else {
+    let Some((attribute, value)) = shared_static_attribute(incoming, policy) else {
         return false;
     };
-    manager.buffs.iter().any(|active| {
-        active.effective
-            && policy.matches(active, route)
-            && active.definition.as_ref().is_some_and(|resident| {
-                static_attribute(resident).is_some_and(|(held_attribute, held_value)| {
-                    attribute == held_attribute && held_value > value
-                })
-            })
+    matching_static_family_residents(manager, route, policy, attribute)
+        .any(|(held_value, _)| held_value > value)
+}
+
+pub(super) fn retained_equal_strength_duration(
+    manager: &BuffManager,
+    route: BuffRoute,
+    incoming: &BuffDefinition,
+    policy: &BuffPolicy,
+) -> i32 {
+    if incoming.duration <= 0 {
+        return incoming.duration;
+    }
+    let Some((attribute, value)) = shared_static_attribute(incoming, policy) else {
+        return incoming.duration;
+    };
+    matching_static_family_residents(manager, route, policy, attribute)
+        .filter(|(held_value, _)| *held_value == value)
+        .map(|(_, held_duration)| held_duration)
+        .fold(incoming.duration, i32::max)
+}
+
+fn shared_static_attribute(
+    incoming: &BuffDefinition,
+    policy: &BuffPolicy,
+) -> Option<(AttrId, i32)> {
+    (policy.match_existing == ExistingBuffMatch::SharedTypeFamily)
+        .then(|| static_attribute(incoming))
+        .flatten()
+}
+
+fn matching_static_family_residents<'a>(
+    manager: &'a BuffManager,
+    route: BuffRoute,
+    policy: &'a BuffPolicy,
+    attribute: AttrId,
+) -> impl Iterator<Item = (i32, i32)> + 'a {
+    manager.buffs.iter().filter_map(move |active| {
+        if !active.effective || !policy.matches(active, route) {
+            return None;
+        }
+        let resident = active.definition.as_ref()?;
+        let (held_attribute, held_value) = static_attribute(resident)?;
+        (held_attribute == attribute)
+            .then(|| (held_value, active.buff.duration.unwrap_or_default()))
     })
 }
 
