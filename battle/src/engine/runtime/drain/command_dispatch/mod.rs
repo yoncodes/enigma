@@ -28,8 +28,7 @@ pub(super) fn drain_command(
     context: TargetContext,
     queue: &mut VecDeque<QueuedOp>,
 
-    bus: &mut EventBus,
-    pending_hits: &mut HashMap<FramePath, Vec<Vec<BattleEvent>>>,
+    buffers: &mut DrainBuffers,
     operation: QueuedOp,
 ) -> Result<(), DrainError> {
     let DrainAccess {
@@ -40,6 +39,11 @@ pub(super) fn drain_command(
         result,
         state,
     } = access;
+    let DrainBuffers {
+        bus,
+        pending_hits,
+        reactive_reactions,
+    } = buffers;
     let QueuedOp {
         op: mut command,
         trigger,
@@ -433,6 +437,7 @@ pub(super) fn drain_command(
         replacement,
         event_groups,
         payment_critical_damage,
+        reactive_before_publish,
         started_after_reactions,
         released_hit_events,
         releases_pending_hits,
@@ -803,7 +808,16 @@ pub(super) fn drain_command(
     insert_after_frame(queue, &frame_path, held_casts);
     insert_after_frame(queue, &frame_path, claimed_counters);
     insert_after_frame(queue, &frame_path, after_action);
-    prepend(queue, after_publish);
+    if super::reactive_skill::is_reactive_skill_frame(&result.frames, &frame_path, &trigger) {
+        let (immediate_after_publish, deferred_after_publish) =
+            super::reactive_skill::partition_frame_ops(&frame_path, after_publish);
+        prepend(queue, immediate_after_publish);
+        let mut pending = reactive_before_publish;
+        pending.extend(deferred_after_publish);
+        reactive_reactions.record(&frame_path, pending);
+    } else {
+        prepend(queue, after_publish);
+    }
 
     Ok(())
 }

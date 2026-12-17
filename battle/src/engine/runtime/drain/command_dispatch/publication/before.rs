@@ -9,6 +9,7 @@ pub(in super::super) struct PreparedEvents {
     pub(in super::super) replacement: Option<BuffReplacementParts>,
     pub(in super::super) event_groups: Vec<Vec<BattleEvent>>,
     pub(in super::super) payment_critical_damage: i32,
+    pub(in super::super) reactive_before_publish: Vec<QueuedOp>,
     pub(in super::super) started_after_reactions: Option<ReactionBatch>,
     pub(in super::super) released_hit_events: Option<Vec<Vec<BattleEvent>>>,
     pub(in super::super) releases_pending_hits: bool,
@@ -40,6 +41,7 @@ pub(in super::super) fn prepare(
     } = access;
     let Scope {
         context,
+        trigger,
         frame_path,
         event_scope,
         action_scope,
@@ -47,6 +49,12 @@ pub(in super::super) fn prepare(
         current_skill,
         ..
     } = scope;
+    let reaction_parent = super::super::super::reactive_skill::parent_path(
+        &result.frames,
+        frame_path,
+        event_scope,
+        trigger,
+    );
     let action_scope = action_scope.map(Vec::as_slice);
     let replacement = match outcome {
         RuleOutcome::Buff(changes) => changes.replacement_parts(),
@@ -106,7 +114,7 @@ pub(in super::super) fn prepare(
             state,
             &[removal_events],
             EventFrame {
-                parent_path: event_scope,
+                parent_path: reaction_parent,
                 reuse_path: frame_path,
                 action_path: action_scope,
                 entry_halo_scope: Some(entry_halo_scope),
@@ -160,7 +168,7 @@ pub(in super::super) fn prepare(
         state,
         &event_groups,
         EventFrame {
-            parent_path: event_scope,
+            parent_path: reaction_parent,
             reuse_path: frame_path,
             action_path: action_scope,
             entry_halo_scope: Some(entry_halo_scope),
@@ -303,6 +311,19 @@ pub(in super::super) fn prepare(
             state,
         )?;
     }
+    let (immediate_before_publish, reactive_before_publish) = if paying_attack.is_none()
+        && super::super::super::reactive_skill::is_reactive_skill_frame(
+            &result.frames,
+            frame_path,
+            trigger,
+        ) {
+        super::super::super::reactive_skill::partition_frame_ops(
+            frame_path,
+            before_reactions.before_publish,
+        )
+    } else {
+        (before_reactions.before_publish, Vec::new())
+    };
     let payment_critical_damage = super::super::payment_critical::settle(
         DrainAccess {
             managers,
@@ -313,7 +334,7 @@ pub(in super::super) fn prepare(
             state,
         },
         paying_attack,
-        before_reactions.before_publish.into(),
+        immediate_before_publish.into(),
     )?;
     if !pending_hit_skills.after_publish.is_empty()
         || !pending_hit_skills.shared_hit_skills.is_empty()
@@ -327,6 +348,7 @@ pub(in super::super) fn prepare(
         replacement,
         event_groups,
         payment_critical_damage,
+        reactive_before_publish,
         started_after_reactions,
         released_hit_events,
         releases_pending_hits,

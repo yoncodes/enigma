@@ -313,6 +313,8 @@ pub(super) fn dispatch_after(
     } = events;
     // AfterPublish reactions are partitioned by their declared release
     // lane; after-hit and after-action work stays action-scoped in state.
+    let reaction_parent =
+        super::super::reactive_skill::parent_path(&result.frames, frame_path, event_scope, trigger);
     let mut reactions = if was_skill_action_started {
         started_after_reactions.unwrap_or_default()
     } else {
@@ -326,7 +328,7 @@ pub(super) fn dispatch_after(
             state,
             event_groups,
             EventFrame {
-                parent_path: event_scope,
+                parent_path: reaction_parent,
                 reuse_path: frame_path,
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),

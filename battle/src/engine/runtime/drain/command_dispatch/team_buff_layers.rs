@@ -7,12 +7,12 @@ pub(super) fn reactions(
     owner_uids: Option<&[i64]>,
 ) -> Result<ReactionBatch, DrainError> {
     let path = scope.frame_path;
-    let settlement = match scope.trigger {
-        SkillOpTrigger::Event(_) if scope.current_skill.is_some() && path.len() > 1 => {
-            &path[..path.len() - 1]
-        }
-        _ => scope.event_scope.as_slice(),
-    };
+    let settlement = super::super::reactive_skill::parent_path(
+        &access.result.frames,
+        path,
+        scope.event_scope,
+        scope.trigger,
+    );
     access.result.events.extend(events.iter().cloned());
     dispatch_event_groups(
         ReactionAccess {

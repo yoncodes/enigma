@@ -47,6 +47,7 @@ mod model;
 mod overflow_frame;
 mod paid_ultimate;
 mod reactions;
+mod reactive_skill;
 mod round_start_loss;
 mod share_receipts;
 mod shield_counter;
@@ -86,6 +87,13 @@ struct DrainAccess<'a> {
     determinism: &'a mut RoundDeterminism,
     result: &'a mut DrainResult,
     state: &'a mut DrainState,
+}
+
+#[derive(Default)]
+struct DrainBuffers {
+    bus: EventBus,
+    pending_hits: HashMap<FramePath, Vec<Vec<BattleEvent>>>,
+    reactive_reactions: reactive_skill::ReactiveSkillReactions,
 }
 
 fn drain_queue(
@@ -257,8 +265,7 @@ fn drain_state_queue(
     state: &mut DrainState,
 ) -> Result<DrainResult, DrainError> {
     let context = state.context();
-    let mut bus = EventBus::default();
-    let mut pending_hits = HashMap::<FramePath, Vec<Vec<BattleEvent>>>::new();
+    let mut buffers = DrainBuffers::default();
     let mut result = DrainResult {
         outcomes: Vec::new(),
         events: Vec::new(),
@@ -586,8 +593,7 @@ fn drain_state_queue(
                         base_pool,
                         context,
                         queue,
-                        &mut bus,
-                        &mut pending_hits,
+                        &mut buffers,
                         QueuedOp {
                             op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(consume))),
                             trigger,
@@ -633,8 +639,7 @@ fn drain_state_queue(
                 base_pool,
                 context,
                 queue,
-                &mut bus,
-                &mut pending_hits,
+                &mut buffers,
                 QueuedOp {
                     op: command,
                     trigger,
@@ -649,6 +654,7 @@ fn drain_state_queue(
                 },
             )?,
         }
+        buffers.reactive_reactions.flush_ready(queue);
     }
 
     Ok(result)

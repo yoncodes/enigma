@@ -752,3 +752,299 @@ fn lethal_injury_consumption_is_its_appliers_buff_act_step() {
     assert_eq!(managers.buff.max_id_or_type_layer(-1, 31240121), 0);
     assert_eq!(found, vec![Some(10)]);
 }
+
+#[test]
+fn reactive_skill_frame_finishes_its_commands_before_sibling_reactions() {
+    crate::test_support::init_config();
+    const ACTIVE: i32 = 100;
+    const REACTIVE: i32 = 101;
+    const OTHER_EX_OBSERVER: i32 = 102;
+    const AFTER_BUFF_OBSERVER: i32 = 103;
+    const ADVANCEMENT: i32 = 30860131;
+    const DYNAMO: i32 = 90071;
+
+    let compile = |condition: &str, behavior: ParsedBehavior, target: TargetRequest| {
+        let mut slot = SkillEffectSlot::new(behavior, target);
+        slot.condition_target = TargetRequest::self_only();
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), condition);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: ACTIVE,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(20002, "AddExPoint", vec![1]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: REACTIVE,
+        slots: vec![
+            compile(
+                "579018#1#0",
+                ParsedBehavior::new(1, "AddBuff", vec![ADVANCEMENT]),
+                TargetRequest::self_only(),
+            ),
+            compile(
+                "579018#1#0",
+                ParsedBehavior::new(20002, "AddExPoint", vec![1]),
+                TargetRequest {
+                    code: 102,
+                    raw: Vec::new(),
+                },
+            ),
+        ],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: OTHER_EX_OBSERVER,
+        slots: vec![compile(
+            "579018#1#0",
+            ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 2]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: AFTER_BUFF_OBSERVER,
+        slots: vec![compile(
+            &format!("19004#{ADVANCEMENT}"),
+            ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 3]),
+            TargetRequest {
+                code: 102,
+                raw: Vec::new(),
+            },
+        )],
+    });
+
+    let entity = |uid, passives: &[i32]| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100),
+        ex_point: Some(0),
+        passive_skill: passives.to_vec(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, &[REACTIVE, AFTER_BUFF_OBSERVER]),
+                entity(11, &[OTHER_EX_OBSERVER]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_skill(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        SkillRequest {
+            source_uid: 10,
+            skill_id: ACTIVE,
+        }
+        .into(),
+        crate::engine::skill::action::SkillModifiers::default(),
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let [action] = steps.as_slice() else {
+        panic!("expected one active skill step");
+    };
+    let reactive = action
+        .act_effect
+        .iter()
+        .find_map(|effect| effect.fight_step.as_ref())
+        .expect("reactive skill step inside active action");
+    assert_eq!(reactive.act_id, Some(REACTIVE));
+    assert!(
+        reactive
+            .act_effect
+            .iter()
+            .all(|effect| effect.fight_step.is_none()),
+        "reactive skill frame must finish without nested secondary fight steps: {:?}",
+        reactive.act_effect
+    );
+
+    let child_skills = action
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref()?.act_id)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        child_skills,
+        vec![REACTIVE, AFTER_BUFF_OBSERVER, OTHER_EX_OBSERVER]
+    );
+    let ex_pos = action
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                && effect.target_id == Some(10)
+        })
+        .expect("active BeforePublish reaction still precedes active AddExPoint");
+    let first_child_pos = action
+        .act_effect
+        .iter()
+        .position(|effect| effect.fight_step.is_some())
+        .unwrap();
+    assert!(first_child_pos < ex_pos);
+}
+
+#[test]
+fn reactive_skill_frame_runs_intra_frame_buff_acts_before_next_command() {
+    crate::test_support::init_config();
+    const ACTIVE: i32 = 100;
+    const REACTIVE: i32 = 101;
+    const SIBLING_OBSERVER: i32 = 102;
+    const TRIGGER_BUFF: i32 = 30860131;
+    const THIRST_FOR_GLORY: i32 = 103374114;
+    const SURGE_EX_MAX: i32 = 31320116;
+    const DYNAMO: i32 = 90071;
+
+    let compile = |condition: &str, behavior: ParsedBehavior, target: TargetRequest| {
+        let mut slot = SkillEffectSlot::new(behavior, target);
+        slot.condition_target = TargetRequest::self_only();
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), condition);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: ACTIVE,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![TRIGGER_BUFF]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: REACTIVE,
+        slots: vec![
+            compile(
+                &format!("10#{TRIGGER_BUFF}"),
+                ParsedBehavior::new(1, "AddBuff", vec![THIRST_FOR_GLORY]),
+                TargetRequest::self_only(),
+            ),
+            compile(
+                &format!("10#{TRIGGER_BUFF}"),
+                ParsedBehavior::new(1, "AddBuff", vec![SURGE_EX_MAX]),
+                TargetRequest::self_only(),
+            ),
+            compile(
+                &format!("10#{TRIGGER_BUFF}"),
+                ParsedBehavior::new(20002, "AddExPoint", vec![3]),
+                TargetRequest::self_only(),
+            ),
+        ],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: SIBLING_OBSERVER,
+        slots: vec![compile(
+            &format!("10#{THIRST_FOR_GLORY}"),
+            ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 2]),
+            TargetRequest {
+                code: 102,
+                raw: Vec::new(),
+            },
+        )],
+    });
+
+    let entity = |uid, ex_point, passives: &[i32]| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1000),
+        ex_point: Some(ex_point),
+        ex_point_max: Some(5),
+        attr: Some(HeroAttribute {
+            hp: Some(1000),
+            ..Default::default()
+        }),
+        passive_skill: passives.to_vec(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 5, &[REACTIVE, SIBLING_OBSERVER]),
+                entity(11, 0, &[]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_skill(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        SkillRequest {
+            source_uid: 10,
+            skill_id: ACTIVE,
+        }
+        .into(),
+        crate::engine::skill::action::SkillModifiers::default(),
+    )
+    .unwrap();
+
+    // AfterPublish ExPointMaxAdd (+5) from Behavior 2 must run before Behavior 3's AddExPoint (+3).
+    assert_eq!(managers.ex_point.get(10), 8);
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let [action] = steps.as_slice() else {
+        panic!("expected one active skill step");
+    };
+    let child_skills = action
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref()?.act_id)
+        .collect::<Vec<_>>();
+    assert_eq!(child_skills, vec![REACTIVE, SIBLING_OBSERVER]);
+
+    let reactive = action
+        .act_effect
+        .iter()
+        .find_map(|effect| effect.fight_step.as_ref())
+        .expect("reactive skill step inside active action");
+    assert_eq!(reactive.act_id, Some(REACTIVE));
+    assert!(
+        reactive
+            .act_effect
+            .iter()
+            .all(|effect| effect.fight_step.is_none()),
+        "reactive skill frame must not nest sibling skill fight steps: {:?}",
+        reactive.act_effect
+    );
+
+    let effect_type = |kind: sonettobuf::effect_type_enum::EffectType| Some(kind as i32);
+    let max_hp_pos = reactive
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.effect_type == effect_type(sonettobuf::effect_type_enum::EffectType::Maxhpchange)
+        })
+        .expect("BeforePublish Attr(Hp) max-hp change inside reactive skill frame");
+    let buff_add_pos = reactive
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.effect_type == effect_type(sonettobuf::effect_type_enum::EffectType::Buffadd)
+                && effect.effect_num == Some(THIRST_FOR_GLORY)
+        })
+        .expect("BuffAdd inside reactive skill frame");
+    assert!(
+        max_hp_pos < buff_add_pos,
+        "BeforePublish Attr(Hp) must precede BuffAdd inside the reactive skill frame"
+    );
+}
