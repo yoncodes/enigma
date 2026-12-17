@@ -169,7 +169,8 @@ fn queued_reaction_pass(
                     (None, reuse_path.or(parent_path).map(|path| path.to_vec()))
                 }
                 crate::engine::skill::condition::registry::ReactionFrameScope::EventSibling => {
-                    let parent = parent_path
+                    let parent = reuse_path
+                        .or(parent_path)
                         .and_then(|path| (path.len() > 1).then(|| path[..path.len() - 1].to_vec()));
                     (None, parent)
                 }
