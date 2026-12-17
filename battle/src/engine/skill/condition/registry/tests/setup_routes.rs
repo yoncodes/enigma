@@ -1132,6 +1132,18 @@ fn loop_chain_thresholds_keep_their_three_exact_events() {
             .map(|definition| definition.skill_action_observer),
         Some(SkillActionObserver::OpposingTeam)
     );
+    assert_eq!(
+        find_key(535214, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::AfterAction))
+    );
+    assert_eq!(
+        find_key(535215, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::AfterAction))
+    );
+    assert_eq!(
+        find_key(535303, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::Immediate))
+    );
     assert!(find_key(535216, "TypeIdBuffCountMoreThan").is_none());
 }
 

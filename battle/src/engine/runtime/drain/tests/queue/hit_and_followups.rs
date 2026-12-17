@@ -1048,3 +1048,183 @@ fn reactive_skill_frame_runs_intra_frame_buff_acts_before_next_command() {
         "BeforePublish Attr(Hp) must precede BuffAdd inside the reactive skill frame"
     );
 }
+
+#[test]
+fn after_action_threshold_skill_waits_for_held_direct_use_skill() {
+    crate::test_support::init_config();
+    const ACTIVE_WITH_HELD: i32 = 100;
+    const HELD_CAST: i32 = 101;
+    const LOOP_CHAIN_GAIN: i32 = 102;
+    const THRESHOLD_CONSUMER: i32 = 103;
+    const ACTIVE_NO_HELD: i32 = 104;
+    const CONSUMED_SKILL: i32 = 105;
+    const LOOP_CHAIN: i32 = 31430155;
+    const DYNAMO: i32 = 90071;
+
+    let compile = |condition: &str,
+                   condition_target: TargetRequest,
+                   behavior: ParsedBehavior,
+                   target: TargetRequest,
+                   limit: i32| {
+        let mut slot = SkillEffectSlot::new(behavior, target);
+        slot.condition_target = condition_target;
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), condition);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot.limit = limit;
+        slot
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: ACTIVE_WITH_HELD,
+        slots: vec![
+            SkillEffectSlot::new(
+                ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 2]),
+                TargetRequest::self_only(),
+            ),
+            compile(
+                "402",
+                TargetRequest::self_only(),
+                ParsedBehavior::new(50008, "DirectUseSkill", vec![HELD_CAST]),
+                TargetRequest::self_only(),
+                0,
+            ),
+        ],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: ACTIVE_NO_HELD,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 2]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: HELD_CAST,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 3]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: CONSUMED_SKILL,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 4]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: LOOP_CHAIN_GAIN,
+        slots: vec![compile(
+            "502212#0",
+            TargetRequest {
+                code: 101,
+                raw: Vec::new(),
+            },
+            ParsedBehavior::new(1, "AddBuff", vec![LOOP_CHAIN, 5]),
+            TargetRequest::self_only(),
+            1,
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: THRESHOLD_CONSUMER,
+        slots: vec![compile(
+            &format!("535215#{LOOP_CHAIN}#5"),
+            TargetRequest::self_only(),
+            ParsedBehavior::new(
+                60311,
+                "ConsumeBuffUseSkill3",
+                vec![LOOP_CHAIN, 5, CONSUMED_SKILL],
+            ),
+            TargetRequest::self_only(),
+            0,
+        )],
+    });
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1000),
+                    passive_skill: vec![THRESHOLD_CONSUMER],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(1000),
+                    passive_skill: vec![LOOP_CHAIN_GAIN],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    let run = |skill_id| {
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation: crate::engine::skill::action::SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        let result = run_skill(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            invocation,
+            crate::engine::skill::action::SkillModifiers::default(),
+        )
+        .unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        let [action] = steps.as_slice() else {
+            panic!("expected one active skill step");
+        };
+        let mut flattened = Vec::new();
+        for effect in &action.act_effect {
+            if let Some(step) = effect.fight_step.as_ref() {
+                if let Some(id) = step.act_id {
+                    flattened.push(id);
+                }
+                for nested in &step.act_effect {
+                    if let Some(id) = nested.fight_step.as_ref().and_then(|step| step.act_id) {
+                        flattened.push(id);
+                    }
+                }
+            }
+        }
+        (managers, flattened)
+    };
+
+    let (managers_held, steps_held) = run(ACTIVE_WITH_HELD);
+    let gain_pos = steps_held
+        .iter()
+        .position(|&id| id == LOOP_CHAIN_GAIN)
+        .expect("Loop Chain gain step");
+    let held_pos = steps_held
+        .iter()
+        .position(|&id| id == HELD_CAST)
+        .expect("held DirectUseSkill step");
+    let consumer_pos = steps_held
+        .iter()
+        .position(|&id| id == THRESHOLD_CONSUMER)
+        .expect("AfterAction threshold consumer step");
+    assert!(
+        gain_pos < held_pos && held_pos < consumer_pos,
+        "535215 must wait until held DirectUseSkill finishes: {steps_held:?}"
+    );
+    assert_eq!(managers_held.buff.max_id_or_type_layer(10, LOOP_CHAIN), 0);
+
+    let (managers_plain, steps_plain) = run(ACTIVE_NO_HELD);
+    assert_eq!(
+        steps_plain,
+        vec![LOOP_CHAIN_GAIN, THRESHOLD_CONSUMER, CONSUMED_SKILL]
+    );
+    assert_eq!(managers_plain.buff.max_id_or_type_layer(10, LOOP_CHAIN), 0);
+}

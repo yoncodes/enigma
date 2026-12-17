@@ -350,6 +350,11 @@ pub const fn hp_thresholds(mut metadata: ConditionMetadata) -> ConditionMetadata
     metadata
 }
 
+pub const fn after_action(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.reaction_timing = ReactionTimingPolicy::Fixed(ReactionTiming::AfterAction);
+    metadata
+}
+
 pub const fn psychube_after_action(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::ByPassiveSource {
         psychube: ReactionTiming::AfterAction,
