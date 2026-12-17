@@ -1365,3 +1365,133 @@ fn channel_round_start_casts_once_per_converted_incantation() {
 
     assert_eq!(run(2), (0, 2, true));
 }
+
+#[test]
+fn round_start_settlement_setup_skill_publishes_reactions_as_siblings() {
+    crate::test_support::init_config();
+    const PASSIVE_OWNER_SKILL: i32 = 31430172;
+    const BASTION: i32 = 31430121;
+    const TEAM_MITIGATION: i32 = 31430171;
+    const REACTION_PASSIVE: i32 = 30864156;
+    const ADVANCEMENT: i32 = 30860131;
+
+    let hero = |uid, passive_skill: Vec<i32>, buffs: Vec<BuffInfo>| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        entity_type: Some(1),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                hero(
+                    10,
+                    vec![REACTION_PASSIVE],
+                    vec![BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(ADVANCEMENT),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                ),
+                hero(
+                    20,
+                    vec![PASSIVE_OWNER_SKILL],
+                    vec![BuffInfo {
+                        uid: Some(200),
+                        buff_id: Some(BASTION),
+                        from_uid: Some(20),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let result = crate::engine::runtime::drain::run_round_start_event_setup(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        &[20],
+        &[],
+        crate::engine::runtime::FightVersion::V7,
+    )
+    .unwrap();
+
+    let side = result
+        .frames
+        .iter()
+        .find(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::SetupSide(crate::engine::runtime::record::SetupSide::Attacker)
+            )
+        })
+        .expect("attacker SetupSide frame for round-start settlement");
+    let child_skills = side
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            crate::engine::runtime::record::FrameItem::Child(child) => match child.owner {
+                FrameOwner::Skill { skill_id, .. } => Some((skill_id, child)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        child_skills
+            .iter()
+            .map(|(skill_id, _)| *skill_id)
+            .collect::<Vec<_>>(),
+        vec![PASSIVE_OWNER_SKILL, REACTION_PASSIVE, REACTION_PASSIVE]
+    );
+    let setup_skill = child_skills[0].1;
+    assert!(
+        setup_skill
+            .items
+            .iter()
+            .all(|item| !matches!(item, crate::engine::runtime::record::FrameItem::Child(child) if matches!(child.owner, FrameOwner::Skill { .. }))),
+        "setup skill must not nest triggered sibling skills: {:?}",
+        setup_skill.items
+    );
+    let added_targets = setup_skill
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            crate::engine::runtime::record::FrameItem::Change(change) => match change.as_ref() {
+                crate::engine::runtime::change::BattleChange::Buff(result) => result
+                    .change
+                    .added
+                    .as_ref()
+                    .filter(|added| added.buff.buff_id == Some(TEAM_MITIGATION))
+                    .map(|added| added.target_uid),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(added_targets, vec![10, 20]);
+}
