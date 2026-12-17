@@ -1,10 +1,10 @@
-use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, effect_type_enum::EffectType};
 
 use super::*;
 use crate::engine::{
     entity::attr::AttrId,
     manager::{
-        buff::BuffGrant,
+        buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
         field::{FieldDefinition, FieldOperation, FieldThreshold},
     },
     skill::rule::{DefinitionKey, RuleDomain},
@@ -187,7 +187,7 @@ fn transfer_consumes_configured_extra_value_and_adds_it_to_progress() {
 }
 
 #[test]
-fn allied_extra_transfer_records_and_snapshots_team_attributes() {
+fn team_extra_transfer_records_carrier_and_ally_and_snapshots_team_attributes() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -287,7 +287,7 @@ fn allied_extra_transfer_records_and_snapshots_team_attributes() {
         },
     )
     .unwrap();
-    assert_eq!(managers.buff.act_value(4, 1128), 0);
+    assert_eq!(managers.buff.act_value(4, 1128), 5);
 
     execute(
         &mut managers,
@@ -300,7 +300,7 @@ fn allied_extra_transfer_records_and_snapshots_team_attributes() {
         },
     )
     .unwrap();
-    assert_eq!(managers.buff.act_value(4, 1128), 5);
+    assert_eq!(managers.buff.act_value(4, 1128), 10);
 
     let changes = managers
         .execute_buff(BuffCommand::Grant(BuffGrant {
@@ -315,9 +315,26 @@ fn allied_extra_transfer_records_and_snapshots_team_attributes() {
         .unwrap();
     let added = changes.change.added.unwrap();
     assert_eq!(added.buff.act_info[0].act_id, Some(1127));
-    assert_eq!(added.buff.act_info[0].param, vec![100]);
+    assert_eq!(added.buff.act_info[0].param, vec![200]);
+    assert!(
+        added
+            .markers
+            .iter()
+            .any(|marker| marker.effect_type == EffectType::Attr as i32)
+    );
     for uid in [10, 20] {
-        assert_eq!(managers.buff.attribute_delta(uid, AttrId::DmgBonus), 100);
+        assert_eq!(managers.buff.attribute_delta(uid, AttrId::DmgBonus), 200);
         assert_eq!(managers.buff.attribute_delta(uid, AttrId::CriticalDmg), 200);
     }
+
+    let removal = managers
+        .execute_buff(BuffCommand::Remove(BuffRemove {
+            origin: ORIGIN,
+            target_uid: 10,
+            selector: BuffRemoveSelector::IdOrType(31430131),
+        }))
+        .unwrap();
+    assert_eq!(removal.change.removed.len(), 1);
+    assert!(removal.refresh_wire.is_empty());
+    assert!(removal.act_info_markers.is_empty());
 }

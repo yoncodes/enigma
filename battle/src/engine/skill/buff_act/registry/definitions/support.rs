@@ -122,7 +122,7 @@ buff_act_definitions! {
     (1127, "TeamExElectricTransConsumeValueAttr") => TeamExElectricTransConsumeValueAttr,
         effect_time_subscription: false, stat_read: OnGrant,
         supports: buff_act::electric_transform::supports_team_attribute, state_consumer: true, initial_state: GrantValue,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1127, "TeamExElectricTransConsumeValueAttr"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1127, "TeamExElectricTransConsumeValueAttr"), &[EffectType::Attr as i32]));
     (1128, "RecordTeamExElectricTransConsumeValue") => RecordTeamExElectricTransConsumeValue,
         effect_time_subscription: false,
         supports: buff_act::electric_transform::supports_record, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1128, "RecordTeamExElectricTransConsumeValue"), &[EffectType::None as i32]));

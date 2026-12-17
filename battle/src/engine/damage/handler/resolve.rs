@@ -839,10 +839,7 @@ pub(super) fn direct_damage(
         source_regular + if action_joins_might { 0 } else { action_bonus } + regular_final_delta,
         target_regular,
     );
-    let attack_local = 1000
-        + crate::engine::skill::buff_act::electric_transform::team_damage_multiplier_delta(
-            buffs, hp, source.uid,
-        );
+    let attack_local = 1000;
     let action = 1000 + if action_joins_might { action_bonus } else { 0 };
     let (might, action) = formula.compose_might_and_action(might, action);
     let final_rate = (1000 + separate_final_delta).max(300);

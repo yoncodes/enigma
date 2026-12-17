@@ -84,7 +84,6 @@ pub(crate) fn execute(
         &managers.buff,
         &managers.hp,
         command.team,
-        command.target_uid,
         extra_amount,
     );
     let mut next_buffs = managers.buff.clone();
