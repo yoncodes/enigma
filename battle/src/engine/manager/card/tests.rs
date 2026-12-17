@@ -1307,6 +1307,44 @@ fn observed_redeal_uses_the_live_rank_projection_for_upgraded_draws() {
 }
 
 #[test]
+fn redeal_pool_includes_discarded_v7_deck_cards_and_excludes_removed_owners() {
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let first = card(10, 31340111);
+    let second = card(10, 31340121);
+    let third = card(20, 31270111);
+    let fourth = card(20, 31270121);
+    let mut manager = CardManager::with_draw_pile(
+        Vec::new(),
+        vec![first.clone(), second.clone(), third.clone(), fourth.clone()],
+    );
+    manager.set_catalog(catalog);
+
+    // Move three cards into hand + discard_pile via normal draws, leaving only one card in draw_pile.
+    assert_eq!(manager.draw(3).len(), 3);
+    assert_eq!(manager.hand().len(), 3);
+    assert_eq!(manager.draw_pile().len(), 1);
+    assert_eq!(manager.redeal_pool().len(), 4);
+
+    // Even when basics is larger than slots (slots < basics.len()), discarded active-deck cards remain legal.
+    let basics = [first.clone(), second.clone(), third.clone(), fourth.clone()];
+    let observed = [third.clone(), second.clone(), first.clone()];
+    assert_eq!(
+        manager.observed_redeal_draws(&observed, &basics).unwrap(),
+        observed.to_vec()
+    );
+
+    // Removing an owner excludes its cards from both draw_pile and discard_pile.
+    manager.remove_owner_cards(20, 1, &[]);
+    assert!(manager.redeal_pool().iter().all(|c| c.uid != Some(20)));
+    assert!(
+        manager
+            .observed_redeal_draws(&[third, second], &basics)
+            .is_err()
+    );
+}
+
+#[test]
 fn refill_keeps_drawing_after_compositions_until_the_hand_is_full() {
     let mut cards = CardManager::new(vec![card(1, 10), card(2, 20), card(3, 30), card(4, 40)]);
     cards.rank_up.insert((2, 20), 21);

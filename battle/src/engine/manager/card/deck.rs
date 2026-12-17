@@ -124,6 +124,10 @@ impl CardDeck {
         self.draw_pile.cards()
     }
 
+    pub(super) fn discard_pile(&self) -> &[CardInfo] {
+        self.discard_pile.cards()
+    }
+
     pub(super) fn draw_pile_mut(&mut self) -> &mut [CardInfo] {
         self.draw_pile.cards_mut()
     }

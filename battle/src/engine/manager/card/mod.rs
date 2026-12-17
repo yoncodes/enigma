@@ -548,6 +548,15 @@ impl CardManager {
         self.deck.draw_pile()
     }
 
+    pub(crate) fn redeal_pool(&self) -> Vec<CardInfo> {
+        self.deck
+            .draw_pile()
+            .iter()
+            .chain(self.deck.discard_pile().iter())
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn ordered_draw(&self) -> Option<&CardInfo> {
         (self.deck.ordered_draws() > 0)
             .then(|| self.draw_pile().first())
