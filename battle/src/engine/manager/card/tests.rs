@@ -101,17 +101,16 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
         Some(900)
     );
     let mut extra_action_rng = StdRng::seed_from_u64(1);
-    assert_eq!(
-        ai::generate_ai_deck(
-            &ready,
-            &ready_ex_point,
-            &ready_eureka,
-            1,
-            &mut extra_action_rng,
-        )
-        .len(),
-        2
+    let extra_cards = ai::generate_ai_deck(
+        &ready,
+        &ready_ex_point,
+        &ready_eureka,
+        1,
+        &mut extra_action_rng,
     );
+    assert_eq!(extra_cards.len(), 2);
+    assert_eq!(extra_cards[0].skill_id, Some(900));
+    assert!(matches!(extra_cards[1].skill_id, Some(100 | 200)));
     let mut reduced_action_rng = StdRng::seed_from_u64(1);
     assert!(
         ai::generate_ai_deck(
@@ -159,15 +158,21 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
         ai::generated_ai_action_count(&mixed, &mixed_ex_point, &mixed_eureka, 1),
         3
     );
-    assert_eq!(
-        ai::generate_ai_deck(&mixed, &mixed_ex_point, &mixed_eureka, 1, &mut mixed_rng,).len(),
-        3
-    );
+    let mixed_cards =
+        ai::generate_ai_deck(&mixed, &mixed_ex_point, &mixed_eureka, 1, &mut mixed_rng);
+    assert_eq!(mixed_cards.len(), 3);
+    assert_eq!(mixed_cards[0].skill_id, Some(900));
+    let mut mixed_normals = mixed_cards[1..]
+        .iter()
+        .filter_map(|card| card.skill_id)
+        .collect::<Vec<_>>();
+    mixed_normals.sort_unstable();
+    assert_eq!(mixed_normals, vec![100, 200]);
 
     let fallback = fight(5, None);
     let (fallback_ex_point, fallback_eureka) = resources(&fallback);
     let mut fallback_rng = StdRng::seed_from_u64(1);
-    assert_eq!(
+    assert!(matches!(
         ai::generate_ai_deck(
             &fallback,
             &fallback_ex_point,
@@ -176,13 +181,13 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
             &mut fallback_rng
         )[0]
         .skill_id,
-        Some(100)
-    );
+        Some(100 | 200)
+    ));
 
     let stale_fight = fight(5, Some(900));
     let (spent_ex_point, spent_eureka) = resources(&fight(0, Some(900)));
     let mut spent_rng = StdRng::seed_from_u64(1);
-    assert_eq!(
+    assert!(matches!(
         ai::generate_ai_deck(
             &stale_fight,
             &spent_ex_point,
@@ -191,8 +196,8 @@ fn enemy_ai_selects_ultimates_from_current_resource_state() {
             &mut spent_rng
         )[0]
         .skill_id,
-        Some(100)
-    );
+        Some(100 | 200)
+    ));
 }
 
 #[test]
@@ -439,6 +444,217 @@ fn generated_ai_targets_follow_configured_skill_side() {
     .unwrap();
 
     assert_eq!(cards[0].target_uid, Some(-1));
+}
+
+#[test]
+fn enemy_ai_uses_both_skill_groups_and_pairs_distinct_skills_for_extra_actions() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(100),
+                current_hp: Some(100),
+                skill_group1: vec![100],
+                skill_group2: vec![200],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut ex_point = crate::engine::manager::ex_point::ExPointManager::default();
+    ex_point.seed(&fight);
+    let eureka = crate::engine::manager::eureka::EurekaManager::default();
+
+    let single_picks = (0..32)
+        .map(|seed| {
+            let mut rng = StdRng::seed_from_u64(seed);
+            ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng)[0]
+                .skill_id
+                .unwrap()
+        })
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(
+        single_picks,
+        [100, 200]
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>()
+    );
+
+    for seed in 0..16 {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let cards = ai::generate_ai_deck(&fight, &ex_point, &eureka, 1, &mut rng);
+        assert_eq!(cards.len(), 2);
+        let mut skills = cards
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>();
+        skills.sort_unstable();
+        assert_eq!(skills, vec![100, 200]);
+    }
+}
+
+#[test]
+fn enemy_ai_orders_ultimates_before_normal_actions_and_never_duplicates_ultimates() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    ex_point: Some(0),
+                    ex_skill: Some(901),
+                    skill_group1: vec![101],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    ex_point: Some(5),
+                    ex_skill: Some(902),
+                    skill_group1: vec![201],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut ex_point = crate::engine::manager::ex_point::ExPointManager::default();
+    ex_point.seed(&fight);
+    let eureka = crate::engine::manager::eureka::EurekaManager::default();
+    let mut rng = StdRng::seed_from_u64(7);
+    let cards = ai::generate_ai_deck(&fight, &ex_point, &eureka, 0, &mut rng);
+    assert_eq!(
+        cards
+            .iter()
+            .map(|card| (card.uid.unwrap(), card.skill_id.unwrap()))
+            .collect::<Vec<_>>(),
+        vec![(-2, 902), (-1, 101)]
+    );
+
+    let ult_only = Fight {
+        attacker: fight.attacker,
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ex_point: Some(5),
+                ex_skill: Some(900),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut ult_only_ex = crate::engine::manager::ex_point::ExPointManager::default();
+    ult_only_ex.seed(&ult_only);
+    assert_eq!(
+        ai::generated_ai_action_count(&ult_only, &ult_only_ex, &eureka, 2),
+        1
+    );
+    let mut ult_rng = StdRng::seed_from_u64(7);
+    let ult_cards = ai::generate_ai_deck(&ult_only, &ult_only_ex, &eureka, 2, &mut ult_rng);
+    assert_eq!(ult_cards.len(), 1);
+    assert_eq!(ult_cards[0].skill_id, Some(900));
+}
+
+#[test]
+fn enemy_ai_target_resolution_samples_unordered_allies_and_preserves_priority_rules() {
+    let player = |uid, position, attack| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(1),
+        current_hp: Some(100),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let enemy = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(2),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![player(10, 1, 200), player(11, 2, 900)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-1, 1), enemy(-2, 2), enemy(-3, 3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let mut catalog = crate::engine::skill::effect::SkillEffectCatalog::default();
+    for skill_id in [301, 401] {
+        catalog.insert(crate::engine::skill::effect::slot::ParsedSkillEffect {
+            skill_id,
+            slots: Vec::new(),
+        });
+    }
+    catalog.insert_logic_target(301, 101);
+    catalog.insert_logic_target(401, 207);
+
+    let mut ally_targets = std::collections::HashSet::new();
+    for seed in 0..32 {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut cards = vec![
+            CardInfo {
+                uid: Some(-1),
+                skill_id: Some(301),
+                target_uid: Some(10),
+                ..Default::default()
+            },
+            CardInfo {
+                uid: Some(-2),
+                skill_id: Some(401),
+                target_uid: Some(10),
+                ..Default::default()
+            },
+        ];
+        ai::resolve_configured_targets_with_rng(
+            &fight,
+            &managers,
+            &catalog,
+            &crate::engine::runtime::determinism::RoundDeterminism::default(),
+            &mut cards,
+            &mut rng,
+        )
+        .unwrap();
+        ally_targets.insert(cards[0].target_uid.unwrap());
+        assert_eq!(cards[1].target_uid, Some(11));
+    }
+    assert_eq!(
+        ally_targets,
+        [-1, -2, -3]
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>()
+    );
 }
 
 #[test]

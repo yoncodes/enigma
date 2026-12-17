@@ -539,6 +539,7 @@ pub(crate) use rule::compile_logic_target;
 pub(crate) use rule::is_fixed_ally;
 pub use rule::is_mapped_target_code;
 pub use rule::is_supported_target;
+pub(crate) use rule::prefers_random_ai_target;
 use rule::target_rule;
 pub use rule::targets_enemy;
 pub(crate) use rule::{is_burn_priority_enemy, is_random_ally_by_rng, is_random_enemy_by_rng};

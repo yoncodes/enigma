@@ -78,6 +78,63 @@ pub(crate) fn is_fixed_ally(code: i32) -> bool {
     )
 }
 
+pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
+    target_rule(code).is_some_and(|rule| match rule {
+        TargetRule::SelectedTarget
+        | TargetRule::SingleOrRandomEnemy
+        | TargetRule::RandomEnemyByRng
+        | TargetRule::RandomEnemy
+        | TargetRule::EnemiesIncludingSpecial
+        | TargetRule::Enemies
+        | TargetRule::EnemiesWithMonsterLabel(_)
+        | TargetRule::SecondaryEnemies
+        | TargetRule::Allies
+        | TargetRule::AlliesPreservingSelection
+        | TargetRule::MainAllies
+        | TargetRule::BossAllies
+        | TargetRule::OtherAllies
+        | TargetRule::RandomAllyByRng
+        | TargetRule::RandomOtherAllyByRng
+        | TargetRule::AlliesWithBattleTag
+        | TargetRule::AlliesWithMonsterLabel(_)
+        | TargetRule::AlliesWithCareer(_)
+        | TargetRule::AlliesWithBuff
+        | TargetRule::AlliesWithStatus
+        | TargetRule::AlliesWithoutStatus
+        | TargetRule::AllActiveEntities
+        | TargetRule::AdjacentAllies
+        | TargetRule::RelativeAllies { .. }
+        | TargetRule::EnemyWithSourceModelLabel
+        | TargetRule::EnemyWithBuffAct => true,
+        TargetRule::Logic
+        | TargetRule::Fixed(_)
+        | TargetRule::Emitter
+        | TargetRule::EventSource
+        | TargetRule::Source
+        | TargetRule::AlliedSide
+        | TargetRule::AssistBoss
+        | TargetRule::BoundAlly
+        | TargetRule::LowestHpPercentageAlly { .. }
+        | TargetRule::HighestAttackAlly
+        | TargetRule::LowestExPointAlly
+        | TargetRule::HighestExPointAlly
+        | TargetRule::AllyPosition(_)
+        | TargetRule::AdjacentAlly(_)
+        | TargetRule::Runtime
+        | TargetRule::SynchronizationTarget
+        | TargetRule::PriorityBossEnemy
+        | TargetRule::LowestHpPercentageEnemy
+        | TargetRule::HighestAttackEnemy
+        | TargetRule::HighestHpEnemy
+        | TargetRule::EnemyMostShell
+        | TargetRule::EnemyMostQueuedAttacks
+        | TargetRule::EnemyPosition(_)
+        | TargetRule::BurnPriorityEnemy
+        | TargetRule::PriorityEnemyWithBuffType
+        | TargetRule::PriorityEnemyWithMonsterLabel(_) => false,
+    })
+}
+
 pub(crate) fn uses_ally_aim_roll(request: &TargetRequest) -> bool {
     request.raw.is_empty()
         && target_rule(request.code) == Some(TargetRule::AlliesPreservingSelection)

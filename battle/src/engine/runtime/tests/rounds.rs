@@ -444,6 +444,7 @@ fn defender_enter_battle_cast_settles_after_power_clear_before_ai() {
                 uid: Some(10),
                 team_type: Some(1),
                 current_hp: Some(100_000),
+                skill_group1: vec![30430111],
                 attr: Some(sonettobuf::HeroAttribute {
                     hp: Some(100_000),
                     ..Default::default()
@@ -482,7 +483,24 @@ fn defender_enter_battle_cast_settles_after_power_clear_before_ai() {
             .filter_map(|effect| effect.fight_step.as_ref())
             .find_map(|child| find_cast(child, skill))
     }
-    let opening = runtime.start_round(None).unwrap();
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    determinism.enqueue_start_decks(
+        vec![sonettobuf::CardInfo {
+            uid: Some(-1),
+            skill_id: Some(30430111),
+            target_uid: Some(10),
+            ..Default::default()
+        }],
+        vec![
+            sonettobuf::CardInfo {
+                uid: Some(10),
+                skill_id: Some(30430111),
+                ..Default::default()
+            };
+            4
+        ],
+    );
+    let opening = runtime.start_round(Some(determinism)).unwrap();
     assert!(
         opening
             .fight_step
@@ -490,6 +508,7 @@ fn defender_enter_battle_cast_settles_after_power_clear_before_ai() {
             .all(|step| find_cast(step, 30430141).is_none())
     );
     let ai_skill = opening.ai_use_cards[0].skill_id.unwrap();
+    assert_eq!(ai_skill, 30430111);
     let round = runtime
         .build_begin_round_from_schedule(&BeginRoundRequest::default())
         .unwrap();
