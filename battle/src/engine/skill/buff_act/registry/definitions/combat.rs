@@ -260,7 +260,11 @@ buff_act_definitions! {
         supports: buff_act::add_to_buff_entity::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(745, "AddToBuffEntity"), &[]));
     (766, "AddToBuffEntity2") => AddToBuffEntity2,
-        runtime: |context| buff_act::add_to_buff_entity_2::rule_ops(context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::add_to_buff_entity_2::scoped_rule_ops(
+            context.managers,
+            context.subscriber,
+            context.event?,
+        ),
         supports: buff_act::add_to_buff_entity_2::supports;
     (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false, stat_read: OnGrant,
         supports: |args| matches!(args, [attr, rate, base]

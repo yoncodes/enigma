@@ -35,6 +35,7 @@ use crate::engine::{
 
 mod access;
 mod assist_action;
+mod buff_act_frame;
 mod command_dispatch;
 mod command_prepare;
 mod convert_and_use;

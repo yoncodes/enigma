@@ -199,7 +199,7 @@ impl BuffManager {
             moxie_field: moxie_field::MoxieField::from_buff(&buff, Some(definition)),
             buff: buff.clone(),
         });
-        let added_type_total = if effective {
+        let added_totals = if effective {
             self.count_added(
                 target_uid,
                 buff_id,
@@ -235,7 +235,7 @@ impl BuffManager {
             source_uid,
             target_uid,
             effective,
-            added_type_total,
+            added_totals,
             buff,
             pre_markers,
             pre_effects,
@@ -273,11 +273,11 @@ impl BuffManager {
                     spec.rule.type_name,
                 ) == Some(BuffActKind::MasterHalo)
         });
-        if !completes_after_copy && applied.added_type_total.is_some() {
+        if !completes_after_copy && applied.added_totals.is_some() {
             self.record_acquisition(route.target_uid, route.buff_id);
         }
         applied.fanout = self.commit_fanout(hp, applied.buff.uid, fanout);
-        if completes_after_copy && applied.added_type_total.is_some() {
+        if completes_after_copy && applied.added_totals.is_some() {
             self.record_acquisition(route.target_uid, route.buff_id);
         }
         Some(applied)
@@ -404,7 +404,7 @@ impl BuffManager {
             target_uid: route.target_uid,
             before,
             after: active.buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -437,7 +437,7 @@ impl BuffManager {
             target_uid: route.target_uid,
             before,
             after: active.buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -630,13 +630,13 @@ impl BuffManager {
             active.buff.duration =
                 Some(before.duration.unwrap_or_default().max(definition.duration));
             let after = active.buff.clone();
-            let added_type_total = self.record_added(target_uid, buff_id, definition.count(0));
+            let added_totals = self.record_added(target_uid, buff_id, definition.count(0));
             updates.push(BuffUpdateResult {
                 source_uid,
                 target_uid,
                 before,
                 after,
-                added_type_total,
+                added_totals,
             });
         }
         updates
@@ -693,7 +693,7 @@ impl BuffManager {
                     target_uid,
                     before: active.buff.clone(),
                     after: active.buff.clone(),
-                    added_type_total: None,
+                    added_totals: None,
                 });
             }
             LayerRefreshPlan::PromoteRestored {
@@ -728,14 +728,13 @@ impl BuffManager {
         active.buff.duration = Some(next_duration);
         let after = active.buff.clone();
         let added = after.layer.unwrap_or_default() - before.layer.unwrap_or_default();
-        let added_type_total =
-            self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
+        let added_totals = self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
         Some(BuffUpdateResult {
             source_uid,
             target_uid,
             before,
             after,
-            added_type_total,
+            added_totals,
         })
     }
 
@@ -867,7 +866,7 @@ impl BuffManager {
             );
         }
         child.derived_by = Some(spec.rule);
-        if child.added_type_total.is_some() {
+        if child.added_totals.is_some() {
             self.record_acquisition(spec.route.target_uid, spec.route.buff_id);
         }
         Some(child)

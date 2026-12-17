@@ -30,7 +30,7 @@ impl BuffManager {
                 target_uid,
                 before,
                 after: active.buff.clone(),
-                added_type_total: None,
+                added_totals: None,
             });
         }
         BuffReplaceResult {
@@ -79,7 +79,7 @@ impl BuffManager {
                 target_uid: owner_uid,
                 before,
                 after: active.buff.clone(),
-                added_type_total: None,
+                added_totals: None,
             });
         }
         changed
@@ -112,7 +112,7 @@ impl BuffManager {
             target_uid,
             before,
             after: active.buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -150,7 +150,7 @@ impl BuffManager {
         let after = active.buff.clone();
         let added =
             (count_or_layer_from(&after, active.definition.as_ref()) - before_amount).max(0);
-        let added_type_total = after
+        let added_totals = after
             .buff_id
             .and_then(|buff_id| self.record_added(target_uid, buff_id, added));
         Some(BuffUpdateResult {
@@ -158,7 +158,7 @@ impl BuffManager {
             target_uid,
             before,
             after,
-            added_type_total,
+            added_totals,
         })
     }
 

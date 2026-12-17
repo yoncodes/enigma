@@ -312,11 +312,15 @@ pub(in super::super) fn prepare(
         )?;
     }
     let (immediate_before_publish, reactive_before_publish) = if paying_attack.is_none()
-        && super::super::super::reactive_skill::is_reactive_skill_frame(
+        && (super::super::super::reactive_skill::is_reactive_skill_frame(
             &result.frames,
             frame_path,
             trigger,
-        ) {
+        ) || super::super::super::buff_act_frame::publishes_reactions_after_frame(
+            &result.frames,
+            frame_path,
+            trigger,
+        )) {
         super::super::super::reactive_skill::partition_frame_ops(
             frame_path,
             before_reactions.before_publish,

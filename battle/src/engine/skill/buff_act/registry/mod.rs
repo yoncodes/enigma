@@ -77,6 +77,11 @@ pub fn reserves_trigger_child_uid(key: DefinitionKey) -> bool {
         .is_some_and(|definition| definition.runtime.frame.reserves_trigger_child_uid)
 }
 
+pub fn publishes_reactions_after_frame(key: DefinitionKey) -> bool {
+    find(key.opcode, key.type_name)
+        .is_some_and(|definition| definition.kind == BuffActKind::AddToBuffEntity2)
+}
+
 pub fn owns_duration(opcode: i32, type_name: &str) -> bool {
     find(opcode, type_name)
         .is_some_and(|definition| definition.runtime.execution.owns_duration.is_some())

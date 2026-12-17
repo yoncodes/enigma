@@ -808,7 +808,13 @@ pub(super) fn drain_command(
     insert_after_frame(queue, &frame_path, held_casts);
     insert_after_frame(queue, &frame_path, claimed_counters);
     insert_after_frame(queue, &frame_path, after_action);
-    if super::reactive_skill::is_reactive_skill_frame(&result.frames, &frame_path, &trigger) {
+    if super::reactive_skill::is_reactive_skill_frame(&result.frames, &frame_path, &trigger)
+        || super::buff_act_frame::publishes_reactions_after_frame(
+            &result.frames,
+            &frame_path,
+            &trigger,
+        )
+    {
         let (immediate_after_publish, deferred_after_publish) =
             super::reactive_skill::partition_frame_ops(&frame_path, after_publish);
         prepend(queue, immediate_after_publish);

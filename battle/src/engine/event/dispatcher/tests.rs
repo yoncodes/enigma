@@ -1055,7 +1055,7 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
         buff_id,
         before_amount,
         after_amount,
-        added_type_total: None,
+        added_totals: None,
         act_id: 0,
         act_value: 0,
         replaced_fixed_max_hp: None,

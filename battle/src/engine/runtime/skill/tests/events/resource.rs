@@ -354,7 +354,7 @@ fn analysis_entry_decryption_key_receipt_is_routed() {
             buff_id: marker_id,
             before_amount: i32::from(!added),
             after_amount: 1,
-            added_type_total: None,
+            added_totals: None,
             act_id: 0,
             act_value: 0,
             replaced_fixed_max_hp: None,

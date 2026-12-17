@@ -106,7 +106,7 @@ fn recipient_reward_follows_the_field_level_skill() {
         BattleEvent::BuffAdded(gain) | BattleEvent::BuffChanged(gain)
             if gain.buff_id == 31350131 =>
         {
-            gain.added_type_total
+            gain.added_totals.map(|totals| totals.owner_type_total)
         }
         _ => None,
     });
@@ -276,7 +276,11 @@ fn earlier_reward_group_finishes_before_the_next_reward() {
                     buff_id: 31350131,
                     before_amount: total - 5,
                     after_amount: total,
-                    added_type_total: Some(total),
+                    added_totals: Some(crate::engine::event::payload::BuffAddedTotals {
+                        owner_total: total,
+                        team_total: None,
+                        owner_type_total: total,
+                    }),
                     act_id: 0,
                     act_value: 0,
                     replaced_fixed_max_hp: None,

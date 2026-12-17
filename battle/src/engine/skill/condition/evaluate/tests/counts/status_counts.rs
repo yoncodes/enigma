@@ -550,7 +550,7 @@ fn owner_buff_type_threshold_keeps_spent_layers_across_rounds() {
                 added_buff_id: 31350131,
                 added_buff_type_id: 31350131,
                 added_buff_amount: 5,
-                added_buff_type_total: gain.added_type_total,
+                added_buff_type_total: gain.added_totals.map(|totals| totals.owner_type_total),
                 added_buff_target_uid: 10,
                 ..Default::default()
             },

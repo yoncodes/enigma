@@ -19,7 +19,7 @@ fn status_applications_belong_to_the_innermost_unfinished_action() {
             buff_id: 30980145,
             before_amount: 0,
             after_amount: 1,
-            added_type_total: None,
+            added_totals: None,
             act_id: 0,
             act_value: 0,
             replaced_fixed_max_hp: None,
