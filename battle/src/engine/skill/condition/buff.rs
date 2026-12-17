@@ -630,6 +630,12 @@ pub fn buff_present(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCondit
     buff_presence(raw_args, BuffConditionMode::Present)
 }
 
+pub fn direct_buff_present(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::DirectBuffAdded {
+        buff_ids: parse_buff_ids(raw_args)?,
+    })
+}
+
 pub fn rejected_buff_id_or_type(
     _: i32,
     _: &str,

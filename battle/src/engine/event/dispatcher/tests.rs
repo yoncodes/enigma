@@ -997,19 +997,19 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
     use crate::engine::event::payload::{BuffChangeEvent, BuffExpiry};
 
     crate::test_support::init_config();
+    let condition = ParsedCondition {
+        opcode: 19004,
+        type_name: "HasBuffId".to_owned(),
+        kind: ParsedConditionKind::DirectBuffAdded {
+            buff_ids: vec![30860131],
+        },
+        raw_args: vec!["30860131".to_owned()],
+    };
     let mut slot = SkillEffectSlot::new(
         ParsedBehavior::new(60037, "NotifyUpgradeHero", vec![308665]),
         TargetRequest::self_only(),
     );
-    slot.conditions = vec![ParsedCondition {
-        opcode: 19004,
-        type_name: "HasBuffId".to_owned(),
-        kind: ParsedConditionKind::BuffId {
-            mode: crate::engine::skill::condition::buff::BuffConditionMode::Present,
-            buff_ids: vec![30860131],
-        },
-        raw_args: vec!["30860131".to_owned()],
-    }];
+    slot.conditions = vec![condition.clone()];
     slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
         &slot.conditions,
         Default::default(),
@@ -1026,6 +1026,13 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
                     uid: Some(10),
                     current_hp: Some(100),
                     passive_skill: vec![100],
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(30860131),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
                     ..Default::default()
                 },
                 FightEntityInfo {
@@ -1055,8 +1062,8 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
         depleted_by: None,
         expiry: BuffExpiry::None,
     };
-    let dispatches_19004 = |managers: &BattleManagers, event: &BattleEvent| {
-        dispatch_event(
+    let matches_19004 = |managers: &BattleManagers, event: &BattleEvent| {
+        let dispatched = dispatch_event(
             &pool,
             managers,
             &catalog,
@@ -1069,30 +1076,65 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
         .any(|(subscriber, _)| {
             subscriber.skill_id == 100
                 && subscriber.key.definition == DefinitionKey::new(19004, "HasBuffId")
-        })
+        });
+        if !dispatched {
+            return false;
+        }
+        let mut context = TargetContext {
+            direct_buff_addition: match event {
+                BattleEvent::BuffAdded(ev) => managers.buff.direct_buff_addition(ev, false),
+                BattleEvent::BuffChanged(ev) => managers.buff.direct_buff_addition(ev, true),
+                _ => None,
+            },
+            ..Default::default()
+        };
+        if let BattleEvent::BuffAdded(ev) | BattleEvent::BuffChanged(ev) = event {
+            context.added_buff_id = ev.buff_id;
+            context.added_buff_target_uid = ev.target_uid;
+        }
+        crate::engine::skill::condition::evaluate::condition_matches(
+            &condition,
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            context,
+        )
     };
 
-    // Direct BuffAdded (including includeTypes=11 Loop Chain) and non-layer BuffChanged increase dispatch 19004.
-    assert!(dispatches_19004(
+    // Non-buff events still evaluate HasBuffId presence cleanly when the target holds the buff.
+    assert!(
+        crate::engine::skill::condition::evaluate::condition_matches(
+            &condition,
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        )
+    );
+
+    // Direct BuffAdded (including includeTypes=11 Loop Chain) and non-layer BuffChanged increase evaluate true for 19004.
+    assert!(matches_19004(
         &managers,
         &BattleEvent::BuffAdded(change(10, 500, 31430155, 0, 1))
     ));
-    assert!(dispatches_19004(
+    assert!(matches_19004(
         &managers,
         &BattleEvent::BuffChanged(change(10, 501, 90071, 10, 15))
     ));
 
-    // Layer decrease (Dynamo 20 -> 5) and includeTypes=11 layer refresh (Loop Chain 1 -> 2) do not dispatch 19004.
-    assert!(!dispatches_19004(
+    // Layer decrease (Dynamo 20 -> 5) and includeTypes=11 layer refresh (Loop Chain 1 -> 2) evaluate false for 19004.
+    assert!(!matches_19004(
         &managers,
         &BattleEvent::BuffChanged(change(10, 501, 90071, 20, 5))
     ));
-    assert!(!dispatches_19004(
+    assert!(!matches_19004(
         &managers,
         &BattleEvent::BuffChanged(change(10, 500, 31430155, 1, 2))
     ));
 
-    // Halo carrier grant emits carrier BuffAdded (direct) and fanout child BuffAdded (excluded).
+    // Halo carrier grant emits carrier BuffAdded (direct -> true) and fanout child BuffAdded (excluded -> false).
     let mut events = EventBus::default();
     execute_test_rule_op(
         &mut managers,
@@ -1132,6 +1174,6 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
             )
         })
         .expect("halo fanout BuffAdded event");
-    assert!(dispatches_19004(&managers, carrier_added));
-    assert!(!dispatches_19004(&managers, fanout_added));
+    assert!(matches_19004(&managers, carrier_added));
+    assert!(!matches_19004(&managers, fanout_added));
 }

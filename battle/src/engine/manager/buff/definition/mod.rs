@@ -29,6 +29,7 @@ enum BuffIncludeType {
 }
 
 impl BuffIncludeType {
+    const CONDITION_STACK_LAYER_TYPES: [Self; 2] = [Self::Stacked, Self::TimedIndependentStacks];
     const STACK_TYPES: [Self; 3] = [Self::Stacked, Self::Stacked12, Self::TimedIndependentStacks];
     const LAYER_TYPES: [Self; 4] = [
         Self::Stacked,
@@ -773,8 +774,9 @@ impl BuffDefinition {
     }
 
     pub(super) fn counts_stacked_layers_in_conditions(&self) -> bool {
-        self.has_include_type(BuffIncludeType::Stacked)
-            || self.has_include_type(BuffIncludeType::TimedIndependentStacks)
+        BuffIncludeType::CONDITION_STACK_LAYER_TYPES
+            .into_iter()
+            .any(|include| self.has_include_type(include))
     }
 
     pub(super) fn has_untimed_stack_cap(&self) -> bool {

@@ -57,18 +57,6 @@ impl RoundStartSettlementPlan {
     }
 }
 
-fn append_opening_settlement(
-    settlement: &mut DrainResult,
-    next: DrainResult,
-    policy: RoundStartVersionPolicy,
-) {
-    if policy.append_opening_round_phase {
-        append_opening_round_phase(settlement, next);
-    } else {
-        append_round_phase(settlement, next);
-    }
-}
-
 pub(crate) struct RoundStart {
     pub(crate) steps: DrainResult,
     owner_uids: Vec<i64>,
@@ -333,7 +321,7 @@ fn run_start_v7(
         append(result, capacity_sync);
 
         let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-        append_opening_settlement(
+        policy.append_opening_settlement(
             &mut settlement,
             run_round_start_skill_mechanics(
                 managers,
@@ -343,7 +331,6 @@ fn run_start_v7(
                 context,
                 &state.owner_uids,
             )?,
-            policy,
         );
         append(result, settlement);
     }
@@ -499,13 +486,13 @@ fn run_start_v6(
         &state.owner_uids,
     )?;
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-    append_opening_settlement(&mut settlement, stage_result, policy);
+    policy.append_opening_settlement(&mut settlement, stage_result);
     let (losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement),
         None,
     )?;
-    append_opening_settlement(&mut settlement, losses, policy);
+    policy.append_opening_settlement(&mut settlement, losses);
     if settlement_plan.capacity_groups.is_empty() {
         let after_loss = run_round_start_after_loss_mechanics(
             managers,
@@ -516,7 +503,7 @@ fn run_start_v6(
             &state.owner_uids,
             settlement_plan,
         )?;
-        append_opening_settlement(&mut settlement, after_loss, policy);
+        policy.append_opening_settlement(&mut settlement, after_loss);
     } else {
         append(result, settlement);
         let mut capacity_sync = begin_round_phase(RoundPhase::RoundStartCapacitySync);
@@ -534,7 +521,7 @@ fn run_start_v6(
         append(result, capacity_sync);
 
         let mut next_settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-        append_opening_settlement(
+        policy.append_opening_settlement(
             &mut next_settlement,
             run_round_start_skill_mechanics(
                 managers,
@@ -544,7 +531,6 @@ fn run_start_v6(
                 context,
                 &state.owner_uids,
             )?,
-            policy,
         );
         settlement = next_settlement;
     }

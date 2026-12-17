@@ -10,16 +10,17 @@ use crate::engine::{
 
 pub(super) struct Handler;
 
-pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
-    if behavior
+fn is_supported_transform(behavior: &ParsedBehavior) -> bool {
+    let valid_trailing_cell = !behavior
         .raw_args
         .last()
         .is_some_and(|cell| cell.trim().is_empty())
-    {
-        return behavior.raw_args.len() == 4
-            && matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0);
-    }
-    matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
+        || behavior.raw_args.len() == 4;
+    valid_trailing_cell && matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
+}
+
+pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
+    is_supported_transform(behavior)
 }
 
 pub(super) fn supports_clear_self_card(behavior: &ParsedBehavior) -> bool {

@@ -547,34 +547,8 @@ impl CardMechanic {
         managers: &'a BattleManagers,
         pool: &'a TargetPool,
     ) -> impl Fn(&CardInfo) -> bool + 'a {
-        use crate::engine::skill::buff_act::registry;
-
-        let features = if managers.fight_version() == FightVersion::V7 {
-            managers
-                .buff
-                .active_features_where(&managers.hp, |opcode, name, _| {
-                    matches!(
-                        opcode.and_then(|opcode| registry::kind(opcode, name)),
-                        Some(BuffActKind::CardNotCalSize | BuffActKind::EntityExSkillNotCalSize)
-                    )
-                })
-        } else {
-            Vec::new()
-        };
-        move |card| {
-            card.uid
-                .zip(card.skill_id)
-                .is_some_and(|(owner_uid, skill_id)| {
-                    features.iter().any(|feature| {
-                        feature.owner_uid == owner_uid
-                            && (card_ignores_limit(feature, skill_id)
-                                || (is_kind(feature, BuffActKind::EntityExSkillNotCalSize)
-                                    && pool.entity(owner_uid).is_some_and(|entity| {
-                                        CardMechanic.is_ultimate(managers, card, entity)
-                                    })))
-                    })
-                })
-        }
+        let waiver = V7DrawWaiver::new(managers);
+        move |card| waiver.waives_card(managers, pool, card)
     }
 
     fn skill_ignores_limit(
@@ -616,6 +590,56 @@ impl CardMechanic {
                 .flatten()
             })
             .collect()
+    }
+}
+
+struct V7DrawWaiver {
+    features: Vec<ActiveBuffFeature>,
+}
+
+impl V7DrawWaiver {
+    fn new(managers: &BattleManagers) -> Self {
+        use crate::engine::skill::buff_act::registry;
+
+        let features = if managers.fight_version() == FightVersion::V7 {
+            managers
+                .buff
+                .active_features_where(&managers.hp, |opcode, name, _| {
+                    matches!(
+                        opcode.and_then(|opcode| registry::kind(opcode, name)),
+                        Some(BuffActKind::CardNotCalSize | BuffActKind::EntityExSkillNotCalSize)
+                    )
+                })
+        } else {
+            Vec::new()
+        };
+        Self { features }
+    }
+
+    fn waives_card(&self, managers: &BattleManagers, pool: &TargetPool, card: &CardInfo) -> bool {
+        card.uid
+            .zip(card.skill_id)
+            .is_some_and(|(owner_uid, skill_id)| {
+                self.features.iter().any(|feature| {
+                    Self::feature_waives(managers, pool, feature, owner_uid, skill_id, card)
+                })
+            })
+    }
+
+    fn feature_waives(
+        managers: &BattleManagers,
+        pool: &TargetPool,
+        feature: &ActiveBuffFeature,
+        owner_uid: i64,
+        skill_id: i32,
+        card: &CardInfo,
+    ) -> bool {
+        feature.owner_uid == owner_uid
+            && (card_ignores_limit(feature, skill_id)
+                || (is_kind(feature, BuffActKind::EntityExSkillNotCalSize)
+                    && pool
+                        .entity(owner_uid)
+                        .is_some_and(|entity| CardMechanic.is_ultimate(managers, card, entity))))
     }
 }
 

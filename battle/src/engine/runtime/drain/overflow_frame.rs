@@ -17,6 +17,24 @@ use crate::engine::{
 
 use super::ReactionBatch;
 
+enum OverflowHostScope {
+    RoundEndOwner,
+    EnclosingActiveSkill,
+}
+
+fn overflow_host_scope(event: &BattleEvent, owner: i64) -> Option<OverflowHostScope> {
+    match event {
+        BattleEvent::Kind(EventKind::RoundEnd) => Some(OverflowHostScope::RoundEndOwner),
+        BattleEvent::AllyAction(_) | BattleEvent::BuffFeatureTriggered(_) => {
+            Some(OverflowHostScope::EnclosingActiveSkill)
+        }
+        event if critical_owner(event) == Some(owner) => {
+            Some(OverflowHostScope::EnclosingActiveSkill)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn storage_scope<'a>(
     frames: &[SemanticFrame],
     parent: Option<&'a [usize]>,
@@ -29,23 +47,17 @@ pub(super) fn storage_scope<'a>(
     if !matches!(skill.owner, FrameOwner::Skill { source_uid, .. } if source_uid == owner) {
         return None;
     }
-    match &skill.trigger {
-        FrameTrigger::Event(BattleEvent::Kind(EventKind::RoundEnd)) => {
-            round_end_owner_scope(frames, path)
-        }
-        FrameTrigger::Event(event)
-            if critical_owner(event) == Some(owner)
-                || matches!(
-                    event,
-                    BattleEvent::AllyAction(_) | BattleEvent::BuffFeatureTriggered(_)
-                ) =>
-        {
+    let FrameTrigger::Event(event) = &skill.trigger else {
+        return None;
+    };
+    match overflow_host_scope(event, owner)? {
+        OverflowHostScope::RoundEndOwner => round_end_owner_scope(frames, path),
+        OverflowHostScope::EnclosingActiveSkill => {
             let parent = &path[..path.len() - 1];
             active_skill_scope_path(frames, path)
                 .filter(|active| active == parent)
                 .map(|_| parent)
         }
-        _ => None,
     }
 }
 

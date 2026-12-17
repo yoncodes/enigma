@@ -385,7 +385,12 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
-        self.compiled_setup_keys_at(stage, priority, None, PassiveSourceKind::Unknown)
+        let Some((stage, priority)) =
+            self.opening_setup_coordinate(stage, priority, PassiveSourceKind::Unknown)
+        else {
+            return Ok(Vec::new());
+        };
+        self.compiled_setup_keys_at(stage, priority, None)
     }
 
     pub(crate) fn compiled_setup_keys_for_owner(
@@ -396,12 +401,36 @@ impl SkillEffectSlot {
         owner_team: Option<i32>,
         source: PassiveSourceKind,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        let Some((stage, priority)) = self.opening_setup_coordinate(stage, priority, source) else {
+            return Ok(Vec::new());
+        };
         self.compiled_setup_keys_at(
             stage,
             priority,
             owner_team.map(|team| (fight_version, team)),
-            source,
         )
+    }
+
+    fn opening_setup_coordinate(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        source: PassiveSourceKind,
+    ) -> Option<(SetupStage, i32)> {
+        match (stage, priority) {
+            (SetupStage::OpeningRoundStart, setup_priority::OPENING_TUNING)
+                if self.is_tuning_hand_limit(source) =>
+            {
+                Some((SetupStage::RoundStart, setup_priority::EARLY_ROUND_START))
+            }
+            (SetupStage::OpeningRoundStart, setup_priority::EARLY_ROUND_START)
+                if !self.is_tuning_hand_limit(source) =>
+            {
+                Some((SetupStage::RoundStart, setup_priority::EARLY_ROUND_START))
+            }
+            (SetupStage::OpeningRoundStart, _) => None,
+            coordinate => Some(coordinate),
+        }
     }
 
     fn compiled_setup_keys_at(
@@ -409,7 +438,6 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
         owner: Option<(FightVersion, i32)>,
-        source: PassiveSourceKind,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
         let Some(route) = self.usable_route()? else {
             return Ok(Vec::new());
@@ -424,20 +452,6 @@ impl SkillEffectSlot {
         ) {
             return Ok(Vec::new());
         }
-        let (stage, priority) = match (stage, priority) {
-            (SetupStage::OpeningRoundStart, setup_priority::OPENING_TUNING)
-                if self.is_tuning_hand_limit(source) =>
-            {
-                (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START)
-            }
-            (SetupStage::OpeningRoundStart, setup_priority::EARLY_ROUND_START)
-                if !self.is_tuning_hand_limit(source) =>
-            {
-                (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START)
-            }
-            (SetupStage::OpeningRoundStart, _) => return Ok(Vec::new()),
-            coordinate => coordinate,
-        };
         let mut keys = route
             .setup_drivers(stage, priority, owner)
             .collect::<Vec<_>>();

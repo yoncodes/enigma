@@ -142,6 +142,9 @@ pub(super) fn apply_event_context(
             context.added_buff_amount = (change.after_amount - change.before_amount).max(0);
             context.added_buff_type_total = change.added_type_total;
             context.added_buff_target_uid = change.target_uid;
+            context.direct_buff_addition = managers
+                .buff
+                .direct_buff_addition(change, matches!(event, BattleEvent::BuffChanged(_)));
             context.added_buff_status_id = catalog
                 .buff_status(change.buff_id)
                 .map(|status| status as i32)

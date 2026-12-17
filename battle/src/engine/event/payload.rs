@@ -54,6 +54,13 @@ pub struct BuffChangeEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectBuffAddition {
+    pub target_uid: i64,
+    pub buff_uid: i64,
+    pub buff_id: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffDepletion {
     Count(CommandOrigin),
     AttackCharge,

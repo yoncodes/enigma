@@ -42,6 +42,18 @@ pub(super) struct RoundStartVersionPolicy {
 }
 
 impl RoundStartVersionPolicy {
+    pub(super) fn append_opening_settlement(
+        self,
+        settlement: &mut super::super::DrainResult,
+        next: super::super::DrainResult,
+    ) {
+        if self.append_opening_round_phase {
+            super::super::append_opening_round_phase(settlement, next);
+        } else {
+            super::super::append_round_phase(settlement, next);
+        }
+    }
+
     const V6: Self = Self {
         version: FightVersion::V6,
         append_opening_round_phase: false,

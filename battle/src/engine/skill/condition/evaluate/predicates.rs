@@ -70,6 +70,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::BuffId { mode, buff_ids } => {
             buff::buff_id(mode, buff_ids, condition_targets, managers)
         }
+        ParsedConditionKind::DirectBuffAdded { buff_ids } => {
+            buff::direct_buff_added(buff_ids, condition_targets, managers, context)
+        }
         ParsedConditionKind::BuffIdCount {
             buff_ids,
             compare,

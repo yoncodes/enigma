@@ -67,7 +67,7 @@ condition_definitions! {
     [931] "None" => none::impromptu_resolved, event_trigger(EventKind::ImpromptuResolved, None);
     [19002] "HasBuffId" => buff::buff_present, companion_setup(filters_behavior_targets(predicate(&[])), &[(SetupStage::EnterFight, 0)]);
     [19003] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
-    [19004] "HasBuffId" => buff::buff_present, direct_buff_addition(filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged])));
+    [19004] "HasBuffId" => buff::direct_buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [19012] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19100] "HasBuffId" => buff::buff_present, opening_buff_maintenance(filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 100, &[])));
     [19101] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 101, &[]));

@@ -61,6 +61,45 @@ pub enum ReactionLane {
     Opening(OpeningRoundStartLane),
 }
 
+use crate::engine::skill::buff_act::registry::OpeningRoundStart;
+
+impl RoundStartBuffLane {
+    fn accepts(self, recurring: RecurringRoundStart, timing: ReactionTiming) -> bool {
+        match self {
+            Self::AllBeforeSettlement => timing != ReactionTiming::AfterSettlement,
+            Self::BeforeReactionDuration => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring != RecurringRoundStart::AfterReactionDuration
+            }
+            Self::AfterReactionDuration => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring == RecurringRoundStart::AfterReactionDuration
+            }
+            Self::AfterSettlement => timing == ReactionTiming::AfterSettlement,
+        }
+    }
+}
+
+trait OpeningLaneAcceptor {
+    fn accepts(
+        self,
+        opening: OpeningRoundStart,
+        effect_time: Option<i32>,
+        timing: ReactionTiming,
+    ) -> bool;
+}
+
+impl OpeningLaneAcceptor for OpeningRoundStartLane {
+    fn accepts(
+        self,
+        opening: OpeningRoundStart,
+        effect_time: Option<i32>,
+        timing: ReactionTiming,
+    ) -> bool {
+        timing != ReactionTiming::AfterSettlement && opening.lane_for(effect_time) == Some(self)
+    }
+}
+
 impl ReactionLane {
     pub(crate) fn accepts_buff_act(
         self,
@@ -73,24 +112,8 @@ impl ReactionLane {
         match self {
             Self::Skills => false,
             Self::BuffActs => true,
-            Self::RoundStart(RoundStartBuffLane::AllBeforeSettlement) => {
-                timing != ReactionTiming::AfterSettlement
-            }
-            Self::RoundStart(RoundStartBuffLane::BeforeReactionDuration) => {
-                timing != ReactionTiming::AfterSettlement
-                    && schedule.recurring != RecurringRoundStart::AfterReactionDuration
-            }
-            Self::RoundStart(RoundStartBuffLane::AfterReactionDuration) => {
-                timing != ReactionTiming::AfterSettlement
-                    && schedule.recurring == RecurringRoundStart::AfterReactionDuration
-            }
-            Self::RoundStart(RoundStartBuffLane::AfterSettlement) => {
-                timing == ReactionTiming::AfterSettlement
-            }
-            Self::Opening(lane) => {
-                timing != ReactionTiming::AfterSettlement
-                    && schedule.opening.lane_for(effect_time) == Some(lane)
-            }
+            Self::RoundStart(lane) => lane.accepts(schedule.recurring, timing),
+            Self::Opening(lane) => lane.accepts(schedule.opening, effect_time, timing),
         }
     }
 
@@ -658,27 +681,6 @@ fn retain_observing_subscribers(
                 || event.target_uid() == Some(subscriber.owner_uid)
         })
     });
-    if let BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change) = event {
-        let is_buff_changed = matches!(event, BattleEvent::BuffChanged(_));
-        let is_direct_addition = !managers
-            .buff
-            .is_fanout_instance(change.target_uid, change.buff_uid)
-            && (!is_buff_changed
-                || (change.after_amount > change.before_amount
-                    && !managers.buff.is_layer_type(change.buff_id)));
-        if !is_direct_addition {
-            subscribers.skills.retain(|subscriber| {
-                crate::engine::skill::condition::registry::find_key(
-                    subscriber.key.definition.opcode,
-                    subscriber.key.definition.type_name,
-                )
-                .is_none_or(|definition| {
-                    definition.buff_event_observer
-                        != crate::engine::skill::condition::registry::BuffEventObserver::DirectBuffAddition
-                })
-            });
-        }
-    }
     if let Some(action) = event.skill_action_event() {
         subscribers.skills.retain(|subscriber| {
             skill_subscriber_observes_action(pool, subscriber, action)
