@@ -1073,6 +1073,17 @@ impl BuffDefinition {
             && !self.blocks_type(self.effective_type_id())
     }
 
+    pub(super) fn retains_existing_timed_hidden_marker(&self) -> bool {
+        self.is_no_show
+            && self.duration > 0
+            && self.count == 0
+            && !self.has_features
+            && self.include_entries.is_empty()
+            && self.stack_transition().is_none()
+            && !self.blocks_status_id(self.status_id)
+            && !self.blocks_type(self.effective_type_id())
+    }
+
     pub(super) fn retains_existing_permanent_buff(&self) -> bool {
         // A self-excluding buff deletes its own copy on grant, so keeping would drop it.
         self.duration == 0

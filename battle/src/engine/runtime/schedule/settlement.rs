@@ -350,6 +350,19 @@ pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleMana
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
+    let summoned = managers
+        .entity
+        .ordered_uids()
+        .filter(|uid| {
+            !owners.contains(uid)
+                && managers.hp.current(*uid) > 0
+                && managers.entity.team_type(*uid)
+                    == Some(crate::engine::fight::rules::Side::Defender.team_type())
+                && managers.entity.roster_lane(*uid)
+                    == Some(crate::engine::manager::entity::RosterLane::Main)
+        })
+        .collect::<Vec<_>>();
+    owners.extend(summoned);
     owners.extend(
         pool.defender_all
             .iter()

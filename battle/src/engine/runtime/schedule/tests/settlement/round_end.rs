@@ -1144,3 +1144,101 @@ fn special_count_channel_casts_once_then_deletes_its_carrier() {
     let steps = crate::engine::packet::timeline::project_test(&second.output.frames).unwrap();
     assert!(!steps.iter().any(|step| find_step(step, 31070151).is_some()));
 }
+
+#[test]
+fn defender_round_end_settlement_includes_summoned_defenders_and_keeps_held_timed_marker() {
+    use crate::engine::manager::entity::{EntityCommand, EntityOperation};
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(109_390_001),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100_000),
+                passive_skill: vec![109_320_107],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let mut managers = BattleManagers::seeded(&fight);
+    let summon = managers
+        .execute_entity(EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -1,
+            target_uid: -1,
+            operation: EntityOperation::SummonCombatant {
+                model_id: 109_390_002,
+                position: 2,
+            },
+        })
+        .unwrap();
+    let summoned_uid = summon.entity.uid.expect("summoned defender uid");
+    let initial_marker = managers
+        .buff
+        .add(&managers.hp, summoned_uid, summoned_uid, 109_320_106, 0)
+        .unwrap();
+    let initial_uid = initial_marker.buff.uid.expect("initial marker uid");
+
+    let settled = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            battle_id: 109_390_001,
+            current_round: 4,
+            defender_start_round: Some(5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&settled.frames).unwrap();
+    let summoned_marker_changes = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.target_id == Some(summoned_uid)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(109_320_106)
+        })
+        .count();
+    let following = managers
+        .buff
+        .add(&managers.hp, -1, -1, 31_340_007, 0)
+        .unwrap();
+
+    assert_eq!(
+        managers.buff.buff_id_uid(summoned_uid, 109_320_106),
+        Some(initial_uid)
+    );
+    assert_eq!(
+        managers
+            .buff
+            .snapshot(summoned_uid, initial_uid)
+            .and_then(|buff| buff.duration),
+        Some(1)
+    );
+    assert_eq!(summoned_marker_changes, 0);
+    // Boss -1 adds 109320108 (initial_uid + 2), summoned defender keeps 109320106 (+2 -> initial_uid + 4),
+    // so the next normal grant lands at initial_uid + 6.
+    assert_eq!(following.buff.uid, Some(initial_uid + 6));
+}

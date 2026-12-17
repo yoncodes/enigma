@@ -150,8 +150,11 @@ impl BuffPolicy {
         let keep_existing_type_family = definition.keeps_existing_type_family();
         let type_family_match = shared_type_replacement || keep_existing_type_family;
         let keep_existing_timed_channel = definition.retains_existing_timed_channel();
-        let separate_copies =
-            !type_family_match && !keep_existing_timed_channel && definition.reapplies_as_new();
+        let keep_existing_timed_hidden_marker = definition.retains_existing_timed_hidden_marker();
+        let separate_copies = !type_family_match
+            && !keep_existing_timed_channel
+            && !keep_existing_timed_hidden_marker
+            && definition.reapplies_as_new();
         let storage = Self::storage_for(definition, separate_copies);
         let match_existing = if type_family_match {
             ExistingBuffMatch::SharedTypeFamily
@@ -170,7 +173,10 @@ impl BuffPolicy {
         } else {
             ExistingBuffMatch::SameId
         };
-        let on_duplicate = if keep_existing_type_family || keep_existing_timed_channel {
+        let on_duplicate = if keep_existing_type_family
+            || keep_existing_timed_channel
+            || keep_existing_timed_hidden_marker
+        {
             DuplicateGrant::KeepExisting
         } else if separate_copies {
             DuplicateGrant::AddSeparateCopy

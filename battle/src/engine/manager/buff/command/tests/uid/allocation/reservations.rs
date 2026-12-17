@@ -458,3 +458,64 @@ fn kept_timed_channel_regrant_consumes_one_normal_uid() {
         assert_eq!(following.buff.uid, Some(initial_uid + 4));
     }
 }
+
+#[test]
+fn kept_timed_hidden_marker_regrant_consumes_one_normal_uid() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-4),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let grant = || {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: -4,
+            target_uid: -4,
+            buff_id: 109320106,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let initial_uid = manager
+        .execute(&HpManager::default(), grant())
+        .unwrap()
+        .change
+        .added
+        .expect("initial timed hidden marker")
+        .buff
+        .uid
+        .expect("timed hidden marker uid");
+
+    let changes = manager.execute(&HpManager::default(), grant()).unwrap();
+    let following = manager
+        .add(&HpManager::default(), -4, -4, 31340007, 0)
+        .unwrap();
+
+    assert_eq!(initial_uid, 1002);
+    assert!(changes.change.added.is_none());
+    assert!(changes.change.removed.is_empty());
+    assert!(changes.change.refreshed.is_empty());
+    assert_eq!(manager.buff_id_uid(-4, 109320106), Some(initial_uid));
+    assert_eq!(
+        manager
+            .snapshot(-4, initial_uid)
+            .and_then(|buff| buff.duration),
+        Some(1)
+    );
+    assert_eq!(following.buff.uid, Some(initial_uid + 4));
+}

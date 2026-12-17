@@ -143,7 +143,9 @@ pub(super) fn last_was_child(manager: &BuffManager, target_uid: i64) -> bool {
 }
 
 pub(super) fn reserves_normal_uid_on_kept_reapply(definition: &BuffDefinition) -> bool {
-    definition.reserves_normal_uid_on_kept_reapply() || definition.retains_existing_timed_channel()
+    definition.reserves_normal_uid_on_kept_reapply()
+        || definition.retains_existing_timed_channel()
+        || definition.retains_existing_timed_hidden_marker()
 }
 
 pub(super) fn follows_replaced_halo_copies(
