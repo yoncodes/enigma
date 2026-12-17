@@ -78,8 +78,10 @@ pub fn reserves_trigger_child_uid(key: DefinitionKey) -> bool {
 }
 
 pub fn publishes_reactions_after_frame(key: DefinitionKey) -> bool {
-    find(key.opcode, key.type_name)
-        .is_some_and(|definition| definition.kind == BuffActKind::AddToBuffEntity2)
+    find(key.opcode, key.type_name).is_some_and(|definition| {
+        definition.runtime.frame.frame_scope
+            == model::RuntimeFrameScope::SubscriberFramePublishAfter
+    })
 }
 
 pub fn owns_duration(opcode: i32, type_name: &str) -> bool {

@@ -191,7 +191,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         let causing_path = reuse_path.or(parent_path);
         let (frame_path, parent_path) = match frame_scope {
             RuntimeFrameScope::CausingFrame => (causing_path.map(|path| path.to_vec()), None),
-            RuntimeFrameScope::SubscriberFrame => {
+            RuntimeFrameScope::SubscriberFrame | RuntimeFrameScope::SubscriberFramePublishAfter => {
                 let parent = if timing == ReactionTiming::AfterAction {
                     action_path.or(causing_path)
                 } else {
@@ -204,7 +204,9 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
 
         let frame_group = matches!(
             frame_scope,
-            RuntimeFrameScope::CausingFrame | RuntimeFrameScope::SubscriberFrame
+            RuntimeFrameScope::CausingFrame
+                | RuntimeFrameScope::SubscriberFrame
+                | RuntimeFrameScope::SubscriberFramePublishAfter
         )
         .then(|| {
             transaction_frame_groups

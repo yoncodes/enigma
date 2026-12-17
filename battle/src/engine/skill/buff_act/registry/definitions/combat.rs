@@ -260,6 +260,7 @@ buff_act_definitions! {
         supports: buff_act::add_to_buff_entity::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(745, "AddToBuffEntity"), &[]));
     (766, "AddToBuffEntity2") => AddToBuffEntity2,
+        frame: SubscriberFramePublishAfter,
         scoped_runtime: |context| buff_act::add_to_buff_entity_2::scoped_rule_ops(
             context.managers,
             context.subscriber,

@@ -660,7 +660,8 @@ fn scoped_rule_ops(
 ) -> Vec<BuffActRuleOp> {
     let wrap = match scope {
         registry::RuntimeFrameScope::CausingFrame => BuffActRuleOp::causing,
-        registry::RuntimeFrameScope::SubscriberFrame => BuffActRuleOp::subscriber,
+        registry::RuntimeFrameScope::SubscriberFrame
+        | registry::RuntimeFrameScope::SubscriberFramePublishAfter => BuffActRuleOp::subscriber,
         registry::RuntimeFrameScope::IndependentEvent => BuffActRuleOp::independent_event,
     };
     ops.into_iter()

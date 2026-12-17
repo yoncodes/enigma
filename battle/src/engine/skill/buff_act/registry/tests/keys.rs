@@ -416,3 +416,19 @@ fn setup_frame_resolves_all_frame_scopes_and_defaults() {
         (SetupFrameScope::SideSubscriberFrame, 0)
     );
 }
+
+#[test]
+fn add_to_buff_entity_2_declares_publish_after_frame_scope() {
+    let key = crate::engine::skill::rule::DefinitionKey::new(766, "AddToBuffEntity2");
+    let definition = find(766, "AddToBuffEntity2").unwrap();
+    assert_eq!(
+        definition.runtime.frame.frame_scope,
+        RuntimeFrameScope::SubscriberFramePublishAfter
+    );
+    assert!(crate::engine::skill::buff_act::registry::publishes_reactions_after_frame(key));
+    assert!(
+        !crate::engine::skill::buff_act::registry::publishes_reactions_after_frame(
+            crate::engine::skill::rule::DefinitionKey::new(745, "AddToBuffEntity")
+        )
+    );
+}

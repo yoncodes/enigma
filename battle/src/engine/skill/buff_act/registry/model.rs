@@ -114,6 +114,7 @@ pub enum RuntimeFrameScope {
     CausingFrame,
     #[default]
     SubscriberFrame,
+    SubscriberFramePublishAfter,
     IndependentEvent,
 }
 
