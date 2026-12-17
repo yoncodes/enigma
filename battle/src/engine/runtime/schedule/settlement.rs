@@ -532,30 +532,20 @@ pub fn run_entity_settlement(
                         &[drain::ReactionLane::BuffActs],
                         cleanup,
                     )?;
-                    let mut skills = drain::run_grouped_owner_event_lanes_with_cleanup(
-                        BattleAccess::new(managers, pool, catalog, determinism, context),
-                        event.clone(),
-                        &active_owner_uids,
-                        &[drain::ReactionLane::Skills],
-                        cleanup,
-                    )?;
-                    if skills.events.first() == Some(&event) {
-                        skills.events.remove(0);
-                    }
-                    append(&mut result, skills);
                     let take_stage = effect_time::ROUND_END_AFTER_SETTLEMENT;
                     let targets = managers
                         .buff
                         .duration_targets(take_stage, &active_owner_uids);
-                    append(
-                        &mut result,
-                        drain::run_settlement_tail_with_cleanup(
-                            BattleAccess::new(managers, pool, catalog, determinism, context),
-                            &active_owner_uids,
-                            super::duration::owned_duration_ops(take_stage, targets),
-                            cleanup,
-                        )?,
-                    );
+                    let mut tail = drain::run_settlement_tail_with_cleanup(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        &active_owner_uids,
+                        super::duration::owned_duration_ops(take_stage, targets),
+                        cleanup,
+                    )?;
+                    if let Some(index) = tail.events.iter().position(|item| item == &event) {
+                        tail.events.remove(index);
+                    }
+                    append(&mut result, tail);
                     result
                 } else {
                     let mut result = drain::run_grouped_owner_event_lanes_with_cleanup(

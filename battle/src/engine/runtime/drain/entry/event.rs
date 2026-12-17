@@ -422,6 +422,15 @@ pub(in crate::engine::runtime) fn run_settlement_tail_with_cleanup(
         operations,
         cleanup_owner,
     )?;
+    let result = run_grouped_owner_event_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndAfterSettlement),
+        owner_uids,
+        &[ReactionLane::Skills],
+        result,
+        root.clone(),
+        cleanup_owner,
+    )?;
     run_grouped_owner_event_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndAfterOwnerSettlement),

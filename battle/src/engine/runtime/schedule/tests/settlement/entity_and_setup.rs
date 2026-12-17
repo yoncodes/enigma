@@ -340,6 +340,158 @@ fn after_settlement_duration_transitions_release_before_the_next_buff() {
 }
 
 #[test]
+fn stage_304_durations_advance_before_stage_304_skills_so_death_grants_keep_distinct_duration() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(103374114),
+                        layer: Some(1),
+                        duration: Some(2),
+                        from_uid: Some(-2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    position: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(10_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![31070141],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                passive_skill: vec![103374313],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let result = run_entity_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &[10, 11],
+        SettlementSide::Attacker,
+    )
+    .unwrap();
+
+    let initial = managers.buff.snapshot(10, 20).unwrap();
+    assert_eq!(initial.duration, Some(1));
+    assert_eq!(initial.layer, Some(1));
+    let copies = managers
+        .buff
+        .active_for(10)
+        .filter(|buff| buff.buff_id == Some(103374114))
+        .collect::<Vec<_>>();
+    assert_eq!(copies.len(), 2);
+    let fresh = copies.iter().find(|buff| buff.uid != Some(20)).unwrap();
+    assert_eq!(fresh.duration, Some(2));
+    assert_eq!(fresh.layer, Some(1));
+    assert_eq!(fresh.from_uid, Some(-1));
+
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &result.output.frames,
+        FightVersion::V7,
+    )
+    .unwrap();
+    let [group] = steps.as_slice() else {
+        panic!("expected one after-settlement group, got {steps:?}");
+    };
+    let [duration_update, skill_holder] = group.act_effect.as_slice() else {
+        panic!("expected duration update before stage-304 skill holder, got {group:?}");
+    };
+    assert_eq!(
+        duration_update.effect_type,
+        Some(EffectType::Buffupdate as i32)
+    );
+    let updated_buff = duration_update.buff.as_ref().unwrap();
+    assert_eq!(
+        (
+            duration_update.target_id,
+            updated_buff.buff_id,
+            updated_buff.duration,
+            updated_buff.uid
+        ),
+        (Some(10), Some(103374114), Some(1), Some(20))
+    );
+    let [cast_effect] = skill_holder
+        .fight_step
+        .as_ref()
+        .unwrap()
+        .act_effect
+        .as_slice()
+    else {
+        panic!("expected one stage-304 cast inside the holder frame");
+    };
+    let cast = cast_effect.fight_step.as_ref().unwrap();
+    assert_eq!(
+        (cast.from_id, cast.to_id, cast.act_id),
+        (Some(11), Some(11), Some(31070141))
+    );
+
+    fn collect_added_103374114(
+        step: &sonettobuf::FightStep,
+        added: &mut Vec<(Option<i64>, Option<i32>, Option<i64>)>,
+    ) {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(EffectType::Buffadd as i32)
+                && let Some(buff) = &effect.buff
+                && buff.buff_id == Some(103374114)
+            {
+                added.push((effect.target_id, buff.duration, buff.from_uid));
+            }
+            if let Some(child) = &effect.fight_step {
+                collect_added_103374114(child, added);
+            }
+        }
+    }
+
+    let mut added = Vec::new();
+    collect_added_103374114(cast, &mut added);
+    assert_eq!(added, vec![(Some(10), Some(2), Some(-1))]);
+}
+
+#[test]
 fn entity_settlement_buff_presence_fires_once_only_for_the_matching_owner() {
     init_config();
     let entity = |uid, buffs| FightEntityInfo {
