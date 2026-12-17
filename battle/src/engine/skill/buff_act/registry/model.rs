@@ -303,13 +303,18 @@ pub struct BuffActRuntimeDefinition {
     pub execution: RuntimeExecutionSpec,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetupFrameRoute {
+    pub stage: SetupStage,
+    pub priority: i32,
+    pub scope: SetupFrameScope,
+    pub order: i32,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct BuffActSetupDefinition {
     pub routes: &'static [(SetupStage, i32)],
-    pub side_subscriber_steps: &'static [(SetupStage, i32)],
-    pub mechanic_steps: &'static [(SetupStage, i32)],
-    pub root_mechanic_steps: &'static [(SetupStage, i32)],
-    pub independent_steps: &'static [(SetupStage, i32, i32)],
+    pub frame_routes: &'static [SetupFrameRoute],
     pub handler: Option<SetupHandler>,
 }
 
@@ -462,26 +467,11 @@ impl BuffActDefinition {
     }
 
     pub fn setup_frame(&self, stage: SetupStage, priority: i32) -> (SetupFrameScope, i32) {
-        if self
-            .setup
-            .side_subscriber_steps
-            .contains(&(stage, priority))
-        {
-            return (SetupFrameScope::SideSubscriberFrame, 0);
-        }
-        if self.setup.root_mechanic_steps.contains(&(stage, priority)) {
-            return (SetupFrameScope::RootMechanicFrame, 0);
-        }
-        if self.setup.mechanic_steps.contains(&(stage, priority)) {
-            return (SetupFrameScope::MechanicFrame, 0);
-        }
         self.setup
-            .independent_steps
+            .frame_routes
             .iter()
-            .find(|(route_stage, route_priority, _)| {
-                *route_stage == stage && *route_priority == priority
-            })
-            .map(|(_, _, order)| (SetupFrameScope::IndependentStep, *order))
+            .find(|route| route.stage == stage && route.priority == priority)
+            .map(|route| (route.scope, route.order))
             .unwrap_or_default()
     }
 

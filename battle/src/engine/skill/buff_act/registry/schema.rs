@@ -107,10 +107,32 @@ macro_rules! buff_act_definitions {
                 },
                 setup: BuffActSetupDefinition {
                     routes: buff_act_definitions!(@setup [$($($stage($priority)),*)?]),
-                    side_subscriber_steps: &[$($((SetupStage::$side_subscriber_stage, $side_subscriber_priority)),*)?],
-                    mechanic_steps: &[$($((SetupStage::$mechanic_stage, $mechanic_priority)),*)?],
-                    root_mechanic_steps: &[$($((SetupStage::$root_mechanic_stage, $root_mechanic_priority)),*)?],
-                    independent_steps: &[$($((SetupStage::$independent_stage, $independent_priority, $setup_order)),*)?],
+                    frame_routes: &[
+                        $($(SetupFrameRoute {
+                            stage: SetupStage::$side_subscriber_stage,
+                            priority: $side_subscriber_priority,
+                            scope: SetupFrameScope::SideSubscriberFrame,
+                            order: 0,
+                        },)*)?
+                        $($(SetupFrameRoute {
+                            stage: SetupStage::$root_mechanic_stage,
+                            priority: $root_mechanic_priority,
+                            scope: SetupFrameScope::RootMechanicFrame,
+                            order: 0,
+                        },)*)?
+                        $($(SetupFrameRoute {
+                            stage: SetupStage::$mechanic_stage,
+                            priority: $mechanic_priority,
+                            scope: SetupFrameScope::MechanicFrame,
+                            order: 0,
+                        },)*)?
+                        $($(SetupFrameRoute {
+                            stage: SetupStage::$independent_stage,
+                            priority: $independent_priority,
+                            scope: SetupFrameScope::IndependentStep,
+                            order: $setup_order,
+                        },)*)?
+                    ],
                     handler: buff_act_definitions!(@setup_handler $($setup_handler)?),
                 },
                 transaction: BuffActTransactionDefinition {

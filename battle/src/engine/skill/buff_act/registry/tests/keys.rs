@@ -389,3 +389,30 @@ fn registered_handlers_have_one_execution_path_and_a_capability() {
         }
     }
 }
+
+#[test]
+fn setup_frame_resolves_all_frame_scopes_and_defaults() {
+    let glow = find(1052, "HeatScaleTag").unwrap();
+    assert_eq!(
+        glow.setup_frame(SetupStage::OpeningBuffGate, 0),
+        (SetupFrameScope::MechanicFrame, 0)
+    );
+    assert_eq!(
+        glow.setup_frame(SetupStage::RoundTransitionStart, 3),
+        (SetupFrameScope::RootMechanicFrame, 0)
+    );
+    assert_eq!(
+        glow.setup_frame(SetupStage::BattleStart, 0),
+        (SetupFrameScope::IndependentStep, 1)
+    );
+    assert_eq!(
+        glow.setup_frame(SetupStage::RoundStart, 0),
+        (SetupFrameScope::SubscriberFrame, 0)
+    );
+
+    let side = find(1021, "BloodPoolCountAddExPoint").unwrap();
+    assert_eq!(
+        side.setup_frame(SetupStage::RoundStart, 4),
+        (SetupFrameScope::SideSubscriberFrame, 0)
+    );
+}
