@@ -721,7 +721,7 @@ pub fn attack_replacement_rule(
     hp: &crate::engine::manager::hp::HpManager,
 ) -> Option<AttackReplacement> {
     let definition = registry::find(feature.act_id()?, &feature.act_type)?;
-    (definition.state.attack_replacement?)(feature, hp)
+    (definition.state.hooks.attack_replacement?)(feature, hp)
 }
 
 #[cfg(test)]

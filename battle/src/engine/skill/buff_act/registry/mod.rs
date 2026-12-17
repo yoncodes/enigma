@@ -211,11 +211,11 @@ pub fn destination(
 }
 
 pub(crate) fn defeating_hit_charge(opcode: i32, type_name: &str) -> Option<DefeatingHitCharge> {
-    find(opcode, type_name)?.state.defeating_hit_charge
+    find(opcode, type_name)?.state.hooks.defeating_hit_charge
 }
 
 pub(crate) fn healing_taken(opcode: i32, type_name: &str) -> Option<HealingTaken> {
-    find(opcode, type_name)?.state.healing_taken
+    find(opcode, type_name)?.state.hooks.healing_taken
 }
 
 pub(crate) fn round_start_schedule(opcode: i32, type_name: &str) -> RoundStartSchedule {

@@ -67,7 +67,7 @@ fn registry_requires_exact_id_and_type() {
     assert!(find(999, "RealDamageKill").is_none());
     let source_attribute = find(1152, "AttrFromEntityNoLayer").unwrap();
     assert_eq!(
-        source_attribute.state.initial,
+        source_attribute.state.lifecycle.initial,
         Some(BuffActInitialStateRule::SourceAttackAttribute)
     );
     assert!(
@@ -98,7 +98,7 @@ fn registry_requires_exact_id_and_type() {
         &[sonettobuf::effect_type_enum::EffectType::None as i32]
     );
     assert_eq!(
-        device_bank.state.initial,
+        device_bank.state.lifecycle.initial,
         Some(BuffActInitialStateRule::ZeroInteger)
     );
     assert!(!device_bank_wire.initial_state_marker);
@@ -110,7 +110,7 @@ fn registry_requires_exact_id_and_type() {
     );
     assert!(!fake_hp.runtime.subscription.effect_time_subscription);
     assert!(fake_hp.runtime.execution.handler.is_none());
-    assert!(fake_hp.state.hp_loss.is_some());
+    assert!(fake_hp.state.hooks.hp_loss.is_some());
     assert!(has_destination(1150, "LostHpToFakeHp", &[102, 4_000]));
     assert!(!has_destination(1150, "LostHpToFakeHp", &[101, 4_000]));
     assert!(!has_destination(1150, "LostHpToFakeHp", &[102, 0]));

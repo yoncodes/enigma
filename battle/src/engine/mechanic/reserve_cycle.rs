@@ -37,7 +37,7 @@ pub(crate) fn promote(managers: &mut BattleManagers, window: Window<'_>) -> Prom
             let route = managers
                 .buff
                 .active_act_definitions(promotion.defeated_uid)
-                .find_map(|definition| definition.state.reserve_promotion);
+                .find_map(|definition| definition.state.hooks.reserve_promotion);
             if let Some(route) = route {
                 promotion.queued_reserve =
                     Some(managers.queue_reserve_cycle((route.plan)(&promotion)));

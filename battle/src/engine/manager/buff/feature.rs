@@ -341,33 +341,35 @@ pub(super) fn resolve_features_from(
                 initial_state: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
-                    .and_then(|definition| definition.state.initial),
+                    .and_then(|definition| definition.state.lifecycle.initial),
                 card_block: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
-                    .and_then(|definition| definition.state.card_block),
+                    .and_then(|definition| definition.state.restrictions.card_block),
                 blocks_passive_rules: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
-                    .is_some_and(|definition| definition.state.blocks_passive_rules),
+                    .is_some_and(|definition| definition.state.restrictions.blocks_passive_rules),
                 blocks_ex_skill_gain: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
-                    .is_some_and(|definition| definition.state.blocks_ex_skill_gain),
+                    .is_some_and(|definition| definition.state.restrictions.blocks_ex_skill_gain),
                 reapply_uid_reservations: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
-                    .map_or(0, |definition| definition.state.reapply_uid_reservations),
+                    .map_or(0, |definition| {
+                        definition.state.lifecycle.reapply_uid_reservations
+                    }),
                 timed_apply_uid_reservations: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
                     .map_or(0, |definition| {
-                        definition.state.timed_apply_uid_reservations
+                        definition.state.lifecycle.timed_apply_uid_reservations
                     }),
                 grant_params: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)
-                    .and_then(|definition| definition.state.grant_params),
+                    .and_then(|definition| definition.state.lifecycle.grant_params),
                 wire: parsed
                     .as_ref()
                     .and_then(|feature| feature.definition)

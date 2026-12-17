@@ -69,7 +69,7 @@ pub(super) fn drain_skill(
     if let Some(FrameOwner::BuffAct { key, .. }) = &frame_owner
         && let Some(route) =
             crate::engine::skill::buff_act::registry::find(key.opcode, key.type_name)
-                .and_then(|definition| definition.state.shield_hit)
+                .and_then(|definition| definition.state.hooks.shield_hit)
         && !(route.admits_cast)(managers, invocation.plan.source_uid)
     {
         cancel_invocation_progress(managers, state, None, &invocation);

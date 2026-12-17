@@ -68,7 +68,7 @@ fn foundation_shield_is_an_exact_snapshotted_damage_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::FoundationShield);
     assert_eq!(
-        definition.state.initial,
+        definition.state.lifecycle.initial,
         Some(BuffActInitialStateRule::SourceAttack)
     );
     assert!(
@@ -101,7 +101,7 @@ fn foundation_counter_is_an_exact_snapshotted_state_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::FoundationCounter);
     assert_eq!(
-        definition.state.initial,
+        definition.state.lifecycle.initial,
         Some(BuffActInitialStateRule::FoundationCounter)
     );
     assert!(definition.state.consumer);

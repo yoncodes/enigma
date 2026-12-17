@@ -203,6 +203,7 @@ pub fn hp_loss_state_updates(
         .filter_map(|feature| {
             let handler = registry::find(feature.act_id()?, &feature.act_type)?
                 .state
+                .hooks
                 .hp_loss?;
             Some((feature, handler))
         })

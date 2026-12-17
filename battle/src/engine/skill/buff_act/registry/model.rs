@@ -328,24 +328,39 @@ pub struct BuffActTransactionDefinition {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct BuffActStateDefinition {
-    pub read_timing: StatReadTiming,
+pub struct StateLifecycleSpec {
+    pub initial: Option<BuffActInitialStateRule>,
+    pub initial_common_params: Option<&'static str>,
+    pub grant_params: Option<GrantParams>,
+    pub reapply_uid_reservations: i32,
+    pub timed_apply_uid_reservations: i32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct StateRestrictionSpec {
+    pub card_block: Option<CardBlock>,
+    pub blocks_passive_rules: bool,
+    pub blocks_ex_skill_gain: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct StateHookSpec {
     pub attack_replacement: Option<AttackReplacementHandler>,
     pub hp_loss: Option<HpLossStateHandler>,
     pub(crate) shield_hit: Option<ShieldHitRoute>,
     pub(crate) riposte_damage: Option<(i32, i32)>,
     pub(crate) reserve_promotion: Option<ReservePromotionRoute>,
-    pub consumer: bool,
-    pub card_block: Option<CardBlock>,
-    pub blocks_passive_rules: bool,
-    pub blocks_ex_skill_gain: bool,
-    pub reapply_uid_reservations: i32,
-    pub timed_apply_uid_reservations: i32,
-    pub initial_common_params: Option<&'static str>,
-    pub grant_params: Option<GrantParams>,
     pub(crate) defeating_hit_charge: Option<DefeatingHitCharge>,
     pub(crate) healing_taken: Option<HealingTaken>,
-    pub initial: Option<BuffActInitialStateRule>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BuffActStateDefinition {
+    pub read_timing: StatReadTiming,
+    pub consumer: bool,
+    pub lifecycle: StateLifecycleSpec,
+    pub restrictions: StateRestrictionSpec,
+    pub hooks: StateHookSpec,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -442,14 +457,17 @@ impl BuffActDefinition {
             .is_none_or(|route| route == (effect_time, effect_condition))
             && self
                 .state
+                .hooks
                 .shield_hit
                 .is_none_or(|route| route.effect_time == effect_time)
             && self
                 .state
+                .hooks
                 .riposte_damage
                 .is_none_or(|route| route == (effect_time, effect_condition))
             && self
                 .state
+                .hooks
                 .reserve_promotion
                 .is_none_or(|route| buff_act::effect_time::classify(effect_time) == route.event)
     }
@@ -482,13 +500,13 @@ impl BuffActDefinition {
             Some(BuffActDestination::Transaction)
         } else if self.setup.handler.is_some() {
             Some(BuffActDestination::Setup)
-        } else if self.state.attack_replacement.is_some() {
+        } else if self.state.hooks.attack_replacement.is_some() {
             Some(BuffActDestination::AttackReplacement)
-        } else if self.state.hp_loss.is_some() {
+        } else if self.state.hooks.hp_loss.is_some() {
             Some(BuffActDestination::HpLossState)
         } else if self.state.consumer
-            || self.state.reserve_promotion.is_some()
-            || self.state.shield_hit.is_some()
+            || self.state.hooks.reserve_promotion.is_some()
+            || self.state.hooks.shield_hit.is_some()
         {
             Some(BuffActDestination::StateConsumer)
         } else {

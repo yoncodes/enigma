@@ -104,7 +104,7 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
     let definition = find(1158, "HedoneHurtCounter").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::HedoneHurtCounter);
-    assert_eq!(definition.state.initial, None);
+    assert_eq!(definition.state.lifecycle.initial, None);
     assert_eq!(
         definition.setup.routes,
         &[(SetupStage::EnterBattleStatic, 0)]
@@ -178,6 +178,7 @@ fn card_blocking_is_declared_only_by_the_control_acts() {
         .filter_map(|definition| {
             definition
                 .state
+                .restrictions
                 .card_block
                 .map(|rule| (definition.key.opcode, rule))
         })
@@ -211,11 +212,11 @@ fn passive_and_ex_skill_blocking_are_declared_by_their_own_acts() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        declared(|definition| definition.state.blocks_passive_rules),
+        declared(|definition| definition.state.restrictions.blocks_passive_rules),
         [DefinitionKey::new(706, "PassiveSkillInvalid")]
     );
     assert_eq!(
-        declared(|definition| definition.state.blocks_ex_skill_gain),
+        declared(|definition| definition.state.restrictions.blocks_ex_skill_gain),
         [DefinitionKey::new(722, "CantGetExskill")]
     );
 }
@@ -231,23 +232,23 @@ fn grant_policies_are_declared_by_their_own_acts() {
         opcodes
     };
     assert_eq!(
-        declared(|definition| definition.state.reapply_uid_reservations == 1),
+        declared(|definition| definition.state.lifecycle.reapply_uid_reservations == 1),
         [10005]
     );
     assert_eq!(
-        declared(|definition| definition.state.timed_apply_uid_reservations == 1),
+        declared(|definition| definition.state.lifecycle.timed_apply_uid_reservations == 1),
         [511]
     );
     assert_eq!(
-        declared(|definition| definition.state.grant_params.is_some()),
+        declared(|definition| definition.state.lifecycle.grant_params.is_some()),
         [770]
     );
     assert_eq!(
-        declared(|definition| definition.state.initial_common_params == Some("0")),
+        declared(|definition| definition.state.lifecycle.initial_common_params == Some("0")),
         [770, 806, 1002, 1003, 1004]
     );
     assert_eq!(
-        declared(|definition| definition.state.initial_common_params == Some("1,0,0")),
+        declared(|definition| definition.state.lifecycle.initial_common_params == Some("1,0,0")),
         [10000]
     );
 }
@@ -270,7 +271,7 @@ fn only_periodic_cure_settles_outside_the_round_start_frame() {
 #[test]
 fn only_be_attacked_attr_calculation_charges_on_a_defeating_hit() {
     let charging = crate::engine::skill::buff_act::registry::definitions()
-        .filter(|definition| definition.state.defeating_hit_charge.is_some())
+        .filter(|definition| definition.state.hooks.defeating_hit_charge.is_some())
         .map(|definition| definition.key)
         .collect::<Vec<_>>();
     assert_eq!(

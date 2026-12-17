@@ -1257,6 +1257,7 @@ fn initial_act_common_params(game: &config::GameDB, features: &str) -> String {
             let act = game.buff_act.get(act_id)?;
             let params = crate::engine::skill::buff_act::registry::find(act_id, &act.r#type)?
                 .state
+                .lifecycle
                 .initial_common_params?;
             Some(format!("{act_id}#{params}"))
         })
