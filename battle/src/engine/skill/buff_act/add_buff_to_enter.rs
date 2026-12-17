@@ -53,8 +53,8 @@ pub fn entry_rule_ops(
             continue;
         }
         let origin = super::feature_command_origin(&feature).ok_or(act_id)?;
-        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-            BuffGrant {
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantUsingChildUid(BuffGrant {
                 origin,
                 source_uid: feature.owner_uid,
                 target_uid: entering_uid,
@@ -62,8 +62,8 @@ pub fn entry_rule_ops(
                 amount: None,
                 occurrences: 1,
                 child_uid_reservations: 0,
-            },
-        ))));
+            }),
+        )));
     }
     Ok(ops)
 }
@@ -133,8 +133,10 @@ mod tests {
                 .unwrap()
                 .into_iter()
                 .map(|op| match op {
-                    RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => grant,
-                    other => panic!("expected buff grant, got {other:?}"),
+                    RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantUsingChildUid(
+                        grant,
+                    ))) => grant,
+                    other => panic!("expected child-uid entry buff grant, got {other:?}"),
                 })
                 .collect::<Vec<_>>()
         };

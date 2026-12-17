@@ -867,6 +867,130 @@ fn entry_grants_apply_to_opposing_summoned_combatant_after_halo() {
         .position(|item| matches!(item, FrameItem::Change(change) if matches!(change.as_ref(), crate::engine::runtime::change::BattleChange::Buff(buff) if buff.change.added.as_ref().is_some_and(|added| added.buff.buff_id == Some(31570012)))))
         .expect("direct 31570012 grant inside causing frame");
     assert!(halo_pos < entry_grant_pos);
+
+    let grant_uids: Vec<_> = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::BuffAdded(change) if change.target_uid == entered_uid => {
+                Some((change.buff_id, change.buff_uid))
+            }
+            _ => None,
+        })
+        .collect();
+    let halo_uid = grant_uids
+        .iter()
+        .find_map(|(buff_id, uid)| (*buff_id == 109320111).then_some(*uid))
+        .expect("halo uid");
+    let entry_grant_uid = grant_uids
+        .iter()
+        .find_map(|(buff_id, uid)| (*buff_id == 31570012).then_some(*uid))
+        .expect("AddBuffToEnter uid");
+    assert_eq!(entry_grant_uid, halo_uid + 1);
+
+    let post_entry = managers
+        .buff
+        .add(&managers.hp, 10, entered_uid, 109320106, 1)
+        .expect("normal grant after AddBuffToEnter");
+    assert_eq!(post_entry.buff.uid, Some(entry_grant_uid + 2));
+}
+
+#[test]
+fn add_buff_to_enter_uses_child_uid_without_preceding_halo_and_resumes_normal_step() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(31280119),
+                    uid: Some(1001),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(0),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(109320106),
+                        uid: Some(1102),
+                        from_uid: Some(-2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::default();
+
+    let result = run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::EntityEntered {
+            target_uid: -2,
+            entry: crate::engine::event::payload::EntityEntry::Reserve,
+        },
+    )
+    .unwrap();
+
+    let added = result
+        .events
+        .iter()
+        .find_map(|event| match event {
+            BattleEvent::BuffAdded(change)
+                if change.target_uid == -2 && change.buff_id == 31280111 =>
+            {
+                Some(change.buff_uid)
+            }
+            _ => None,
+        })
+        .expect("31280111 entry grant");
+    assert_eq!(added, 1103);
+
+    let post_entry = managers
+        .buff
+        .add(&managers.hp, 10, -2, 109320106, 1)
+        .expect("normal grant after reserve AddBuffToEnter");
+    assert_eq!(post_entry.buff.uid, Some(1105));
 }
 
 #[test]
