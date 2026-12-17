@@ -517,6 +517,10 @@ pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id).is_some_and(|definition| definition.stacks_as_copies())
 }
 
+pub(crate) fn repeats_as_individual_grants(buff_id: i32) -> bool {
+    BuffDefinition::get(buff_id).is_some_and(|definition| definition.repeats_as_individual_grants())
+}
+
 #[cfg(test)]
 pub(crate) fn emits_existing_layer_on_refresh(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id)

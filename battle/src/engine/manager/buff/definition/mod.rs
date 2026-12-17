@@ -1002,6 +1002,10 @@ impl BuffDefinition {
         self.has_include_type(BuffIncludeType::Stacked14)
     }
 
+    pub(super) fn repeats_as_individual_grants(&self) -> bool {
+        !self.uses_stack_layer() && self.has_include_type(BuffIncludeType::ReplaceExisting)
+    }
+
     pub(super) fn capped_separate_copy_limit(&self) -> Option<i32> {
         self.include_entries
             .iter()

@@ -477,3 +477,53 @@ fn layer_range_replaces_the_selected_buff_too() {
     assert_eq!(replace.sources, vec![BuffSelector::IdOrType(31050142)]);
     assert_eq!(replace.replacement_id_or_type, 31050142);
 }
+
+#[test]
+fn add_buff_expands_repeated_non_stackable_replace_grants_without_expanding_stackable_buffs() {
+    crate::test_support::init_config();
+    let managers = BattleManagers::default();
+    let pool = TargetPool::default();
+    let emit = |behavior: &ParsedBehavior| {
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        super::super::super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 0,
+                transfer_count: 2,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            behavior,
+        )
+        .unwrap()
+    };
+
+    let replace_ops = emit(&ParsedBehavior::new(1, "AddBuff", vec![30860131]));
+    assert_eq!(replace_ops.len(), 2);
+    for op in &replace_ops {
+        let RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) = op else {
+            panic!("expected BuffCommand::Grant, got {op:?}");
+        };
+        assert_eq!(grant.buff_id, 30860131);
+        assert_eq!(grant.amount, None);
+        assert_eq!(grant.occurrences, 1);
+    }
+
+    let stackable_ops = emit(&ParsedBehavior::new(1, "AddBuff", vec![30860113, 2]));
+    let [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(stackable)))] =
+        stackable_ops.as_slice()
+    else {
+        panic!("expected one stackable BuffCommand::Grant, got {stackable_ops:?}");
+    };
+    assert_eq!(stackable.buff_id, 30860113);
+    assert_eq!(stackable.amount, Some(2));
+    assert_eq!(stackable.occurrences, 2);
+}

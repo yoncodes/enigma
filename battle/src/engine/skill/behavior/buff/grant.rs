@@ -78,6 +78,27 @@ pub(super) fn stacks_as_copies(command: BuffCommand) -> BattleCommand {
     )
 }
 
+pub(super) fn expand_repeated_replace_grants(command: BuffCommand) -> Vec<BuffCommand> {
+    let (BuffCommand::Grant(grant) | BuffCommand::GrantOnDeath(grant)) = command else {
+        return vec![command];
+    };
+    if grant.occurrences <= 1
+        || grant.amount.is_some()
+        || !crate::engine::manager::buff::repeats_as_individual_grants(grant.buff_id)
+    {
+        return vec![command];
+    }
+    let single = BuffGrant {
+        occurrences: 1,
+        ..grant
+    };
+    let single_command = match command {
+        BuffCommand::GrantOnDeath(_) => BuffCommand::GrantOnDeath(single),
+        _ => BuffCommand::Grant(single),
+    };
+    vec![single_command; grant.occurrences as usize]
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct PoolEntry {
     pub(super) id: i32,

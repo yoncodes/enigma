@@ -1228,3 +1228,125 @@ fn after_action_threshold_skill_waits_for_held_direct_use_skill() {
     );
     assert_eq!(managers_plain.buff.max_id_or_type_layer(10, LOOP_CHAIN), 0);
 }
+
+#[test]
+fn repeated_replace_existing_grant_allocates_distinct_uids_and_triggers_reactions() {
+    crate::test_support::init_config();
+    const ADVANCEMENT: i32 = 30860131;
+    const DYNAMO: i32 = 90071;
+    const DYNAMO_LIMIT_UP: i32 = 31430173;
+    const THE_FIRST_PUSH: i32 = 30864156;
+    const ACTION: i32 = 9101;
+    let mut grant_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(1, "AddBuff", vec![DYNAMO, 40]),
+        TargetRequest::self_only(),
+    );
+    grant_slot.condition_target = TargetRequest::self_only();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3086),
+                current_hp: Some(1_000),
+                passive_skill: vec![THE_FIRST_PUSH],
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(ADVANCEMENT),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(101),
+                        buff_id: Some(DYNAMO_LIMIT_UP),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                ],
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: ACTION,
+        slots: vec![grant_slot],
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_skill(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        SkillRequest {
+            source_uid: 10,
+            skill_id: ACTION,
+        }
+        .into(),
+        crate::engine::skill::action::SkillModifiers::default(),
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let [action] = steps.as_slice() else {
+        panic!("expected one active skill step");
+    };
+    let push_steps = action
+        .act_effect
+        .iter()
+        .filter_map(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .filter(|step| step.act_id == Some(THE_FIRST_PUSH))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(push_steps.len(), 3, "push_steps={push_steps:#?}");
+
+    let buff_del_type = sonettobuf::effect_type_enum::EffectType::Buffdel as i32;
+    let buff_add_type = sonettobuf::effect_type_enum::EffectType::Buffadd as i32;
+    let notify_type = sonettobuf::effect_type_enum::EffectType::Notifyupgradehero as i32;
+
+    let first_effects = &push_steps[0].act_effect;
+    assert_eq!(
+        first_effects
+            .iter()
+            .filter(|effect| effect.effect_type == Some(buff_del_type))
+            .count(),
+        2
+    );
+    let added = first_effects
+        .iter()
+        .filter(|effect| effect.effect_type == Some(buff_add_type))
+        .collect::<Vec<_>>();
+    assert_eq!(added.len(), 2);
+    for effect in &added {
+        let buff = effect.buff.as_ref().unwrap();
+        assert_eq!(buff.buff_id, Some(ADVANCEMENT));
+        assert_eq!(buff.layer.unwrap_or_default(), 0);
+    }
+    assert_ne!(
+        added[0].buff.as_ref().unwrap().uid,
+        added[1].buff.as_ref().unwrap().uid
+    );
+    assert_eq!(
+        first_effects
+            .iter()
+            .filter(|effect| effect.effect_type == Some(notify_type))
+            .count(),
+        1
+    );
+    for sibling in &push_steps[1..] {
+        assert_eq!(sibling.act_effect.len(), 1);
+        assert_eq!(sibling.act_effect[0].effect_type, Some(notify_type));
+    }
+}
