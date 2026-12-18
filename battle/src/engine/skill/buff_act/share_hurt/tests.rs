@@ -585,3 +585,80 @@ fn shared_genesis_loss_at_lock_hp_floor_emits_damage_shared_without_panicking() 
         )
     }));
 }
+
+#[test]
+fn shared_damage_preserves_primary_career_restraint() {
+    let managers = managers(&[11, 12], 3);
+    let spent = std::collections::HashMap::new();
+
+    let mut restrained_hit = hit(10, HurtDamageFromType::Skill);
+    restrained_hit.hurt.career_restraint = true;
+    let restrained_plan = super::plan(
+        &managers.buff,
+        &managers.hp,
+        &managers.entity,
+        &restrained_hit,
+        &spent,
+    )
+    .unwrap();
+    assert!(
+        restrained_plan
+            .shares
+            .iter()
+            .all(|share| share.hurt.is_some_and(|hurt| hurt.career_restraint))
+    );
+
+    let unrestrained_hit = hit(10, HurtDamageFromType::Skill);
+    let unrestrained_plan = super::plan(
+        &managers.buff,
+        &managers.hp,
+        &managers.entity,
+        &unrestrained_hit,
+        &spent,
+    )
+    .unwrap();
+    assert!(
+        unrestrained_plan
+            .shares
+            .iter()
+            .all(|share| share.hurt.is_some_and(|hurt| !hurt.career_restraint))
+    );
+
+    let genesis_loss = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30015, "OriginDamageCanCrit"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 3_000,
+        config_effect: 30015,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: true,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 306601121,
+            skill_id: 306601121,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Origincrit as i32,
+            display_amount: None,
+        }),
+    };
+    let genesis_plan = super::plan_loss(
+        &managers.buff,
+        &managers.hp,
+        &managers.entity,
+        &genesis_loss,
+        &spent,
+    )
+    .unwrap();
+    assert!(
+        genesis_plan
+            .shares
+            .iter()
+            .all(|share| share.hurt.is_some_and(|hurt| !hurt.career_restraint))
+    );
+}

@@ -135,7 +135,7 @@ fn plan_parts(
             hurt: Some(HurtInfoData {
                 from_uid: hurt.from_uid,
                 is_crit: false,
-                career_restraint: false,
+                career_restraint: hurt.career_restraint,
                 reduce_hp: 0,
                 effect_id,
                 skill_id,
