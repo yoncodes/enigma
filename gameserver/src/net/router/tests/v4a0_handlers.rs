@@ -2,10 +2,12 @@ use super::*;
 use sonettobuf::{
     Act245GetInfoReply, Act245GetInfoRequest, Act245SummonReply, Act245SummonRequest,
     AssistRecordGetDungeonRecordReply, AssistRecordGetDungeonRecordRequest,
-    AssistRecordGetInfoReply, AssistRecordGetInfoRequest, GetPayDiamondInfoReply,
-    GetPayDiamondInfoRequest, MainSceneLoadCompleteReply, MainSceneLoadCompleteRequest,
-    RoleBadgeGetInfoReply, RoleBadgeGetInfoRequest, RoleBadgeWear, RoleBadgeWearReply,
-    RoleBadgeWearRequest,
+    AssistRecordGetInfoReply, AssistRecordGetInfoRequest, EnterQteRoundReply, EnterQteRoundRequest,
+    Fight, FightEntityInfo, FightQteInfo, FightTeam, GetPayDiamondInfoReply,
+    GetPayDiamondInfoRequest, HeroAttribute, MainSceneLoadCompleteReply,
+    MainSceneLoadCompleteRequest, RoleBadgeGetInfoReply, RoleBadgeGetInfoRequest, RoleBadgeWear,
+    RoleBadgeWearReply, RoleBadgeWearRequest, StartDungeonRequest, UseQteSkillReply,
+    UseQteSkillRequest,
 };
 
 async fn send_empty_or_msg<M: Message>(
@@ -298,4 +300,165 @@ async fn act245_info_and_summon_routes_work() {
     }
     assert!(got_summon);
     assert!(got_currency_push);
+}
+
+#[tokio::test]
+async fn qte_round_and_skill_routes_dispatch_through_active_battle() {
+    let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("data/excel2json");
+    let _ = config::init(data_dir.to_str().unwrap());
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    let player_id = 4002;
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (?, 'v4a0-qte-route', 0, 0)",
+    )
+    .bind(player_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let fight_id = database::db::game::battle::create_fight_instance(
+        &pool,
+        database::db::game::battle::NewFightInstance {
+            user_id: player_id,
+            episode_id: 10101,
+            battle_id: 10101,
+            multiplication: 1,
+            entry_cost: "{}",
+            checkpoint: "{}",
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+
+    let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
+    let (outbound, mut packets) = mpsc::channel(16);
+    let mut ctx = ConnectionContext::new(outbound, state);
+    ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
+
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(10101),
+        cur_round: Some(1),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam {
+            qte_info: Some(FightQteInfo {
+                max: Some(10),
+                threshold: Some(6),
+                status: Some(0),
+                real_max: Some(15),
+                r#type: vec![2; 6],
+            }),
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3155),
+                position: Some(1),
+                entity_type: Some(1),
+                current_hp: Some(10_000),
+                qte_skill_group: Some(315501),
+                passive_skill: vec![31551154, 31551155],
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(10001),
+                position: Some(1),
+                entity_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let runtime = ::battle::tooling::unstarted_battle(
+        ::battle::catalog::BattleCatalog::new(configs::get()),
+        fight,
+    )
+    .unwrap();
+    ctx.player_mut()
+        .unwrap()
+        .battle
+        .restore_active(crate::player::battle::ActiveBattle {
+            episode_id: 10101,
+            battle_id: 10101,
+            fight_id: Some(fight_id),
+            runtime,
+            start_request: Some(StartDungeonRequest {
+                episode_id: Some(10101),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+    send_empty_or_msg(
+        &mut ctx,
+        1,
+        CmdId::EnterQteRoundCmd,
+        30,
+        EnterQteRoundRequest {},
+    )
+    .await;
+    let CommandPacket::Reply {
+        cmd_id: CmdId::EnterQteRoundCmd,
+        body,
+        result_code: 0,
+        up_tag: 30,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("expected EnterQteRoundReply");
+    };
+    let enter_reply = EnterQteRoundReply::decode(&*body).unwrap();
+    assert_eq!(enter_reply.round.as_ref().unwrap().qte_total_hurt, Some(0));
+
+    send_empty_or_msg(
+        &mut ctx,
+        2,
+        CmdId::UseQteSkillCmd,
+        31,
+        UseQteSkillRequest {
+            from_id: Some(10),
+            to_id: Some(-1),
+        },
+    )
+    .await;
+    let CommandPacket::Reply {
+        cmd_id: CmdId::UseQteSkillCmd,
+        body,
+        result_code: 0,
+        up_tag: 31,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("expected UseQteSkillReply");
+    };
+    let use_reply = UseQteSkillReply::decode(&*body).unwrap();
+    assert!(
+        use_reply
+            .round
+            .as_ref()
+            .unwrap()
+            .qte_total_hurt
+            .unwrap_or_default()
+            > 0
+    );
 }

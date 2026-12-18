@@ -438,6 +438,12 @@ pub enum BattleEvent {
         delta: i32,
         after: i32,
     },
+    QteRoundEnter {
+        team_type: i32,
+    },
+    QteRoundExit {
+        team_type: i32,
+    },
     Kind(EventKind),
 }
 
@@ -513,6 +519,8 @@ impl BattleEvent {
             | Self::BuffsSettled(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
+            | Self::QteRoundEnter { .. }
+            | Self::QteRoundExit { .. }
             | Self::Kind(_) => None,
         }
     }
@@ -562,6 +570,8 @@ impl BattleEvent {
             | Self::BuffsSettled(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
+            | Self::QteRoundEnter { .. }
+            | Self::QteRoundExit { .. }
             | Self::Kind(_) => None,
         }
     }
@@ -619,6 +629,8 @@ impl BattleEvent {
                 }
             },
             Self::BloodtitheChanged { .. } => EventKind::BloodtitheChanged,
+            Self::QteRoundEnter { .. } => EventKind::QteRoundEnter,
+            Self::QteRoundExit { .. } => EventKind::QteRoundExit,
             Self::Kind(kind) => *kind,
         }
     }

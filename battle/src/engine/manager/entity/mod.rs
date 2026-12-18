@@ -114,6 +114,7 @@ pub struct EntityManager {
     passive_sources: HashMap<i64, HashMap<i32, PassiveSourceKind>>,
     battle_rule_passives: HashMap<i32, Vec<i32>>,
     ultimate_kinds: HashMap<i64, ExtraSkillKind>,
+    qte_skill_use_counts: HashMap<i64, i32>,
     next_special_uid: i64,
     pending_defender_entries: Vec<i64>,
 }
@@ -215,7 +216,7 @@ impl EntityManager {
             .iter()
             .filter_map(|(side, _, entity)| Some((entity.uid?, entity.team_type.unwrap_or(*side))))
             .collect();
-        let identities = entities
+        let identities: HashMap<i64, FightEntityInfo> = entities
             .iter()
             .filter_map(|(_, _, entity)| Some((entity.uid?, entity.clone())))
             .collect();
@@ -263,6 +264,7 @@ impl EntityManager {
             passive_sources,
             battle_rule_passives: HashMap::new(),
             ultimate_kinds: HashMap::new(),
+            qte_skill_use_counts: HashMap::new(),
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
             pending_defender_entries: Vec::new(),
         }
@@ -664,6 +666,26 @@ impl EntityManager {
 
     pub(crate) fn team_type(&self, uid: i64) -> Option<i32> {
         self.teams.get(&uid).copied()
+    }
+
+    pub(crate) fn qte_skill_group(&self, uid: i64) -> Option<i32> {
+        self.replacements
+            .get(&uid)
+            .or_else(|| self.identities.get(&uid))
+            .and_then(|entity| entity.qte_skill_group)
+            .filter(|&group| group > 0)
+    }
+
+    pub(crate) fn qte_skill_use_count(&self, uid: i64) -> i32 {
+        self.qte_skill_use_counts
+            .get(&uid)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn increment_qte_skill_use_count(&mut self, uid: i64) {
+        let count = self.qte_skill_use_counts.entry(uid).or_insert(0);
+        *count = count.saturating_add(1);
     }
 
     pub(crate) fn defeated_combatant_count(&self, team_type: i32, hp: &HpManager) -> usize {

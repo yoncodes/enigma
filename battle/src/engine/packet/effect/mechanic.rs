@@ -410,4 +410,43 @@ impl EffectPacket {
             ..Default::default()
         }
     }
+
+    pub fn qte_effect(change: &crate::engine::manager::qte::QteChange) -> Vec<ActEffect> {
+        use crate::engine::manager::qte::QteChangeKind;
+
+        let base = |effect_type: EffectType, effect_num: i32, qte_info| ActEffect {
+            target_id: Some(0),
+            effect_type: Some(effect_type as i32),
+            effect_num: Some(effect_num),
+            config_effect: Some(0),
+            buff_act_id: Some(0),
+            reserve_id: Some(0),
+            team_type: Some(change.team_type),
+            effect_num1: Some(0),
+            qte_info,
+            ..Default::default()
+        };
+        match change.kind {
+            QteChangeKind::Create => {
+                vec![base(EffectType::Qteplugincreate, 0, change.info.clone())]
+            }
+            QteChangeKind::Update => {
+                vec![base(EffectType::Qtepluginupdate, 0, change.info.clone())]
+            }
+            QteChangeKind::RoundChange { status } => {
+                vec![base(
+                    EffectType::Qteroundchange,
+                    status,
+                    change.info.clone(),
+                )]
+            }
+            QteChangeKind::TotalDamage { total_hurt } => {
+                vec![base(EffectType::Qtetotaldamageupdate, total_hurt, None)]
+            }
+            QteChangeKind::ExitRound => vec![
+                base(EffectType::Qtepluginupdate, 0, change.info.clone()),
+                base(EffectType::Qteroundchange, 0, change.info.clone()),
+            ],
+        }
+    }
 }

@@ -310,6 +310,8 @@ pub(super) fn apply_event_context(
         | BattleEvent::FieldTransferred { .. }
         | BattleEvent::SummonChanged(_)
         | BattleEvent::BloodtitheChanged { .. }
+        | BattleEvent::QteRoundEnter { .. }
+        | BattleEvent::QteRoundExit { .. }
         | BattleEvent::Kind(_) => {}
         BattleEvent::SkillEffectStarted(_)
         | BattleEvent::SkillEffectsPrepared(_)

@@ -32,6 +32,7 @@ behavior_definitions! {
     [60067 as SKILL_RATE_UP_CARD_LEVEL_KEY] "SkillRateUpCardLevel" => crate::engine::skill::behavior::rate::Handler, SkillRateUpCardLevel, Immediate, modifier, crate::engine::skill::behavior::rate::supports_card_rank_skill_rate;
     [60234 as ADD_SKILL_RATE_BY_TARGET_COUNT_KEY] "AddSkillRateByTargetCount" => crate::engine::skill::behavior::rate::Handler, AddSkillRateByTargetCount, Immediate, modifier, crate::engine::skill::behavior::rate::supports_target_count_rate;
     [60182 as SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY] "SkillRateUpBySelfBuffType" => crate::engine::skill::behavior::rate::Handler, SkillRateUpBySelfBuffType, Immediate, modifier, crate::engine::skill::behavior::rate::supports_self_buff_type_rate;
+    [60344 as SKILL_RATE_UP_BY_QTE_ACTION_COUNT_KEY] "SkillRateUpByQTEActionCount" => crate::engine::skill::behavior::rate::Handler, SkillRateUpByQteActionCount, Immediate, modifier, arguments::at_least_one;
     [60174 as CONSUME_EX_POINT_ADD_ATTR_KEY] "ConsumeExPointAddAttr" => crate::engine::skill::behavior::rate::Handler, ConsumeExPointAddAttr, Immediate, modifier, crate::engine::skill::behavior::rate::supports_consume_ex_point_add_attr;
     [60255] "HeatScaleAddSkillRate" => crate::engine::skill::behavior::rate::Handler, HeatScaleAddSkillRate, Immediate, modifier, crate::engine::skill::behavior::rate::supports_heat_scale_rate;
     [100030] "TwinsUpByCounter" => crate::engine::skill::behavior::rate::Handler, ConduitRateByConsumedPower, Immediate, modifier, crate::engine::skill::behavior::rate::supports_conduit_rate;

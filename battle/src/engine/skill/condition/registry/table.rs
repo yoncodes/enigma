@@ -53,6 +53,8 @@ condition_definitions! {
     [52008 as EX_POINT_CHANGED_KEY] "None" => none::unconditional_without_arguments, reaction_targets_owner(before_publish(event_trigger(EventKind::ExPointChanged, None)));
     [214] "None" => none::shell_deploy, reaction_targets_causing_frame(event_trigger(EventKind::ShellDeployed, None));
     [215] "None" => none::shell_retrieve, reaction_targets_causing_frame(event_trigger(EventKind::ShellRetrieved, None));
+    [501000] "None" => none::qte_round_enter, event_trigger(EventKind::QteRoundEnter, None);
+    [502000] "None" => none::qte_round_exit, event_trigger(EventKind::QteRoundExit, None);
     [301] "None" => none::small_round_end, event_trigger(EventKind::SmallRoundEnd, None);
     [302 as ROUND_END_KEY] "None" => none::round_end, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
     [305] "None" => none::round_end_after_settlement, group_reaction_v7(BehaviorKind::Summon, in_independent_frame(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None)));
@@ -150,6 +152,7 @@ condition_definitions! {
     [535210] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [535212] "TypeIdBuffCountMoreThan" => buff::any_target_buff_type_at_least, event_trigger(EventKind::AllyAction, None);
     [535203] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
+    [535500] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
     [535104] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [535214] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, opposing_team_observes(event_trigger(EventKind::AllyAction, None));
     [535215] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, after_action(event_trigger(EventKind::AllyAction, None));
@@ -262,6 +265,8 @@ condition_definitions! {
     [788212] "PerDeviceCurrCost" => resource::team_conduit_current_cost, psychube_after_action(reaction_targets_causing_frame(event_trigger(EventKind::ConduitActivated, None)));
     [792208 as DEVICE_CAST_KEY] "UseDeviceSkill" => active_skill::device_cast, reaction_targets_causing_frame(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [792209] "UseDeviceSkill" => active_skill::device_hurt_skill, after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
+    [811210] "ActiveUseQTESkill" => active_skill::qte_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [811212] "ActiveUseQTESkill" => active_skill::qte_skill, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
     [786203] "PerDeviceCounter" => conduit::counter, predicate(&[EventKind::ConduitActivated]);
     [786303] "PerDeviceCounter" => conduit::counter, event_trigger(EventKind::RoundEnd, None);
     [787103] "DeviceExPoint" => conduit::ex_point, setup_route(SetupStage::RoundStart, 1, &[]);

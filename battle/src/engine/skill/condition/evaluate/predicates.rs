@@ -540,6 +540,9 @@ pub(super) fn condition_kind_matches(
         },
         ParsedConditionKind::DeviceCast => actions::device_cast(source_uid, context),
         ParsedConditionKind::UseDeviceSkill => actions::use_device_skill(pool, context),
+        ParsedConditionKind::ActiveUseQteSkill => {
+            managers.is_some_and(|managers| managers.catalog().is_qte_skill(context.active_skill_id))
+        }
         ParsedConditionKind::SpecificSkill { group, rank } => {
             actions::specific_skill(group, rank, source_uid, pool, context)
         }

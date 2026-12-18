@@ -469,6 +469,20 @@ pub fn emit(
                 .unwrap_or_default();
             rate * count
         }
+        BehaviorKind::SkillRateUpByQteActionCount
+            if behavior.spec.is(
+                crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_QTE_ACTION_COUNT_KEY,
+            ) =>
+        {
+            let rate = behavior.args.first().copied().unwrap_or_default();
+            let team_type = managers
+                .and_then(|managers| managers.entity.team_type(source_uid))
+                .unwrap_or(1);
+            let count = managers
+                .map(|managers| managers.qte.action_count(team_type))
+                .unwrap_or_default();
+            rate.saturating_mul(count)
+        }
         BehaviorKind::ConsumeExPointAddAttr
             if behavior
                 .spec
@@ -509,7 +523,9 @@ pub fn emit(
         let modifier_target = if target_uid == source_uid
             || matches!(
                 behavior.spec.kind,
-                BehaviorKind::SkillRateUp1 | BehaviorKind::SkillRateUpCardLevel
+                BehaviorKind::SkillRateUp1
+                    | BehaviorKind::SkillRateUpCardLevel
+                    | BehaviorKind::SkillRateUpByQteActionCount
             ) {
             0
         } else {

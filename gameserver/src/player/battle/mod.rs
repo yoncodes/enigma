@@ -6,10 +6,10 @@ use flate2::{Compression, read::GzEncoder};
 use prost::Message;
 use serde::{Deserialize, Serialize};
 use sonettobuf::{
-    Act229HeroNo, BeginRoundReply, BeginRoundRequest, CardInfo, CardInfoPush, FightEntityInfo,
-    FightReason, FightRoundOperRecord, ReconnectFightReply, RedealCardInfoPush, ResetRoundReply,
-    StartDungeonReply, StartDungeonRequest, UseClothSkillOperRecord, UseClothSkillReply,
-    UseClothSkillRequest, fight_reason,
+    Act229HeroNo, BeginRoundReply, BeginRoundRequest, CardInfo, CardInfoPush, EnterQteRoundReply,
+    FightEntityInfo, FightReason, FightRoundOperRecord, ReconnectFightReply, RedealCardInfoPush,
+    ResetRoundReply, StartDungeonReply, StartDungeonRequest, UseClothSkillOperRecord,
+    UseClothSkillReply, UseClothSkillRequest, UseQteSkillReply, UseQteSkillRequest, fight_reason,
 };
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::io::Read;
@@ -260,6 +260,28 @@ impl ActiveBattle {
         let redeal = next.runtime.take_redeal_card_push();
         *self = next;
         Ok((reply, redeal))
+    }
+
+    pub fn enter_qte_round(&mut self) -> Result<EnterQteRoundReply, AppError> {
+        let mut next = self.clone();
+        let round = next.runtime.enter_qte_round().map_err(AppError::Custom)?;
+        *self = next;
+        Ok(EnterQteRoundReply { round: Some(round) })
+    }
+
+    pub fn use_qte_skill(
+        &mut self,
+        request: UseQteSkillRequest,
+    ) -> Result<UseQteSkillReply, AppError> {
+        let from_id = request.from_id.ok_or(AppError::InvalidRequest)?;
+        let to_id = request.to_id.unwrap_or_default();
+        let mut next = self.clone();
+        let round = next
+            .runtime
+            .use_qte_skill(from_id, to_id)
+            .map_err(AppError::Custom)?;
+        *self = next;
+        Ok(UseQteSkillReply { round: Some(round) })
     }
 
     pub async fn prepare(

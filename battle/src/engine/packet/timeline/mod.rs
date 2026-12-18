@@ -445,6 +445,7 @@ fn project_change(
             .then(EffectPacket::emitter_create)
             .into_iter()
             .collect(),
+        BattleChange::Qte(change) => EffectPacket::qte_effect(change),
         BattleChange::NuoDiKa(change) => vec![EffectPacket::nuo_di_ka_channel(*change)],
         BattleChange::Conduit(change) => conduit::project_conduit(change),
         BattleChange::Card(changes) => card::project_card(changes, wire.version)?,

@@ -17,6 +17,7 @@ use crate::engine::{
         fight_progress::{FightProgressChange, FightProgressError, FightProgressValueChange},
         gauge::{GaugeBatchChanges, GaugeChange, GaugeCommandError},
         hp::HpChanges,
+        qte::{QteChange, QteError},
         shield::{ShieldChanges, ShieldCommandError},
         summon::{SummonChanges, SummonCommandError},
         upgrade::{UpgradeChange, UpgradeCommandError},
@@ -570,6 +571,10 @@ pub(crate) fn execute_rule_op(
         RuleOp::Command(BattleCommand::Contract(command)) => {
             Ok(RuleOutcome::Contract(managers.contract.execute(command)?))
         }
+        RuleOp::Command(BattleCommand::Qte(command)) => Ok(managers
+            .qte
+            .execute(command)?
+            .map_or(RuleOutcome::StateChanged, RuleOutcome::Qte)),
         RuleOp::Command(BattleCommand::Field(command)) => {
             let change = managers.execute_field(command)?;
             for event in change.events() {

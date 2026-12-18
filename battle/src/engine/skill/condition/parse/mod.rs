@@ -377,6 +377,7 @@ pub enum ParsedConditionKind {
     UseHurtSkill,
     DeviceCast,
     UseDeviceSkill,
+    ActiveUseQteSkill,
     SpecificSkill {
         group: i32,
         rank: i32,

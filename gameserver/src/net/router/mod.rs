@@ -194,6 +194,8 @@ fn dispatch_registered_command<'a>(
         CmdId::BeginRoundCmd => dungeon::on_begin_round,
         CmdId::ResetRoundCmd => dungeon::on_reset_round,
         CmdId::UseClothSkillCmd => dungeon::on_use_cloth_skill,
+        CmdId::EnterQteRoundCmd => dungeon::on_enter_qte_round,
+        CmdId::UseQteSkillCmd => dungeon::on_use_qte_skill,
         CmdId::AutoRoundCmd => dungeon::on_auto_round,
         CmdId::FightEndFightCmd => dungeon::on_fight_end_fight,
         CmdId::GetFightRecordGroupCmd => dungeon::on_get_fight_record_group,

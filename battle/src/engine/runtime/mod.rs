@@ -24,6 +24,7 @@ pub mod determinism;
 pub(crate) mod drain;
 pub(crate) mod executor;
 mod objective;
+mod qte;
 pub(crate) mod record;
 mod resync;
 mod round;
@@ -567,7 +568,10 @@ impl BattleRuntime {
                     .buff
                     .added_history_for_owner(hero_uid)
                     .to_vec(),
-                qte_skill_use_count: None,
+                qte_skill_use_count: {
+                    let count = self.managers.entity.qte_skill_use_count(hero_uid);
+                    (count > 0).then_some(count)
+                },
             })
             .collect()
     }

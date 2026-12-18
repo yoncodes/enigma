@@ -55,4 +55,6 @@ behavior_definitions! {
     [60246] "HeatScaleUseSkillAddCount" => crate::engine::mechanic::heat_scale::Handler, HeatScaleUseSkillAddCount, Immediate, destination, arguments::at_least_one;
     [60287] "ToughnessRecover" => crate::engine::skill::behavior::toughness::Handler, ToughnessRecover, Immediate, destination;
     [60254] "AddHeatScaleFromBuff" => crate::engine::mechanic::heat_scale::Handler, AddHeatScaleFromBuff, Immediate, destination, arguments::none;
+    [60340] "CreateQTEEnergy" => crate::engine::skill::behavior::qte::CreateEnergyHandler, CreateQteEnergy, Immediate, destination, crate::engine::skill::behavior::qte::supports_create_qte_energy;
+    [60343] "ReplaceQTESkill" => crate::engine::skill::behavior::qte::ReplaceSkillHandler, ReplaceQteSkill, Immediate, destination, crate::engine::skill::behavior::qte::supports_replace_qte_skill;
 }

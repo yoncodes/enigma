@@ -21,6 +21,7 @@ pub(crate) enum RuleExecutionError {
     HedoneStartingCharge(HedoneStartingChargeError),
     Conduit(ConduitError),
     Contract(ContractError),
+    Qte(QteError),
     Field(FieldCommandError),
     FightProgress(FightProgressError),
     HedoneCounter(crate::engine::manager::hedone_counter::HedoneCounterError),
@@ -136,6 +137,12 @@ impl From<ConduitError> for RuleExecutionError {
 impl From<ContractError> for RuleExecutionError {
     fn from(value: ContractError) -> Self {
         Self::Contract(value)
+    }
+}
+
+impl From<QteError> for RuleExecutionError {
+    fn from(value: QteError) -> Self {
+        Self::Qte(value)
     }
 }
 

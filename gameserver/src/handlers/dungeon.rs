@@ -13,7 +13,7 @@ use prost::Message;
 use sonettobuf::{
     AutoRoundRequest, BeginRoundRequest, CmdId, CoverDungeonRecordReply, CoverDungeonRecordRequest,
     DungeonInfosPush, EndDungeonReply, EndDungeonRequest, EndFightReply, EndFightRequest,
-    EntityInfoReply, EntityInfoRequest, GetFightCardDeckDetailInfoReply,
+    EnterQteRoundRequest, EntityInfoReply, EntityInfoRequest, GetFightCardDeckDetailInfoReply,
     GetFightCardDeckDetailInfoRequest, GetFightCardDeckInfoReply, GetFightCardDeckInfoRequest,
     GetFightOperReply, GetFightOperRequest, GetFightRecordGroupReply, GetFightRecordGroupRequest,
     GetMapElementRecordRequest, GetPointRewardRequest, GetPuzzleProgressRequest,
@@ -21,7 +21,7 @@ use sonettobuf::{
     InstructionDungeonOpenRequest, InstructionDungeonRewardRequest, MapElementRequest,
     PuzzleFinishRequest, ReconnectFightRequest, RefreshAssistRequest, ResetRoundRequest,
     RewardPointUpdatePush, SavePuzzleProgressRequest, StartDungeonReply, StartDungeonRequest,
-    TeachingUpdateInfoPush, UpdateOpenPush, UseClothSkillRequest,
+    TeachingUpdateInfoPush, UpdateOpenPush, UseClothSkillRequest, UseQteSkillRequest,
 };
 
 pub async fn on_refresh_assist(
@@ -228,6 +228,48 @@ pub async fn on_use_cloth_skill(
         ctx.notify(CmdId::RedealCardInfoPushCmd, redeal).await?;
     }
     ctx.send_reply(CmdId::UseClothSkillCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_enter_qte_round(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let player_id = ctx.player()?.id;
+    EnterQteRoundRequest::decode(&req.data[..])?;
+    let mut active = ctx
+        .player()?
+        .battle
+        .active_snapshot()
+        .ok_or(AppError::InvalidRequest)?;
+    let reply = active.enter_qte_round()?;
+    let pool = ctx.state.db;
+    ctx.player_mut()?
+        .battle
+        .commit_active(pool, player_id, active)
+        .await?;
+    ctx.send_reply(CmdId::EnterQteRoundCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_use_qte_skill(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let player_id = ctx.player()?.id;
+    let request = UseQteSkillRequest::decode(&req.data[..])?;
+    let mut active = ctx
+        .player()?
+        .battle
+        .active_snapshot()
+        .ok_or(AppError::InvalidRequest)?;
+    let reply = active.use_qte_skill(request)?;
+    let pool = ctx.state.db;
+    ctx.player_mut()?
+        .battle
+        .commit_active(pool, player_id, active)
+        .await?;
+    ctx.send_reply(CmdId::UseQteSkillCmd, reply, 0, req.up_tag)
         .await
 }
 

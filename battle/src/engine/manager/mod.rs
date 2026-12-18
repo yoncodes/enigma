@@ -23,6 +23,7 @@ mod hp_batch;
 pub mod indicator;
 pub mod injury;
 pub mod player;
+pub mod qte;
 pub mod revive;
 mod ripple;
 pub mod shield;
@@ -82,6 +83,7 @@ pub struct BattleManagers {
     pub indicator: indicator::IndicatorManager,
     pub injury: injury::InjuryManager,
     pub player: player::BattlePlayerManager,
+    pub qte: qte::QteManager,
     pub ex_point: ExPointManager,
     pub eureka: EurekaManager,
     pub gauge: gauge::GaugeManager,
@@ -493,6 +495,7 @@ impl BattleManagers {
         managers.fight_progress.seed(fight);
         managers.fight_task = fight_task::FightTaskManager::seed(catalog, fight)?;
         managers.wave = wave::WaveManager::seed_with_catalog(catalog, fight);
+        managers.qte.seed_with_catalog(catalog, fight);
         Ok(managers)
     }
 

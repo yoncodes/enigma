@@ -975,13 +975,17 @@ fn entity_skill_sources(
     pool: &TargetPool,
     managers: &BattleManagers,
 ) -> Vec<OwnedSkill> {
+    let qte_active = managers.qte.is_active();
+    let catalog_data = managers.catalog();
     let mut skills = managers
         .entity
         .passive_skills(entity.uid)
         .filter(|_| !managers.passives_disabled(entity.uid))
         .into_iter()
         .flatten()
-        .map(|&skill_id| OwnedSkill {
+        .copied()
+        .filter(|&skill_id| !qte_active || !catalog_data.is_qte_block(skill_id))
+        .map(|skill_id| OwnedSkill {
             owner_uid: entity.uid,
             skill_id,
             source: SkillSource::EntityPassive,

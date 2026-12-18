@@ -21,6 +21,7 @@ use crate::engine::{
         hp::{HpCommand, LinkedHit, PendingDeath},
         indicator::{IndicatorClearCommand, IndicatorCommand},
         injury::InjuryCommand,
+        qte::QteCommand,
         revive::ReviveCommand,
         shield::ShieldCommand,
         summon::SummonCommand,
@@ -154,6 +155,7 @@ pub enum BattleCommand {
     HedoneStartingCharge(HedoneStartingChargeCommand),
     Conduit(ConduitCommand),
     Contract(ContractCommand),
+    Qte(QteCommand),
     Field(FieldCommand),
     ArrayEntry {
         target_uid: i64,

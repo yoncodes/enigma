@@ -761,6 +761,17 @@ fn retain_observing_subscribers(
             .buff_acts
             .retain(|subscriber| subscriber.owner_uid == trigger.owner_uid);
     }
+    if let BattleEvent::QteRoundEnter { team_type } | BattleEvent::QteRoundExit { team_type } =
+        event
+    {
+        let is_attacker = *team_type == 1;
+        subscribers
+            .skills
+            .retain(|subscriber| pool.source_is_attacker(subscriber.owner_uid) == is_attacker);
+        subscribers
+            .buff_acts
+            .retain(|subscriber| subscriber.team_type == *team_type);
+    }
     if let BattleEvent::EntityTransformed { target_uid, .. } = event {
         subscribers
             .skills
