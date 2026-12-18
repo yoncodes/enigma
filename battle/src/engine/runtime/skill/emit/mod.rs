@@ -32,11 +32,15 @@ pub(in crate::engine::runtime) struct SkillEmission {
     pub(in crate::engine::runtime) target_uid: Option<i64>,
 }
 
+pub(in crate::engine::runtime) type SharedFrameGroup =
+    std::rc::Rc<std::cell::RefCell<Option<crate::engine::runtime::record::FramePath>>>;
+
 pub(in crate::engine::runtime) struct SkillEmissionOp {
     pub(in crate::engine::runtime) op: RuleOp,
     pub(in crate::engine::runtime) owner: OutputOwner,
     pub(in crate::engine::runtime) consequence: ConsequencePolicy,
     pub(in crate::engine::runtime) frame_owner: Option<FrameOwner>,
+    pub(in crate::engine::runtime) frame_group: Option<SharedFrameGroup>,
 }
 
 pub(super) fn phase_completed(
@@ -54,6 +58,7 @@ pub(super) fn phase_completed(
         owner: OutputOwner::Skill,
         consequence: ConsequencePolicy::Default,
         frame_owner: None,
+        frame_group: None,
     }
 }
 
@@ -84,6 +89,7 @@ pub(super) fn effect_started(
         owner: OutputOwner::Skill,
         consequence: ConsequencePolicy::Default,
         frame_owner: None,
+        frame_group: None,
     }
 }
 
@@ -110,6 +116,7 @@ pub(super) fn effects_prepared(
         owner: OutputOwner::Skill,
         consequence: ConsequencePolicy::Default,
         frame_owner: None,
+        frame_group: None,
     }
 }
 

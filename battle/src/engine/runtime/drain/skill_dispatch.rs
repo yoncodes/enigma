@@ -440,6 +440,7 @@ pub(super) fn drain_skill(
             owner,
             consequence,
             frame_owner,
+            frame_group,
         } = emission;
         let op = attach_buff_grant_relation(op, consequence);
         summons_combatants |= summon_entry::spawns_combatant(&op);
@@ -518,7 +519,7 @@ pub(super) fn drain_skill(
                     skill_execution: None,
                     frame_path: None,
                     parent_path: Some(frame_path.clone()),
-                    frame_group: None,
+                    frame_group,
                     independent_parent_group: None,
                     frame_owner: Some(frame_owner),
                     subscriber: subscriber.clone(),

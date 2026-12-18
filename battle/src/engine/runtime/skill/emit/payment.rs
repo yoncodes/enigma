@@ -24,6 +24,7 @@ pub(super) fn settle(
             owner: completed.owner,
             consequence: completed.consequence,
             frame_owner: completed.frame_owner.clone(),
+            frame_group: None,
         };
         return std::iter::once(completed)
             .chain(prepared)
@@ -46,6 +47,7 @@ pub(super) fn settle(
             owner: completed.owner,
             consequence: completed.consequence,
             frame_owner: completed.frame_owner.clone(),
+            frame_group: None,
         }),
     );
     let RuleOp::SkillLifecycle(lifecycle) = completed.op else {

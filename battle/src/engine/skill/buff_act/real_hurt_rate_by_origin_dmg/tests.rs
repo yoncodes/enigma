@@ -143,3 +143,54 @@ fn non_origin_damage_skill_does_not_consume_enlightenment() {
     // `30660132` grants +3 stacks without consuming either of the 2 existing stacks.
     assert_eq!(active.layer, Some(5));
 }
+
+#[test]
+fn enlightenment_groups_marker_and_update_only_when_remaining() {
+    fn collect_enlightenment_steps(steps: &[sonettobuf::FightStep]) -> Vec<&sonettobuf::FightStep> {
+        let mut found = Vec::new();
+        for step in steps {
+            if step.act_id == Some(306601312) {
+                found.push(step);
+            }
+            for effect in &step.act_effect {
+                if let Some(nested) = effect.fight_step.as_ref() {
+                    found.extend(collect_enlightenment_steps(std::slice::from_ref(nested)));
+                }
+            }
+        }
+        found
+    }
+
+    let (pool, mut managers, catalog) = seed_enlightenment_fixture(306601312, 2, &[306601851]);
+    let (_, update_steps) = cast_skill(&pool, &mut managers, &catalog, 306601851);
+    let updated = collect_enlightenment_steps(&update_steps);
+    assert_eq!(updated.len(), 1);
+    assert_eq!(
+        updated[0]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::None as i32, EffectType::Buffupdate as i32]
+    );
+
+    let (_, delete_steps) = cast_skill(&pool, &mut managers, &catalog, 306601851);
+    let deleted = collect_enlightenment_steps(&delete_steps);
+    assert_eq!(deleted.len(), 2);
+    assert_eq!(
+        deleted[0]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::None as i32]
+    );
+    assert_eq!(
+        deleted[1]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::Buffdel as i32]
+    );
+}

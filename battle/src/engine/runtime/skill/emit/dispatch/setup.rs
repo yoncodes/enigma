@@ -348,6 +348,7 @@ pub(super) fn prepare<'a>(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         plan::snapshot_action_start_damage_state(managers, catalog, effect_skill_id, execution)?;
@@ -395,6 +396,7 @@ pub(super) fn prepare<'a>(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: None,
+            frame_group: None,
         });
     }
     let has_healing = effect.slots.iter().any(|slot| {
@@ -464,12 +466,16 @@ pub(super) fn prepare<'a>(
                 .modifiers
                 .origin_damage_rate_bonus
                 .saturating_add(bonus);
-            for (frame_owner, ops) in frames {
-                outputs.extend(ops.into_iter().map(|op| SkillEmissionOp {
+            for bonus in frames {
+                let frame_group = bonus
+                    .share_frame
+                    .then(|| std::rc::Rc::new(std::cell::RefCell::new(None)));
+                outputs.extend(bonus.ops.into_iter().map(|op| SkillEmissionOp {
                     op,
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
-                    frame_owner: Some(frame_owner.clone()),
+                    frame_owner: Some(bonus.frame_owner.clone()),
+                    frame_group: frame_group.clone(),
                 }));
             }
         }
@@ -493,6 +499,7 @@ pub(super) fn prepare<'a>(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
     }

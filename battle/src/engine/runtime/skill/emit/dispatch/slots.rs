@@ -683,6 +683,7 @@ pub(super) fn emit(
                         owner,
                         consequence,
                         frame_owner: None,
+                        frame_group: None,
                     }
                 }));
             }

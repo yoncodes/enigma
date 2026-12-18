@@ -215,12 +215,14 @@ fn emit_additional_damage_activation(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: frame_owner.clone(),
+            frame_group: None,
         })
         .chain(activation.skill_ops.into_iter().map(|op| SkillEmissionOp {
             op,
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: None,
+            frame_group: None,
         }))
         .collect()
 }

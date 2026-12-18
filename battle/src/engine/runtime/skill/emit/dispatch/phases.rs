@@ -38,6 +38,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: None,
+            frame_group: None,
         };
         if prepares_target_buffs && freeze_rates {
             outputs.push(freeze());
@@ -68,6 +69,7 @@ pub(super) fn finish(
                             owner: behavior::registry::OutputOwner::Skill,
                             consequence: ConsequencePolicy::Default,
                             frame_owner: None,
+                            frame_group: None,
                         })
                 }),
         );
@@ -178,6 +180,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         for (feature, markers) in &damage.avoided {
@@ -203,6 +206,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             }));
         }
         outputs.extend(damage.before_damage.into_iter().map(|op| SkillEmissionOp {
@@ -210,6 +214,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: damage_buff_act_frame_owner.clone(),
+            frame_group: None,
         }));
         if execution.modifiers.force_critical {
             outputs.extend(authored_critical_markers(&damage.damage));
@@ -220,6 +225,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         outputs.extend(
@@ -236,6 +242,7 @@ pub(super) fn finish(
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: None,
+                    frame_group: None,
                 }),
         );
     }
@@ -247,6 +254,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         for additional in &execution.modifiers.additional_damage {
@@ -279,6 +287,7 @@ pub(super) fn finish(
                     buff_id: feature.buff_id,
                     key: origin.key,
                 }),
+                frame_group: None,
             });
         }
     }
@@ -289,6 +298,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: frame_owner.clone(),
+            frame_group: None,
         }));
     }
     let next_phase = match active_phase {
@@ -354,6 +364,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         outputs.push(phase_completed_op(
@@ -449,6 +460,7 @@ pub(super) fn finish(
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: None,
+                    frame_group: None,
                 }),
         );
     }
@@ -463,6 +475,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
     }
@@ -521,6 +534,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: None,
+            frame_group: None,
         });
     }
     Ok(SkillEmission {
@@ -551,6 +565,7 @@ fn authored_critical_markers(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             })
         }
         _ => None,

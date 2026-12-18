@@ -12,10 +12,16 @@ use crate::engine::{
     },
 };
 
+pub struct ConsumedEnlightenment {
+    pub frame_owner: FrameOwner,
+    pub share_frame: bool,
+    pub ops: Vec<RuleOp>,
+}
+
 pub fn collect_and_consume(
     managers: &BattleManagers,
     source_uid: i64,
-) -> (i32, Vec<(FrameOwner, Vec<RuleOp>)>) {
+) -> (i32, Vec<ConsumedEnlightenment>) {
     let mut total_bonus = 0_i32;
     let mut frames = Vec::new();
     for feature in managers.buff.active_features(&managers.hp) {
@@ -56,7 +62,11 @@ pub fn collect_and_consume(
                 depleted: DepletedBuff::Remove,
             }))),
         ];
-        frames.push((frame_owner, ops));
+        frames.push(ConsumedEnlightenment {
+            frame_owner,
+            share_frame: feature.amount > 1,
+            ops,
+        });
     }
     (total_bonus, frames)
 }
