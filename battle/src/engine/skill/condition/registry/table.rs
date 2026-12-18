@@ -96,7 +96,7 @@ condition_definitions! {
     [19209] "HasBuffId" => buff::buff_present, after_shared_hit(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [19210] "HasBuffId" => buff::buff_present, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterHit));
     [19213] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)));
-    [192081] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
+    [192081] "HasBuffId" => buff::buff_present, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage));
     [19103 as BUFF_GATE_HAS_ID_KEY] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::BuffGate, 0, &[]));
     [19212] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
     [19302] "HasBuffId" => buff::buff_present, reaction_targets_owner(filters_behavior_targets(event_trigger(EventKind::RoundEnd, None)));
@@ -122,7 +122,7 @@ condition_definitions! {
     [57209] "NoBuffId" => buff::buff_absent, attacked_skills(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [57204] "NoBuffId" => buff::buff_absent, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
     [57210] "NoBuffId" => buff::buff_absent, filters_behavior_targets(predicate(&[EventKind::SkillAction]));
-    [572081] "NoBuffId" => buff::buff_absent, filters_behavior_targets(predicate(&[]));
+    [572081] "NoBuffId" => buff::buff_absent, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage));
     [57002] "NoBuffId" => buff::buff_absent, filters_behavior_targets(setup_route(SetupStage::EnterFight, 0, &[]));
     [57012] "NoBuffId" => buff::buff_absent, filters_behavior_targets(predicate(&[]));
     [57100] "NoBuffId" => buff::buff_absent, filters_behavior_targets(setup_route(SetupStage::RoundStart, -1, &[]));

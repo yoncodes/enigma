@@ -956,3 +956,31 @@ fn post_hit_has_buff_predicate_subscribes_after_hit_and_keeps_explicit_compound_
     assert_eq!(subscriptions[0].event, EventKind::SkillAction);
     assert_eq!(subscriptions[0].phase, Some(SkillPhase::AfterHit));
 }
+
+#[test]
+fn after_damage_buff_predicates_subscribe_after_damage() {
+    init_config();
+    let db = config::configs::get();
+
+    for (raw, opcode, type_name) in [
+        ("192081#306601611", 192081, "HasBuffId"),
+        ("572081#306601611", 572081, "NoBuffId"),
+    ] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver, None);
+        let subscriptions = route.branches[0].subscriptions();
+        assert_eq!(subscriptions.len(), 1, "{raw}");
+        assert_eq!(
+            subscriptions[0].key,
+            DefinitionKey::new(opcode, type_name),
+            "{raw}"
+        );
+        assert_eq!(subscriptions[0].event, EventKind::SkillAction, "{raw}");
+        assert_eq!(
+            subscriptions[0].phase,
+            Some(SkillPhase::AfterDamage),
+            "{raw}"
+        );
+    }
+}
