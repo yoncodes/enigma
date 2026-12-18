@@ -239,9 +239,7 @@ impl SkillEffectSlot {
     }
 
     pub fn active_phases(&self) -> Result<Vec<SkillPhase>, RouteError> {
-        let fallback = self
-            .delegated_reward_phase
-            .or_else(|| self.active_presence_phase());
+        let fallback = self.delegated_reward_phase;
         let mut phases = Vec::new();
         for subscription in self.compiled_subscriptions()? {
             let phase = match subscription.event {
@@ -266,31 +264,6 @@ impl SkillEffectSlot {
             phases.push(phase);
         }
         Ok(phases)
-    }
-
-    fn active_presence_phase(&self) -> Option<SkillPhase> {
-        use crate::engine::skill::{
-            behavior::registry::{ConditionRouteOverride, find},
-            condition::{ParsedConditionKind, buff::BuffConditionMode},
-        };
-
-        let ConditionRouteOverride::ActiveBuffPresence { key, phase } =
-            find(&self.behavior)?.condition_route_override?
-        else {
-            return None;
-        };
-        let [condition] = self.conditions.as_slice() else {
-            return None;
-        };
-        (key.matches(condition.opcode, &condition.type_name)
-            && matches!(
-                condition.kind,
-                ParsedConditionKind::BuffId {
-                    mode: BuffConditionMode::Present,
-                    ..
-                }
-            ))
-        .then_some(phase)
     }
 
     pub(crate) fn completion(&self) -> Result<Option<SubscriptionKey>, RouteError> {

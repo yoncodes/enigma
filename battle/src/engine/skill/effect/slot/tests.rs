@@ -128,23 +128,23 @@ fn active_buff_presence_routes_only_the_declared_grant() {
 
     let standalone = grant("19210#4150001");
     assert_eq!(standalone.active_phases().unwrap(), [SkillPhase::AfterHit]);
-    assert_eq!(standalone.compiled_subscriptions().unwrap()[0].phase, None);
+    assert_eq!(
+        standalone.compiled_subscriptions().unwrap()[0].phase,
+        Some(SkillPhase::AfterHit)
+    );
     assert_eq!(
         grant("19210#4150001&208").active_phases().unwrap(),
         [SkillPhase::AfterDamage]
     );
-    assert!(grant("19210#4150001!").active_phases().unwrap().is_empty());
+    assert_eq!(
+        grant("19210#4150001!").active_phases().unwrap(),
+        [SkillPhase::AfterHit]
+    );
     let consume = slot(
         "19210#4150001",
         ParsedBehavior::new(50014, "ConsumeBuffByTypeId", vec![4150001, 1]),
     );
-    assert!(consume.active_phases().unwrap().is_empty());
-    assert!(
-        crate::engine::skill::behavior::registry::find(&consume.behavior)
-            .unwrap()
-            .phase
-            == SkillPhase::AfterDamage
-    );
+    assert_eq!(consume.active_phases().unwrap(), [SkillPhase::AfterHit]);
 }
 
 #[test]
@@ -402,11 +402,9 @@ fn active_buff_presence_routes_purify_x_after_hit() {
         purify("19210#31570007&208").active_phases().unwrap(),
         [SkillPhase::AfterDamage]
     );
-    assert!(
-        purify("19210#31570007!")
-            .active_phases()
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        purify("19210#31570007!").active_phases().unwrap(),
+        [SkillPhase::AfterHit]
     );
 
     let mut catalog = crate::engine::skill::effect::SkillEffectCatalog::default();

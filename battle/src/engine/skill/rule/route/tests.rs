@@ -921,3 +921,38 @@ fn is_effect_entity_subscribes_to_ally_action_when_standalone_and_keeps_compound
     assert_eq!(compound_subscriptions.len(), 1);
     assert_eq!(compound_subscriptions[0].event, EventKind::AllyAction);
 }
+
+#[test]
+fn post_hit_has_buff_predicate_subscribes_after_hit_and_keeps_explicit_compound_driver() {
+    init_config();
+    let db = config::configs::get();
+
+    for raw in ["19210#31550009", "19210#31550001!&19210#31550002!"] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver, None);
+        let subscriptions = route.branches[0].subscriptions();
+        assert_eq!(subscriptions.len(), 1, "{raw}");
+        assert_eq!(
+            subscriptions[0].key,
+            DefinitionKey::new(19210, "HasBuffId"),
+            "{raw}"
+        );
+        assert_eq!(subscriptions[0].event, EventKind::SkillAction, "{raw}");
+        assert_eq!(subscriptions[0].phase, Some(SkillPhase::AfterHit), "{raw}");
+    }
+
+    let compound = ConditionRoute::compile(
+        &parse_conditions(db, "25210&19210#8334"),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        compound.branches[0].driver_key(),
+        Some(DefinitionKey::new(25210, "UseExSkill"))
+    );
+    let subscriptions = compound.branches[0].subscriptions();
+    assert_eq!(subscriptions.len(), 1);
+    assert_eq!(subscriptions[0].event, EventKind::SkillAction);
+    assert_eq!(subscriptions[0].phase, Some(SkillPhase::AfterHit));
+}

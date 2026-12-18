@@ -94,10 +94,6 @@ pub enum ConditionRouteOverride {
         key: DefinitionKey,
         target: crate::engine::skill::condition::registry::ReactionFrameTarget,
     },
-    ActiveBuffPresence {
-        key: DefinitionKey,
-        phase: SkillPhase,
-    },
     Trigger {
         key: DefinitionKey,
         event: EventKind,
@@ -215,7 +211,6 @@ impl BehaviorDefinition {
             | ConditionRouteOverride::OwnerFrame(_)
             | ConditionRouteOverride::CausingFrame(_)
             | ConditionRouteOverride::SubscriberFrame { .. }
-            | ConditionRouteOverride::ActiveBuffPresence { .. }
             | ConditionRouteOverride::Trigger { .. }
             | ConditionRouteOverride::Triggers(_)
             | ConditionRouteOverride::Setup { .. } => None,

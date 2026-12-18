@@ -1040,10 +1040,14 @@ fn buff_presence_action_opcodes_keep_their_exact_phases() {
 
 #[test]
 fn post_hit_buff_presence_conditions_are_filters_with_event_dependencies() {
-    for (opcode, type_name) in [(19210, "HasBuffId"), (57210, "NoBuffId")] {
+    for (opcode, type_name, expected_phase) in [
+        (19210, "HasBuffId", Some(SkillPhase::AfterHit)),
+        (57210, "NoBuffId", None),
+    ] {
         let definition = find_key(opcode, type_name).unwrap();
         assert_eq!(definition.role, ConditionRole::Predicate);
         assert_eq!(definition.dependencies, &[EventKind::SkillAction]);
+        assert_eq!(definition.dependency_phase, expected_phase);
         assert!(definition.filters_behavior_targets);
     }
 }

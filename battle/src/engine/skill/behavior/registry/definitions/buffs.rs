@@ -11,7 +11,7 @@ behavior_definitions! {
     [60112] "AddTargetBuffByPoison" => crate::engine::skill::behavior::buff::Handler, AddTargetBuffByPoison, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_add_target_buff_by_poison;
     [60142] "ConsumePowerAddBuff" => crate::engine::skill::behavior::buff::Handler, ConsumePowerAddBuff, Immediate, destination, crate::engine::skill::behavior::buff::supports_consume_power_add_buff;
     [60150] "ConsumePowerAddMultiBuff1" => crate::engine::skill::behavior::buff::Handler, ConsumePowerAddMultiBuff1, Immediate, destination, crate::engine::skill::behavior::buff::supports_consume_power_add_multi_buff;
-    [1 as ADD_BUFF_KEY] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, Immediate, aggregated_modifier, @route(ConditionRouteOverride::ActiveBuffPresence { key: DefinitionKey::new(19210, "HasBuffId"), phase: SkillPhase::AfterHit }), arguments::at_least_one;
+    [1 as ADD_BUFF_KEY] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, Immediate, aggregated_modifier, arguments::at_least_one;
     [2] "AddBuffPowerUse" => crate::engine::skill::behavior::buff::Handler, AddBuffPowerUse, AfterDamage, aggregated_destination, arguments::at_least_one;
     [1210001] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, AfterDamage, aggregated_destination;
     [1210002] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, AfterDamage, aggregated_destination;
@@ -38,7 +38,7 @@ behavior_definitions! {
     [60252] "DisperseForce3" => crate::engine::skill::behavior::buff::Handler, DisperseForce3, Immediate, destination, crate::engine::skill::behavior::buff::supports_disperse_force3;
     [20003] "Purify1" => crate::engine::skill::behavior::buff::Handler, Purify1, Immediate, destination, crate::engine::skill::behavior::buff::supports_dispel;
     [20004] "Purify2" => crate::engine::skill::behavior::buff::Handler, Purify2, Immediate, destination, crate::engine::skill::behavior::buff::supports_exact_buff_dispel;
-    [20020] "PurifyX" => crate::engine::skill::behavior::buff::Handler, PurifyX, Immediate, destination, @route(ConditionRouteOverride::ActiveBuffPresence { key: DefinitionKey::new(19210, "HasBuffId"), phase: SkillPhase::AfterHit }), crate::engine::skill::behavior::buff::supports_dispel;
+    [20020] "PurifyX" => crate::engine::skill::behavior::buff::Handler, PurifyX, Immediate, destination, crate::engine::skill::behavior::buff::supports_dispel;
     [60064] "PurifyX" => crate::engine::skill::behavior::buff::Handler, PurifyX, Immediate, destination, crate::engine::skill::behavior::buff::supports_dispel;
     [60085] "DistributeBuff" => crate::engine::skill::behavior::buff::Handler, DistributeBuff, Immediate, destination, crate::engine::skill::behavior::buff::supports_distribute;
     [60117] "SelfRandomCopyBuffs" => crate::engine::skill::behavior::buff::Handler, SelfRandomCopyBuffs, Immediate, destination, crate::engine::skill::behavior::buff::supports_status_copy;
