@@ -1,10 +1,21 @@
 use super::*;
 
+#[cfg(test)]
 pub(in super::super) fn run_action_queue_committed(
+    battle: BattleAccess<'_>,
+    queue: crate::engine::round::command::PlayerActionQueue,
+    selections: &selection::Selection,
+    submitted_actions: &[QueuedPlayerAction],
+) -> Result<DrainResult, DrainError> {
+    run_action_queue_committed_with_extra_round(battle, queue, selections, submitted_actions, None)
+}
+
+pub(super) fn run_action_queue_committed_with_extra_round(
     battle: BattleAccess<'_>,
     mut queue: crate::engine::round::command::PlayerActionQueue,
     selections: &selection::Selection,
     submitted_actions: &[QueuedPlayerAction],
+    extra_grant: Option<crate::engine::mechanic::extra_round::ExtraRoundGrant>,
 ) -> Result<DrainResult, DrainError> {
     let BattleAccess {
         managers,
@@ -83,6 +94,37 @@ pub(in super::super) fn run_action_queue_committed(
             drain::run(managers, pool, catalog, determinism, context, preparation)?,
         );
     }
+    let queued_count = result
+        .outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Card(changes)
+                    if changes
+                        .queued_use_card
+                        .as_ref()
+                        .and_then(|queued| queued.action.as_ref())
+                        .is_some()
+            )
+        })
+        .count();
+    let reserved_slots =
+        (submitted_actions.len() + queued_count + usize::from(!selections.is_empty())) as i32;
+    let extra_card_index = managers
+        .card
+        .queued_use_cards()
+        .iter()
+        .map(|queued| queued.card_index)
+        .fold(reserved_slots, i32::max)
+        .saturating_add(1);
+    super::card_ops::push_extra_round_use_card(
+        managers,
+        pool,
+        extra_grant,
+        extra_card_index,
+        &mut result.frames,
+    );
     append(
         &mut result,
         drain::run_event_durations(

@@ -13,7 +13,7 @@ pub(crate) fn card_skill_is_blocked(
     )
 }
 
-fn push_extra_round_use_card(
+pub(super) fn push_extra_round_use_card(
     managers: &BattleManagers,
     pool: &TargetPool,
     extra_grant: Option<crate::engine::mechanic::extra_round::ExtraRoundGrant>,
@@ -427,7 +427,7 @@ pub(super) fn run_player_card_ops(
         .map(|(_, action)| action)
         .collect::<Vec<_>>();
     let committed = if has_submission {
-        run_action_queue_committed(
+        super::queue::run_action_queue_committed_with_extra_round(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             crate::engine::round::command::PlayerActionQueue {
                 team,
@@ -436,6 +436,7 @@ pub(super) fn run_player_card_ops(
             },
             &selections,
             &skills,
+            extra_grant,
         )
     } else {
         drain::run_event(
@@ -480,13 +481,15 @@ pub(super) fn run_player_card_ops(
         .map(|queued| queued.card_index)
         .fold(reserved_slots, i32::max)
         .saturating_add(1);
-    push_extra_round_use_card(
-        managers,
-        pool,
-        extra_grant,
-        next_action_index,
-        &mut result.frames,
-    );
+    if !has_submission {
+        push_extra_round_use_card(
+            managers,
+            pool,
+            extra_grant,
+            next_action_index,
+            &mut result.frames,
+        );
+    }
     append(
         &mut result,
         drain::run(

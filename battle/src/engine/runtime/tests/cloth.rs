@@ -1655,3 +1655,125 @@ fn extra_round_linked_skill_runs_in_extra_round_mode() {
     assert!(!has_act(&extra.fight_step, 436815));
     assert!(!has_buff(&extra.fight_step, 436825));
 }
+
+#[test]
+fn extra_round_add_use_card_precedes_action_queue_committed_expiry() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3146),
+                current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(10),
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    sonettobuf::BuffInfo {
+                        uid: Some(1008),
+                        buff_id: Some(31460143),
+                        from_uid: Some(10),
+                        act_info: vec![sonettobuf::BuffActInfo {
+                            act_id: Some(1139),
+                            param: vec![102_000],
+                            str_param: Some(String::new()),
+                        }],
+                        ..Default::default()
+                    },
+                    sonettobuf::BuffInfo {
+                        uid: Some(1009),
+                        buff_id: Some(306600112),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(109390001),
+                skill_group1: vec![109390002],
+                current_hp: Some(100_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1000),
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            crate::engine::manager::card::CardSetup {
+                hand: vec![CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(31460121),
+                    ..Default::default()
+                }],
+                draw_pile: Vec::new(),
+                deck_num: 10,
+            },
+        ))
+        .unwrap();
+    runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(0),
+            from_id: Some(10),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ExtraRound as i32),
+        })
+        .unwrap();
+
+    let extra = runtime
+        .advance_round(BeginRoundRequest {
+            opers: vec![sonettobuf::BeginRoundOper {
+                oper_type: Some(1),
+                param1: Some(1),
+                to_id: Some(-1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+
+    let add_use_card_step = extra
+        .fight_step
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|child| child.act_id == Some(31460143))
+            })
+        })
+        .expect("extra-round ADDUSECARD step");
+    let expiry_step = extra
+        .fight_step
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                    && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(306600112)
+            })
+        })
+        .expect("takeStage=107 BUFFDEL step");
+    assert!(
+        add_use_card_step < expiry_step,
+        "expected ADDUSECARD ({add_use_card_step}) before BUFFDEL ({expiry_step})"
+    );
+}
