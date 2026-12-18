@@ -20,6 +20,17 @@ pub(super) fn grant_command(
     event: Option<&crate::engine::event::payload::BattleEvent>,
     behavior: &ParsedBehavior,
 ) -> Option<BuffCommand> {
+    grant_command_with_reservations(source_uid, target_uid, occurrences, 0, event, behavior)
+}
+
+pub(super) fn grant_command_with_reservations(
+    source_uid: i64,
+    target_uid: i64,
+    occurrences: u32,
+    child_uid_reservations: u32,
+    event: Option<&crate::engine::event::payload::BattleEvent>,
+    behavior: &ParsedBehavior,
+) -> Option<BuffCommand> {
     let definition = super::registry::find(behavior)?;
     let buff_id = behavior.arg(0)?;
     matches!(
@@ -39,7 +50,7 @@ pub(super) fn grant_command(
         buff_id,
         amount: behavior.arg(1),
         occurrences,
-        child_uid_reservations: 0,
+        child_uid_reservations,
     })
     .map(|grant| {
         if matches!(

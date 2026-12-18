@@ -332,7 +332,7 @@ impl BuffManager {
                 &definition,
                 stack_child || policy.uid.allocation.uses_child_for_apply(args),
                 0,
-                0,
+                uid_reserve_before,
             )),
             GrantAction::RetainEnhancedVariant => Some(super::super::uid_policy::plan(
                 self,
