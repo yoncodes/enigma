@@ -448,3 +448,122 @@ fn one_way_snapshot_excludes_existing_one_way_fixed_attribute_bonuses() {
         vec!["102#428"]
     );
 }
+
+#[test]
+fn removing_non_hp_one_way_buff_emits_zero_delta_max_hp_change_after_publish() {
+    use crate::engine::{
+        event::{bus::EventBus, subscription::PublicationPhase},
+        runtime::executor::execute_test_rule_op,
+        skill::buff_act,
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    assert_eq!(
+        buff_act::registry::expiry_publication(
+            &[1131, AttrId::Attack.id(), 200, 500],
+            "EachChangeAttrOneWay",
+            buff_act::effect_time::ROUND_START_DURATION,
+        ),
+        Some(PublicationPhase::AfterPublish)
+    );
+
+    let mut managers = managers(2_400, 10_536, 2_000);
+    let granted = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+            },
+            source_uid: 10,
+            target_uid: 11,
+            buff_id: 306601011,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let buff_uid = granted.change.added.as_ref().unwrap().buff.uid.unwrap();
+
+    let removal = managers
+        .execute_buff(BuffCommand::Remove(BuffRemove {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+            },
+            target_uid: 11,
+            selector: BuffRemoveSelector::Uid(buff_uid),
+        }))
+        .unwrap();
+    let removed = removal
+        .events()
+        .into_iter()
+        .find(|event| matches!(event, BattleEvent::BuffRemoved(_)))
+        .unwrap();
+
+    let ops = transaction_rule_ops(&managers, &removed);
+    assert_eq!(ops.len(), 1);
+    assert!(matches!(
+        &ops[0].1,
+        RuleOp::Command(BattleCommand::Hp(HpCommand::RemoveReplacedMax(adjust)))
+            if adjust.target_uid == 11 && adjust.delta == 0
+    ));
+    let (feature, op) = ops.into_iter().next().unwrap();
+    assert_eq!(
+        buff_act::transaction_publication(&feature, &op, &removed, &managers),
+        Some(PublicationPhase::BeforePublish)
+    );
+
+    let mut bus = EventBus::default();
+    let outcome = execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
+    assert_eq!(
+        (managers.hp.current(11), managers.hp.max(11)),
+        (2_000, 2_000)
+    );
+    let changes = outcome.changes();
+    assert_eq!(changes.len(), 1);
+    let effects = crate::engine::packet::timeline::project_change_for_test(&changes[0]).unwrap();
+    assert_eq!(effects.len(), 1);
+    assert_eq!(effects[0].effect_type, Some(EffectType::Maxhpchange as i32));
+    assert_eq!(effects[0].target_id, Some(11));
+    assert_eq!(effects[0].buff_act_id, Some(1131));
+    assert_eq!(effects[0].effect_num, Some(2_000));
+
+    let crit_granted = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+            },
+            source_uid: 10,
+            target_uid: 11,
+            buff_id: 31440116,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let crit_uid = crit_granted
+        .change
+        .added
+        .as_ref()
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    let crit_removed = managers
+        .execute_buff(BuffCommand::Remove(BuffRemove {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+            },
+            target_uid: 11,
+            selector: BuffRemoveSelector::Uid(crit_uid),
+        }))
+        .unwrap()
+        .events()
+        .into_iter()
+        .find(|event| matches!(event, BattleEvent::BuffRemoved(_)))
+        .unwrap();
+    assert!(transaction_rule_ops(&managers, &crit_removed).is_empty());
+}
