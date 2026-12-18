@@ -424,3 +424,32 @@ fn active_buff_presence_routes_purify_x_after_hit() {
         ]
     );
 }
+
+#[test]
+fn add_buff_with_bare_condition_212_routes_to_active_completion() {
+    crate::test_support::init_config();
+    let compiled_slot = |raw| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![306602071]),
+            TargetRequest::self_only(),
+        );
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        slot.compiled_route =
+            ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+        slot
+    };
+
+    let bare_212 = compiled_slot("212");
+    assert_eq!(
+        bare_212.completion().unwrap(),
+        Some(SubscriptionKey::new(
+            EventKind::AllyAction,
+            crate::engine::skill::rule::DefinitionKey::new(212, "None"),
+        ))
+    );
+    assert!(bare_212.active_phases().unwrap().is_empty());
+
+    let compound = compiled_slot("212&203");
+    assert_eq!(compound.completion().unwrap(), None);
+}

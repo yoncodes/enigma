@@ -375,3 +375,74 @@ fn full_pursuit_cycle_executes_opcodes_replacement_origin_damage_pity_and_finish
             .any(|s| s.hero_uid == Some(20) && s.qte_skill_use_count == Some(thirty_seven_uses))
     );
 }
+
+#[test]
+fn qte_37_post_attack_add_buff_grants_after_damage_without_self_trigger() {
+    let lilya = build_hero(10, 3155, 1, 0, 1);
+    let thirty_seven = build_hero(20, 3066, 2, 306601, 2);
+    let mut runtime = start_qte_runtime(
+        vec![lilya, thirty_seven],
+        vec![dummy_defender(-1, 5_000_000)],
+    );
+    runtime.determinism.enqueue_permille_rolls([999, 999]);
+
+    let _ = runtime.enter_qte_round().unwrap();
+    assert!(!runtime.managers.buff.has_buff_id(20, 306602071));
+
+    // Cast 1: 306621511 must NOT self-trigger [1177] before damage; it grants 306602071 after damage.
+    let step1 = runtime.use_qte_skill(20, -1).unwrap();
+    assert!(step1.qte_total_hurt.unwrap_or_default() > 0);
+    let step1_effects = step_effects(&step1.fight_step);
+    let crit_pos = step1_effects
+        .iter()
+        .position(|e| {
+            e.effect_type == Some(EffectType::Crit as i32)
+                || e.effect_type == Some(EffectType::Damage as i32)
+        })
+        .expect("cast 1 emits primary hit");
+    assert!(
+        !step1_effects.iter().any(|e| {
+            e.effect_type == Some(EffectType::Origindamage as i32)
+                && e.hurt_info.as_ref().and_then(|h| h.buff_act_id) == Some(1177)
+        }),
+        "cast 1 must not self-trigger [1177] from its own post-attack AddBuff"
+    );
+    let grant_pos = step1_effects
+        .iter()
+        .position(|e| {
+            e.effect_type == Some(EffectType::Buffadd as i32) && e.effect_num == Some(306602071)
+        })
+        .expect("cast 1 grants 306602071");
+    assert!(
+        crit_pos < grant_pos,
+        "306602071 must be granted after primary damage"
+    );
+    assert!(runtime.managers.buff.has_buff_id(20, 306602071));
+
+    // Cast 2: consumes the prior 306602071 for [1177] origin damage, then re-grants 306602071 after.
+    let step2 = runtime.use_qte_skill(20, -1).unwrap();
+    let step2_effects = step_effects(&step2.fight_step);
+    let origin_pos = step2_effects
+        .iter()
+        .position(|e| {
+            e.effect_type == Some(EffectType::Origindamage as i32)
+                && e.hurt_info.as_ref().and_then(|h| h.buff_act_id) == Some(1177)
+        })
+        .expect("cast 2 triggers [1177] origin damage from prior 306602071");
+    let del_pos = step2_effects
+        .iter()
+        .position(|e| {
+            e.effect_type == Some(EffectType::Buffdel as i32)
+                && e.buff.as_ref().and_then(|b| b.buff_id) == Some(306602071)
+        })
+        .expect("cast 2 consumes prior 306602071");
+    let regrant_pos = step2_effects
+        .iter()
+        .rposition(|e| {
+            e.effect_type == Some(EffectType::Buffadd as i32) && e.effect_num == Some(306602071)
+        })
+        .expect("cast 2 re-grants 306602071 after consumption");
+    assert!(origin_pos < del_pos);
+    assert!(del_pos < regrant_pos);
+    assert!(runtime.managers.buff.has_buff_id(20, 306602071));
+}
