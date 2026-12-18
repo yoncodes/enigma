@@ -443,4 +443,122 @@ impl ActivityManager {
     ) -> Result<Act245SummonResult, AppError> {
         act245_summon(db, self.player_id, activity_id, count).await
     }
+
+    pub async fn act246_info(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<GetAct246InfoReply, AppError> {
+        act246_info(db, self.player_id, activity_id).await
+    }
+
+    pub async fn act246_scratch(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        card_id: i32,
+        index: i32,
+    ) -> Result<Act246ScratchResult, AppError> {
+        act246_scratch(db, self.player_id, activity_id, card_id, index).await
+    }
+
+    pub async fn act244_info(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<GetAct244InfoReply, AppError> {
+        act244_info(db, self.player_id, activity_id).await
+    }
+
+    pub async fn act244_start_episode(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        episode_id: i32,
+    ) -> Result<sonettobuf::Act244StartEpisodeReply, AppError> {
+        act244_start_episode(db, self.player_id, activity_id, episode_id).await
+    }
+
+    pub async fn act244_settle_episode(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        episode_id: i32,
+        is_pass: bool,
+        stars: Vec<i32>,
+        score: Option<i32>,
+    ) -> Result<Act244SettleResult, AppError> {
+        act244_settle_episode(
+            db,
+            self.player_id,
+            activity_id,
+            episode_id,
+            is_pass,
+            stars,
+            score,
+        )
+        .await
+    }
+
+    pub async fn act244_modify_team(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        team_index: i32,
+        hero_ids: Vec<i32>,
+    ) -> Result<sonettobuf::Act244ModifyTeamReply, AppError> {
+        act244_modify_team(db, self.player_id, activity_id, team_index, hero_ids).await
+    }
+
+    pub async fn act244_modify_team_index(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        team_index: i32,
+    ) -> Result<sonettobuf::Act244ModifyTeamIndexReply, AppError> {
+        act244_modify_team_index(db, self.player_id, activity_id, team_index).await
+    }
+
+    pub async fn act244_upgrade_hero(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        hero_id: i32,
+    ) -> Result<Act244UpgradeHeroResult, AppError> {
+        act244_upgrade_hero(db, self.player_id, activity_id, hero_id).await
+    }
+
+    pub async fn act244_active_talent(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        talent_id: i32,
+    ) -> Result<Act244ActiveTalentResult, AppError> {
+        act244_active_talent(db, self.player_id, activity_id, talent_id).await
+    }
+
+    pub async fn act244_reset_talent(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        talent_branch: i32,
+    ) -> Result<Act244ResetTalentResult, AppError> {
+        act244_reset_talent(db, self.player_id, activity_id, talent_branch).await
+    }
+
+    pub async fn act244_receive_star_bonus(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<Act244StarBonusResult, AppError> {
+        act244_receive_star_bonus(db, self.player_id, activity_id).await
+    }
+
+    pub async fn act244_receive_challenge_bonus(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<Act244ChallengeBonusResult, AppError> {
+        act244_receive_challenge_bonus(db, self.player_id, activity_id).await
+    }
 }

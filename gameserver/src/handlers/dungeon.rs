@@ -20,8 +20,9 @@ use sonettobuf::{
     InstructionDungeonFinalRewardRequest, InstructionDungeonInfoRequest,
     InstructionDungeonOpenRequest, InstructionDungeonRewardRequest, MapElementRequest,
     PuzzleFinishRequest, ReconnectFightRequest, RefreshAssistRequest, ResetRoundRequest,
-    RewardPointUpdatePush, SavePuzzleProgressRequest, StartDungeonReply, StartDungeonRequest,
-    TeachingUpdateInfoPush, UpdateOpenPush, UseClothSkillRequest, UseQteSkillRequest,
+    RewardPointUpdatePush, SavePuzzleProgressRequest, SonnetWordPush, StartDungeonReply,
+    StartDungeonRequest, TeachingUpdateInfoPush, UpdateOpenPush, UseClothSkillRequest,
+    UseQteSkillRequest,
 };
 
 pub async fn on_refresh_assist(
@@ -152,10 +153,11 @@ pub async fn on_map_element(
 ) -> Result<(), AppError> {
     let player_id = ctx.player()?.id;
     let request = MapElementRequest::decode(&req.data[..])?;
+    let element_id = request.element_id.ok_or(AppError::InvalidRequest)?;
     let completion = logic::dungeon::DungeonManager::new(player_id)
         .complete_map_element(
             ctx.state.db,
-            request.element_id.ok_or(AppError::InvalidRequest)?,
+            element_id,
             request.dialog_ids,
             request.record.unwrap_or_default(),
         )
@@ -169,6 +171,18 @@ pub async fn on_map_element(
         Some(MaterialGetApproach::Explore),
     )
     .await?;
+    let sonnet_words = logic::sonnet::SonnetManager::new(player_id)
+        .on_map_element_completed(ctx.state.db, element_id)
+        .await?;
+    if !sonnet_words.is_empty() {
+        ctx.notify(
+            CmdId::SonnetWordPushCmd,
+            SonnetWordPush {
+                words: sonnet_words,
+            },
+        )
+        .await?;
+    }
     if let Some((chapter_id, value)) = completion.reward_point {
         ctx.notify(
             CmdId::RewardPointUpdatePushCmd,

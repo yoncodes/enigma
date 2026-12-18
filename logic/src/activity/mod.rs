@@ -27,9 +27,10 @@ use sonettobuf::{
     GetAct186SpBonusInfoReply, GetAct189InfoReply, GetAct189OnceBonusReply, GetAct208InfoReply,
     GetAct209InfoReply, GetAct212InfoReply, GetAct216InfoReply, GetAct225InfoReply,
     GetAct228InfoReply, GetAct229InfoReply, GetAct236InfoReply, GetAct239InfoReply,
-    GetAct243InfoReply, GetActivityInfosReply, GetActivityInfosWithParamReply,
-    GetPartyOutSideInfoReply, MarkActivity104StoryReply, MarkEpisodeAfterStoryReply,
-    MarkPopSummaryReply, PutTrapReply, StepInfo, UnlockPermanentReply, UpgradeElementReply,
+    GetAct243InfoReply, GetAct244InfoReply, GetAct246InfoReply, GetActivityInfosReply,
+    GetActivityInfosWithParamReply, GetPartyOutSideInfoReply, MarkActivity104StoryReply,
+    MarkEpisodeAfterStoryReply, MarkPopSummaryReply, PutTrapReply, StepInfo, UnlockPermanentReply,
+    UpgradeElementReply,
 };
 use sonettobuf::{
     Act107GoodsInfo, Act220EpisodePush, Act220EpisodeRecord, Act220FinishEpisodeReply,
@@ -81,7 +82,9 @@ mod act229;
 mod act236;
 mod act239;
 mod act243;
+mod act244;
 mod act245;
+mod act246;
 mod dice_hero;
 mod party_game;
 
@@ -141,7 +144,18 @@ use act236::{act236_get_auto_gain_reward, act236_info};
 pub(crate) use act239::act239_red_dot_entries;
 use act239::{act239_bonus, act239_info};
 use act243::{info as act243_info, info_push as act243_info_push};
+pub use act244::{
+    Act244ActiveTalentResult, Act244ChallengeBonusResult, Act244ResetTalentResult,
+    Act244SettleResult, Act244StarBonusResult, Act244UpgradeHeroResult,
+};
+use act244::{
+    act244_active_talent, act244_info, act244_modify_team, act244_modify_team_index,
+    act244_receive_challenge_bonus, act244_receive_star_bonus, act244_reset_talent,
+    act244_settle_episode, act244_start_episode, act244_upgrade_hero,
+};
 pub use act245::{Act245InfoResult, Act245SummonResult};
 use act245::{act245_info, act245_summon};
+pub use act246::Act246ScratchResult;
+use act246::{act246_info, act246_scratch};
 use catalog::*;
 use party_game::party_outside_info;

@@ -29,7 +29,9 @@ mod act229;
 mod act236;
 mod act239;
 mod act243;
+mod act244;
 mod act245;
+mod act246;
 mod catalog;
 mod info;
 
@@ -64,7 +66,9 @@ pub use act229::*;
 pub use act236::*;
 pub use act239::*;
 pub use act243::*;
+pub use act244::*;
 pub use act245::*;
+pub use act246::*;
 pub use catalog::*;
 pub use info::*;
 
