@@ -47,6 +47,7 @@ pub enum SkillExecutionMode {
     #[default]
     Nested,
     Direct,
+    ExtraRound,
     NestedExtra,
     Active,
     Synchronization,
@@ -61,6 +62,7 @@ impl SkillExecutionMode {
             self,
             Self::Active
                 | Self::Direct
+                | Self::ExtraRound
                 | Self::Synchronization
                 | Self::DirectBig
                 | Self::Device

@@ -115,6 +115,7 @@ pub(super) fn prepare<'a>(
     if matches!(
         invocation.mode,
         crate::engine::skill::action::SkillExecutionMode::Direct
+            | crate::engine::skill::action::SkillExecutionMode::ExtraRound
             | crate::engine::skill::action::SkillExecutionMode::Active
             | crate::engine::skill::action::SkillExecutionMode::Synchronization
             | crate::engine::skill::action::SkillExecutionMode::DirectBig

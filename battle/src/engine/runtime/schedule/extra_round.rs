@@ -25,7 +25,7 @@ pub(in crate::engine::runtime) fn run_extra_round_skill(
     }
 
     let mut invocation = SkillInvocation::from(skill);
-    invocation.mode = SkillExecutionMode::Active;
+    invocation.mode = SkillExecutionMode::ExtraRound;
     invocation.card_index = card_index;
     drain::run_round_action(
         BattleAccess::new(managers, pool, catalog, determinism, context),
