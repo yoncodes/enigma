@@ -49,7 +49,14 @@ pub(crate) fn definition_snapshot(
             let attr = AttrId::from_raw(*raw_attr)?;
             let basis = match attr {
                 AttrId::Hp => managers.hp.max_without_capacity(source_uid),
-                _ => managers.origin_attribute(source_uid, attr),
+                _ => managers
+                    .origin_attribute(source_uid, attr)
+                    .saturating_sub(
+                        managers
+                            .buff
+                            .one_way_fixed_attribute_delta(source_uid, attr),
+                    )
+                    .max(0),
             };
             let value =
                 (i64::from(basis) * i64::from(*rate) / 1000).clamp(0, i64::from(*cap)) as i32;

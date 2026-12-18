@@ -134,9 +134,8 @@ impl BuffManager {
         deltas().map(|(_, delta)| delta).sum()
     }
 
-    pub fn fixed_attribute_delta(&self, uid: i64, attr_id: AttrId) -> i32 {
-        let one_way = self
-            .buffs
+    pub fn one_way_fixed_attribute_delta(&self, uid: i64, attr_id: AttrId) -> i32 {
+        self.buffs
             .iter()
             .filter(|active| active.effective && active.owner_uid == uid)
             .filter(|active| {
@@ -149,7 +148,11 @@ impl BuffManager {
                 })
             })
             .filter_map(|active| self.fixed_attribute_value(active.buff.uid?, attr_id))
-            .fold(0, i32::saturating_add);
+            .fold(0, i32::saturating_add)
+    }
+
+    pub fn fixed_attribute_delta(&self, uid: i64, attr_id: AttrId) -> i32 {
+        let one_way = self.one_way_fixed_attribute_delta(uid, attr_id);
         let after_add = self
             .buffs
             .iter()

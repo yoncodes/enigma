@@ -389,3 +389,62 @@ fn enhanced_caps_and_removal_use_the_snapshot() {
             if change.delta == -1_550
     )));
 }
+
+#[test]
+fn one_way_snapshot_excludes_existing_one_way_fixed_attribute_bonuses() {
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::seeded(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(2_450),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(2_144),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(1131, "EachChangeAttrOneWay"),
+            },
+            source_uid: 10,
+            target_uid: 11,
+            buff_id: 31460134,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert_eq!(managers.origin_attribute(11, AttrId::Attack), 2_340);
+
+    let act_info = definition_snapshot(&managers, 306601011, 11).unwrap();
+    assert_eq!(
+        act_info
+            .iter()
+            .filter_map(|info| info.str_param.as_deref())
+            .collect::<Vec<_>>(),
+        vec!["102#428"]
+    );
+}
