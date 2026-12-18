@@ -116,6 +116,7 @@ fn threshold_replacement_projects_channel_removal_as_sibling_step() {
     let mut managers = BattleManagers::seeded(&fight);
     managers.buff.add(&managers.hp, 10, 10, 31550001, 0);
     managers.buff.add(&managers.hp, 10, 10, 31550003, 10);
+    let prior_uid = managers.buff.buff_id_uid(10, 31550003).unwrap();
 
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [31550001]);
     let result = drain::run_group_event(
@@ -143,6 +144,7 @@ fn threshold_replacement_projects_channel_removal_as_sibling_step() {
         channel_steps[0].act_effect.iter().any(|effect| {
             effect.effect_type == Some(EffectType::Buffadd as i32)
                 && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31550002)
+                && effect.buff.as_ref().and_then(|buff| buff.uid) == Some(prior_uid + 1)
         }) && channel_steps[0]
             .act_effect
             .iter()

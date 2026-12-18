@@ -88,7 +88,7 @@ pub fn rule_ops(
             }
             Some(vec![
                 BuffActRuleOp::subscriber_from_owner(RuleOp::Command(BattleCommand::Buff(
-                    BuffCommand::Grant(BuffGrant {
+                    BuffCommand::GrantUsingChildUid(BuffGrant {
                         origin,
                         source_uid: subscriber.owner_uid,
                         target_uid: subscriber.owner_uid,
