@@ -30,7 +30,7 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
         || action.source_uid != emitter::UID
         || !action.is_attack
         || action.damage_amount <= 0
-        || !action.attacked_target_uids.contains(&subscriber.owner_uid)
+        || action.attacked_target_uids.is_empty()
     {
         return Some(Vec::new());
     }

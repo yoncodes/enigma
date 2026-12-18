@@ -112,16 +112,32 @@ fn route_is_owned_by_the_applier_at_hit_passives() {
 }
 
 #[test]
-fn only_a_living_attacked_holder_reacts_to_emitter_damage() {
+fn living_holder_reacts_to_opposing_emitter_attack_even_when_other_target_is_hit() {
     let mut subscriber = subscriber();
     let mut event = impromptu();
     if let BattleEvent::SkillAction(action) = &mut event {
         action.attacked_target_uids = vec![-7, -6];
     }
+    let ops = rule_ops(&subscriber, &event).unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::EffectMarker(marker),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(hp))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeCount(consume))),
+        ] if marker.effect_type == EffectType::Emitterextradamage as i32
+            && marker.reserve_str.as_deref() == Some("-7#-6")
+            && hp.target_uid == -5
+            && consume.target_uid == -5
+    ));
+
+    if let BattleEvent::SkillAction(action) = &mut event {
+        action.attacked_target_uids.clear();
+    }
     assert!(rule_ops(&subscriber, &event).unwrap().is_empty());
 
     if let BattleEvent::SkillAction(action) = &mut event {
-        action.attacked_target_uids.push(-5);
+        action.attacked_target_uids = vec![-7, -6];
     }
     subscriber.owner_alive = false;
     assert!(rule_ops(&subscriber, &event).unwrap().is_empty());
