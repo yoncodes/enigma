@@ -98,6 +98,10 @@ pub struct BuffManager {
     mode_attributes: HashMap<i32, i32>,
     mode_career: i32,
     transition_progress: HashMap<(i64, i32), i32>,
+    // Pre-reserved grant UIDs keyed FIFO by (target_uid, buff_id). Only 1024
+    // MonitorContinueChannel queues reservations (with all four operands
+    // validated by the registry), and shipped 1024 reward buffs have no
+    // competing grant source while the channel child resolves.
     reserved_grant_uids: HashMap<(i64, i32), VecDeque<i64>>,
     transaction: BuffTransactionState,
     fight_version: FightVersion,

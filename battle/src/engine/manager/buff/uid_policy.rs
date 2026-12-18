@@ -23,6 +23,9 @@ pub(super) fn plan(
     normal_reservations_before: i32,
     child_reservations_before: i32,
 ) -> UidAllocationPlan {
+    // Reservations are queued FIFO per (target_uid, buff_id) solely by 1024
+    // MonitorContinueChannel, whose shipped reward buffs have no competing
+    // grant sources between reservation and the trailing reward grant.
     if let Some(uid) = manager.reserved_grant_uid(route.target_uid, route.buff_id) {
         return UidAllocationPlan {
             lane: UidLane::Reserved(route.buff_id),
