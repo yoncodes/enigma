@@ -112,6 +112,7 @@ fn attr_max_hp_change(
         publishes_hit: true,
         damage: None,
         fake_hp_consumed: None,
+        team_shared_shield_present: false,
         team_shared_shield_absorbed: None,
         team_shared_shield_removed: None,
         shield_broken: None,

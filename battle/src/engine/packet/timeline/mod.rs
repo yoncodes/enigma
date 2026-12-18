@@ -3,6 +3,8 @@ mod conduit;
 mod gauge;
 mod hp;
 
+pub(crate) use hp::projected_hurt_display_amount;
+
 #[cfg(test)]
 use crate::engine::fight::versions::AbsorbHurtMapLayout;
 

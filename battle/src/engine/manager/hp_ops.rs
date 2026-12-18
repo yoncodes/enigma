@@ -506,16 +506,7 @@ impl BattleManagers {
             self.toughness.record_crossing(crossing);
         }
         let team_shared_shield_removed = plan.team_shared_buff.map(|plan| self.commit_buff(plan));
-        let mut command = plan.command;
-        if plan.fake_hp.is_none()
-            && plan.team_shared.is_none()
-            && shared_hurt.is_none()
-            && let hp::HpCommand::Damage(damage) = &mut command
-            && damage.hurt.damage_from == hp::HurtDamageFromType::Skill
-            && (1..damage.amount).contains(&self.hp.shield(damage.target_uid))
-        {
-            damage.hurt.display_amount.get_or_insert(damage.amount);
-        }
+        let command = plan.command;
         let mut changes = self.hp.commit_validated_command(command, settlement);
         if immune
             && changes.damage.is_none()

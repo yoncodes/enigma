@@ -88,7 +88,7 @@ pub(crate) fn settlement(
             "requested": amount,
             "input_reduce_hp": hurt.reduce_hp,
             "reduce_hp": settled_hurt.map(|hurt| hurt.reduce_hp),
-            "display_amount": settled_hurt.and_then(|hurt| hurt.display_amount),
+            "display_amount": crate::engine::packet::timeline::projected_hurt_display_amount(changes),
             "loss_limit": loss_limit,
             "team_shield_absorbed": changes.team_shared_shield_absorbed.map_or(0, |shield| shield.absorbed),
             "shield_absorbed": changes.shield_absorbed.map_or(0, |shield| shield.absorbed),

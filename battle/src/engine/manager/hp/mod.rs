@@ -359,6 +359,7 @@ pub struct HpChanges {
     pub(crate) damage_immunity: Option<DamageImmunity>,
     pub publishes_hit: bool,
     pub fake_hp_consumed: Option<FakeHpConsumption>,
+    pub(crate) team_shared_shield_present: bool,
     pub team_shared_shield_absorbed: Option<TeamSharedShieldAbsorption>,
     pub team_shared_shield_removed: Option<crate::engine::manager::buff::BuffChanges>,
     pub shared_hurt: Option<Box<SharedHurt>>,

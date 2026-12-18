@@ -9,6 +9,24 @@ use crate::engine::{
     packet::effect::EffectPacket,
 };
 
+pub(crate) fn projected_hurt_display_amount(changes: &HpChanges) -> Option<i32> {
+    let hurt = changes.hp?.hurt?;
+    if changes.fake_hp_consumed.is_none()
+        && !changes.team_shared_shield_present
+        && changes.shared_hurt.is_none()
+        && changes.publishes_hit
+        && let Some(damage) = changes.damage
+        && damage.hurt.display_amount.is_none()
+        && damage.hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::Skill
+        && changes
+            .shield_absorbed
+            .is_some_and(|shield| (1..damage.amount).contains(&shield.before))
+    {
+        return Some(damage.amount);
+    }
+    hurt.display_amount
+}
+
 pub(super) fn project_hp(
     changes: &HpChanges,
     writes_reduce_hp: bool,
@@ -48,7 +66,10 @@ pub(super) fn project_hp(
         ));
     }
     let hp_effect = if let Some(hp) = changes.hp {
-        let hp = apply_hp_wire_layout(hp, writes_reduce_hp);
+        let mut hp = apply_hp_wire_layout(hp, writes_reduce_hp);
+        if let Some(hurt) = &mut hp.hurt {
+            hurt.display_amount = projected_hurt_display_amount(changes);
+        }
         Some(
             hp.hurt
                 .filter(|hurt| {
