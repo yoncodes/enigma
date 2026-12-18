@@ -426,4 +426,21 @@ impl ActivityManager {
     ) -> Result<act243::Act243Cost<sonettobuf::Act243UnlockRacerReply>, AppError> {
         act243::unlock_racer(db, self.player_id, activity_id, racer_id).await
     }
+
+    pub async fn act245_info(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<Act245InfoResult, AppError> {
+        act245_info(db, self.player_id, activity_id).await
+    }
+
+    pub async fn act245_summon(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+        count: i32,
+    ) -> Result<Act245SummonResult, AppError> {
+        act245_summon(db, self.player_id, activity_id, count).await
+    }
 }

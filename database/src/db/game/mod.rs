@@ -47,6 +47,7 @@ pub mod player_card;
 pub mod player_infos;
 pub mod power_maker;
 pub mod red_dots;
+pub mod role_badge;
 pub mod room_ob;
 pub mod room_orders;
 pub mod room_plan;

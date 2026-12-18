@@ -81,6 +81,7 @@ mod act229;
 mod act236;
 mod act239;
 mod act243;
+mod act245;
 mod dice_hero;
 mod party_game;
 
@@ -140,5 +141,7 @@ use act236::{act236_get_auto_gain_reward, act236_info};
 pub(crate) use act239::act239_red_dot_entries;
 use act239::{act239_bonus, act239_info};
 use act243::{info as act243_info, info_push as act243_info_push};
+pub use act245::{Act245InfoResult, Act245SummonResult};
+use act245::{act245_info, act245_summon};
 use catalog::*;
 use party_game::party_outside_info;

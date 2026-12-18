@@ -62,6 +62,8 @@ pub enum ActivityStateKind {
     Act107Goods,
     Act220Episode,
     Act128MaxTotalLatestPoint,
+    Act245Summon,
+    Act245Init,
 }
 
 impl ActivityStateKind {
@@ -115,6 +117,8 @@ impl ActivityStateKind {
             Self::Act107Goods => 46,
             Self::Act220Episode => 47,
             Self::Act128MaxTotalLatestPoint => 48,
+            Self::Act245Summon => 49,
+            Self::Act245Init => 50,
         }
     }
 }
@@ -125,6 +129,27 @@ pub async fn get(
     activity_id: i32,
     kind: ActivityStateKind,
 ) -> Result<ActivityStates> {
+    get_with_executor(db, user_id, activity_id, kind).await
+}
+
+pub async fn get_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: i64,
+    activity_id: i32,
+    kind: ActivityStateKind,
+) -> Result<ActivityStates> {
+    get_with_executor(&mut **tx, user_id, activity_id, kind).await
+}
+
+async fn get_with_executor<'e, E>(
+    executor: E,
+    user_id: i64,
+    activity_id: i32,
+    kind: ActivityStateKind,
+) -> Result<ActivityStates>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     let rows = sqlx::query_as::<_, (i32, i32, i32, String)>(
         "SELECT entry_id, state, progress, ext
          FROM user_activity_state
@@ -133,7 +158,7 @@ pub async fn get(
     .bind(user_id)
     .bind(activity_id)
     .bind(kind.id())
-    .fetch_all(db)
+    .fetch_all(executor)
     .await?;
 
     Ok(rows

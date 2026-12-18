@@ -1,6 +1,9 @@
 use super::ProfileManager;
 use crate::error::AppError;
-use database::{db::game::player_infos, models::game::heros::UserHeroModel};
+use database::{
+    db::game::{player_infos, role_badge},
+    models::game::heros::UserHeroModel,
+};
 use sonettobuf::AssistHeroInfo;
 use sqlx::SqlitePool;
 
@@ -38,6 +41,12 @@ impl ProfileManager {
             .map(|(template, _)| template.style)
             .unwrap_or_default();
 
+        let role_badge_ids = role_badge::get_wears_for_hero(db, self.player_id, hero.record.uid)
+            .await?
+            .into_iter()
+            .filter_map(|wear| wear.badge_id.filter(|id| *id > 0))
+            .collect();
+
         Ok(Some((
             character.career,
             AssistHeroInfo {
@@ -63,7 +72,7 @@ impl ProfileManager {
                 destiny_level: Some(hero.record.destiny_level),
                 destiny_stone: Some(hero.record.destiny_stone),
                 extra_str: Some(hero.record.extra_str),
-                role_badge_ids: Vec::new(),
+                role_badge_ids,
             },
         )))
     }
