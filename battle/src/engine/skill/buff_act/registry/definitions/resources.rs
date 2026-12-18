@@ -209,7 +209,7 @@ buff_act_definitions! {
     (1174, "ChantAddBuffAndReplace") => ChantAddBuffAndReplace,
         events: [EventKind::SmallRoundEnd],
         recurring_round_start: RecurringRoundStart::AfterReactionDuration,
-        runtime: |context| buff_act::chant_add_buff_and_replace::rule_ops(context.managers, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::chant_add_buff_and_replace::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::chant_add_buff_and_replace::supports,
         references: buff_act::chant_add_buff_and_replace::references,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1174, "ChantAddBuffAndReplace"), &[EffectType::None as i32]));

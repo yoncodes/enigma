@@ -5,7 +5,7 @@ use crate::engine::{
         buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
     },
     skill::{
-        buff_act::registry::{BuffActKind, ParsedBuffAct},
+        buff_act::{BuffActRuleOp, registry::BuffActKind, registry::ParsedBuffAct},
         rule::{
             RuleReferences,
             output::{BattleCommand, RuleOp},
@@ -54,7 +54,7 @@ pub fn rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
-) -> Option<Vec<RuleOp>> {
+) -> Option<Vec<BuffActRuleOp>> {
     if !super::subscriber_is_kind(subscriber, BuffActKind::ChantAddBuffAndReplace) {
         return None;
     }
@@ -65,17 +65,19 @@ pub fn rule_ops(
     let origin = super::command_origin(subscriber)?;
 
     match event {
-        BattleEvent::Kind(EventKind::SmallRoundEnd) => Some(vec![RuleOp::Command(
-            BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-                origin,
-                source_uid: subscriber.owner_uid,
-                target_uid: subscriber.owner_uid,
-                buff_id: spec.add_buff,
-                amount: Some(spec.layers),
-                occurrences: 1,
-                child_uid_reservations: 0,
-            })),
-        )]),
+        BattleEvent::Kind(EventKind::SmallRoundEnd) => {
+            Some(vec![BuffActRuleOp::subscriber_from_owner(RuleOp::Command(
+                BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                    origin,
+                    source_uid: subscriber.owner_uid,
+                    target_uid: subscriber.owner_uid,
+                    buff_id: spec.add_buff,
+                    amount: Some(spec.layers),
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                })),
+            ))])
+        }
         BattleEvent::RoundStart => {
             if managers
                 .buff
@@ -85,20 +87,24 @@ pub fn rule_ops(
                 return Some(Vec::new());
             }
             Some(vec![
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-                    origin,
-                    source_uid: subscriber.owner_uid,
-                    target_uid: subscriber.owner_uid,
-                    buff_id: spec.replace_buff,
-                    amount: None,
-                    occurrences: 1,
-                    child_uid_reservations: 0,
-                }))),
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::EndChannel(BuffRemove {
-                    origin,
-                    target_uid: subscriber.owner_uid,
-                    selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-                }))),
+                BuffActRuleOp::subscriber_from_owner(RuleOp::Command(BattleCommand::Buff(
+                    BuffCommand::Grant(BuffGrant {
+                        origin,
+                        source_uid: subscriber.owner_uid,
+                        target_uid: subscriber.owner_uid,
+                        buff_id: spec.replace_buff,
+                        amount: None,
+                        occurrences: 1,
+                        child_uid_reservations: 0,
+                    }),
+                ))),
+                BuffActRuleOp::separate_subscriber_from_owner(RuleOp::Command(
+                    BattleCommand::Buff(BuffCommand::EndChannel(BuffRemove {
+                        origin,
+                        target_uid: subscriber.owner_uid,
+                        selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+                    })),
+                )),
             ])
         }
         _ => Some(Vec::new()),
