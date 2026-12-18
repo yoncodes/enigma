@@ -197,6 +197,7 @@ fn configured_damage_target_overrides_an_unmapped_logic_target() {
 fn origin_damage_order_follows_its_slot_route() {
     crate::test_support::init_config();
     let swift_chop = 117100311;
+    let electric_surge = 30865127;
     let missing_hp_attack = 101711311;
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -229,8 +230,22 @@ fn origin_damage_order_follows_its_slot_route() {
     };
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
-    let mut catalog =
-        SkillEffectCatalog::from_roots(config::configs::get(), [swift_chop, missing_hp_attack], []);
+    let mut catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [swift_chop, electric_surge, missing_hp_attack],
+        [],
+    );
+    let electric_surge_origin_slot = catalog
+        .get(electric_surge)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::OriginDamage)
+        .unwrap();
+    assert_eq!(
+        electric_surge_origin_slot.active_phases().unwrap(),
+        [SkillPhase::AdditionalDamage]
+    );
     let missing_hp_slot = catalog
         .get(missing_hp_attack)
         .unwrap()
@@ -252,7 +267,7 @@ fn origin_damage_order_follows_its_slot_route() {
     });
     catalog.insert_damage_rate(100, 1_000);
     catalog.insert_logic_target(100, 1);
-    for (skill_id, origin_first) in [(100, true), (swift_chop, false)] {
+    for (skill_id, origin_first) in [(100, true), (swift_chop, false), (electric_surge, false)] {
         let mut invocation: SkillInvocation = SkillRequest {
             source_uid: 10,
             skill_id,

@@ -33,7 +33,10 @@ impl WeekwalkDialogTable {
             by_group.entry(record.id).or_default().push(idx);
         }
 
-        Ok(Self { records, by_group })
+        Ok(Self {
+            records,
+            by_group,
+        })
     }
 
     pub fn by_group(&self, group_id: i32) -> impl Iterator<Item = &'_ WeekwalkDialog> + '_ {
@@ -54,10 +57,6 @@ impl WeekwalkDialogTable {
         self.records.iter()
     }
 
-    pub fn len(&self) -> usize {
-        self.records.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.records.is_empty()
-    }
+    pub fn len(&self) -> usize { self.records.len() }
+    pub fn is_empty(&self) -> bool { self.records.is_empty() }
 }

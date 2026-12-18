@@ -116,6 +116,8 @@ impl AttributeManager {
             (AttrId::ExtraDmg, attributes.extra_dmg),
             (AttrId::ReuseDmg, attributes.reuse_dmg),
             (AttrId::ConduitMight, attributes.device_skill_rate),
+            (AttrId::PursuitDmgBonus, attributes.qte_skill_dmg_add),
+            (AttrId::PursuitDmgReduction, attributes.qte_skill_dmg_reduce),
         ] {
             if let Some(value) = value {
                 self.set(uid, id, value);

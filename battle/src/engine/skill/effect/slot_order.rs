@@ -14,8 +14,14 @@ use super::SkillEffectSlot;
 pub(super) fn bind_origin_followups(slots: &mut [SkillEffectSlot]) {
     for slot in slots.iter_mut().filter(|slot| {
         slot.behavior.spec.kind == BehaviorKind::OriginDamage
-            && matches!(slot.behavior.args.as_slice(), [0, attr, _]
-                if AttrId::from_raw(*attr) == Some(AttrId::RealityDef))
+            && matches!(
+                slot.behavior.args.as_slice(),
+                [0, attr, _]
+                    if matches!(
+                        AttrId::from_raw(*attr),
+                        Some(AttrId::Attack | AttrId::RealityDef)
+                    )
+            )
             && matches!(slot.conditions.as_slice(), [condition]
                 if condition.kind == ParsedConditionKind::None(NoneMode::SkillCast))
             && slot.condition_target.code == SOURCE_TARGET_CODE

@@ -88,7 +88,16 @@ pub(super) fn direct_batch(
                 groups.remove(index);
             }
         }
-        groups.extend(
+        let insert_at = groups
+            .iter()
+            .position(|group| {
+                group
+                    .iter()
+                    .all(|event| matches!(event, BattleEvent::ToughnessBroken { .. }))
+            })
+            .unwrap_or(groups.len());
+        groups.splice(
+            insert_at..insert_at,
             ordered
                 .iter()
                 .map(|&death| vec![BattleEvent::EntityDied(death_event(death))]),

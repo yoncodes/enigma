@@ -83,12 +83,12 @@ fn periodic_genesis_damage_emits_its_registered_marker_with_the_transaction() {
         )
         .as_slice(),
         [
-            RuleOp::BuffFeatureMarker {
+            RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                 target_uid: -1,
                 effect_num: 31340001,
                 buff_act_id: 1048,
                 ..
-            },
+            }),
             RuleOp::Command(BattleCommand::Hp(_))
         ]
     ));
@@ -116,11 +116,11 @@ fn periodic_genesis_damage_emits_its_registered_marker_with_the_transaction() {
         )
         .as_slice(),
         [
-            RuleOp::BuffFeatureMarker {
+            RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                 effect_type,
                 buff_act_id: 203,
                 ..
-            },
+            }),
             RuleOp::Command(BattleCommand::Hp(_))
         ] if *effect_type == EffectType::Dot as i32
     ));
@@ -205,12 +205,12 @@ fn poison_tick_emits_its_registered_marker_before_the_damage() {
         matches!(
             ops.as_slice(),
             [
-                RuleOp::BuffFeatureMarker {
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                     effect_type,
                     effect_num: 11410012,
                     buff_act_id: 803,
                     ..
-                },
+                }),
                 RuleOp::Command(BattleCommand::Hp(_))
             ] if *effect_type == EffectType::Poison as i32
         ),
@@ -268,11 +268,11 @@ fn layered_dot_emits_one_current_hp_settlement_per_stack() {
         assert!(matches!(
             pair,
             [
-                RuleOp::BuffFeatureMarker {
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                     effect_type,
                     buff_act_id: 213,
                     ..
-                },
+                }),
                 RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
                     amount: 264,
                     ..

@@ -24,6 +24,7 @@ pub struct RoomSkin {
     pub priority: String,
     pub rare: String,
     pub sources: String,
+    pub suit: i32,
     #[serde(rename = "type")]
     pub r#type: i32,
 }

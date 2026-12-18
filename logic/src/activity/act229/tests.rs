@@ -23,6 +23,7 @@ async fn finish_preserves_best_result_and_reset_only_unlocks_the_team() {
     let heroes = vec![Act229HeroNo {
         hero_id: Some(3143),
         equip_uids: vec![49],
+        skin_id: None,
     }];
 
     let first = finish_act229_battle(&db, 7, 138521, 1, 15, 2, &heroes)
@@ -45,6 +46,7 @@ async fn finish_preserves_best_result_and_reset_only_unlocks_the_team() {
             &[Act229HeroNo {
                 hero_id: Some(3149),
                 equip_uids: vec![50],
+                skin_id: None,
             }],
         )
         .await
@@ -88,6 +90,7 @@ async fn malformed_saved_heroes_do_not_unlock_a_roster() {
     let selected = [Act229HeroNo {
         hero_id: Some(3143),
         equip_uids: Vec::new(),
+        skin_id: None,
     }];
 
     assert!(matches!(

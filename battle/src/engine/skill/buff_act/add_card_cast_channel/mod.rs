@@ -109,7 +109,7 @@ pub fn rule_ops(
         action.card_index = card_index;
         action.mode = SkillExecutionMode::Active;
         ops.push(RuleOp::Command(BattleCommand::Card(
-            CardCommand::QueueUseCard(CardQueueUse {
+            CardCommand::QueueUseCard(Box::new(CardQueueUse {
                 origin,
                 card_index,
                 card,
@@ -117,7 +117,7 @@ pub fn rule_ops(
                 source_skill_id: *release_skill,
                 reserve_id: 0,
                 action: Some(action),
-            }),
+            })),
         )));
     }
     ops.push(RuleOp::Command(BattleCommand::Card(

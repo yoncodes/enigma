@@ -62,8 +62,8 @@ fn team_bonus_counts_equivalent_limited_buffs_once() {
     let managers = BattleManagers::seeded(&Fight {
         attacker: Some(FightTeam {
             entitys: vec![
-                unit(1, 1, &[31370138, 30530301, 2137001]),
-                unit(2, 1, &[31050121, 2137001]),
+                unit(1, 1, &[31370138, 30530303, 2137001]),
+                unit(2, 1, &[31050121, 306600021, 2137001]),
             ],
             ..Default::default()
         }),
@@ -74,6 +74,6 @@ fn team_bonus_counts_equivalent_limited_buffs_once() {
         ..Default::default()
     });
 
-    assert_eq!(team_bonus(&managers, 1), 4);
+    assert_eq!(team_bonus(&managers, 1), 3);
     assert_eq!(team_bonus(&managers, 2), 1);
 }

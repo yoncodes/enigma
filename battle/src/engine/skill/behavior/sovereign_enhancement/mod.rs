@@ -122,15 +122,15 @@ impl BehaviorHandler for Handler {
                 );
             }
         }
-        ops.push(RuleOp::EffectMarker {
-            target_uid: main_target,
-            effect_type: sonettobuf::effect_type_enum::EffectType::Unnamedstrengthen as i32,
-            effect_num: behavior.arg(0)?,
-            effect_num1: Some(level),
-            config_effect: 0,
-            reserve_id: None,
-            reserve_str: None,
-        });
+        ops.push(RuleOp::EffectMarker(
+            crate::engine::skill::rule::output::EffectMarker::new(
+                main_target,
+                sonettobuf::effect_type_enum::EffectType::Unnamedstrengthen as i32,
+                behavior.arg(0)?,
+                0,
+            )
+            .with_effect_num1(level),
+        ));
         Some(ops)
     }
 }

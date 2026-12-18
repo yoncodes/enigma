@@ -299,34 +299,47 @@ impl BuffManager {
         } else {
             dispel.count as usize
         };
-        let candidates = self.buffs.iter().filter_map(|active| {
-            let definition = active.definition.as_ref()?;
-            if active.owner_uid != dispel.target_uid
-                || definition.cannot_remove
-                || dispel
-                    .excluded_ids_or_types
+        let mut candidates: Vec<_> = self
+            .buffs
+            .iter()
+            .filter_map(|active| {
+                let definition = active.definition.as_ref()?;
+                if active.owner_uid != dispel.target_uid
+                    || definition.cannot_remove
+                    || dispel
+                        .excluded_ids_or_types
+                        .iter()
+                        .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
+                {
+                    return None;
+                }
+                let status_index = dispel
+                    .statuses
                     .iter()
-                    .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
-            {
-                return None;
-            }
-            let status_index = dispel
-                .statuses
-                .iter()
-                .position(|status| *status == definition.status)?;
-            Some((status_index, active.buff.uid?))
-        });
-        let buff_uids = match dispel.order {
-            DispelOrder::Active => candidates.take(limit).map(|(_, uid)| uid).collect(),
-            DispelOrder::ConfiguredStatus => {
-                let mut candidates: Vec<_> = candidates.collect();
-                candidates.sort_by_key(|(status_index, _)| *status_index);
-                candidates
-                    .into_iter()
-                    .take(limit)
-                    .map(|(_, uid)| uid)
-                    .collect()
-            }
+                    .position(|status| *status == definition.status)?;
+                Some((status_index, active.type_id, active.buff.uid?))
+            })
+            .collect();
+        if dispel.order == DispelOrder::ConfiguredStatus {
+            candidates.sort_by_key(|(status_index, _, _)| *status_index);
+        }
+        let buff_uids = if limit == usize::MAX {
+            candidates.into_iter().map(|(_, _, uid)| uid).collect()
+        } else {
+            let mut selected_types = Vec::with_capacity(limit);
+            candidates
+                .into_iter()
+                .filter_map(|(_, type_id, uid)| {
+                    if selected_types.contains(&type_id) {
+                        Some(uid)
+                    } else if selected_types.len() < limit {
+                        selected_types.push(type_id);
+                        Some(uid)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
         };
         Ok(RemovePlan {
             target_uid: dispel.target_uid,

@@ -1253,6 +1253,8 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
 
     let passive = 435211;
     let reward = 435221;
+    let lost_power_reward = 434725;
+    let spend_reward = 434925;
     let offensive = 312451011;
     let halo = 312411442;
     let entity = |uid, hp| FightEntityInfo {
@@ -1293,10 +1295,12 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
     };
     let db = crate::test_support::game_data();
     let mut catalog = SkillEffectCatalog::from_fight(db, &fight);
-    catalog.extend_roots(db, [offensive], []);
+    catalog.extend_roots(db, [offensive, lost_power_reward, spend_reward], []);
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     assert!(catalog.is_attack(reward));
+    assert!(catalog.is_attack(lost_power_reward));
+    assert!(catalog.is_attack(spend_reward));
     assert!(managers.wave.has_next_wave());
     let context = TargetContext {
         battle_id: 120384100,
@@ -1304,12 +1308,13 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
         ..Default::default()
     };
 
-    let cast = |managers: &mut BattleManagers, skill_id, target_uid| {
+    let cast_with_mode = |managers: &mut BattleManagers, skill_id, target_uid, mode| {
         let mut invocation: SkillInvocation = SkillRequest {
             source_uid: 10,
             skill_id,
         }
         .into();
+        invocation.mode = mode;
         invocation.target = SkillTarget::Explicit(target_uid);
         run(
             managers,
@@ -1321,8 +1326,19 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
         )
         .unwrap()
     };
-    for (skill, target) in [(offensive, -1), (offensive, 10), (reward, 10)] {
-        assert!(cast(&mut managers, skill, target).frames.is_empty());
+    // Active/non-nested skills and nested offensive or enemy-targeted casts still skip.
+    for (skill, target, mode) in [
+        (offensive, -1, SkillExecutionMode::Active),
+        (offensive, 10, SkillExecutionMode::Active),
+        (offensive, 10, SkillExecutionMode::Nested),
+        (reward, 10, SkillExecutionMode::Active),
+        (lost_power_reward, -1, SkillExecutionMode::Nested),
+    ] {
+        assert!(
+            cast_with_mode(&mut managers, skill, target, mode)
+                .frames
+                .is_empty()
+        );
     }
 
     let settle = |managers: &mut BattleManagers, catalog: &SkillEffectCatalog| {
@@ -1350,13 +1366,32 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
             .map(|frame| count_skill(frame, reward))
             .sum::<usize>()
     };
-    for target in [103, 202] {
-        let mut unrelated = catalog.clone();
-        let mut effect = unrelated.get(reward).unwrap().clone();
-        effect.slots[0].target.code = target;
-        unrelated.insert(effect);
-        assert_eq!(settle(&mut managers, &unrelated), 0);
+    // Enemy-targeting effect slots remain skipped when no enemies remain.
+    let mut enemy_slot_catalog = catalog.clone();
+    let mut effect = enemy_slot_catalog.get(reward).unwrap().clone();
+    effect.slots[0].target.code = 202;
+    enemy_slot_catalog.insert(effect);
+    assert_eq!(settle(&mut managers, &enemy_slot_catalog), 0);
+
+    // Proven non-AssassinationReward nested zero-damage ally skills (434725, 434925) also settle
+    // when zero enemies remain, targeting either self or another ally.
+    for (skill, target) in [
+        (lost_power_reward, 10),
+        (lost_power_reward, 11),
+        (spend_reward, 11),
+    ] {
+        let result = cast_with_mode(&mut managers, skill, target, SkillExecutionMode::Nested);
+        assert_eq!(
+            result
+                .frames
+                .iter()
+                .map(|frame| count_skill(frame, skill))
+                .sum::<usize>(),
+            1,
+            "expected nested non-enemy zero-damage skill {skill} targeting {target} to execute"
+        );
     }
+
     assert_eq!(managers.buff.buff_id_amount(10, reward), 0);
     assert_eq!(managers.buff.buff_id_amount(11, reward), 0);
     assert_eq!(settle(&mut managers, &catalog), 1);
@@ -1365,6 +1400,11 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
 
     assert!(managers.commit_terminal(crate::engine::round::outcome::BattleOutcome::Victory));
     assert_eq!(settle(&mut managers, &catalog), 0);
+    assert!(
+        cast_with_mode(&mut managers, spend_reward, 11, SkillExecutionMode::Nested)
+            .frames
+            .is_empty()
+    );
     assert_eq!(managers.buff.buff_id_amount(10, reward), 1);
     assert_eq!(managers.buff.buff_id_amount(11, reward), 1);
 }

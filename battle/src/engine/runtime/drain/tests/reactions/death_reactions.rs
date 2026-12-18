@@ -412,3 +412,163 @@ fn disabled_passives_do_not_react_to_their_owner_death() {
         1
     );
 }
+
+#[test]
+fn enemy_dead_reaction_runs_after_condition_target_death_reactions_and_targets_owner() {
+    crate::test_support::init_config();
+
+    let entity = |uid, team_type, position, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(100),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, vec![31280141])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, 1, vec![103374115]),
+                entity(-2, 2, 2, vec![103374213]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    managers.hp.lose(-2, 100, 10, None);
+
+    let result = run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::EntityDied(crate::engine::event::payload::EntityDiedEvent {
+            source_uid: 10,
+            target_uid: -2,
+        }),
+    )
+    .unwrap();
+
+    fn collect_skills(
+        frame: &crate::engine::runtime::record::SemanticFrame,
+        skills: &mut Vec<(i64, i32, Option<i64>)>,
+    ) {
+        if !frame.items.is_empty()
+            && let crate::engine::runtime::record::FrameOwner::Skill {
+                source_uid,
+                skill_id,
+                target_uid,
+                ..
+            } = frame.owner
+        {
+            skills.push((source_uid, skill_id, target_uid));
+        }
+        for item in &frame.items {
+            if let crate::engine::runtime::record::FrameItem::Child(child) = item {
+                collect_skills(child, skills);
+            }
+        }
+    }
+
+    let mut skills = Vec::new();
+    for frame in &result.frames {
+        collect_skills(frame, &mut skills);
+    }
+    assert_eq!(
+        skills,
+        vec![
+            (-1, 103374115, Some(-1)),
+            (-2, 103374213, Some(-2)),
+            (10, 31280141, Some(10)),
+        ]
+    );
+    assert_eq!(managers.buff.buff_id_amount(-1, 103374115), 1);
+    assert_eq!(managers.buff.buff_id_amount(10, 103374114), 1);
+    assert_eq!(managers.buff.buff_id_amount(10, 31280113), 20);
+}
+
+#[test]
+fn teammate_dead_reaction_targets_owner() {
+    crate::test_support::init_config();
+
+    let entity = |uid, team_type, position, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(100),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, Vec::new())],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, vec![2551]), entity(-2, 2, 2, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    managers.hp.lose(-2, 100, 10, None);
+
+    let result = run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::EntityDied(crate::engine::event::payload::EntityDiedEvent {
+            source_uid: 10,
+            target_uid: -2,
+        }),
+    )
+    .unwrap();
+
+    fn collect_skills(
+        frame: &crate::engine::runtime::record::SemanticFrame,
+        skills: &mut Vec<(i64, i32, Option<i64>)>,
+    ) {
+        if !frame.items.is_empty()
+            && let crate::engine::runtime::record::FrameOwner::Skill {
+                source_uid,
+                skill_id,
+                target_uid,
+                ..
+            } = frame.owner
+        {
+            skills.push((source_uid, skill_id, target_uid));
+        }
+        for item in &frame.items {
+            if let crate::engine::runtime::record::FrameItem::Child(child) = item {
+                collect_skills(child, skills);
+            }
+        }
+    }
+
+    let mut skills = Vec::new();
+    for frame in &result.frames {
+        collect_skills(frame, &mut skills);
+    }
+    assert_eq!(skills, vec![(-1, 2551, Some(-1))]);
+    assert_eq!(managers.buff.buff_id_amount(-1, 25512), 1);
+}

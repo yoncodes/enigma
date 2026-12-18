@@ -14,6 +14,8 @@ pub struct SkillExLevel {
     pub hero_id: i32,
     #[serde(rename = "passiveSkill")]
     pub passive_skill: String,
+    #[serde(rename = "qteGoupId")]
+    pub qte_goup_id: i32,
     pub requirement: String,
     #[serde(rename = "skillEx")]
     pub skill_ex: i32,

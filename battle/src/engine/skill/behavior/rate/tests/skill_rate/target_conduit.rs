@@ -161,11 +161,13 @@ fn conduit_rate_survives_a_later_group_switch() {
     assert_eq!(modifiers.rates[0].fixed_value(), Some(2700));
     assert!(matches!(
         ops.as_slice(),
-        [crate::engine::skill::rule::output::RuleOp::EffectMarker {
-            effect_num: 3,
-            config_effect: 100030,
-            ..
-        }]
+        [crate::engine::skill::rule::output::RuleOp::EffectMarker(
+            crate::engine::skill::rule::output::EffectMarker {
+                effect_num: 3,
+                config_effect: 100030,
+                ..
+            },
+        )]
     ));
 }
 
@@ -261,11 +263,13 @@ fn conduit_unique_skill_uses_all_energy_and_its_documented_thresholds() {
                     }
                 ),
             ),
-            crate::engine::skill::rule::output::RuleOp::EffectMarker {
-                effect_num: 13,
-                config_effect: 100031,
-                ..
-            },
+            crate::engine::skill::rule::output::RuleOp::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker {
+                    effect_num: 13,
+                    config_effect: 100031,
+                    ..
+                },
+            ),
         ]
     ));
     let crate::engine::skill::rule::output::RuleOp::Command(

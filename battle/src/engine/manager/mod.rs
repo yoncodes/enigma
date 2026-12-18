@@ -23,6 +23,7 @@ mod hp_batch;
 pub mod indicator;
 pub mod injury;
 pub mod player;
+pub mod qte;
 pub mod revive;
 mod ripple;
 pub mod shield;
@@ -82,6 +83,7 @@ pub struct BattleManagers {
     pub indicator: indicator::IndicatorManager,
     pub injury: injury::InjuryManager,
     pub player: player::BattlePlayerManager,
+    pub qte: qte::QteManager,
     pub ex_point: ExPointManager,
     pub eureka: EurekaManager,
     pub gauge: gauge::GaugeManager,
@@ -113,36 +115,22 @@ pub(crate) fn persistent_attribute_delta(
     attr_id: crate::engine::entity::attr::AttrId,
     dynamic: DynamicAttributes,
 ) -> i32 {
-    use crate::engine::skill::buff_act::{
-        self, attr_by_lost_hp::OutgoingEvaluation, registry::BuffActKind,
-    };
+    use crate::engine::skill::buff_act::{self, attr_by_lost_hp::OutgoingEvaluation};
 
     let active_features = buffs.active_features(hp);
     buffs.attribute_delta(uid, attr_id)
         + active_features
             .iter()
-            .filter_map(|feature| {
-                if feature.owner_uid != uid {
-                    return None;
-                }
-                let scope = if buff_act::is_kind(feature, BuffActKind::AddAttrByOtherBuffLayer) {
-                    buff_act::add_attr_by_other_buff_layer::LayerScope::SourceOrOwner
-                } else if buff_act::is_kind(feature, BuffActKind::AddAttrBySourceBuffLayer) {
-                    buff_act::add_attr_by_other_buff_layer::LayerScope::Source
-                } else {
-                    return None;
-                };
-                Some(buff_act::add_attr_by_other_buff_layer::attribute_delta(
-                    feature, attr_id, buffs, scope,
-                ))
+            .filter(|feature| feature.owner_uid == uid)
+            .map(|feature| {
+                buff_act::add_attr_by_other_buff_layer::layer_attribute_delta(
+                    feature, attr_id, buffs,
+                )
             })
             .sum::<i32>()
         + active_features
             .iter()
-            .filter(|feature| {
-                feature.owner_uid == uid
-                    && buff_act::is_kind(feature, BuffActKind::FixAttrBySubBuffLayer)
-            })
+            .filter(|feature| feature.owner_uid == uid)
             .map(|feature| {
                 buff_act::fix_attr_by_sub_buff_layer::attribute_delta(feature, attr_id, buffs)
             })
@@ -193,6 +181,7 @@ pub(crate) struct HpExecution {
     pub(crate) injury_bank: Vec<hp_ops::injury_bank::Settlement>,
     pub before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
+    pub parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
     pub(crate) shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
 }
@@ -204,6 +193,7 @@ struct HpCommit {
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
+    parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
 }
 
 fn hp_loss(changes: &hp::HpChanges) -> Option<(i64, i32)> {
@@ -505,6 +495,7 @@ impl BattleManagers {
         managers.fight_progress.seed(fight);
         managers.fight_task = fight_task::FightTaskManager::seed(catalog, fight)?;
         managers.wave = wave::WaveManager::seed_with_catalog(catalog, fight);
+        managers.qte.seed_with_catalog(catalog, fight);
         Ok(managers)
     }
 

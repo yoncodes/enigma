@@ -73,6 +73,14 @@ fn effect_entity_keeps_its_exact_actor_predicate() {
         find_key(737212, "IsEffectEntity").map(|definition| definition.role),
         Some(ConditionRole::Predicate)
     );
+    assert_eq!(
+        find_key(737212, "IsEffectEntity").map(|definition| definition.dependencies),
+        Some([EventKind::AllyAction].as_slice())
+    );
+    assert_eq!(
+        find_key(737212, "IsEffectEntity").map(|definition| definition.reaction_frame_target),
+        Some(ReactionFrameTarget::CausingFrame)
+    );
     assert_eq!(parse(737212, "IsEffectEntity", &["1".into()]), None);
 }
 
@@ -194,6 +202,10 @@ fn eureka_threshold_keeps_same_and_opposing_action_routes_distinct() {
                 event: EventKind::AllyAction,
                 phase: None,
             })
+        );
+        assert_eq!(
+            find_key(opcode, "PowerCompare").map(|definition| definition.reaction_timing),
+            Some(ReactionTimingPolicy::Fixed(ReactionTiming::LateAllyAction))
         );
     }
     assert_eq!(
@@ -974,7 +986,7 @@ fn entity_settlement_interval_keeps_period_then_start_order() {
                 "HeroRoundInterval",
                 &[period.to_string(), start.to_string()],
             ),
-            Some(ParsedConditionKind::RoundInterval {
+            Some(ParsedConditionKind::RoundStartInterval {
                 start_round: start,
                 period,
             })

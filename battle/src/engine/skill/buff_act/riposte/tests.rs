@@ -251,11 +251,13 @@ fn holder_counter_only_answers_hits_on_its_owner() {
     assert!(matches!(
         ally_hit.as_slice(),
         [
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-                target_uid: 10,
-                selector: BuffRemoveSelector::ExactId(31210121),
-                ..
-            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedRiposte(
+                BuffRemove {
+                    target_uid: 10,
+                    selector: BuffRemoveSelector::ExactId(31210121),
+                    ..
+                }
+            ))),
             RuleOp::Skill(invocation),
         ] if invocation.plan.skill_id == 31210132
             && invocation.target == SkillTarget::Explicit(-1)
@@ -270,15 +272,15 @@ fn riposte_registry_owns_phase_actor_and_argument_shape() {
 
     for definition in [dependent, holder] {
         assert_eq!(
-            definition.runtime.event_override,
+            definition.runtime.subscription.event_override,
             Some(EventKind::SkillAction)
         );
         assert_eq!(
-            definition.runtime.phase_override,
+            definition.runtime.subscription.phase_override,
             Some(SkillPhase::HitPassives)
         );
         assert_eq!(
-            definition.runtime.actor_scope,
+            definition.runtime.subscription.actor_scope,
             super::super::registry::RuntimeActorScope::OpposingTeam
         );
     }

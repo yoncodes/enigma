@@ -36,7 +36,7 @@ impl RiposteDamage {
             .into_iter()
             .filter_map(|feature| {
                 let definition = registry::find(feature.act_id()?, &feature.act_type)?;
-                definition.state.riposte_damage?;
+                definition.state.hooks.riposte_damage?;
                 (feature.owner_uid != actor_uid
                     && feature.owner_alive
                     && allies.iter().any(|ally| ally.uid == feature.owner_uid))

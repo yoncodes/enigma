@@ -15,7 +15,6 @@ use crate::engine::{
         hp::{DamageEffectKind, HpCommand, HpDamage, HpManager, HurtDamageFromType, HurtInfoData},
     },
     skill::{
-        buff_act::{is_kind, registry::BuffActKind},
         rule::CommandOrigin,
         target::{TargetEntity, TargetPool},
     },
@@ -179,15 +178,12 @@ pub fn resolve_configured_replacement_damage_command(
     config_effect: i32,
     hurt_effect_type: i32,
 ) -> Option<HpCommand> {
-    let mut feature = runtime
-        .buffs
-        .definition_features(replacement_buff_id)
-        .into_iter()
-        .find(|feature| is_kind(feature, BuffActKind::AttrOnlyCalDamageReplaceAttr))?;
-    feature.owner_uid = request.source_uid;
-    feature.source_uid = request.source_uid;
     let replacement =
-        crate::engine::skill::buff_act::attack_replacement_rule(&feature, runtime.hp)?;
+        crate::engine::skill::buff_act::attr_only_cal_damage_replace_attr_ad_creator::configured_skill_replacement(
+            runtime.buffs.definition_features(replacement_buff_id),
+            request.source_uid,
+            runtime.hp,
+        )?;
     let source = runtime.pool.entity(request.source_uid)?;
     let target = runtime.pool.entity(request.target_uid)?;
     let active_features = runtime.buffs.active_features(runtime.hp);
@@ -519,23 +515,11 @@ pub(super) fn direct_damage(
                 active_features
                     .iter()
                     .filter(|feature| feature.owner_uid == entity.uid)
-                    .filter_map(|feature| {
-                        use crate::engine::skill::buff_act::add_attr_by_other_buff_layer::LayerScope;
-
-                        let scope = if is_kind(feature, BuffActKind::AddAttrByOtherBuffLayer) {
-                            LayerScope::SourceOrOwner
-                        } else if is_kind(feature, BuffActKind::AddAttrBySourceBuffLayer) {
-                            LayerScope::Source
-                        } else {
-                            return None;
-                        };
-                        Some(
-                            crate::engine::skill::buff_act::add_attr_by_other_buff_layer::attribute_delta(
-                                feature,
-                                attr_id,
-                                entity_buffs,
-                                scope,
-                            ),
+                    .map(|feature| {
+                        crate::engine::skill::buff_act::add_attr_by_other_buff_layer::layer_attribute_delta(
+                            feature,
+                            attr_id,
+                            entity_buffs,
                         )
                     })
                     .sum::<i32>(),
@@ -545,7 +529,6 @@ pub(super) fn direct_damage(
                 active_features
                     .iter()
                     .filter(|feature| feature.owner_uid == entity.uid)
-                    .filter(|feature| is_kind(feature, BuffActKind::FixAttrBySubBuffLayer))
                     .map(|feature| {
                         crate::engine::skill::buff_act::fix_attr_by_sub_buff_layer::attribute_delta(
                             feature,
@@ -640,6 +623,7 @@ pub(super) fn direct_damage(
             .sum::<i32>()
     };
     let is_ultimate = runtime.pool.catalog().skill_is_big(skill_id);
+    let is_qte_skill = runtime.pool.catalog().is_qte_skill(skill_id);
     let extra_action =
         crate::engine::skill::condition::extra::skill_kind_from_is_extra(extra_skill_kind)
             .is_some_and(|kind| kind.is_extra_action());
@@ -667,16 +651,8 @@ pub(super) fn direct_damage(
     };
     let attack_only_rate = source_active_features
         .iter()
-        .filter(|feature| {
-            feature.owner_uid == source.uid
-                && is_kind(feature, BuffActKind::AttrOnlyCalDamageAttack)
-        })
-        .map(|feature| {
-            crate::engine::skill::buff_act::attr_only_cal_damage_attack::attribute_delta(
-                feature,
-                AttrId::Attack,
-            )
-        })
+        .filter(|feature| feature.owner_uid == source.uid)
+        .map(crate::engine::skill::buff_act::attr_only_cal_damage_attack::attack_only_rate)
         .sum::<i32>();
     let cast_attack_rate = attack_attribute_delta(AttrId::Attack);
     let base_attack = attributes.base(source.uid, AttrId::Attack);
@@ -788,6 +764,24 @@ pub(super) fn direct_damage(
     } else {
         0
     };
+    let qte_damage_bonus = if is_qte_skill && formula == DamageFormula::StandardSkill {
+        let attr = AttrId::PursuitDmgBonus;
+        attributes.get(source.uid, attr)
+            + attribute_delta(source, attr)
+            + buffs.fixed_attribute_delta(source.uid, attr)
+            + attack_attribute_delta(attr)
+            + attack_local_attribute(attr)
+    } else {
+        0
+    };
+    let qte_damage_reduction = if is_qte_skill && formula == DamageFormula::StandardSkill {
+        let attr = AttrId::PursuitDmgReduction;
+        attributes.get(target.uid, attr)
+            + attribute_delta(target, attr)
+            + attack_attribute_delta(attr)
+    } else {
+        0
+    };
     let source_regular = source_base_regular
         + source_buff_regular
         + source_fixed_regular
@@ -800,12 +794,16 @@ pub(super) fn direct_damage(
             .filter_map(|(actual, delta)| (*actual == attr_id).then_some(*delta))
             .sum::<i32>()
     };
-    let (might, might_remainder) = super::might::resolve(is_ultimate, is_conduit, |attr_id| {
-        attributes.get(source.uid, attr_id)
-            + attribute_delta(source, attr_id)
-            + attack_attr(attr_id)
-            + attack_local_attribute(attr_id)
-    });
+    let (might, might_remainder) = if is_qte_skill && formula == DamageFormula::StandardSkill {
+        ((1000 + qte_damage_bonus - qte_damage_reduction).max(300), 0)
+    } else {
+        super::might::resolve(is_ultimate, is_conduit, |attr_id| {
+            attributes.get(source.uid, attr_id)
+                + attribute_delta(source, attr_id)
+                + attack_attr(attr_id)
+                + attack_local_attribute(attr_id)
+        })
+    };
     let extra_kind =
         crate::engine::skill::condition::extra::skill_kind_from_is_extra(extra_skill_kind);
     let specific_action_attr = match extra_kind {
@@ -864,10 +862,7 @@ pub(super) fn direct_damage(
         source_regular + if action_joins_might { 0 } else { action_bonus } + regular_final_delta,
         target_regular,
     );
-    let attack_local = 1000
-        + crate::engine::skill::buff_act::electric_transform::team_damage_multiplier_delta(
-            buffs, hp, source.uid,
-        );
+    let attack_local = 1000;
     let action = 1000 + if action_joins_might { action_bonus } else { 0 };
     let (might, action) = formula.compose_might_and_action(might, action);
     let final_rate = (1000 + separate_final_delta).max(300);

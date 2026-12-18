@@ -9,7 +9,7 @@ fn sovereign_card_generation_has_an_exact_runtime_route() {
         Some(EventKind::RoundStartCard)
     );
     assert!(definition.completion_gap.is_some());
-    assert!(definition.runtime.fallible_scoped_handler.is_some());
+    assert!(definition.runtime.execution.handler.is_some());
     for args in [
         &[31472131, 9, 31470001][..],
         &[31472131, 0, 31470001, 4],
@@ -84,7 +84,7 @@ fn emitter_card_allocation_is_an_exact_state_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::EmitterCardAllocateChange);
     assert!(definition.state.consumer);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         destination(None, 879, "EmitterCardAllocateChange", &args, None),
         Some(BuffActDestination::StateConsumer)
@@ -104,7 +104,7 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
     let definition = find(1158, "HedoneHurtCounter").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::HedoneHurtCounter);
-    assert_eq!(definition.state.initial, None);
+    assert_eq!(definition.state.lifecycle.initial, None);
     assert_eq!(
         definition.setup.routes,
         &[(SetupStage::EnterBattleStatic, 0)]
@@ -178,6 +178,7 @@ fn card_blocking_is_declared_only_by_the_control_acts() {
         .filter_map(|definition| {
             definition
                 .state
+                .restrictions
                 .card_block
                 .map(|rule| (definition.key.opcode, rule))
         })
@@ -211,11 +212,11 @@ fn passive_and_ex_skill_blocking_are_declared_by_their_own_acts() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        declared(|definition| definition.state.blocks_passive_rules),
+        declared(|definition| definition.state.restrictions.blocks_passive_rules),
         [DefinitionKey::new(706, "PassiveSkillInvalid")]
     );
     assert_eq!(
-        declared(|definition| definition.state.blocks_ex_skill_gain),
+        declared(|definition| definition.state.restrictions.blocks_ex_skill_gain),
         [DefinitionKey::new(722, "CantGetExskill")]
     );
 }
@@ -231,23 +232,23 @@ fn grant_policies_are_declared_by_their_own_acts() {
         opcodes
     };
     assert_eq!(
-        declared(|definition| definition.state.reapply_uid_reservations == 1),
+        declared(|definition| definition.state.lifecycle.reapply_uid_reservations == 1),
         [10005]
     );
     assert_eq!(
-        declared(|definition| definition.state.timed_apply_uid_reservations == 1),
+        declared(|definition| definition.state.lifecycle.timed_apply_uid_reservations == 1),
         [511]
     );
     assert_eq!(
-        declared(|definition| definition.state.grant_params.is_some()),
+        declared(|definition| definition.state.lifecycle.grant_params.is_some()),
         [770]
     );
     assert_eq!(
-        declared(|definition| definition.state.initial_common_params == Some("0")),
-        [770, 806, 1003, 1004]
+        declared(|definition| definition.state.lifecycle.initial_common_params == Some("0")),
+        [770, 806, 1002, 1003, 1004]
     );
     assert_eq!(
-        declared(|definition| definition.state.initial_common_params == Some("1,0,0")),
+        declared(|definition| definition.state.lifecycle.initial_common_params == Some("1,0,0")),
         [10000]
     );
 }
@@ -255,7 +256,10 @@ fn grant_policies_are_declared_by_their_own_acts() {
 #[test]
 fn only_periodic_cure_settles_outside_the_round_start_frame() {
     let settling = crate::engine::skill::buff_act::registry::definitions()
-        .filter(|definition| definition.state.settles_outside_round_start_frame)
+        .filter(|definition| {
+            definition.runtime.schedule.round_start.recurring
+                == RecurringRoundStart::OutsideRoundStartFrame
+        })
         .map(|definition| definition.key)
         .collect::<Vec<_>>();
     assert_eq!(
@@ -267,7 +271,7 @@ fn only_periodic_cure_settles_outside_the_round_start_frame() {
 #[test]
 fn only_be_attacked_attr_calculation_charges_on_a_defeating_hit() {
     let charging = crate::engine::skill::buff_act::registry::definitions()
-        .filter(|definition| definition.state.defeating_hit_charge.is_some())
+        .filter(|definition| definition.state.hooks.defeating_hit_charge.is_some())
         .map(|definition| definition.key)
         .collect::<Vec<_>>();
     assert_eq!(
@@ -276,5 +280,85 @@ fn only_be_attacked_attr_calculation_charges_on_a_defeating_hit() {
             112,
             "AttrOnlyCalDamageBeAttacked"
         )]
+    );
+}
+
+#[test]
+fn opening_round_start_lane_resolution_matches_registry_semantics() {
+    assert_eq!(
+        OpeningRoundStart::Standard.lane_for(None),
+        Some(OpeningRoundStartLane::BeforeSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSettlementAt(103).lane_for(Some(103)),
+        Some(OpeningRoundStartLane::HealthSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSettlementAt(103).lane_for(Some(102)),
+        Some(OpeningRoundStartLane::BeforeSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSettlementAt(103).lane_for(None),
+        Some(OpeningRoundStartLane::BeforeSettlement)
+    );
+    assert_eq!(
+        OpeningRoundStart::BeforeSkills.lane_for(Some(102)),
+        Some(OpeningRoundStartLane::BeforeSkills)
+    );
+    assert_eq!(OpeningRoundStart::LaterRoundsOnly.lane_for(Some(102)), None);
+}
+
+#[test]
+fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
+    use crate::engine::event::dispatcher::{ReactionLane, RoundStartBuffLane};
+    use crate::engine::event::subscription::ReactionTiming;
+
+    let before = ReactionLane::RoundStart(RoundStartBuffLane::BeforeReactionDuration);
+    let after = ReactionLane::RoundStart(RoundStartBuffLane::AfterReactionDuration);
+    let all_before = ReactionLane::RoundStart(RoundStartBuffLane::AllBeforeSettlement);
+
+    assert!(!before.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(after.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(all_before.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(before.accepts_buff_act(201, "Cure", Some(102), ReactionTiming::Immediate));
+    assert!(!after.accepts_buff_act(201, "Cure", Some(102), ReactionTiming::Immediate));
+    assert!(
+        !ReactionLane::Opening(OpeningRoundStartLane::BeforeSettlement).accepts_buff_act(
+            201,
+            "Cure",
+            Some(102),
+            ReactionTiming::Immediate
+        )
+    );
+    assert!(
+        ReactionLane::Opening(OpeningRoundStartLane::HealthSettlement).accepts_buff_act(
+            1042,
+            "Raspberry",
+            Some(103),
+            ReactionTiming::Immediate
+        )
+    );
+    assert!(
+        ReactionLane::Opening(OpeningRoundStartLane::BeforeSkills).accepts_buff_act(
+            1059,
+            "FictionHp",
+            Some(102),
+            ReactionTiming::Immediate
+        )
     );
 }

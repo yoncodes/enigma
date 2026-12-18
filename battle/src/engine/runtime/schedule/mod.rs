@@ -36,70 +36,116 @@ use crate::engine::{
         rule::{
             CommandOrigin, DefinitionKey, RuleDomain, SetupStage,
             output::{BattleCommand, RuleOp},
+            setup_priority,
         },
         target::{TargetContext, TargetPool},
     },
 };
 use crate::engine::{fight::versions::FightVersion, runtime::drain::BattleAccess};
 
+#[cfg(test)]
 pub const START: &[(SetupStage, i32)] = &[
-    (SetupStage::BattleStart, 0),
-    (SetupStage::EnterFight, 0),
-    (SetupStage::Unconditional, 0),
-    (SetupStage::RoundStart, -1),
-    (SetupStage::RoundStartCondition, 100),
-    (SetupStage::RoundStartCondition, 101),
-    (SetupStage::RoundStartCondition, 102),
-    (SetupStage::RoundStart, 1),
-    (SetupStage::RoundStart, 2),
-    (SetupStage::BuffGate, 0),
-    (SetupStage::BuffSync, 0),
-    (SetupStage::RoundStartLate, 0),
-    (SetupStage::RoundStart, 3),
-    (SetupStage::OpeningSync, 0),
-    (SetupStage::CardSetup, 0),
-    (SetupStage::AfterRoundStart, 0),
-    (SetupStage::RoundStart, 4),
+    (SetupStage::BattleStart, setup_priority::DEFAULT),
+    (SetupStage::EnterFight, setup_priority::DEFAULT),
+    (SetupStage::Unconditional, setup_priority::DEFAULT),
+    (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_OPENING,
+    ),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_ACTOR_DURATION,
+    ),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_BEFORE_DURATION,
+    ),
+    (SetupStage::RoundStart, setup_priority::ROUND_START_SKILL),
+    (SetupStage::RoundStart, setup_priority::ROUND_START_BUFF_ACT),
+    (SetupStage::BuffGate, setup_priority::DEFAULT),
+    (SetupStage::BuffSync, setup_priority::DEFAULT),
+    (SetupStage::RoundStartLate, setup_priority::DEFAULT),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_POST_SYNC,
+    ),
+    (SetupStage::OpeningSync, setup_priority::DEFAULT),
+    (SetupStage::CardSetup, setup_priority::DEFAULT),
+    (SetupStage::AfterRoundStart, setup_priority::DEFAULT),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_THRESHOLD,
+    ),
 ];
 
 const ROUND_START_EVENT_SETUP: &[(SetupStage, i32)] = &[
-    (SetupStage::RoundStart, 1),
-    (SetupStage::RoundTransitionStart, 1),
+    (SetupStage::RoundStart, setup_priority::ROUND_START_SKILL),
+    (
+        SetupStage::RoundTransitionStart,
+        setup_priority::ROUND_START_SKILL,
+    ),
 ];
 
 const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
-    (SetupStage::RoundStart, -1),
-    (SetupStage::RoundStartCondition, 100),
+    (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_OPENING,
+    ),
     (
         SetupStage::RoundStartCondition,
         effect_time::ROUND_START_ACTOR_DURATION,
     ),
-    (SetupStage::RoundStartCondition, 102),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_BEFORE_DURATION,
+    ),
 ];
 
 const ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7: &[(SetupStage, i32)] = &[
-    (SetupStage::RoundStartCondition, 100),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_OPENING,
+    ),
     (
         SetupStage::RoundStartCondition,
         effect_time::ROUND_START_ACTOR_DURATION,
     ),
-    (SetupStage::RoundStartCondition, 102),
+    (
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_BEFORE_DURATION,
+    ),
 ];
 
 const ROUND_START_SETTLEMENT_SETUP: &[(SetupStage, i32)] = &[
-    (SetupStage::RoundStart, 3),
-    (SetupStage::RoundTransitionStart, 3),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_POST_SYNC,
+    ),
+    (
+        SetupStage::RoundTransitionStart,
+        setup_priority::ROUND_START_POST_SYNC,
+    ),
 ];
 
-const ROUND_START_THRESHOLD_SETUP: &[(SetupStage, i32)] = &[(SetupStage::RoundStart, 4)];
+const ROUND_START_THRESHOLD_SETUP: &[(SetupStage, i32)] = &[(
+    SetupStage::RoundStart,
+    setup_priority::ROUND_START_THRESHOLD,
+)];
 
 const HAND_LIMIT_CLEANUP_ORIGIN: CommandOrigin = CommandOrigin {
     domain: RuleDomain::Lifecycle,
     key: DefinitionKey::new(0, "RoundHandLimitCleanup"),
 };
 
-const ROUND_START_VERSION6_SYNC_SETUP: &[(SetupStage, i32)] =
-    &[(SetupStage::RoundStart, 4), (SetupStage::BuffSync, 0)];
+const ROUND_START_VERSION6_SYNC_SETUP: &[(SetupStage, i32)] = &[
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_THRESHOLD,
+    ),
+    (SetupStage::BuffSync, setup_priority::DEFAULT),
+];
 
 mod ai;
 mod card_rewards;
@@ -275,6 +321,11 @@ fn append_round_phase_frames(
         } else if (flatten_setup_side && matches!(frame.owner, FrameOwner::SetupSide(_)))
             || (matches!(frame.owner, FrameOwner::Command)
                 && matches!(frame.trigger, FrameTrigger::Active))
+            || (matches!(
+                root.owner,
+                FrameOwner::RoundPhase(RoundPhase::RoundStartAfterReactionDuration)
+            ) && matches!(frame.owner, FrameOwner::EventRule)
+                && matches!(&frame.trigger, FrameTrigger::Event(BattleEvent::RoundStart)))
         {
             items.extend(frame.items);
         } else {

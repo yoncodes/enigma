@@ -99,9 +99,11 @@ impl BattleManagers {
         let features = self.buff.active_features(&self.hp);
         if let Some(attacker) = fight.attacker.as_mut() {
             attacker.heat_scale = self.heat_scale_snapshot(1, &features);
+            attacker.qte_info = self.qte.wire_info(1);
         }
         if let Some(defender) = fight.defender.as_mut() {
             defender.heat_scale = self.heat_scale_snapshot(2, &features);
+            defender.qte_info = self.qte.wire_info(2);
         }
     }
 
@@ -153,6 +155,9 @@ impl BattleManagers {
         self.ex_point.sync_entity_configured(self.catalog(), entity);
         entity.ex_skill_point_change =
             Some(crate::engine::mechanic::card::CardMechanic.ultimate_cost_offset(self, uid));
+        if let Some(qte_group) = self.entity.qte_skill_group(uid) {
+            entity.qte_skill_group = Some(qte_group);
+        }
     }
 
     pub(super) fn project_primary_attributes(&self, entity: &mut FightEntityInfo) {
@@ -246,6 +251,14 @@ impl BattleManagers {
                 attribute.reuse_dmg = Some(field_adjusted(AttrId::ReuseDmg));
                 attribute.device_skill_rate = (fight_version == FightVersion::V7)
                     .then(|| field_adjusted(AttrId::ConduitMight));
+                let qte_skill_dmg_add = field_adjusted(AttrId::PursuitDmgBonus);
+                if qte_skill_dmg_add != 0 {
+                    attribute.qte_skill_dmg_add = Some(qte_skill_dmg_add);
+                }
+                let qte_skill_dmg_reduce = field_adjusted(AttrId::PursuitDmgReduction);
+                if qte_skill_dmg_reduce != 0 {
+                    attribute.qte_skill_dmg_reduce = Some(qte_skill_dmg_reduce);
+                }
                 Some(FightHeroSpAttributeInfo {
                     uid: Some(uid),
                     attribute: Some(attribute),

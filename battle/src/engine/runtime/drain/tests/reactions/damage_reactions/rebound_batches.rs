@@ -88,6 +88,7 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
                 action_path: Some(path),
                 entry_halo_scope: Some(path),
                 current_skill: Some((10, 1, Some(target_uid))),
+                ancestor_reactive_skills: &[],
             },
             ReactionSelection {
                 include_attack_consumption: false,
@@ -190,6 +191,7 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
                 action_path: Some(&path),
                 entry_halo_scope: Some(&path),
                 current_skill: Some((10, 1, Some(-1))),
+                ancestor_reactive_skills: &[],
             },
             ReactionSelection {
                 include_attack_consumption: false,

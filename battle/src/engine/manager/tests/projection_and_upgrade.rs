@@ -403,6 +403,103 @@ fn hero_upgrade_applies_configured_buffs_as_one_child_uid_sequence() {
 }
 
 #[test]
+fn repeated_hero_upgrade_replaces_existing_upgrade_buff_with_child_uid() {
+    crate::test_support::init_config();
+    let mut fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1094),
+                        buff_id: Some(201),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1093),
+                        buff_id: Some(30860131),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60037, "NotifyUpgradeHero"),
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_upgrade(super::super::upgrade::UpgradeCommand {
+            owner_uid: 10,
+            operation: super::super::upgrade::UpgradeOperation::Offer {
+                origin,
+                upgrade_id: 308665,
+            },
+        })
+        .unwrap();
+
+    let first = managers
+        .select_upgrade(&mut fight, 10, 308665, 3086515)
+        .unwrap();
+    let first_counter_uid = first.granted_buffs[0]
+        .change
+        .added
+        .as_ref()
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    let first_upgrade_buff_uid = first.granted_buffs[1]
+        .change
+        .added
+        .as_ref()
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+
+    managers
+        .execute_upgrade(super::super::upgrade::UpgradeCommand {
+            owner_uid: 10,
+            operation: super::super::upgrade::UpgradeOperation::Offer {
+                origin,
+                upgrade_id: 308665,
+            },
+        })
+        .unwrap();
+    let second = managers
+        .select_upgrade(&mut fight, 10, 308665, 3086525)
+        .unwrap();
+
+    let counter = &second.granted_buffs[0].change;
+    assert!(counter.added.is_none());
+    assert_eq!(counter.refreshed.len(), 1);
+    assert_eq!(counter.refreshed[0].after.uid, Some(first_counter_uid));
+    assert!(counter.refreshed[0].after.layer > Some(1));
+
+    let replaced = &second.granted_buffs[1].change;
+    assert!(replaced.refreshed.is_empty());
+    assert_eq!(replaced.removed.len(), 1);
+    assert_eq!(replaced.removed[0].buff.buff_id, Some(30860191));
+    assert_eq!(replaced.removed[0].buff.uid, Some(first_upgrade_buff_uid));
+    let replaced_uid = replaced.added.as_ref().unwrap().buff.uid.unwrap();
+    let option_buff = second.granted_buffs[2].change.added.as_ref().unwrap();
+    assert_eq!(option_buff.buff.buff_id, Some(30860172));
+    assert_eq!(option_buff.buff.uid, Some(replaced_uid + 1));
+}
+
+#[test]
 fn successive_hero_upgrades_replace_the_skill_group_used_for_card_composition() {
     let fight = Fight {
         version: Some(7),

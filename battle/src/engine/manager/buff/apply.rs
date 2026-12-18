@@ -199,7 +199,7 @@ impl BuffManager {
             moxie_field: moxie_field::MoxieField::from_buff(&buff, Some(definition)),
             buff: buff.clone(),
         });
-        let added_type_total = if effective {
+        let added_totals = if effective {
             self.count_added(
                 target_uid,
                 buff_id,
@@ -216,12 +216,14 @@ impl BuffManager {
             let markers = definition
                 .command_add_wire_markers()
                 .into_iter()
-                .map(|effect_type| BuffMarkerResult {
-                    target_uid,
-                    effect_type,
-                    effect_num: definition
-                        .marker_effect_num(effect_type, buff.act_common_params.as_deref()),
-                    buff_act_id: 0,
+                .map(|effect_type| {
+                    BuffMarkerResult::new(
+                        target_uid,
+                        effect_type,
+                        definition
+                            .marker_effect_num(effect_type, buff.act_common_params.as_deref()),
+                        0,
+                    )
                 })
                 .collect();
             (pre_markers, pre_effects, markers)
@@ -233,7 +235,7 @@ impl BuffManager {
             source_uid,
             target_uid,
             effective,
-            added_type_total,
+            added_totals,
             buff,
             pre_markers,
             pre_effects,
@@ -271,11 +273,11 @@ impl BuffManager {
                     spec.rule.type_name,
                 ) == Some(BuffActKind::MasterHalo)
         });
-        if !completes_after_copy && applied.added_type_total.is_some() {
+        if !completes_after_copy && applied.added_totals.is_some() {
             self.record_acquisition(route.target_uid, route.buff_id);
         }
         applied.fanout = self.commit_fanout(hp, applied.buff.uid, fanout);
-        if completes_after_copy && applied.added_type_total.is_some() {
+        if completes_after_copy && applied.added_totals.is_some() {
             self.record_acquisition(route.target_uid, route.buff_id);
         }
         Some(applied)
@@ -402,7 +404,7 @@ impl BuffManager {
             target_uid: route.target_uid,
             before,
             after: active.buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -435,7 +437,7 @@ impl BuffManager {
             target_uid: route.target_uid,
             before,
             after: active.buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -628,13 +630,13 @@ impl BuffManager {
             active.buff.duration =
                 Some(before.duration.unwrap_or_default().max(definition.duration));
             let after = active.buff.clone();
-            let added_type_total = self.record_added(target_uid, buff_id, definition.count(0));
+            let added_totals = self.record_added(target_uid, buff_id, definition.count(0));
             updates.push(BuffUpdateResult {
                 source_uid,
                 target_uid,
                 before,
                 after,
-                added_type_total,
+                added_totals,
             });
         }
         updates
@@ -691,7 +693,7 @@ impl BuffManager {
                     target_uid,
                     before: active.buff.clone(),
                     after: active.buff.clone(),
-                    added_type_total: None,
+                    added_totals: None,
                 });
             }
             LayerRefreshPlan::PromoteRestored {
@@ -726,14 +728,13 @@ impl BuffManager {
         active.buff.duration = Some(next_duration);
         let after = active.buff.clone();
         let added = after.layer.unwrap_or_default() - before.layer.unwrap_or_default();
-        let added_type_total =
-            self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
+        let added_totals = self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
         Some(BuffUpdateResult {
             source_uid,
             target_uid,
             before,
             after,
-            added_type_total,
+            added_totals,
         })
     }
 
@@ -768,7 +769,11 @@ impl BuffManager {
         let grant_values = self.plan_grant_values(&spec.definition, spec.route.source_uid);
         let mut initial_act_info = spec
             .definition
-            .initial_planned_act_info(spec.source_attack, &grant_values)
+            .initial_planned_act_info(
+                spec.source_attack,
+                hp.get(spec.route.target_uid).max,
+                &grant_values,
+            )
             .unwrap_or_default();
         initial_act_info.extend(spec.initial_act_info.iter().cloned());
         let mut child = self.add_one_with_uid(
@@ -831,33 +836,37 @@ impl BuffManager {
         if effective {
             child.markers = halo::fanout_markers(self.catalog(), spec.route.buff_id)
                 .into_iter()
-                .map(|marker| BuffMarkerResult {
-                    target_uid: spec.route.target_uid,
-                    effect_type: marker.effect_type as i32,
-                    effect_num: spec.definition.marker_effect_num(
+                .map(|marker| {
+                    BuffMarkerResult::new(
+                        spec.route.target_uid,
                         marker.effect_type as i32,
-                        child.buff.act_common_params.as_deref(),
-                    ),
-                    buff_act_id: 0,
+                        spec.definition.marker_effect_num(
+                            marker.effect_type as i32,
+                            child.buff.act_common_params.as_deref(),
+                        ),
+                        0,
+                    )
                 })
                 .collect();
             child.markers.extend(
                 spec.definition
                     .fanout_wire_markers(crate::engine::skill::buff_act::wire::WirePhase::Add)
                     .into_iter()
-                    .map(|effect_type| BuffMarkerResult {
-                        target_uid: spec.route.target_uid,
-                        effect_type,
-                        effect_num: spec.definition.marker_effect_num(
+                    .map(|effect_type| {
+                        BuffMarkerResult::new(
+                            spec.route.target_uid,
                             effect_type,
-                            child.buff.act_common_params.as_deref(),
-                        ),
-                        buff_act_id: 0,
+                            spec.definition.marker_effect_num(
+                                effect_type,
+                                child.buff.act_common_params.as_deref(),
+                            ),
+                            0,
+                        )
                     }),
             );
         }
         child.derived_by = Some(spec.rule);
-        if child.added_type_total.is_some() {
+        if child.added_totals.is_some() {
             self.record_acquisition(spec.route.target_uid, spec.route.buff_id);
         }
         Some(child)
@@ -912,14 +921,16 @@ impl BuffManager {
         }
         let mut markers = halo::fanout_markers(self.catalog(), plan.spec.route.buff_id)
             .into_iter()
-            .map(|marker| BuffMarkerResult {
-                target_uid: plan.spec.route.target_uid,
-                effect_type: marker.effect_type as i32,
-                effect_num: plan.spec.definition.marker_effect_num(
+            .map(|marker| {
+                BuffMarkerResult::new(
+                    plan.spec.route.target_uid,
                     marker.effect_type as i32,
-                    update.after.act_common_params.as_deref(),
-                ),
-                buff_act_id: 0,
+                    plan.spec.definition.marker_effect_num(
+                        marker.effect_type as i32,
+                        update.after.act_common_params.as_deref(),
+                    ),
+                    0,
+                )
             })
             .collect::<Vec<_>>();
         markers.extend(
@@ -927,14 +938,16 @@ impl BuffManager {
                 .definition
                 .fanout_wire_markers(crate::engine::skill::buff_act::wire::WirePhase::Refresh)
                 .into_iter()
-                .map(|effect_type| BuffMarkerResult {
-                    target_uid: plan.spec.route.target_uid,
-                    effect_type,
-                    effect_num: plan
-                        .spec
-                        .definition
-                        .marker_effect_num(effect_type, update.after.act_common_params.as_deref()),
-                    buff_act_id: 0,
+                .map(|effect_type| {
+                    BuffMarkerResult::new(
+                        plan.spec.route.target_uid,
+                        effect_type,
+                        plan.spec.definition.marker_effect_num(
+                            effect_type,
+                            update.after.act_common_params.as_deref(),
+                        ),
+                        0,
+                    )
                 }),
         );
         Some(BuffFanoutUpdateResult { update, markers })

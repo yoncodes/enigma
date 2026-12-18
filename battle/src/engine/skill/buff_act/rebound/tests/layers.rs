@@ -87,12 +87,12 @@ fn thorny_reflects_each_persistent_layer() {
     assert!(ops.chunks_exact(2).all(|layer| matches!(
         layer,
         [
-            RuleOp::BuffFeatureMarker {
+            RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                 target_uid: 10,
                 buff_act_id: 303,
                 effect_num: 90021,
                 ..
-            },
+            }),
             RuleOp::Command(BattleCommand::ReboundDamage(ReflectedDamage(HpDamage {
                 target_uid: 10,
                 amount: 270,

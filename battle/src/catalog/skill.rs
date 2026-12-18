@@ -1,5 +1,13 @@
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct QteSkillGroupRow {
+    pub active_id: i32,
+    pub end_id: i32,
+    pub passive_id1: i32,
+    pub passive_id2: i32,
+}
+
 pub fn configured_card_choices(
     game_data: &config::GameDB,
     skill_id: i32,
@@ -62,6 +70,41 @@ impl BattleCatalog {
             .is_some_and(|effect| effect.is_big_skill != 0)
     }
 
+    pub(crate) fn is_qte_skill(self, skill_id: i32) -> bool {
+        self.skill_effect(skill_id)
+            .is_some_and(|effect| effect.r#type == 3)
+    }
+
+    pub(crate) fn is_qte_block(self, skill_id: i32) -> bool {
+        self.skill_effect(skill_id)
+            .is_some_and(|effect| effect.is_qte_block != 0)
+    }
+
+    pub(crate) fn qte_skill_group(self, group_id: i32) -> Option<QteSkillGroupRow> {
+        let row = self
+            .game_data
+            .fight_qte_skillgroup
+            .iter()
+            .find(|row| row.qte_goup_id == group_id)?;
+        Some(QteSkillGroupRow {
+            active_id: row.active_id,
+            end_id: row.end_id,
+            passive_id1: row.passive_id1,
+            passive_id2: row.passive_id2,
+        })
+    }
+
+    pub(crate) fn qte_power_cost(self, skill_id: i32) -> Option<(i32, i32)> {
+        let raw = self.skill_effect(skill_id)?.qte_power_cost.trim();
+        if raw.is_empty() {
+            return None;
+        }
+        let (energy_type, count) = raw.split_once('#')?;
+        let energy_type = energy_type.trim().parse::<i32>().ok()?;
+        let count = count.trim().parse::<i32>().ok()?;
+        (energy_type > 0 && count > 0).then_some((energy_type, count))
+    }
+
     pub(crate) fn skill_effect_tag(self, skill_id: i32) -> i32 {
         self.skill_effect(skill_id)
             .map(|effect| effect.effect_tag)
@@ -73,10 +116,8 @@ impl BattleCatalog {
             .skill_target_type(&self.skill_effect(skill_id)?.logic_target)
     }
 
-    pub(crate) fn skill_extra_kind(self, skill_id: i32) -> i32 {
-        self.skill_effect(skill_id)
-            .map(|effect| effect.is_extra)
-            .unwrap_or_default()
+    pub(crate) fn skill_extra_kind(self, skill_id: i32) -> Option<i32> {
+        self.skill_effect(skill_id).map(|effect| effect.is_extra)
     }
 
     #[cfg(test)]

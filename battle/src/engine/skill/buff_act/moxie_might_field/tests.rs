@@ -160,3 +160,121 @@ fn moxie_field_samples_only_its_lifetime_payments_at_ally_preparation() {
     assert_eq!(managers.buff.moxie_field(10, uid), None);
     assert_eq!(managers.origin_attribute(11, AttrId::UltimateMight), 0);
 }
+
+#[test]
+fn consume_buff_continue_channel_samples_credited_moxie_field_on_round_end() {
+    crate::test_support::init_config();
+    let entity = |uid, team, model_id, moxie, buffs| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(team),
+        position: Some(1),
+        current_hp: Some(10_000),
+        ex_point: Some(moxie),
+        ex_point_max: Some(30),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let channel_buff = |uid, buff_id| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(11),
+        ..Default::default()
+    };
+    let mut bullet = channel_buff(21, 31020111);
+    bullet.count = Some(6);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 3157, 30, Vec::new()),
+                entity(11, 1, 3102, 0, vec![channel_buff(20, 310201231), bullet]),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1000, 10, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [310201231, 310201421, 31571131],
+        [310201231, 31020111, 31571007],
+    );
+    let mut determinism = RoundDeterminism::default();
+
+    drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        [
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31571007,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))),
+            RuleOp::PaySkillAction {
+                action: SkillRequest {
+                    source_uid: 10,
+                    skill_id: 31571131,
+                },
+                cost: ExPointCommand::Spend(ExPointChange {
+                    origin: CARD_PLAY_ORIGIN,
+                    source_uid: 10,
+                    target_uid: 10,
+                    delta: -5,
+                    config_effect: 0,
+                    effect_type: 0,
+                }),
+            },
+        ],
+    )
+    .unwrap();
+    let uid = managers.buff.buff_id_uid(10, 31571007).unwrap();
+    assert_eq!(managers.buff.moxie_field(10, uid).unwrap().sampled, 0);
+
+    let round_end = drain::run_group_event(
+        drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        crate::engine::event::payload::BattleEvent::Kind(
+            crate::engine::event::kind::EventKind::RoundEnd,
+        ),
+        drain::ReactionLane::BuffActs,
+        Some(&[11]),
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&round_end.frames).unwrap();
+    assert!(
+        steps
+            .iter()
+            .any(|step| crate::test_support::find_step(step, 310201421).is_some())
+    );
+    assert_eq!(managers.buff.moxie_field(10, uid).unwrap().sampled, 5);
+    assert!(managers.buff.has_buff_id(11, 310201231));
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].act_effect.len(), 1);
+}

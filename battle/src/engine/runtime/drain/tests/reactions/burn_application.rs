@@ -253,3 +253,106 @@ fn after_hit_overflow_counts_the_main_targets_committed_burn_refresh() {
         assert!(!managers.buff.has_buff_id(10, REWARD));
     }
 }
+
+#[test]
+fn burn_returns_reserve_one_child_uid_before_first_grant_across_add_refresh_and_immunity() {
+    crate::test_support::init_config();
+    const BURN: i32 = 4150001;
+    const REFUSE_BURN: i32 = 30940191;
+    for (initial_self_buffs, expected_burn_uid) in [
+        (Vec::new(), Some(1004)),
+        (
+            vec![BuffInfo {
+                uid: Some(900),
+                buff_id: Some(BURN),
+                from_uid: Some(10),
+                layer: Some(2),
+                ..Default::default()
+            }],
+            Some(900),
+        ),
+        (
+            vec![BuffInfo {
+                uid: Some(900),
+                buff_id: Some(REFUSE_BURN),
+                from_uid: Some(10),
+                duration: Some(1),
+                ..Default::default()
+            }],
+            None,
+        ),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(10_000),
+                    passive_skill: vec![200],
+                    buffs: initial_self_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut passive = SkillEffectSlot::new(
+            ParsedBehavior::new(60059, "AddBurnBySkillAddBurnCount", vec![BURN, 1]),
+            TargetRequest::self_only(),
+        );
+        passive.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), "210");
+        passive.compiled_route = ConditionRoute::compile(&passive.conditions, Default::default());
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 100,
+            slots: vec![SkillEffectSlot::new(
+                ParsedBehavior::new(1, "AddBuff", vec![BURN, 2]),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            )],
+        });
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 200,
+            slots: vec![passive],
+        });
+        run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(
+                SkillRequest {
+                    source_uid: 10,
+                    skill_id: 100,
+                }
+                .into(),
+            )],
+        )
+        .unwrap();
+
+        let target_burn_uid = managers
+            .buff
+            .buff_id_uid(-1, BURN)
+            .expect("target burn should be applied");
+        assert_eq!(managers.buff.buff_id_uid(10, BURN), expected_burn_uid);
+        let marker = managers
+            .buff
+            .add(&managers.hp, 10, 10, 201, 0)
+            .expect("marker buff should allocate next normal UID");
+        assert_eq!(marker.buff.uid, Some(target_burn_uid + 5));
+    }
+}

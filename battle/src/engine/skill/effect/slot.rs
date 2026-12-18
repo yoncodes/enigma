@@ -1,13 +1,15 @@
+use crate::engine::entity::passive::PassiveSourceKind;
 use crate::engine::fight::versions::FightVersion;
 use crate::engine::{
     event::subscription::{PublicationPhase, SubscriptionKey},
     skill::{
         action::SkillPhase,
         behavior::classify::{BehaviorKind, BehaviorSpec},
-        condition::{ParsedCondition, registry},
+        condition::{ParsedCondition, ParsedConditionKind, registry},
         rule::{
             SetupStage,
             route::{ConditionRoute, RouteError},
+            setup_priority,
         },
         target::TargetRequest,
     },
@@ -237,9 +239,7 @@ impl SkillEffectSlot {
     }
 
     pub fn active_phases(&self) -> Result<Vec<SkillPhase>, RouteError> {
-        let fallback = self
-            .delegated_reward_phase
-            .or_else(|| self.active_presence_phase());
+        let fallback = self.delegated_reward_phase;
         let mut phases = Vec::new();
         for subscription in self.compiled_subscriptions()? {
             let phase = match subscription.event {
@@ -264,31 +264,6 @@ impl SkillEffectSlot {
             phases.push(phase);
         }
         Ok(phases)
-    }
-
-    fn active_presence_phase(&self) -> Option<SkillPhase> {
-        use crate::engine::skill::{
-            behavior::registry::{ConditionRouteOverride, find},
-            condition::{ParsedConditionKind, buff::BuffConditionMode},
-        };
-
-        let ConditionRouteOverride::ActiveBuffPresence { key, phase } =
-            find(&self.behavior)?.condition_route_override?
-        else {
-            return None;
-        };
-        let [condition] = self.conditions.as_slice() else {
-            return None;
-        };
-        (key.matches(condition.opcode, &condition.type_name)
-            && matches!(
-                condition.kind,
-                ParsedConditionKind::BuffId {
-                    mode: BuffConditionMode::Present,
-                    ..
-                }
-            ))
-        .then_some(phase)
     }
 
     pub(crate) fn completion(&self) -> Result<Option<SubscriptionKey>, RouteError> {
@@ -318,6 +293,57 @@ impl SkillEffectSlot {
         Ok((key.definition == trigger).then_some(*key))
     }
 
+    pub(crate) fn admits_opening_electric_field(
+        &self,
+        driver: crate::engine::skill::rule::DefinitionKey,
+        catalog: crate::catalog::BattleCatalog,
+    ) -> bool {
+        use crate::engine::skill::{
+            behavior::magic_circle::parse_initial_electric_field_args,
+            condition::registry::ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY,
+            target::request::SOURCE_TARGET_CODE,
+        };
+        let Some((circle_id, level)) = parse_initial_electric_field_args(&self.behavior) else {
+            return false;
+        };
+        if driver != ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY
+            || !catalog.is_initial_electric_field(circle_id, level)
+            || ![&self.condition_target, &self.target]
+                .into_iter()
+                .all(|target| target.code == SOURCE_TARGET_CODE && target.raw.is_empty())
+        {
+            return false;
+        }
+        let thresholds = catalog.magic_circle_thresholds();
+        self.conditions.len() == thresholds.len()
+            && thresholds.iter().all(|threshold| {
+                self.conditions.iter().any(|condition| {
+                    ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY
+                        .matches(condition.opcode, &condition.type_name)
+                        && matches!(&condition.kind, ParsedConditionKind::NotInMagicCircleId(ids)
+                            if ids.as_slice() == [threshold.definition.field_id])
+                })
+            })
+    }
+
+    pub(crate) fn is_tuning_hand_limit(&self, source: PassiveSourceKind) -> bool {
+        use crate::engine::skill::{
+            behavior::registry::{ADD_ACT_AND_CARD_LIMIT_KEY, find},
+            target::request::SOURCE_TARGET_CODE,
+        };
+
+        source == PassiveSourceKind::Tuning
+            && find(&self.behavior)
+                .is_some_and(|definition| definition.key == ADD_ACT_AND_CARD_LIMIT_KEY)
+            && matches!(self.conditions.as_slice(), [condition]
+                if condition.opcode == registry::ROUND_START_KEY.opcode
+                    && condition.type_name == registry::ROUND_START_KEY.type_name
+                    && condition.raw_args.is_empty())
+            && [&self.condition_target, &self.target]
+                .into_iter()
+                .all(|target| target.code == SOURCE_TARGET_CODE && target.raw.is_empty())
+    }
+
     pub fn setup_keys(
         &self,
         stage: SetupStage,
@@ -332,6 +358,11 @@ impl SkillEffectSlot {
         stage: SetupStage,
         priority: i32,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        let Some((stage, priority)) =
+            self.opening_setup_coordinate(stage, priority, PassiveSourceKind::Unknown)
+        else {
+            return Ok(Vec::new());
+        };
         self.compiled_setup_keys_at(stage, priority, None)
     }
 
@@ -341,12 +372,38 @@ impl SkillEffectSlot {
         priority: i32,
         fight_version: FightVersion,
         owner_team: Option<i32>,
+        source: PassiveSourceKind,
     ) -> Result<Vec<crate::engine::skill::rule::DefinitionKey>, RouteError> {
+        let Some((stage, priority)) = self.opening_setup_coordinate(stage, priority, source) else {
+            return Ok(Vec::new());
+        };
         self.compiled_setup_keys_at(
             stage,
             priority,
             owner_team.map(|team| (fight_version, team)),
         )
+    }
+
+    fn opening_setup_coordinate(
+        &self,
+        stage: SetupStage,
+        priority: i32,
+        source: PassiveSourceKind,
+    ) -> Option<(SetupStage, i32)> {
+        match (stage, priority) {
+            (SetupStage::OpeningRoundStart, setup_priority::OPENING_TUNING)
+                if self.is_tuning_hand_limit(source) =>
+            {
+                Some((SetupStage::RoundStart, setup_priority::EARLY_ROUND_START))
+            }
+            (SetupStage::OpeningRoundStart, setup_priority::EARLY_ROUND_START)
+                if !self.is_tuning_hand_limit(source) =>
+            {
+                Some((SetupStage::RoundStart, setup_priority::EARLY_ROUND_START))
+            }
+            (SetupStage::OpeningRoundStart, _) => None,
+            coordinate => Some(coordinate),
+        }
     }
 
     fn compiled_setup_keys_at(

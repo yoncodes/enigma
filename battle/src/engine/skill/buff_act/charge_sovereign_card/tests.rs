@@ -303,3 +303,33 @@ fn charging_respects_the_card_area_and_cap() {
     }
     assert_eq!(managers.card, before);
 }
+
+#[test]
+fn extra_round_cast_charges_sovereign_card() {
+    crate::test_support::init_config();
+    let fight = fight();
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = setup(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31460182], [31470008]);
+    let result = drain::run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::SkillAction(action(
+            &catalog,
+            11,
+            31460182,
+            8,
+            SkillExecutionMode::ExtraRound,
+        )),
+    )
+    .unwrap();
+    assert_eq!(
+        managers.card.hand()[0].card_dataes[0].value.as_deref(),
+        Some(r#"{"lock":true,"strengthen":{"1":0,"2":1,"3":0,"4":0}}"#)
+    );
+    let projected = timeline::project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
+    assert!(projected.iter().any(|step| contains_skill(step, 31470008)));
+}

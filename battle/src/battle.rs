@@ -88,6 +88,14 @@ impl Battle {
         self.runtime.use_cloth_skill(request)
     }
 
+    pub fn enter_qte_round(&mut self) -> Result<FightRound, String> {
+        self.runtime.enter_qte_round()
+    }
+
+    pub fn use_qte_skill(&mut self, from_id: i64, to_id: i64) -> Result<FightRound, String> {
+        self.runtime.use_qte_skill(from_id, to_id)
+    }
+
     pub fn take_redeal_card_push(&mut self) -> Option<RedealCardInfoPush> {
         self.runtime.take_redeal_card_push()
     }

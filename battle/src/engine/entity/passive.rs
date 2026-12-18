@@ -74,6 +74,18 @@ impl Passive {
             hero.destiny_rank,
             hero.destiny_stone,
         );
+        passives.extend(Self::destiny_level_passives(
+            game,
+            hero.destiny_stone,
+            hero.destiny_rank,
+        ));
+        Self::apply_ex_level_exchanges(
+            game,
+            &mut passives,
+            hero.destiny_stone,
+            hero.destiny_rank,
+            hero.ex_skill_level,
+        );
         if let Some(gear) = game.equipped_gear(hero.hero_id, &hero.extra_str, hero.ex_skill_level) {
             if !gear.exchange_skills.trim().is_empty() {
                 tracing::warn!(
@@ -105,6 +117,17 @@ impl Passive {
         for passive in &mut passives {
             passive.skill_id = super::skill::talent_exchange(passive.skill_id, &talents);
         }
+        Self::extend_qte_group_passives(
+            game,
+            &mut passives,
+            Destiny::qte_group_id(
+                game,
+                hero.hero_id,
+                hero.ex_skill_level,
+                hero.destiny_stone,
+                hero.destiny_rank,
+            ),
+        );
         for equip in equips {
             passives.extend(Self::psychube_from(
                 game,
@@ -171,6 +194,7 @@ impl Passive {
         let mut passives = Self::configured_roots(game, hero_id)
             .map(|(_, passive)| passive)
             .collect::<Vec<_>>();
+        Self::push_rank_passives(game, &mut passives, hero_id, i32::MAX);
         Self::apply_upgrades(
             game,
             &mut passives,
@@ -179,6 +203,17 @@ impl Passive {
             destiny.as_ref(),
             destiny_rank,
             destiny_stone,
+        );
+        passives.extend(Self::destiny_level_passives(
+            game,
+            destiny_stone,
+            destiny_rank,
+        ));
+        Self::apply_ex_level_exchanges(game, &mut passives, destiny_stone, destiny_rank, ex_level);
+        Self::extend_qte_group_passives(
+            game,
+            &mut passives,
+            Destiny::qte_group_id(game, hero_id, ex_level, destiny_stone, destiny_rank),
         );
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
@@ -212,21 +247,6 @@ impl Passive {
         destiny: Option<(i32, i32)>,
     ) -> Vec<PassiveSkill> {
         let mut passives = Self::at_rank(game, hero_id, rank);
-        passives.extend(
-            game.character_rank
-                .iter()
-                .filter(|row| row.hero_id == hero_id && row.rank < rank)
-                .flat_map(|row| row.effect.split('|'))
-                .filter_map(|effect| effect.split_once('#'))
-                .filter_map(|(kind, skill_id)| {
-                    (kind == "5").then(|| skill_id.parse().ok()).flatten()
-                })
-                .map(|skill_id| PassiveSkill {
-                    skill_id,
-                    source: PassiveSource::new(PassiveSourceKind::Rank),
-                }),
-        );
-
         let (destiny_stone, destiny_rank) = destiny.unwrap_or_default();
         let destiny = Destiny::exchanges(game, destiny_stone, destiny_rank);
         Self::apply_upgrades(
@@ -238,10 +258,83 @@ impl Passive {
             destiny_rank,
             destiny_stone,
         );
+        passives.extend(Self::destiny_level_passives(
+            game,
+            destiny_stone,
+            destiny_rank,
+        ));
+        Self::apply_ex_level_exchanges(game, &mut passives, destiny_stone, destiny_rank, ex_level);
+        Self::extend_qte_group_passives(
+            game,
+            &mut passives,
+            Destiny::qte_group_id(game, hero_id, ex_level, destiny_stone, destiny_rank),
+        );
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
         passives
+    }
+
+    fn extend_qte_group_passives(
+        game: &config::GameDB,
+        passives: &mut Vec<PassiveSkill>,
+        qte_group_id: Option<i32>,
+    ) {
+        let Some(group_id) = qte_group_id else {
+            return;
+        };
+        let Some(row) = game
+            .fight_qte_skillgroup
+            .iter()
+            .find(|row| row.qte_goup_id == group_id)
+        else {
+            return;
+        };
+        for skill_id in [row.passive_id1, row.passive_id2] {
+            if skill_id > 0 && !passives.iter().any(|passive| passive.skill_id == skill_id) {
+                passives.push(PassiveSkill {
+                    skill_id,
+                    source: PassiveSource::new(PassiveSourceKind::Extra),
+                });
+            }
+        }
+    }
+
+    fn apply_ex_level_exchanges(
+        game: &config::GameDB,
+        passives: &mut [PassiveSkill],
+        destiny_stone: i32,
+        destiny_rank: i32,
+        ex_level: i32,
+    ) {
+        for exchanges in Destiny::ex_level_exchanges(game, destiny_stone, destiny_rank, ex_level) {
+            for passive in passives.iter_mut() {
+                if let Some(&exchanged) = exchanges.get(&passive.skill_id) {
+                    passive.skill_id = exchanged;
+                    passive.source = PassiveSource {
+                        kind: PassiveSourceKind::Destiny,
+                        rank: destiny_rank,
+                        source_id: destiny_stone,
+                    };
+                }
+            }
+        }
+    }
+
+    fn destiny_level_passives(
+        game: &config::GameDB,
+        destiny_stone: i32,
+        destiny_rank: i32,
+    ) -> impl Iterator<Item = PassiveSkill> + use<> {
+        game.destiny_level_passives(destiny_stone, destiny_rank)
+            .map(move |skill_id| PassiveSkill {
+                skill_id,
+                source: PassiveSource {
+                    kind: PassiveSourceKind::Destiny,
+                    rank: destiny_rank,
+                    source_id: destiny_stone,
+                },
+            })
     }
 
     fn at_rank(game: &config::GameDB, hero_id: i32, rank: i32) -> Vec<PassiveSkill> {
@@ -265,7 +358,25 @@ impl Passive {
             }
             passives.push(passive);
         }
+        Self::push_rank_passives(game, &mut passives, hero_id, rank);
         passives
+    }
+
+    fn push_rank_passives(
+        game: &config::GameDB,
+        passives: &mut Vec<PassiveSkill>,
+        hero_id: i32,
+        rank: i32,
+    ) {
+        // Newer heroes also list their rank passive as the level-0 root.
+        for skill_id in game.character_rank_passives(hero_id, rank) {
+            if !passives.iter().any(|passive| passive.skill_id == skill_id) {
+                passives.push(PassiveSkill {
+                    skill_id,
+                    source: PassiveSource::new(PassiveSourceKind::Rank),
+                });
+            }
+        }
     }
 
     fn configured_roots(
@@ -276,7 +387,15 @@ impl Passive {
             .skill_passive_level
             .iter()
             .filter(|row| row.hero_id == hero_id && row.skill_passive != 0)
-            .map(|row| (row.skill_level, row.skill_group, row.skill_passive))
+            .flat_map(|row| {
+                // uiFilterSkill passives come with the row; the client only hides them.
+                let hidden = row
+                    .ui_filter_skill
+                    .split('|')
+                    .filter_map(|skill_id| skill_id.trim().parse().ok())
+                    .map(|skill_id| (row.skill_level, 0, skill_id));
+                std::iter::once((row.skill_level, row.skill_group, row.skill_passive)).chain(hidden)
+            })
             .collect::<Vec<_>>();
         rows.sort_by_key(|(level, _, _)| if *level == 0 { i32::MAX } else { *level });
         rows.into_iter().map(|(level, group, skill_id)| {
@@ -309,14 +428,21 @@ impl Passive {
     ) {
         let ex_map = Self::build_ex_map(game, hero_id, ex_level);
         for passive in passives {
-            if let Some(&overridden) = destiny.and_then(|map| map.get(&passive.skill_id)) {
+            let upgraded = ex_map.get(&passive.skill_id);
+            // A facet exchanges the Portrait-upgraded passive when it lists one for it.
+            let exchanged = destiny.and_then(|map| {
+                upgraded
+                    .and_then(|upgraded| map.get(upgraded))
+                    .or_else(|| map.get(&passive.skill_id))
+            });
+            if let Some(&overridden) = exchanged {
                 passive.skill_id = overridden;
                 passive.source = PassiveSource {
                     kind: PassiveSourceKind::Destiny,
                     rank: destiny_rank,
                     source_id: destiny_stone,
                 };
-            } else if let Some(&upgraded) = ex_map.get(&passive.skill_id) {
+            } else if let Some(&upgraded) = upgraded {
                 passive.skill_id = upgraded;
             }
         }

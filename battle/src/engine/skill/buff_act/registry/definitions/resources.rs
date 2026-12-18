@@ -52,7 +52,7 @@ buff_act_definitions! {
         supports: buff_act::revive::supports_dying_heal, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1010, "DyingHealDisperse1"), &[EffectType::None as i32]));
     (1011, "CureUpByLostHp") => CureUpByLostHp,
         supports: |args| matches!(args, [base, per_step, max_steps, step_size] if *base >= 0 && *per_step >= 0 && *max_steps >= 0 && *step_size > 0),
-        state_consumer: true,
+        state_consumer: true, healing_taken: buff_act::registry::HealingTaken::Sum(buff_act::cure_up_by_lost_hp::healing_taken),
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1011, "CureUpByLostHp"), &[EffectType::Cureupbylosthp as i32]));
     (1019, "LostHpCountAddBuff") => LostHpCountAddBuff,
         events: [EventKind::HpLost],
@@ -83,7 +83,7 @@ buff_act_definitions! {
         timings: [EventKind::BuffRemoved => AfterAction],
         scoped_runtime: |context| buff_act::monitor_continue_channel::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         transaction: buff_act::monitor_continue_channel::depleted_charge_ops,
-        supports: |args| args.get(1).is_some_and(|skill_id| *skill_id > 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1024, "MonitorContinueChannel"), &[EffectType::None as i32]));
+        supports: |args| matches!(args, [lock_buff_id, skill_id, prerequisite_buff_id, reward_buff_id] if *lock_buff_id > 0 && *skill_id > 0 && *prerequisite_buff_id > 0 && *reward_buff_id > 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1024, "MonitorContinueChannel"), &[EffectType::None as i32]));
     (1025, "LifeAttackFixRate") => LifeAttackFixRate,
         effect_time_subscription: false,
         supports: buff_act::life_attack_fix_rate::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1025, "LifeAttackFixRate"), &[EffectType::None as i32]));
@@ -153,20 +153,22 @@ buff_act_definitions! {
         runtime: |context| buff_act::crit_rate_alter_by_other_buff::supports(&context.subscriber.args).then(Vec::new),
         supports: buff_act::crit_rate_alter_by_other_buff::supports, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1030, "CritRateAlterByOtherBuff"), &[EffectType::None as i32]));
     (1003, "SpecialCountContinueChannelBuff") => SpecialCountContinueChannelBuff,
+        recurring_round_start: RecurringRoundStart::AfterReactionDuration,
         runtime: |context| Some(buff_act::special_count_continue_channel::rule_ops(context.managers, context.subscriber)),
         supports: |_| true, initial_common_params: "0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1003, "SpecialCountContinueChannelBuff"), &[EffectType::None as i32]));
     (1002, "SpecialCountCastChannel") => SpecialCountCastChannel,
         scoped_runtime: |context| buff_act::special_count_cast_channel::scoped_rule_ops(context.subscriber, context.event?, context.catalog),
         supports: |args| matches!(args, [skill_id, ..] if *skill_id > 0),
         references: references_for_feature,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[]));
+        initial_common_params: "0",
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1002, "SpecialCountCastChannel"), &[EffectType::None as i32]));
     (1004, "AddAttrBySpecialCount") => AddAttrBySpecialCount, initial_common_params: "0";
     (1031, "ConsumeBuffAddBuffContinueChannel") => ConsumeBuffAddBuffContinueChannel,
         runtime: |context| buff_act::consume_buff_add_buff_continue_channel::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::consume_buff_add_buff_continue_channel::supports,
         references: references_for_feature,
         initial_state: StringCounter,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1031, "ConsumeBuffAddBuffContinueChannel"), &[])
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1031, "ConsumeBuffAddBuffContinueChannel"), &[EffectType::None as i32])
             .without_initial_state_marker());
     (1032, "FixElectricUpgrade") => FixElectricUpgrade,
         effect_time_subscription: false,
@@ -204,4 +206,45 @@ buff_act_definitions! {
     (1043, "Revive") => Revive,
         runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1043, "Revive"), &[EffectType::Cure as i32]));
+    (1174, "ChantAddBuffAndReplace") => ChantAddBuffAndReplace,
+        events: [EventKind::SmallRoundEnd],
+        recurring_round_start: RecurringRoundStart::AfterReactionDuration,
+        scoped_runtime: |context| buff_act::chant_add_buff_and_replace::rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::chant_add_buff_and_replace::supports,
+        references: buff_act::chant_add_buff_and_replace::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1174, "ChantAddBuffAndReplace"), &[EffectType::None as i32]));
+    (1175, "ChantClearBuffOnRemove") => ChantClearBuffOnRemove,
+        effect_time_subscription: false,
+        transactions: [EventKind::BuffRemoved],
+        frame: CausingFrame,
+        transaction: buff_act::chant_clear_buff_on_remove::transaction_rule_ops,
+        supports: buff_act::chant_clear_buff_on_remove::supports,
+        parser: buff_act::chant_clear_buff_on_remove::parse_feature,
+        references: buff_act::chant_clear_buff_on_remove::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1175, "ChantClearBuffOnRemove"), &[EffectType::None as i32]));
+    (1170, "QTETag") => QteTag,
+        effect_time_subscription: false,
+        setup: [BattleStart(0)], independent_setup: [BattleStart(0, 1)],
+        setup_handler: |context| buff_act::qte_tag::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
+        supports: |args| args.is_empty(),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1170, "QTETag"), &[EffectType::None as i32]));
+    (1176, "QTECostModify") => QteCostModify,
+        effect_time_subscription: false,
+        supports: |args| matches!(args, [cost] if *cost >= 0),
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1176, "QTECostModify"), &[EffectType::None as i32]));
+    (1177, "QTEOriginDamage") => QteOriginDamage,
+        effect_time_subscription: false,
+        events: [EventKind::TargetAttacked],
+        runtime: |context| buff_act::qte_origin_damage::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        supports: |args| matches!(args, [rate] if *rate > 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1177, "QTEOriginDamage"), &[EffectType::None as i32]));
+    (1178, "QTEAllyAddBuff") => QteAllyAddBuff,
+        effect_time_subscription: false,
+        events: [EventKind::AllyAction],
+        team: Same,
+        runtime: |context| buff_act::qte_ally_add_buff::rule_ops(context.managers, context.determinism, context.subscriber, context.event?),
+        supports: |args| matches!(args, [base, inc, buff_id] if *base >= 0 && *inc >= 0 && *buff_id > 0),
+        references: |_, feature| buff_act::qte_ally_add_buff::references(feature),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1178, "QTEAllyAddBuff"), &[EffectType::None as i32]));
 }

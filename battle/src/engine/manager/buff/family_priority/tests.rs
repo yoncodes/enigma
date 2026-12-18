@@ -43,3 +43,93 @@ fn weaker_family_grant_is_discarded_without_prolonging_or_reactivation() {
         assert_ne!(equal.added.unwrap().buff.uid, fresh.buff.uid);
     }
 }
+
+#[test]
+fn equal_strength_shared_family_replacement_retains_longer_duration() {
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&sonettobuf::Fight {
+        version: Some(7),
+        ..Default::default()
+    });
+
+    let first = manager
+        .add_replacing_excluded(&hp, 10, 10, 712314, 0)
+        .added
+        .unwrap();
+    assert_eq!(first.buff.duration, Some(3));
+
+    let replaced = manager.add_replacing_excluded(&hp, 10, 10, 712313, 0);
+    assert_eq!(replaced.removed.len(), 1);
+    let second = replaced.added.unwrap();
+    assert_eq!(second.buff.buff_id, Some(712313));
+    assert_eq!(second.buff.duration, Some(3));
+
+    let rereplaced = manager.add_replacing_excluded(&hp, 10, 10, 712313, 0);
+    assert_eq!(rereplaced.removed.len(), 1);
+    let third = rereplaced.added.unwrap();
+    assert_eq!(third.buff.buff_id, Some(712313));
+    assert_eq!(third.buff.duration, Some(3));
+
+    manager.advance_durations(103);
+    manager.advance_durations(103);
+    let refreshed_from_shorter = manager
+        .add_replacing_excluded(&hp, 10, 10, 712313, 0)
+        .added
+        .unwrap();
+    assert_eq!(refreshed_from_shorter.buff.duration, Some(2));
+}
+
+#[test]
+fn non_shared_family_and_stronger_replacements_keep_incoming_duration() {
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+
+    for (first_id, second_id, expected_first, expected_second) in
+        [(400402, 500304, 2, 1), (30262, 722503, 3, 2)]
+    {
+        let mut manager = BuffManager::default();
+        manager.seed(&sonettobuf::Fight {
+            version: Some(7),
+            ..Default::default()
+        });
+        let held = manager
+            .add_replacing_excluded(&hp, 10, 10, first_id, 0)
+            .added
+            .unwrap();
+        assert_eq!(held.buff.duration, Some(expected_first));
+
+        let replacement = manager.add_replacing_excluded(&hp, 20, 10, second_id, 0);
+        assert_eq!(replacement.removed.len(), 1);
+        let added = replacement.added.unwrap();
+        assert_eq!(added.buff.buff_id, Some(second_id));
+        assert_eq!(added.buff.duration, Some(expected_second));
+    }
+
+    let mut manager = BuffManager::default();
+    manager.seed(&sonettobuf::Fight {
+        version: Some(7),
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(120380010),
+                    from_uid: Some(10),
+                    duration: Some(4),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let upgraded = manager.add_replacing_excluded(&hp, 20, 10, 712313, 0);
+    assert_eq!(upgraded.removed.len(), 1);
+    let added = upgraded.added.unwrap();
+    assert_eq!(added.buff.buff_id, Some(712313));
+    assert_eq!(added.buff.duration, Some(2));
+}

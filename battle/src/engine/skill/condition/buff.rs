@@ -55,14 +55,30 @@ pub fn added_count_repeats(
         return 0;
     }
     let total = match scope {
-        BuffAddedScope::Owner => managers
-            .buff
-            .added_count_for_owner(context.added_buff_target_uid, buff_ids),
-        BuffAddedScope::Team => managers
-            .buff
-            .team_type(source_uid)
-            .map(|team| managers.buff.added_count_for_team(team, buff_ids))
-            .unwrap_or_default(),
+        BuffAddedScope::Owner => context
+            .added_buff_owner_total
+            .filter(|_| buff_ids.as_slice() == [context.added_buff_id])
+            .unwrap_or_else(|| {
+                managers
+                    .buff
+                    .added_count_for_owner(context.added_buff_target_uid, buff_ids)
+            }),
+        BuffAddedScope::Team => {
+            let source_team = managers.buff.team_type(source_uid);
+            let target_team = managers.buff.team_type(context.added_buff_target_uid);
+            context
+                .added_buff_team_total
+                .filter(|_| {
+                    buff_ids.as_slice() == [context.added_buff_id]
+                        && source_team.is_some()
+                        && source_team == target_team
+                })
+                .unwrap_or_else(|| {
+                    source_team
+                        .map(|team| managers.buff.added_count_for_team(team, buff_ids))
+                        .unwrap_or_default()
+                })
+        }
     };
     let threshold = (*threshold).max(1);
     let previous = (total - context.added_buff_amount).max(0);
@@ -519,14 +535,14 @@ pub fn visible_status_threshold(
     )
 }
 
-pub fn visible_stacked_status_below(
+pub fn visible_stacked_status_at_most(
     _: i32,
     _: &str,
     raw_args: &[String],
 ) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
         status_ids: parse_buff_ids(raw_args.get(1..2)?)?,
-        compare: ConditionCompare::LessThan,
+        compare: ConditionCompare::LessThanOrEqual,
         threshold: raw_args.first()?.parse().ok()?,
     })
 }
@@ -628,6 +644,12 @@ pub fn master_halo(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditi
 
 pub fn buff_present(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     buff_presence(raw_args, BuffConditionMode::Present)
+}
+
+pub fn direct_buff_present(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    Some(ParsedConditionKind::DirectBuffAdded {
+        buff_ids: parse_buff_ids(raw_args)?,
+    })
 }
 
 pub fn rejected_buff_id_or_type(

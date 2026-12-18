@@ -67,6 +67,7 @@ fn death_reactions_run_subscriber_frames_before_side_frames() {
         subscriber::EventSubscribers {
             skills: vec![
                 skill(1, DefinitionKey::new(8, "Dead")),
+                skill(4, DefinitionKey::new(86, "EnemyDead")),
                 skill(2, DefinitionKey::new(648003, "SelfExit")),
                 skill(3, DefinitionKey::new(812, "Dead")),
             ],
@@ -88,7 +89,7 @@ fn death_reactions_run_subscriber_frames_before_side_frames() {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>(),
-        vec![vec![2], vec![3], vec![1]]
+        vec![vec![2], vec![3], vec![4], vec![1]]
     );
 }
 
@@ -443,7 +444,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         key: crate::engine::event::subscription::SubscriptionKey::at_phase(
             EventKind::SkillAction,
             DefinitionKey::new(22213, "BeAttacked"),
-            Some(crate::engine::skill::action::SkillPhase::HitPassives),
+            Some(crate::engine::skill::action::SkillPhase::AfterHit),
         ),
     };
     let mut action = crate::engine::skill::action::SkillActionEvent {
@@ -455,7 +456,7 @@ fn ally_attacked_observer_uses_primary_hit_targets_once_per_action() {
         target_uid: 10,
         target_uids: vec![10, 11],
         attacked_target_uids: vec![10, 11],
-        phase: crate::engine::skill::action::SkillPhase::HitPassives,
+        phase: crate::engine::skill::action::SkillPhase::AfterHit,
         skill_slot: 1,
         is_attack: true,
         rank: 1,
@@ -990,4 +991,190 @@ fn committed_hit_discovers_target_attacked_skill_and_be_attacked_buff_act() {
                 ]
             ))
     }));
+}
+
+#[test]
+fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases() {
+    use crate::engine::event::payload::{BuffChangeEvent, BuffExpiry};
+
+    crate::test_support::init_config();
+    let condition = ParsedCondition {
+        opcode: 19004,
+        type_name: "HasBuffId".to_owned(),
+        kind: ParsedConditionKind::DirectBuffAdded {
+            buff_ids: vec![30860131],
+        },
+        raw_args: vec!["30860131".to_owned()],
+    };
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(60037, "NotifyUpgradeHero", vec![308665]),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = vec![condition.clone()];
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![slot],
+    });
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    passive_skill: vec![100],
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(30860131),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let change = |target_uid, buff_uid, buff_id, before_amount, after_amount| BuffChangeEvent {
+        source_uid: 10,
+        target_uid,
+        buff_uid,
+        buff_id,
+        before_amount,
+        after_amount,
+        added_totals: None,
+        act_id: 0,
+        act_value: 0,
+        replaced_fixed_max_hp: None,
+        replaced_buff_id: None,
+        depleted_by: None,
+        expiry: BuffExpiry::None,
+    };
+    let matches_19004 = |managers: &BattleManagers, event: &BattleEvent| {
+        let dispatched = dispatch_event(
+            &pool,
+            managers,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            event,
+        )
+        .unwrap()
+        .skills
+        .iter()
+        .any(|(subscriber, _)| {
+            subscriber.skill_id == 100
+                && subscriber.key.definition == DefinitionKey::new(19004, "HasBuffId")
+        });
+        if !dispatched {
+            return false;
+        }
+        let mut context = TargetContext {
+            direct_buff_addition: match event {
+                BattleEvent::BuffAdded(ev) => managers.buff.direct_buff_addition(ev, false),
+                BattleEvent::BuffChanged(ev) => managers.buff.direct_buff_addition(ev, true),
+                _ => None,
+            },
+            ..Default::default()
+        };
+        if let BattleEvent::BuffAdded(ev) | BattleEvent::BuffChanged(ev) = event {
+            context.added_buff_id = ev.buff_id;
+            context.added_buff_target_uid = ev.target_uid;
+        }
+        crate::engine::skill::condition::evaluate::condition_matches(
+            &condition,
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            context,
+        )
+    };
+
+    // Non-buff events still evaluate HasBuffId presence cleanly when the target holds the buff.
+    assert!(
+        crate::engine::skill::condition::evaluate::condition_matches(
+            &condition,
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        )
+    );
+
+    // Direct BuffAdded (including includeTypes=11 Loop Chain) and non-layer BuffChanged increase evaluate true for 19004.
+    assert!(matches_19004(
+        &managers,
+        &BattleEvent::BuffAdded(change(10, 500, 31430155, 0, 1))
+    ));
+    assert!(matches_19004(
+        &managers,
+        &BattleEvent::BuffChanged(change(10, 501, 90071, 10, 15))
+    ));
+
+    // Layer decrease (Dynamo 20 -> 5) and includeTypes=11 layer refresh (Loop Chain 1 -> 2) evaluate false for 19004.
+    assert!(!matches_19004(
+        &managers,
+        &BattleEvent::BuffChanged(change(10, 501, 90071, 20, 5))
+    ));
+    assert!(!matches_19004(
+        &managers,
+        &BattleEvent::BuffChanged(change(10, 500, 31430155, 1, 2))
+    ));
+
+    // Halo carrier grant emits carrier BuffAdded (direct -> true) and fanout child BuffAdded (excluded -> false).
+    let mut events = EventBus::default();
+    execute_test_rule_op(
+        &mut managers,
+        &mut events,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 109320111,
+                amount: Some(1),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))),
+    )
+    .unwrap();
+    let buff_events = events.drain_kind(EventKind::BuffAdded);
+    let carrier_added = buff_events
+        .iter()
+        .find(|event| {
+            matches!(
+                event,
+                BattleEvent::BuffAdded(ev) if ev.buff_id == 109320111 && ev.target_uid == 10
+            )
+        })
+        .expect("halo carrier BuffAdded event");
+    let fanout_added = buff_events
+        .iter()
+        .find(|event| {
+            matches!(
+                event,
+                BattleEvent::BuffAdded(ev) if ev.buff_id == 109320111 && ev.target_uid == 11
+            )
+        })
+        .expect("halo fanout BuffAdded event");
+    assert!(matches_19004(&managers, carrier_added));
+    assert!(!matches_19004(&managers, fanout_added));
 }

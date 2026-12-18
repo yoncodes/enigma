@@ -28,7 +28,10 @@ pub fn rule_ops(
     if managers
         .buff
         .buff_act_argument_by_instance(subscriber.owner_uid, kind, 0)
-        .any(|(_, other)| other > capacity)
+        .any(|(other_uid, other)| {
+            other > capacity
+                || (other == capacity && other_uid.is_some_and(|uid| uid < subscriber.buff_uid))
+        })
     {
         return Some(Vec::new());
     }

@@ -69,4 +69,5 @@ mod rouge;
 mod social;
 mod story;
 mod teaching;
+mod v4a0_handlers;
 mod weekwalk;

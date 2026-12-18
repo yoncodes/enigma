@@ -1,13 +1,10 @@
 use crate::engine::{
-    entity::passive::PassiveSourceKind,
     manager::card::{CardCommand, CardHandLimitChange},
     round::modifier::RoundModifiers,
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-        condition::registry::ROUND_START_KEY,
         effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::output::{BattleCommand, RuleOp},
-        target::request::SOURCE_TARGET_CODE,
     },
 };
 
@@ -33,14 +30,7 @@ impl BehaviorHandler for Handler {
         slot: &SkillEffectSlot,
         _: &SkillEffectCatalog,
     ) -> Option<Vec<RuleOp>> {
-        let tuning = context.target.active_skill_passive_source == PassiveSourceKind::Tuning
-            && matches!(slot.conditions.as_slice(), [condition]
-                if condition.opcode == ROUND_START_KEY.opcode
-                    && condition.type_name == ROUND_START_KEY.type_name
-                    && condition.raw_args.is_empty())
-            && [&slot.condition_target, &slot.target]
-                .into_iter()
-                .all(|target| target.code == SOURCE_TARGET_CODE && target.raw.is_empty());
+        let tuning = slot.is_tuning_hand_limit(context.target.active_skill_passive_source);
         emit(context, &slot.behavior, tuning)
     }
 

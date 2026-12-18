@@ -17,6 +17,7 @@ use crate::engine::{
         fight_progress::{FightProgressChange, FightProgressError, FightProgressValueChange},
         gauge::{GaugeBatchChanges, GaugeChange, GaugeCommandError},
         hp::HpChanges,
+        qte::{QteChange, QteError},
         shield::{ShieldChanges, ShieldCommandError},
         summon::{SummonChanges, SummonCommandError},
         upgrade::{UpgradeChange, UpgradeCommandError},
@@ -493,15 +494,12 @@ pub(crate) fn execute_rule_op(
                 .grant_power(amount)
                 .ok_or(RuleExecutionError::MissingClothPower)?;
             Ok(RuleOutcome::EffectMarker(
-                crate::engine::skill::rule::output::EffectMarker {
-                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
-                    effect_num: amount,
-                    effect_num1: None,
-                    config_effect: origin.key.opcode,
-                    reserve_id: None,
-                    reserve_str: None,
-                },
+                crate::engine::skill::rule::output::EffectMarker::new(
+                    crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    amount,
+                    origin.key.opcode,
+                ),
             ))
         }
         RuleOp::Command(BattleCommand::IncreaseClothPowerCap { origin, amount }) => {
@@ -510,15 +508,12 @@ pub(crate) fn execute_rule_op(
                 .increase_power_cap(amount)
                 .ok_or(RuleExecutionError::MissingClothPower)?;
             Ok(RuleOutcome::EffectMarker(
-                crate::engine::skill::rule::output::EffectMarker {
-                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
-                    effect_num: amount,
-                    effect_num1: None,
-                    config_effect: origin.key.opcode,
-                    reserve_id: None,
-                    reserve_str: None,
-                },
+                crate::engine::skill::rule::output::EffectMarker::new(
+                    crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    sonettobuf::effect_type_enum::EffectType::Masterpowerchange as i32,
+                    amount,
+                    origin.key.opcode,
+                ),
             ))
         }
         RuleOp::Command(BattleCommand::Card(mut command)) => {
@@ -576,6 +571,10 @@ pub(crate) fn execute_rule_op(
         RuleOp::Command(BattleCommand::Contract(command)) => {
             Ok(RuleOutcome::Contract(managers.contract.execute(command)?))
         }
+        RuleOp::Command(BattleCommand::Qte(command)) => Ok(managers
+            .qte
+            .execute(command)?
+            .map_or(RuleOutcome::StateChanged, RuleOutcome::Qte)),
         RuleOp::Command(BattleCommand::Field(command)) => {
             let change = managers.execute_field(command)?;
             for event in change.events() {
@@ -820,38 +819,8 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::SkillLifecycle(lifecycle))
         }
-        RuleOp::BuffFeatureMarker {
-            target_uid,
-            effect_type,
-            effect_num,
-            buff_act_id,
-        } => Ok(RuleOutcome::BuffFeatureMarker(
-            crate::engine::manager::buff::BuffMarkerResult {
-                target_uid,
-                effect_type,
-                effect_num,
-                buff_act_id,
-            },
-        )),
-        RuleOp::EffectMarker {
-            target_uid,
-            effect_type,
-            effect_num,
-            effect_num1,
-            config_effect,
-            reserve_id,
-            reserve_str,
-        } => Ok(RuleOutcome::EffectMarker(
-            crate::engine::skill::rule::output::EffectMarker {
-                target_uid,
-                effect_type,
-                effect_num,
-                effect_num1,
-                config_effect,
-                reserve_id,
-                reserve_str,
-            },
-        )),
+        RuleOp::BuffFeatureMarker(marker) => Ok(RuleOutcome::BuffFeatureMarker(marker)),
+        RuleOp::EffectMarker(marker) => Ok(RuleOutcome::EffectMarker(marker)),
         RuleOp::CopyPreview { target_uid } => Ok(RuleOutcome::CopyPreview { target_uid }),
         RuleOp::SceneChange { scene_id } => Ok(RuleOutcome::SceneChange { scene_id }),
         RuleOp::BuffActTrigger(trigger) => Ok(RuleOutcome::BuffActTrigger(trigger)),

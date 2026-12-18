@@ -409,10 +409,16 @@ pub(crate) fn configured_device_card_weights(
 }
 
 pub(crate) fn damage_target_count_kind(game_data: &config::GameDB, code: i32) -> i32 {
-    match target_count(game_data, code) {
-        1 => 1,
-        count if count > 1 => 2,
-        _ => 0,
+    let count = target_count(game_data, code);
+    if count == 1 {
+        1
+    } else if count > 1 {
+        2
+    } else {
+        game_data
+            .skill_target_type(&code.to_string())
+            .filter(|define| matches!(define, 1 | 2))
+            .unwrap_or_default()
     }
 }
 

@@ -22,7 +22,7 @@ async fn task_events_update_only_the_active_activity() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
     let tables = config::configs::get();
-    let now = parse_time_millis("2026-11-06 12:00:00");
+    let now = parse_time_millis("2026-09-10 12:00:00");
     let active = tables
         .actvity186_task
         .iter()
@@ -88,7 +88,7 @@ async fn login_progress_resets_daily_and_keeps_cumulative_tasks() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
     let tables = config::configs::get();
-    let now = parse_time_millis("2026-11-06 12:00:00");
+    let now = parse_time_millis("2026-09-10 12:00:00");
     let daily = tables
         .actvity186_task
         .iter()

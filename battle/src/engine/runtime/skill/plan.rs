@@ -289,6 +289,10 @@ impl SkillExecution {
         self.context.action_kill_count += count.max(0);
     }
 
+    pub(in crate::engine::runtime) fn set_team_entity_exit_count(&mut self, count: i32) {
+        self.context.team_entity_exit_count = Some(count.max(0));
+    }
+
     pub(in crate::engine::runtime) fn record_immediate_source_death(&mut self) {
         self.immediate_source_death = true;
     }

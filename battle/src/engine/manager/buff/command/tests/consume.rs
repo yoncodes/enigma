@@ -295,6 +295,55 @@ fn depleted_capped_stack_keeps_only_the_last_single_layer_in_the_removal() {
 }
 
 #[test]
+fn depleted_uncapped_stack_keeps_last_layer_in_removal() {
+    crate::test_support::init_config();
+    for (before_layer, removed_layer) in [(1, 1), (2, 0)] {
+        let mut manager = BuffManager::default();
+        manager.seed(&Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-4),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(109390001),
+                        uid: Some(1155),
+                        layer: Some(before_layer),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        let changes = manager
+            .execute(
+                &HpManager::default(),
+                BuffCommand::Consume(BuffConsume {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                    },
+                    target_uid: -4,
+                    selector: BuffSelector::IdOrType(109390001),
+                    amount: 99,
+                    depleted: DepletedBuff::Remove,
+                }),
+            )
+            .unwrap();
+
+        assert!(manager.snapshot(-4, 1155).is_none());
+        assert_eq!(changes.change.removed[0].before_amount, before_layer);
+        assert_eq!(changes.change.removed[0].buff.layer, Some(removed_layer));
+        assert!(matches!(
+            changes.events().as_slice(),
+            [BattleEvent::BuffRemoved(event)]
+                if event.before_amount == before_layer && event.after_amount == 0
+        ));
+    }
+}
+
+#[test]
 fn explicit_zero_layer_removal_clears_a_depleted_stack_snapshot() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
@@ -609,6 +658,92 @@ fn one_counted_grant_emits_refresh_wire_markers_once_for_the_transaction() {
             Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32),
             Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32),
         ]
+    );
+}
+
+#[test]
+fn subsequent_counted_bullet_grants_do_not_reemit_add_only_wire_markers() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let grant = |buff_id, amount| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id,
+            amount: Some(amount),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    // 31020111 (503 | 827): first grant emits Buffadd + Addtotarget + None;
+    // subsequent grants emit Buffupdate only (no Addtotarget / None).
+    let first_flaming = manager
+        .execute(&HpManager::default(), grant(31020111, 1))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&first_flaming)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Addtotarget as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::None as i32),
+        ]
+    );
+    let next_flaming = manager
+        .execute(&HpManager::default(), grant(31020111, 5))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&next_flaming)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32); 5]
+    );
+
+    // 30860122 (766 | 827): first grant emits Buffadd + None + None;
+    // subsequent grants emit Buffupdate only (no None).
+    let first_ammo = manager
+        .execute(&HpManager::default(), grant(30860122, 1))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&first_ammo)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::None as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::None as i32),
+        ]
+    );
+    let next_ammo = manager
+        .execute(&HpManager::default(), grant(30860122, 1))
+        .unwrap();
+    assert_eq!(
+        crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&next_ammo)
+            .into_iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![Some(
+            sonettobuf::effect_type_enum::EffectType::Buffupdate as i32
+        )]
     );
 }
 
@@ -984,4 +1119,76 @@ fn dispel_exclusions_preserve_matching_ids_or_types() {
 
     assert!(manager.has_buff_id(10, 4150001));
     assert!(!manager.has_buff_id(10, 303));
+}
+
+#[test]
+fn limited_dispel_counts_distinct_buff_types_and_clears_all_copies() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                buffs: vec![
+                    BuffInfo {
+                        buff_id: Some(109390002),
+                        uid: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(109390002),
+                        uid: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(109390005),
+                        uid: Some(3),
+                        layer: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let dispel = BuffCommand::Dispel(BuffDispel {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(20020, "PurifyX"),
+        },
+        target_uid: 10,
+        statuses: vec![
+            super::super::BuffStatus::StatsDown,
+            super::super::BuffStatus::NegativeStatus,
+        ],
+        order: DispelOrder::Active,
+        excluded_ids_or_types: Vec::new(),
+        count: 1,
+    });
+
+    let first = manager
+        .execute(&HpManager::default(), dispel.clone())
+        .unwrap();
+    let first_removed: Vec<_> = first
+        .change
+        .removed
+        .iter()
+        .filter_map(|removed| removed.buff.uid)
+        .collect();
+    assert_eq!(first_removed, vec![1, 2]);
+    assert!(!manager.has_buff_id(10, 109390002));
+    assert!(manager.has_buff_id(10, 109390005));
+
+    let second = manager.execute(&HpManager::default(), dispel).unwrap();
+    let second_removed: Vec<_> = second
+        .change
+        .removed
+        .iter()
+        .filter_map(|removed| removed.buff.uid)
+        .collect();
+    assert_eq!(second_removed, vec![3]);
+    assert!(!manager.has_buff_id(10, 109390005));
 }

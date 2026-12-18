@@ -3,7 +3,7 @@ use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::manager::card::{
-    ai::{generate_ai_deck, generated_ai_action_count, resolve_configured_targets},
+    ai::{generate_ai_deck, generated_ai_action_count, resolve_configured_targets_with_rng},
     draw::{draw_guaranteed_by_uid, same_card},
     pool::{
         active_enemy_entities, active_player_uids, card_for, normal_player_candidate_pool_with,
@@ -300,7 +300,15 @@ pub(crate) fn configured_start_decks(
         },
     );
     if !decks.used_ai_capture {
-        resolve_configured_targets(fight, managers, skill_catalog, determinism, &mut decks.ai)?;
+        let mut target_rng = StdRng::seed_from_u64(seed(fight, seed_value).wrapping_add(1));
+        resolve_configured_targets_with_rng(
+            fight,
+            managers,
+            skill_catalog,
+            determinism,
+            &mut decks.ai,
+            &mut target_rng,
+        )?;
     }
     Ok(decks)
 }

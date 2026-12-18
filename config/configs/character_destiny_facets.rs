@@ -16,6 +16,8 @@ pub struct CharacterDestinyFacets {
     pub level: i32,
     #[serde(rename = "powerAdd")]
     pub power_add: String,
+    #[serde(rename = "qteAdd")]
+    pub qte_add: i32,
     #[serde(rename = "uniqueSkill_point")]
     pub unique_skill_point: String,
 }

@@ -24,14 +24,14 @@ fn current_schedule_replaces_the_expired_catalog() {
     assert!(!is_activity_online(138502));
     assert!(!is_activity_online(138512));
     assert!(!is_activity_online(138508));
-    assert!(is_activity_online(13901));
-    assert!(is_activity_online(13930));
+    assert!(is_activity_online(14001));
+    assert!(is_activity_online(14228));
     assert_eq!(
         catalog_infos()
             .iter()
             .filter(|info| info.online == Some(true))
             .count(),
-        134
+        178
     );
 }
 
@@ -98,8 +98,8 @@ fn empty_param_request_keeps_the_catalog_and_current_act125() {
     apply_act125_activity(&mut infos);
 
     assert!(infos.iter().any(|info| info.id.is_some()));
-    assert_eq!(default_act125_activity_id(), Some(13924));
-    assert!(infos.iter().any(|info| info.id == Some(13924)));
+    assert_eq!(default_act125_activity_id(), Some(14042));
+    assert!(infos.iter().any(|info| info.id == Some(14042)));
     assert!(
         infos
             .iter()

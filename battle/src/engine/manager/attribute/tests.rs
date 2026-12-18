@@ -28,6 +28,8 @@ fn account_action_attributes_keep_their_distinct_lanes() {
             device_skill_rate: Some(140),
             defense_ignore: Some(80),
             normal_skill_rate: Some(120),
+            qte_skill_dmg_add: Some(60),
+            qte_skill_dmg_reduce: Some(-400),
             ..Default::default()
         },
     );
@@ -38,6 +40,8 @@ fn account_action_attributes_keep_their_distinct_lanes() {
     assert_eq!(manager.get(10, AttrId::ConduitMight), 140);
     assert_eq!(manager.get(10, AttrId::Penetration), 80);
     assert_eq!(manager.get(10, AttrId::IncantationMight), 120);
+    assert_eq!(manager.get(10, AttrId::PursuitDmgBonus), 60);
+    assert_eq!(manager.get(10, AttrId::PursuitDmgReduction), -400);
 }
 
 #[test]

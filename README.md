@@ -1,6 +1,6 @@
 # Enigma
 
-### Current supported version: **3.9.0 Steam & Global client.**
+### Current supported version: **4.0.0 Steam & Global client.**
 
 [![Build and Release](https://github.com/yoncodes/enigma/actions/workflows/rust.yml/badge.svg)](https://github.com/yoncodes/enigma/actions/workflows/rust.yml)
 

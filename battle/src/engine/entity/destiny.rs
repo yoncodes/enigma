@@ -80,6 +80,111 @@ impl Destiny {
         Some(exchanges)
     }
 
+    // One map per Portrait level, applied in order; only facet levels marked ex_level_exchange use them.
+    pub(super) fn ex_level_exchanges(
+        game: &config::GameDB,
+        facets_id: i32,
+        rank: i32,
+        ex_level: i32,
+    ) -> Vec<HashMap<i32, i32>> {
+        if !Self::ex_level_exchange(game, facets_id, rank) {
+            return Vec::new();
+        }
+        let mut rows = game
+            .destiny_facets_ex_level
+            .iter()
+            .filter(|row| row.hero_id == facets_id && row.skill_level <= ex_level)
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|row| row.skill_level);
+        rows.into_iter()
+            .map(|row| {
+                let mut exchanges = HashMap::new();
+                Self::parse_exchange_into(&row.exchange_skill, &mut exchanges);
+                exchanges
+            })
+            .collect()
+    }
+
+    // The row for the exact Portrait level restates the active kit at that level.
+    pub(super) fn ex_level_kit(
+        game: &config::GameDB,
+        facets_id: i32,
+        rank: i32,
+        ex_level: i32,
+    ) -> Option<&config::destiny_facets_ex_level::DestinyFacetsExLevel> {
+        if !Self::ex_level_exchange(game, facets_id, rank) {
+            return None;
+        }
+        game.destiny_facets_ex_level
+            .iter()
+            .find(|row| row.hero_id == facets_id && row.skill_level == ex_level)
+    }
+
+    pub(super) fn ex_level_exchange(game: &config::GameDB, facets_id: i32, rank: i32) -> bool {
+        game.character_destiny_facets.iter().any(|row| {
+            facets_id > 0
+                && row.facets_id == facets_id
+                && row.level == rank
+                && row.ex_level_exchange
+        })
+    }
+
+    pub(crate) fn qte_group_id(
+        game: &config::GameDB,
+        hero_id: i32,
+        ex_skill_level: i32,
+        destiny_stone: i32,
+        destiny_rank: i32,
+    ) -> Option<i32> {
+        let mut group = game
+            .character
+            .get(hero_id)
+            .map(|c| c.qte_group_id)
+            .filter(|&id| id > 0);
+        if let Some(ex_group) = game
+            .skill_ex_level
+            .iter()
+            .filter(|row| {
+                row.hero_id == hero_id && row.skill_level <= ex_skill_level && row.qte_goup_id > 0
+            })
+            .max_by_key(|row| row.skill_level)
+            .map(|row| row.qte_goup_id)
+        {
+            group = Some(ex_group);
+        }
+        if destiny_stone > 0 && destiny_rank > 0 {
+            if let Some(facet_group) = game
+                .character_destiny_facets
+                .iter()
+                .filter(|row| {
+                    row.facets_id == destiny_stone
+                        && row.level > 0
+                        && row.level <= destiny_rank
+                        && row.qte_add > 0
+                })
+                .max_by_key(|row| row.level)
+                .map(|row| row.qte_add)
+            {
+                group = Some(facet_group);
+            }
+            if Self::ex_level_exchange(game, destiny_stone, destiny_rank)
+                && let Some(ex_facet_group) = game
+                    .destiny_facets_ex_level
+                    .iter()
+                    .filter(|row| {
+                        row.hero_id == destiny_stone
+                            && row.skill_level <= ex_skill_level
+                            && row.qteid > 0
+                    })
+                    .max_by_key(|row| row.skill_level)
+                    .map(|row| row.qteid)
+            {
+                group = Some(ex_facet_group);
+            }
+        }
+        group
+    }
+
     pub fn unique_skill_point(game: &config::GameDB, facets_id: i32, rank: i32) -> Option<&str> {
         game.character_destiny_facets
             .iter()

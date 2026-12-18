@@ -1,9 +1,7 @@
 use super::*;
 use crate::test_support::find_step;
 
-#[test]
-fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
-    crate::test_support::init_config();
+fn shared_damage_reaction_fight() -> Fight {
     let entity = |position, uid, passive_skill, buffs| FightEntityInfo {
         uid: Some(uid),
         position: Some(position),
@@ -24,7 +22,7 @@ fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
         layer: Some(3),
         ..Default::default()
     };
-    let fight = Fight {
+    Fight {
         version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![
@@ -74,7 +72,24 @@ fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
             ..Default::default()
         }),
         ..Default::default()
-    };
+    }
+}
+
+fn collect_reaction_order_skills(step: &sonettobuf::FightStep, skills: &mut Vec<i32>) {
+    if let Some(skill_id @ (434111 | 109380006 | 312301533)) = step.act_id {
+        skills.push(skill_id);
+    }
+    for effect in &step.act_effect {
+        if let Some(child) = effect.fight_step.as_ref() {
+            collect_reaction_order_skills(child, skills);
+        }
+    }
+}
+
+#[test]
+fn mane_mass_attack_orders_direct_hit_before_after_hit_and_shared_damage_after() {
+    crate::test_support::init_config();
+    let fight = shared_damage_reaction_fight();
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     assert_eq!(
@@ -99,7 +114,7 @@ fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
     .unwrap();
     assert_eq!(
         attacked.key.timing,
-        crate::engine::event::subscription::ReactionTiming::AfterHitObservers
+        crate::engine::event::subscription::ReactionTiming::AttackedSkills
     );
     let mut invocation: SkillInvocation = SkillRequest {
         source_uid: -1,
@@ -121,21 +136,58 @@ fn mane_mass_attack_orders_shared_damage_before_hit_passives_and_direct_hit() {
     )
     .unwrap();
 
-    fn collect_skills(step: &sonettobuf::FightStep, skills: &mut Vec<i32>) {
-        if let Some(skill_id @ (434111 | 109380006 | 312301533)) = step.act_id {
-            skills.push(skill_id);
-        }
-        for effect in &step.act_effect {
-            if let Some(child) = effect.fight_step.as_ref() {
-                collect_skills(child, skills);
-            }
-        }
-    }
     let mut skills = Vec::new();
     for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
-        collect_skills(&step, &mut skills);
+        collect_reaction_order_skills(&step, &mut skills);
     }
     assert_eq!(skills, vec![312301533, 434111, 109380006, 434111]);
+}
+
+#[test]
+fn single_target_shared_and_direct_hits_order_around_after_hit() {
+    crate::test_support::init_config();
+    let fight = shared_damage_reaction_fight();
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [109380006, 312301533, 434111], []);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 1,
+        slots: Vec::new(),
+    });
+    catalog.insert_damage_rate(1, 1_000);
+    catalog.insert_logic_target(1, 1);
+
+    let run_single_hit = |target_uid| {
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: -1,
+            skill_id: 1,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(target_uid);
+        invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        let mut skills = Vec::new();
+        for step in crate::engine::packet::timeline::project_test(&result.frames).unwrap() {
+            collect_reaction_order_skills(&step, &mut skills);
+        }
+        skills
+    };
+
+    assert_eq!(run_single_hit(11), vec![109380006, 434111]);
+    assert_eq!(run_single_hit(13), vec![434111, 109380006]);
 }
 
 #[test]

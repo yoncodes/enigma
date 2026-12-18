@@ -28,8 +28,7 @@ pub(super) fn drain_command(
     context: TargetContext,
     queue: &mut VecDeque<QueuedOp>,
 
-    bus: &mut EventBus,
-    pending_hits: &mut HashMap<FramePath, Vec<Vec<BattleEvent>>>,
+    buffers: &mut DrainBuffers,
     operation: QueuedOp,
 ) -> Result<(), DrainError> {
     let DrainAccess {
@@ -40,6 +39,11 @@ pub(super) fn drain_command(
         result,
         state,
     } = access;
+    let DrainBuffers {
+        bus,
+        pending_hits,
+        reactive_reactions,
+    } = buffers;
     let QueuedOp {
         op: mut command,
         trigger,
@@ -330,6 +334,25 @@ pub(super) fn drain_command(
     if let Some(path) = action_scope.as_deref() {
         state.record_action_shared_damage(path, &events);
     }
+    let is_big_skill = current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id));
+    let attack_hit_sources = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
+        reactions::ordered_hit_entities(&events, |hit| hit.source_uid)
+            .into_iter()
+            .filter_map(|source_uid| {
+                events
+                    .iter()
+                    .find(|event| {
+                        matches!(event, BattleEvent::Hit(hit) if hit.source_uid == source_uid)
+                    })
+                    .cloned()
+                    .map(|event| (source_uid, event))
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let ancestor_reactive_skills =
+        crate::engine::runtime::record::ancestor_reactive_skills(&result.frames, &frame_path);
     let has_active_continuation = queue.iter().any(|queued| {
         matches!(&queued.trigger, SkillOpTrigger::Active)
             && queued.frame_path.as_ref() == Some(&frame_path)
@@ -365,6 +388,7 @@ pub(super) fn drain_command(
                 action_path: action_scope.as_deref(),
                 entry_halo_scope: Some(&entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills: &ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,
@@ -409,6 +433,7 @@ pub(super) fn drain_command(
         },
         field_level_grant: super::field_level::command_grant(&trigger, subscriber.as_ref()),
         current_skill,
+        ancestor_reactive_skills: &ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
     };
@@ -416,6 +441,7 @@ pub(super) fn drain_command(
         replacement,
         event_groups,
         payment_critical_damage,
+        reactive_before_publish,
         started_after_reactions,
         released_hit_events,
         releases_pending_hits,
@@ -505,6 +531,68 @@ pub(super) fn drain_command(
         &events,
         fanout,
     )?;
+    let terminal_owner_uids = managers
+        .terminal_outcome()
+        .and_then(|outcome| outcome.winning_team())
+        .map(|winning_team| base_pool.team_uids(winning_team));
+
+    if !attack_hit_sources.is_empty() {
+        let mut inline_ops = VecDeque::new();
+        for (source_uid, hit_event) in attack_hit_sources {
+            if !terminal_owner_uids
+                .as_deref()
+                .is_none_or(|owners| owners.contains(&source_uid))
+            {
+                continue;
+            }
+            if is_big_skill {
+                for (feature, op) in
+                    crate::engine::skill::buff_act::big_skill_attack_consumption_rule_ops(
+                        managers, source_uid,
+                    )
+                {
+                    inline_ops.push_back(QueuedOp {
+                        op,
+                        trigger: SkillOpTrigger::Event(hit_event.clone()),
+                        skill_execution: None,
+                        frame_path: Some(frame_path.clone()),
+                        parent_path: None,
+                        frame_group: None,
+                        independent_parent_group: None,
+                        frame_owner: None,
+                        subscriber: Some(SubscriberContext::new(feature.owner_uid)),
+                        caster_frame: None,
+                    });
+                }
+            }
+            for (feature, op) in
+                crate::engine::skill::buff_act::hit_observer_attack_consumption_rule_ops(
+                    managers,
+                    source_uid,
+                    is_big_skill,
+                )
+            {
+                inline_ops.push_back(reactions::queued_buff_act_feature_op(
+                    feature,
+                    op,
+                    &hit_event,
+                    &frame_path,
+                )?);
+            }
+        }
+        if !inline_ops.is_empty() {
+            drain_nested_queue(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                inline_ops,
+                result,
+                state,
+            )?;
+        }
+    }
+
     if !defeating_hit_charges.is_empty() {
         drain_nested_queue(
             managers,
@@ -540,11 +628,6 @@ pub(super) fn drain_command(
         )?;
     }
 
-    let terminal_owner_uids = managers
-        .terminal_outcome()
-        .and_then(|outcome| outcome.winning_team())
-        .map(|winning_team| base_pool.team_uids(winning_team));
-
     let reactions = publication::dispatch_after(
         DrainAccess {
             managers: &mut *managers,
@@ -572,12 +655,14 @@ pub(super) fn drain_command(
         if let Some(path) = action_scope.as_deref() {
             state.reactions(path).hit_passives_released = true;
         }
-        let mut released_hit_passives = state
-            .take_attacked_skills(action_scope.as_ref())
-            .unwrap_or_default();
-        if let Some(thresholds) = state.take_hp_thresholds(action_scope.as_ref()) {
-            released_hit_passives.extend(thresholds);
-        }
+        let target_order = match result.outcomes.last() {
+            Some(RuleOutcome::SkillLifecycle(
+                crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event),
+            )) => event.attacked_target_uids.as_slice(),
+            _ => &[],
+        };
+        let mut released_hit_passives =
+            state.take_hit_target_reactions(action_scope.as_ref(), target_order);
         if let Some(hit_passives) = state.take_hit_passive_skills(action_scope.as_ref()) {
             released_hit_passives.extend(hit_passives);
         }
@@ -723,11 +808,26 @@ pub(super) fn drain_command(
             }],
         );
     }
-    // Buff acts waiting on the action, then held casts, follow its own reactions.
-    insert_after_frame(queue, &frame_path, after_action);
-    insert_after_frame(queue, &frame_path, claimed_counters);
+    // Held casts and claimed counters follow the action's own reactions, then after-action buff acts.
     insert_after_frame(queue, &frame_path, held_casts);
-    prepend(queue, after_publish);
+    insert_after_frame(queue, &frame_path, claimed_counters);
+    insert_after_frame(queue, &frame_path, after_action);
+    if super::reactive_skill::is_reactive_skill_frame(&result.frames, &frame_path, &trigger)
+        || super::buff_act_frame::publishes_reactions_after_frame(
+            &result.frames,
+            &frame_path,
+            &trigger,
+        )
+    {
+        let (immediate_after_publish, deferred_after_publish) =
+            super::reactive_skill::partition_frame_ops(&frame_path, after_publish);
+        prepend(queue, immediate_after_publish);
+        let mut pending = reactive_before_publish;
+        pending.extend(deferred_after_publish);
+        reactive_reactions.record(&frame_path, pending);
+    } else {
+        prepend(queue, after_publish);
+    }
 
     Ok(())
 }

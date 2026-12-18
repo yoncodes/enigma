@@ -122,7 +122,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn opcode_820_derives_damage_bonus_from_the_entity_hp_attribute() {
+    fn derives_damage_bonus_from_the_entity_hp_attribute() {
         crate::test_support::init_config();
         let mut managers = BattleManagers::seeded(&Fight {
             attacker: Some(FightTeam {

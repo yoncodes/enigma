@@ -33,15 +33,45 @@ impl BattleManagers {
                 || self.round_rule_fires.get(&key).copied().unwrap_or_default() < round_limit)
     }
 
+    pub(crate) fn remaining_round_rule_fires(
+        &self,
+        owner_uid: i64,
+        skill_id: i32,
+        limit_owner: crate::engine::skill::effect::RuleLimitOwner,
+        round_limit: i32,
+    ) -> Option<i32> {
+        if round_limit <= 0 {
+            return None;
+        }
+        let key = (owner_uid, skill_id, limit_owner);
+        let used = self.round_rule_fires.get(&key).copied().unwrap_or_default();
+        Some((round_limit - used).max(0))
+    }
+
+    #[cfg(test)]
     pub(crate) fn mark_rule_fired(
         &mut self,
         owner_uid: i64,
         skill_id: i32,
         limit_owner: crate::engine::skill::effect::RuleLimitOwner,
     ) {
+        self.mark_rule_fired_times(owner_uid, skill_id, limit_owner, 1);
+    }
+
+    pub(crate) fn mark_rule_fired_times(
+        &mut self,
+        owner_uid: i64,
+        skill_id: i32,
+        limit_owner: crate::engine::skill::effect::RuleLimitOwner,
+        times: i32,
+    ) {
+        let times = times.max(0);
+        if times == 0 {
+            return;
+        }
         let key = (owner_uid, skill_id, limit_owner);
-        *self.rule_fires.entry(key).or_default() += 1;
-        *self.round_rule_fires.entry(key).or_default() += 1;
+        *self.rule_fires.entry(key).or_default() += times;
+        *self.round_rule_fires.entry(key).or_default() += times;
     }
 
     pub fn can_fire_buff_act(

@@ -9,11 +9,11 @@ pub(super) fn numeric_ids(raw: &str) -> impl Iterator<Item = i32> + '_ {
 }
 
 pub fn configured_extra_kind(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::global().skill_extra_kind(skill_id)
-}
-
-pub fn configured_big_skill_point(skill_id: i32) -> i32 {
-    crate::catalog::BattleCatalog::global().skill_big_skill_point(skill_id)
+    crate::catalog::BattleCatalog::global()
+        .skill_extra_kind(skill_id)
+        .unwrap_or_else(|| {
+            panic!("missing skill_effect metadata for skill {skill_id} (extra kind)")
+        })
 }
 
 pub fn configured_is_big_skill(skill_id: i32) -> bool {
@@ -147,9 +147,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         }
     }
 
-    let raw_arity = behavior.matches('#').count();
-    let mut behavior = ParsedBehavior::from_spec(spec, behavior_args, behavior_values);
-    behavior.raw_arity = raw_arity;
+    let behavior = ParsedBehavior::from_spec(spec, behavior_args, behavior_values);
     let target_error = |raw: &str| SlotParseError::Target {
         raw: raw.to_owned(),
         opcode: behavior.spec.key.opcode,
@@ -157,6 +155,9 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
     };
     let definition = crate::engine::skill::behavior::registry::find(&behavior)
         .ok_or(SlotParseError::Behavior)?;
+    if !definition.supports_argument_cells(&behavior) {
+        return Err(SlotParseError::Behavior);
+    }
     if definition
         .supports
         .is_some_and(|supports| !supports(&behavior))
@@ -171,16 +172,10 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
     (definition.validate_config)(db, &behavior).map_err(SlotParseError::BehaviorConfig)?;
 
     let conditions = parse_conditions(db, condition);
-    let round_limit = crate::engine::skill::condition::lifecycle::team_entity_exit_limit(
+    let round_limit = crate::engine::skill::condition::registry::round_limit::effective_round_limit(
+        round_limit,
         &conditions,
-    )
-    .map_or(round_limit, |condition_limit| {
-        if round_limit > 0 {
-            round_limit.min(condition_limit)
-        } else {
-            condition_limit
-        }
-    });
+    );
     let compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile_configured(
         db,
         &conditions,
@@ -215,7 +210,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
             condition: *condition,
             reason: RuleIssueReason::UnsupportedConditionBehavior {
                 condition: *condition,
-                required: *required,
+                required,
             },
         });
     }
@@ -313,11 +308,7 @@ pub(super) fn parse_i32_list(raw: &str) -> Vec<i32> {
 }
 
 fn parse_parts(raw: &str) -> Vec<String> {
-    raw.split('#')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .map(str::to_owned)
-        .collect()
+    raw.split('#').map(str::trim).map(str::to_owned).collect()
 }
 
 pub(super) fn monster_model_skills(db: &GameDB, model_id: i32) -> Vec<i32> {

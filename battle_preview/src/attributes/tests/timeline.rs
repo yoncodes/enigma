@@ -28,6 +28,7 @@ fn capture_timeline_supplies_missing_battle_roster() {
         battle.join("HeroUpdatePush.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![hero(99)],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )
@@ -110,6 +111,7 @@ fn battles_outside_the_timeline_use_their_own_accounts_login() {
             "000007_HeroUpdatePush",
             serde_json::to_vec(&HeroUpdatePush {
                 hero_updates: vec![hero(43)],
+                hide_hero_uids: Vec::new(),
             })
             .unwrap(),
         ),
@@ -168,6 +170,7 @@ fn a_later_empty_roster_replaces_the_earlier_one() {
         common.join("capture_000003_HeroUpdatePush.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![hero(43)],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )
@@ -204,6 +207,7 @@ fn new_account_empty_roster_still_takes_hero_updates() {
         common.join("capture_000002_HeroUpdatePush.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![hero(42)],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )
@@ -469,6 +473,7 @@ fn unique_later_packet_resolves_repeated_battle_start() {
             common.join("capture_000003_HeroUpdatePush.json"),
             serde_json::to_vec(&HeroUpdatePush {
                 hero_updates: vec![updated.clone()],
+                hide_hero_uids: Vec::new(),
             })
             .unwrap(),
         )
@@ -534,6 +539,7 @@ fn unmatched_common_timeline_falls_back_to_local_build_metadata() {
         battle.join("HeroUpdatePush.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![hero(42)],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )
@@ -625,6 +631,7 @@ fn session_battle_uses_only_builds_captured_before_its_start() {
         common.join("20260927_080200_000_000003_HeroUpdatePush.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![hero(43)],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )

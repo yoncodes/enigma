@@ -24,7 +24,10 @@ buff_act_definitions! {
         scoped_runtime: buff_act::be_attack_add_buff::rule_ops,
         supports: buff_act::be_attack_add_buff::supports,
         references: buff_act::be_attack_add_buff::references,
-        effect_route: (209, 0), description_required: true;
+        effect_route: (209, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1038, "BeAttackAddBuff"), &[EffectType::None as i32])
+            .with_untagged_grant_marker());
     (1153, "NarcissusCounterDamageImmune") => RippleBalance,
         effect_time_subscription: false, supports: buff_act::ripple_balance::supports,
         state_consumer: true, initial_state: ZeroInteger,
@@ -153,7 +156,7 @@ buff_act_definitions! {
             .with_untagged_grant_marker());
     (726, "Burn") => Burn, stat_read: OnTrigger,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
+        supports: |_| true, healing_taken: buff_act::registry::HealingTaken::Lowest(buff_act::damage_over_time::burn_healing_taken), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
     (728, "ChangeRemoveBuffUseSkillParam") => ChangeRemoveBuffUseSkillParam,
         effect_time_subscription: false,
         supports: buff_act::change_remove_buff_use_skill_param::supports,
@@ -197,6 +200,10 @@ buff_act_definitions! {
     (810, "LockPoison") => LockPoison,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(810, "LockPoison"), &[EffectType::Lockpoison as i32])
+            .with_untagged_grant_marker());
+    (831, "PrecisionRegion") => PrecisionRegion,
+        effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(831, "PrecisionRegion"), &[EffectType::Precisionregion as i32])
             .with_untagged_grant_marker());
     (809, "ProbabilityAddBuff") => ProbabilityStatusGrant,
         event: EventKind::AllyAction, source: Owner, team: Same,
@@ -253,8 +260,14 @@ buff_act_definitions! {
         supports: buff_act::add_to_buff_entity::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(745, "AddToBuffEntity"), &[]));
     (766, "AddToBuffEntity2") => AddToBuffEntity2,
-        runtime: |context| buff_act::add_to_buff_entity_2::rule_ops(context.subscriber, context.event?),
-        supports: buff_act::add_to_buff_entity_2::supports;
+        frame: SubscriberFramePublishAfter,
+        scoped_runtime: |context| buff_act::add_to_buff_entity_2::scoped_rule_ops(
+            context.managers,
+            context.subscriber,
+            context.event?,
+        ),
+        supports: buff_act::add_to_buff_entity_2::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(766, "AddToBuffEntity2"), &[EffectType::None as i32]));
     (767, "AttrFixFromInjuryBank") => AttrFixFromInjuryBank, effect_time_subscription: false, stat_read: OnGrant,
         supports: |args| matches!(args, [attr, rate, base]
             if crate::engine::entity::attr::AttrId::from_raw(*attr)
@@ -402,7 +415,11 @@ buff_act_definitions! {
             &[],
         ).with_initial_state_refresh_projection());
     (822, "LayerMasterHalo") => LayerMasterHalo, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(822, "LayerMasterHalo"), &[EffectType::Layermasterhalo as i32]));
-    (825, "ConsumeBuffContinueChannel") => ConsumeBuffContinueChannel, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(825, "ConsumeBuffContinueChannel"), &[EffectType::None as i32]));
+    (825, "ConsumeBuffContinueChannel") => ConsumeBuffContinueChannel,
+        scoped_runtime: buff_act::consume_buff_continue_channel::rule_ops,
+        supports: buff_act::consume_buff_continue_channel::supports,
+        references: references_for_feature,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(825, "ConsumeBuffContinueChannel"), &[EffectType::None as i32]));
     (826, "LockBulletCountDecr") => LockBulletCountDecr,
         effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true,
@@ -410,8 +427,8 @@ buff_act_definitions! {
     (827, "Bullet") => Bullet,
         events: [EventKind::BuffFeatureTriggered],
         source: Applier,
-        timing: AfterSkill,
-        timings: [EventKind::BuffFeatureTriggered => AfterHitObservers],
+        timing: AfterHitSkills,
+        timings: [EventKind::BuffFeatureTriggered => BeforeAfterHitObservers],
         scoped_runtime: buff_act::bullet::reaction,
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
+        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
 }

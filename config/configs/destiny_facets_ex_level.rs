@@ -14,6 +14,7 @@ pub struct DestinyFacetsExLevel {
     pub hero_id: i32,
     #[serde(rename = "passiveSkill")]
     pub passive_skill: String,
+    pub qteid: i32,
     #[serde(rename = "skillEx")]
     pub skill_ex: i32,
     #[serde(rename = "skillGroup1")]

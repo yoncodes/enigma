@@ -312,3 +312,46 @@ fn conduit_child_target_updates_both_anchors_without_replacing_them() {
         }
     ));
 }
+
+#[test]
+fn ancestor_reactive_skills_walks_only_strict_event_skill_ancestors() {
+    let mut frames = Vec::new();
+    let active_root = push_root(
+        &mut frames,
+        FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 100,
+            card_index: 1,
+            target_uid: Some(-1),
+        },
+        FrameTrigger::Active,
+    );
+    let reactive = push_child(
+        &mut frames,
+        &active_root,
+        FrameOwner::Skill {
+            source_uid: 37,
+            skill_id: 306601951,
+            card_index: 0,
+            target_uid: Some(-1),
+        },
+        FrameTrigger::Event(BattleEvent::AllyAction(Default::default())),
+    );
+    let child_cast = push_child(
+        &mut frames,
+        &reactive,
+        FrameOwner::Skill {
+            source_uid: 37,
+            skill_id: 306601851,
+            card_index: 0,
+            target_uid: Some(-1),
+        },
+        FrameTrigger::Active,
+    );
+
+    assert_eq!(ancestor_reactive_skills(&frames, &reactive), Vec::new());
+    assert_eq!(
+        ancestor_reactive_skills(&frames, &child_cast),
+        vec![(37, 306601951)]
+    );
+}

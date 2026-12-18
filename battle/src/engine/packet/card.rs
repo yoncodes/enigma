@@ -391,7 +391,7 @@ impl CardPacket {
         let card = wire_card(card);
         ActEffect {
             target_id: card.uid,
-            effect_type: Some(EffectType::Spcardadd as i32),
+            effect_type: Some(EffectType::Addhandcard as i32),
             card_info: Some(card),
             team_type: Some(team_type),
             ..Default::default()

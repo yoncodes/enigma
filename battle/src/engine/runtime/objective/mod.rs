@@ -62,7 +62,10 @@ impl ObjectiveProgress {
                 continue;
             };
             terminal_action = Some(action);
-            if action.mode != SkillExecutionMode::Active {
+            if !matches!(
+                action.mode,
+                SkillExecutionMode::Active | SkillExecutionMode::ExtraRound
+            ) {
                 continue;
             }
             ultimates += i32::from(catalog.is_big_skill(action.skill_id));
@@ -74,7 +77,10 @@ impl ObjectiveProgress {
         self.finishing_action = terminal_action
             .filter(|action| {
                 ended_by_player
-                    && action.mode == SkillExecutionMode::Active
+                    && matches!(
+                        action.mode,
+                        SkillExecutionMode::Active | SkillExecutionMode::ExtraRound
+                    )
                     && action.kill_count > 0
             })
             .map(|action| FinishingAction {

@@ -54,7 +54,7 @@ pub(crate) fn credits(managers: &BattleManagers, hit: &HpChanges) -> Vec<Credit>
         .into_iter()
         .filter_map(|feature| {
             let definition = registry::find(feature.act_id()?, &feature.act_type)?;
-            let route = definition.state.shield_hit?;
+            let route = definition.state.hooks.shield_hit?;
             (route.handler)(managers, &feature, hit, definition.key)
         })
         .collect()

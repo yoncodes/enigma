@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn monitor_continue_channel_requires_complete_positive_operands() {
+    crate::test_support::init_config();
+
+    for (raw, expected) in [
+        ("1024#31260141#31260171#31260151#31260161", true),
+        ("1024#31260141#31260171#31260151", false),
+        ("1024#31260141#31260171#31260151#0", false),
+        ("1024#31260141#31260171#31260151#31260161#31260161", false),
+    ] {
+        let feature = resolve_feature(config::try_get(), raw).unwrap();
+        assert_eq!(
+            feature.arguments_supported, expected,
+            "arguments_supported mismatch for {raw}"
+        );
+    }
+}
+
+#[test]
 fn bendith_rules_keep_distinct_exact_routes_and_structured_support() {
     crate::test_support::init_config();
     let replacement = find(1138, "ReplaceEntitySkillGroup").unwrap();

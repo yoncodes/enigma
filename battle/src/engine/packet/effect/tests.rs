@@ -444,7 +444,7 @@ fn buff_update_and_delete_preserve_manager_snapshot_without_scalar_buff_id() {
         target_uid: 10,
         before,
         after: after.clone(),
-        added_type_total: None,
+        added_totals: None,
     })];
     let delete = [EffectPacket::buff_delete(&BuffRemoveResult {
         target_uid: 10,
@@ -519,7 +519,7 @@ fn duration_only_refresh_does_not_emit_an_attribute_marker() {
             target_uid: 10,
             before,
             after,
-            added_type_total: None,
+            added_totals: None,
         }],
         rejected: None,
         fanout: Vec::new(),
@@ -709,7 +709,7 @@ fn stack_consumption_does_not_emit_an_attribute_marker() {
             target_uid: 10,
             before,
             after,
-            added_type_total: None,
+            added_totals: None,
         }],
         rejected: None,
         fanout: Vec::new(),
@@ -746,7 +746,7 @@ fn stack_refresh_emits_configured_refresh_markers() {
             target_uid: 10,
             before,
             after,
-            added_type_total: None,
+            added_totals: None,
         }],
         rejected: None,
         fanout: Vec::new(),
@@ -775,4 +775,34 @@ fn scene_change_updates_the_scene_parameter_before_switching() {
     assert_eq!(parameter.reserve_str.as_deref(), Some("16#14501"));
     assert_eq!(change.effect_type, Some(EffectType::Changescene as i32));
     assert_eq!(change.effect_num, Some(14501));
+}
+
+#[test]
+fn channel_buff_grants_emit_add_none_marker_after_buff_add() {
+    use crate::engine::manager::{buff::BuffManager, hp::HpManager};
+
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    for buff_id in [31070131, 31280115, 31350122] {
+        let mut manager = BuffManager::default();
+        manager.seed(&sonettobuf::Fight {
+            version: Some(7),
+            ..Default::default()
+        });
+        let granted = manager.add_replacing_excluded(&hp, 10, 10, buff_id, 0);
+        let effects = EffectPacket::buff_changes(&granted);
+        assert_eq!(
+            effects
+                .iter()
+                .map(|effect| effect.effect_type)
+                .collect::<Vec<_>>(),
+            vec![
+                Some(EffectType::Buffadd as i32),
+                Some(EffectType::None as i32),
+            ],
+            "unexpected wire markers for buff {buff_id}"
+        );
+        assert_eq!(effects[1].target_id, Some(10));
+        assert_eq!(effects[1].config_effect, Some(0));
+    }
 }

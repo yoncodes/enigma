@@ -336,6 +336,7 @@ pub struct MaxHpChange {
 pub struct SharedHurt {
     pub consumed: crate::engine::manager::buff::BuffChanges,
     pub shares: Vec<HpChanges>,
+    pub damage_from: HurtDamageFromType,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -394,6 +395,24 @@ impl HpChanges {
                 .hp
                 .and_then(|change| change.hurt)
                 .is_some_and(|hurt| hurt.is_crit)
+    }
+
+    pub(crate) fn critical_primary_damage(&self) -> bool {
+        self.damage
+            .is_some_and(|record| record.effect_kind == DamageEffectKind::Critical)
+            || self.hp.and_then(|change| change.hurt).is_some_and(|hurt| {
+                hurt.is_crit
+                    && hurt.hurt_effect_type
+                        != sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+            })
+    }
+
+    pub(crate) fn critical_origin_damage(&self) -> bool {
+        self.hp.and_then(|change| change.hurt).is_some_and(|hurt| {
+            hurt.is_crit
+                && hurt.hurt_effect_type
+                    == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+        })
     }
 
     /// Every HP change this commit made: ShareHurt shares first, then this change.
@@ -479,10 +498,7 @@ impl HpChanges {
                     action_receipts: Vec::new(),
                     amount,
                     share_count,
-                    damage_from: self
-                        .damage
-                        .map(|damage| damage.hurt.damage_from)
-                        .expect("shared damage event requires parent damage provenance"),
+                    damage_from: shared.damage_from,
                 });
             }
         }

@@ -183,7 +183,7 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                     phase,
                     buff_act::registry::runtime_publication(act_id, &feature.act_type, event),
                 )
-                .with_timing(definition.runtime.timing_for(
+                .with_timing(definition.runtime.schedule.timing_for(
                     managers.catalog(),
                     feature.buff_id,
                     args,
@@ -632,20 +632,20 @@ pub fn for_setup_stage(
     stage: SetupStage,
     priority: i32,
 ) -> Vec<SetupSubscriber> {
-    collect_setup_stage(
+    collect_setup_stages(
         pool,
         managers,
         catalog,
-        stage,
-        priority,
+        &[(stage, priority)],
         None,
-        |slot, route_stage, team| {
+        |slot, route_stage, stage_priority, team, source| {
             Ok(slot
                 .compiled_setup_keys_for_owner(
                     route_stage,
-                    priority,
+                    stage_priority,
                     managers.fight_version(),
                     team,
+                    source,
                 )
                 .unwrap_or_default())
         },
@@ -653,6 +653,7 @@ pub fn for_setup_stage(
     .expect("legacy setup opcode lookup is infallible")
 }
 
+#[cfg(test)]
 pub fn for_compiled_setup_stage(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -661,56 +662,81 @@ pub fn for_compiled_setup_stage(
     priority: i32,
     round_start_team: Option<i32>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
-    collect_setup_stage(
+    for_compiled_setup_stages(
         pool,
         managers,
         catalog,
-        stage,
-        priority,
+        &[(stage, priority)],
         round_start_team,
-        |slot, route_stage, team| {
+    )
+}
+
+pub fn for_compiled_setup_stages(
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    stages: &[(SetupStage, i32)],
+    round_start_team: Option<i32>,
+) -> Result<Vec<SetupSubscriber>, SubscriberError> {
+    collect_setup_stages(
+        pool,
+        managers,
+        catalog,
+        stages,
+        round_start_team,
+        |slot, route_stage, priority, team, source| {
             slot.compiled_setup_keys_for_owner(
                 route_stage,
                 priority,
                 managers.fight_version(),
                 team,
+                source,
             )
         },
     )
 }
 
-fn collect_setup_stage(
+fn collect_setup_stages(
     pool: &TargetPool,
     managers: &BattleManagers,
     catalog: &SkillEffectCatalog,
-    stage: SetupStage,
-    priority: i32,
+    stages: &[(SetupStage, i32)],
     round_start_team: Option<i32>,
     mut keys: impl FnMut(
         &SkillEffectSlot,
         SetupStage,
+        i32,
         Option<i32>,
+        PassiveSourceKind,
     ) -> Result<Vec<DefinitionKey>, RouteError>,
 ) -> Result<Vec<SetupSubscriber>, SubscriberError> {
-    let route_stage = match stage {
+    let route_stage = |stage| match stage {
         SetupStage::DefenderArraySync => SetupStage::BuffSync,
         _ => stage,
     };
-    let split_array_sync = route_stage == SetupStage::BuffSync
+    let Some(&(primary_stage, _)) = stages.first() else {
+        return Ok(Vec::new());
+    };
+    let split_array_sync = stages
+        .iter()
+        .any(|&(stage, _)| route_stage(stage) == SetupStage::BuffSync)
         && managers.field.get(2).is_some()
         && managers.fight_version() == FightVersion::V7;
-    if !split_array_sync && stage == SetupStage::DefenderArraySync {
+    if !split_array_sync && stages.len() == 1 && primary_stage == SetupStage::DefenderArraySync {
         return Ok(Vec::new());
     }
     let version_seven = managers.fight_version() == FightVersion::V7;
-    let opening_entry = stage == SetupStage::EnterFight && version_seven;
+    let opening_entry =
+        stages.len() == 1 && primary_stage == SetupStage::EnterFight && version_seven;
     let opposing_array = round_start_team
         .filter(|_| {
             version_seven
-                && matches!(
-                    stage,
-                    SetupStage::RoundStartCondition | SetupStage::RoundStartLate
-                )
+                && stages.iter().any(|&(stage, _)| {
+                    matches!(
+                        stage,
+                        SetupStage::RoundStartCondition | SetupStage::RoundStartLate
+                    )
+                })
         })
         .and_then(|team| magic_circle::opposing_round_start_skills(team, managers));
     let mut skills = Vec::new();
@@ -718,7 +744,7 @@ fn collect_setup_stage(
         let mut sources = if split_array_sync || opening_entry {
             entity_skill_sources(entity, pool, managers)
         } else if version_seven {
-            setup_skill_owners(entity, pool, managers, catalog, stage, priority)
+            setup_skill_owners(entity, pool, managers, catalog, stages)
         } else {
             entity_skill_owners(entity, pool, managers)
         };
@@ -775,12 +801,6 @@ fn collect_setup_stage(
     let mut occurrences = std::collections::HashMap::new();
     for skill in skills {
         let (owner_uid, skill_id) = skill.identity();
-        if let Some(array_skills) = &array_skills
-            && array_skills.contains(&(owner_uid, skill_id))
-                != (stage == SetupStage::DefenderArraySync)
-        {
-            continue;
-        }
         let effect = catalog.get(skill_id).ok_or(SubscriberError::MissingSkill {
             owner_uid,
             skill_id,
@@ -794,41 +814,58 @@ fn collect_setup_stage(
         } else {
             0
         };
+        let passive_source = if skill.source == SkillSource::Tuning {
+            PassiveSourceKind::Tuning
+        } else {
+            PassiveSourceKind::Unknown
+        };
         for (slot_index, slot) in effect.slots.iter().enumerate() {
-            for key in keys(slot, route_stage, pool.team_type(owner_uid))
-                .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
-            {
-                if matches!(skill.source, SkillSource::EnemyArray(_))
-                    && !magic_circle::supports_opposing_setup(key)
+            for &(stage, priority) in stages {
+                let route_stage = route_stage(stage);
+                if let Some(array_skills) = &array_skills
+                    && route_stage == SetupStage::BuffSync
+                    && array_skills.contains(&(owner_uid, skill_id))
+                        != (stage == SetupStage::DefenderArraySync)
                 {
                     continue;
                 }
-                let occurrence =
-                    if key == condition_registry::ENTER_FIGHT_KEY || repeats_owned_setup(key) {
-                        owned_occurrence
-                    } else {
-                        0
-                    };
-                let subscriber = SetupSubscriber {
-                    owner_uid,
-                    skill_id,
-                    passive_source: if skill.source == SkillSource::Tuning {
-                        PassiveSourceKind::Tuning
-                    } else {
-                        PassiveSourceKind::Unknown
-                    },
-                    occurrence,
-                    enemy_array_side_uid: match skill.source {
-                        SkillSource::EnemyArray(side_uid) => Some(side_uid),
-                        _ => None,
-                    },
-                    slot_index,
-                    stage: route_stage,
+                for key in keys(
+                    slot,
+                    route_stage,
                     priority,
-                    key,
-                };
-                if !subscribers.contains(&subscriber) {
-                    subscribers.push(subscriber);
+                    pool.team_type(owner_uid),
+                    passive_source,
+                )
+                .map_err(|route| SubscriberError::UncompiledRoute { skill_id, route })?
+                {
+                    if matches!(skill.source, SkillSource::EnemyArray(_))
+                        && !magic_circle::supports_opposing_setup(key)
+                    {
+                        continue;
+                    }
+                    let occurrence =
+                        if key == condition_registry::ENTER_FIGHT_KEY || repeats_owned_setup(key) {
+                            owned_occurrence
+                        } else {
+                            0
+                        };
+                    let subscriber = SetupSubscriber {
+                        owner_uid,
+                        skill_id,
+                        passive_source,
+                        occurrence,
+                        enemy_array_side_uid: match skill.source {
+                            SkillSource::EnemyArray(side_uid) => Some(side_uid),
+                            _ => None,
+                        },
+                        slot_index,
+                        stage: route_stage,
+                        priority,
+                        key,
+                    };
+                    if !subscribers.contains(&subscriber) {
+                        subscribers.push(subscriber);
+                    }
                 }
             }
         }
@@ -907,8 +944,7 @@ fn setup_skill_owners(
     pool: &TargetPool,
     managers: &BattleManagers,
     catalog: &SkillEffectCatalog,
-    stage: SetupStage,
-    priority: i32,
+    stages: &[(SetupStage, i32)],
 ) -> Vec<OwnedSkill> {
     let mut skills = entity_skill_sources(entity, pool, managers);
     let mut seen = std::collections::HashSet::new();
@@ -917,9 +953,11 @@ fn setup_skill_owners(
             || (skill.source == SkillSource::EntityPassive
                 && catalog.get(skill.skill_id).is_some_and(|effect| {
                     effect.slots.iter().any(|slot| {
-                        slot.setup_keys(stage, priority)
-                            .into_iter()
-                            .any(repeats_owned_setup)
+                        stages.iter().any(|&(stage, priority)| {
+                            slot.setup_keys(stage, priority)
+                                .into_iter()
+                                .any(repeats_owned_setup)
+                        })
                     })
                 }))
     });
@@ -937,13 +975,17 @@ fn entity_skill_sources(
     pool: &TargetPool,
     managers: &BattleManagers,
 ) -> Vec<OwnedSkill> {
+    let qte_active = managers.qte.is_active();
+    let catalog_data = managers.catalog();
     let mut skills = managers
         .entity
         .passive_skills(entity.uid)
         .filter(|_| !managers.passives_disabled(entity.uid))
         .into_iter()
         .flatten()
-        .map(|&skill_id| OwnedSkill {
+        .copied()
+        .filter(|&skill_id| !qte_active || !catalog_data.is_qte_block(skill_id))
+        .map(|skill_id| OwnedSkill {
             owner_uid: entity.uid,
             skill_id,
             source: SkillSource::EntityPassive,

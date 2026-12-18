@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::{
     manager::card::{CardSetup, HandCardRankUp},
     runtime::record::FrameTrigger,
+    skill::effect::SkillEffectCatalog,
 };
 
 #[test]
@@ -101,6 +102,7 @@ fn hand_rank_change_projects_the_committed_card_and_resource_state() {
             origin,
             owner_uid: 10,
             hand_index: 0,
+            target_rank: None,
         }))
         .unwrap();
 
@@ -130,6 +132,7 @@ fn hand_rank_change_projects_the_committed_card_and_resource_state() {
             origin: behavior_origin,
             owner_uid: 10,
             hand_index: 0,
+            target_rank: None,
         }))
         .unwrap();
     let behavior_effects =
@@ -240,6 +243,7 @@ fn buff_act_hand_rank_change_projects_marker_then_card_change_with_zero_config()
             origin,
             owner_uid: 10,
             hand_index: 0,
+            target_rank: None,
         }))
         .unwrap();
     let frame = SemanticFrame {
@@ -253,12 +257,7 @@ fn buff_act_hand_rank_change_projects_marker_then_card_change_with_zero_config()
         trigger: FrameTrigger::Active,
         items: vec![
             FrameItem::Change(Box::new(BattleChange::BuffFeatureMarker(
-                BuffMarkerResult {
-                    target_uid: 10,
-                    effect_type: EffectType::Cardleveladd as i32,
-                    effect_num: 5021,
-                    buff_act_id: 701,
-                },
+                BuffMarkerResult::new(10, EffectType::Cardleveladd as i32, 5021, 701),
             ))),
             FrameItem::Change(Box::new(BattleChange::Card(Box::new(changes)))),
         ],
@@ -283,6 +282,149 @@ fn buff_act_hand_rank_change_projects_marker_then_card_change_with_zero_config()
     );
     assert_eq!(effects[1].effect_num, Some(30650212));
     assert_eq!(effects[1].config_effect, Some(0));
+}
+
+#[test]
+fn card_level_change_zero_count_raises_eligible_hand_cards_to_rank_three() {
+    use crate::engine::runtime::determinism::RoundDeterminism;
+    use crate::engine::skill::action::SkillModifiers;
+    use crate::engine::{
+        manager::card::CardSetup,
+        skill::{
+            behavior::{BehaviorOpContext, rule_ops},
+            rule::output::{BattleCommand, RuleOp},
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+
+    // Hymn of Ascension 108280053 slot 1 is `50011#1#0#2`: mode 1, count 0
+    // (all eligible cards), target 101. Staff of the Dikastes 8290813 slot 1 is
+    // the same shape. V7 B20/B21 show one final-rank receipt per eligible card.
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [108280053], []);
+    let effect = catalog.get(108280053).unwrap_or_else(|| {
+        panic!("catalog must admit skill_effect 108280053 from config admission")
+    });
+    let [slot] = effect.slots.as_slice() else {
+        panic!(
+            "expected exactly one slot for 108280053, got {}",
+            effect.slots.len()
+        );
+    };
+    assert_eq!(slot.behavior.slot, 1);
+    assert_eq!(slot.behavior.spec.key.opcode, 50011);
+    assert_eq!(slot.behavior.spec.key.type_name, "CardLevelChange");
+    assert_eq!(slot.behavior.args, vec![1, 0, 2]);
+    let behavior = &slot.behavior;
+
+    // Seed a mock roster with real Rhiannon groups and an ally.
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3146),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![31460111, 31460112, 31460113],
+                    skill_group2: vec![31460121, 31460122, 31460123],
+                    ex_skill: Some(31460131),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    model_id: Some(3104),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![31040111, 31040112, 31040113],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let card = |uid, skill_id, temp_card| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        temp_card: Some(temp_card),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![
+                card(10, 31460111, false), // rank 1, eligible
+                card(10, 31460112, false), // rank 2, eligible
+                card(10, 31460113, false), // rank 3, not eligible (already at target)
+                card(10, 31460121, true),  // temporary, not eligible
+                card(10, 31460131, false), // Rhiannon Ultimate, untouched by this opcode
+                card(20, 31040111, false), // different owner, not eligible
+            ],
+            draw_pile: Vec::new(),
+            deck_num: 6,
+        }))
+        .unwrap();
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+
+    let ops = rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        behavior,
+    )
+    .expect("CardLevelChange [1,0,2] must emit ops");
+
+    // Assert positions/final IDs: only rank 1 and rank 2 cards are eligible.
+    let mut rank_up_indices = Vec::new();
+    let mut effects = Vec::new();
+    for op in &ops {
+        if let RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(up))) = op {
+            rank_up_indices.push(up.hand_index);
+            let changes = managers.execute_card(CardCommand::RankUpHand(*up)).unwrap();
+            effects
+                .extend(project_change_for_test(&BattleChange::Card(Box::new(changes))).unwrap());
+        }
+    }
+    assert_eq!(rank_up_indices, vec![0, 1]);
+    // Rank 1 card upgraded to rank 3 (31460113), rank 2 card upgraded to rank 3 (31460113).
+    assert_eq!(managers.card.hand()[0].skill_id, Some(31460113));
+    assert_eq!(managers.card.hand()[1].skill_id, Some(31460113));
+    // Unchanged: rank 3 card, temporary card, Rhiannon Ultimate, different owner card.
+    assert_eq!(managers.card.hand()[2].skill_id, Some(31460113));
+    assert_eq!(managers.card.hand()[3].skill_id, Some(31460121));
+    assert_eq!(managers.card.hand()[4].skill_id, Some(31460131));
+    assert_eq!(managers.card.hand()[5].skill_id, Some(31040111));
+    // One receipt per eligible card (2 total).
+    assert_eq!(ops.len(), 2);
+    assert_eq!(effects.len(), 2);
+    assert_eq!(
+        effects
+            .iter()
+            .map(|effect| effect.target_id)
+            .collect::<Vec<_>>(),
+        vec![Some(1), Some(2)]
+    );
+    assert!(effects.iter().all(|effect| {
+        effect.effect_type == Some(EffectType::Cardlevelchange as i32)
+            && effect.effect_num == Some(31460113)
+            && effect.config_effect == Some(50011)
+    }));
 }
 
 #[test]

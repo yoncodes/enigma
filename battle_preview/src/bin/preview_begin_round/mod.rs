@@ -6,7 +6,10 @@ use std::{
 use anyhow::Context;
 use battle::tooling::{
     damage_tracing_enabled,
-    replay::{ClothSkillType, ReplayBattle, seed_observed_redeal},
+    replay::{
+        ClothSkillType, QteAllyBuffChoice, ReplayBattle, resync_observed_state,
+        seed_observed_redeal,
+    },
     scan::effect_catalog,
 };
 use battle_preview::{
@@ -19,7 +22,8 @@ use battle_preview::{
 };
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundReply, BeginRoundRequest, Fight, FightRound,
-    FightStep, UseClothSkillReply, UseClothSkillRequest, effect_type_enum::EffectType,
+    FightStep, UseClothSkillReply, UseClothSkillRequest, UseQteSkillRequest,
+    effect_type_enum::EffectType,
 };
 
 mod ally_aim;
@@ -652,6 +656,16 @@ fn replay_rounds(
                 &mut card_roll,
             )?;
             let (request, captured) = evidence?;
+            let qte_replies = replay_qte_inputs(
+                &round.qtes,
+                0,
+                &mut runtime,
+                resync,
+                &mut resynced,
+                &mut export,
+                index,
+            )?;
+            record_captured(&mut captured_history, qte_replies);
             for (offset, cloth) in round.cloth.iter().enumerate() {
                 let replies = replay_cloth_input(
                     std::slice::from_ref(cloth),
@@ -663,6 +677,16 @@ fn replay_rounds(
                     index,
                 )?;
                 record_captured(&mut captured_history, replies);
+                let qte_replies = replay_qte_inputs(
+                    &round.qtes,
+                    offset + 1,
+                    &mut runtime,
+                    resync,
+                    &mut resynced,
+                    &mut export,
+                    index,
+                )?;
+                record_captured(&mut captured_history, qte_replies);
                 replay_auto_inputs(
                     round,
                     offset + 1,
@@ -802,6 +826,108 @@ fn replay_auto_inputs(
     Ok(())
 }
 
+fn qte_skill_request(path: &Path) -> anyhow::Result<UseQteSkillRequest> {
+    let mut request: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    normalize_live_json(&mut request);
+    Ok(serde_json::from_value(request)?)
+}
+
+fn replay_qte_inputs(
+    qtes: &[capture::CapturedQte],
+    after_cloth: usize,
+    runtime: &mut ReplayBattle,
+    resync: bool,
+    resynced: &mut bool,
+    export: &mut Option<&mut DamageExport>,
+    round: i32,
+) -> anyhow::Result<Vec<Option<FightRound>>> {
+    let mut replies = Vec::new();
+    for qte in qtes.iter().filter(|qte| qte.after_cloth == after_cloth) {
+        let enter_captured = qte.enter_reply.as_deref().map(captured_round).transpose()?;
+        replies.push(enter_captured.clone());
+        if let Some(captured) = enter_captured.as_ref() {
+            seed_action_determinism(runtime, effect_catalog::global(), captured);
+        }
+        let _ = DamageExport::phase(
+            export,
+            "qte_enter",
+            round,
+            &qte.enter_request,
+            |reply: &FightRound| Some(reply),
+            || runtime.enter_qte_round(),
+        )?
+        .map_err(io::Error::other)?;
+        if resync && let Some(captured) = enter_captured.as_ref() {
+            let changes = resync_observed_state(runtime, captured).map_err(io::Error::other)?;
+            for change in &changes {
+                eprintln!(
+                    "  resync after qte enter {}: {change}",
+                    qte.enter_request.display()
+                );
+            }
+            *resynced |= !changes.is_empty();
+        }
+        for skill in &qte.skills {
+            let request = qte_skill_request(&skill.request)?;
+            let from_id = request.from_id.ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{} missing fromId", skill.request.display()),
+                )
+            })?;
+            let to_id = request.to_id.unwrap_or_default();
+            let skill_captured = skill.reply.as_deref().map(captured_round).transpose()?;
+            replies.push(skill_captured.clone());
+            if let Some(captured) = skill_captured.as_ref() {
+                seed_action_determinism(runtime, effect_catalog::global(), captured);
+                let choices = runtime
+                    .active_qte_ally_buff_carriers(from_id)
+                    .into_iter()
+                    .map(|(owner_uid, buff_id)| QteAllyBuffChoice {
+                        owner_uid,
+                        buff_id,
+                        granted: nested_steps(captured).any(|step| {
+                            step.act_effect.iter().any(|effect| {
+                                matches!(
+                                    effect.effect_type,
+                                    Some(kind)
+                                        if kind == EffectType::Buffadd as i32
+                                            || kind == EffectType::Buffupdate as i32
+                                ) && effect.target_id == Some(owner_uid)
+                                    && effect.buff.as_ref().and_then(|buff| buff.buff_id)
+                                        == Some(buff_id)
+                            })
+                        }),
+                    })
+                    .collect::<Vec<_>>();
+                runtime.seed_qte_ally_buff_choices(choices);
+            } else {
+                runtime.seed_qte_ally_buff_choices([]);
+            }
+            let _ = DamageExport::phase(
+                export,
+                "qte_skill",
+                round,
+                &skill.request,
+                |reply: &FightRound| Some(reply),
+                || runtime.use_qte_skill(from_id, to_id),
+            )?
+            .map_err(io::Error::other)?;
+            if resync && let Some(captured) = skill_captured.as_ref() {
+                let changes = resync_observed_state(runtime, captured).map_err(io::Error::other)?;
+                for change in &changes {
+                    eprintln!(
+                        "  resync after qte skill {}: {change}",
+                        skill.request.display()
+                    );
+                }
+                *resynced |= !changes.is_empty();
+            }
+        }
+    }
+    Ok(replies)
+}
+
 fn cloth_request(path: &Path) -> anyhow::Result<UseClothSkillRequest> {
     let mut request: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
     normalize_live_json(&mut request);
@@ -822,9 +948,7 @@ fn resync_round(
     index: i32,
     captured: &FightRound,
 ) -> anyhow::Result<bool> {
-    let changes = runtime
-        .resync_observed_state(captured)
-        .map_err(io::Error::other)?;
+    let changes = resync_observed_state(runtime, captured).map_err(io::Error::other)?;
     for change in &changes {
         eprintln!("  resync after round {index}: {change}");
     }
@@ -874,9 +998,7 @@ fn replay_cloth_input(
             });
         }
         if resync && let Some(captured) = captured.as_ref() {
-            let changes = runtime
-                .resync_observed_state(captured)
-                .map_err(io::Error::other)?;
+            let changes = resync_observed_state(runtime, captured).map_err(io::Error::other)?;
             for change in &changes {
                 eprintln!("  resync after cloth {}: {change}", input.request.display());
             }

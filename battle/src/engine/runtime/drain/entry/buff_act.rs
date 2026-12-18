@@ -141,8 +141,8 @@ fn run_owned_buff_act_groups(
                 | RuleOp::DebitUltimate { .. }
                 | RuleOp::PayDelegatedUltimate { .. }
                 | RuleOp::PaidSkillStarted(_)
-                | RuleOp::BuffFeatureMarker { .. }
-                | RuleOp::EffectMarker { .. }
+                | RuleOp::BuffFeatureMarker(_)
+                | RuleOp::EffectMarker(_)
                 | RuleOp::CopyPreview { .. }
                 | RuleOp::SceneChange { .. }
                 | RuleOp::BuffActTrigger(_)

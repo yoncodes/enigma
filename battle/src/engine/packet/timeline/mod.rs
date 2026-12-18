@@ -100,13 +100,23 @@ fn project_frame(
             skill_id,
             card_index,
             target_uid,
-        } => Ok(Some(normalize_framed_step(EffectPacket::skill_fight_step(
-            *skill_id,
-            *source_uid,
-            target_uid.unwrap_or_default(),
-            *card_index,
-            effects,
-        )))),
+        } => {
+            let mut step = normalize_framed_step(EffectPacket::skill_fight_step(
+                *skill_id,
+                *source_uid,
+                target_uid.unwrap_or_default(),
+                *card_index,
+                effects,
+            ));
+            if frame
+                .items
+                .iter()
+                .any(|item| matches!(item, FrameItem::Cue(RoundCue::FakeTimeline)))
+            {
+                step.fake_timeline = Some(true);
+            }
+            Ok(Some(step))
+        }
         FrameOwner::ConduitSkill {
             source_uid,
             skill_id,
@@ -435,6 +445,7 @@ fn project_change(
             .then(EffectPacket::emitter_create)
             .into_iter()
             .collect(),
+        BattleChange::Qte(change) => EffectPacket::qte_effect(change),
         BattleChange::NuoDiKa(change) => vec![EffectPacket::nuo_di_ka_channel(*change)],
         BattleChange::Conduit(change) => conduit::project_conduit(change),
         BattleChange::Card(changes) => card::project_card(changes, wire.version)?,
@@ -685,7 +696,7 @@ fn magic_circle_snapshot(
 
 fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
     match cue {
-        RoundCue::CastStep => Vec::new(),
+        RoundCue::CastStep | RoundCue::FakeTimeline => Vec::new(),
         RoundCue::EnterFightDeal => vec![CardPacket::enter_fight_deal()],
         RoundCue::ClearUniversalCard => vec![EffectPacket::clear_universal_card()],
         RoundCue::DealCard1 => vec![CardPacket::deal_card1()],

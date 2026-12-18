@@ -322,7 +322,7 @@ impl BuffManager {
                     RemoveSnapshot::Preserve,
                 )?),
             ),
-            BuffCommand::RemoveDetonated(remove) => (
+            BuffCommand::RemoveDetonated(remove) | BuffCommand::RemoveConsumedRiposte(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(
                     remove,
@@ -385,6 +385,20 @@ impl BuffManager {
                     RemoveSnapshot::ClearDuration,
                 )?),
             ),
+            BuffCommand::EndChannelIfBuffAbsent {
+                remove,
+                required_buff_id,
+            } => {
+                if required_buff_id <= 0 {
+                    return Err(BuffCommandError::InvalidRemove);
+                }
+                let target_uid = remove.target_uid;
+                let mut plan = self.plan_remove(remove, 0, false, RemoveSnapshot::ClearDuration)?;
+                if self.buff_id_amount(target_uid, required_buff_id) > 0 {
+                    plan.buff_uids.clear();
+                }
+                (remove.origin, BuffPlanAction::Remove(plan))
+            }
             BuffCommand::CompleteSelection(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(
@@ -401,6 +415,15 @@ impl BuffManager {
                     0,
                     false,
                     RemoveSnapshot::ClearAmount,
+                )?),
+            ),
+            BuffCommand::DeactivateCastLocalDamage(remove) => (
+                remove.origin,
+                BuffPlanAction::Remove(self.plan_remove(
+                    remove,
+                    0,
+                    false,
+                    RemoveSnapshot::ClearLayerAndCount,
                 )?),
             ),
             BuffCommand::ExpireAction(remove) => (
@@ -569,6 +592,7 @@ impl BuffManager {
                         target_uid: update.target_uid,
                         marker_ids: update.marker_ids,
                         count: update.count,
+                        publication: update.publication,
                     }),
                 )
             }

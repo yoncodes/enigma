@@ -31,6 +31,21 @@ pub(super) struct CapturedRound {
     pub reply: PathBuf,
     pub autos: Vec<CapturedAuto>,
     pub cloth: Vec<CapturedCloth>,
+    pub qtes: Vec<CapturedQte>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) struct CapturedQte {
+    pub enter_request: PathBuf,
+    pub enter_reply: Option<PathBuf>,
+    pub skills: Vec<CapturedQteSkill>,
+    pub after_cloth: usize,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) struct CapturedQteSkill {
+    pub request: PathBuf,
+    pub reply: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -68,7 +83,7 @@ impl CapturedBattle {
         .into_iter()
         .find(|path| path.exists());
         let legacy = super::uses_legacy_round_names(round_path);
-        let rounds = super::round_indices(round_path, i32::MAX)?
+        let mut rounds = super::round_indices(round_path, i32::MAX)?
             .into_iter()
             .map(|index| {
                 let (request, reply) = if legacy {
@@ -88,9 +103,34 @@ impl CapturedBattle {
                     reply: parent.join(reply),
                     autos: auto_input(parent, index).into_iter().collect(),
                     cloth: cloth_inputs(parent, index)?,
+                    qtes: Vec::new(),
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;
+        if let Some(session) = common_session_battle(parent, &start)?
+            && session.rounds.iter().any(|round| !round.qtes.is_empty())
+        {
+            for round in &mut rounds {
+                if let Some(session_round) = session
+                    .rounds
+                    .iter()
+                    .find(|candidate| candidate.index == round.index && !candidate.qtes.is_empty())
+                    && round.reply.exists()
+                    && session_round.reply.exists()
+                    && files_equal(&session_round.reply, &round.reply)?
+                {
+                    round.qtes = session_round
+                        .qtes
+                        .iter()
+                        .cloned()
+                        .map(|mut qte| {
+                            qte.after_cloth = qte.after_cloth.min(round.cloth.len());
+                            qte
+                        })
+                        .collect();
+                }
+            }
+        }
         Ok(Self {
             start,
             start_request,
@@ -188,6 +228,7 @@ fn split_session(files: &[PathBuf]) -> Vec<CapturedBattle> {
     let mut request = None;
     let mut auto_request = None;
     let mut autos = Vec::new();
+    let mut qtes: Vec<CapturedQte> = Vec::new();
     for file in files {
         let Some(command) = command(file) else {
             continue;
@@ -202,6 +243,7 @@ fn split_session(files: &[PathBuf]) -> Vec<CapturedBattle> {
                 request = None;
                 auto_request = None;
                 autos.clear();
+                qtes.clear();
                 current = Some(CapturedBattle {
                     start: file.clone(),
                     start_request: last_start_request.take(),
@@ -230,6 +272,36 @@ fn split_session(files: &[PathBuf]) -> Vec<CapturedBattle> {
                     });
                 }
             }
+            "EnterQTERoundRequest" if current.is_some() => qtes.push(CapturedQte {
+                enter_request: file.clone(),
+                enter_reply: None,
+                skills: Vec::new(),
+                after_cloth: cloth.len(),
+            }),
+            "EnterQTERoundReply" if current.is_some() => {
+                if let Some(qte) = qtes.iter_mut().rev().find(|qte| qte.enter_reply.is_none()) {
+                    qte.enter_reply = Some(file.clone());
+                }
+            }
+            "UseQTESkillRequest" if current.is_some() => {
+                if let Some(active) = qtes.last_mut() {
+                    active.skills.push(CapturedQteSkill {
+                        request: file.clone(),
+                        reply: None,
+                    });
+                }
+            }
+            "UseQTESkillReply" if current.is_some() => {
+                if let Some(active) = qtes.last_mut()
+                    && let Some(skill) = active
+                        .skills
+                        .iter_mut()
+                        .rev()
+                        .find(|skill| skill.reply.is_none())
+                {
+                    skill.reply = Some(file.clone());
+                }
+            }
             "BeginRoundRequest" if current.is_some() => request = Some(file.clone()),
             "BeginRoundReply" => {
                 if let (Some(battle), Some(request)) = (current.as_mut(), request.take()) {
@@ -240,10 +312,12 @@ fn split_session(files: &[PathBuf]) -> Vec<CapturedBattle> {
                         reply: file.clone(),
                         autos: std::mem::take(&mut autos),
                         cloth: std::mem::take(&mut cloth),
+                        qtes: std::mem::take(&mut qtes),
                     });
                 }
                 auto_request = None;
                 autos.clear();
+                qtes.clear();
             }
             "EndFightRequest" | "EndFightPush" | "EndFightReply" => {
                 battles.extend(current.take());
@@ -301,6 +375,46 @@ fn cloth_inputs(parent: &Path, round_index: i32) -> io::Result<Vec<CapturedCloth
             reply: replies.get(index).cloned(),
         })
         .collect())
+}
+
+fn common_session_battle(parent: &Path, start: &Path) -> io::Result<Option<CapturedBattle>> {
+    let Some(common) = parent
+        .parent()
+        .and_then(Path::parent)
+        .map(|root| root.join("common"))
+        .filter(|path| path.is_dir())
+    else {
+        return Ok(None);
+    };
+    if !start.exists() {
+        return Ok(None);
+    }
+    let mut files = fs::read_dir(common)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .collect::<Vec<_>>();
+    files.sort();
+    let mut matched = None;
+    for candidate in split_session(&files) {
+        if candidate.start.exists()
+            && files_equal(&candidate.start, start)?
+            && matched.replace(candidate).is_some()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("ambiguous common start reply: {}", start.display()),
+            ));
+        }
+    }
+    Ok(matched)
+}
+
+fn files_equal(a: &Path, b: &Path) -> io::Result<bool> {
+    Ok(fs::metadata(a)?.len() == fs::metadata(b)?.len() && fs::read(a)? == fs::read(b)?)
 }
 
 fn common_cloth_request(parent: &Path, reply: &Path) -> io::Result<Option<PathBuf>> {

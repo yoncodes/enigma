@@ -30,7 +30,7 @@ impl PostActionRefillPlan {
 impl RefillSlots {
     pub(crate) fn capture(managers: &BattleManagers, pool: &TargetPool) -> Self {
         let card_mechanic = CardMechanic;
-        let ignores_draw_limit = card_mechanic.round_draw_waiver(managers);
+        let ignores_draw_limit = card_mechanic.round_draw_waiver(managers, pool);
         let exempt_ultimate =
             |card| card_mechanic.entity_ultimate_ignores_limit(managers, pool, card);
         let committed =

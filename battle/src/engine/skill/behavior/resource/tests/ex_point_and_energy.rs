@@ -246,7 +246,7 @@ fn committed_card_ranks_scale_the_configured_power_gain() {
     }
     managers
         .execute_card(crate::engine::manager::card::CardCommand::QueueUseCard(
-            crate::engine::manager::card::CardQueueUse {
+            Box::new(crate::engine::manager::card::CardQueueUse {
                 origin: crate::engine::skill::rule::CommandOrigin {
                     domain: crate::engine::skill::rule::RuleDomain::Behavior,
                     key: crate::engine::skill::rule::DefinitionKey::new(60070, "AddUseSkillCard"),
@@ -261,7 +261,7 @@ fn committed_card_ranks_scale_the_configured_power_gain() {
                 source_skill_id: 370001010,
                 reserve_id: 0,
                 action: None,
-            },
+            }),
         ))
         .unwrap();
     let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);

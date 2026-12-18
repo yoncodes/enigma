@@ -515,3 +515,39 @@ fn wangqi_update_emits_one_config_derived_level_transaction() {
         &ParsedBehavior::new(60270, "UpdateWangQiMagicCircle", vec![2],)
     ));
 }
+
+#[test]
+fn parse_initial_electric_field_args_requires_two_add_magic_circle_arguments() {
+    assert_eq!(
+        parse_initial_electric_field_args(&ParsedBehavior::new(
+            50019,
+            "AddMagicCircle",
+            vec![30001, 1]
+        )),
+        Some((30001, 1))
+    );
+    assert_eq!(
+        parse_initial_electric_field_args(&ParsedBehavior::new(
+            50019,
+            "AddMagicCircle",
+            vec![30001]
+        )),
+        None
+    );
+    assert_eq!(
+        parse_initial_electric_field_args(&ParsedBehavior::new(
+            50019,
+            "AddMagicCircle",
+            vec![30001, 1, 2]
+        )),
+        None
+    );
+    assert_eq!(
+        parse_initial_electric_field_args(&ParsedBehavior::new(
+            50036,
+            "ChangeEnergy",
+            vec![30001, 1]
+        )),
+        None
+    );
+}

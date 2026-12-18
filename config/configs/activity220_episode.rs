@@ -11,6 +11,8 @@ pub struct Activity220Episode {
     pub disactive_episode_ids: String,
     #[serde(rename = "episodeId")]
     pub episode_id: i32,
+    #[serde(rename = "fightEpisodeId")]
+    pub fight_episode_id: i32,
     #[serde(rename = "gameId")]
     pub game_id: i32,
     pub name: String,

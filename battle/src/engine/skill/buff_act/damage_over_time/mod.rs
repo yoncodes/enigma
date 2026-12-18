@@ -105,12 +105,14 @@ pub fn damage_rule_ops(
                 .or_else(|| wire.markers(super::wire::WirePhase::Add).first())
         })
     {
-        ops.push(RuleOp::BuffFeatureMarker {
-            target_uid: subscriber.owner_uid,
-            effect_type: *effect_type,
-            effect_num: subscriber.buff_id,
-            buff_act_id: subscriber.key.definition.opcode,
-        });
+        ops.push(RuleOp::BuffFeatureMarker(
+            crate::engine::manager::buff::BuffMarkerResult::new(
+                subscriber.owner_uid,
+                *effect_type,
+                subscriber.buff_id,
+                subscriber.key.definition.opcode,
+            ),
+        ));
     }
     ops.push(damage);
     ops
@@ -386,6 +388,14 @@ fn settled_layer(kind: DamageOverTimeKind, args: &[i32], current: i32) -> Option
         DamageOverTimeKind::Dot => None,
         DamageOverTimeKind::Poison => None,
     }
+}
+
+// Burn's first argument is its Healing Taken reduction, which does not stack.
+pub(crate) fn burn_healing_taken(
+    feature: &crate::engine::manager::buff::ActiveBuffFeature,
+    _missing_permille: i32,
+) -> Option<i32> {
+    feature.values.get(1).map(|value| value.saturating_neg())
 }
 
 #[cfg(test)]

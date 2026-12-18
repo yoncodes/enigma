@@ -818,6 +818,11 @@ fn round_start_buff_type_thresholds_keep_their_exact_late_lanes() {
             priority: 0,
         })
     );
+    assert_eq!(
+        find_key(537104, "HasTypeIdBuffTotalCountMoreThan")
+            .map(|definition| definition.defender_setup_after_power_clear),
+        Some(true)
+    );
 }
 
 #[test]
@@ -1113,7 +1118,7 @@ fn force_field_condition_keeps_its_exact_psychube_route() {
 #[test]
 fn loop_chain_thresholds_keep_their_three_exact_events() {
     for (opcode, event) in [
-        (535214, EventKind::TargetAttacked),
+        (535214, EventKind::AllyAction),
         (535215, EventKind::AllyAction),
         (535303, EventKind::RoundEndEntitySettlement),
     ] {
@@ -1122,6 +1127,23 @@ fn loop_chain_thresholds_keep_their_three_exact_events() {
             Some(ConditionRole::Trigger { event, phase: None })
         );
     }
+    assert_eq!(
+        find_key(535214, "TypeIdBuffCountMoreThan")
+            .map(|definition| definition.skill_action_observer),
+        Some(SkillActionObserver::OpposingTeam)
+    );
+    assert_eq!(
+        find_key(535214, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::Immediate))
+    );
+    assert_eq!(
+        find_key(535215, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::AfterAction))
+    );
+    assert_eq!(
+        find_key(535303, "TypeIdBuffCountMoreThan").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::Immediate))
+    );
     assert!(find_key(535216, "TypeIdBuffCountMoreThan").is_none());
 }
 
@@ -1172,5 +1194,60 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
     assert_eq!(
         attack_modifier_side(&[nested]),
         Some(AttackModifierSide::IncomingTarget)
+    );
+}
+
+#[test]
+fn per_team_entity_exit_count_batches_after_settlement_and_targets_owner() {
+    for opcode in [613026, 613403] {
+        let definition = find_key(opcode, "PerTeamEntityExitCount").unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Trigger {
+                event: EventKind::EntityDied,
+                phase: None,
+            }
+        );
+        assert_eq!(
+            definition.reaction_timing,
+            ReactionTimingPolicy::Fixed(ReactionTiming::AfterSettlement)
+        );
+        assert_eq!(
+            definition.reaction_multiplicity,
+            ReactionMultiplicity::OncePerEventBatch
+        );
+        assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+    }
+}
+
+#[test]
+fn round_start_post_sync_has_buff_id_keeps_its_stage_and_evaluates() {
+    use crate::engine::skill::condition::{buff::BuffConditionMode, parse_conditions};
+
+    crate::test_support::init_config();
+    let definition = find_key(191041, "HasBuffId").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStart,
+            priority: 3,
+        }
+    );
+    assert!(definition.filters_behavior_targets);
+    assert_eq!(
+        parse(191041, "HasBuffId", &["31550002".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Present,
+            buff_ids: vec![31550002],
+        })
+    );
+    let expr = parse_conditions(config::configs::get(), "191041#31550002&191041#31550006!");
+    assert_eq!(expr.len(), 2);
+    assert_eq!(
+        expr[1].kind,
+        ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Absent,
+            buff_ids: vec![31550006],
+        }
     );
 }

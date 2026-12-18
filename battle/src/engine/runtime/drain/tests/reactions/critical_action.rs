@@ -53,7 +53,7 @@ fn measure_rewards_one_completed_allied_critical_action() {
                 mode: SkillExecutionMode::Active,
                 direct_criticals: crate::engine::skill::action::DirectCriticals {
                     damage: crit_count > 0,
-                    heal: false,
+                    ..Default::default()
                 },
                 ..Default::default()
             }),

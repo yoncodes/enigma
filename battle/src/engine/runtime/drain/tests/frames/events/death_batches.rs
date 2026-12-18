@@ -359,12 +359,12 @@ fn deferred_same_owner_batches_share_one_final_completion() {
         crate::engine::event::kind::EventKind::SkillAction,
     ));
     let queued = |buff_act_id| QueuedOp {
-        op: RuleOp::BuffFeatureMarker {
-            target_uid: 10,
-            effect_type: 357,
-            effect_num: 1,
+        op: RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+            10,
+            357,
+            1,
             buff_act_id,
-        },
+        )),
         trigger: trigger.clone(),
         skill_execution: None,
         frame_path: None,

@@ -112,3 +112,91 @@ fn assert_welding_grant(welding_id: i32, arc_id: i32) {
     assert_eq!(managers.buff.buff_id_amount(1, arc_id), 3);
     assert_eq!(managers.buff.buff_id_amount(2, arc_id), 0);
 }
+
+#[test]
+fn welding_grant_projects_both_untagged_none_markers_before_monster_label() {
+    use crate::engine::{
+        manager::{
+            BattleManagers,
+            buff::{BuffCommand, BuffGrant},
+        },
+        packet::timeline::project_test,
+        runtime::{determinism::RoundDeterminism, drain::run_command_group},
+        skill::{
+            effect::catalog,
+            rule::{
+                CommandOrigin, DefinitionKey, RuleDomain,
+                output::{BattleCommand, RuleOp},
+            },
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                model_id: Some(3132),
+                entity_type: Some(1),
+                current_hp: Some(5000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(5000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let grant = BuffGrant {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "AddBuff"),
+        },
+        source_uid: 1,
+        target_uid: -1,
+        buff_id: 31320129,
+        amount: None,
+        occurrences: 1,
+        child_uid_reservations: 0,
+    };
+    let result = run_command_group(
+        &mut managers,
+        &pool,
+        catalog::global(),
+        &mut determinism,
+        TargetContext::default(),
+        [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+            grant,
+        )))],
+    )
+    .unwrap();
+    let steps = project_test(&result.frames).unwrap();
+    let effects: Vec<_> = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .collect();
+    let effect_types: Vec<_> = effects.iter().map(|effect| effect.effect_type).collect();
+    assert_eq!(
+        effect_types,
+        vec![
+            Some(EffectType::Buffadd as i32),
+            Some(EffectType::None as i32),
+            Some(EffectType::None as i32),
+            Some(EffectType::Monsterlabelbuff as i32),
+        ]
+    );
+    assert!(matches!(effects[1].buff_act_id, None | Some(0)));
+    assert!(matches!(effects[2].buff_act_id, None | Some(0)));
+}

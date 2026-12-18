@@ -2,6 +2,7 @@ mod assist;
 mod card;
 mod cloth;
 mod info;
+mod role_badge;
 
 pub use info::level_up_rewards;
 

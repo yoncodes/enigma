@@ -92,12 +92,7 @@ pub(crate) fn plan(
             params: Some(format!("{act}#{next}#{}", state.cap)),
             act_info: None,
         }),
-        marker: BuffMarkerResult {
-            target_uid: uid,
-            effect_type: *marker,
-            effect_num: stored,
-            buff_act_id: 0,
-        },
+        marker: BuffMarkerResult::new(uid, *marker, stored, 0),
         heals: heal_commands,
         remaining_crossings: usize::try_from(remaining_crossings)
             .map_err(|_| HpCommandError::InvalidHpLossState)?,

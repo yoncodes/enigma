@@ -41,6 +41,7 @@ pub mod power_queue_rank;
 mod power_skill_rate;
 pub mod precast;
 pub mod prepare_skill;
+pub mod qte;
 pub(crate) mod queue_rank_by_tag;
 mod queue_rank_next;
 pub mod rate;

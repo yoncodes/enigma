@@ -1,10 +1,10 @@
-use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, effect_type_enum::EffectType};
 
 use super::*;
 use crate::engine::{
     entity::attr::AttrId,
     manager::{
-        buff::BuffGrant,
+        buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
         field::{FieldDefinition, FieldOperation, FieldThreshold},
     },
     skill::rule::{DefinitionKey, RuleDomain},
@@ -95,6 +95,7 @@ fn transfer_commits_buff_consumption_and_field_progress_together() {
 fn transfer_consumes_configured_extra_value_and_adds_it_to_progress() {
     crate::test_support::init_config();
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
@@ -170,11 +171,23 @@ fn transfer_consumes_configured_extra_value_and_adds_it_to_progress() {
     assert_eq!(managers.buff.buff_id_or_type_amount(10, 31430141), 0);
     assert_eq!(managers.field.get(1).unwrap().progress, 11);
     assert_eq!(changes.buffs.len(), 2);
+    assert_eq!(changes.buffs[0].change.removed.len(), 1);
+    assert_eq!(changes.buffs[1].change.removed.len(), 1);
+    let normal_dynamo_delete = crate::engine::packet::effect::EffectPacket::buff_delete(
+        &changes.buffs[0].change.removed[0],
+    );
+    let ciphertext_delete = crate::engine::packet::effect::EffectPacket::buff_delete(
+        &changes.buffs[1].change.removed[0],
+    );
+    assert_eq!(normal_dynamo_delete.buff.as_ref().unwrap().uid, Some(2));
+    assert_eq!(normal_dynamo_delete.buff.as_ref().unwrap().layer, Some(0));
+    assert_eq!(ciphertext_delete.buff.as_ref().unwrap().uid, Some(3));
+    assert_eq!(ciphertext_delete.buff.as_ref().unwrap().layer, Some(0));
     assert_eq!(changes.field.applied_delta, 11);
 }
 
 #[test]
-fn allied_extra_transfer_records_and_snapshots_team_attributes() {
+fn team_extra_transfer_records_carrier_and_ally_and_snapshots_team_attributes() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -274,7 +287,7 @@ fn allied_extra_transfer_records_and_snapshots_team_attributes() {
         },
     )
     .unwrap();
-    assert_eq!(managers.buff.act_value(4, 1128), 0);
+    assert_eq!(managers.buff.act_value(4, 1128), 5);
 
     execute(
         &mut managers,
@@ -287,7 +300,7 @@ fn allied_extra_transfer_records_and_snapshots_team_attributes() {
         },
     )
     .unwrap();
-    assert_eq!(managers.buff.act_value(4, 1128), 5);
+    assert_eq!(managers.buff.act_value(4, 1128), 10);
 
     let changes = managers
         .execute_buff(BuffCommand::Grant(BuffGrant {
@@ -302,9 +315,26 @@ fn allied_extra_transfer_records_and_snapshots_team_attributes() {
         .unwrap();
     let added = changes.change.added.unwrap();
     assert_eq!(added.buff.act_info[0].act_id, Some(1127));
-    assert_eq!(added.buff.act_info[0].param, vec![100]);
+    assert_eq!(added.buff.act_info[0].param, vec![200]);
+    assert!(
+        added
+            .markers
+            .iter()
+            .any(|marker| marker.effect_type == EffectType::Attr as i32)
+    );
     for uid in [10, 20] {
-        assert_eq!(managers.buff.attribute_delta(uid, AttrId::DmgBonus), 100);
+        assert_eq!(managers.buff.attribute_delta(uid, AttrId::DmgBonus), 200);
         assert_eq!(managers.buff.attribute_delta(uid, AttrId::CriticalDmg), 200);
     }
+
+    let removal = managers
+        .execute_buff(BuffCommand::Remove(BuffRemove {
+            origin: ORIGIN,
+            target_uid: 10,
+            selector: BuffRemoveSelector::IdOrType(31430131),
+        }))
+        .unwrap();
+    assert_eq!(removal.change.removed.len(), 1);
+    assert!(removal.refresh_wire.is_empty());
+    assert!(removal.act_info_markers.is_empty());
 }

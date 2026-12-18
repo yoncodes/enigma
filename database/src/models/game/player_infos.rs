@@ -44,6 +44,7 @@ impl From<ShowHero> for sonettobuf::HeroSimpleInfo {
             rank: Some(h.rank),
             ex_skill_level: Some(h.ex_skill_level),
             skin: Some(h.skin),
+            wears: Vec::new(),
         }
     }
 }

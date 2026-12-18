@@ -550,8 +550,12 @@ fn a_gust_force_field_extra_action_opens_with_its_cost_and_forced_crit_marker() 
         let marker = position(&|op| {
             matches!(
                 op,
-                RuleOp::EffectMarker { target_uid: 10, effect_type, reserve_id: Some(-1), .. }
-                    if *effect_type == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32
+                RuleOp::EffectMarker(crate::engine::skill::rule::output::EffectMarker {
+                    target_uid: 10,
+                    effect_type,
+                    reserve_id: Some(-1),
+                    ..
+                }) if *effect_type == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32
             )
         });
         let own_effect = position(&|op| matches!(op, RuleOp::Command(BattleCommand::Buff(_))));
@@ -583,17 +587,17 @@ fn a_gust_force_field_extra_action_opens_with_its_cost_and_forced_crit_marker() 
     );
     assert!(unpaid_ops.iter().any(|emission| matches!(
         emission.op,
-        RuleOp::EffectMarker {
+        RuleOp::EffectMarker(crate::engine::skill::rule::output::EffectMarker {
             effect_type,
             reserve_id: Some(-1),
             ..
-        } if effect_type == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32
+        }) if effect_type == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32
     )));
     assert!(!unpaid_additional.is_empty());
     let (ops, _, _) = damage_phase(2, 1);
     assert!(
         !ops.iter()
-            .any(|emission| matches!(emission.op, RuleOp::EffectMarker { .. }))
+            .any(|emission| matches!(emission.op, RuleOp::EffectMarker(_)))
     );
 }
 
@@ -805,8 +809,10 @@ fn an_extra_action_resolves_its_extra_action_passives_before_the_force_field_cos
             .iter()
             .filter(|emission| matches!(
                 emission.op,
-                RuleOp::EffectMarker { effect_type, .. }
-                    if effect_type == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32
+                RuleOp::EffectMarker(crate::engine::skill::rule::output::EffectMarker {
+                    effect_type,
+                    ..
+                }) if effect_type == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32
             ))
             .count(),
         1

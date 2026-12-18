@@ -194,12 +194,12 @@ fn assert_terminal_receipt_scope(
         buff_id: 312451011,
         key,
     };
-    let marker = RuleOp::BuffFeatureMarker {
-        target_uid: -1,
-        effect_type: EffectType::Dot as i32,
-        effect_num: 312451011,
-        buff_act_id: 721,
-    };
+    let marker = RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+        -1,
+        EffectType::Dot as i32,
+        312451011,
+        721,
+    ));
     let sibling = RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
         origin: CommandOrigin {
             domain: RuleDomain::BuffAct,

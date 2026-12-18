@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::skill::condition::lifecycle;
 
 pub(super) fn condition_kind_matches(
     condition: &ParsedCondition,
@@ -69,6 +70,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::None(_) => condition.allows_active_skill(),
         ParsedConditionKind::BuffId { mode, buff_ids } => {
             buff::buff_id(mode, buff_ids, condition_targets, managers)
+        }
+        ParsedConditionKind::DirectBuffAdded { buff_ids } => {
+            buff::direct_buff_added(buff_ids, condition_targets, managers, context)
         }
         ParsedConditionKind::BuffIdCount {
             buff_ids,
@@ -472,12 +476,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::RejectedBuffIdOrType(id) => {
             context.rejected_buff_id == *id || context.rejected_buff_type_id == *id
         }
-        ParsedConditionKind::TeamEntityExited { .. } => managers.is_some_and(|managers| {
-            context.runtime_target_uid != 0
-                && managers.hp.current(context.runtime_target_uid) <= 0
-                && pool.source_is_attacker(source_uid)
-                    != pool.source_is_attacker(context.runtime_target_uid)
-        }),
+        ParsedConditionKind::TeamEntityExited { .. } => {
+            lifecycle::opposing_exit_count(source_uid, managers, pool, context) > 0
+        }
         ParsedConditionKind::MultiHpSegment(segment) => managers.is_some_and(|managers| {
             condition_targets
                 .iter()
@@ -539,6 +540,9 @@ pub(super) fn condition_kind_matches(
         },
         ParsedConditionKind::DeviceCast => actions::device_cast(source_uid, context),
         ParsedConditionKind::UseDeviceSkill => actions::use_device_skill(pool, context),
+        ParsedConditionKind::ActiveUseQteSkill => {
+            managers.is_some_and(|managers| managers.catalog().is_qte_skill(context.active_skill_id))
+        }
         ParsedConditionKind::SpecificSkill { group, rank } => {
             actions::specific_skill(group, rank, source_uid, pool, context)
         }

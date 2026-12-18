@@ -39,8 +39,9 @@ pub mod replay {
                 ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
                 CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
                 HandRankChoice, MoxieReductionResistanceChoice, PaidCardRankChoice,
-                PreviousCardRepeatRoll, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
-                SkillTargetChoice, StatusGrantObservation, UltimateRepeatTargets,
+                PreviousCardRepeatRoll, QteAllyBuffChoice, RandomBuffChoice,
+                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                StatusGrantObservation, UltimateRepeatTargets,
             },
         },
     };
@@ -130,6 +131,13 @@ pub mod replay {
         hand: &[sonettobuf::CardInfo],
     ) -> Result<(), String> {
         runtime.seed_observed_redeal(hand)
+    }
+
+    pub fn resync_observed_state(
+        runtime: &mut ReplayBattle,
+        captured: &sonettobuf::FightRound,
+    ) -> Result<Vec<String>, String> {
+        runtime.resync_observed_state(captured)
     }
 }
 

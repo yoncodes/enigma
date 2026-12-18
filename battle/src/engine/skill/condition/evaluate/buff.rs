@@ -45,6 +45,23 @@ pub(super) fn buff_id(
     }
 }
 
+pub(super) fn direct_buff_added(
+    buff_ids: &[i32],
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+    context: TargetContext,
+) -> bool {
+    if context.added_buff_id != 0 && context.direct_buff_addition.is_none() {
+        return false;
+    }
+    buff_id(
+        &BuffConditionMode::Present,
+        buff_ids,
+        condition_targets,
+        managers,
+    )
+}
+
 pub(super) fn buff_id_count(
     buff_ids: &[i32],
     compare: &ConditionCompare,

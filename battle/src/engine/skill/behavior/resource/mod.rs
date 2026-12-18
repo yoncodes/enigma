@@ -510,6 +510,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                         amount: context
                             .target
                             .critical_action_count
+                            .max(context.target.action_direct_criticals.count_with_origin())
                             .max(i32::from(context.target.action_crit_count > 0)),
                     },
                 },
@@ -621,7 +622,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                     target_uid: context.target_uid,
                     selector: BuffSelector::ExactId(parsed.consumed_buff_id),
                     amount: parsed.consume_amount,
-                    depleted: DepletedBuff::Remove,
+                    depleted: DepletedBuff::RemoveWithZeroLayer,
                 },
             ))));
             ops.extend(buff_owned_charge_ops(

@@ -9,7 +9,10 @@ impl BattleRuntime {
     /// self-owned buffs, and the next-round hand into managers so later rounds can replay past an
     /// earlier divergence.
     /// Never call this from the game server; resynced rounds are not parity evidence.
-    pub fn resync_observed_state(&mut self, captured: &FightRound) -> Result<Vec<String>, String> {
+    pub(crate) fn resync_observed_state(
+        &mut self,
+        captured: &FightRound,
+    ) -> Result<Vec<String>, String> {
         if self.round_state.is_finish != captured.is_finish.unwrap_or_default() {
             return Err(format!(
                 "finish state differs: generated={} captured={}",

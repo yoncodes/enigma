@@ -26,12 +26,12 @@ pub(super) fn apply(
             .filter(|target_uid| *target_uid != 0)
             .flat_map(|target_uid| {
                 [
-                    RuleOp::BuffFeatureMarker {
-                        target_uid: source_uid,
-                        effect_type: EffectType::None as i32,
-                        effect_num: subscriber.buff_id,
-                        buff_act_id: origin.key.opcode,
-                    },
+                    RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+                        source_uid,
+                        EffectType::None as i32,
+                        subscriber.buff_id,
+                        origin.key.opcode,
+                    )),
                     RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                         origin,
                         source_uid,

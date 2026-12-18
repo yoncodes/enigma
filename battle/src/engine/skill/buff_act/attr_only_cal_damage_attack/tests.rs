@@ -305,6 +305,64 @@ fn typed_be_attacked_attribute_matches_damage_type_before_consumption() {
 }
 
 #[test]
+fn typed_be_attacked_attribute_does_not_scale_with_remaining_effect_count() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(3),
+                    buff_id: Some(3062),
+                    from_uid: Some(-1),
+                    count: Some(4),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+
+    assert_eq!(
+        super::super::incoming_target_attack_attribute_delta(
+            &managers,
+            -1,
+            EntityDamageType::Mental,
+            true,
+            AttrId::DmgTakenReduction,
+        ),
+        300
+    );
+    assert_eq!(
+        super::super::incoming_target_attack_attribute_delta(
+            &managers,
+            -1,
+            EntityDamageType::Reality,
+            true,
+            AttrId::DmgTakenReduction,
+        ),
+        0
+    );
+    let ops = super::super::be_attacked_consumption_rule_ops(
+        &managers,
+        -1,
+        &[EntityDamageType::Mental],
+        true,
+    );
+    let [(_, op)] = ops.as_slice() else {
+        panic!("expected one typed charge consumption");
+    };
+    let mut events = crate::engine::event::bus::EventBus::default();
+    crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op.clone())
+        .unwrap();
+    assert_eq!(managers.buff.snapshot(-1, 3).unwrap().count, Some(3));
+}
+
+#[test]
 fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
     crate::test_support::init_config();
     let fight = Fight {

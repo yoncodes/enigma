@@ -16,6 +16,9 @@ pub fn supports(args: &[i32]) -> bool {
 }
 
 pub fn attribute_delta(feature: &ActiveBuffFeature, attr_id: AttrId, buffs: &BuffManager) -> i32 {
+    if !super::is_kind(feature, super::registry::BuffActKind::FixAttrBySubBuffLayer) {
+        return 0;
+    }
     let mut fields = feature.raw.split('#');
     let (Some(_), Some(required_buff)) = (fields.next(), fields.next()) else {
         return 0;

@@ -60,5 +60,18 @@ pub fn attribute_delta(
     primary.unwrap_or_default() + capped.unwrap_or_default()
 }
 
+pub fn layer_attribute_delta(
+    feature: &ActiveBuffFeature,
+    attr_id: AttrId,
+    buffs: &BuffManager,
+) -> i32 {
+    let scope = match super::feature_kind(feature) {
+        Some(super::registry::BuffActKind::AddAttrByOtherBuffLayer) => LayerScope::SourceOrOwner,
+        Some(super::registry::BuffActKind::AddAttrBySourceBuffLayer) => LayerScope::Source,
+        _ => return 0,
+    };
+    attribute_delta(feature, attr_id, buffs, scope)
+}
+
 #[cfg(test)]
 mod tests;

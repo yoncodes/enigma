@@ -250,9 +250,7 @@ fn a_refusing_buff_type_rejects_its_described_types_only_while_held() {
 }
 
 #[test]
-fn blood_debt_rejects_blood_quelled_until_it_expires() {
-    use crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT;
-
+fn blood_quelled_converts_to_blood_debt_without_unproven_refusal() {
     init_config();
     let mut manager = BuffManager::default();
     manager.seed(&Fight {
@@ -276,19 +274,11 @@ fn blood_debt_rejects_blood_quelled_until_it_expires() {
     }
     assert!(manager.has_buff_id(-1, 116330041));
 
-    let rejected = grant_stack(&mut manager).rejected.unwrap();
-    assert_eq!(rejected.blocker_buff_id(), 116330041);
-    assert_eq!(rejected.buff.layer, Some(1));
-    assert!(!manager.has_buff_id(-1, 116330040));
-
-    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
-    assert!(grant_stack(&mut manager).rejected.is_some());
-    manager.advance_durations(ROUND_END_ENTITY_SETTLEMENT);
-
-    assert!(!manager.has_buff_id(-1, 116330041));
-    let added = grant_stack(&mut manager).added.unwrap();
-    assert_eq!(added.buff.buff_id, Some(116330040));
-    assert_eq!(added.buff.layer, Some(1));
+    // Live V7 battle=116330001 (episode=13500418) emits BUFFREJECT for 116330040 under 116330041,
+    // but config and skill descriptions omit any exclusion; keep unblocked here until proven (#321).
+    let result = grant_stack(&mut manager);
+    assert!(result.rejected.is_none());
+    assert!(manager.has_buff_id(-1, 116330040));
 }
 
 #[test]
@@ -528,4 +518,67 @@ fn a_status_exclusion_grant_keeps_a_resident_that_cannot_be_removed() {
     assert_eq!(result.added.unwrap().buff.buff_id, Some(3120006));
     assert!(manager.has_buff_id(-1, 229103));
     assert!(manager.has_buff_id(-1, 3120006));
+}
+
+#[test]
+fn ex_point_overflow_snapshot_omits_sibling_attr_marker() {
+    init_config();
+    use crate::engine::{
+        packet::effect::EffectPacket,
+        skill::rule::{DefinitionKey, RuleDomain},
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1011),
+                    buff_id: Some(31570005),
+                    from_uid: Some(10),
+                    act_common_params: Some(String::new()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let changes = managers
+        .execute_buff(BuffCommand::BankExPointOverflow(BuffBankExPointOverflow {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(806, "ExPointOverflowBank"),
+            },
+            target_uid: 10,
+            buff_uid: 1011,
+            overflow: 1,
+            capacity: 5,
+        }))
+        .unwrap();
+
+    assert_eq!(changes.state_snapshot_wire.len(), 1);
+    assert_eq!(
+        changes.state_snapshot_wire[0].effect_type,
+        EffectType::Expointoverflowbank as i32
+    );
+    assert_eq!(changes.state_snapshot_wire[0].effect_num, 1);
+
+    let recorded = EffectPacket::recorded_buff_changes(&changes);
+    assert_eq!(
+        recorded
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::Expointoverflowbank as i32]
+    );
 }

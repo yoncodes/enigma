@@ -548,6 +548,15 @@ impl CardManager {
         self.deck.draw_pile()
     }
 
+    pub(crate) fn redeal_pool(&self) -> Vec<CardInfo> {
+        self.deck
+            .draw_pile()
+            .iter()
+            .chain(self.deck.discard_pile().iter())
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn ordered_draw(&self) -> Option<&CardInfo> {
         (self.deck.ordered_draws() > 0)
             .then(|| self.draw_pile().first())
@@ -616,6 +625,7 @@ impl CardManager {
             let owner_uid = replacement.uid.unwrap_or_default();
             let skill_id = replacement.skill_id.unwrap_or_default();
             replacement.skill_id = Some(redeal_skill(&self.rank_up, owner_uid, skill_id, rank));
+            replacement.energy = card.energy;
             *card = replacement;
         }
     }

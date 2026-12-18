@@ -1,7 +1,10 @@
 use super::*;
 use crate::engine::{
     event::payload::BuffExpiry,
-    skill::{behavior::registry::DIRECT_DISPEL_KEY, rule::RuleDomain},
+    skill::{
+        behavior::registry::{DIRECT_DISPEL_KEY, FORCE_DISPEL_KEY},
+        rule::RuleDomain,
+    },
 };
 
 impl BuffManager {
@@ -114,7 +117,7 @@ impl BuffManager {
                                 return Vec::new();
                             };
                             let mut removed = if origin.domain == RuleDomain::Behavior
-                                && origin.key == DIRECT_DISPEL_KEY
+                                && matches!(origin.key, DIRECT_DISPEL_KEY | FORCE_DISPEL_KEY)
                             {
                                 self.dispel_at(index, plan.config_effect)
                             } else {
@@ -128,6 +131,10 @@ impl BuffManager {
                                     RemoveSnapshot::Preserve => {}
                                     RemoveSnapshot::ClearAmount => {
                                         result.buff.layer = Some(0);
+                                    }
+                                    RemoveSnapshot::ClearLayerAndCount => {
+                                        result.buff.layer = Some(0);
+                                        result.buff.count = Some(0);
                                     }
                                     RemoveSnapshot::ClearCount => {
                                         result.buff.count = Some(0);
@@ -298,21 +305,38 @@ impl BuffManager {
                     ..Default::default()
                 },
             ),
-            BuffPlanAction::AddSpecialCount(plan) => BuffChanges::new(
-                catalog,
-                origin,
-                BuffReplaceResult {
-                    removed: Vec::new(),
-                    added: None,
-                    refreshed: self.add_special_count(
-                        plan.target_uid,
-                        &plan.marker_ids,
-                        plan.count,
-                    ),
-                    rejected: None,
-                    fanout: Vec::new(),
-                },
-            ),
+            BuffPlanAction::AddSpecialCount(plan) => {
+                let refreshed =
+                    self.add_special_count(plan.target_uid, &plan.marker_ids, plan.count);
+                let decryption_key = match (plan.publication, refreshed.is_empty()) {
+                    (_, true) | (SpecialCountPublication::CountOnly, false) => None,
+                    (SpecialCountPublication::DecryptionKey, false) => {
+                        Some(DecryptionKeyReceipt::RoundEnd(plan.target_uid))
+                    }
+                    (SpecialCountPublication::FieldLevelDecryptionKey, false) => {
+                        Some(DecryptionKeyReceipt::FieldLevel(plan.target_uid))
+                    }
+                    (SpecialCountPublication::AnalysisEntryDecryptionKey { marker_uid }, false) => {
+                        refreshed
+                            .iter()
+                            .any(|refresh| refresh.after.uid == Some(marker_uid))
+                            .then_some(DecryptionKeyReceipt::AnalysisEntry(plan.target_uid))
+                    }
+                };
+                let mut changes = BuffChanges::new(
+                    catalog,
+                    origin,
+                    BuffReplaceResult {
+                        removed: Vec::new(),
+                        added: None,
+                        refreshed,
+                        rejected: None,
+                        fanout: Vec::new(),
+                    },
+                );
+                changes.decryption_key = decryption_key;
+                changes
+            }
             BuffPlanAction::ReserveChildUids(plan) => {
                 for uid in plan.uids {
                     super::uid_policy::commit(self, plan.target_uid, uid);
@@ -435,6 +459,10 @@ impl BuffManager {
             .excluded_uids
             .iter()
             .flat_map(|uid| self.delete(plan.route.target_uid, *uid))
+            .map(|mut removed| {
+                removed.buff.duration = Some(0);
+                removed
+            })
             .collect::<Vec<_>>();
         planned_removed.extend(
             plan.replacement_uids

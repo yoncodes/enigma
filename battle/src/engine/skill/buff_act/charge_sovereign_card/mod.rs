@@ -74,6 +74,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Result<Vec<BuffActRuleOp>, 
         || !matches!(
             action.mode,
             SkillExecutionMode::Active
+                | SkillExecutionMode::ExtraRound
                 | SkillExecutionMode::Synchronization
                 | SkillExecutionMode::DeviceCard
         )

@@ -166,8 +166,8 @@ fn origin_damage_by_buff_group_counts_instances_and_genesis_modifiers() {
                 origin::OriginRuntime {
                     managers: &managers,
                     pool: &pool,
-                    skill_id: 0,
                     performs_extra_action: false,
+                    origin_damage_rate_bonus: 0,
                 },
                 &[],
                 false,
@@ -229,8 +229,8 @@ fn team_attribute_origin_damage_sums_each_main_allys_current_missing_hp() {
             origin::OriginRuntime {
                 managers: &managers,
                 pool: &pool,
-                skill_id: 0,
                 performs_extra_action: false,
+                origin_damage_rate_bonus: 0,
             },
             &behavior,
         ),

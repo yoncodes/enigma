@@ -316,3 +316,138 @@ fn round_end_transmission_summons_both_combatants_in_one_cast() {
         BattleEvent::ExPointChanged(change) if change.target_uid == -1
     )));
 }
+
+#[test]
+fn reactive_combatant_summon_places_enter_fight_reactions_as_siblings_of_the_summon_cast() {
+    use crate::engine::{
+        runtime::{change::BattleChange, record::FrameItem},
+        skill::action::{SkillActionEvent, SkillExecutionMode, SkillPhase},
+    };
+
+    let (pool, mut managers, mut catalog) = entry_halo_summon_fixture(7);
+    deploy_poison_array(&mut managers);
+    let mut effect = catalog.get(100).unwrap().clone();
+    effect.slots.extend([
+        SkillEffectSlot::new(
+            ParsedBehavior::new(60008, "Summon", vec![116330100, 3]),
+            TargetRequest::self_only(),
+        ),
+        SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![401301]),
+            TargetRequest::self_only(),
+        ),
+    ]);
+    catalog.insert(effect);
+
+    let mut frames = Vec::new();
+    let parent_action = push_root(
+        &mut frames,
+        FrameOwner::Skill {
+            source_uid: -1,
+            skill_id: 200,
+            card_index: 1,
+            target_uid: Some(10),
+        },
+        FrameTrigger::Active,
+    );
+    let trigger_event = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
+        source_uid: -1,
+        card_index: 1,
+        target_uid: 10,
+        skill_id: 200,
+        is_attack: false,
+        target_uids: vec![10],
+        attacked_target_uids: Vec::new(),
+        phase: SkillPhase::AfterHit,
+        skill_slot: 0,
+        rank: 1,
+        skill_type: 0,
+        effect_tag: 0,
+        assassinate: false,
+        ignore_riposte: false,
+        damage_amount: 0,
+        kill_count: 0,
+        crit_count: 0,
+        guard_break_count: 0,
+        additional_moxie: 0,
+        extra_skill_kind: 0,
+        mode: SkillExecutionMode::Active,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
+        team_injury_count_round: 0,
+        card_enchants: Vec::new(),
+        buff_additions: Default::default(),
+    });
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Skill(entry_halo_summon()),
+        trigger: SkillOpTrigger::Event(trigger_event),
+        skill_execution: None,
+        frame_path: None,
+        parent_path: Some(parent_action),
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    // No EnterFight frames leak out to the root past the parent active action.
+    assert_eq!(result.frames.len(), 1);
+    let FrameItem::Child(cast) = &result.frames[0].items[0] else {
+        panic!("expected the reactive summon cast inside the active skill frame");
+    };
+    let spawns: Vec<_> = cast
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Entity(change) => Some(change.entity.uid),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spawns, [Some(-2), Some(-3)]);
+
+    let sibling_frames: Vec<_> = result.frames[0].items[1..]
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Child(frame) => match frame.owner {
+                FrameOwner::Skill {
+                    source_uid,
+                    skill_id,
+                    ..
+                } => Some((source_uid, skill_id)),
+                FrameOwner::BuffRule { .. } => Some((0, 0)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sibling_frames,
+        [
+            (-2, 109320245),
+            (-2, 109330114),
+            (0, 0),
+            (-3, 109320245),
+            (-3, 109330114),
+            (0, 0),
+        ]
+    );
+}

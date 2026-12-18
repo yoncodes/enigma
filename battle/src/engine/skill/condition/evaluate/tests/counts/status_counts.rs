@@ -254,6 +254,22 @@ fn visible_status_thresholds_evaluate_targets_without_team_aggregation() {
     assert_eq!(managers.buff.visible_buff_status_type_count(10, &[1, 5]), 5);
     assert_eq!(managers.buff.visible_buff_status_type_count(11, &[1, 5]), 7);
     assert!(conditions_match(
+        &[exact_condition(43203, "HasTypeBuffLessThan", &["7", "1,5"],)],
+        10,
+        &[11],
+        Some(&managers),
+        &TargetPool::from_fight(&fight),
+        TargetContext::default(),
+    ));
+    assert!(!conditions_match(
+        &[exact_condition(43203, "HasTypeBuffLessThan", &["6", "1,5"],)],
+        10,
+        &[11],
+        Some(&managers),
+        &TargetPool::from_fight(&fight),
+        TargetContext::default(),
+    ));
+    assert!(conditions_match(
         &[exact_condition(43203, "HasTypeBuffLessThan", &["6", "1,5"],)],
         10,
         &[10, 11],
@@ -534,7 +550,7 @@ fn owner_buff_type_threshold_keeps_spent_layers_across_rounds() {
                 added_buff_id: 31350131,
                 added_buff_type_id: 31350131,
                 added_buff_amount: 5,
-                added_buff_type_total: gain.added_type_total,
+                added_buff_type_total: gain.added_totals.map(|totals| totals.owner_type_total),
                 added_buff_target_uid: 10,
                 ..Default::default()
             },

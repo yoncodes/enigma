@@ -205,13 +205,13 @@ pub(super) fn play(
     {
         return Err(CardCommandError::InvalidPlaySkill);
     }
-    manager.check_play_permission(play.hand_index, play.choice.as_ref())?;
+    manager.check_play_permission(play.hand_index, play.choice.as_deref())?;
     let played = manager
         .play_card(
             play.hand_index,
             play.target_uid,
             play.chosen_skill_id,
-            play.choice,
+            play.choice.map(|choice| *choice),
             play.recorded_skill,
         )
         .ok_or(CardCommandError::PlayedCardNotFound)?;
@@ -342,9 +342,11 @@ pub(super) fn rank_up_hand(
     manager: &mut CardManager,
     change: HandCardRankUp,
 ) -> Result<CardChanges, CardCommandError> {
-    let rank_results = vec![CardRankResult::Changed(Box::new(
-        manager.rank_up_hand(change.owner_uid, change.hand_index)?,
-    ))];
+    let rank_results = vec![CardRankResult::Changed(Box::new(manager.rank_up_hand(
+        change.owner_uid,
+        change.hand_index,
+        change.target_rank,
+    )?))];
     Ok(CardChanges {
         rank_results,
         ..CardChanges::new(Some(change.origin), CardChangeKind::HandRankChanged)

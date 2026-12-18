@@ -126,7 +126,7 @@ fn layered_attribute_bonus_is_an_exact_static_consumer() {
     let definition = find(1029, "AddAttrByOtherBuffLayer").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::AddAttrByOtherBuffLayer);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         definition.destination(),
         Some(BuffActDestination::StateConsumer)
@@ -146,7 +146,7 @@ fn layered_attribute_penalty_is_an_exact_static_consumer() {
     let definition = find(1036, "AddAttrByOtherBuffLayer").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::AddAttrByOtherBuffLayer);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         definition.destination(),
         Some(BuffActDestination::StateConsumer)
@@ -165,7 +165,7 @@ fn field_upgrade_modifier_is_an_exact_static_consumer() {
     let definition = find(1032, "FixElectricUpgrade").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::FixElectricUpgrade);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         definition.destination(),
         Some(BuffActDestination::StateConsumer)
@@ -180,7 +180,7 @@ fn healing_taken_modifier_is_an_exact_static_consumer() {
     let definition = find(601, "Injury").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::Injury);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         definition.destination(),
         Some(BuffActDestination::StateConsumer)

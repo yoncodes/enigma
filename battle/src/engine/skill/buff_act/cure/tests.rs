@@ -64,12 +64,13 @@ fn periodic_cure_uses_the_owners_effective_attack() {
         Some(ops) if matches!(
             ops.as_slice(),
             [
-                RuleOp::BuffFeatureMarker {
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
                     target_uid: 10,
                     effect_type,
                     effect_num: 600104,
                     buff_act_id: 201,
-                },
+                    ..
+                }),
                 RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
                     target_uid: 10,
                     amount: 500,

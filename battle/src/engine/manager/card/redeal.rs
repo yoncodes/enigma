@@ -54,8 +54,10 @@ impl CardManager {
 
         let mut seen = HashSet::new();
         let pile = self
+            .deck
             .draw_pile()
             .iter()
+            .chain(self.deck.discard_pile().iter())
             .filter(|card| seen.insert((card.uid, card.skill_id)))
             .collect::<Vec<_>>();
         let coverage = !basics.is_empty() && basics.len() <= slots.len();

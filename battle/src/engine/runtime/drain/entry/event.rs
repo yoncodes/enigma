@@ -139,20 +139,23 @@ pub fn run_group_event_lanes(
     lanes: &[ReactionLane],
     owner_uids: Option<&[i64]>,
 ) -> Result<DrainResult, DrainError> {
-    let BattleAccess {
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-    } = battle;
-    drain_group_event(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
+    run_group_event_lanes_with_cleanup(
+        battle,
         event,
         lanes,
         owner_uids,
         DefenderCardCleanupOwner::DeathAction,
     )
+}
+
+pub(in crate::engine::runtime) fn run_group_event_lanes_with_cleanup(
+    battle: BattleAccess<'_>,
+    event: BattleEvent,
+    lanes: &[ReactionLane],
+    owner_uids: Option<&[i64]>,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
+    drain_group_event(battle, event, lanes, owner_uids, cleanup_owner)
 }
 
 pub(in crate::engine::runtime) fn run_attacker_round_end_skills(
@@ -163,7 +166,7 @@ pub(in crate::engine::runtime) fn run_attacker_round_end_skills(
     context: TargetContext,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
-    drain_group_event(
+    run_group_event_lanes_with_cleanup(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::Kind(EventKind::RoundEnd),
         &[ReactionLane::Skills],
@@ -247,12 +250,9 @@ pub(super) fn drain_group_event_at(
                 FrameOwner::EventRule,
                 FrameTrigger::Event(event.clone()),
             ),
-            ReactionLane::BuffActs
-            | ReactionLane::BuffActsBeforeSettlement
-            | ReactionLane::BuffActsAfterSettlement
-            | ReactionLane::OpeningHealthSettlement
-            | ReactionLane::OpeningBeforeSkills
-            | ReactionLane::OpeningBuffActsBeforeSettlement => root.clone(),
+            ReactionLane::BuffActs | ReactionLane::RoundStart(_) | ReactionLane::Opening(_) => {
+                root.clone()
+            }
         };
         let next = drain_group_event_lane(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -352,13 +352,22 @@ pub fn run_grouped_owner_event_lanes(
     owner_uids: &[i64],
     lanes: &[ReactionLane],
 ) -> Result<DrainResult, DrainError> {
-    let BattleAccess {
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-    } = battle;
+    run_grouped_owner_event_lanes_with_cleanup(
+        battle,
+        event,
+        owner_uids,
+        lanes,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+pub(in crate::engine::runtime) fn run_grouped_owner_event_lanes_with_cleanup(
+    battle: BattleAccess<'_>,
+    event: BattleEvent,
+    owner_uids: &[i64],
+    lanes: &[ReactionLane],
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
     let mut result = DrainResult::default();
     let root = push_root(
         &mut result.frames,
@@ -366,15 +375,17 @@ pub fn run_grouped_owner_event_lanes(
         FrameTrigger::Active,
     );
     run_grouped_owner_event_at(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
+        battle,
         event,
         owner_uids,
         lanes,
         result,
         root,
+        cleanup_owner,
     )
 }
 
+#[cfg(test)]
 pub(in crate::engine::runtime) fn run_settlement_tail(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -384,14 +395,41 @@ pub(in crate::engine::runtime) fn run_settlement_tail(
     owner_uids: &[i64],
     operations: impl IntoIterator<Item = (FrameOwner, RuleOp)>,
 ) -> Result<DrainResult, DrainError> {
-    let (result, root) = super::schedule::run_owned_command_group_as(
+    run_settlement_tail_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        owner_uids,
+        operations,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+pub(in crate::engine::runtime) fn run_settlement_tail_with_cleanup(
+    battle: BattleAccess<'_>,
+    owner_uids: &[i64],
+    operations: impl IntoIterator<Item = (FrameOwner, RuleOp)>,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
         managers,
         pool,
         catalog,
         determinism,
         context,
+    } = battle;
+    let (result, root) = super::schedule::run_owned_command_group_as_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
         FrameOwner::RoundPhase(RoundPhase::AfterOwnerSettlement),
         operations,
+        cleanup_owner,
+    )?;
+    let result = run_grouped_owner_event_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndAfterSettlement),
+        owner_uids,
+        &[ReactionLane::Skills],
+        result,
+        root.clone(),
+        cleanup_owner,
     )?;
     run_grouped_owner_event_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -400,6 +438,7 @@ pub(in crate::engine::runtime) fn run_settlement_tail(
         &[ReactionLane::Skills],
         result,
         root,
+        cleanup_owner,
     )
 }
 
@@ -410,6 +449,7 @@ fn run_grouped_owner_event_at(
     lanes: &[ReactionLane],
     mut result: DrainResult,
     root: FramePath,
+    cleanup_owner: DefenderCardCleanupOwner,
 ) -> Result<DrainResult, DrainError> {
     let BattleAccess {
         managers,
@@ -463,7 +503,7 @@ fn run_grouped_owner_event_at(
                     BattleAccess::new(managers, pool, catalog, determinism, context),
                     &mut queue,
                     std::mem::take(&mut result.frames),
-                    DefenderCardCleanupOwner::DeathAction,
+                    cleanup_owner,
                 )?;
                 result.outcomes.extend(next.outcomes);
                 result.events.extend(next.events);

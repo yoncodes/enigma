@@ -313,14 +313,14 @@ fn fight_catalog_follows_shield_counter_skill() {
 }
 
 #[test]
-fn scoped_catalog_follows_configured_reinforced_skill_effects() {
+fn scoped_catalog_keeps_base_skill_separate_from_breaklevel_upgrade() {
     init_config();
 
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30860143], []);
 
-    assert_eq!(catalog.reinforced_skill(30860143), Some(30861143));
-    assert!(catalog.get(30861143).is_some());
-    assert!(catalog.issues(30861143).is_empty());
+    assert!(catalog.get(30860143).is_some());
+    assert!(catalog.issues(30860143).is_empty());
+    assert!(catalog.get(30861143).is_none());
 }
 
 #[test]

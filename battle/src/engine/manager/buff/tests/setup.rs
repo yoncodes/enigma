@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn defender_type_998_self_buffs_use_enter_fight_uid_lane() {
+fn defender_enter_fight_self_buffs_use_enter_fight_uid_lane() {
     init_config();
     let fight = Fight {
         defender: Some(FightTeam {

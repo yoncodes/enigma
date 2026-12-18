@@ -38,7 +38,6 @@ pub struct SkillEffectCatalog {
     big_skill_points: HashMap<i32, i32>,
     big_skills: HashMap<i32, bool>,
     target_limits: HashMap<i32, i32>,
-    reinforced_skills: HashMap<i32, i32>,
     reachable_buffs: HashSet<i32>,
     assassination_stack_grants: std::collections::BTreeMap<(i32, i32), Vec<(i32, DefinitionKey)>>,
     issues: HashMap<i32, Vec<RuleIssue>>,
@@ -76,7 +75,7 @@ pub enum RuleIssueReason {
     MissingSummoned,
     UnsupportedConditionBehavior {
         condition: DefinitionKey,
-        required: DefinitionKey,
+        required: &'static [DefinitionKey],
     },
     MissingConditionDriver {
         condition: DefinitionKey,
@@ -185,10 +184,6 @@ impl SkillEffectCatalog {
 
     pub fn insert_alias(&mut self, skill_id: i32, effect_id: i32) {
         self.aliases.insert(skill_id, effect_id);
-    }
-
-    pub fn reinforced_skill(&self, skill_id: i32) -> Option<i32> {
-        self.reinforced_skills.get(&skill_id).copied()
     }
 
     pub fn insert_effect_tag(&mut self, effect_id: i32, effect_tag: i32) {
@@ -799,10 +794,7 @@ fn alternative_life_less_threshold(slot: &SkillEffectSlot) -> Option<i32> {
 mod build;
 mod parse;
 
-pub use parse::{
-    configured_big_skill_point, configured_extra_kind, configured_is_attack,
-    configured_is_big_skill, global,
-};
+pub use parse::{configured_extra_kind, configured_is_attack, configured_is_big_skill, global};
 #[cfg(test)]
 use parse::{parse_i32_list, parse_target};
 

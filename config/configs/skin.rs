@@ -78,6 +78,8 @@ pub struct Skin {
     pub id: i32,
     #[serde(rename = "isFly")]
     pub is_fly: i32,
+    #[serde(rename = "isPast")]
+    pub is_past: i32,
     #[serde(rename = "isSkinVideo")]
     pub is_skin_video: bool,
     #[serde(rename = "itemIcon")]

@@ -150,34 +150,203 @@ fn visible_stacked_status_count_uses_direct_categories_and_type_ten_layers() {
 }
 
 #[test]
+fn visible_stacked_status_count_includes_timed_independent_stacks_and_hidden_status_types() {
+    init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(31280112),
+                            uid: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31430171),
+                            uid: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(3),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(4),
+                            layer: Some(3),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(31280112),
+                            uid: Some(11),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31430171),
+                            uid: Some(12),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(13),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31280114),
+                            uid: Some(14),
+                            layer: Some(3),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31430142),
+                            uid: Some(15),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31440114),
+                            uid: Some(16),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31450111),
+                            uid: Some(17),
+                            layer: Some(5),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    assert_eq!(manager.visible_stacked_status_type_count(10, &[1, 5]), 6);
+    assert_eq!(manager.visible_stacked_status_type_count(11, &[1, 5]), 8);
+}
+
+#[test]
 fn special_count_is_stored_on_the_marker_buff() {
+    init_config();
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
-                buffs: vec![BuffInfo {
-                    uid: Some(1),
-                    buff_id: Some(777),
-                    act_common_params: Some("1003#2".into()),
-                    ..Default::default()
-                }],
+                buffs: vec![
+                    BuffInfo {
+                        buff_id: Some(31070132),
+                        uid: Some(1),
+                        act_common_params: Some("1002#2".into()),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(31070121),
+                        uid: Some(2),
+                        act_common_params: Some("1003#4".into()),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(90071),
+                        uid: Some(3),
+                        act_common_params: Some("1003#70".into()),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             }],
             ..Default::default()
         }),
         ..Default::default()
     };
-    let mut manager = BuffManager::default();
-    manager.seed(&fight);
+    let mut manager = BattleManagers::seeded(&fight).buff;
 
-    let changes = manager.add_special_count(10, &[777], 3);
+    let changes = manager.add_special_count(10, &[31070131, 31070121, 90071], 3);
 
-    assert_eq!(changes.len(), 1);
-    assert_eq!(manager.special_count(10, &[777]), 5);
     assert_eq!(
         changes[0].after.act_common_params.as_deref(),
-        Some("1003#5")
+        Some("1002#5")
     );
+    assert_eq!(
+        changes[1].after.act_common_params.as_deref(),
+        Some("1003#7")
+    );
+    assert_eq!(changes.len(), 2);
+    assert_eq!(manager.special_count(10, &[31070131, 31070121]), 12);
+    assert_eq!(manager.special_count(10, &[90071]), 0);
+}
+
+#[test]
+fn special_count_commit_clamps_each_configured_owner_and_refreshes_at_ceiling() {
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+    init_config();
+    let marker_ids = [31070131, 31070111, 228002, 228003];
+    let start = ["1002#8", "1003#9", "1002#5", "1003#5"];
+    let expected = ["1002#10", "1003#10", "1002#6", "1003#6"];
+    let buffs = marker_ids
+        .into_iter()
+        .zip(start)
+        .enumerate()
+        .map(|(idx, (buff_id, params))| BuffInfo {
+            uid: Some(idx as i64 + 1),
+            from_uid: Some(10),
+            buff_id: Some(buff_id),
+            layer: Some(1),
+            act_common_params: Some(params.into()),
+            ..Default::default()
+        })
+        .collect();
+    let mut managers = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    for _ in 0..2 {
+        let changes = managers
+            .execute_buff(BuffCommand::AddSpecialCount(BuffSpecialCount {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60204, "AddBuffSpecialCount"),
+                },
+                target_uid: 10,
+                marker_ids: marker_ids.to_vec(),
+                count: 5,
+                publication: SpecialCountPublication::FieldLevelDecryptionKey,
+            }))
+            .unwrap();
+        assert_eq!(
+            changes.decryption_key,
+            Some(DecryptionKeyReceipt::FieldLevel(10))
+        );
+        let values: Vec<_> = changes
+            .change
+            .refreshed
+            .iter()
+            .map(|change| change.after.act_common_params.as_deref().unwrap())
+            .collect();
+        assert_eq!(values, expected, "configured special-count ceilings");
+    }
 }
 
 #[test]

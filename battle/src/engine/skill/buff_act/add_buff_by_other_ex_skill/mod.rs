@@ -124,12 +124,12 @@ pub fn grant_transaction_rule_ops(
     )
     .into_iter()
     .map(|(feature, _)| {
-        let op = RuleOp::BuffFeatureMarker {
-            target_uid: feature.owner_uid,
-            effect_type: sonettobuf::effect_type_enum::EffectType::None as i32,
-            effect_num: 0,
-            buff_act_id: 0,
-        };
+        let op = RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+            feature.owner_uid,
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+            0,
+            0,
+        ));
         (feature, op)
     })
     .collect()

@@ -570,7 +570,7 @@ fn scan_buff(
                 buff_act::registry::runtime_event(act.id, &act.r#type, act.effect_time);
             let has_runtime_route = runtime_event.is_some()
                 || definition.is_some_and(|definition| {
-                    !definition.runtime.events.is_empty()
+                    !definition.runtime.subscription.events.is_empty()
                         || !definition.transaction.events.is_empty()
                 });
             let destination = buff_act::registry::destination_for_feature(Some(db), &feature);
@@ -614,7 +614,7 @@ fn scan_buff(
                 capability.unwrap_or("missing"),
                 definition.map(|definition| definition.state.read_timing),
                 runtime_event,
-                definition.map(|definition| definition.runtime.events),
+                definition.map(|definition| definition.runtime.subscription.events),
                 definition.map(|definition| definition.transaction.events),
                 definition.map(|definition| definition.setup.routes),
                 route,
@@ -654,7 +654,9 @@ fn scan_buff(
                 ));
             }
             if matches!(route, BuffActEvent::Runtime(_))
-                && definition.is_some_and(|definition| definition.runtime.effect_time_subscription)
+                && definition.is_some_and(|definition| {
+                    definition.runtime.subscription.effect_time_subscription
+                })
                 && runtime_event.is_none()
             {
                 report.gap(key.clone(), "missing subscriber");

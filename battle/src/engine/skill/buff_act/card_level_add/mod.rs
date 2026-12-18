@@ -61,17 +61,20 @@ pub fn rule_ops(context: &mut super::registry::RuntimeContext<'_>) -> Option<Vec
             .iter()
             .position(|candidate| *candidate == hand_index)?;
 
-        ops.push(RuleOp::BuffFeatureMarker {
-            target_uid: context.subscriber.owner_uid,
-            effect_type: EffectType::Cardleveladd as i32,
-            effect_num: context.subscriber.buff_id,
-            buff_act_id: context.subscriber.key.definition.opcode,
-        });
+        ops.push(RuleOp::BuffFeatureMarker(
+            crate::engine::manager::buff::BuffMarkerResult::new(
+                context.subscriber.owner_uid,
+                EffectType::Cardleveladd as i32,
+                context.subscriber.buff_id,
+                context.subscriber.key.definition.opcode,
+            ),
+        ));
         ops.push(RuleOp::Command(BattleCommand::Card(
             CardCommand::RankUpHand(HandCardRankUp {
                 origin,
                 owner_uid: context.subscriber.owner_uid,
                 hand_index,
+                target_rank: None,
             }),
         )));
         candidates.swap_remove(chosen);

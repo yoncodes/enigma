@@ -71,6 +71,8 @@ pub enum EventKind {
     RoundEndAfterSettlement,
     RoundEndAfterOwnerSettlement,
     Riposte,
+    QteRoundEnter,
+    QteRoundExit,
 }
 
 impl EventKind {

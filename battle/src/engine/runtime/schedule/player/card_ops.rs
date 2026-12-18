@@ -13,6 +13,70 @@ pub(crate) fn card_skill_is_blocked(
     )
 }
 
+fn push_extra_round_use_card(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    extra_grant: Option<crate::engine::mechanic::extra_round::ExtraRoundGrant>,
+    card_index: i32,
+    frames: &mut Vec<crate::engine::runtime::record::SemanticFrame>,
+) {
+    let Some(grant) = extra_grant else {
+        return;
+    };
+    if grant.carrier_buff_id <= 0 || managers.hp.current(grant.skill.source_uid) <= 0 {
+        return;
+    }
+    let hero_id = pool
+        .entity(grant.skill.source_uid)
+        .map(|entity| entity.model_id)
+        .unwrap_or_default();
+    let root = crate::engine::runtime::record::push_root(
+        frames,
+        crate::engine::runtime::record::FrameOwner::Command,
+        crate::engine::runtime::record::FrameTrigger::Active,
+    );
+    let carrier = crate::engine::runtime::record::push_child(
+        frames,
+        &root,
+        crate::engine::runtime::record::FrameOwner::BuffAct {
+            owner_uid: grant.skill.source_uid,
+            source_uid: grant.skill.source_uid,
+            buff_uid: grant.carrier_buff_uid,
+            buff_id: grant.carrier_buff_id,
+            key: grant.act_key,
+        },
+        crate::engine::runtime::record::FrameTrigger::Active,
+    );
+    crate::engine::runtime::record::push_change(
+        frames,
+        &carrier,
+        crate::engine::runtime::change::BattleChange::Card(Box::new(
+            crate::engine::manager::card::CardChanges::use_card_queued(
+                crate::engine::manager::card::QueuedUseCard {
+                    card_index,
+                    card: sonettobuf::CardInfo {
+                        uid: Some(grant.skill.source_uid),
+                        skill_id: Some(grant.skill.skill_id),
+                        hero_id: Some(hero_id),
+                        temp_card: Some(false),
+                        card_type: Some(0),
+                        status: Some(0),
+                        target_uid: Some(0),
+                        energy: Some(0),
+                        area_red_or_blue: Some(0),
+                        heat_id: Some(0),
+                        ..Default::default()
+                    },
+                    team_type: 1,
+                    source_skill_id: 0,
+                    reserve_id: 0,
+                    action: None,
+                },
+            ),
+        )),
+    );
+}
+
 pub(super) fn run_player_card_ops(
     battle: BattleAccess<'_>,
     ops: impl IntoIterator<Item = PlayerCardOp>,
@@ -20,6 +84,7 @@ pub(super) fn run_player_card_ops(
     emitter_uid: i64,
     fight: Option<&sonettobuf::Fight>,
     device_operations: &[sonettobuf::FightDeviceOper],
+    extra_grant: Option<crate::engine::mechanic::extra_round::ExtraRoundGrant>,
 ) -> Result<PlayerPhaseResult, DrainError> {
     let BattleAccess {
         managers,
@@ -149,7 +214,7 @@ pub(super) fn run_player_card_ops(
         if let PlayerCardOp::Play(play) = &op {
             let card = managers
                 .card
-                .check_play_permission(play.hand_index, play.choice.as_ref())
+                .check_play_permission(play.hand_index, play.choice.as_deref())
                 .map_err(|error| DrainError::Command(error.into()))?;
             crate::engine::manager::card::CardPlay::check_choice(
                 card,
@@ -399,6 +464,7 @@ pub(super) fn run_player_card_ops(
     }));
     append(&mut result, committed);
     if !has_submission && skills.is_empty() {
+        push_extra_round_use_card(managers, pool, extra_grant, 1, &mut result.frames);
         return Ok(PlayerPhaseResult {
             drain: result,
             refill_slots,
@@ -414,6 +480,13 @@ pub(super) fn run_player_card_ops(
         .map(|queued| queued.card_index)
         .fold(reserved_slots, i32::max)
         .saturating_add(1);
+    push_extra_round_use_card(
+        managers,
+        pool,
+        extra_grant,
+        next_action_index,
+        &mut result.frames,
+    );
     append(
         &mut result,
         drain::run(

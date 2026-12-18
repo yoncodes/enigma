@@ -71,15 +71,19 @@ impl PooledMoxie {
     }
 }
 
+// ExPointIncrChange arg 1 uses 2 for other-ally Moxie gains (matching ExPointIncreaseScope::OtherAlly).
+const OTHER_ALLY_MOXIE_POOL_KIND: i32 = 2;
+
 fn gain(condition: &ParsedCondition) -> Option<(i32, ExPointIncreaseScope)> {
-    match condition.kind {
-        ParsedConditionKind::ExPointIncrChange {
-            threshold,
-            kind: 2,
-            scope,
-        } if threshold == 5 => Some((threshold, scope)),
-        _ => None,
-    }
+    let ParsedConditionKind::ExPointIncrChange {
+        threshold,
+        kind,
+        scope,
+    } = condition.kind
+    else {
+        return None;
+    };
+    (kind == OTHER_ALLY_MOXIE_POOL_KIND && threshold > 1).then_some((threshold, scope))
 }
 
 #[cfg(test)]

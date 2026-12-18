@@ -187,14 +187,14 @@ fn sovereign_insertion_keeps_physical_identity_and_denies_the_resolved_locked_so
             hand_index: 0,
             target_uid: None,
             chosen_skill_id: None,
-            choice: Some(CardPlayChoice {
+            choice: Some(Box::new(CardPlayChoice {
                 source: source.clone(),
                 played: normal.clone(),
-            }),
+            })),
             recorded_skill: None,
         };
         assert_eq!(
-            manager.check_play_permission(play.hand_index, play.choice.as_ref()),
+            manager.check_play_permission(play.hand_index, play.choice.as_deref()),
             Err(CardCommandError::PlayForbidden)
         );
         let mut control = manager.clone();

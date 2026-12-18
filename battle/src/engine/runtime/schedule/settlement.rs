@@ -7,6 +7,15 @@ pub enum SettlementSide {
     Defender,
 }
 
+impl SettlementSide {
+    const fn defender_card_cleanup(self) -> drain::DefenderCardCleanupOwner {
+        match self {
+            Self::Attacker => drain::DefenderCardCleanupOwner::ScheduledRoundPhase,
+            Self::Defender => drain::DefenderCardCleanupOwner::DeathAction,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SettlementStep {
     OwnerEvent(EventKind),
@@ -57,13 +66,15 @@ pub fn run_attacker_round_end(
     let mut owners = entity_owners;
     owners.extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     owners.push(crate::engine::fight::rules::ATTACKER_SIDE_UID);
+    let cleanup = SettlementSide::Attacker.defender_card_cleanup();
     append(
         &mut result,
-        drain::run_grouped_owner_event_lanes(
+        drain::run_grouped_owner_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::SmallRoundEnd),
             &owners,
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+            cleanup,
         )?,
     );
     append(
@@ -80,11 +91,12 @@ pub fn run_attacker_round_end(
     );
     append(
         &mut result,
-        drain::run_group_event(
+        drain::run_group_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::RoundEnd),
-            drain::ReactionLane::BuffActs,
+            &[drain::ReactionLane::BuffActs],
             Some(&owners),
+            cleanup,
         )?,
     );
     append(
@@ -217,12 +229,14 @@ pub fn run_finished_attacker_settlement(
     let version = managers.fight_version();
     let access = BattleAccess::new(managers, pool, catalog, determinism, context);
     let small_round_end = BattleEvent::Kind(EventKind::SmallRoundEnd);
+    let cleanup = SettlementSide::Attacker.defender_card_cleanup();
     let mut result = match version {
-        FightVersion::V7 => drain::run_grouped_owner_event_lanes(
+        FightVersion::V7 => drain::run_grouped_owner_event_lanes_with_cleanup(
             access,
             small_round_end,
             &owners,
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+            cleanup,
         )?,
         _ => drain::run_group_event(
             access,
@@ -336,6 +350,19 @@ pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleMana
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
+    let summoned = managers
+        .entity
+        .ordered_uids()
+        .filter(|uid| {
+            !owners.contains(uid)
+                && managers.hp.current(*uid) > 0
+                && managers.entity.team_type(*uid)
+                    == Some(crate::engine::fight::rules::Side::Defender.team_type())
+                && managers.entity.roster_lane(*uid)
+                    == Some(crate::engine::manager::entity::RosterLane::Main)
+        })
+        .collect::<Vec<_>>();
+    owners.extend(summoned);
     owners.extend(
         pool.defender_all
             .iter()
@@ -496,6 +523,7 @@ pub fn run_entity_settlement(
         SettlementSide::Attacker => ATTACKER_SETTLEMENT,
         SettlementSide::Defender => DEFENDER_SETTLEMENT,
     };
+    let cleanup = side.defender_card_cleanup();
     let mut result = DrainResult::default();
     let mut settlement_changes = Vec::new();
     let mut active_owner_uids = owner_uids
@@ -510,59 +538,44 @@ pub fn run_entity_settlement(
             SettlementStep::OwnerEvent(kind) => {
                 let event = BattleEvent::Kind(*kind);
                 if *kind == EventKind::RoundEndAfterSettlement {
-                    let mut result = drain::run_grouped_owner_event(
+                    let mut result = drain::run_grouped_owner_event_lanes_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
                         event.clone(),
                         &active_owner_uids,
-                        drain::ReactionLane::BuffActs,
+                        &[drain::ReactionLane::BuffActs],
+                        cleanup,
                     )?;
-                    let mut skills = drain::run_grouped_owner_event(
-                        BattleAccess::new(managers, pool, catalog, determinism, context),
-                        event.clone(),
-                        &active_owner_uids,
-                        drain::ReactionLane::Skills,
-                    )?;
-                    if skills.events.first() == Some(&event) {
-                        skills.events.remove(0);
-                    }
-                    append(&mut result, skills);
                     let take_stage = effect_time::ROUND_END_AFTER_SETTLEMENT;
                     let targets = managers
                         .buff
                         .duration_targets(take_stage, &active_owner_uids);
-                    append(
-                        &mut result,
-                        drain::run_settlement_tail(
-                            managers,
-                            pool,
-                            catalog,
-                            determinism,
-                            context,
-                            &active_owner_uids,
-                            super::duration::owned_duration_ops(take_stage, targets),
-                        )?,
-                    );
-                    result
-                } else {
-                    let mut result = drain::run_grouped_owner_event(
+                    let mut tail = drain::run_settlement_tail_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
-                        event.clone(),
                         &active_owner_uids,
-                        drain::ReactionLane::Skills,
+                        super::duration::owned_duration_ops(take_stage, targets),
+                        cleanup,
                     )?;
-                    if *kind == EventKind::RoundEndEntitySettlement {
-                        let mut buff_acts = drain::run_grouped_owner_event(
-                            BattleAccess::new(managers, pool, catalog, determinism, context),
-                            event.clone(),
-                            &active_owner_uids,
-                            drain::ReactionLane::BuffActs,
-                        )?;
-                        if buff_acts.events.first() == Some(&event) {
-                            buff_acts.events.remove(0);
-                        }
-                        append(&mut result, buff_acts);
+                    if let Some(index) = tail.events.iter().position(|item| item == &event) {
+                        tail.events.remove(index);
                     }
+                    append(&mut result, tail);
                     result
+                } else if *kind == EventKind::RoundEndEntitySettlement {
+                    drain::run_grouped_owner_event_lanes_with_cleanup(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        event,
+                        &active_owner_uids,
+                        &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+                        cleanup,
+                    )?
+                } else {
+                    drain::run_grouped_owner_event_lanes_with_cleanup(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        event,
+                        &active_owner_uids,
+                        &[drain::ReactionLane::Skills],
+                        cleanup,
+                    )?
                 }
             }
             SettlementStep::Settlement => {
@@ -650,22 +663,6 @@ pub fn run_round_end_final_settlement(
     )?;
     let mut result = begin_round_phase(RoundPhase::RoundEndFinalSettlement);
     append_round_phase(&mut result, initial);
-    for command in managers.field.electric_round_end(managers.catalog()) {
-        append_round_phase(
-            &mut result,
-            drain::run_owned_command_group(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                [(
-                    FrameOwner::ElectricFieldDuration,
-                    RuleOp::Command(BattleCommand::Field(command)),
-                )],
-            )?,
-        );
-    }
     for team in [1, 2] {
         if let Some(advance) = crate::engine::mechanic::array_lifetime::advance(managers, team) {
             append_round_phase(
@@ -723,6 +720,22 @@ pub fn run_round_end_final_settlement(
             side_expiring,
         )?,
     );
+    for command in managers.field.electric_round_end(managers.catalog()) {
+        append_round_phase(
+            &mut result,
+            drain::run_owned_command_group(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [(
+                    FrameOwner::ElectricFieldDuration,
+                    RuleOp::Command(BattleCommand::Field(command)),
+                )],
+            )?,
+        );
+    }
     append_round_phase(
         &mut result,
         drain::run_grouped_owner_event(

@@ -352,15 +352,10 @@ pub(in crate::engine::runtime) fn attack_has_no_target(
         _ => catalog.logic_request(invocation.plan.skill_id),
     };
     let logic_target = request.code;
+    if is_non_enemy_zero_damage_nested_skill(invocation, logic_target, catalog, pool) {
+        return false;
+    }
     match invocation.target {
-        SkillTarget::Explicit(uid)
-            if uid == invocation.plan.source_uid
-                && logic_target == crate::engine::skill::target::request::SOURCE_TARGET_CODE
-                && managers.wave.has_next_wave()
-                && is_assassination_reward(invocation, catalog) =>
-        {
-            false
-        }
         SkillTarget::Configured | SkillTarget::LogicRule(_)
             if targets_enemy(logic_target).is_some() =>
         {
@@ -388,33 +383,32 @@ pub(in crate::engine::runtime) fn attack_has_no_target(
     }
 }
 
-fn is_assassination_reward(
+fn is_non_enemy_zero_damage_nested_skill(
     invocation: &crate::engine::skill::action::SkillInvocation,
+    logic_target: i32,
     catalog: &SkillEffectCatalog,
+    pool: &TargetPool,
 ) -> bool {
-    use crate::engine::skill::{
-        action::{SkillExecutionMode, SkillTrigger},
-        behavior::registry::ADD_BUFF_KEY,
-        condition::{ParsedConditionKind, registry::AFTER_HIT_MASTER_HALO_KEY},
-        target::request::{MAIN_ALLIES_TARGET_CODE, SOURCE_TARGET_CODE},
-    };
+    use crate::engine::skill::action::SkillExecutionMode;
 
-    invocation.trigger == SkillTrigger::AssassinationReward
-        && invocation.mode == SkillExecutionMode::Nested
-        && catalog.damage_rate(invocation.plan.skill_id) == 0
-        && catalog.get(invocation.plan.skill_id).is_some_and(|effect| {
-            matches!(effect.slots.as_slice(), [slot]
-                if ADD_BUFF_KEY.matches(slot.behavior.spec.key.opcode, &slot.behavior.spec.key.type_name)
-                    && !slot.target_from_condition
-                    && slot.target.code == MAIN_ALLIES_TARGET_CODE
-                    && slot.target.raw.is_empty()
-                    && slot.condition_target.code == SOURCE_TARGET_CODE
-                    && slot.condition_target.raw.is_empty()
-                    && matches!(slot.conditions.as_slice(), [condition]
-                        if AFTER_HIT_MASTER_HALO_KEY.matches(condition.opcode, &condition.type_name)
-                            && condition.raw_args.is_empty()
-                            && condition.kind == ParsedConditionKind::MasterHalo))
-        })
+    if invocation.mode != SkillExecutionMode::Nested
+        || catalog.damage_rate(invocation.plan.skill_id) != 0
+        || targets_enemy(logic_target) != Some(false)
+    {
+        return false;
+    }
+    if let SkillTarget::Explicit(uid) = invocation.target
+        && pool.team_type(uid) != pool.team_type(invocation.plan.source_uid)
+    {
+        return false;
+    }
+    catalog.get(invocation.plan.skill_id).is_some_and(|effect| {
+        !effect.slots.is_empty()
+            && effect
+                .slots
+                .iter()
+                .all(|slot| targets_enemy(slot.target.code) == Some(false))
+    })
 }
 
 #[derive(Default)]
@@ -433,7 +427,8 @@ pub(super) struct ReactionBatch {
     pub(super) after_action: Vec<QueuedOp>,
 }
 
-pub use crate::engine::event::dispatcher::ReactionLane;
+pub use crate::engine::event::dispatcher::{ReactionLane, RoundStartBuffLane};
+pub use crate::engine::skill::buff_act::registry::OpeningRoundStartLane;
 
 impl ReactionBatch {
     pub(super) fn append(&mut self, mut other: Self) {
