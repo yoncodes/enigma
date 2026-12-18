@@ -291,6 +291,62 @@ pub fn collect_inspiration_rule_op(
     )
 }
 
+pub fn collect_inspiration_on_commit_rule_ops(
+    managers: &BattleManagers,
+    team: i32,
+    emitter_uid: i64,
+    cards: &[CardInfo],
+) -> Vec<RuleOp> {
+    let features = managers.buff.active_features(&managers.hp);
+    let Some(tag) = emitter_tags(&features)
+        .into_iter()
+        .find(|feature| feature.team_type == team)
+    else {
+        return Vec::new();
+    };
+    collect_inspiration_rule_op(&managers.gauge, tag, emitter_uid, cards)
+        .into_iter()
+        .collect()
+}
+
+pub fn queue_use_card_rule_op(
+    managers: &BattleManagers,
+    team: i32,
+    emitter_uid: i64,
+    action_count: usize,
+) -> Option<RuleOp> {
+    let features = managers.buff.active_features(&managers.hp);
+    let tag = emitter_tags(&features)
+        .into_iter()
+        .find(|feature| feature.team_type == team)?;
+    let current = managers
+        .gauge
+        .get(inspiration_key(emitter_uid))
+        .map(|state| state.current)
+        .unwrap_or_default();
+    if current <= 0 {
+        return None;
+    }
+    let definition = buff_act::emitter_skill::resolve(
+        managers.catalog().impromptu_definition(),
+        &features,
+        emitter_uid,
+    )?;
+    let origin = buff_act::feature_command_origin(tag)?;
+    Some(RuleOp::Command(BattleCommand::Card(
+        CardCommand::QueueUseCard(Box::new(CardQueueUse {
+            origin,
+            card_index: action_count as i32 + 1,
+            card: definition.card(emitter_uid),
+            team_type: team,
+            source_skill_id: 0,
+            reserve_id: 0,
+            action: None,
+        })),
+    )))
+}
+
+#[cfg(test)]
 pub fn action_queue_committed_rule_ops(
     managers: &BattleManagers,
     team: i32,

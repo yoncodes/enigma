@@ -133,6 +133,12 @@ pub(super) fn run_action_queue_committed_with_extra_round(
             durations,
         )?,
     );
+    if let Some(op) = impromptu::queue_use_card_rule_op(managers, team, emitter_uid, action_count) {
+        append(
+            &mut result,
+            drain::run_command_group(managers, pool, catalog, determinism, context, [op])?,
+        );
+    }
     Ok(result)
 }
 
