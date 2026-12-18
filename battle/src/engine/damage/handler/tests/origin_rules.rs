@@ -690,3 +690,79 @@ fn direct_damage_uses_after_add_damage_bonus_snapshot() {
         HpCommand::Damage(HpDamage { amount: 1_750, .. })
     ));
 }
+
+#[test]
+fn v7_origin_damage_can_crit_floors_scaled_base_before_genesis_and_crit() {
+    init_config();
+    let run = |version: i32| {
+        let source = entity(10, 1, 1, 2_768, 1_000);
+        let target_entity = entity(-1, 2, 1, 100, 100_000);
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![source],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![target_entity],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_ex(
+            10,
+            &HeroExAttribute {
+                cri: Some(10_000),
+                cri_dmg: Some(2_672),
+                ..Default::default()
+            },
+        );
+        managers.attribute.override_ex(
+            -1,
+            &HeroExAttribute {
+                cri_def: Some(0),
+                ..Default::default()
+            },
+        );
+        let behavior = ParsedBehavior::from_spec(
+            BehaviorSpec::new(30015, "OriginDamageCanCrit"),
+            vec![0, AttrId::Attack.id(), 1_200],
+            Vec::new(),
+        );
+        let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers {
+            origin_damage_rate_bonus: 1_000,
+            ..Default::default()
+        };
+        let mut target = TargetContext {
+            active_skill_id: 306601121,
+            ..Default::default()
+        };
+        let ops = crate::engine::skill::behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 306601121,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))] = ops.as_slice() else {
+            panic!("expected one HpLoss command, got {ops:#?}");
+        };
+        loss.amount
+    };
+
+    assert_eq!(run(7), 17_747);
+    assert_eq!(run(6), 17_750);
+}
