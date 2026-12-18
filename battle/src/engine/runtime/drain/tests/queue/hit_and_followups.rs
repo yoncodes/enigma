@@ -1404,3 +1404,126 @@ fn repeated_replace_existing_grant_allocates_distinct_uids_and_triggers_reaction
         assert_eq!(sibling.act_effect[0].effect_type, Some(notify_type));
     }
 }
+
+#[test]
+fn reactive_skill_flushes_sibling_reactions_before_child_skill() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = SkillEffectCatalog::from_roots(db, [306601111, 306601941, 434735], []);
+    let run_case = |passives_ally: &[i32]| {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(10),
+                        team_type: Some(1),
+                        model_id: Some(3066),
+                        career: Some(2),
+                        current_hp: Some(10_000),
+                        attr: Some(HeroAttribute {
+                            hp: Some(10_000),
+                            attack: Some(2_000),
+                            technic: Some(5_000),
+                            ..Default::default()
+                        }),
+                        power_infos: vec![sonettobuf::PowerInfo {
+                            power_id: Some(1),
+                            num: Some(5),
+                            max: Some(10),
+                        }],
+                        passive_skill: vec![306601941],
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(11),
+                        team_type: Some(1),
+                        model_id: Some(3117),
+                        career: Some(2),
+                        current_hp: Some(10_000),
+                        attr: Some(HeroAttribute {
+                            hp: Some(10_000),
+                            ..Default::default()
+                        }),
+                        passive_skill: passives_ally.to_vec(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    model_id: Some(1),
+                    career: Some(2),
+                    current_hp: Some(1_000_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: 10,
+            skill_id: 306601111,
+        });
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+        let result = crate::engine::runtime::drain::run_round_action(
+            crate::engine::runtime::drain::BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        (managers, steps)
+    };
+
+    let (_, baseline_steps) = run_case(&[]);
+    let (managers, steps) = run_case(&[434735]);
+    assert_eq!(managers.buff.buff_id_amount(10, 434725), 5);
+
+    let formula_damage = |steps: &[sonettobuf::FightStep]| -> i32 {
+        steps[0]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .find(|step| step.act_id == Some(306601941))
+            .unwrap()
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .find(|step| step.act_id == Some(306601841))
+            .unwrap()
+            .act_effect
+            .iter()
+            .find_map(|effect| {
+                (effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Crit as i32))
+                    .then_some(effect.effect_num)
+                    .flatten()
+            })
+            .unwrap()
+    };
+    assert!(formula_damage(&steps) > formula_damage(&baseline_steps));
+
+    let child_skills = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref()?.act_id)
+        .collect::<Vec<_>>();
+    assert_eq!(child_skills, vec![306601941, 434735]);
+}

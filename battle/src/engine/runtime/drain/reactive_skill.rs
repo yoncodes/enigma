@@ -47,9 +47,17 @@ impl ReactiveSkillReactions {
 
     pub(super) fn flush_ready(&mut self, queue: &mut VecDeque<QueuedOp>) {
         for index in (0..self.pending.len()).rev() {
-            let ready = !queue
-                .iter()
-                .any(|queued| queued_belongs_to_frame_subtree(queued, &self.pending[index].0));
+            let path = &self.pending[index].0;
+            let ready = !queue.iter().any(|queued| {
+                queued_belongs_to_frame_subtree(queued, path)
+                    && !matches!(
+                        (&queued.op, queued.parent_path.as_deref()),
+                        (
+                            crate::engine::skill::rule::output::RuleOp::Skill(_),
+                            Some(parent),
+                        ) if parent == path.as_slice()
+                    )
+            });
             if ready {
                 let (_, ops) = self.pending.remove(index);
                 prepend(queue, ops);
