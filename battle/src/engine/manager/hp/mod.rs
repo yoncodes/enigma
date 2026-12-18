@@ -336,6 +336,7 @@ pub struct MaxHpChange {
 pub struct SharedHurt {
     pub consumed: crate::engine::manager::buff::BuffChanges,
     pub shares: Vec<HpChanges>,
+    pub damage_from: HurtDamageFromType,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -497,10 +498,7 @@ impl HpChanges {
                     action_receipts: Vec::new(),
                     amount,
                     share_count,
-                    damage_from: self
-                        .damage
-                        .map(|damage| damage.hurt.damage_from)
-                        .expect("shared damage event requires parent damage provenance"),
+                    damage_from: shared.damage_from,
                 });
             }
         }

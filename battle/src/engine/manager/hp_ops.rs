@@ -20,6 +20,7 @@ pub(super) struct HpPlan {
 struct ShareHurtPlan {
     consume: BuffPlan,
     shares: Vec<hp::HpCommand>,
+    damage_from: hp::HurtDamageFromType,
 }
 
 struct LeechPlan {
@@ -140,16 +141,41 @@ impl BattleManagers {
             share_spent,
             &mut command,
         )?;
-        let share = if let hp::HpCommand::Damage(damage)
-        | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
-            && let Some(split) = crate::engine::skill::buff_act::share_hurt::plan(
-                &self.buff,
-                hp,
-                &self.entity,
-                damage,
-                share_spent,
-            ) {
-            damage.amount = split.holder_amount;
+        let split = match &mut command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+                let split = crate::engine::skill::buff_act::share_hurt::plan(
+                    &self.buff,
+                    hp,
+                    &self.entity,
+                    damage,
+                    share_spent,
+                );
+                if let Some(split) = &split {
+                    damage.amount = split.holder_amount;
+                }
+                split
+            }
+            hp::HpCommand::Lose(loss) => {
+                let split = crate::engine::skill::buff_act::share_hurt::plan_loss(
+                    &self.buff,
+                    hp,
+                    &self.entity,
+                    loss,
+                    share_spent,
+                );
+                if let Some(split) = &split {
+                    loss.amount = split.holder_amount;
+                    if let Some(hurt) = loss.hurt.as_mut()
+                        && hurt.display_amount.is_some()
+                    {
+                        hurt.display_amount = Some(split.holder_amount);
+                    }
+                }
+                split
+            }
+            _ => None,
+        };
+        let share = if let Some(split) = split {
             *share_spent.entry(split.buff_uid).or_default() += 1;
             let shares = split
                 .shares
@@ -164,6 +190,7 @@ impl BattleManagers {
                     .plan_buff(split.consume, None)
                     .map_err(|_| hp::HpCommandError::InvalidShareHurtState)?,
                 shares,
+                damage_from: split.damage_from,
             })
         } else {
             None
@@ -450,7 +477,11 @@ impl BattleManagers {
                     changes
                 })
                 .collect();
-            Box::new(hp::SharedHurt { consumed, shares })
+            Box::new(hp::SharedHurt {
+                consumed,
+                shares,
+                damage_from: share.damage_from,
+            })
         });
         let toughness = match plan.command {
             hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)

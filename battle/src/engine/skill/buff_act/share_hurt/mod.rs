@@ -18,6 +18,7 @@ pub struct SharePlan {
     pub consume: BuffCommand,
     pub shares: Vec<HpLoss>,
     pub holder_amount: i32,
+    pub damage_from: HurtDamageFromType,
 }
 
 /// Plans the split of an attack hit on a ShareHurt holder: one stack is consumed, every other
@@ -40,20 +41,82 @@ pub fn plan(
     {
         return None;
     }
+    plan_parts(
+        buffs,
+        hp,
+        entities,
+        ShareTarget {
+            source_uid: damage.source_uid,
+            target_uid: damage.target_uid,
+            amount: damage.amount,
+            config_effect: damage.config_effect,
+            hurt,
+        },
+        spent,
+    )
+}
+
+// Only skill-effect Genesis losses (e.g., 30015 OriginDamageCanCrit) split; plain HP costs stay whole.
+pub fn plan_loss(
+    buffs: &BuffManager,
+    hp: &HpManager,
+    entities: &EntityManager,
+    loss: &HpLoss,
+    spent: &HashMap<i64, i32>,
+) -> Option<SharePlan> {
+    let hurt = loss.hurt?;
+    if loss.amount <= 0
+        || hurt.damage_from != HurtDamageFromType::SkillEffect
+        || (hurt.hurt_effect_type != EffectType::Origindamage as i32
+            && hurt.hurt_effect_type != EffectType::Origincrit as i32)
+    {
+        return None;
+    }
+    plan_parts(
+        buffs,
+        hp,
+        entities,
+        ShareTarget {
+            source_uid: loss.source_uid,
+            target_uid: loss.target_uid,
+            amount: loss.amount,
+            config_effect: loss.config_effect,
+            hurt,
+        },
+        spent,
+    )
+}
+
+struct ShareTarget {
+    source_uid: i64,
+    target_uid: i64,
+    amount: i32,
+    config_effect: i32,
+    hurt: HurtInfoData,
+}
+
+fn plan_parts(
+    buffs: &BuffManager,
+    hp: &HpManager,
+    entities: &EntityManager,
+    target: ShareTarget,
+    spent: &HashMap<i64, i32>,
+) -> Option<SharePlan> {
+    let hurt = target.hurt;
     let feature = buffs.active_features(hp).into_iter().find(|feature| {
-        feature.owner_uid == damage.target_uid
+        feature.owner_uid == target.target_uid
             && is_kind(feature, BuffActKind::ShareHurt)
             && feature.amount > spent.get(&feature.buff_uid).copied().unwrap_or_default()
     })?;
     let allies = entities
-        .alive_combatants(entities.team_type(damage.target_uid)?, hp)
+        .alive_combatants(entities.team_type(target.target_uid)?, hp)
         .into_iter()
-        .filter(|uid| *uid != damage.target_uid)
+        .filter(|uid| *uid != target.target_uid)
         .collect::<Vec<_>>();
     if allies.is_empty() {
         return None;
     }
-    let share = damage.amount / (allies.len() as i32 + 1);
+    let share = target.amount / (allies.len() as i32 + 1);
     let origin = feature_command_origin(&feature)?;
     // Skill hits share with zero effect and skill ids; skill-effect damage keeps its own.
     let (effect_id, skill_id) = if hurt.damage_from == HurtDamageFromType::SkillEffect {
@@ -65,10 +128,10 @@ pub fn plan(
         .into_iter()
         .map(|ally_uid| HpLoss {
             origin,
-            source_uid: damage.source_uid,
+            source_uid: target.source_uid,
             target_uid: ally_uid,
             amount: share,
-            config_effect: damage.config_effect,
+            config_effect: target.config_effect,
             hurt: Some(HurtInfoData {
                 from_uid: hurt.from_uid,
                 is_crit: false,
@@ -88,7 +151,7 @@ pub fn plan(
         buff_uid: feature.buff_uid,
         consume: BuffCommand::Consume(BuffConsume {
             origin,
-            target_uid: damage.target_uid,
+            target_uid: target.target_uid,
             selector: BuffSelector::Uid(feature.buff_uid),
             // Consume plans store the resulting layer, so count stacks planned earlier in the batch.
             amount: 1 + spent.get(&feature.buff_uid).copied().unwrap_or_default(),
@@ -96,6 +159,7 @@ pub fn plan(
         }),
         shares,
         holder_amount: share,
+        damage_from: hurt.damage_from,
     })
 }
 
