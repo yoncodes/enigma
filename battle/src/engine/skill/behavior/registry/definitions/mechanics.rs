@@ -2,7 +2,7 @@ use crate::engine::event::kind::EventKind;
 use crate::engine::skill::{
     action::SkillPhase,
     behavior::registry::{ConditionRouteOverride, arguments},
-    rule::{DefinitionKey, SetupStage},
+    rule::{DefinitionKey, SetupStage, route::ConditionTrigger},
 };
 
 behavior_definitions! {
@@ -23,7 +23,10 @@ behavior_definitions! {
     [40010] "ChangeSummonedLevel" => crate::engine::skill::behavior::summon::Handler, ChangeSummonedLevel, Immediate, destination, crate::engine::skill::behavior::summon::supports_change_summoned_level;
     [40011] "AddSummonedLevel" => crate::engine::skill::behavior::summon::Handler, AddSummonedLevel, Immediate, destination, crate::engine::skill::behavior::summon::supports_add_summoned_level;
     [40012] "RemoveSummoned" => crate::engine::skill::behavior::summon::Handler, RemoveSummoned, Immediate, destination, crate::engine::skill::behavior::summon::supports_remove_summoned;
-    [60008 as SUMMON_KEY] "Summon" => crate::engine::skill::behavior::summon::Handler, Summon, Immediate, destination, crate::engine::skill::behavior::summon::supports_combatant;
+    [60008 as SUMMON_KEY] "Summon" => crate::engine::skill::behavior::summon::Handler, Summon, Immediate, destination, @route(ConditionRouteOverride::Triggers(&[
+        ConditionTrigger { key: DefinitionKey::new(57201, "NoBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
+        ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
+    ])), crate::engine::skill::behavior::summon::supports_combatant;
     [60056] "SummonSp2" => crate::engine::skill::behavior::summon::Handler, SummonSp2, AfterDamage, destination, crate::engine::skill::behavior::summon::supports_special;
     [60061] "MoveFront" => crate::engine::skill::behavior::position::Handler, MoveFront, AfterDamage, destination;
     [60062] "MoveBack" => crate::engine::skill::behavior::position::MoveBackHandler, MoveBack, AfterDamage, destination;

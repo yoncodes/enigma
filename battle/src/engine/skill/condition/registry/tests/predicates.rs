@@ -701,7 +701,7 @@ fn no_buff_id_57201_summons_base_cavalryman_only_when_strengthening_buffs_are_ab
             .collect()
     };
 
-    assert_eq!(summoned_models(Vec::new()), vec![109400002, 109400003]);
+    assert_eq!(summoned_models(Vec::new()), vec![109400003, 109400002]);
     assert_eq!(
         summoned_models(vec![BuffInfo {
             uid: Some(500),
@@ -709,7 +709,16 @@ fn no_buff_id_57201_summons_base_cavalryman_only_when_strengthening_buffs_are_ab
             from_uid: Some(-3),
             ..Default::default()
         }]),
-        vec![109400002, 109400004]
+        vec![109400004, 109400002]
+    );
+    assert_eq!(
+        summoned_models(vec![BuffInfo {
+            uid: Some(501),
+            buff_id: Some(109320110),
+            from_uid: Some(-3),
+            ..Default::default()
+        }]),
+        vec![109400005, 109400002]
     );
 }
 

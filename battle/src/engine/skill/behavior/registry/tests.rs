@@ -889,6 +889,50 @@ fn conduit_rate_runs_after_the_attack_start_reactions() {
 }
 
 #[test]
+fn summon_routes_opening_buff_gates_to_source_opening() {
+    use crate::engine::skill::effect::SkillEffectCatalog;
+
+    crate::test_support::init_config();
+    let definition = find_key(60008, "Summon").unwrap();
+    let Some(ConditionRouteOverride::Triggers(triggers)) = definition.condition_route_override
+    else {
+        panic!(
+            "expected ConditionRouteOverride::Triggers on Summon, got {:?}",
+            definition.condition_route_override
+        );
+    };
+    assert_eq!(
+        triggers,
+        &[
+            crate::engine::skill::rule::route::ConditionTrigger {
+                key: DefinitionKey::new(57201, "NoBuffId"),
+                event: EventKind::SkillAction,
+                phase: Some(SkillPhase::SourceOpening),
+            },
+            crate::engine::skill::rule::route::ConditionTrigger {
+                key: DefinitionKey::new(19201, "HasBuffId"),
+                event: EventKind::SkillAction,
+                phase: Some(SkillPhase::SourceOpening),
+            },
+        ]
+    );
+
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [109400108], []);
+    assert!(
+        catalog.issues(109400108).is_empty(),
+        "unexpected catalog issues for 109400108: {:?}",
+        catalog.issues(109400108)
+    );
+    let effect = catalog.get(109400108).unwrap();
+    for slot in &effect.slots[..5] {
+        assert_eq!(
+            slot.active_phases().unwrap(),
+            vec![SkillPhase::SourceOpening]
+        );
+    }
+}
+
+#[test]
 fn attack_start_damage_precedes_the_casts_energy_consumption() {
     use crate::engine::skill::{condition::parse_conditions, rule::route::ConditionRoute};
 
