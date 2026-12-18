@@ -70,6 +70,7 @@ pub fn opening_determinism(
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
     determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));
     determinism.replace_card_energy_allocations(card_energy_allocations(round));
+    determinism.replace_clue_positions(clue_positions(round));
     let draws = round
         .team_a_cards1
         .iter()
@@ -161,6 +162,7 @@ pub fn seed_round_determinism(
             .chain(active_use_rolls),
     );
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
+    runtime.seed_clue_positions(clue_positions(round));
     seed_action_determinism(runtime, catalog, round);
 }
 
@@ -225,6 +227,33 @@ fn card_energy_allocations(round: &FightRound) -> Vec<Vec<CardInfo>> {
         visit(step, &mut hands);
     }
     hands
+}
+
+fn clue_positions(round: &FightRound) -> Vec<(i32, i64, i32, i32)> {
+    fn visit(step: &FightStep, positions: &mut Vec<(i32, i64, i32, i32)>) {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Clueadd as i32)
+                && let Some(clue_position) = effect.clue_position.as_ref()
+                && let Some(position) = clue_position.position
+            {
+                let team_type = effect.team_type.unwrap_or(1);
+                for clue in &clue_position.clues {
+                    if let (Some(entity_uid), Some(clue_id)) = (clue.entity_uid, clue.clue_id) {
+                        positions.push((team_type, entity_uid, clue_id, position));
+                    }
+                }
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                visit(nested, positions);
+            }
+        }
+    }
+
+    let mut positions = Vec::new();
+    for step in round.fight_step.iter().chain(&round.next_round_begin_step) {
+        visit(step, &mut positions);
+    }
+    positions
 }
 
 fn card_level_add_choices(round: &FightRound) -> Vec<HandRankChoice> {

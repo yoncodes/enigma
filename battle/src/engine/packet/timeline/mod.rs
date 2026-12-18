@@ -238,8 +238,40 @@ fn project_child(
     frame: &SemanticFrame,
     writes_reduce_hp: bool,
     wire: WireProfile,
-) -> Result<Option<ActEffect>, ProjectionError> {
-    Ok(project_frame(frame, writes_reduce_hp, wire)?.map(EffectPacket::from_fight_step))
+) -> Result<Vec<ActEffect>, ProjectionError> {
+    if matches!(frame.owner, FrameOwner::Skill { .. }) {
+        let mut kept = Vec::with_capacity(frame.items.len());
+        let mut lifted = Vec::new();
+        for item in &frame.items {
+            if let FrameItem::Change(change) = item
+                && let BattleChange::ExPoint(ExPointChanges::Value { change, .. }) = change.as_ref()
+                && change.kind == crate::engine::manager::ex_point::ExPointKind::Clue
+                && change.config_effect == 0
+                && change.applied_delta != 0
+            {
+                lifted.push(EffectPacket::ex_point(*change));
+            } else {
+                kept.push(item.clone());
+            }
+        }
+        if !lifted.is_empty() {
+            let trimmed = SemanticFrame {
+                owner: frame.owner.clone(),
+                trigger: frame.trigger.clone(),
+                items: kept,
+            };
+            let mut effects = project_frame(&trimmed, writes_reduce_hp, wire)?
+                .map(EffectPacket::from_fight_step)
+                .into_iter()
+                .collect::<Vec<_>>();
+            effects.extend(lifted);
+            return Ok(effects);
+        }
+    }
+    Ok(project_frame(frame, writes_reduce_hp, wire)?
+        .map(EffectPacket::from_fight_step)
+        .into_iter()
+        .collect())
 }
 
 fn normalize_framed_step(effect: ActEffect) -> FightStep {
@@ -568,6 +600,50 @@ fn project_change(
         },
         BattleChange::MoveFront(changes) => vec![EffectPacket::move_front(changes)],
         BattleChange::MoveBack(changes) => vec![EffectPacket::move_back(changes)],
+        BattleChange::Clue(changes) => changes
+            .operations
+            .iter()
+            .map(|operation| match operation {
+                crate::engine::manager::clue::ClueChange::Added {
+                    team_type,
+                    position,
+                    clues,
+                } => ActEffect {
+                    target_id: Some(0),
+                    effect_type: Some(EffectType::Clueadd as i32),
+                    effect_num: Some(0),
+                    config_effect: Some(0),
+                    buff_act_id: Some(0),
+                    reserve_id: Some(0),
+                    team_type: Some(*team_type),
+                    effect_num1: Some(0),
+                    clue_position: Some(sonettobuf::FightCluePosition {
+                        position: Some(*position),
+                        clues: clues.iter().copied().map(|clue| clue.to_wire()).collect(),
+                    }),
+                    ..Default::default()
+                },
+                crate::engine::manager::clue::ClueChange::Removed {
+                    team_type,
+                    position,
+                    ..
+                } => ActEffect {
+                    target_id: Some(0),
+                    effect_type: Some(EffectType::Cluedel as i32),
+                    effect_num: Some(0),
+                    config_effect: Some(0),
+                    buff_act_id: Some(0),
+                    reserve_id: Some(0),
+                    team_type: Some(*team_type),
+                    effect_num1: Some(0),
+                    clue_position: Some(sonettobuf::FightCluePosition {
+                        position: Some(*position),
+                        clues: Vec::new(),
+                    }),
+                    ..Default::default()
+                },
+            })
+            .collect(),
         BattleChange::ToughnessReset(change) => {
             vec![EffectPacket::toughness_reset(*change)]
         }

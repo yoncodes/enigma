@@ -381,6 +381,9 @@ impl CardMechanic {
             return power.is_full() && !managers.buff.blocks_ex_skill_gain(entity.uid);
         }
         let kind = ExPointKind::from_wire(managers.ex_point.kind(entity.uid));
+        if kind == ExPointKind::Clue {
+            return false;
+        }
         let required = required_cost(kind);
         let resource_ready = if kind == ExPointKind::Common || required > 0 {
             managers.ex_point.get(entity.uid) >= required

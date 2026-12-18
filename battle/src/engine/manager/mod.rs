@@ -5,6 +5,7 @@ pub mod battle_rule;
 pub mod buff;
 pub mod card;
 pub(crate) mod cloth_skill;
+pub mod clue;
 pub mod conduit;
 mod configured_rule_progress;
 pub mod contract;
@@ -73,6 +74,7 @@ pub struct BattleManagers {
     pub battle_rule: battle_rule::BattleRuleManager,
     pub(crate) buff: BuffManager,
     pub card: CardManager,
+    pub clue: clue::ClueManager,
     pub(crate) cloth_skill: cloth_skill::ClothSkillManager,
     pub conduit: ConduitManager,
     pub contract: contract::ContractManager,
@@ -496,6 +498,7 @@ impl BattleManagers {
         managers.fight_task = fight_task::FightTaskManager::seed(catalog, fight)?;
         managers.wave = wave::WaveManager::seed_with_catalog(catalog, fight);
         managers.qte.seed_with_catalog(catalog, fight);
+        managers.clue.seed(fight);
         Ok(managers)
     }
 

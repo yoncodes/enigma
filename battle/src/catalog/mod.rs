@@ -476,6 +476,18 @@ fn mapped_contract_buff(
         .ok()
 }
 
+impl BattleCatalog {
+    pub(crate) fn hero_clue_id(&self, hero_id: i32, facets_id: i32) -> Option<i32> {
+        self.game_data()
+            .fight_move_clue
+            .iter()
+            .find(|row| {
+                row.hero_id == hero_id && (row.facets_id == 0 || row.facets_id == facets_id)
+            })
+            .map(|row| row.clue_id)
+    }
+}
+
 impl std::fmt::Debug for BattleCatalog {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("BattleCatalog")

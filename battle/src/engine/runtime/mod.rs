@@ -365,6 +365,13 @@ impl BattleRuntime {
         self.determinism.replace_card_energy_allocations(hands);
     }
 
+    pub fn seed_clue_positions(
+        &mut self,
+        positions: impl IntoIterator<Item = (i32, i64, i32, i32)>,
+    ) {
+        self.determinism.replace_clue_positions(positions);
+    }
+
     pub fn seed_random_skills(&mut self, skills: impl IntoIterator<Item = i32>) {
         self.determinism.enqueue_random_skills(skills);
     }

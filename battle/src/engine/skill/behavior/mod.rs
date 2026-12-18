@@ -11,6 +11,7 @@ pub mod career;
 pub mod classify;
 mod clear_reserves;
 pub(crate) mod client_effect;
+pub mod clue;
 pub mod contract;
 mod convert_and_use;
 pub mod crystal_card;

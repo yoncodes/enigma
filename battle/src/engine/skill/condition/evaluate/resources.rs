@@ -123,6 +123,21 @@ pub(super) fn synchronization(
     })
 }
 
+pub(super) fn clue_count(
+    threshold: &i32,
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    let Some(managers) = managers else {
+        return false;
+    };
+    condition_targets.iter().any(|uid| {
+        managers.ex_point.kind(*uid)
+            == crate::engine::manager::ex_point::ExPointKind::Clue.as_wire()
+            && managers.ex_point.get(*uid) >= *threshold
+    })
+}
+
 pub(super) fn per_ex_point(
     threshold: &i32,
     source_uid: i64,

@@ -411,6 +411,7 @@ fn event_target(event: &BattleEvent) -> Option<i64> {
         BattleEvent::SkillAction(action) => Some(action.target_uid),
         BattleEvent::AllyAction(action) => Some(action.target_uid),
         BattleEvent::BuffFeatureTriggered(trigger) => Some(trigger.target_uid),
+        BattleEvent::PositionChanged(change) => Some(change.entity_uid),
         _ => None,
     }
 }

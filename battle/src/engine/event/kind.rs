@@ -73,6 +73,7 @@ pub enum EventKind {
     Riposte,
     QteRoundEnter,
     QteRoundExit,
+    PositionChanged,
 }
 
 impl EventKind {

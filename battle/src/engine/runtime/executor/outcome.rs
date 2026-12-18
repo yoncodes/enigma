@@ -56,6 +56,10 @@ pub(crate) enum RuleOutcome {
     Conduit(ConduitChange),
     Contract(ContractChange),
     Qte(QteChange),
+    Clue {
+        clues: crate::engine::manager::clue::ClueChanges,
+        ex_point: Option<ExPointChanges>,
+    },
     Field(FieldChange),
     FightProgress(FightProgressChange),
     FightProgressValue(FightProgressValueChange),
@@ -343,8 +347,11 @@ impl RuleOutcome {
             }
             Self::MonsterChangeCleanup(_) => Vec::new(),
             Self::Card(change)
-                if change.kind
-                    == crate::engine::manager::card::CardChangeKind::InitialSovereignBoost =>
+                if matches!(
+                    change.kind,
+                    crate::engine::manager::card::CardChangeKind::InitialSovereignBoost
+                        | crate::engine::manager::card::CardChangeKind::HeroCardAppended
+                ) =>
             {
                 Vec::new()
             }
@@ -361,6 +368,13 @@ impl RuleOutcome {
             Self::Conduit(change) => vec![BattleChange::Conduit(change.clone())],
             Self::Contract(change) => vec![BattleChange::Contract(change.clone())],
             Self::Qte(change) => vec![BattleChange::Qte(change.clone())],
+            Self::Clue { clues, ex_point } => {
+                let mut changes = vec![BattleChange::Clue(clues.clone())];
+                if let Some(ex_point) = ex_point {
+                    changes.push(BattleChange::ExPoint(*ex_point));
+                }
+                changes
+            }
             Self::Field(change) => vec![BattleChange::Field(*change)],
             Self::FightProgress(change) => vec![BattleChange::FightProgress(*change)],
             Self::FightProgressValue(change) => vec![BattleChange::FightProgressValue(*change)],

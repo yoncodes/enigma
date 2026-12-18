@@ -476,6 +476,10 @@ pub enum CardCommand {
     AddHedone(CardAddHedone),
     InsertSovereign(CardInsertSovereign),
     InitialSovereignBoost(CardInitialSovereignBoost),
+    AppendHeroCard {
+        origin: CommandOrigin,
+        card: CardInfo,
+    },
     ShiftSovereign {
         origin: CommandOrigin,
         owner_uid: i64,
@@ -617,6 +621,7 @@ pub enum CardChangeKind {
     SovereignUnlocked,
     HedoneUnlocked,
     InitialSovereignBoost,
+    HeroCardAppended,
     SovereignShifted,
     SovereignInserted,
     Setup,

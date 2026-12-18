@@ -116,7 +116,7 @@ pub fn can_use_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedCondition
 
 pub fn specific_skill(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let (group, rank) = match args {
-        [group] if group.parse::<i32>().ok() == Some(4) => (4, 0),
+        [group] if matches!(group.parse::<i32>().ok(), Some(3 | 4)) => (group.parse().ok()?, 0),
         [group, rank] => (group.parse().ok()?, rank.parse().ok()?),
         _ => return None,
     };

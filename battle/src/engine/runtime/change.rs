@@ -1,6 +1,7 @@
 use crate::engine::manager::{
     buff::{BuffChanges, BuffFanoutResult},
     card::CardChanges,
+    clue::ClueChanges,
     conduit::ConduitChange,
     contract::ContractChange,
     emitter::EmitterChange,
@@ -53,6 +54,7 @@ pub enum BattleChange {
     Conduit(ConduitChange),
     Contract(ContractChange),
     Qte(QteChange),
+    Clue(ClueChanges),
     Field(FieldChange),
     FightProgress(FightProgressChange),
     FightProgressValue(FightProgressValueChange),

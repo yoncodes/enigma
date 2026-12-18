@@ -156,6 +156,13 @@ pub(in crate::engine::manager::card) fn execute(
                 ..CardChanges::new(Some(origin), CardChangeKind::AssistActionQueued)
             }
         }
+        CardCommand::AppendHeroCard { origin, card } => {
+            manager.deck.push_hand(card.clone());
+            CardChanges {
+                added: Some(card),
+                ..CardChanges::new(Some(origin), CardChangeKind::HeroCardAppended)
+            }
+        }
     };
     let after = manager.hand().to_vec();
     manager.record_opening_deal_change(

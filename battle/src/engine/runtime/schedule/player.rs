@@ -305,6 +305,11 @@ pub(super) fn run_active_action(
                     crate::engine::skill::cost::moxie(managers, entity, skill.plan.skill_id)
                 })
                 .unwrap_or(current_resource)
+        } else if crate::engine::manager::ex_point::ExPointKind::from_wire(
+            managers.ex_point.kind(source_uid),
+        ) == crate::engine::manager::ex_point::ExPointKind::Clue
+        {
+            0
         } else {
             current_resource
         }

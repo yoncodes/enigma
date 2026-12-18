@@ -196,6 +196,7 @@ pub enum BuffActKind {
     HealCritFix,
     HurtToProgress,
     GainBattleTag,
+    CreateHeroCards,
     Injury,
     InjuryBank,
     InjuryLogback,

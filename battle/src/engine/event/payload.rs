@@ -323,6 +323,13 @@ impl EntityEntry {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PositionChangeEvent {
+    pub entity_uid: i64,
+    pub before: i32,
+    pub after: i32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum BattleEvent {
     EnterFight,
@@ -444,6 +451,7 @@ pub enum BattleEvent {
     QteRoundExit {
         team_type: i32,
     },
+    PositionChanged(PositionChangeEvent),
     Kind(EventKind),
 }
 
@@ -507,6 +515,7 @@ impl BattleEvent {
             Self::SovereignCardCreated(change) => Some(change.owner_uid),
             Self::SummonChanged(change) => Some(change.owner_uid),
             Self::ShellChanged(change) => Some(change.source_uid),
+            Self::PositionChanged(change) => Some(change.entity_uid),
             Self::EnterFight
             | Self::EntityEntered { .. }
             | Self::EntityTransformed { .. }
@@ -554,6 +563,7 @@ impl BattleEvent {
             Self::SummonChanged(change) => Some(change.owner_uid),
             Self::ShellChanged(change) => Some(change.target_uid),
             Self::SovereignCardCreated(change) => Some(change.owner_uid),
+            Self::PositionChanged(change) => Some(change.entity_uid),
             Self::EnterFight
             | Self::BattleTerminalCommitted { .. }
             | Self::RoundStart
@@ -631,6 +641,7 @@ impl BattleEvent {
             Self::BloodtitheChanged { .. } => EventKind::BloodtitheChanged,
             Self::QteRoundEnter { .. } => EventKind::QteRoundEnter,
             Self::QteRoundExit { .. } => EventKind::QteRoundExit,
+            Self::PositionChanged(_) => EventKind::PositionChanged,
             Self::Kind(kind) => *kind,
         }
     }

@@ -30,6 +30,10 @@ behavior_definitions! {
     [60056] "SummonSp2" => crate::engine::skill::behavior::summon::Handler, SummonSp2, AfterDamage, destination, crate::engine::skill::behavior::summon::supports_special;
     [60061] "MoveFront" => crate::engine::skill::behavior::position::Handler, MoveFront, AfterDamage, destination;
     [60062] "MoveBack" => crate::engine::skill::behavior::position::MoveBackHandler, MoveBack, AfterDamage, destination;
+    [60346] "AddClue" => crate::engine::skill::behavior::clue::Handler, AddClue, Immediate, destination;
+    [60347] "ClueToPower" => crate::engine::skill::behavior::clue::Handler, ClueToPower, Immediate, destination;
+    [60348] "AddClueExPoint" => crate::engine::skill::behavior::clue::Handler, AddClueExPoint, Immediate, destination;
+    [60349] "DelClueExPoint" => crate::engine::skill::behavior::clue::Handler, DelClueExPoint, Immediate, destination;
     [60178] "ClearMonsterSub" => crate::engine::skill::behavior::clear_reserves::Handler, ClearMonsterSub, Immediate, destination;
     [40006] "MonsterChange" => crate::engine::skill::behavior::monster_change::Handler, MonsterChange, Immediate, destination, @flags[AllowsTrailingEmptyArgument], crate::engine::skill::behavior::monster_change::supports;
     [40008] "MonsterChangeClearSelfCard" => crate::engine::skill::behavior::monster_change::Handler, MonsterChangeClearSelfCard, Immediate, destination, crate::engine::skill::behavior::monster_change::supports_clear_self_card;

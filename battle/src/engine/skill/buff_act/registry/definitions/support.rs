@@ -58,6 +58,54 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(
             DefinitionKey::new(1077, "ConsumeCurBuffAndAuraAddBuff"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
+    (738, "CreateHeroCards") => CreateHeroCards,
+        runtime: |context| {
+            let event = context.event?;
+            if !matches!(event, crate::engine::event::payload::BattleEvent::Kind(EventKind::RoundStartCard)) {
+                return None;
+            }
+            let [3, 0, count] = context.subscriber.args.as_slice() else {
+                return None;
+            };
+            if *count <= 0 {
+                return None;
+            }
+            let entity = context.pool.entity(context.subscriber.owner_uid)?;
+            if entity.ex_skill <= 0 {
+                return None;
+            }
+            let origin = crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+                key: DefinitionKey::new(738, "CreateHeroCards"),
+            };
+            let ops = (0..*count)
+                .map(|_| {
+                    crate::engine::skill::rule::output::RuleOp::Command(
+                        crate::engine::skill::rule::output::BattleCommand::Card(
+                            crate::engine::manager::card::CardCommand::AppendHeroCard {
+                                origin,
+                                card: sonettobuf::CardInfo {
+                                    uid: Some(entity.uid),
+                                    skill_id: Some(entity.ex_skill),
+                                    hero_id: Some(entity.model_id),
+                                    temp_card: Some(false),
+                                    card_type: Some(0),
+                                    status: Some(0),
+                                    target_uid: Some(0),
+                                    energy: Some(0),
+                                    area_red_or_blue: Some(0),
+                                    heat_id: Some(0),
+                                    ..Default::default()
+                                },
+                            },
+                        ),
+                    )
+                })
+                .collect::<Vec<_>>();
+            Some(ops)
+        },
+        supports: |args| matches!(args, [3, 0, count] if *count > 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(738, "CreateHeroCards"), &[EffectType::None as i32]));
     (1078, "ChangeEmitterCardEnergyLimit") => ChangeEmitterCardEnergyLimit, effect_time_subscription: false,
         supports: buff_act::emitter_card_energy_limit::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1078, "ChangeEmitterCardEnergyLimit"), &[EffectType::None as i32]));

@@ -149,6 +149,7 @@ pub struct RoundDeterminism {
     hand_enchant_choices: Vec<HandEnchantChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,
+    clue_positions: VecDeque<(i32, i64, i32, i32)>,
     permille_rolls: VecDeque<i32>,
     crit_seed: u64,
     crit_roll_index: u64,
@@ -648,6 +649,29 @@ impl RoundDeterminism {
             .iter()
             .position(|hand| accepts(hand))?;
         self.card_energy_allocations.remove(index)
+    }
+
+    pub fn replace_clue_positions(
+        &mut self,
+        positions: impl IntoIterator<Item = (i32, i64, i32, i32)>,
+    ) {
+        self.clue_positions = positions.into_iter().collect();
+    }
+
+    pub(crate) fn take_clue_position(
+        &mut self,
+        team_type: i32,
+        entity_uid: i64,
+        clue_id: i32,
+        candidates: &[i32],
+    ) -> Option<i32> {
+        let index = self
+            .clue_positions
+            .iter()
+            .position(|&(team, uid, id, pos)| {
+                team == team_type && uid == entity_uid && id == clue_id && candidates.contains(&pos)
+            })?;
+        self.clue_positions.remove(index).map(|(_, _, _, pos)| pos)
     }
 
     pub fn enqueue_hand_rank_choices(&mut self, choices: impl IntoIterator<Item = HandRankChoice>) {

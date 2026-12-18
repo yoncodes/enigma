@@ -211,6 +211,7 @@ pub enum ParsedConditionKind {
     },
     CardAnchor(card::AnchorOrder),
     HandSkillPresence(Vec<i32>),
+    HandMissingUltimate,
     RoundUsedMinimumRank {
         minimum_rank: i32,
         threshold: i32,
@@ -224,6 +225,12 @@ pub enum ParsedConditionKind {
     ExSkillLevels(Vec<i32>),
     Synchronization {
         threshold: i32,
+    },
+    ClueCountCheck {
+        threshold: i32,
+    },
+    ClueGainHasBuff {
+        buff_id: i32,
     },
     PerExPoint {
         threshold: i32,

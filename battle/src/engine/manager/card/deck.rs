@@ -606,7 +606,7 @@ impl CardDeck {
         }
     }
 
-    fn push_hand(&mut self, card: CardInfo) {
+    pub(super) fn push_hand(&mut self, card: CardInfo) {
         let card_id = self.allocate_hand_id();
         self.hand.push(card);
         self.hand_ids.push(card_id);

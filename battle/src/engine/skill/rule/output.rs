@@ -3,6 +3,7 @@ use crate::engine::{
     manager::{
         buff::{BuffCommand, BuffConsume},
         card::CardCommand,
+        clue::ClueCommand,
         conduit::ConduitCommand,
         contract::ContractCommand,
         emitter::EmitterCommand,
@@ -156,6 +157,7 @@ pub enum BattleCommand {
     Conduit(ConduitCommand),
     Contract(ContractCommand),
     Qte(QteCommand),
+    Clue(ClueCommand),
     Field(FieldCommand),
     ArrayEntry {
         target_uid: i64,

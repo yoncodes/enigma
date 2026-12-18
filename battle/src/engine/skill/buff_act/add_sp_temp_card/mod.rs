@@ -36,6 +36,11 @@ pub(crate) fn opening_duration(
             managers
                 .buff
                 .buff_has_act(timer.owner_uid, timer.buff_uid, BuffActKind::AddSpTempCard)
+                || managers.buff.buff_has_act(
+                    timer.owner_uid,
+                    timer.buff_uid,
+                    BuffActKind::CreateHeroCards,
+                )
         })
         .map(|timer| timer.buff_uid)
         .collect::<Vec<_>>();

@@ -47,6 +47,7 @@ pub fn normalize_live_json(value: &mut serde_json::Value) {
                 "toId",
                 "targetId",
                 "targetUid",
+                "entityUid",
                 "fromUid",
                 "userId",
                 "equipUid",

@@ -124,6 +124,7 @@ pub(super) fn project_card(
                 )
             })
             .collect(),
+        CardChangeKind::HeroCardAppended => Vec::new(),
         CardChangeKind::InitialSovereignBoost => {
             let boost = changes
                 .sovereign_boost

@@ -55,6 +55,7 @@ condition_definitions! {
     [215] "None" => none::shell_retrieve, reaction_targets_causing_frame(event_trigger(EventKind::ShellRetrieved, None));
     [501000] "None" => none::qte_round_enter, event_trigger(EventKind::QteRoundEnter, None);
     [502000] "None" => none::qte_round_exit, event_trigger(EventKind::QteRoundExit, None);
+    [30321] "None" => none::position_changed, reaction_targets_causing_frame(event_trigger(EventKind::PositionChanged, None));
     [301] "None" => none::small_round_end, event_trigger(EventKind::SmallRoundEnd, None);
     [302 as ROUND_END_KEY] "None" => none::round_end, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
     [305] "None" => none::round_end_after_settlement, group_reaction_v7(BehaviorKind::Summon, in_independent_frame(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None)));
@@ -259,6 +260,7 @@ condition_definitions! {
     [790210] "UnnamedCardAnchor" => card::anchor_earlier, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [708203] "HandCardHasSkillId" => card::hand_skill_presence_one, reads_action_start(predicate(&[]));
     [710301] "PerHandCardHasSkillId" => card::hand_skill_presence, event_trigger(EventKind::SmallRoundEnd, None);
+    [719104] "HandCardHaveNeedCard" => card::hand_missing_ultimate, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [622304] "RoundUseSkillLevel" => card::round_used_minimum_rank, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [745304] "ExPointMax" => resource::ex_point_full, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [571017] "LostPower" => resource::lost_power, child_targets_event(reaction_targets_owner(event_trigger(EventKind::EurekaChanged, None)));
@@ -423,6 +425,11 @@ condition_definitions! {
     [89210] "ExpointMoreThan" => resource::ex_point_at_least, predicate(&[EventKind::ExPointChanged]);
     [89304] "ExpointMoreThan" => resource::ex_point_at_least, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [1008101] "Synchronization" => resource::synchronization, setup_route(SetupStage::RoundStartCondition, 101, &[]);
+    [814104] "ClueCountCheck" => resource::clue_count_check, setup_route(SetupStage::RoundStartLate, 0, &[]);
+    [814201] "ClueCountCheck" => resource::clue_count_check, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
+    [814203] "ClueCountCheck" => resource::clue_count_check, predicate(&[]);
+    [814208] "ClueCountCheck" => resource::clue_count_check, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [30322] "HasBuffId" => resource::clue_gain_has_buff, event_trigger(EventKind::ExPointChanged, None);
     [526203, 526210] "ExpointLessThan" => resource::ex_point_at_most, predicate(&[EventKind::ExPointChanged]);
     [544005] "NotInMagicCircleId" => magic_circle::absent, setup_route(SetupStage::EnterFight, 0, &[]);
     [544100 as ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY] "NotInMagicCircleId" => magic_circle::absent, qualifies_driver(setup_route(SetupStage::RoundStartCondition, 100, &[EventKind::FieldChanged]), ROUND_INTERVAL_KEY);

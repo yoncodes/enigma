@@ -100,10 +100,12 @@ impl BattleManagers {
         if let Some(attacker) = fight.attacker.as_mut() {
             attacker.heat_scale = self.heat_scale_snapshot(1, &features);
             attacker.qte_info = self.qte.wire_info(1);
+            attacker.clue_area = self.clue.wire_info(1);
         }
         if let Some(defender) = fight.defender.as_mut() {
             defender.heat_scale = self.heat_scale_snapshot(2, &features);
             defender.qte_info = self.qte.wire_info(2);
+            defender.clue_area = self.clue.wire_info(2);
         }
     }
 

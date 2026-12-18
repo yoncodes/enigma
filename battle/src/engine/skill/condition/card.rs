@@ -39,6 +39,17 @@ pub fn hand_skill_presence_one(_: i32, _: &str, args: &[String]) -> Option<Parse
     (skill_id > 0).then_some(ParsedConditionKind::HandSkillPresence(vec![skill_id]))
 }
 
+pub fn hand_missing_ultimate(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    matches!(
+        args.iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .as_slice(),
+        ["3", "0", "0", "1", "2"]
+    )
+    .then_some(ParsedConditionKind::HandMissingUltimate)
+}
+
 pub fn round_used_minimum_rank(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let values = parse_i32_args(args)?;
     let [minimum_rank, threshold] = values.as_slice() else {

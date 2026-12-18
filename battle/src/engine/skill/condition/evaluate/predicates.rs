@@ -289,6 +289,18 @@ pub(super) fn condition_kind_matches(
                     .is_some_and(|skill_id| skill_ids.contains(&skill_id))
             })
         }),
+        ParsedConditionKind::HandMissingUltimate => managers.is_some_and(|managers| {
+            condition_targets.iter().any(|uid| {
+                let ex_skill = pool.entity(*uid).map(|entity| entity.ex_skill).unwrap_or(0);
+                !managers.card.hand().iter().any(|card| {
+                    card.uid == Some(*uid)
+                        && card.skill_id.is_some_and(|skill_id| {
+                            (ex_skill > 0 && skill_id == ex_skill)
+                                || managers.catalog().skill_is_big(skill_id)
+                        })
+                })
+            })
+        }),
         ParsedConditionKind::RoundUsedMinimumRank {
             minimum_rank,
             threshold,
@@ -308,6 +320,10 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::Synchronization { threshold } => {
             resources::synchronization(threshold, condition_targets, managers)
         }
+        ParsedConditionKind::ClueCountCheck { threshold } => {
+            resources::clue_count(threshold, condition_targets, managers)
+        }
+        ParsedConditionKind::ClueGainHasBuff { .. } => false,
         ParsedConditionKind::PerExPoint { threshold } => {
             resources::per_ex_point(threshold, source_uid, condition_targets, managers, context)
         }
