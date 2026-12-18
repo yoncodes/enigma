@@ -87,6 +87,7 @@ buff_act_definitions! {
         references: buff_act::team_per_power_add_buff::references,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1085, "TeamPerPowerAddBuff"), &[EffectType::None as i32]));
     (1086, "ToothFairyFantasy") => ToothFairyFantasy,
+        recurring_round_start: RecurringRoundStart::AfterReactionDuration,
         scoped_runtime: buff_act::fantasy::rule_ops,
         supports: buff_act::fantasy::supports,
         parser: buff_act::fantasy::parse,
