@@ -1,3 +1,4 @@
+use super::policy::RoundStartVersionPolicy;
 use super::*;
 use crate::engine::{
     mechanic::card::{CardMechanic, DealLimit},
@@ -22,7 +23,7 @@ pub(super) fn v7_opening_ultimates(
     early: &[CardInfo],
 ) -> Vec<CardInfo> {
     let exempt = CardMechanic.special_team_cards(pool, managers, early);
-    let waives_draw = CardMechanic.round_draw_waiver(managers);
+    let waives_draw = CardMechanic.round_draw_waiver(managers, pool);
     pool.attacker_main
         .iter()
         .filter_map(|entity| {
@@ -57,7 +58,7 @@ pub(crate) fn deal_round_start(
         owner_uids,
     } = started;
     let hand_snapshot = managers.card.hand().to_vec();
-    let setup_layout = managers.fight_version();
+    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let after_round_start = drain::run_after_round_start_before_deal(BattleAccess::new(
         managers,
         pool,
@@ -65,7 +66,7 @@ pub(crate) fn deal_round_start(
         determinism,
         context,
     ))?;
-    let tracks_borrowed = limit.skill_slots != 0 && setup_layout == FightVersion::V7;
+    let tracks_borrowed = limit.skill_slots != 0 && policy.track_borrowed_skill_slots;
     let ordinary = tracks_borrowed.then(|| limit.borrowed.ordinary_before_deal(managers, pool));
     // Captured hands place the round-start refill ahead of cards generated at round start.
     let refill_start = managers.card.refilled().len();
@@ -93,7 +94,7 @@ pub(crate) fn deal_round_start(
     let mut next_round_begin_steps = DrainResult::default();
     push_cue(&mut next_round_begin_steps.frames, RoundCue::DealCard1);
     let mut dealt_cards = managers.card.refilled()[refill_start..].to_vec();
-    let buff_threshold_setup = if setup_layout == FightVersion::V7 {
+    let buff_threshold_setup = if policy.run_buff_threshold_setup_on_deal {
         drain::run_round_start_buff_setup(
             managers,
             pool,
@@ -128,7 +129,7 @@ pub(crate) fn deal_round_start(
         pool,
         managers,
     );
-    if setup_layout == FightVersion::V7 && !finished {
+    if policy.embed_deck_count_in_refill_phase && !finished {
         let mut total = DrainResult::default();
         push_cue(&mut total.frames, deck_count);
         append_round_phase(&mut round_start_refill, total);
@@ -228,17 +229,14 @@ pub fn run_finished_round_transition(
     outcome: BattleOutcome,
     round: i32,
 ) -> (DrainResult, DrainResult) {
+    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut fight_steps = DrainResult::default();
-    let advance = match (managers.fight_version(), outcome) {
-        (FightVersion::V6, _) => Some(0),
-        (FightVersion::V7, BattleOutcome::OutOfRounds) => Some(round),
-        (FightVersion::V7, _) => None,
-    };
+    let advance = policy.finished_round_advance.change_round(outcome, round);
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
     }
     let mut snapshot = DrainResult::default();
-    if managers.fight_version() == FightVersion::V7 && outcome == BattleOutcome::Victory {
+    if policy.emit_victory_layer_halo_sync && outcome == BattleOutcome::Victory {
         let buffs = managers.buff.layer_halo_sync();
         if !buffs.is_empty() {
             push_cue(&mut snapshot.frames, RoundCue::LayerHaloSync { buffs });

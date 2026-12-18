@@ -15,6 +15,13 @@ use crate::engine::{
     },
 };
 
+pub(crate) fn records_overflow(
+    buffs: &crate::engine::manager::buff::BuffManager,
+    owner_uid: i64,
+) -> bool {
+    buffs.has_buff_act_kind(owner_uid, BuffActKind::ToughnessOverflowRecord)
+}
+
 pub fn transaction_rule_ops(
     managers: &BattleManagers,
     event: &BattleEvent,

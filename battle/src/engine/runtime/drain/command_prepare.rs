@@ -12,10 +12,10 @@ pub(super) fn prepare_command(
         )) => origin,
         command => return command,
     };
-    let draw_pile = managers.card.draw_pile().to_vec();
+    let candidates = managers.card.redeal_pool();
     let basics = crate::engine::mechanic::card::CardMechanic.redeal_basics(managers, pool);
     let replacements = determinism.deal_cards(
-        &draw_pile,
+        &candidates,
         &basics,
         managers.card.redealable_cards().count(),
     );

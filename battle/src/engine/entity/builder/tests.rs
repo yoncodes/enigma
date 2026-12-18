@@ -40,7 +40,11 @@ fn owned_insight_upgrade_replaces_the_lower_passive_in_place() {
         )
         .build()
         .unwrap();
-        assert_eq!(entity.passive_skill, [passive, 30390142], "rank {rank}");
+        assert_eq!(
+            entity.passive_skill,
+            [passive, 30390142, 303901441],
+            "rank {rank}"
+        );
     }
 }
 
@@ -309,4 +313,76 @@ fn selected_destiny_adds_its_configured_power_to_roster_and_trial() {
             }]
         ));
     }
+}
+
+#[test]
+fn qte_skill_groups_and_passives_match_huntsworn_lilya_and_thirty_seven_euphoria() {
+    crate::test_support::init_config();
+
+    let build = |hero_id, ex_skill_level, destiny_stone, destiny_rank| {
+        EntityBuilder::new(
+            HeroBuildInput {
+                hero_id,
+                rank: 4,
+                level: 180,
+                ex_skill_level,
+                destiny_stone,
+                destiny_rank,
+                ..Default::default()
+            },
+            1,
+            1,
+        )
+        .build()
+        .unwrap()
+    };
+
+    for (portrait, expected_group, expected_p1, expected_p2) in [
+        (0, Some(315500), 31550154, 31550155),
+        (1, Some(315501), 31551154, 31551155),
+        (4, Some(315504), 31554154, 31554155),
+        (5, Some(315505), 31555154, 31555155),
+    ] {
+        let entity = build(3155, portrait, 0, 0);
+        assert_eq!(
+            entity.qte_skill_group, expected_group,
+            "portrait {portrait}"
+        );
+        assert!(entity.passive_skill.contains(&expected_p1));
+        assert!(entity.passive_skill.contains(&expected_p2));
+    }
+
+    assert_eq!(build(3066, 5, 0, 0).qte_skill_group, None);
+    for (portrait, expected_group, expected_p1) in [
+        (0, 306600, 306601521),
+        (2, 306602, 306621521),
+        (5, 306605, 306651521),
+    ] {
+        let entity = build(3066, portrait, 306601, 4);
+        assert_eq!(
+            entity.qte_skill_group,
+            Some(expected_group),
+            "37 euphoria portrait {portrait}"
+        );
+        assert!(entity.passive_skill.contains(&expected_p1));
+        assert!(entity.passive_skill.contains(&306601531));
+    }
+
+    let (lilya_trial, _) = EntityBuilder::trial(114400001, -1, 1, 1).unwrap();
+    assert_eq!(lilya_trial.qte_skill_group, Some(315501));
+    assert_eq!(
+        lilya_trial.passive_skill,
+        vec![
+            31552141, 31550142, 31552143, 31551140, 31551154, 31551155, 437715
+        ]
+    );
+
+    let (thirty_seven_trial, _) = EntityBuilder::trial(114400002, -2, 2, 1).unwrap();
+    assert_eq!(thirty_seven_trial.qte_skill_group, Some(306602));
+    assert_eq!(
+        thirty_seven_trial.passive_skill,
+        vec![
+            306621481, 306601951, 30660151, 306611621, 306621521, 306601531, 437915
+        ]
+    );
 }

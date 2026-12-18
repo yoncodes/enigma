@@ -19,7 +19,7 @@ pub(super) fn settle(
     } = battle;
     let (mut losses, plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
-        drain::ReactionLane::OpeningHealthSettlement,
+        drain::ReactionLane::Opening(drain::OpeningRoundStartLane::HealthSettlement),
         None,
     )?;
     if losses.outcomes.is_empty() && plan.capacity_groups.is_empty() {

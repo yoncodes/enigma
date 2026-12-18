@@ -95,18 +95,36 @@ fn round_start_card_adds_one_card_per_layer_before_consuming_the_buff() {
 #[test]
 fn hero_card_group_and_rank_select_the_captured_precast() {
     init_config();
-    let pool = TargetPool::from_fight(&Fight {
+    let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 uid: Some(10),
                 model_id: Some(3070),
                 skill_group1: vec![307001172, 307001182, 307001192],
+                buffs: vec![
+                    sonettobuf::BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(307002612),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                    sonettobuf::BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(31550010),
+                        from_uid: Some(10),
+                        duration: Some(2),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             }],
             ..Default::default()
         }),
         ..Default::default()
-    });
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
     let subscriber = BuffActSubscriber {
         owner_uid: 10,
         source_uid: 10,
@@ -127,18 +145,47 @@ fn hero_card_group_and_rank_select_the_captured_precast() {
     };
 
     let ops = hero_skill_subscriber_rule_ops(
+        &managers,
         &pool,
         &subscriber,
         &BattleEvent::Kind(EventKind::RoundStartCard),
     )
     .unwrap();
 
+    assert_eq!(ops.len(), 2);
     assert!(matches!(
         &ops[0].op,
         RuleOp::Command(BattleCommand::Card(CardCommand::AddTemporary(add)))
             if add.skill_id == 307001182
                 && add.target_uid == 10
+                && add.hero_id == Some(3070)
                 && add.reserve_id == 3070
+    ));
+    assert!(matches!(
+        &ops[1].op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove)))
+            if remove.target_uid == 10
+                && remove.selector == BuffRemoveSelector::Uid(20)
+    ));
+
+    let recurring = BuffActSubscriber {
+        buff_uid: 21,
+        buff_id: 31550010,
+        args: vec![1, 3, 1],
+        raw: "739#1#3#1".to_owned(),
+        ..subscriber
+    };
+    let recurring_ops = hero_skill_subscriber_rule_ops(
+        &managers,
+        &pool,
+        &recurring,
+        &BattleEvent::Kind(EventKind::RoundStartCard),
+    )
+    .unwrap();
+    assert_eq!(recurring_ops.len(), 1);
+    assert!(matches!(
+        &recurring_ops[0].op,
+        RuleOp::Command(BattleCommand::Card(CardCommand::AddTemporary(_)))
     ));
     assert!(!supports_hero_skill(&[0, 2, 1]));
     assert!(!supports_hero_skill(&[1, 2, 2]));

@@ -30,7 +30,7 @@ impl BuffManager {
                 target_uid,
                 before,
                 after: active.buff.clone(),
-                added_type_total: None,
+                added_totals: None,
             });
         }
         BuffReplaceResult {
@@ -62,15 +62,24 @@ impl BuffManager {
             }) else {
                 continue;
             };
+            let Some(SpecialCountState {
+                act_id,
+                value,
+                ceiling,
+            }) = active.special_count_state()
+            else {
+                continue;
+            };
             let before = active.buff.clone();
-            let value = special_count_value(active.buff.act_common_params.as_deref()) + count;
-            active.buff.act_common_params = Some(format!("{}#{value}", special_count_act_id()));
+            let total = value.saturating_add(count);
+            let value = ceiling.map_or(total, |ceiling| total.min(ceiling));
+            active.buff.act_common_params = Some(format!("{act_id}#{value}"));
             changed.push(BuffUpdateResult {
                 source_uid: before.from_uid.unwrap_or_default(),
                 target_uid: owner_uid,
                 before,
                 after: active.buff.clone(),
-                added_type_total: None,
+                added_totals: None,
             });
         }
         changed
@@ -103,7 +112,7 @@ impl BuffManager {
             target_uid,
             before,
             after: active.buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -141,7 +150,7 @@ impl BuffManager {
         let after = active.buff.clone();
         let added =
             (count_or_layer_from(&after, active.definition.as_ref()) - before_amount).max(0);
-        let added_type_total = after
+        let added_totals = after
             .buff_id
             .and_then(|buff_id| self.record_added(target_uid, buff_id, added));
         Some(BuffUpdateResult {
@@ -149,7 +158,7 @@ impl BuffManager {
             target_uid,
             before,
             after,
-            added_type_total,
+            added_totals,
         })
     }
 
@@ -339,26 +348,64 @@ impl BuffManager {
     }
 }
 
-pub(super) fn special_count_value(raw: Option<&str>) -> i32 {
-    let Some((act_id, value)) = raw.and_then(|raw| raw.split_once('#')) else {
-        return 0;
-    };
-    if act_id.trim().parse() != Ok(special_count_act_id()) {
-        return 0;
-    }
-    value
-        .trim()
-        .parse()
-        .expect("special count params hold an integer count")
+pub(super) struct SpecialCountState {
+    pub(super) act_id: i32,
+    pub(super) value: i32,
+    pub(super) ceiling: Option<i32>,
 }
 
-fn special_count_act_id() -> i32 {
-    crate::engine::skill::buff_act::registry::definitions()
-        .find(|definition| {
-            definition.kind
-                == crate::engine::skill::buff_act::registry::BuffActKind::SpecialCountContinueChannelBuff
+impl ActiveBuff {
+    pub(super) fn special_count_state(&self) -> Option<SpecialCountState> {
+        use crate::engine::skill::buff_act::registry::BuffActKind;
+
+        let mut owners = self
+            .definition
+            .as_ref()?
+            .features()
+            .iter()
+            .filter(|feature| {
+                feature.arguments_supported
+                    && matches!(
+                        feature.kind,
+                        Some(
+                            BuffActKind::SpecialCountCastChannel
+                                | BuffActKind::SpecialCountContinueChannelBuff
+                        )
+                    )
+            });
+        let owner = owners.next()?;
+        let act_id = owner.values.first().copied()?;
+        if owners.next().is_some() {
+            return None;
+        }
+        let ceiling = match (owner.kind, owner.values.as_slice()) {
+            (Some(BuffActKind::SpecialCountCastChannel), [_, _, _, _, _, cap])
+            | (Some(BuffActKind::SpecialCountContinueChannelBuff), [_, _, _, cap]) => {
+                Some(*cap).filter(|cap| *cap > 0)
+            }
+            _ => None,
+        };
+        let Some(raw) = self
+            .buff
+            .act_common_params
+            .as_deref()
+            .map(str::trim)
+            .filter(|raw| !raw.is_empty())
+        else {
+            return Some(SpecialCountState {
+                act_id,
+                value: 0,
+                ceiling,
+            });
+        };
+        let (owner, value) = raw.split_once('#')?;
+        if owner.trim().parse::<i32>().ok()? != act_id {
+            return None;
+        }
+        Some(SpecialCountState {
+            act_id,
+            value: value.trim().parse().ok()?,
+            ceiling,
         })
-        .expect("the special count act is registered")
-        .key
-        .opcode
+    }
 }

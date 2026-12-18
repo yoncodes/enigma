@@ -38,6 +38,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: None,
+            frame_group: None,
         };
         if prepares_target_buffs && freeze_rates {
             outputs.push(freeze());
@@ -68,6 +69,7 @@ pub(super) fn finish(
                             owner: behavior::registry::OutputOwner::Skill,
                             consequence: ConsequencePolicy::Default,
                             frame_owner: None,
+                            frame_group: None,
                         })
                 }),
         );
@@ -178,6 +180,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         for (feature, markers) in &damage.avoided {
@@ -203,6 +206,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             }));
         }
         outputs.extend(damage.before_damage.into_iter().map(|op| SkillEmissionOp {
@@ -210,6 +214,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: damage_buff_act_frame_owner.clone(),
+            frame_group: None,
         }));
         if execution.modifiers.force_critical {
             outputs.extend(authored_critical_markers(&damage.damage));
@@ -220,6 +225,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         outputs.extend(
@@ -236,6 +242,7 @@ pub(super) fn finish(
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: None,
+                    frame_group: None,
                 }),
         );
     }
@@ -247,6 +254,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         for additional in &execution.modifiers.additional_damage {
@@ -263,11 +271,13 @@ pub(super) fn finish(
                 SkillOpError::MissingAdditionalDamageBuff(additional.buff_id),
             )?;
             outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Deactivate(BuffRemove {
-                    origin,
-                    target_uid: invocation.plan.source_uid,
-                    selector: BuffRemoveSelector::ExactId(additional.buff_id),
-                }))),
+                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
+                    BuffRemove {
+                        origin,
+                        target_uid: invocation.plan.source_uid,
+                        selector: BuffRemoveSelector::ExactId(additional.buff_id),
+                    },
+                ))),
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: Some(crate::engine::runtime::record::FrameOwner::BuffAct {
@@ -277,6 +287,7 @@ pub(super) fn finish(
                     buff_id: feature.buff_id,
                     key: origin.key,
                 }),
+                frame_group: None,
             });
         }
     }
@@ -287,6 +298,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: frame_owner.clone(),
+            frame_group: None,
         }));
     }
     let next_phase = match active_phase {
@@ -352,6 +364,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
         outputs.push(phase_completed_op(
@@ -447,6 +460,7 @@ pub(super) fn finish(
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: None,
+                    frame_group: None,
                 }),
         );
     }
@@ -461,6 +475,7 @@ pub(super) fn finish(
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             });
         }
     }
@@ -519,6 +534,7 @@ pub(super) fn finish(
             owner: behavior::registry::OutputOwner::Skill,
             consequence: ConsequencePolicy::Default,
             frame_owner: None,
+            frame_group: None,
         });
     }
     Ok(SkillEmission {
@@ -537,18 +553,19 @@ fn authored_critical_markers(
     commands.iter().filter_map(|command| match command {
         HpCommand::Damage(hit) if hit.effect_kind == DamageEffectKind::Critical => {
             Some(SkillEmissionOp {
-                op: RuleOp::EffectMarker {
-                    target_uid: hit.source_uid,
-                    effect_type: sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
-                    effect_num: 0,
-                    effect_num1: None,
-                    config_effect: 0,
-                    reserve_id: Some(hit.target_uid),
-                    reserve_str: None,
-                },
+                op: RuleOp::EffectMarker(
+                    crate::engine::skill::rule::output::EffectMarker::new(
+                        hit.source_uid,
+                        sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
+                        0,
+                        0,
+                    )
+                    .with_reserve_id(hit.target_uid),
+                ),
                 owner: behavior::registry::OutputOwner::Skill,
                 consequence: ConsequencePolicy::Default,
                 frame_owner: None,
+                frame_group: None,
             })
         }
         _ => None,

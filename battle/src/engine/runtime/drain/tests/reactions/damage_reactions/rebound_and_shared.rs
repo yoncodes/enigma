@@ -77,6 +77,7 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
             action_path: Some(&root),
             current_skill: Some((10, 1, Some(-1))),
             entry_halo_scope: None,
+            ancestor_reactive_skills: &[],
         },
         ReactionSelection {
             include_attack_consumption: false,
@@ -201,6 +202,7 @@ fn hurt_skill_reactions_are_once_per_attacked_owner_per_action() {
             action_path: Some(&root),
             current_skill: Some((10, 31_490_121, Some(-1))),
             entry_halo_scope: None,
+            ancestor_reactive_skills: &[],
         },
         ReactionSelection {
             include_attack_consumption: false,
@@ -337,6 +339,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
             action_path: Some(&root),
             entry_halo_scope: Some(&root),
             current_skill: Some((-1, 1, Some(10))),
+            ancestor_reactive_skills: &[],
         },
         ReactionSelection {
             include_attack_consumption: true,
@@ -364,6 +367,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
             action_path: Some(&root),
             entry_halo_scope: Some(&root),
             current_skill: Some((-1, 1, Some(10))),
+            ancestor_reactive_skills: &[],
         },
         ReactionSelection {
             include_attack_consumption: true,
@@ -379,10 +383,12 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
 
     let queued = |mut reactions: ReactionBatch| {
         let attacked = std::mem::take(&mut reactions.attacked_skills);
+        let after_hit_skills = std::mem::take(&mut reactions.after_hit_skills);
         reactions
             .into_ordered()
             .into_iter()
             .chain(attacked)
+            .chain(after_hit_skills)
             .collect::<Vec<_>>()
     };
     let first = queued(first);

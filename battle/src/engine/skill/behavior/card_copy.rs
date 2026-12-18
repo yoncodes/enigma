@@ -66,7 +66,7 @@ impl BehaviorHandler for Handler {
                 action.card_index = card_index;
                 action.mode = SkillExecutionMode::Active;
                 Some(RuleOp::Command(BattleCommand::Card(
-                    CardCommand::QueueUseCard(CardQueueUse {
+                    CardCommand::QueueUseCard(Box::new(CardQueueUse {
                         origin,
                         card_index,
                         card,
@@ -74,7 +74,7 @@ impl BehaviorHandler for Handler {
                         source_skill_id: skill_id,
                         reserve_id: origin.key.opcode,
                         action: Some(action),
-                    }),
+                    })),
                 )))
             })
             .collect()

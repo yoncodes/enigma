@@ -362,8 +362,8 @@ fn opening_resets_conduit_after_shadow_cloak_before_baby_tooth() {
 fn opening_health_lane_requires_authored_effect_time() {
     use crate::engine::event::subscription::ReactionTiming;
 
-    let before_clear = drain::ReactionLane::OpeningHealthSettlement;
-    let after_clear = drain::ReactionLane::OpeningBuffActsBeforeSettlement;
+    let before_clear = drain::ReactionLane::Opening(drain::OpeningRoundStartLane::HealthSettlement);
+    let after_clear = drain::ReactionLane::Opening(drain::OpeningRoundStartLane::BeforeSettlement);
     let admits = |lane: drain::ReactionLane, effect_time| {
         lane.accepts_buff_act(
             1042,
@@ -864,7 +864,10 @@ fn configured_hero_temp_card_uses_the_live_group_rank_and_projection() {
     .unwrap();
 
     assert!(managers.card.hand().iter().any(|card| {
-        card.skill_id == Some(307001182) && card.uid == Some(10) && card.temp_card == Some(true)
+        card.skill_id == Some(307001182)
+            && card.uid == Some(10)
+            && card.temp_card == Some(true)
+            && card.card_type == Some(0)
     }));
     assert!(!managers.buff.has_buff_id(10, 307002612));
 
@@ -876,7 +879,7 @@ fn configured_hero_temp_card_uses_the_live_group_rank_and_projection() {
             effect.effect_type,
             Some(
                 value
-            ) if value == sonettobuf::effect_type_enum::EffectType::Spcardadd as i32
+            ) if value == sonettobuf::effect_type_enum::EffectType::Addhandcard as i32
                 || value
                     == sonettobuf::effect_type_enum::EffectType::Changetotempcard as i32
         ) {
@@ -897,7 +900,7 @@ fn configured_hero_temp_card_uses_the_live_group_rank_and_projection() {
     let effect = effects[0];
     assert_eq!(
         effect.effect_type,
-        Some(sonettobuf::effect_type_enum::EffectType::Spcardadd as i32)
+        Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32)
     );
     assert_eq!(effect.target_id, Some(10));
     assert_eq!(effect.team_type, Some(1));
@@ -905,6 +908,80 @@ fn configured_hero_temp_card_uses_the_live_group_rank_and_projection() {
         card.skill_id == Some(307001182)
             && card.temp_card == Some(true)
             && card.hero_id == Some(3070)
+            && card.card_type == Some(0)
+    }));
+}
+
+#[test]
+fn hero_temp_card_buff_with_round_duration_stays_active_after_generating() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3155),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![31552111, 31552112, 31552113],
+                buffs: vec![BuffInfo {
+                    uid: Some(1226),
+                    buff_id: Some(31550010),
+                    from_uid: Some(10),
+                    duration: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let (start, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 3,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 52,
+        },
+        7,
+    )
+    .unwrap();
+
+    assert!(managers.card.hand().iter().any(|card| {
+        card.skill_id == Some(31552113)
+            && card.uid == Some(10)
+            && card.temp_card == Some(true)
+            && card.card_type == Some(0)
+    }));
+    assert!(managers.buff.has_buff_id(10, 31550010));
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
+    assert!(steps.iter().any(|step| {
+        step.act_effect.iter().any(|effect| {
+            effect.fight_step.as_ref().is_some_and(|nested| {
+                nested.act_effect.iter().any(|inner| {
+                    inner.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32)
+                        && inner.card_info.as_ref().is_some_and(|card| {
+                            card.skill_id == Some(31552113)
+                                && card.temp_card == Some(true)
+                                && card.card_type == Some(0)
+                        })
+                })
+            })
+        })
     }));
 }
 

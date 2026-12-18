@@ -27,20 +27,25 @@ macro_rules! buff_type_rules {
 
         #[cfg(test)]
         const TYPE_IDS: &[i32] = &[$($type_id),*];
+
+        #[cfg(test)]
+        const TYPE_DOCS: &[(i32, &[&str])] = &[$(($type_id, &[$($doc),*])),*];
     };
 }
 
 buff_type_rules! {
+    /// Tower talent nodes each grant skill 1259001: "Allies gain Ultimate Might +6%."
     1000 => BuffTypeRule::SeparateAttributeGrants;
+    /// Skill 2339: "Whenever taking DMG, DMG Taken Reduction -5%, stacking up to 10 times."
     2000 => BuffTypeRule::SeparateAttributeGrants;
     /// J ultimate: "does not gain [Burn] stacks from this attack".
     30940191 => BuffTypeRule::Refuse(&[4150001]);
-    /// Refuse Absolute Defense.
+    /// Refuse Absolute Defense: "Gains immunity to [Absolute Mental Defense] and [Absolute Reality Defense]."
     8092 => BuffTypeRule::Refuse(&[1026, 1027]);
-    /// Refuse Chorus.
+    /// Refuse Chorus (buff 30485, granted by skill effects 30483/30484): "Refuse Chorus Stack 1 time."
     8304 => BuffTypeRule::Refuse(&[8111]);
+    /// Doctrine: "Cannot gain [Assertiveness]."
     31210132 => BuffTypeRule::Refuse(&[31210131]);
-    116330041 => BuffTypeRule::Refuse(&[116330040]);
     /// Rhiannon Babble-Gabble: ATK +12/13/14% for 3 rounds, one copy across ranks.
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
@@ -76,6 +81,38 @@ pub(super) fn single_grant_rule(definition: &BuffDefinition) -> Option<SingleGra
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_rule_states_its_description_evidence() {
+        const UNPROVEN_MARKERS: &[&str] = &[
+            "no description",
+            "needs evidence",
+            "name-only",
+            "capture-observed",
+            "inferred",
+            "todo",
+            "unknown",
+        ];
+        for (type_id, docs) in TYPE_DOCS {
+            let combined = docs
+                .iter()
+                .map(|doc| doc.trim())
+                .filter(|doc| !doc.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(
+                !combined.is_empty(),
+                "rule key {type_id} has no description evidence"
+            );
+            let lower = combined.to_ascii_lowercase();
+            for marker in UNPROVEN_MARKERS {
+                assert!(
+                    !lower.contains(marker),
+                    "rule key {type_id} contains unproven evidence marker {marker:?}: {combined}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn every_rule_names_configured_buff_types() {

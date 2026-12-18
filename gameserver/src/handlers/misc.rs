@@ -3,7 +3,10 @@ use crate::{
     net::{context::ConnectionContext, packet::ClientPacket},
 };
 use prost::Message;
-use sonettobuf::{CmdId, GetPowerMakerInfoRequest, HandbookReadRequest, UpdateSettingInfoRequest};
+use sonettobuf::{
+    CmdId, GetPowerMakerInfoRequest, HandbookReadRequest, MainSceneLoadCompleteReply,
+    MainSceneLoadCompleteRequest, UpdateSettingInfoRequest,
+};
 
 pub async fn on_get_handbook_info(
     ctx: &mut ConnectionContext,
@@ -95,4 +98,18 @@ pub async fn on_mark_main_thumbnail(
 ) -> Result<(), AppError> {
     ctx.send_empty_reply(CmdId::MarkMainThumbnailCmd, Vec::new(), 0, req.up_tag)
         .await
+}
+
+pub async fn on_main_scene_load_complete(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let _msg = MainSceneLoadCompleteRequest::decode(&req.data[..])?;
+    ctx.send_reply(
+        CmdId::MainSceneLoadCompleteCmd,
+        MainSceneLoadCompleteReply {},
+        0,
+        req.up_tag,
+    )
+    .await
 }

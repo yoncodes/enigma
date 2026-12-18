@@ -143,6 +143,7 @@ fn field_transfer_reaction_uses_the_published_owner() {
                 action_path: None,
                 entry_halo_scope: Some(&cast),
                 current_skill: None,
+                ancestor_reactive_skills: &[],
             },
             ReactionSelection {
                 include_attack_consumption: false,
@@ -170,5 +171,90 @@ fn field_transfer_reaction_uses_the_published_owner() {
             .collect::<Vec<_>>();
         let expected = owner.unwrap_or(&cast).to_vec();
         assert_eq!(destinations, [Some(expected.clone()), Some(expected)]);
+    }
+}
+
+#[test]
+fn round_end_decryption_key_emits_fake_timeline_cue_in_drain() {
+    use crate::engine::{
+        event::{kind::EventKind, payload::BattleEvent},
+        packet::timeline::project_test,
+        runtime::record::RoundCue,
+    };
+
+    crate::test_support::init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31070143], []);
+    for has_marker in [false, true] {
+        let mut buffs = vec![BuffInfo {
+            uid: Some(1),
+            from_uid: Some(10),
+            buff_id: Some(90071),
+            layer: Some(5),
+            ..Default::default()
+        }];
+        if has_marker {
+            buffs.push(BuffInfo {
+                uid: Some(2),
+                from_uid: Some(10),
+                buff_id: Some(31070111),
+                layer: Some(1),
+                act_common_params: Some("1003#1".into()),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![31070143],
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.field.record_transfer(1);
+
+        let result = run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            BattleEvent::Kind(EventKind::RoundEnd),
+        )
+        .unwrap();
+        let frame = result
+            .frames
+            .iter()
+            .find(|frame| {
+                matches!(
+                    frame.owner,
+                    FrameOwner::Skill {
+                        skill_id: 31070143,
+                        ..
+                    }
+                )
+            })
+            .expect("missing 31070143 skill frame");
+        assert_eq!(
+            frame
+                .items
+                .iter()
+                .any(|item| matches!(item, FrameItem::Cue(RoundCue::FakeTimeline))),
+            has_marker
+        );
+        let projected = project_test(&result.frames).unwrap();
+        let step = projected
+            .iter()
+            .find(|step| step.act_id == Some(31070143))
+            .expect("missing projected 31070143 step");
+        assert_eq!(step.fake_timeline, Some(has_marker));
     }
 }

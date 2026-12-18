@@ -307,12 +307,38 @@ pub struct BuffRefreshDurationBySelector {
     pub minimum_duration: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpecialCountPublication {
+    CountOnly,
+    DecryptionKey,
+    FieldLevelDecryptionKey,
+    AnalysisEntryDecryptionKey { marker_uid: i64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecryptionKeyReceipt {
+    RoundEnd(i64),
+    FieldLevel(i64),
+    AnalysisEntry(i64),
+}
+
+impl DecryptionKeyReceipt {
+    pub fn target_uid(self) -> i64 {
+        match self {
+            DecryptionKeyReceipt::RoundEnd(target_uid)
+            | DecryptionKeyReceipt::FieldLevel(target_uid)
+            | DecryptionKeyReceipt::AnalysisEntry(target_uid) => target_uid,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuffSpecialCount {
     pub origin: CommandOrigin,
     pub target_uid: i64,
     pub marker_ids: Vec<i32>,
     pub count: i32,
+    pub publication: SpecialCountPublication,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -457,14 +483,20 @@ pub enum BuffCommand {
     ReplaceAndResetDuration(BuffReplace),
     Remove(BuffRemove),
     RemoveDetonated(BuffRemove),
+    RemoveConsumedRiposte(BuffRemove),
     ForceExpire(BuffRemove),
     BreakShield(BuffRemove),
     RemoveAfterTrigger(BuffRemove),
     ExpireArrayBuff(BuffRemove),
     LoseStack(BuffRemove),
     EndChannel(BuffRemove),
+    EndChannelIfBuffAbsent {
+        remove: BuffRemove,
+        required_buff_id: i32,
+    },
     CompleteSelection(BuffRemove),
     Deactivate(BuffRemove),
+    DeactivateCastLocalDamage(BuffRemove),
     ExpireAction(BuffRemove),
     Dispel(BuffDispel),
     SetAmount(BuffSetAmount),
@@ -752,7 +784,8 @@ impl GrantPlan {
         let Some(buff_uid) = self.layer_refresh_uid.map(|uid| uid.uid) else {
             return Vec::new();
         };
-        self.initial_act_info_markers
+        let mut markers: Vec<BuffActInfoMarkerResult> = self
+            .initial_act_info_markers
             .as_ref()
             .or(self.initial_act_info.as_ref())
             .into_iter()
@@ -771,7 +804,22 @@ impl GrantPlan {
                     team_type: 0,
                 })
             })
-            .collect()
+            .collect();
+        for marker in self
+            .definition
+            .initial_wire_states(self.route.target_uid, buff_uid, 0, 0)
+        {
+            if self
+                .definition
+                .projects_initial_state_on_refresh(marker.act_id)
+                && !markers
+                    .iter()
+                    .any(|existing| existing.act_id == marker.act_id)
+            {
+                markers.push(marker);
+            }
+        }
+        markers
     }
 }
 
@@ -839,6 +887,7 @@ struct RemovePlan {
 enum RemoveSnapshot {
     Preserve,
     ClearAmount,
+    ClearLayerAndCount,
     ClearCount,
     ClearDuration,
     MarkExpired,
@@ -880,6 +929,7 @@ struct SpecialCountPlan {
     target_uid: i64,
     marker_ids: Vec<i32>,
     count: i32,
+    publication: SpecialCountPublication,
 }
 
 #[derive(Debug, Clone)]

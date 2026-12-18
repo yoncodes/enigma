@@ -576,6 +576,7 @@ fn v7_end_fight_statistics_include_attacker_side_buff_history() {
                     heal: Some(0),
                     cards: vec![],
                     get_buffs: buffs.to_vec(),
+                    qte_skill_use_count: None,
                 }]
             ),
         }

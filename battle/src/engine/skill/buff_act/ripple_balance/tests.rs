@@ -259,3 +259,377 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
     assert_eq!(ripple_hit.changes.applied_damage(), 560);
     assert!(managers.buff.snapshot(10, 100).is_none());
 }
+
+#[test]
+fn ripple_mitigates_buff_genesis_dot_with_parent_reset_marker() {
+    crate::test_support::init_config();
+    use crate::engine::{
+        event::{kind::EventKind, payload::BattleEvent},
+        manager::hp::HpLoss,
+        runtime::drain,
+        skill::{
+            effect::SkillEffectCatalog,
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(31570001),
+                        from_uid: Some(20),
+                        act_info: vec![BuffActInfo {
+                            act_id: Some(1153),
+                            param: vec![453],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(101),
+                        buff_id: Some(420404),
+                        from_uid: Some(-1),
+                        duration: Some(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let dot_loss = |amount| {
+        HpCommand::Lose(HpLoss {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(202, "Dot"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            amount,
+            config_effect: 0,
+            hurt: Some(HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: 202,
+                buff_uid: 101,
+                hurt_effect_type: EffectType::Origindamage as i32,
+                display_amount: Some(amount),
+            }),
+        })
+    };
+
+    // Negated below Ripple balance: 0 damage, no HpLost event, Ripple stays intact.
+    let mut managers = BattleManagers::seeded(&fight);
+    let negated = managers.execute_rule_hp(dot_loss(452)).unwrap();
+    assert_eq!(negated.changes.applied_damage(), 0);
+    assert_eq!(managers.hp.current(10), 10_000);
+    assert_eq!(
+        negated.changes.damage_immunity,
+        Some(DamageImmunity::RippleBalance)
+    );
+    assert!(negated.changes.hp.is_none());
+    assert_eq!(negated.changes.damage.unwrap().amount, 0);
+    assert!(
+        negated
+            .changes
+            .events()
+            .iter()
+            .all(|event| !matches!(event, BattleEvent::HpLost { .. }))
+    );
+    assert_eq!(
+        managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [453]
+    );
+    let mut negated_frames = Vec::new();
+    let frame = push_root(
+        &mut negated_frames,
+        FrameOwner::Command,
+        FrameTrigger::Active,
+    );
+    push_change(
+        &mut negated_frames,
+        &frame,
+        BattleChange::Hp(Box::new(negated.changes.clone())),
+    );
+    let steps = timeline::project(
+        &negated_frames,
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V3_9,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let hurt = steps[0].act_effect[0].hurt_info.as_ref().unwrap();
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(EffectType::Origindamage as i32)
+    );
+    assert_eq!(steps[0].act_effect[0].buff_act_id, Some(202));
+    assert_eq!(steps[0].act_effect[0].effect_num, Some(0));
+    assert_eq!(hurt.damage, Some(0));
+    assert_eq!(hurt.reduce_hp, Some(0));
+    assert_eq!(
+        hurt.immunity_from_type,
+        Some(ImmunityFromType::Narcissus as i32)
+    );
+
+    // Break at 1873 (>= 453) deals 1312, removes Ripple in inner frame, and emits reset marker in parent frame.
+    let mut managers = BattleManagers::seeded(&fight);
+    let broken = managers.execute_rule_hp(dot_loss(1873)).unwrap();
+    assert_eq!(broken.changes.applied_damage(), 1312);
+    assert!(broken.before_hp_markers.is_empty());
+    assert_eq!(broken.parent_after_hp_markers.len(), 1);
+    assert_eq!(broken.parent_after_hp_markers[0].act_id, 1153);
+    assert_eq!(broken.parent_after_hp_markers[0].params, [0]);
+    assert_eq!(
+        broken.changes.hp.unwrap().hurt.unwrap().display_amount,
+        Some(1312)
+    );
+    let removed = broken.changes.post_damage_expiry.as_ref().unwrap();
+    assert_eq!(removed.change.removed[0].buff.buff_id, Some(31570001));
+    assert_eq!(removed.change.removed[0].buff.act_info[0].param, [0]);
+
+    // End-to-end RoundEnd Dot tick + timeline projection places BUFFACTINFOUPDATE directly after the 420404 FightStep.
+    let mut corrode_fight = fight.clone();
+    corrode_fight.attacker.as_mut().unwrap().entitys[0].current_hp = Some(12_488);
+    corrode_fight.attacker.as_mut().unwrap().entitys[0]
+        .attr
+        .as_mut()
+        .unwrap()
+        .hp = Some(12_488);
+    corrode_fight.defender.as_mut().unwrap().entitys[0].current_hp = Some(100_000);
+    corrode_fight.defender.as_mut().unwrap().entitys[0]
+        .attr
+        .as_mut()
+        .unwrap()
+        .hp = Some(100_000);
+    let mut managers = BattleManagers::seeded(&corrode_fight);
+    let pool = TargetPool::from_fight(&corrode_fight);
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let drained = drain::run_group_event(
+        drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        BattleEvent::Kind(EventKind::RoundEnd),
+        drain::ReactionLane::BuffActs,
+        Some(&[10]),
+    )
+    .unwrap();
+    let projected = timeline::project(
+        &drained.frames,
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V3_9,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(projected.len(), 1);
+    let outer = &projected[0].act_effect;
+    let fight_step = outer[0].fight_step.as_ref().unwrap();
+    assert_eq!(fight_step.act_id, Some(420404));
+    assert_eq!(
+        fight_step
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(EffectType::Dot as i32),
+            Some(EffectType::Origindamage as i32),
+            Some(EffectType::Buffdel as i32),
+        ]
+    );
+    assert_eq!(fight_step.act_effect[1].effect_num, Some(1312));
+    assert_eq!(
+        fight_step.act_effect[2].buff.as_ref().unwrap().buff_id,
+        Some(31570001)
+    );
+    assert_eq!(
+        outer[1].effect_type,
+        Some(EffectType::Buffactinfoupdate as i32)
+    );
+    assert_eq!(outer[1].reserve_id, Some(100));
+    assert_eq!(
+        outer[1].buff_act_info.as_ref().unwrap().param.as_slice(),
+        &[0]
+    );
+}
+
+#[test]
+fn ripple_ignores_non_buff_hp_loss_and_rejects_lock_hp_conflict() {
+    crate::test_support::init_config();
+    use crate::engine::manager::hp::HpLoss;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(31570001),
+                    from_uid: Some(20),
+                    act_info: vec![BuffActInfo {
+                        act_id: Some(1153),
+                        param: vec![800],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // Plain HpCommand::Lose without Buff Origindamage/Origincrit hurt is not mitigated.
+    let mut managers = BattleManagers::seeded(&fight);
+    let plain_loss = managers
+        .execute_rule_hp(HpCommand::Lose(HpLoss {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(0, "TestLoss"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            amount: 500,
+            config_effect: 0,
+            hurt: None,
+        }))
+        .unwrap();
+    assert_eq!(plain_loss.changes.applied_damage(), 500);
+    assert_eq!(managers.hp.current(10), 9_500);
+    assert!(managers.buff.snapshot(10, 100).is_some());
+
+    // Unproven Buff Origindamage HpCommand::Lose producers (RealDamageKill, ReboundBasedOnDamage)
+    // must remain unmitigated by Ripple rather than inheriting Dot behavior.
+    for (opcode, type_name, display_amount) in [
+        (1028, "RealDamageKill", 9999),
+        (743, "ReboundBasedOnDamage", 500),
+    ] {
+        let hp_before = managers.hp.current(10);
+        let outcome = managers
+            .execute_rule_hp(HpCommand::Lose(HpLoss {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(opcode, type_name),
+                },
+                source_uid: 20,
+                target_uid: 10,
+                amount: 500,
+                config_effect: 0,
+                hurt: Some(HurtInfoData {
+                    from_uid: 20,
+                    is_crit: false,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 0,
+                    damage_from: HurtDamageFromType::Buff,
+                    buff_act_id: opcode,
+                    buff_uid: 103,
+                    hurt_effect_type: EffectType::Origindamage as i32,
+                    display_amount: Some(display_amount),
+                }),
+            }))
+            .unwrap();
+        assert_eq!(outcome.changes.applied_damage(), 500);
+        assert!(outcome.changes.damage_immunity.is_none());
+        assert_eq!(managers.hp.current(10), hp_before - 500);
+        assert_eq!(
+            managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+            [800]
+        );
+    }
+
+    // Co-occurring LockHp capping below the incoming Buff Origindamage hit returns UnsupportedRippleInteraction.
+    fight.attacker.as_mut().unwrap().entitys[0]
+        .buffs
+        .push(BuffInfo {
+            uid: Some(102),
+            buff_id: Some(9290251),
+            from_uid: Some(10),
+            ..Default::default()
+        });
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = managers.execute_rule_hp(HpCommand::Lose(HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::BuffAct,
+            key: DefinitionKey::new(202, "Dot"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 5_000,
+        config_effect: 0,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 0,
+            skill_id: 0,
+            damage_from: HurtDamageFromType::Buff,
+            buff_act_id: 202,
+            buff_uid: 101,
+            hurt_effect_type: EffectType::Origindamage as i32,
+            display_amount: Some(5_000),
+        }),
+    }));
+    assert!(matches!(
+        result,
+        Err(HpCommandError::UnsupportedRippleInteraction(10))
+    ));
+    assert_eq!(managers.hp.current(10), 10_000);
+    assert_eq!(
+        managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [800]
+    );
+}

@@ -8,6 +8,7 @@ pub(super) fn with_runtime_marker(
 ) -> Vec<BuffActRuleOp> {
     let Some(marker) = definition
         .runtime
+        .frame
         .marker
         .filter(|_| event.is_some() && !ops.is_empty())
     else {
@@ -48,7 +49,7 @@ pub(super) fn with_feature_runtime_markers(
         let marker = definition
             .filter(|_| !marked.contains(&feature))
             .and_then(|definition| {
-                let marker = definition.runtime.marker?;
+                let marker = definition.runtime.frame.marker?;
                 runtime_marker_op(
                     definition,
                     feature.owner_uid,
@@ -77,7 +78,7 @@ fn runtime_marker_op(
     buff_id: i32,
     event: Option<&BattleEvent>,
 ) -> Option<RuleOp> {
-    let marker = definition.runtime.marker?;
+    let marker = definition.runtime.frame.marker?;
     let target_uid = match marker.target {
         registry::RuntimeMarkerTarget::Owner => owner_uid,
         registry::RuntimeMarkerTarget::Source => source_uid,
@@ -93,10 +94,12 @@ fn runtime_marker_op(
             .copied()
             .unwrap_or(sonettobuf::effect_type_enum::EffectType::None as i32)
     });
-    Some(RuleOp::BuffFeatureMarker {
-        target_uid,
-        effect_type,
-        effect_num: buff_id,
-        buff_act_id: definition.key.opcode,
-    })
+    Some(RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            target_uid,
+            effect_type,
+            buff_id,
+            definition.key.opcode,
+        ),
+    ))
 }

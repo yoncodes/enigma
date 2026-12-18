@@ -16,8 +16,8 @@ use super::critical_technique_bonus;
 pub(super) struct OriginRuntime<'a> {
     pub managers: &'a BattleManagers,
     pub pool: &'a TargetPool,
-    pub skill_id: i32,
     pub performs_extra_action: bool,
+    pub origin_damage_rate_bonus: i32,
 }
 
 pub(super) fn amount(
@@ -214,23 +214,13 @@ fn genesis_multiplier(
             .active_features(&managers.hp)
             .iter()
             .filter(|feature| feature.owner_uid == source_uid)
-            .filter(|feature| {
-                matches!(
-                    crate::engine::skill::buff_act::feature_kind(feature),
-                    Some(
-                        crate::engine::skill::buff_act::registry::BuffActKind::MustCritAndFixTempAttr
-                            | crate::engine::skill::buff_act::registry::BuffActKind::FixTempAttrByBuffLayer
-                    )
-                )
-            })
             .map(|feature| {
-                crate::engine::skill::buff_act::calculated_attack_attribute_delta_for_skill(
-                    feature, AttrId::GenesisDmgBonus,
+                crate::engine::skill::buff_act::extra_action_performer_attribute_delta(
+                    feature,
+                    AttrId::GenesisDmgBonus,
                     &managers.attribute,
                     &managers.buff,
                     &managers.hp,
-                    crate::engine::skill::buff_act::AttackAttributeScope { is_big_skill: runtime.pool.catalog().skill_is_big(runtime.skill_id), extra_action: false, performs_extra_action: true, source_performs_extra_action: true },
-
                 )
             })
             .sum::<i32>()
@@ -244,4 +234,5 @@ fn genesis_multiplier(
         modifiers::GenesisSource::Direct,
     )
     .saturating_add(local)
+    .saturating_add(runtime.origin_damage_rate_bonus)
 }

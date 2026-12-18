@@ -39,6 +39,42 @@ fn active_extra_action_kind_keeps_its_exact_after_hit_route() {
 }
 
 #[test]
+fn active_extra_action_after_damage_kind_keeps_its_exact_route() {
+    assert_eq!(
+        parse(
+            626208,
+            "ActionSkillExtraType",
+            &["1".into(), "2".into(), "3".into()],
+        ),
+        Some(ParsedConditionKind::ExtraAction {
+            mode: super::super::super::extra::ExtraActionConditionMode::ActiveAction,
+            kinds: vec![1, 2, 3],
+        })
+    );
+    let definition = find_key(626208, "ActionSkillExtraType").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert_eq!(
+        definition.behavior_target_source,
+        BehaviorTargetSource::HitTargets
+    );
+    for invalid in [
+        vec![],
+        vec!["1,2".into()],
+        vec!["3".into()],
+        vec!["1,2,3".into()],
+        vec!["1".into(), "2".into()],
+    ] {
+        assert_eq!(parse(626208, "ActionSkillExtraType", &invalid), None);
+    }
+}
+
+#[test]
 fn exact_life_less_uses_the_default_hp_lost_reaction_lane() {
     let definition = find_key(1, "LifeLess").unwrap();
 
@@ -251,8 +287,7 @@ fn post_damage_and_buff_id_conditions_keep_exact_route_roles() {
     );
     assert_eq!(
         parse(19004, "HasBuffId", &["30631".into()]),
-        Some(ParsedConditionKind::BuffId {
-            mode: BuffConditionMode::Present,
+        Some(ParsedConditionKind::DirectBuffAdded {
             buff_ids: vec![30631],
         })
     );
@@ -330,7 +365,7 @@ fn round_incantation_rank_count_keeps_its_exact_post_settlement_route() {
 }
 
 #[test]
-fn team_career_thresholds_keep_their_exact_owner_settlement_routes() {
+fn team_career_thresholds_keep_their_exact_after_settlement_routes() {
     for (opcode, type_name, compare, threshold) in [
         (
             562304,
@@ -357,7 +392,7 @@ fn team_career_thresholds_keep_their_exact_owner_settlement_routes() {
         assert_eq!(
             definition.role,
             ConditionRole::Trigger {
-                event: EventKind::RoundEndAfterOwnerSettlement,
+                event: EventKind::RoundEndAfterSettlement,
                 phase: None,
             }
         );
@@ -617,6 +652,10 @@ fn static_buff_gate_opcodes_have_distinct_setup_stages() {
     assert_eq!(
         find_key(19104, "HasBuffId").map(|definition| definition.setup_frame_scope),
         Some(SetupFrameScope::Entity)
+    );
+    assert_eq!(
+        find_key(19104, "HasBuffId").map(|definition| definition.defender_setup_after_power_clear),
+        Some(true)
     );
 }
 
@@ -1001,10 +1040,14 @@ fn buff_presence_action_opcodes_keep_their_exact_phases() {
 
 #[test]
 fn post_hit_buff_presence_conditions_are_filters_with_event_dependencies() {
-    for (opcode, type_name) in [(19210, "HasBuffId"), (57210, "NoBuffId")] {
+    for (opcode, type_name, expected_phase) in [
+        (19210, "HasBuffId", Some(SkillPhase::AfterHit)),
+        (57210, "NoBuffId", None),
+    ] {
         let definition = find_key(opcode, type_name).unwrap();
         assert_eq!(definition.role, ConditionRole::Predicate);
         assert_eq!(definition.dependencies, &[EventKind::SkillAction]);
+        assert_eq!(definition.dependency_phase, expected_phase);
         assert!(definition.filters_behavior_targets);
     }
 }
@@ -1022,7 +1065,8 @@ fn genesis_critical_branch_uses_exact_static_buff_predicates() {
     for (opcode, type_name) in [(192081, "HasBuffId"), (572081, "NoBuffId")] {
         let definition = find_key(opcode, type_name).unwrap();
         assert_eq!(definition.role, ConditionRole::Predicate);
-        assert!(definition.dependencies.is_empty());
+        assert_eq!(definition.dependencies, &[EventKind::SkillAction]);
+        assert_eq!(definition.dependency_phase, Some(SkillPhase::AfterDamage));
         assert!(definition.filters_behavior_targets);
     }
 }
@@ -1153,7 +1197,7 @@ fn trigger_families_reject_unconfigured_ids_and_wrong_types() {
         find_key(22213, "BeAttacked").map(|definition| definition.role),
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,
-            phase: Some(SkillPhase::HitPassives),
+            phase: Some(SkillPhase::AfterHit),
         })
     );
     assert_eq!(
@@ -1162,7 +1206,12 @@ fn trigger_families_reject_unconfigured_ids_and_wrong_types() {
     );
     assert_eq!(
         find_key(22213, "BeAttacked").map(|definition| definition.publication),
-        Some(PublicationPhase::BeforePublish)
+        Some(PublicationPhase::AfterPublish)
+    );
+    assert_eq!(
+        find_key(22213, "BeAttacked")
+            .map(|definition| definition.reaction_timing.resolve(Default::default())),
+        Some(ReactionTiming::AfterHitObservers)
     );
     assert_eq!(
         find_key(1001212, "Assassinate").map(|definition| {
@@ -1326,4 +1375,19 @@ fn attacked_reactions_count_only_skill_hits() {
             ReactionObserverScope::EventTarget
         );
     }
+}
+
+#[test]
+fn career_check_after_damage_uses_exact_skill_action_phase() {
+    let definition = find_key(508208, "CareerCheck").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert!(definition.dependencies.is_empty());
+    assert!(!definition.filters_behavior_targets);
+    assert!(find_key(508208, "TargetCareer").is_none());
 }

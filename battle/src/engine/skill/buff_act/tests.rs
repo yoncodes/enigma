@@ -49,7 +49,7 @@ fn transaction_event(buff_id: i32, before_amount: i32, after_amount: i32) -> Bat
         buff_id,
         before_amount,
         after_amount,
-        added_type_total: None,
+        added_totals: None,
         act_id: 0,
         act_value: 0,
         replaced_fixed_max_hp: None,
@@ -163,7 +163,7 @@ fn attr_refresh_transaction_emits_state_change_before_all_markers() {
     assert_eq!(
         attr_ops
             .iter()
-            .filter(|op| matches!(op, RuleOp::BuffFeatureMarker { .. }))
+            .filter(|op| matches!(op, RuleOp::BuffFeatureMarker(_)))
             .count(),
         2
     );

@@ -27,12 +27,13 @@ pub(super) fn on_grant(
             {
                 return None;
             }
-            let op = RuleOp::BuffFeatureMarker {
-                target_uid: change.target_uid,
-                effect_type: EffectType::Exskillpointchange as i32,
-                effect_num: *offset,
-                buff_act_id: 0,
-            };
+            let op =
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+                    change.target_uid,
+                    EffectType::Exskillpointchange as i32,
+                    *offset,
+                    0,
+                ));
             Some((feature, op))
         })
         .collect()

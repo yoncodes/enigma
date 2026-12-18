@@ -268,6 +268,10 @@ fn initializes_common_params_for_stateful_buff_acts() {
         "1003#0"
     );
     assert_eq!(
+        initial_act_common_params(config::get(), "1002#31070151#1#202#1#10"),
+        "1002#0"
+    );
+    assert_eq!(
         initial_act_common_params(config::get(), "10000"),
         "10000#1,0,0"
     );
@@ -362,10 +366,25 @@ fn initial_wire_state_comes_from_the_resolved_exact_feature() {
     let kill = BuffDefinition::get(31280111).unwrap();
     for current_hp in [1_015_000, 1_431_503, 8_423_100] {
         assert!(kill.initial_wire_states(10, 21, 1, current_hp).is_empty());
-        let act_info = kill.initial_planned_act_info(Some(1_892), &[]).unwrap();
+        let act_info = kill.initial_planned_act_info(Some(1_892), 0, &[]).unwrap();
         assert_eq!(act_info[0].act_id, Some(1028));
         assert_eq!(act_info[0].str_param.as_deref(), Some("75680"));
     }
+
+    assert_eq!(
+        kill.initial_planned_act_info(Some(2_057), 120_000, &[])
+            .unwrap()[0]
+            .str_param
+            .as_deref(),
+        Some("24000")
+    );
+    assert_eq!(
+        kill.initial_planned_act_info(Some(2_057), 253_348, &[])
+            .unwrap()[0]
+            .str_param
+            .as_deref(),
+        Some("50669")
+    );
 
     let channel = BuffDefinition::get(31280115)
         .unwrap()
@@ -386,7 +405,7 @@ fn foundation_shield_snapshots_source_attack_without_a_runtime_marker() {
 
     let definition = BuffDefinition::get(31_400_002).unwrap();
     let act_info = definition
-        .initial_planned_act_info(Some(2_121), &[])
+        .initial_planned_act_info(Some(2_121), 0, &[])
         .unwrap();
 
     assert_eq!(
@@ -438,7 +457,7 @@ fn foundation_counter_snapshots_its_configured_source_attack_capacity() {
 
     let definition = BuffDefinition::get(31_400_003).unwrap();
     let act_info = definition
-        .initial_planned_act_info(Some(2_121), &[])
+        .initial_planned_act_info(Some(2_121), 0, &[])
         .unwrap();
 
     assert_eq!(

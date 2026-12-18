@@ -8,7 +8,7 @@ pub fn transaction_publication(
 ) -> Option<crate::engine::event::subscription::PublicationPhase> {
     use crate::engine::event::{payload::BuffExpiry, subscription::PublicationPhase};
 
-    if matches!(op, RuleOp::BuffFeatureMarker { .. }) {
+    if matches!(op, RuleOp::BuffFeatureMarker(_)) {
         return Some(PublicationPhase::AfterPublish);
     }
     if let BattleEvent::BuffRemoved(change) = event
@@ -137,12 +137,14 @@ pub(super) fn attribute_transaction_rule_ops(
                 ops.extend(wire.markers(phase).iter().map(|effect_type| {
                     (
                         feature.clone(),
-                        RuleOp::BuffFeatureMarker {
-                            target_uid: feature.owner_uid,
-                            effect_type: *effect_type,
-                            effect_num: 0,
-                            buff_act_id: 0,
-                        },
+                        RuleOp::BuffFeatureMarker(
+                            crate::engine::manager::buff::BuffMarkerResult::new(
+                                feature.owner_uid,
+                                *effect_type,
+                                0,
+                                0,
+                            ),
+                        ),
                     )
                 }));
             }

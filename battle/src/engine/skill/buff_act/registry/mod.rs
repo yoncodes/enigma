@@ -74,11 +74,19 @@ pub fn kind(opcode: i32, type_name: &str) -> Option<BuffActKind> {
 
 pub fn reserves_trigger_child_uid(key: DefinitionKey) -> bool {
     find(key.opcode, key.type_name)
-        .is_some_and(|definition| definition.runtime.reserves_trigger_child_uid)
+        .is_some_and(|definition| definition.runtime.frame.reserves_trigger_child_uid)
+}
+
+pub fn publishes_reactions_after_frame(key: DefinitionKey) -> bool {
+    find(key.opcode, key.type_name).is_some_and(|definition| {
+        definition.runtime.frame.frame_scope
+            == model::RuntimeFrameScope::SubscriberFramePublishAfter
+    })
 }
 
 pub fn owns_duration(opcode: i32, type_name: &str) -> bool {
-    find(opcode, type_name).is_some_and(|definition| definition.runtime.owns_duration.is_some())
+    find(opcode, type_name)
+        .is_some_and(|definition| definition.runtime.execution.owns_duration.is_some())
 }
 
 pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) -> bool {
@@ -89,7 +97,7 @@ pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) 
         .any(|feature| {
             feature
                 .definition
-                .and_then(|definition| definition.runtime.owns_duration)
+                .and_then(|definition| definition.runtime.execution.owns_duration)
                 .is_some_and(|owns_duration| owns_duration(take_stage))
         })
 }
@@ -97,21 +105,22 @@ pub fn owns_buff_duration(db: &config::GameDB, features: &str, take_stage: i32) 
 pub(crate) fn defeating_hit_receipt(key: DefinitionKey, hit: &HitEvent) -> Option<EventKind> {
     let receipt = find(key.opcode, key.type_name)?
         .runtime
+        .execution
         .defeating_hit_receipt?;
     (receipt.accepts)(hit).then_some(receipt.subscription)
 }
 
 #[cfg(test)]
 pub fn runtime_marker(key: DefinitionKey) -> Option<RuntimeMarker> {
-    find(key.opcode, key.type_name)?.runtime.marker
+    find(key.opcode, key.type_name)?.runtime.frame.marker
 }
 
 pub fn runtime_event(act_id: i32, act_type: &str, effect_time: i32) -> Option<EventKind> {
     let definition = find(act_id, act_type)?;
-    if !definition.runtime.effect_time_subscription {
+    if !definition.runtime.subscription.effect_time_subscription {
         return None;
     }
-    if let Some(event) = definition.runtime.event_override {
+    if let Some(event) = definition.runtime.subscription.event_override {
         return Some(event);
     }
     match super::effect_time::classify(effect_time) {
@@ -127,8 +136,8 @@ pub fn runtime_phase(
     event: EventKind,
 ) -> Option<crate::engine::skill::action::SkillPhase> {
     let definition = find(act_id, act_type)?;
-    if definition.runtime.event_override == Some(event)
-        && let Some(phase) = definition.runtime.phase_override
+    if definition.runtime.subscription.event_override == Some(event)
+        && let Some(phase) = definition.runtime.subscription.phase_override
     {
         return Some(phase);
     }
@@ -143,7 +152,8 @@ pub fn subscribes_to_event(
     effect_time: i32,
     event: EventKind,
 ) -> bool {
-    find(act_id, act_type).is_some_and(|definition| definition.runtime.events.contains(&event))
+    find(act_id, act_type)
+        .is_some_and(|definition| definition.runtime.subscription.events.contains(&event))
         || runtime_event(act_id, act_type, effect_time) == Some(event)
 }
 
@@ -152,29 +162,30 @@ pub fn runtime_publication(act_id: i32, act_type: &str, event: EventKind) -> Pub
         .map(|definition| {
             definition
                 .runtime
+                .schedule
                 .publications
                 .iter()
                 .find_map(|(registered, phase)| (*registered == event).then_some(*phase))
-                .unwrap_or(definition.runtime.publication)
+                .unwrap_or(definition.runtime.schedule.publication)
         })
         .unwrap_or_default()
 }
 
 pub fn runtime_team_scope(act_id: i32, act_type: &str) -> RuntimeTeamScope {
     find(act_id, act_type)
-        .map(|definition| definition.runtime.team_scope)
+        .map(|definition| definition.runtime.subscription.team_scope)
         .unwrap_or_default()
 }
 
 pub fn runtime_actor_scope(act_id: i32, act_type: &str) -> RuntimeActorScope {
     find(act_id, act_type)
-        .map(|definition| definition.runtime.actor_scope)
+        .map(|definition| definition.runtime.subscription.actor_scope)
         .unwrap_or_default()
 }
 
 pub fn reaction_timing(act_id: i32, act_type: &str) -> ReactionTiming {
     find(act_id, act_type)
-        .map(|definition| definition.runtime.reaction_timing)
+        .map(|definition| definition.runtime.schedule.reaction_timing)
         .unwrap_or_default()
 }
 
@@ -207,7 +218,17 @@ pub fn destination(
 }
 
 pub(crate) fn defeating_hit_charge(opcode: i32, type_name: &str) -> Option<DefeatingHitCharge> {
-    find(opcode, type_name)?.state.defeating_hit_charge
+    find(opcode, type_name)?.state.hooks.defeating_hit_charge
+}
+
+pub(crate) fn healing_taken(opcode: i32, type_name: &str) -> Option<HealingTaken> {
+    find(opcode, type_name)?.state.hooks.healing_taken
+}
+
+pub(crate) fn round_start_schedule(opcode: i32, type_name: &str) -> RoundStartSchedule {
+    find(opcode, type_name).map_or_else(RoundStartSchedule::default, |definition| {
+        definition.runtime.schedule.round_start
+    })
 }
 
 #[cfg(test)]

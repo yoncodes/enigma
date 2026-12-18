@@ -92,15 +92,12 @@ impl BattleRuleManager {
             return None;
         }
         self.max_round = Some(next);
-        Some(crate::engine::skill::rule::output::EffectMarker {
-            target_uid: 0,
-            effect_type: sonettobuf::effect_type_enum::EffectType::Addmaxround as i32,
-            effect_num: applied,
-            effect_num1: None,
-            config_effect: 0,
-            reserve_id: None,
-            reserve_str: None,
-        })
+        Some(crate::engine::skill::rule::output::EffectMarker::new(
+            0,
+            sonettobuf::effect_type_enum::EffectType::Addmaxround as i32,
+            applied,
+            0,
+        ))
     }
 }
 

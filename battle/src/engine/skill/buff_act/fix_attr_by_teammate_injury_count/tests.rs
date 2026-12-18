@@ -69,10 +69,10 @@ fn exact_registry_entries_describe_the_tracker_and_dynamic_attribute() {
         tracker.kind,
         super::super::registry::BuffActKind::TeammateInjuryCount
     );
-    assert!(tracker.runtime.effect_time_subscription);
-    assert!(tracker.runtime.handler.is_some());
+    assert!(tracker.runtime.subscription.effect_time_subscription);
+    assert!(tracker.runtime.execution.handler.is_some());
     assert_eq!(
-        tracker.runtime.actor_scope,
+        tracker.runtime.subscription.actor_scope,
         super::super::registry::RuntimeActorScope::Team
     );
     assert!(super::super::registry::has_destination(

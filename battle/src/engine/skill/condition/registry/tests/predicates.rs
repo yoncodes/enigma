@@ -384,7 +384,7 @@ fn after_damage_status_threshold_checks_the_actor() {
 }
 
 #[test]
-fn active_skill_status_thresholds_preserve_strictness() {
+fn active_skill_status_thresholds_use_inclusive_bounds() {
     assert_eq!(
         parse(42203, "HasTypeBuffMoreThan", &["6".into(), "1,5".into()]),
         Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
@@ -397,7 +397,7 @@ fn active_skill_status_thresholds_preserve_strictness() {
         parse(43203, "HasTypeBuffLessThan", &["6".into(), "1,5".into()]),
         Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
             status_ids: vec![1, 5],
-            compare: crate::engine::skill::condition::ConditionCompare::LessThan,
+            compare: crate::engine::skill::condition::ConditionCompare::LessThanOrEqual,
             threshold: 6,
         })
     );
@@ -567,6 +567,213 @@ fn defender_action_phase_fight_progress_gate_keeps_its_exact_route_and_payload_o
             &["8".into(), "4".into(), "100".into()]
         ),
         None
+    );
+}
+
+#[test]
+fn round_end_progress_value_routes_1010302_to_round_end() {
+    use crate::engine::skill::effect::SkillEffectCatalog;
+
+    crate::test_support::init_config();
+    assert_eq!(
+        parse(
+            1010302,
+            "ProgressValue",
+            &["1".into(), "3".into(), "100".into()]
+        ),
+        Some(ParsedConditionKind::FightProgressValue {
+            progress_id: 1,
+            compare_code: 3,
+            threshold: 100,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["1".into(), "3".into()],
+        vec!["1".into(), "4".into(), "100".into()],
+        vec!["1".into(), "3".into(), "100".into(), "0".into()],
+    ] {
+        assert_eq!(parse(1010302, "ProgressValue", &invalid), None);
+    }
+    assert_eq!(
+        find_key(1010302, "ProgressValue").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::RoundEnd,
+            phase: None,
+        })
+    );
+    assert_eq!(
+        find_key(1010302, "ProgressValue").map(|definition| definition.reaction_frame_target),
+        Some(ReactionFrameTarget::Owner)
+    );
+
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [109400107], []);
+    assert!(
+        catalog.issues(109400107).is_empty(),
+        "unexpected catalog issues for 109400107: {:?}",
+        catalog.issues(109400107)
+    );
+    let effect = catalog.get(109400107).unwrap();
+    for slot in &effect.slots[1..=2] {
+        let subscriptions = slot.compiled_subscriptions().unwrap();
+        assert_eq!(subscriptions.len(), 1);
+        assert_eq!(subscriptions[0].event, EventKind::RoundEnd);
+        assert_eq!(
+            subscriptions[0].definition,
+            DefinitionKey::new(1010302, "ProgressValue")
+        );
+    }
+}
+
+#[test]
+fn no_buff_id_57201_allows_skill_rate_up_and_summon_while_rejecting_unproven_behaviors() {
+    use crate::engine::skill::behavior::registry::{SKILL_RATE_UP_KEY, SUMMON_KEY};
+    use crate::engine::skill::effect::{SkillEffectCatalog, catalog::RuleIssueReason};
+
+    crate::test_support::init_config();
+    assert_eq!(
+        parse(57201, "NoBuffId", &["109320109".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Absent,
+            buff_ids: vec![109320109],
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["0".into()],
+        vec!["109320109".into(), "109320110".into()],
+    ] {
+        assert_eq!(parse(57201, "NoBuffId", &invalid), None);
+    }
+
+    let definition = find_key(57201, "NoBuffId").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.required_behaviors,
+        &[SKILL_RATE_UP_KEY, SUMMON_KEY]
+    );
+
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [109400108, 6200157, 304101411], []);
+    assert!(!catalog.issues(109400108).iter().any(|issue| matches!(
+        issue.reason,
+        RuleIssueReason::UnsupportedConditionBehavior { .. }
+    )));
+    assert!(
+        catalog.get(109400108).unwrap().slots[1]
+            .compiled_route
+            .is_ok()
+    );
+
+    for unproven_skill_id in [6200157, 304101411] {
+        assert!(catalog.issues(unproven_skill_id).iter().any(|issue| {
+            matches!(
+                issue.reason,
+                RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                    if condition == DefinitionKey::new(57201, "NoBuffId")
+            )
+        }));
+    }
+}
+
+#[test]
+fn no_buff_id_57201_summons_base_cavalryman_only_when_strengthening_buffs_are_absent() {
+    use crate::engine::{
+        manager::BattleManagers,
+        packet::timeline::project_test,
+        runtime::{determinism::RoundDeterminism, drain::run_skill},
+        skill::{
+            action::{SkillInvocation, SkillModifiers, SkillRequest, SkillTarget},
+            effect::SkillEffectCatalog,
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::{
+        BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute, effect_type_enum::EffectType,
+    };
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = SkillEffectCatalog::from_game_db(db);
+
+    let summoned_models = |boss_buffs: Vec<BuffInfo>| -> Vec<i32> {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-3),
+                    model_id: Some(109400001),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        ..Default::default()
+                    }),
+                    buffs: boss_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: -3,
+            skill_id: 109400108,
+        });
+        invocation.target = SkillTarget::Explicit(-3);
+        let result = run_skill(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            invocation,
+            SkillModifiers::default(),
+        )
+        .unwrap();
+        let steps = project_test(&result.frames).unwrap();
+        steps
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .filter(|effect| effect.effect_type == Some(EffectType::Summon as i32))
+            .filter_map(|effect| effect.effect_num)
+            .collect()
+    };
+
+    assert_eq!(summoned_models(Vec::new()), vec![109400003, 109400002]);
+    assert_eq!(
+        summoned_models(vec![BuffInfo {
+            uid: Some(500),
+            buff_id: Some(109320109),
+            from_uid: Some(-3),
+            ..Default::default()
+        }]),
+        vec![109400004, 109400002]
+    );
+    assert_eq!(
+        summoned_models(vec![BuffInfo {
+            uid: Some(501),
+            buff_id: Some(109320110),
+            from_uid: Some(-3),
+            ..Default::default()
+        }]),
+        vec![109400005, 109400002]
     );
 }
 

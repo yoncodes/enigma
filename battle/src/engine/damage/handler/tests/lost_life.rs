@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::event::payload::BattleEvent;
+use crate::engine::{event::payload::BattleEvent, skill::buff_act::is_kind};
 
 #[test]
 fn stat_based_guard_loss_reads_the_casters_full_attribute() {

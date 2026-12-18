@@ -38,12 +38,62 @@ pub(super) struct ActionReactions {
     pub(super) hit_passives_released: bool,
 }
 
+#[derive(Default)]
+pub(super) struct HitTargetReactions {
+    attacked_skills: Vec<QueuedOp>,
+    hp_thresholds: Vec<QueuedOp>,
+}
+
+impl HitTargetReactions {
+    fn push_attacked(&mut self, ops: Vec<QueuedOp>) {
+        prepend_ops(&mut self.attacked_skills, ops);
+    }
+
+    fn push_hp_thresholds(&mut self, ops: Vec<QueuedOp>) {
+        prepend_ops(&mut self.hp_thresholds, ops);
+    }
+
+    fn drain_in_order(mut self, target_order: &[i64]) -> Vec<QueuedOp> {
+        if self.attacked_skills.is_empty() || self.hp_thresholds.is_empty() {
+            self.attacked_skills.extend(self.hp_thresholds);
+            return self.attacked_skills;
+        }
+        let mut owners = Vec::new();
+        for uid in target_order.iter().copied().chain(
+            self.attacked_skills
+                .iter()
+                .chain(self.hp_thresholds.iter())
+                .filter_map(|op| op.subscriber.as_ref().map(|sub| sub.owner_uid)),
+        ) {
+            if !owners.contains(&uid) {
+                owners.push(uid);
+            }
+        }
+        let mut drained = Vec::with_capacity(self.attacked_skills.len() + self.hp_thresholds.len());
+        for uid in owners {
+            drained.extend(self.attacked_skills.extract_if(.., |op| {
+                op.subscriber.as_ref().map(|sub| sub.owner_uid) == Some(uid)
+            }));
+            drained.extend(self.hp_thresholds.extract_if(.., |op| {
+                op.subscriber.as_ref().map(|sub| sub.owner_uid) == Some(uid)
+            }));
+        }
+        drained.extend(self.attacked_skills);
+        drained.extend(self.hp_thresholds);
+        drained
+    }
+
+    fn drain_all(mut self) -> Vec<QueuedOp> {
+        self.attacked_skills.extend(self.hp_thresholds);
+        self.attacked_skills
+    }
+}
+
 /// Owns bookkeeping shared by the root drain and every nested reaction drain.
 #[derive(Default)]
 pub(super) struct DrainState {
     after_hit: HashMap<FramePath, Vec<QueuedOp>>,
-    attacked_skills: HashMap<FramePath, Vec<QueuedOp>>,
-    hp_thresholds: HashMap<FramePath, Vec<QueuedOp>>,
+    hit_target_reactions_by_owner: HashMap<FramePath, HitTargetReactions>,
     target_hit_reactions: HashMap<FramePath, Vec<QueuedOp>>,
     hit_passive_skills: HashMap<FramePath, Vec<QueuedOp>>,
     hit_skills: HashMap<FramePath, Vec<QueuedOp>>,
@@ -75,6 +125,7 @@ pub(super) struct DrainState {
     depth: usize,
     pub(super) defeats: super::defeat::Settlements,
     pub(super) defeating_hit_charges: super::defeating_hit::ChargeReceipts,
+    pub(super) team_exits: super::team_exits::BatchTeamExits,
     defender_card_cleanup_owner: DefenderCardCleanupOwner,
 }
 
@@ -191,7 +242,12 @@ impl DrainState {
         action_path: Option<&[usize]>,
         queued: Vec<QueuedOp>,
     ) {
-        defer(&mut self.hp_thresholds, action_path, queued);
+        if let Some(path) = action_path {
+            self.hit_target_reactions_by_owner
+                .entry(path.to_vec())
+                .or_default()
+                .push_hp_thresholds(queued);
+        }
     }
 
     pub(super) fn defer_attacked_skills(
@@ -199,21 +255,23 @@ impl DrainState {
         action_path: Option<&[usize]>,
         queued: Vec<QueuedOp>,
     ) {
-        defer(&mut self.attacked_skills, action_path, queued);
+        if let Some(path) = action_path {
+            self.hit_target_reactions_by_owner
+                .entry(path.to_vec())
+                .or_default()
+                .push_attacked(queued);
+        }
     }
 
-    pub(super) fn take_attacked_skills(
+    pub(super) fn take_hit_target_reactions(
         &mut self,
         action_path: Option<&FramePath>,
-    ) -> Option<Vec<QueuedOp>> {
-        action_path.and_then(|path| self.attacked_skills.remove(path))
-    }
-
-    pub(super) fn take_hp_thresholds(
-        &mut self,
-        action_path: Option<&FramePath>,
-    ) -> Option<Vec<QueuedOp>> {
-        action_path.and_then(|path| self.hp_thresholds.remove(path))
+        target_order: &[i64],
+    ) -> Vec<QueuedOp> {
+        action_path
+            .and_then(|path| self.hit_target_reactions_by_owner.remove(path))
+            .map(|reactions| reactions.drain_in_order(target_order))
+            .unwrap_or_default()
     }
 
     pub(super) fn take_hit_passive_skills(
@@ -429,8 +487,9 @@ impl DrainState {
         self.action_reactions.remove(action_path);
         self.action_shared_damage.remove(action_path);
         let mut abandoned = self.after_hit.remove(action_path).unwrap_or_default();
-        abandoned.extend(self.attacked_skills.remove(action_path).unwrap_or_default());
-        abandoned.extend(self.hp_thresholds.remove(action_path).unwrap_or_default());
+        if let Some(reactions) = self.hit_target_reactions_by_owner.remove(action_path) {
+            abandoned.extend(reactions.drain_all());
+        }
         abandoned.extend(self.take_target_hit_reactions(Some(action_path)));
         abandoned.extend(
             self.hit_passive_skills
@@ -485,12 +544,16 @@ impl DrainState {
         action_path: &FramePath,
         criticals: DirectCriticals,
     ) {
-        if criticals.count() > 0 && self.open_actions.contains(action_path) {
+        if (criticals.count() > 0 || criticals.count_with_origin() > 0)
+            && self.open_actions.contains(action_path)
+        {
             let current = self
                 .direct_criticals
                 .entry(action_path.clone())
                 .or_default();
             current.damage |= criticals.damage;
+            current.primary_damage |= criticals.primary_damage;
+            current.origin_damage |= criticals.origin_damage;
             current.heal |= criticals.heal;
         }
     }
@@ -662,16 +725,19 @@ impl DrainState {
     }
 }
 
+fn prepend_ops(existing: &mut Vec<QueuedOp>, mut queued: Vec<QueuedOp>) {
+    queued.append(existing);
+    assign_subscriber_death_groups(&mut [&mut queued]);
+    *existing = queued;
+}
+
 fn defer(
     deferred: &mut HashMap<FramePath, Vec<QueuedOp>>,
     action_path: Option<&[usize]>,
-    mut queued: Vec<QueuedOp>,
+    queued: Vec<QueuedOp>,
 ) {
     let Some(action_path) = action_path else {
         return;
     };
-    let existing = deferred.entry(action_path.to_vec()).or_default();
-    queued.append(existing);
-    assign_subscriber_death_groups(&mut [&mut queued]);
-    *existing = queued;
+    prepend_ops(deferred.entry(action_path.to_vec()).or_default(), queued);
 }

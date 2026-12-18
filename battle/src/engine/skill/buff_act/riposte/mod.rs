@@ -95,13 +95,13 @@ pub fn holder_rule_ops(
     invocation.extra_skill_kind = Some(ExtraSkillKind::Riposte);
     let mut ops = Vec::new();
     if let Some(buff_id) = consumed_buff {
-        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
-            BuffRemove {
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::RemoveConsumedRiposte(BuffRemove {
                 origin: super::command_origin(subscriber)?,
                 target_uid: subscriber.owner_uid,
                 selector: BuffRemoveSelector::ExactId(buff_id),
-            },
-        ))));
+            }),
+        )));
     }
     ops.push(RuleOp::Skill(invocation));
     Some(ops)

@@ -530,3 +530,50 @@ fn incoming_career_ratio_fix_is_preserved_as_a_typed_modifier() {
     assert!(modifiers.attack_attributes.is_empty());
     assert_eq!(modifiers.career_ratio_bonus, 300);
 }
+
+#[test]
+fn virtual_emitter_triggers_incoming_hurt_not_restraint_modifiers() {
+    crate::test_support::init_config();
+    let effects = SkillEffectCatalog::from_roots(config::configs::get(), [109320108], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(crate::engine::manager::emitter::UID),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                career: Some(2),
+                current_hp: Some(100),
+                passive_skill: vec![109320108],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+
+    let modifiers = incoming_target_attack_modifiers(
+        crate::engine::manager::emitter::UID,
+        -1,
+        2240001,
+        RateRuntime {
+            effects: &effects,
+            managers: &managers,
+            pool: &pool,
+            context: TargetContext::default(),
+        },
+        &mut RoundDeterminism::default(),
+    );
+
+    assert_eq!(
+        modifiers.attack_attributes,
+        vec![(AttrId::CriticalDmg, -1000)]
+    );
+}

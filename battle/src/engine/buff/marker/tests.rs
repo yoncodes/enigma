@@ -23,6 +23,17 @@ fn count_buff_emits_configured_feature_markers() {
             .collect::<Vec<_>>(),
         vec![EffectType::Addtotarget as i32, EffectType::None as i32]
     );
+    assert!(refresh_markers(31020111).is_empty());
+    assert!(static_markers(31020111).is_empty());
+    assert_eq!(
+        add_markers(30860122)
+            .into_iter()
+            .map(|marker| marker.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::None as i32, EffectType::None as i32]
+    );
+    assert!(refresh_markers(30860122).is_empty());
+    assert!(static_markers(30860122).is_empty());
     assert_eq!(
         add_markers(31020114)[0].effect_type,
         EffectType::None as i32
@@ -481,4 +492,23 @@ fn joe_shield_counter_marks_only_its_initial_add() {
     assert!(refresh_markers(30940121).is_empty());
     assert!(static_markers(30940181).is_empty());
     assert!(refresh_markers(30940181).is_empty());
+}
+
+#[test]
+fn ciphertext_marks_both_initial_add_and_refresh() {
+    crate::test_support::init_config();
+
+    assert_eq!(
+        add_markers(31430141),
+        vec![BuffMarker {
+            effect_type: EffectType::None as i32,
+        }]
+    );
+    assert_eq!(
+        refresh_markers(31430141),
+        vec![BuffMarker {
+            effect_type: EffectType::None as i32,
+        }]
+    );
+    assert!(static_markers(31430141).is_empty());
 }

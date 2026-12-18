@@ -5,6 +5,22 @@ use super::parse::{
 use super::*;
 use crate::engine::skill::behavior::registry::BehaviorConfigError;
 
+fn qte_group_skills(db: &GameDB, qte_skill_group: Option<i32>) -> [i32; 4] {
+    let Some(group) = qte_skill_group.and_then(|id| {
+        db.fight_qte_skillgroup
+            .iter()
+            .find(|row| row.qte_goup_id == id)
+    }) else {
+        return [0; 4];
+    };
+    [
+        group.active_id,
+        group.end_id,
+        group.passive_id1,
+        group.passive_id2,
+    ]
+}
+
 impl SkillEffectCatalog {
     pub fn from_game_db(db: &GameDB) -> Self {
         let mut catalog = Self::default();
@@ -19,11 +35,6 @@ impl SkillEffectCatalog {
                 catalog.insert_alias(skill.id, skill.skill_effect);
             }
         }
-        catalog.reinforced_skills.extend(
-            db.hero_upgrade_breaklevel
-                .iter()
-                .map(|row| (row.skill_id, row.upgrade_skill_id)),
-        );
 
         catalog
     }
@@ -51,6 +62,11 @@ impl SkillEffectCatalog {
                 skills.extend(entity.skill_group2.iter().copied());
                 skills.extend(entity.passive_skill.iter().copied());
                 skills.extend(entity.ex_skill);
+                skills.extend(
+                    qte_group_skills(db, entity.qte_skill_group)
+                        .into_iter()
+                        .filter(|&skill_id| skill_id > 0),
+                );
                 buffs.extend(
                     entity
                         .buffs
@@ -104,6 +120,11 @@ impl SkillEffectCatalog {
             skills.extend(entity.skill_group2.iter().copied());
             skills.extend(entity.passive_skill.iter().copied());
             skills.extend(entity.ex_skill);
+            skills.extend(
+                qte_group_skills(db, entity.qte_skill_group)
+                    .into_iter()
+                    .filter(|&skill_id| skill_id > 0),
+            );
             buffs.extend(
                 entity
                     .buffs
@@ -157,16 +178,6 @@ impl SkillEffectCatalog {
                     continue;
                 }
                 skills.extend(crate::catalog::configured_card_choices(db, skill_id));
-                if let Some(reinforced) = db
-                    .hero_upgrade_breaklevel
-                    .iter()
-                    .find(|row| row.skill_id == skill_id)
-                    .map(|row| row.upgrade_skill_id)
-                    .filter(|id| *id > 0)
-                {
-                    self.reinforced_skills.insert(skill_id, reinforced);
-                    skills.push_back(reinforced);
-                }
                 let effect_id = db
                     .skill
                     .get(skill_id)

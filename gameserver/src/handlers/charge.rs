@@ -7,8 +7,8 @@ use crate::{
 };
 use prost::Message;
 use sonettobuf::{
-    CmdId, GetChargePushInfoReply, GetMonthCardBonusRequest, ReadChargeNewReply,
-    ReadChargeNewRequest,
+    CmdId, GetChargePushInfoReply, GetMonthCardBonusRequest, GetPayDiamondInfoReply,
+    GetPayDiamondInfoRequest, ReadChargeNewReply, ReadChargeNewRequest,
 };
 
 pub async fn on_get_charge_info(
@@ -109,6 +109,22 @@ pub async fn on_read_charge_new(
         CmdId::ReadChargeNewCmd,
         ReadChargeNewReply {
             goods_ids: msg.goods_ids,
+        },
+        0,
+        req.up_tag,
+    )
+    .await
+}
+
+pub async fn on_get_pay_diamond_info(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let _msg = GetPayDiamondInfoRequest::decode(&req.data[..])?;
+    ctx.send_reply(
+        CmdId::GetPayDiamondInfoCmd,
+        GetPayDiamondInfoReply {
+            pay_diamond: Some(0),
         },
         0,
         req.up_tag,

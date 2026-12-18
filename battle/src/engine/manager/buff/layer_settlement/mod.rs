@@ -34,7 +34,7 @@ impl BuffManager {
                 _ => continue,
             };
             let gained = change.after_amount.saturating_sub(change.before_amount);
-            if change.added_type_total.is_none() || gained <= 0 {
+            if change.added_totals.is_none() || gained <= 0 {
                 continue;
             }
             let Some(team) = self.team_type(change.source_uid) else {

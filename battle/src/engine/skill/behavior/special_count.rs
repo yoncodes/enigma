@@ -1,9 +1,21 @@
-use crate::engine::skill::{
-    behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-    effect::ParsedBehavior,
-    rule::{
-        RuleReferences,
-        output::{BattleCommand, RuleOp},
+use crate::engine::{
+    event::{
+        kind::EventKind,
+        payload::{BattleEvent, BuffChangeEvent, FieldChangeEvent},
+    },
+    manager::{buff::SpecialCountPublication, field::FieldChangeKind},
+    skill::{
+        behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
+        condition::{
+            ParsedConditionKind,
+            registry::{BUFF_ID_ADD_KEY, FIELD_PRESENT_PREDICATE_KEY, ROUND_END_KEY, find_key},
+        },
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
+        rule::{
+            DefinitionKey, RuleReferences,
+            output::{BattleCommand, RuleOp},
+        },
+        target::request::SOURCE_TARGET_CODE,
     },
 };
 
@@ -41,8 +53,83 @@ pub(super) fn supports_rate(behavior: &ParsedBehavior) -> bool {
     )
 }
 
-impl BehaviorHandler for Handler {
-    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+fn has_analysis_field_grant(
+    catalog: &SkillEffectCatalog,
+    skill_id: i32,
+    field_id: i32,
+    marker_id: i32,
+) -> bool {
+    catalog.get(skill_id).is_some_and(|effect| {
+        effect.slots.iter().any(|grant| {
+            let [condition] = grant.conditions.as_slice() else {
+                return false;
+            };
+            grant
+                .behavior
+                .spec
+                .is(super::registry::ADD_BUFF_SPECIAL_COUNT_KEY)
+                && supports_add_count(&grant.behavior)
+                && grant.target.code == SOURCE_TARGET_CODE
+                && grant.compiled_route.is_ok()
+                && find_key(condition.opcode, &condition.type_name)
+                    .is_some_and(|rule| rule.opens_field_level_grant)
+                && matches!(
+                    &condition.kind,
+                    ParsedConditionKind::AddedMagicCircle(ids) if ids.as_slice() == [field_id]
+                )
+                && grant
+                    .behavior
+                    .arg_list(1)
+                    .is_some_and(|ids| ids.contains(&marker_id))
+        })
+    })
+}
+
+fn supports_analysis_entry_receipt(
+    context: &BehaviorOpContext<'_>,
+    slot: &SkillEffectSlot,
+    catalog: &SkillEffectCatalog,
+    gain: &BuffChangeEvent,
+) -> bool {
+    let Some(field) = context.managers.field.get(context.source_team) else {
+        return false;
+    };
+    gain.target_uid == context.source_uid
+        && gain.target_uid == context.target_uid
+        && gain.after_amount > gain.before_amount
+        && slot
+            .behavior
+            .arg_list(1)
+            .is_some_and(|ids| ids == [gain.buff_id])
+        && slot.conditions.iter().any(|condition| {
+            BUFF_ID_ADD_KEY.matches(condition.opcode, &condition.type_name)
+                && matches!(
+                    &condition.kind,
+                    ParsedConditionKind::BuffAdded(ids) if ids.as_slice() == [gain.buff_id]
+                )
+        })
+        && slot.conditions.iter().any(|condition| {
+            FIELD_PRESENT_PREDICATE_KEY.matches(condition.opcode, &condition.type_name)
+                && matches!(
+                    &condition.kind,
+                    ParsedConditionKind::InMagicCircleId(ids)
+                        if ids.contains(&field.definition.field_id)
+                )
+        })
+        && has_analysis_field_grant(
+            catalog,
+            context.active_skill_id,
+            field.definition.field_id,
+            gain.buff_id,
+        )
+}
+
+impl Handler {
+    fn emit_ops_with_publication(
+        context: BehaviorOpContext<'_>,
+        behavior: &ParsedBehavior,
+        publication: SpecialCountPublication,
+    ) -> Option<Vec<RuleOp>> {
         let origin = super::command_origin(behavior)?;
         match behavior.spec.kind {
             BehaviorKind::AddBuffAndAddSpecialCount => {
@@ -81,6 +168,7 @@ impl BehaviorHandler for Handler {
                                 target_uid: context.target_uid,
                                 marker_ids,
                                 count: special_count,
+                                publication,
                             },
                         ),
                     )));
@@ -105,6 +193,7 @@ impl BehaviorHandler for Handler {
                             target_uid: context.target_uid,
                             marker_ids,
                             count,
+                            publication,
                         },
                     ),
                 ))])
@@ -130,6 +219,53 @@ impl BehaviorHandler for Handler {
             }
             _ => None,
         }
+    }
+}
+
+impl BehaviorHandler for Handler {
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        Self::emit_ops_with_publication(context, behavior, SpecialCountPublication::CountOnly)
+    }
+
+    fn emit_resolved_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        catalog: &SkillEffectCatalog,
+        condition_key: Option<DefinitionKey>,
+    ) -> Option<Vec<RuleOp>> {
+        let publication = match (slot.behavior.spec.kind, condition_key, context.event) {
+            (BehaviorKind::AddBuffAndAddSpecialCount, Some(ROUND_END_KEY), Some(event))
+                if event.kind() == EventKind::RoundEnd =>
+            {
+                SpecialCountPublication::DecryptionKey
+            }
+            (
+                BehaviorKind::AddBuffSpecialCount,
+                Some(key),
+                Some(BattleEvent::FieldChanged(FieldChangeEvent {
+                    kind: FieldChangeKind::Level,
+                    before_level,
+                    after_level,
+                    ..
+                })),
+            ) if after_level > before_level
+                && find_key(key.opcode, key.type_name)
+                    .is_some_and(|rule| rule.opens_field_level_grant) =>
+            {
+                SpecialCountPublication::FieldLevelDecryptionKey
+            }
+            (
+                BehaviorKind::AddBuffSpecialCount,
+                Some(BUFF_ID_ADD_KEY),
+                Some(BattleEvent::BuffAdded(gain)),
+            ) if supports_analysis_entry_receipt(&context, slot, catalog, gain) => {
+                SpecialCountPublication::AnalysisEntryDecryptionKey {
+                    marker_uid: gain.buff_uid,
+                }
+            }
+            _ => SpecialCountPublication::CountOnly,
+        };
+        Self::emit_ops_with_publication(context, &slot.behavior, publication)
     }
 
     fn references(behavior: &ParsedBehavior) -> RuleReferences {

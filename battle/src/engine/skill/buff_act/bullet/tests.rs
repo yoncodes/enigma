@@ -25,11 +25,11 @@ fn skill_cast_publishes_the_feature_without_owning_carrier_consumption() {
 
     let definition = super::super::registry::find(827, "Bullet").unwrap();
     assert_eq!(
-        definition.runtime.frame_scope,
+        definition.runtime.frame.frame_scope,
         super::super::registry::RuntimeFrameScope::SubscriberFrame
     );
     assert_eq!(
-        definition.runtime.frame_source,
+        definition.runtime.frame.frame_source,
         super::super::registry::RuntimeFrameSource::Applier
     );
     let event = BattleEvent::SkillAction(attack());

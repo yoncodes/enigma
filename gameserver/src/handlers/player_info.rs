@@ -4,9 +4,9 @@ use crate::{
 };
 use prost::Message;
 use sonettobuf::{
-    CmdId, GetOpenInfoRequest, GetOtherPlayerInfoRequest, SetBirthdayRequest,
-    SetCharacterAgeRequest, SetPlayerBgRequest, SetPortraitRequest, SetShowHeroUniqueIdsRequest,
-    SetSignatureRequest,
+    CmdId, GetOpenInfoRequest, GetOtherPlayerInfoRequest, RoleBadgeGetInfoRequest,
+    RoleBadgeWearRequest, SetBirthdayRequest, SetCharacterAgeRequest, SetPlayerBgRequest,
+    SetPortraitRequest, SetShowHeroUniqueIdsRequest, SetSignatureRequest,
 };
 
 pub async fn on_get_player_info(
@@ -145,5 +145,33 @@ pub async fn on_set_show_hero_unique_ids(
 
     ctx.notify(CmdId::PlayerInfoPushCmd, push).await?;
     ctx.send_reply(CmdId::SetShowHeroUniqueIdsCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_role_badge_get_info(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let _msg = RoleBadgeGetInfoRequest::decode(&req.data[..])?;
+    let reply = ctx.player()?.profile.role_badge_info(ctx.state.db).await?;
+    ctx.send_reply(CmdId::RoleBadgeGetInfoCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_role_badge_wear(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let msg = RoleBadgeWearRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .profile
+        .wear_role_badge(
+            ctx.state.db,
+            msg.hero_uid.ok_or(AppError::InvalidRequest)?,
+            msg.wear.ok_or(AppError::InvalidRequest)?,
+        )
+        .await?;
+    ctx.send_reply(CmdId::RoleBadgeWearCmd, reply, 0, req.up_tag)
         .await
 }

@@ -523,10 +523,10 @@ fn rewritten_card_executes_for_its_resolved_caster() {
             hand_index: 0,
             target_uid: None,
             chosen_skill_id: None,
-            choice: Some(crate::engine::manager::card::CardPlayChoice {
+            choice: Some(Box::new(crate::engine::manager::card::CardPlayChoice {
                 source: resolved.clone(),
                 played: resolved,
-            }),
+            })),
             recorded_skill: None,
         }],
         1,

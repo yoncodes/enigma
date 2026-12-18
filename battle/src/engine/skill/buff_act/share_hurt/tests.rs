@@ -382,3 +382,283 @@ fn a_leeching_hit_heals_the_attacker_after_every_piece() {
         .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn skill_effect_origin_damage_loss_splits_and_keeps_config_effect_and_ids() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut managers = managers(&[13], 3);
+    let genesis_hit = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30015, "OriginDamageCanCrit"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 14_754,
+        config_effect: 30015,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: true,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 306601841,
+            skill_id: 306601841,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origincrit as i32,
+            display_amount: None,
+        }),
+    };
+
+    let changes = managers.execute_hp(HpCommand::Lose(genesis_hit)).unwrap();
+    assert!(changes.events().into_iter().any(|event| {
+        matches!(
+            event,
+            BattleEvent::DamageShared {
+                source_uid: -1,
+                target_uid: 10,
+                amount: 9_836,
+                share_count: 2,
+                damage_from: HurtDamageFromType::SkillEffect,
+                ..
+            }
+        )
+    }));
+    assert_eq!(shares(&changes), vec![(11, 4_918), (12, 4_918)]);
+    assert_eq!(changes.hp.map(|hp| hp.delta), Some(-4_918));
+    assert_eq!(managers.hp.current(10), 10_000 - 4_918);
+    assert_eq!(managers.hp.current(11), 10_000 - 4_918);
+    assert_eq!(managers.hp.current(12), 10_000 - 4_918);
+    let share = &changes.shared_hurt.as_ref().unwrap().shares[0];
+    let share_hurt = share.hp.and_then(|hp| hp.hurt).unwrap();
+    assert_eq!(
+        (
+            share.hp.map(|hp| hp.config_effect),
+            share_hurt.damage_from,
+            share_hurt.effect_id,
+            share_hurt.skill_id,
+        ),
+        (
+            Some(30015),
+            HurtDamageFromType::ShareHurt,
+            306601841,
+            306601841
+        )
+    );
+    assert_eq!(
+        changes
+            .shared_hurt
+            .as_ref()
+            .unwrap()
+            .consumed
+            .change
+            .refreshed[0]
+            .after
+            .layer,
+        Some(2)
+    );
+
+    // Non-Genesis SkillEffect HpLoss (e.g., hurt_effect_type = 0) stays unsplit.
+    let plain_loss = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30015, "OriginDamageCanCrit"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 300,
+        config_effect: 30015,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 306601841,
+            skill_id: 306601841,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        }),
+    };
+    let unsplit = managers.execute_hp(HpCommand::Lose(plain_loss)).unwrap();
+    assert!(unsplit.shared_hurt.is_none());
+
+    // Pre-populated display_amount on a split Origindamage HpLoss is scaled to holder_amount.
+    let display_loss = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60146, "OriginDamageByTeamAttr"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 14_754,
+        config_effect: 60146,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 306601841,
+            skill_id: 306601841,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origindamage as i32,
+            display_amount: Some(14_754),
+        }),
+    };
+    let scaled = managers.execute_hp(HpCommand::Lose(display_loss)).unwrap();
+    assert_eq!(
+        scaled
+            .hp
+            .and_then(|hp| hp.hurt)
+            .and_then(|hurt| hurt.display_amount),
+        Some(4_918)
+    );
+}
+
+#[test]
+fn shared_genesis_loss_at_lock_hp_floor_emits_damage_shared_without_panicking() {
+    use crate::engine::manager::buff::{BuffCommand, BuffGrant};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut managers = managers(&[13], 2);
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 4200995,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    managers.hp.lose(10, 5_000, 0, None).unwrap();
+
+    let genesis_hit = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30015, "OriginDamageCanCrit"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 14_754,
+        config_effect: 30015,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: true,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 306601841,
+            skill_id: 306601841,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origincrit as i32,
+            display_amount: None,
+        }),
+    };
+
+    let changes = managers.execute_hp(HpCommand::Lose(genesis_hit)).unwrap();
+    assert!(changes.hp.is_none());
+    assert!(changes.damage.is_none());
+    assert_eq!(shares(&changes), vec![(11, 4_918), (12, 4_918)]);
+    assert!(changes.events().into_iter().any(|event| {
+        matches!(
+            event,
+            BattleEvent::DamageShared {
+                source_uid: -1,
+                target_uid: 10,
+                amount: 9_836,
+                share_count: 2,
+                damage_from: HurtDamageFromType::SkillEffect,
+                ..
+            }
+        )
+    }));
+}
+
+#[test]
+fn shared_damage_preserves_primary_career_restraint() {
+    let managers = managers(&[11, 12], 3);
+    let spent = std::collections::HashMap::new();
+
+    let mut restrained_hit = hit(10, HurtDamageFromType::Skill);
+    restrained_hit.hurt.career_restraint = true;
+    let restrained_plan = super::plan(
+        &managers.buff,
+        &managers.hp,
+        &managers.entity,
+        &restrained_hit,
+        &spent,
+    )
+    .unwrap();
+    assert!(
+        restrained_plan
+            .shares
+            .iter()
+            .all(|share| share.hurt.is_some_and(|hurt| hurt.career_restraint))
+    );
+
+    let unrestrained_hit = hit(10, HurtDamageFromType::Skill);
+    let unrestrained_plan = super::plan(
+        &managers.buff,
+        &managers.hp,
+        &managers.entity,
+        &unrestrained_hit,
+        &spent,
+    )
+    .unwrap();
+    assert!(
+        unrestrained_plan
+            .shares
+            .iter()
+            .all(|share| share.hurt.is_some_and(|hurt| !hurt.career_restraint))
+    );
+
+    let genesis_loss = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30015, "OriginDamageCanCrit"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 3_000,
+        config_effect: 30015,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: true,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 306601121,
+            skill_id: 306601121,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Origincrit as i32,
+            display_amount: None,
+        }),
+    };
+    let genesis_plan = super::plan_loss(
+        &managers.buff,
+        &managers.hp,
+        &managers.entity,
+        &genesis_loss,
+        &spent,
+    )
+    .unwrap();
+    assert!(
+        genesis_plan
+            .shares
+            .iter()
+            .all(|share| share.hurt.is_some_and(|hurt| !hurt.career_restraint))
+    );
+}

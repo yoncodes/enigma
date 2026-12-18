@@ -71,6 +71,7 @@ fn hand_rank_change_mutates_one_registered_card_and_records_its_one_based_index(
             origin: ORIGIN,
             owner_uid: 10,
             hand_index: 0,
+            target_rank: None,
         }))
         .unwrap();
 

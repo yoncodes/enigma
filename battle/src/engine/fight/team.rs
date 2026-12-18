@@ -37,6 +37,8 @@ impl Team {
             music_info: None,
             device_card_deck_size: Some(0),
             device_area: Some(FightDeviceAreaInfo::default()),
+            qte_info: None,
+            clue_area: None,
         }
     }
 

@@ -141,3 +141,58 @@ fn buff_owned_charge_keeps_its_exact_state_route() {
     ));
     assert!(find(1139, "HeatScaleUseSkill").is_none());
 }
+
+#[test]
+fn consume_buff_continue_channel_keeps_its_exact_round_end_rule() {
+    let definition = find(825, "ConsumeBuffContinueChannel").unwrap();
+
+    assert_eq!(definition.kind, BuffActKind::ConsumeBuffContinueChannel);
+    assert_eq!(
+        runtime_event(825, "ConsumeBuffContinueChannel", 302),
+        Some(EventKind::RoundEnd)
+    );
+    assert!(has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 231, 31020111, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 231, 0, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 0, 231, 31020111, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 206, 31020111, 0]
+    ));
+    assert!(!has_destination(
+        825,
+        "ConsumeBuffContinueChannel",
+        &[310201421, 1, 231, 31020111, 1]
+    ));
+}
+
+#[test]
+fn channel_buff_acts_emit_none_only_on_add() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    use crate::engine::skill::buff_act::wire::{WirePhase, find as find_wire};
+
+    for (opcode, type_name, expects_initial_state_marker) in [
+        (1002, "SpecialCountCastChannel", true),
+        (1031, "ConsumeBuffAddBuffContinueChannel", false),
+        (1054, "ConsumeBuffLayerCastChannel", true),
+    ] {
+        let wire = find_wire(opcode, type_name).unwrap();
+        assert_eq!(wire.markers(WirePhase::Add), &[EffectType::None as i32]);
+        assert!(wire.markers(WirePhase::Static).is_empty());
+        assert!(wire.markers(WirePhase::Refresh).is_empty());
+        assert_eq!(wire.initial_state_marker, expects_initial_state_marker);
+    }
+}

@@ -66,14 +66,14 @@ pub fn rule_ops(
         SkillStart::AfterCurrentAction
     };
     Some(vec![RuleOp::Command(BattleCommand::ThresholdSkill(
-        ThresholdSkillCommand {
+        Box::new(ThresholdSkillCommand {
             owner_uid: subscriber.owner_uid,
             buff_uid: subscriber.buff_uid,
             key: subscriber.key.definition,
             threshold: threshold.saturating_mul(1000),
             delta: progress_delta,
             invocation,
-        },
+        }),
     ))])
 }
 

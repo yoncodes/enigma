@@ -35,6 +35,22 @@ pub fn additional_damage(feature: &ActiveBuffFeature) -> Option<AdditionalDamage
     })
 }
 
+pub fn configured_skill_replacement(
+    features: impl IntoIterator<Item = ActiveBuffFeature>,
+    source_uid: i64,
+    hp: &HpManager,
+) -> Option<super::AttackReplacement> {
+    let mut feature = features.into_iter().find(|feature| {
+        super::is_kind(
+            feature,
+            super::registry::BuffActKind::AttrOnlyCalDamageReplaceAttr,
+        )
+    })?;
+    feature.owner_uid = source_uid;
+    feature.source_uid = source_uid;
+    super::attack_replacement_rule(&feature, hp)
+}
+
 #[cfg(test)]
 pub fn attack_replacement(feature: &ActiveBuffFeature, hp: &HpManager) -> Option<i32> {
     replacement(feature, hp).map(|(_, _, amount)| amount)

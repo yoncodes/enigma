@@ -187,3 +187,153 @@ fn team_buff_layers_pay_accepted_enemy_grants_at_settlement() {
         );
     }
 }
+
+#[test]
+fn team_buff_layers_settlement_precedes_buff_event_observers() {
+    crate::test_support::init_config();
+    const BURN: i32 = 4150001;
+    const DISGUISE_DISSOLVED: i32 = 31350151;
+    const CONVERSION: i32 = 31350131;
+    const ADVANCEMENT: i32 = 30860131;
+    const PASSIVE: i32 = 100;
+    const OBSERVER: i32 = 101;
+    const APPLY_BURN: i32 = 102;
+    const APPLY_DISTINCT_BUFF: i32 = 103;
+
+    let compile = |condition: &str,
+                   condition_target: i32,
+                   behavior: ParsedBehavior,
+                   behavior_target: i32| {
+        let mut slot = SkillEffectSlot::new(
+            behavior,
+            TargetRequest {
+                code: behavior_target,
+                raw: Vec::new(),
+            },
+        );
+        slot.condition_target = TargetRequest {
+            code: condition_target,
+            raw: Vec::new(),
+        };
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), condition);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: PASSIVE,
+        slots: vec![compile(
+            "761004#4150001#3",
+            206,
+            ParsedBehavior::new(1, "AddBuff", vec![CONVERSION, 2]),
+            103,
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: OBSERVER,
+        slots: vec![compile(
+            &format!("19004#{ADVANCEMENT}"),
+            103,
+            ParsedBehavior::new(60037, "NotifyUpgradeHero", vec![308665]),
+            103,
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: APPLY_BURN,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![BURN, 3]),
+            TargetRequest {
+                code: 0,
+                raw: Vec::new(),
+            },
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: APPLY_DISTINCT_BUFF,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![DISGUISE_DISSOLVED, 1]),
+            TargetRequest {
+                code: 0,
+                raw: Vec::new(),
+            },
+        )],
+    });
+
+    let hero = |uid, passives: &[i32], buffs: Vec<BuffInfo>| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        passive_skill: passives.to_vec(),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                hero(10, &[PASSIVE], Vec::new()),
+                hero(
+                    11,
+                    &[OBSERVER],
+                    vec![BuffInfo {
+                        uid: Some(200),
+                        buff_id: Some(ADVANCEMENT),
+                        from_uid: Some(11),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let mut run_cast = |skill_id| {
+        let mut invocation: crate::engine::skill::action::SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id,
+        }
+        .into();
+        invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-1);
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        let [action] = steps.as_slice() else {
+            panic!("expected one action step");
+        };
+        action
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref()?.act_id)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(run_cast(APPLY_BURN), vec![PASSIVE, OBSERVER, OBSERVER]);
+    assert!(run_cast(APPLY_BURN).is_empty());
+    assert_eq!(
+        run_cast(APPLY_DISTINCT_BUFF),
+        vec![PASSIVE, OBSERVER, OBSERVER]
+    );
+}

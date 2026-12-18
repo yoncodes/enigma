@@ -628,3 +628,368 @@ fn reaction_round_cap_is_spent_when_each_queued_cast_starts() {
     assert!(!managers.can_fire_buff_act(30, 0, key, 2));
     assert!(managers.can_fire_buff_act(30, 0, key, 3));
 }
+
+#[test]
+fn per_team_entity_exit_batches_double_defeat_after_dead_and_respects_round_limit() {
+    crate::test_support::init_config();
+
+    let attacker = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(10_000),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            attack: Some(10_000),
+            hp: Some(10_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let defender = |uid, hp, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(hp),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![attacker(10, Vec::new()), attacker(20, vec![30865186])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                defender(-1, 1_000_000, vec![103374115]),
+                defender(-2, 100, Vec::new()),
+                defender(-3, 100, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9001,
+        slots: Vec::new(),
+    });
+    catalog.insert_damage_rate(9001, 1_000);
+    catalog.insert_logic_target(9001, 202);
+    let pool = TargetPool::from_fight(&fight);
+
+    let run_double_kill = |pre_fires: i32| {
+        let mut managers = BattleManagers::seeded(&fight);
+        for _ in 0..pre_fires {
+            managers.mark_rule_fired(20, 30865186, catalog.rule_limit_owner(30865186, 5));
+        }
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 9001,
+        }
+        .into();
+        invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        (managers, steps)
+    };
+
+    fn collect(
+        steps: &[sonettobuf::FightStep],
+        dead_positions: &mut Vec<usize>,
+        exit_frames: &mut Vec<(usize, Option<i64>, i32)>,
+        followups: &mut usize,
+        counter: &mut usize,
+    ) {
+        for step in steps {
+            for act in &step.act_effect {
+                let index = *counter;
+                *counter += 1;
+                if act.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32) {
+                    dead_positions.push(index);
+                }
+                if let Some(child) = act.fight_step.as_ref() {
+                    if child.act_id == Some(30865186) {
+                        exit_frames.push((index, child.to_id, child.act_effect.len() as i32));
+                    }
+                    if child.act_id == Some(30860143) {
+                        *followups += 1;
+                    }
+                    collect(
+                        std::slice::from_ref(child),
+                        dead_positions,
+                        exit_frames,
+                        followups,
+                        counter,
+                    );
+                }
+            }
+        }
+    }
+
+    let (managers, steps) = run_double_kill(0);
+    let mut dead_positions = Vec::new();
+    let mut exit_frames = Vec::new();
+    let mut followups = 0;
+    let mut counter = 0;
+    collect(
+        &steps,
+        &mut dead_positions,
+        &mut exit_frames,
+        &mut followups,
+        &mut counter,
+    );
+    assert_eq!(dead_positions.len(), 2, "steps={steps:#?}");
+    assert_eq!(exit_frames.len(), 1, "exit_frames={exit_frames:#?}");
+    assert!(dead_positions.iter().all(|&dead| dead < exit_frames[0].0));
+    assert_eq!(exit_frames[0].1, Some(20));
+    assert_eq!(followups, 2);
+    assert_eq!(managers.buff.buff_id_amount(20, 30860113), 4);
+    assert!(!managers.can_fire_rule(20, 30865186, catalog.rule_limit_owner(30865186, 5), 0, 2));
+    assert!(managers.can_fire_rule(20, 30865186, catalog.rule_limit_owner(30865186, 5), 0, 3));
+
+    let (clamped_managers, clamped_steps) = run_double_kill(3);
+    let mut clamped_followups = 0;
+    let mut clamped_counter = 0;
+    collect(
+        &clamped_steps,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut clamped_followups,
+        &mut clamped_counter,
+    );
+    assert_eq!(clamped_followups, 1);
+    assert_eq!(clamped_managers.buff.buff_id_amount(20, 30860113), 4);
+    assert!(!clamped_managers.can_fire_rule(
+        20,
+        30865186,
+        catalog.rule_limit_owner(30865186, 5),
+        0,
+        4,
+    ));
+}
+
+#[test]
+fn per_team_entity_exit_ignores_revived_targets_in_batch() {
+    crate::test_support::init_config();
+
+    let attacker = |uid, attack, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(10_000),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            attack: Some(attack),
+            hp: Some(10_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let defender = |uid, hp, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(hp),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let run_with_revives = |revive_two: bool| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    attacker(10, 10_000, Vec::new()),
+                    attacker(20, 1, vec![30865186]),
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![
+                    defender(-1, 1_000_000, Vec::new()),
+                    defender(-2, 100, vec![811201]),
+                    defender(-3, 100, if revive_two { vec![811201] } else { Vec::new() }),
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 9001,
+            slots: Vec::new(),
+        });
+        catalog.insert_damage_rate(9001, 1_000);
+        catalog.insert_logic_target(9001, 202);
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 9001,
+        }
+        .into();
+        invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+        managers.buff.buff_id_amount(20, 30860113)
+    };
+
+    assert_eq!(run_with_revives(false), 2);
+    assert_eq!(run_with_revives(true), 0);
+}
+
+#[test]
+fn ancestor_reactive_skill_does_not_reenter_on_its_own_descendant_ally_action() {
+    crate::test_support::init_config();
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(37),
+                    model_id: Some(3066),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    level: Some(180),
+                    passive_skill: vec![306601951],
+                    power_infos: vec![sonettobuf::PowerInfo {
+                        power_id: Some(1),
+                        num: Some(10),
+                        max: Some(10),
+                    }],
+                    attr: Some(HeroAttribute {
+                        attack: Some(1_000),
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3094),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    level: Some(180),
+                    skill_group1: vec![30941172],
+                    attr: Some(HeroAttribute {
+                        attack: Some(1_000),
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000_000),
+                    defense: Some(100),
+                    mdefense: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9001,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(9001, 202);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let context = TargetContext {
+        current_round: 1,
+        ..Default::default()
+    };
+
+    fn count_skill_steps(steps: &[sonettobuf::FightStep], skill_id: i32) -> usize {
+        steps
+            .iter()
+            .map(|step| {
+                usize::from(step.act_id == Some(skill_id))
+                    + step
+                        .act_effect
+                        .iter()
+                        .filter_map(|effect| effect.fight_step.as_ref())
+                        .map(|nested| count_skill_steps(std::slice::from_ref(nested), skill_id))
+                        .sum::<usize>()
+            })
+            .sum()
+    }
+
+    let mut active: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 9001,
+    }
+    .into();
+    active.target = SkillTarget::Explicit(-1);
+    active.mode = SkillExecutionMode::Active;
+    let first = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
+        [],
+        None,
+        active,
+    )
+    .unwrap();
+    let first_steps = crate::engine::packet::timeline::project_test(&first.frames).unwrap();
+    assert_eq!(count_skill_steps(&first_steps, 306601851), 1);
+    assert_eq!(managers.eureka.get(37, 1).current, 5);
+
+    let mut sibling_extra: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30941172,
+    }
+    .into();
+    sibling_extra.target = SkillTarget::Explicit(-1);
+    sibling_extra.mode = SkillExecutionMode::Active;
+    let second = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
+        [],
+        None,
+        sibling_extra,
+    )
+    .unwrap();
+    let second_steps = crate::engine::packet::timeline::project_test(&second.frames).unwrap();
+    assert_eq!(count_skill_steps(&second_steps, 306601851), 1);
+    assert_eq!(managers.eureka.get(37, 1).current, 0);
+}

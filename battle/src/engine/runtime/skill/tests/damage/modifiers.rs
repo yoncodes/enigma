@@ -253,15 +253,11 @@ fn paid_action_damage_uses_committed_source_and_target_state() {
             &SkillOpTrigger::Active,
         )
         .unwrap();
-        if emission.ops.iter().any(|emission| {
-            matches!(
-                &emission.op,
-                RuleOp::BeginSkillAction {
-                    lifecycle: crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action),
-                    ..
-                } if action.phase == SkillPhase::Immediate
-            )
-        }) {
+        if emission
+            .ops
+            .iter()
+            .any(|emission| matches!(&emission.op, RuleOp::PaySkillAction { .. }))
+        {
             managers.buff.add_replacing_excluded_with_layer_specified(
                 &managers.hp,
                 10,

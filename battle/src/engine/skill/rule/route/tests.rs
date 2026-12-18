@@ -361,7 +361,7 @@ fn pre_effect_publication_owns_same_phase_action_conditions() {
 }
 
 #[test]
-fn exact_condition_214_keeps_parent_specific_timing() {
+fn shell_deploy_condition_keeps_parent_specific_timing() {
     init_config();
     let conditions = parse_conditions(config::configs::get(), "214");
 
@@ -892,4 +892,95 @@ fn repeated_cast_keeps_both_exact_after_hit_gates() {
         }))
     );
     assert_eq!(route.branches[0].conditions.len(), 2);
+}
+
+#[test]
+fn is_effect_entity_subscribes_to_ally_action_when_standalone_and_keeps_compound_driver() {
+    init_config();
+    let db = config::configs::get();
+
+    let standalone =
+        ConditionRoute::compile(&parse_conditions(db, "737212!"), Default::default()).unwrap();
+    assert_eq!(standalone.branches[0].driver, None);
+    let subscriptions = standalone.branches[0].subscriptions();
+    assert_eq!(subscriptions.len(), 1);
+    assert_eq!(
+        subscriptions[0].key,
+        DefinitionKey::new(737212, "IsEffectEntity")
+    );
+    assert_eq!(subscriptions[0].event, EventKind::AllyAction);
+    assert_eq!(subscriptions[0].phase, None);
+
+    let compound =
+        ConditionRoute::compile(&parse_conditions(db, "25212&737212"), Default::default()).unwrap();
+    assert_eq!(
+        compound.branches[0].driver_key(),
+        Some(DefinitionKey::new(25212, "UseExSkill"))
+    );
+    let compound_subscriptions = compound.branches[0].subscriptions();
+    assert_eq!(compound_subscriptions.len(), 1);
+    assert_eq!(compound_subscriptions[0].event, EventKind::AllyAction);
+}
+
+#[test]
+fn post_hit_has_buff_predicate_subscribes_after_hit_and_keeps_explicit_compound_driver() {
+    init_config();
+    let db = config::configs::get();
+
+    for raw in ["19210#31550009", "19210#31550001!&19210#31550002!"] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver, None);
+        let subscriptions = route.branches[0].subscriptions();
+        assert_eq!(subscriptions.len(), 1, "{raw}");
+        assert_eq!(
+            subscriptions[0].key,
+            DefinitionKey::new(19210, "HasBuffId"),
+            "{raw}"
+        );
+        assert_eq!(subscriptions[0].event, EventKind::SkillAction, "{raw}");
+        assert_eq!(subscriptions[0].phase, Some(SkillPhase::AfterHit), "{raw}");
+    }
+
+    let compound = ConditionRoute::compile(
+        &parse_conditions(db, "25210&19210#8334"),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        compound.branches[0].driver_key(),
+        Some(DefinitionKey::new(25210, "UseExSkill"))
+    );
+    let subscriptions = compound.branches[0].subscriptions();
+    assert_eq!(subscriptions.len(), 1);
+    assert_eq!(subscriptions[0].event, EventKind::SkillAction);
+    assert_eq!(subscriptions[0].phase, Some(SkillPhase::AfterHit));
+}
+
+#[test]
+fn after_damage_buff_predicates_subscribe_after_damage() {
+    init_config();
+    let db = config::configs::get();
+
+    for (raw, opcode, type_name) in [
+        ("192081#306601611", 192081, "HasBuffId"),
+        ("572081#306601611", 572081, "NoBuffId"),
+    ] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver, None);
+        let subscriptions = route.branches[0].subscriptions();
+        assert_eq!(subscriptions.len(), 1, "{raw}");
+        assert_eq!(
+            subscriptions[0].key,
+            DefinitionKey::new(opcode, type_name),
+            "{raw}"
+        );
+        assert_eq!(subscriptions[0].event, EventKind::SkillAction, "{raw}");
+        assert_eq!(
+            subscriptions[0].phase,
+            Some(SkillPhase::AfterDamage),
+            "{raw}"
+        );
+    }
 }

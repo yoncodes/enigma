@@ -90,6 +90,7 @@ impl ProfileManager {
                     birthday_count: Some(count),
                 })
                 .collect(),
+            hide_hero_uids: Vec::new(),
         })
     }
 

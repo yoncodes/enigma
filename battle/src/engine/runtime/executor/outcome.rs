@@ -55,6 +55,7 @@ pub(crate) enum RuleOutcome {
     HedoneStartingCharge(Box<HedoneStartingChargeChanges>),
     Conduit(ConduitChange),
     Contract(ContractChange),
+    Qte(QteChange),
     Field(FieldChange),
     FightProgress(FightProgressChange),
     FightProgressValue(FightProgressValueChange),
@@ -144,6 +145,8 @@ impl RuleOutcome {
             Self::MonsterChangeCleanup(changes) => {
                 transform_cleanup_changes(Some(changes.toughness), changes.cards.as_ref())
             }
+            Self::Hp(execution) => parent_hp_markers(std::slice::from_ref(execution.as_ref())),
+            Self::HpBatch(executions) => parent_hp_markers(executions),
             _ => Vec::new(),
         }
     }
@@ -357,6 +360,7 @@ impl RuleOutcome {
             ],
             Self::Conduit(change) => vec![BattleChange::Conduit(change.clone())],
             Self::Contract(change) => vec![BattleChange::Contract(change.clone())],
+            Self::Qte(change) => vec![BattleChange::Qte(change.clone())],
             Self::Field(change) => vec![BattleChange::Field(*change)],
             Self::FightProgress(change) => vec![BattleChange::FightProgress(*change)],
             Self::FightProgressValue(change) => vec![BattleChange::FightProgressValue(*change)],
@@ -418,4 +422,18 @@ impl RuleOutcome {
             Self::ActiveSkillTargetsModified(_) => Vec::new(),
         }
     }
+}
+
+fn parent_hp_markers(executions: &[HpExecution]) -> Vec<(OutputOwner, BattleChange)> {
+    executions
+        .iter()
+        .flat_map(HpExecution::parts)
+        .flat_map(|part| &part.parent_after_hp_markers)
+        .map(|marker| {
+            (
+                OutputOwner::Parent,
+                BattleChange::BuffActInfoMarker(marker.clone()),
+            )
+        })
+        .collect()
 }

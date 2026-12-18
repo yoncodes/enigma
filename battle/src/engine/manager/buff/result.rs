@@ -2,8 +2,8 @@ use sonettobuf::BuffInfo;
 
 use crate::engine::{
     event::payload::{
-        BattleEvent, BuffChangeEvent, BuffDepletion, BuffExpiry, BuffRejectedEvent,
-        BuffStateChangeEvent,
+        BattleEvent, BuffAddedTotals, BuffChangeEvent, BuffDepletion, BuffExpiry,
+        BuffRejectedEvent, BuffStateChangeEvent,
     },
     skill::rule::DefinitionKey,
 };
@@ -13,7 +13,7 @@ pub struct BuffApplyResult {
     pub source_uid: i64,
     pub target_uid: i64,
     pub effective: bool,
-    pub(crate) added_type_total: Option<i32>,
+    pub(crate) added_totals: Option<BuffAddedTotals>,
     pub buff: BuffInfo,
     pub pre_markers: Vec<BuffActInfoMarkerResult>,
     pub pre_effects: Vec<BuffWireEffectResult>,
@@ -22,7 +22,7 @@ pub struct BuffApplyResult {
     pub derived_by: Option<DefinitionKey>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BuffWireEffectResult {
     pub target_uid: i64,
     pub effect_type: i32,
@@ -71,7 +71,7 @@ pub struct BuffFanoutUpdateResult {
     pub markers: Vec<BuffMarkerResult>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuffActInfoMarkerResult {
     pub target_uid: i64,
     pub buff_uid: i64,
@@ -81,12 +81,30 @@ pub struct BuffActInfoMarkerResult {
     pub team_type: i32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BuffMarkerResult {
     pub target_uid: i64,
     pub effect_type: i32,
     pub effect_num: i32,
     pub buff_act_id: i32,
+    pub team_type: i32,
+}
+
+impl BuffMarkerResult {
+    pub const fn new(target_uid: i64, effect_type: i32, effect_num: i32, buff_act_id: i32) -> Self {
+        Self {
+            target_uid,
+            effect_type,
+            effect_num,
+            buff_act_id,
+            team_type: 0,
+        }
+    }
+
+    pub const fn with_team_type(mut self, team_type: i32) -> Self {
+        self.team_type = team_type;
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +120,7 @@ pub struct BuffUpdateResult {
     pub target_uid: i64,
     pub before: BuffInfo,
     pub after: BuffInfo,
-    pub(crate) added_type_total: Option<i32>,
+    pub(crate) added_totals: Option<BuffAddedTotals>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -159,7 +177,7 @@ impl BuffReplaceResult {
                 buff_id: buff.buff_id.unwrap_or_default(),
                 before_amount: 0,
                 after_amount: super::count_or_layer(buff),
-                added_type_total: applied.added_type_total,
+                added_totals: applied.added_totals,
                 act_id: buff
                     .act_info
                     .first()
@@ -193,7 +211,7 @@ impl BuffReplaceResult {
                         buff_id: refresh.after.buff_id.unwrap_or_default(),
                         before_amount,
                         after_amount,
-                        added_type_total: refresh.added_type_total,
+                        added_totals: refresh.added_totals,
                         act_id: refresh
                             .after
                             .act_info
@@ -243,7 +261,7 @@ impl BuffReplaceResult {
                     buff_id: removed.buff.buff_id.unwrap_or_default(),
                     before_amount: removed.before_amount,
                     after_amount: 0,
-                    added_type_total: None,
+                    added_totals: None,
                     act_id: removed
                         .buff
                         .act_info
@@ -330,4 +348,17 @@ pub enum BuffRejection {
         carrier_uid: i64,
         act: DefinitionKey,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marker_result_defaults_team_type_to_zero_and_allows_override() {
+        let marker = BuffMarkerResult::new(10, 4, 31070111, 1003);
+        assert_eq!(marker.team_type, 0);
+        assert_eq!(marker.with_team_type(2).team_type, 2);
+        assert_eq!(BuffMarkerResult::default().team_type, 0);
+    }
 }

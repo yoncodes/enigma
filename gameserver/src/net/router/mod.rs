@@ -1,10 +1,11 @@
 use crate::error::{AppError, ClientErrorAction, CmdError};
 use crate::handlers::{
-    activity, arcade, bgm, bp, charge, chat, collection, command_post, common, critter, dice_hero,
-    dungeon, equipment, exploration, fairyland, friends, guide, hero, hero_group, hero_invitation,
-    inventory, investigate, mail, manufacture, milestone, misc, odyssey, party, player_card,
-    player_info, player_misc, property, red_dot, room, rouge, sign_in, stat, store, story, summon,
-    survival, system, talent, tasks, teaching, tower, tower_compose, trade, turnback, udimo, user,
+    activity, arcade, bgm, bp, charge, chat, collection, college, command_post, common, critter,
+    dice_hero, dungeon, equipment, exploration, fairyland, friends, guide, hero, hero_group,
+    hero_invitation, inventory, investigate, mail, manufacture, milestone, misc, odyssey, party,
+    player_card, player_info, player_misc, property, red_dot, room, rouge, sign_in, sonnet, stat,
+    store, story, summon, survival, system, talent, tasks, teaching, tower, tower_compose, trade,
+    turnback, udimo, user,
 };
 use crate::net::context::ConnectionContext;
 use crate::net::packet::ClientPacket;
@@ -12,15 +13,33 @@ use sonettobuf::{CmdId, ServerErrorInfoPush};
 
 //Todo! port from sonetto rs
 
+type DispatchFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), AppError>> + Send + 'a>>;
+
+#[inline(never)]
+fn box_handler<'a, F, Fut>(
+    handler: F,
+    ctx: &'a mut ConnectionContext,
+    packet: ClientPacket,
+) -> DispatchFuture<'a>
+where
+    F: FnOnce(&'a mut ConnectionContext, ClientPacket) -> Fut,
+    Fut: std::future::Future<Output = Result<(), AppError>> + Send + 'a,
+{
+    Box::pin(handler(ctx, packet))
+}
+
 macro_rules! dispatch {
     ($cmd_id:expr, $ctx:expr, $packet:expr, {
         $($variant:path => $handler:expr),* $(,)?
     }) => {
         match $cmd_id {
             $(
-                $variant => Box::pin($handler($ctx, $packet)).await,
+                $variant => box_handler($handler, $ctx, $packet),
             )*
-            v => Err(AppError::Cmd(CmdError::UnhandledCmd(v))),
+            v => Box::pin(std::future::ready(Err(AppError::Cmd(
+                CmdError::UnhandledCmd(v),
+            )))),
         }
     };
 }
@@ -60,11 +79,11 @@ pub async fn dispatch_command(ctx: &mut ConnectionContext, req: Vec<u8>) -> Resu
     }
 }
 
-async fn dispatch_registered_command(
-    ctx: &mut ConnectionContext,
+fn dispatch_registered_command<'a>(
+    ctx: &'a mut ConnectionContext,
     cmd_id: CmdId,
     req: ClientPacket,
-) -> Result<(), AppError> {
+) -> DispatchFuture<'a> {
     dispatch!(cmd_id, ctx, req, {
         CmdId::LoginCmd => system::on_login,
         CmdId::ReconnectCmd => system::on_reconnect,
@@ -105,7 +124,10 @@ async fn dispatch_registered_command(
         CmdId::SetMainSceneSkinCmd => property::on_set_main_scene_skin,
         CmdId::SetUiStyleSkinCmd => property::on_set_ui_style_skin,
         CmdId::MarkMainThumbnailCmd => misc::on_mark_main_thumbnail,
+        CmdId::MainSceneLoadCompleteCmd => misc::on_main_scene_load_complete,
         CmdId::SetShowHeroUniqueIdsCmd => player_info::on_set_show_hero_unique_ids,
+        CmdId::RoleBadgeGetInfoCmd => player_info::on_role_badge_get_info,
+        CmdId::RoleBadgeWearCmd => player_info::on_role_badge_wear,
         CmdId::GetHeroGroupCommonListCmd => hero_group::on_get_hero_group_common_list,
         CmdId::GetHeroGroupListCmd => hero_group::on_get_hero_group_list,
         CmdId::GetHeroGroupSnapshotListCmd => hero_group::on_get_hero_group_snapshot_list,
@@ -129,6 +151,8 @@ async fn dispatch_registered_command(
         CmdId::RecordElementCmd => fairyland::on_record_element,
         CmdId::ResolvePuzzleCmd => fairyland::on_resolve_puzzle,
         CmdId::GetAssistBonusCmd => player_misc::on_get_assist_bonus,
+        CmdId::AssistRecordGetInfoCmd => player_misc::on_assist_record_get_info,
+        CmdId::AssistRecordGetDungeonRecordCmd => player_misc::on_assist_record_get_dungeon_record,
         CmdId::GetPlayerCardInfoCmd => player_card::on_get_player_card_info,
         CmdId::GetOtherPlayerCardInfoCmd => player_card::on_get_other_player_card_info,
         CmdId::SetPlayerCardShowSettingCmd => player_card::on_set_player_card_show_setting,
@@ -171,6 +195,8 @@ async fn dispatch_registered_command(
         CmdId::BeginRoundCmd => dungeon::on_begin_round,
         CmdId::ResetRoundCmd => dungeon::on_reset_round,
         CmdId::UseClothSkillCmd => dungeon::on_use_cloth_skill,
+        CmdId::EnterQteRoundCmd => dungeon::on_enter_qte_round,
+        CmdId::UseQteSkillCmd => dungeon::on_use_qte_skill,
         CmdId::AutoRoundCmd => dungeon::on_auto_round,
         CmdId::FightEndFightCmd => dungeon::on_fight_end_fight,
         CmdId::GetFightRecordGroupCmd => dungeon::on_get_fight_record_group,
@@ -601,6 +627,46 @@ async fn dispatch_registered_command(
         CmdId::HeroTalentUpCmd => talent::on_hero_talent_up,
         CmdId::PutTalentSchemeCmd => talent::on_put_talent_scheme,
         CmdId::HeroTalentStyleStatCmd => talent::on_hero_talent_style_stat,
+        CmdId::GetPayDiamondInfoCmd => charge::on_get_pay_diamond_info,
+        CmdId::Act245GetInfoCmd => activity::on_act245_get_info,
+        CmdId::Act245SummonCmd => activity::on_act245_summon,
+        CmdId::GetAct246InfoCmd => activity::on_get_act246_info,
+        CmdId::Act246ScratchCmd => activity::on_act246_scratch,
+        CmdId::GetAct244InfoCmd => activity::on_get_act244_info,
+        CmdId::Act244StartEpisodeCmd => activity::on_act244_start_episode,
+        CmdId::Act244SettleEpisodeCmd => activity::on_act244_settle_episode,
+        CmdId::Act244ModifyTeamCmd => activity::on_act244_modify_team,
+        CmdId::Act244ModifyTeamIndexCmd => activity::on_act244_modify_team_index,
+        CmdId::Act244UpgradeHeroCmd => activity::on_act244_upgrade_hero,
+        CmdId::Act244ActiveTalentCmd => activity::on_act244_active_talent,
+        CmdId::Act244ResetTalentCmd => activity::on_act244_reset_talent,
+        CmdId::Act244ReceiveStarBonusCmd => activity::on_act244_receive_star_bonus,
+        CmdId::Act244ReceiveChallengeBonusCmd => activity::on_act244_receive_challenge_bonus,
+        CmdId::SonnetGetInfoCmd => sonnet::on_sonnet_get_info,
+        CmdId::SonnetUseWordCmd => sonnet::on_sonnet_use_word,
+        CmdId::SonnetConsumeWordCmd => sonnet::on_sonnet_consume_word,
+        CmdId::CollegeSceneInfoCmd => college::on_college_scene_info,
+        CmdId::CollegeEndRoundCmd => college::on_college_end_round,
+        CmdId::CollegeClientDataUpdateCmd => college::on_college_client_data_update,
+        CmdId::CollegeWorldMapSlotOperCmd => college::on_college_world_map_slot_oper,
+        CmdId::CollegeBuildingSlotOperCmd => college::on_college_building_slot_oper,
+        CmdId::CollegeBuildingUpgradeCmd => college::on_college_building_upgrade,
+        CmdId::CollegeBuildingRefinedCmd => college::on_college_building_refined,
+        CmdId::CollegeBuildingLockEntryCmd => college::on_college_building_lock_entry,
+        CmdId::CollegeBuildingConfirmEntryCmd => college::on_college_building_confirm_entry,
+        CmdId::CollegeBuildingRecruitmentCmd => college::on_college_building_recruitment,
+        CmdId::CollegeBuildingRecruitmentConfirmCmd => {
+            college::on_college_building_recruitment_confirm
+        },
+        CmdId::CollegeCharacterUpgradeCmd => college::on_college_character_upgrade,
+        CmdId::CollegeCharacterDismissCmd => college::on_college_character_dismiss,
+        CmdId::CollegeEventOptionCmd => college::on_college_event_option,
+        CmdId::CollegeMilestoneActiveNodeCmd => college::on_college_milestone_active_node,
+        CmdId::CollegeMilestoneClaimCmd => college::on_college_milestone_claim,
+        CmdId::CollegeMilestoneReadStateCmd => college::on_college_milestone_read_state,
+        CmdId::CollegeHotfix1Cmd => college::on_college_hotfix_1,
+        CmdId::CollegeHotfix2Cmd => college::on_college_hotfix_2,
+        CmdId::CollegeHotfix3Cmd => college::on_college_hotfix_3,
         CmdId::UnlockTalentStyleCmd => talent::on_unlock_talent_style,
         CmdId::UseTalentStyleCmd => talent::on_use_talent_style,
         CmdId::UseTalentTemplateCmd => talent::on_use_talent_template,

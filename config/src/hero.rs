@@ -9,6 +9,60 @@ use crate::{
     talent_style_cost::TalentStyleCost,
 };
 
+// Server-authored (facets_id, level, skill_id): passives a Euphoria level adds that no client table
+// links to it. Levels come from matching each skill's text to the level text; live start replies
+// carry them except 309501511. Inferred: 307001743 (dev-note text). Numbers differ from the level
+// text: 30090144, 30090145, 303901441, 31000421.
+const DESTINY_LEVEL_PASSIVES: &[(i32, i32, i32)] = &[
+    (300901, 2, 30090144),
+    (300901, 3, 30090145),
+    (300901, 4, 30090146),
+    (303201, 1, 30320201),
+    (303902, 1, 303901441),
+    (304101, 1, 30410241),
+    (304301, 3, 30430144),
+    (304301, 4, 30430145),
+    (304701, 2, 30470161),
+    (304701, 3, 30470171),
+    (304801, 1, 30480241),
+    (304801, 3, 30480242),
+    (305101, 1, 30510144),
+    (305101, 2, 30510145),
+    (305101, 3, 30510146),
+    (305101, 4, 30510147),
+    (305601, 1, 30560151),
+    (305601, 3, 30560152),
+    (305601, 4, 30560153),
+    (306201, 1, 30620144),
+    (306201, 4, 30620147),
+    (306301, 1, 30630151),
+    (306301, 2, 30630161),
+    (306301, 3, 30630171),
+    (306501, 3, 30650202),
+    (306501, 4, 30650203),
+    (307001, 1, 307001743),
+    (307001, 2, 307001742),
+    (307301, 1, 30730201),
+    (307301, 4, 30730202),
+    (307901, 3, 307903033),
+    (308101, 1, 30810201),
+    (308101, 2, 30810251),
+    (308101, 4, 30810301),
+    (308601, 1, 30864111),
+    (308601, 2, 30864112),
+    (308601, 3, 30864113),
+    (308701, 1, 30870301),
+    (308701, 2, 30870302),
+    (308801, 1, 308801911),
+    (308801, 1, 308801921),
+    (308801, 3, 308802111),
+    (309401, 3, 30941181),
+    (309501, 2, 309501511),
+    (309701, 1, 30970201),
+    (310001, 4, 31000421),
+    (311001, 1, 31100511),
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CharacterVoiceType {
     GetSkin = 9,
@@ -104,6 +158,26 @@ impl GameDB {
             .split('|')
             .filter_map(|entry| entry.split_once('#'))
             .find_map(|(kind, value)| (kind == "2").then(|| value.parse().ok()).flatten())
+    }
+
+    pub fn character_rank_passives(&self, hero_id: i32, rank: i32) -> impl Iterator<Item = i32> {
+        self.character_rank
+            .iter()
+            .filter(move |row| row.hero_id == hero_id && row.rank <= rank)
+            .flat_map(|row| row.effect.split('|'))
+            .filter_map(|entry| entry.split_once('#'))
+            .filter_map(|(kind, value)| (kind == "5").then(|| value.parse().ok()).flatten())
+    }
+
+    pub fn destiny_level_passives(
+        &self,
+        facets_id: i32,
+        rank: i32,
+    ) -> impl Iterator<Item = i32> + use<> {
+        DESTINY_LEVEL_PASSIVES
+            .iter()
+            .filter(move |(id, level, _)| *id == facets_id && *level <= rank)
+            .map(|(_, _, skill_id)| *skill_id)
     }
 
     pub fn character_rank(&self, hero_id: i32, rank: i32) -> Option<&CharacterRank> {

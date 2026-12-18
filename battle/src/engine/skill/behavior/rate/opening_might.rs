@@ -29,7 +29,11 @@ pub(super) fn operation(context: &BehaviorOpContext<'_>, slot: &SkillEffectSlot)
     if *delta == 0
         || !matches!(
             attribute,
-            AttrId::IncantationSkillUltMightMultiplier | AttrId::UltimateIncantationMightMultiplier
+            AttrId::Attack
+                | AttrId::UltimateMight
+                | AttrId::IncantationMight
+                | AttrId::IncantationSkillUltMightMultiplier
+                | AttrId::UltimateIncantationMightMultiplier
         )
     {
         return None;

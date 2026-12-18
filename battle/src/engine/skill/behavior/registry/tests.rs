@@ -1,7 +1,13 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::engine::skill::behavior::classify::{BehaviorKey, BehaviorSpec};
+use crate::engine::{
+    event::kind::EventKind,
+    skill::{
+        action::SkillPhase,
+        behavior::classify::{BehaviorKey, BehaviorKind, BehaviorSpec},
+    },
+};
 
 #[test]
 fn registry_has_unique_exact_keys() {
@@ -105,15 +111,17 @@ fn unnamed_client_effect_emits_configured_strengthen_layers() {
 
         assert!(matches!(
             ops.as_slice(),
-            [crate::engine::skill::rule::output::RuleOp::EffectMarker {
-                target_uid: -4,
-                effect_type,
-                effect_num: 1,
-                effect_num1: Some(actual_layers),
-                config_effect: 0,
-                reserve_id: None,
-                reserve_str: None,
-            }] if *effect_type
+            [crate::engine::skill::rule::output::RuleOp::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker {
+                    target_uid: -4,
+                    effect_type,
+                    effect_num: 1,
+                    effect_num1: Some(actual_layers),
+                    config_effect: 0,
+                    reserve_id: None,
+                    reserve_str: None,
+                },
+            )] if *effect_type
                 == sonettobuf::effect_type_enum::EffectType::Unnamedstrengthen as i32
                 && *actual_layers == layers
         ));
@@ -578,10 +586,11 @@ fn crystal_skill_rate_validates_its_halo_payload() {
 #[test]
 fn crystal_reuse_validates_chance_skill_and_lane() {
     let definition = find_key(60242, "CrystalReuse").unwrap();
-    let valid = ParsedBehavior::new(60242, "CrystalReuse", vec![334, 31340152, 1]);
-
-    assert!(definition.supports.is_some_and(|supports| supports(&valid)));
-    assert!(crate::engine::skill::behavior::is_supported(&valid));
+    for lane in [1, 10] {
+        let valid = ParsedBehavior::new(60242, "CrystalReuse", vec![334, 31340152, lane]);
+        assert!(definition.supports.is_some_and(|supports| supports(&valid)));
+        assert!(crate::engine::skill::behavior::is_supported(&valid));
+    }
     for args in [
         vec![],
         vec![334, 31340152],
@@ -877,6 +886,50 @@ fn conduit_rate_runs_after_the_attack_start_reactions() {
 
     assert_eq!(definition.condition_route_override, None);
     assert_eq!(definition.phase, SkillPhase::Immediate);
+}
+
+#[test]
+fn summon_routes_opening_buff_gates_to_source_opening() {
+    use crate::engine::skill::effect::SkillEffectCatalog;
+
+    crate::test_support::init_config();
+    let definition = find_key(60008, "Summon").unwrap();
+    let Some(ConditionRouteOverride::Triggers(triggers)) = definition.condition_route_override
+    else {
+        panic!(
+            "expected ConditionRouteOverride::Triggers on Summon, got {:?}",
+            definition.condition_route_override
+        );
+    };
+    assert_eq!(
+        triggers,
+        &[
+            crate::engine::skill::rule::route::ConditionTrigger {
+                key: DefinitionKey::new(57201, "NoBuffId"),
+                event: EventKind::SkillAction,
+                phase: Some(SkillPhase::SourceOpening),
+            },
+            crate::engine::skill::rule::route::ConditionTrigger {
+                key: DefinitionKey::new(19201, "HasBuffId"),
+                event: EventKind::SkillAction,
+                phase: Some(SkillPhase::SourceOpening),
+            },
+        ]
+    );
+
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [109400108], []);
+    assert!(
+        catalog.issues(109400108).is_empty(),
+        "unexpected catalog issues for 109400108: {:?}",
+        catalog.issues(109400108)
+    );
+    let effect = catalog.get(109400108).unwrap();
+    for slot in &effect.slots[..5] {
+        assert_eq!(
+            slot.active_phases().unwrap(),
+            vec![SkillPhase::SourceOpening]
+        );
+    }
 }
 
 #[test]

@@ -327,9 +327,6 @@ pub(crate) fn incoming_target_attack_modifiers(
     runtime: RateRuntime<'_>,
     determinism: &mut RoundDeterminism,
 ) -> SkillModifiers {
-    if source_uid == crate::engine::manager::emitter::UID {
-        return SkillModifiers::default();
-    }
     let RateRuntime {
         effects,
         managers,

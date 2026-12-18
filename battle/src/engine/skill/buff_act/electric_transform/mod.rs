@@ -61,7 +61,6 @@ pub fn transfer_records(
     buffs: &BuffManager,
     hp: &HpManager,
     team_type: i32,
-    contributor_uid: i64,
     amount: i32,
 ) -> Vec<TransferRecord> {
     buffs
@@ -69,7 +68,6 @@ pub fn transfer_records(
         .into_iter()
         .filter(|feature| {
             feature.team_type == team_type
-                && feature.owner_uid != contributor_uid
                 && feature.owner_alive
                 && is_kind(feature, BuffActKind::RecordTeamExElectricTransConsumeValue)
         })
@@ -89,28 +87,6 @@ pub fn transfer_records(
             })
         })
         .collect()
-}
-
-pub fn team_damage_multiplier_delta(buffs: &BuffManager, hp: &HpManager, owner_uid: i64) -> i32 {
-    let team_type = buffs.team_type(owner_uid);
-    buffs
-        .active_features(hp)
-        .into_iter()
-        .filter(|feature| {
-            Some(feature.team_type) == team_type
-                && feature.owner_alive
-                && is_kind(feature, BuffActKind::TeamExElectricTransConsumeValueAttr)
-        })
-        .filter_map(|feature| {
-            let [act_id, args @ ..] = feature.values.as_slice() else {
-                return None;
-            };
-            let rule = team_attribute_rule(args)?;
-            (rule.dynamic_attr == AttrId::DmgBonus)
-                .then(|| buffs.grant_value(feature.buff_uid, *act_id))
-                .flatten()
-        })
-        .sum()
 }
 
 pub fn extra_transfers(buffs: &BuffManager, hp: &HpManager, owner_uid: i64) -> Vec<ExtraTransfer> {

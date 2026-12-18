@@ -54,7 +54,8 @@ pub fn run_action_phase_end(
         key: DefinitionKey::new(0, "ActionPhaseEnd"),
     };
     let mut phase = begin_round_phase(RoundPhase::ActionPhaseEnd { team });
-    let carried_cards = crate::engine::mechanic::card::CardMechanic.carried_team_cards(managers);
+    let carried_cards =
+        crate::engine::mechanic::card::CardMechanic.carried_team_cards(managers, pool);
     append_round_phase(
         &mut phase,
         drain::run(
@@ -133,6 +134,7 @@ pub fn run_player_commands(
         emitter_uid,
         None,
         &[],
+        None,
     )
     .map(|result| result.drain)
 }
@@ -144,6 +146,46 @@ pub fn run_player_phase(
     device_operations: &[sonettobuf::FightDeviceOper],
     team: i32,
     emitter_uid: i64,
+) -> Result<PlayerPhaseResult, DrainError> {
+    run_player_phase_inner(
+        fight,
+        battle,
+        commands,
+        device_operations,
+        team,
+        emitter_uid,
+        None,
+    )
+}
+
+pub fn run_extra_round_player_phase(
+    fight: &sonettobuf::Fight,
+    battle: BattleAccess<'_>,
+    commands: impl IntoIterator<Item = RoundCommand>,
+    device_operations: &[sonettobuf::FightDeviceOper],
+    team: i32,
+    emitter_uid: i64,
+    grant: crate::engine::mechanic::extra_round::ExtraRoundGrant,
+) -> Result<PlayerPhaseResult, DrainError> {
+    run_player_phase_inner(
+        fight,
+        battle,
+        commands,
+        device_operations,
+        team,
+        emitter_uid,
+        Some(grant),
+    )
+}
+
+fn run_player_phase_inner(
+    fight: &sonettobuf::Fight,
+    battle: BattleAccess<'_>,
+    commands: impl IntoIterator<Item = RoundCommand>,
+    device_operations: &[sonettobuf::FightDeviceOper],
+    team: i32,
+    emitter_uid: i64,
+    extra_grant: Option<crate::engine::mechanic::extra_round::ExtraRoundGrant>,
 ) -> Result<PlayerPhaseResult, DrainError> {
     let BattleAccess {
         managers,
@@ -164,10 +206,10 @@ pub fn run_player_phase(
         emitter_uid,
         Some(fight),
         device_operations,
+        extra_grant,
     )
 }
 
-#[allow(clippy::large_enum_variant)]
 enum PlayerCardOp {
     Move {
         from_index: usize,

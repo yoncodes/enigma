@@ -147,8 +147,11 @@ pub struct TargetContext {
     pub added_buff_type_id: i32,
     pub added_buff_amount: i32,
     pub added_buff_type_total: Option<i32>,
+    pub added_buff_owner_total: Option<i32>,
+    pub added_buff_team_total: Option<i32>,
     pub team_buff_layers: Option<crate::engine::event::payload::TeamBuffLayersSettled>,
     pub added_buff_target_uid: i64,
+    pub direct_buff_addition: Option<crate::engine::event::payload::DirectBuffAddition>,
     pub added_buff_status_id: i32,
     pub removed_buff_id: i32,
     pub removed_buff_target_uid: i64,
@@ -176,6 +179,7 @@ pub struct TargetContext {
     pub emanation_crystals: [i32; 3],
     pub heat_scale_value: i32,
     pub heat_scale_raw_value: i32,
+    pub team_entity_exit_count: Option<i32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

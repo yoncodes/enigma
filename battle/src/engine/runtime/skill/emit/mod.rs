@@ -6,7 +6,7 @@ use crate::engine::{
     skill::{
         action::{
             AttackAfflatus, SkillActionEvent, SkillExecutionMode, SkillInvocation, SkillLifecycle,
-            SkillPhase,
+            SkillPhase, SkillTarget,
         },
         behavior::registry::OutputOwner,
         condition::registry::ConsequencePolicy,
@@ -18,19 +18,29 @@ use crate::engine::{
 
 use super::SkillExecution;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::engine::runtime) struct FiredRule {
+    pub(in crate::engine::runtime) slot_index: usize,
+    pub(in crate::engine::runtime) condition_key: crate::engine::skill::rule::DefinitionKey,
+    pub(in crate::engine::runtime) count: i32,
+}
+
 pub(in crate::engine::runtime) struct SkillEmission {
     pub(in crate::engine::runtime) ops: Vec<SkillEmissionOp>,
-    pub(in crate::engine::runtime) fired_rules:
-        Vec<(usize, crate::engine::skill::rule::DefinitionKey)>,
+    pub(in crate::engine::runtime) fired_rules: Vec<FiredRule>,
     pub(in crate::engine::runtime) continuation: Option<SkillInvocation>,
     pub(in crate::engine::runtime) target_uid: Option<i64>,
 }
+
+pub(in crate::engine::runtime) type SharedFrameGroup =
+    std::rc::Rc<std::cell::RefCell<Option<crate::engine::runtime::record::FramePath>>>;
 
 pub(in crate::engine::runtime) struct SkillEmissionOp {
     pub(in crate::engine::runtime) op: RuleOp,
     pub(in crate::engine::runtime) owner: OutputOwner,
     pub(in crate::engine::runtime) consequence: ConsequencePolicy,
     pub(in crate::engine::runtime) frame_owner: Option<FrameOwner>,
+    pub(in crate::engine::runtime) frame_group: Option<SharedFrameGroup>,
 }
 
 pub(super) fn phase_completed(
@@ -48,6 +58,7 @@ pub(super) fn phase_completed(
         owner: OutputOwner::Skill,
         consequence: ConsequencePolicy::Default,
         frame_owner: None,
+        frame_group: None,
     }
 }
 
@@ -78,6 +89,7 @@ pub(super) fn effect_started(
         owner: OutputOwner::Skill,
         consequence: ConsequencePolicy::Default,
         frame_owner: None,
+        frame_group: None,
     }
 }
 
@@ -104,6 +116,7 @@ pub(super) fn effects_prepared(
         owner: OutputOwner::Skill,
         consequence: ConsequencePolicy::Default,
         frame_owner: None,
+        frame_group: None,
     }
 }
 
@@ -180,10 +193,21 @@ fn action_event(
         source_uid: invocation.plan.source_uid,
         card_index: invocation.card_index,
         skill_id: invocation.plan.skill_id,
-        target_uid: execution
-            .primary_target_uid
-            .or_else(|| execution.configured_targets.as_ref()?.first().copied())
-            .unwrap_or(execution.context.runtime_target_uid),
+        target_uid: match invocation.target {
+            SkillTarget::Explicit(selected)
+                if !execution.configured_target_replaces(
+                    invocation.target,
+                    invocation.plan.source_uid,
+                    pool,
+                ) =>
+            {
+                selected
+            }
+            _ => execution
+                .primary_target_uid
+                .or_else(|| execution.configured_targets.as_ref()?.first().copied())
+                .unwrap_or(execution.context.runtime_target_uid),
+        },
         target_uids: execution.affected_targets.clone(),
         attacked_target_uids: execution.attacked_targets.clone(),
         phase,

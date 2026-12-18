@@ -29,8 +29,8 @@ fn load_or_create_writes_missing_config() {
     assert_eq!(cfg.weekwalk_v2.schedule[0].layers[0].layer_id, 1069);
     assert_eq!(cfg.rouge2.initial_attributes.len(), 61);
     assert_eq!(cfg.rouge2.initial_update_order.len(), 16);
-    assert!(cfg.activity.schedule.iter().any(|row| row.id == 13930));
-    assert_eq!(cfg.activity.hero_story_schedule.len(), 33);
+    assert!(cfg.activity.schedule.iter().any(|row| row.id == 14228));
+    assert_eq!(cfg.activity.hero_story_schedule.len(), 34);
 
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -123,7 +123,7 @@ fn invalid_weekwalk_v2_schedule_is_rejected() {
 fn missing_hero_story_schedule_uses_embedded_default() {
     let activity: ActivityConfig = toml::from_str("schedule = []").unwrap();
 
-    assert_eq!(activity.hero_story_schedule.len(), 33);
+    assert_eq!(activity.hero_story_schedule.len(), 34);
 }
 
 #[test]

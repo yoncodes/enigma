@@ -82,3 +82,47 @@ fn delegated_self_ultimate_reaction_keeps_the_action_anchor() {
         );
     }
 }
+
+#[test]
+fn is_effect_entity_reaction_targets_causing_frame() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(37, 1), entity(3117, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(201, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let route = find_key(737212, "IsEffectEntity")
+        .unwrap()
+        .reaction_frame_target;
+    let self_buff_event = BattleEvent::AllyAction(ActionEvent {
+        source_uid: 3117,
+        target_uid: 37,
+        ..Default::default()
+    });
+    assert_eq!(
+        reaction_skill_target(&pool, &self_buff_event, 37, route, Some(37)),
+        Some(37)
+    );
+
+    let attack_event = BattleEvent::AllyAction(ActionEvent {
+        source_uid: 3117,
+        target_uid: 201,
+        ..Default::default()
+    });
+    assert_eq!(
+        reaction_skill_target(&pool, &attack_event, 37, route, Some(201)),
+        Some(201)
+    );
+}

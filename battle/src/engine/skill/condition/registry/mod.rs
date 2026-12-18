@@ -30,21 +30,23 @@ pub(crate) mod publication;
 pub(crate) use publication::PublicationRule;
 mod psychube_cast;
 mod received_target_count;
+pub(crate) mod round_limit;
 
 use metadata::{
     defender_setup_after_power_clear, reaction_targets_delegated_anchor, received_target_count,
 };
 
 pub use metadata::{
-    actions_only, after_field_level_skill, after_shared_hit, after_skill, ally_action_buff_grant,
-    ally_of_attacked_target_observes, attack_only, attack_target_observes, attacked_skills,
-    before_publish, child_targets_event, companion_setup, condition_target_observes, definition,
-    event_target_observes, event_trigger, filters_behavior_targets, hp_thresholds,
-    in_causing_frame, in_event_sibling_frame, in_independent_frame, in_shared_independent_frame,
-    incoming_attack_modifier, initial_critical_follow_up, latest_holder_grant,
+    actions_only, after_action, after_field_level_skill, after_shared_hit, after_skill,
+    ally_action_buff_grant, ally_of_attacked_target_observes, attack_only, attack_target_observes,
+    attacked_skills, battle_rule_after_shared_hit, before_publish, child_targets_event,
+    companion_setup, condition_target_observes, definition, event_target_observes, event_trigger,
+    filters_behavior_targets, hp_thresholds, in_causing_frame, in_event_sibling_frame,
+    in_independent_frame, in_shared_independent_frame, incoming_attack_modifier,
+    initial_critical_follow_up, late_ally_action, latest_holder_grant,
     matching_buff_act_owns_behavior, once_per_action, once_per_event_batch,
     opening_buff_maintenance, opening_owner_both_sides, opposing_array_setup,
-    opposing_team_observes, predicate, psychube_after_action, psychube_after_hit_observers,
+    opposing_team_observes, predicate, psychube_after_action,
     psychube_requires_synchronization_damage, reaction_targets_causing_frame,
     reaction_targets_event, reaction_targets_event_source, reaction_targets_owner,
     reaction_targets_owner_on_side, reactivates_on, reads_action_start,
@@ -56,7 +58,7 @@ use metadata::{
     after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
     enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card, moxie_spend_targets,
     opens_field_level_grant, per_owned_passive_v7, phased_predicate, qualifies_driver,
-    reads_psychube_target_at_action_start, released_target_hit, requires_behavior,
+    reads_psychube_target_at_action_start, released_target_hit, requires_behaviors,
     requires_event_driver, self_origin_damage_targets, shares_limit_with_equal_threshold,
     shows_empty_cast, strict_arguments, team_buff_layer_reward, timed_array_deployment,
     uses_inherited_skill_targets, with_attacker_setup_override, with_defender_companion_setup,
@@ -397,7 +399,7 @@ pub struct ConditionDefinition {
     pub role: ConditionRole,
     pub(crate) qualifies_driver: Option<DefinitionKey>,
     pub(crate) required_event_driver: Option<EventKind>,
-    pub(crate) required_behavior: Option<DefinitionKey>,
+    pub(crate) required_behaviors: &'static [DefinitionKey],
     pub(crate) behavior_trigger: Option<(DefinitionKey, ConditionRole)>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],
@@ -475,7 +477,7 @@ pub struct ConditionMetadata {
     strict_arguments: bool,
     qualifies_driver: Option<DefinitionKey>,
     required_event_driver: Option<EventKind>,
-    required_behavior: Option<DefinitionKey>,
+    required_behaviors: &'static [DefinitionKey],
     behavior_trigger: Option<(DefinitionKey, ConditionRole)>,
     pub read_timing: ConditionReadTiming,
     pub dependencies: &'static [EventKind],
@@ -583,6 +585,15 @@ pub fn conditions_use_active_skill_target_group(conditions: &[ParsedCondition]) 
     super::query::find(conditions, &|condition| {
         find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
             definition.behavior_target_source == BehaviorTargetSource::ActiveSkillTargetGroup
+        })
+    })
+    .is_some()
+}
+
+pub fn conditions_use_hit_targets(conditions: &[ParsedCondition]) -> bool {
+    super::query::find(conditions, &|condition| {
+        find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
+            definition.behavior_target_source == BehaviorTargetSource::HitTargets
         })
     })
     .is_some()

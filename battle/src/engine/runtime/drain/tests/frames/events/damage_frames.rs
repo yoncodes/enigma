@@ -262,6 +262,7 @@ fn one_skill_event_groups_all_of_its_subscribed_rules() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )
@@ -315,6 +316,7 @@ fn event_sibling_rules_share_one_skill_frame() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )
@@ -329,4 +331,57 @@ fn event_sibling_rules_share_one_skill_frame() {
         first.frame_group.as_ref().unwrap(),
         second.frame_group.as_ref().unwrap(),
     ));
+}
+
+#[test]
+fn event_sibling_rules_use_causing_reuse_path_before_parent_path() {
+    use crate::engine::{
+        event::{kind::EventKind, payload::EntityEntry, subscription::SubscriptionKey},
+        skill::subscriber::SkillSubscriber,
+    };
+
+    let subscriber = SkillSubscriber {
+        owner_uid: -4,
+        skill_id: 109360023,
+        slot_index: Some(0),
+        key: SubscriptionKey::new(
+            EventKind::EntityEntered,
+            DefinitionKey::new(5, "EnterFight"),
+        ),
+    };
+    let queued = queued_reactions(
+        &TargetPool::default(),
+        &SkillEffectCatalog::default(),
+        dispatcher::DispatchBatch {
+            skills: vec![(
+                subscriber,
+                RuleOp::Skill(
+                    SkillRequest {
+                        source_uid: -4,
+                        skill_id: 109360023,
+                    }
+                    .into(),
+                ),
+            )],
+            ..Default::default()
+        },
+        ReactionFrame {
+            event: &BattleEvent::EntityEntered {
+                target_uid: -4,
+                entry: EntityEntry::Summoned,
+            },
+            parent_path: Some(&[23]),
+            reuse_path: Some(&[23, 9]),
+            action_path: Some(&[23]),
+            reentry_skill: None,
+            current_skill_target: None,
+            ancestor_reactive_skills: &[],
+        },
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(queued.len(), 1);
+    assert!(queued[0].frame_path.is_none());
+    assert_eq!(queued[0].parent_path.as_deref(), Some([23].as_slice()));
 }

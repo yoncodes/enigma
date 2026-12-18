@@ -21,6 +21,16 @@ pub fn block_rate(args: &[i32], target_count: usize) -> Option<i32> {
         .map(|index| rule.rates[index])
 }
 
+pub fn feature_block_rate(
+    feature: &crate::engine::manager::buff::ActiveBuffFeature,
+    target_count: usize,
+) -> Option<i32> {
+    if !super::is_kind(feature, super::registry::BuffActKind::TeamShareShield) {
+        return None;
+    }
+    block_rate(feature.values.get(1..)?, target_count)
+}
+
 pub fn parse(args: &[i32]) -> Option<TeamShareShieldRule> {
     let [
         raw_attr,

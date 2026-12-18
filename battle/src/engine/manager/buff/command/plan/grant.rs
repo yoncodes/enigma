@@ -191,21 +191,6 @@ impl BuffManager {
             .ok_or(BuffCommandError::UnsupportedOccurrences(
                 request.child_uid_reservations,
             ))?;
-        if semantic_grant_allowed
-            && args.layer_specified
-            && stack_layer > 0
-            && !repeated_stack
-            && policy.uid.reserve_before_explicit_layer_apply
-            && policy.uid.allocation.uses_child_for_apply(args)
-            && !super::super::uid_policy::last_was_child(self, route.target_uid)
-        {
-            reserve_before =
-                reserve_before
-                    .checked_add(1)
-                    .ok_or(BuffCommandError::UnsupportedOccurrences(
-                        request.child_uid_reservations,
-                    ))?;
-        }
         let repeat = if force_instance {
             0
         } else {
@@ -222,16 +207,18 @@ impl BuffManager {
         } else if resisted {
             GrantAction::Reject(BuffRejection::Resisted)
         } else {
-            let action =
-                self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer);
-            if matches!(request.input, GrantInput::ChildUid { .. })
-                && action == GrantAction::ReplaceExisting
-            {
-                GrantAction::RefreshExisting
-            } else {
-                action
-            }
+            self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer)
         };
+        if action == GrantAction::ReplaceExisting {
+            definition.duration =
+                super::super::super::family_priority::retained_equal_strength_duration(
+                    self,
+                    route,
+                    &definition,
+                    &policy,
+                );
+            policy.lifetime.duration = definition.duration;
+        }
         let reapply_uid_reservations = if action == GrantAction::ReplaceExisting {
             definition
                 .features()
@@ -284,6 +271,23 @@ impl BuffManager {
             && self
                 .added_history_for_owner(route.target_uid)
                 .contains(&route.buff_id);
+        if !self.uses_shared_uid_lane()
+            && action == GrantAction::Add
+            && semantic_grant_allowed
+            && args.layer_specified
+            && stack_layer > 0
+            && !repeated_stack
+            && policy.uid.reserve_before_explicit_layer_apply
+            && policy.uid.allocation.uses_child_for_apply(args)
+            && !super::super::uid_policy::last_was_child(self, route.target_uid)
+        {
+            reserve_before =
+                reserve_before
+                    .checked_add(1)
+                    .ok_or(BuffCommandError::UnsupportedOccurrences(
+                        request.child_uid_reservations,
+                    ))?;
+        }
         if reserve_before == 0
             && !super::super::uid_policy::last_was_child(self, route.target_uid)
             && (readds_prior_instance || action == GrantAction::ReplaceExisting)
@@ -328,7 +332,7 @@ impl BuffManager {
                 &definition,
                 stack_child || policy.uid.allocation.uses_child_for_apply(args),
                 0,
-                0,
+                uid_reserve_before,
             )),
             GrantAction::RetainEnhancedVariant => Some(super::super::uid_policy::plan(
                 self,
@@ -482,18 +486,18 @@ impl BuffManager {
             && !crate::engine::buff::halo::carriers(self.catalog(), route.buff_id).is_empty();
         let capped_halo_refresh =
             halo_refresh && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }));
-        let layer_refresh_uid = (matches!(
-            layer_refresh,
-            Some(LayerRefreshPlan::PromoteRestored { .. })
-        ) || (matches!(
-            layer_refresh,
-            Some(LayerRefreshPlan::Update { .. })
-        ) && (policy.uid.reserve_on_layer_refresh
-            || partially_capped_layer_refresh
-            || halo_refresh
-            || (self.uses_shared_uid_lane()
-                && definition.is_stackable_type()
-                && definition.uses_child_uid())))
+        let layer_refresh_uid = (action == GrantAction::ProlongDuration
+            || matches!(
+                layer_refresh,
+                Some(LayerRefreshPlan::PromoteRestored { .. })
+            )
+            || (matches!(layer_refresh, Some(LayerRefreshPlan::Update { .. }))
+                && (policy.uid.reserve_on_layer_refresh
+                    || partially_capped_layer_refresh
+                    || halo_refresh
+                    || (self.uses_shared_uid_lane()
+                        && definition.is_stackable_type()
+                        && definition.uses_child_uid())))
             || (action == GrantAction::RefreshLayer
                 && matches!(layer_refresh, Some(LayerRefreshPlan::NoChange { .. }))
                 && (halo_refresh
@@ -632,8 +636,11 @@ impl BuffManager {
             matches!(action, GrantAction::Add | GrantAction::ReplaceExisting),
         );
         let grant_values = self.plan_grant_values(&definition, route.source_uid);
-        let initial_act_info =
-            definition.initial_planned_act_info(inputs.source_attack, &grant_values);
+        let initial_act_info = definition.initial_planned_act_info(
+            inputs.source_attack,
+            hp.get(route.target_uid).max,
+            &grant_values,
+        );
         let initial_params = self
             .plan_grant_params(&definition, route.source_uid)
             .or_else(|| {

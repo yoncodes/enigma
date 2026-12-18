@@ -14,6 +14,7 @@ pub(in crate::engine::runtime::drain) struct EventFrame<'a> {
     pub action_path: Option<&'a [usize]>,
     pub entry_halo_scope: Option<&'a [usize]>,
     pub current_skill: Option<(i64, i32, Option<i64>)>,
+    pub ancestor_reactive_skills: &'a [(i64, i32)],
 }
 
 #[derive(Clone, Copy)]
@@ -31,14 +32,16 @@ const ULTIMATE_AVAILABILITY_ORIGIN: CommandOrigin = CommandOrigin {
 };
 
 pub(super) fn queued_entity_entry_followups(
+    managers: &BattleManagers,
+    pool: &TargetPool,
     event: &BattleEvent,
     entry_scope: Option<&[usize]>,
     parent_path: Option<&[usize]>,
-) -> Vec<QueuedOp> {
+) -> Result<Vec<QueuedOp>, DrainError> {
     use crate::engine::event::payload::EntityEntry;
 
     let BattleEvent::EntityEntered { target_uid, entry } = event else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let (frame_path, parent_path) = match entry_scope {
         Some(entry_scope) => (Some(entry_scope), None),
@@ -50,11 +53,19 @@ pub(super) fn queued_entity_entry_followups(
     let array = (*entry == EntityEntry::Summoned).then_some(BattleCommand::ArrayEntry {
         target_uid: *target_uid,
     });
-    [Some(halo), array]
+    let entry_grants = crate::engine::skill::buff_act::add_buff_to_enter::entry_rule_ops(
+        managers,
+        pool,
+        *target_uid,
+    )
+    .map_err(DrainError::MissingBuffActOp)?;
+    Ok([Some(halo), array]
         .into_iter()
         .flatten()
-        .map(|command| QueuedOp {
-            op: RuleOp::Command(command),
+        .map(RuleOp::Command)
+        .chain(entry_grants)
+        .map(|op| QueuedOp {
+            op,
             trigger: SkillOpTrigger::Event(event.clone()),
             skill_execution: None,
             frame_path: frame_path.map(<[usize]>::to_vec),
@@ -65,7 +76,7 @@ pub(super) fn queued_entity_entry_followups(
             subscriber: None,
             caster_frame: None,
         })
-        .collect()
+        .collect())
 }
 
 fn queued_invalid_ultimate_removal(
@@ -219,8 +230,10 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
     } else {
         Vec::new()
     };
+    let batch_id = drain_state.next_event_batch_id();
+    drain_state.team_exits.record(batch_id, &all_events);
     let mut state = EventBatchState {
-        batch_id: drain_state.next_event_batch_id(),
+        batch_id,
         field_transfer_owner,
         paid_assist_grants: drain_state.assist_actions.grants(parent_path).to_vec(),
         settled_defeating_charges,
@@ -308,6 +321,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
         reuse_path,
         action_path,
         current_skill,
+        ancestor_reactive_skills,
         ..
     } = frame;
     let ReactionSelection {
@@ -334,6 +348,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
             action_path,
             entry_halo_scope: None,
             current_skill,
+            ancestor_reactive_skills,
         },
         ReactionSelection {
             include_attack_consumption,
@@ -387,6 +402,7 @@ fn dispatch_event_batch_inner(
         action_path,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
     } = frame;
     let ReactionSelection {
         include_attack_consumption,
@@ -401,11 +417,6 @@ fn dispatch_event_batch_inner(
     let after_publish =
         publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish;
     let runs_buff_acts = !matches!(lane, Some(ReactionLane::Skills));
-    let attack_sources = if include_attack_consumption && after_publish && runs_buff_acts {
-        ordered_hit_entities(attack_events, |hit| hit.source_uid)
-    } else {
-        Vec::new()
-    };
     let attacked_targets = if include_attack_consumption && after_publish && runs_buff_acts {
         ordered_hit_entities(attack_events, |hit| hit.target_uid)
     } else {
@@ -426,20 +437,6 @@ fn dispatch_event_batch_inner(
         }
         if after_publish && !state.queued_attack_consumption && matches!(event, BattleEvent::Hit(_))
         {
-            for source_uid in attack_sources
-                .iter()
-                .filter(|uid| owner_uids.is_none_or(|owners| owners.contains(uid)))
-            {
-                for (feature, op) in crate::engine::skill::buff_act::attack_consumption_rule_ops(
-                    managers,
-                    *source_uid,
-                    current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
-                ) {
-                    reactions
-                        .before_after_hit_observers
-                        .push(queued_buff_act_feature_op(feature, op, event, parent_path)?);
-                }
-            }
             for target_uid in attacked_targets
                 .iter()
                 .filter(|uid| owner_uids.is_none_or(|owners| owners.contains(uid)))
@@ -515,6 +512,7 @@ fn dispatch_event_batch_inner(
                     action_path,
                     reentry_skill,
                     current_skill_target,
+                    ancestor_reactive_skills,
                 },
                 entry_halo_scope,
                 lane,

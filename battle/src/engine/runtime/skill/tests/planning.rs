@@ -520,7 +520,7 @@ fn buff_feature_event_preserves_the_exact_act_identity() {
 }
 
 #[test]
-fn reinforced_cast_uses_the_configured_upgrade_effect_without_changing_skill_identity() {
+fn reinforced_cast_executes_invoked_skill_effect_without_breaklevel_override() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -585,8 +585,15 @@ fn reinforced_cast_uses_the_configured_upgrade_effect_without_changing_skill_ide
     });
     assert_eq!(
         damage.map(|damage| (damage.origin.key, damage.amount)),
-        Some((DefinitionKey::new(30860143, "SkillDamage"), 3_000))
+        Some((DefinitionKey::new(30860143, "SkillDamage"), 2_000))
     );
+    assert!(!ops.iter().any(|op| {
+        matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+                if grant.buff_id == 30860141
+        )
+    }));
 }
 
 #[test]

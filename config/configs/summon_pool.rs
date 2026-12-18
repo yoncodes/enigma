@@ -72,6 +72,8 @@ pub struct SummonPool {
     #[serde(rename = "priorCost10")]
     pub prior_cost10: String,
     pub priority: i32,
+    #[serde(rename = "priorityType")]
+    pub priority_type: i32,
     #[serde(rename = "progressChooseGroupId")]
     pub progress_choose_group_id: String,
     #[serde(rename = "progressRewardClass")]
@@ -80,6 +82,8 @@ pub struct SummonPool {
     pub progress_reward_prefab: String,
     #[serde(rename = "progressRewards")]
     pub progress_rewards: String,
+    #[serde(rename = "specialPriority")]
+    pub special_priority: i32,
     #[serde(rename = "spinePrefab")]
     pub spine_prefab: String,
     #[serde(rename = "subType")]

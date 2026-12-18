@@ -17,6 +17,8 @@ pub struct HeroStory {
     pub cg_scale: String,
     #[serde(rename = "cgUnlockEpisodeId")]
     pub cg_unlock_episode_id: i32,
+    #[serde(rename = "cgUnlockGameComplete")]
+    pub cg_unlock_game_complete: i32,
     #[serde(rename = "cgUnlockStoryId")]
     pub cg_unlock_story_id: i32,
     #[serde(rename = "challengeBonus")]

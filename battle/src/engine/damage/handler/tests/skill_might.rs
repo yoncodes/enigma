@@ -479,3 +479,105 @@ fn direct_ultimate_uses_the_team_moxie_field_snapshot() {
         ));
     }
 }
+
+#[test]
+fn qte_skills_use_pursuit_might_instead_of_incantation_might() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 1_000, 0)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 0, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.attribute.override_ex(
+        10,
+        &HeroExAttribute {
+            add_dmg: Some(500),
+            ..Default::default()
+        },
+    );
+    managers.attribute.override_sp(
+        10,
+        &HeroSpAttribute {
+            normal_skill_rate: Some(1_200),
+            qte_skill_dmg_add: Some(240),
+            ..Default::default()
+        },
+    );
+
+    let resolve = |managers: &BattleManagers| {
+        resolve_attack_command(
+            &AttackPlan {
+                source_uid: 10,
+                target_uid: -1,
+                skill_id: 31551151,
+                rate: 1_000,
+                rate_terms: Vec::new(),
+                attack_bonus: 0,
+                attack_attributes: Vec::new(),
+                career_ratio_bonus: 0,
+                attack_career: None,
+                additional_attack_career: None,
+                force_career_restraint: false,
+                critical_multiplier_remainder: 0,
+                is_conduit: false,
+                is_crit: false,
+                assassinate: false,
+                main_target: true,
+                extra_skill_kind: 0,
+                performs_extra_action: false,
+                additional_enabled: false,
+                additional_is_crit: None,
+            },
+            DamageRuntime {
+                fight_version: FightVersion::V7,
+                pool: &pool,
+                attributes: &managers.attribute,
+                buffs: &managers.buff,
+                target_buffs: &managers.buff,
+                hp: &managers.hp,
+                fields: None,
+                emitter: None,
+                team_inspiration: 0,
+            },
+            CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Skill,
+                key: crate::engine::skill::rule::DefinitionKey::new(31551151, "SkillDamage"),
+            },
+        )
+        .map(|resolved| resolved.command)
+        .unwrap()
+    };
+
+    managers.attribute.override_sp(
+        -1,
+        &HeroSpAttribute {
+            qte_skill_dmg_reduce: Some(-700),
+            ..Default::default()
+        },
+    );
+    assert!(matches!(
+        resolve(&managers),
+        HpCommand::Damage(HpDamage { amount: 2_910, .. })
+    ));
+
+    managers.attribute.override_sp(
+        -1,
+        &HeroSpAttribute {
+            qte_skill_dmg_reduce: Some(2_000),
+            ..Default::default()
+        },
+    );
+    assert!(matches!(
+        resolve(&managers),
+        HpCommand::Damage(HpDamage { amount: 450, .. })
+    ));
+}

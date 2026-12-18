@@ -14,6 +14,11 @@ buff_act_definitions! {
         transaction: buff_act::attr::transaction_rule_ops,
         replacement_publication: BeforePublish,
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(100, "Attr"), &[EffectType::Attr as i32]).with_attr_max_hp());
+    (101, "EquipAttr") => EquipAttr,
+        effect_time_subscription: false,
+        supports: buff_act::equip_attr::supports,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(101, "EquipAttr"), &[EffectType::Attr as i32]));
     (108, "Attr") => UltimateAttribute,
         effect_time_subscription: false,
         supports: buff_act::ultimate_attribute::supports,
@@ -45,8 +50,9 @@ buff_act_definitions! {
         supports: buff_act::attr_by_lost_hp::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1056, "AttrByLostHp"), &[EffectType::None as i32]));
     (201 as PERIODIC_CURE_KEY, "Cure") => Cure,
         opening_round_start: OpeningRoundStart::LaterRoundsOnly,
+        recurring_round_start: RecurringRoundStart::OutsideRoundStartFrame,
         runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
-        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), settles_outside_round_start_frame: true, wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
+        supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,
         runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_round_end_dot, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(202, "Dot"), &[EffectType::Dot as i32]));
@@ -68,7 +74,7 @@ buff_act_definitions! {
         supports: |args| matches!(args, [_, _, consume, ..] if *consume != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(113, "AttrOnlyCalDamageAttack"), &[EffectType::None as i32]));
     (1001, "AttrOnlyCalDamageAttackBigSkill") => AttrOnlyCalDamageAttackBigSkill,
         effect_time_subscription: false,
-        supports: |args| matches!(args, [_, _, consume, ..] if *consume != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1001, "AttrOnlyCalDamageAttackBigSkill"), &[EffectType::Attr as i32]));
+        supports: |args| matches!(args, [_, _, consume, ..] if *consume != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1001, "AttrOnlyCalDamageAttackBigSkill"), &[EffectType::None as i32]));
     (112, "AttrOnlyCalDamageBeAttacked") => AttrOnlyCalDamageBeAttacked,
         effect_time_subscription: false,
         supports: buff_act::attr_only_cal_damage_attack::supports_be_attacked, state_consumer: true,
@@ -95,7 +101,7 @@ buff_act_definitions! {
         supports: buff_act::add_card_by_no_card::supports, references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(755, "AddCardByNoCard"), &[EffectType::None as i32]));
     (739, "CreateHeroTempCards") => CreateHeroTempCards,
-        scoped_runtime: |context| buff_act::add_sp_temp_card::hero_skill_subscriber_rule_ops(context.pool, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::add_sp_temp_card::hero_skill_subscriber_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: buff_act::add_sp_temp_card::supports_hero_skill,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(739, "CreateHeroTempCards"), &[EffectType::None as i32]));
     (10015, "CreateTempSkill3Card") => CreateTempSkill3Card,
@@ -167,7 +173,7 @@ buff_act_definitions! {
             EventKind::SkillCast => BeforePublish
         ],
         scoped_runtime: buff_act::bullet::add_to_target,
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(503, "AddToTarget"), &[EffectType::Addtotarget as i32]));
+        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(503, "AddToTarget"), &[EffectType::Addtotarget as i32]));
     (505, "DodgeSpecSkill") => DodgeSpecSkill, effect_time_subscription: false,
         events: [EventKind::AllyAction],
         scoped_runtime: |context| buff_act::dodge_spec_skill::rule_ops(context.managers, context.subscriber, context.event?),
@@ -191,7 +197,10 @@ buff_act_definitions! {
     (520, "RealHarmFix") => RealHarmFix, effect_time_subscription: false,
         supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(520, "RealHarmFix"), &[EffectType::Realharmfix as i32]));
     (522, "RealHarmSkillEffectFix") => RealHarmSkillEffectFix, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(522, "RealHarmSkillEffectFix"), &[EffectType::Realharmskilleffectfix as i32]));
+    (1179, "RealHurtRateByOriginDmg") => RealHurtRateByOriginDmg, effect_time_subscription: false,
+        supports: |args| matches!(args, [rate] if *rate > 0), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1179, "RealHurtRateByOriginDmg"), &[EffectType::None as i32]));
     (601, "Injury") => Injury, effect_time_subscription: false,
-        supports: |args| matches!(args, [value] if *value != 0), state_consumer: true,
+        supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, healing_taken: buff_act::registry::HealingTaken::Sum(buff_act::injury::healing_taken),
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(601, "Injury"), &[EffectType::Injury as i32]));
 }

@@ -9,6 +9,7 @@ pub(in crate::engine::runtime::drain) struct ReactionFrame<'a> {
     pub action_path: Option<&'a [usize]>,
     pub reentry_skill: Option<(i64, i32, Option<i64>)>,
     pub current_skill_target: Option<i64>,
+    pub ancestor_reactive_skills: &'a [(i64, i32)],
 }
 
 impl<'a> ReactionFrame<'a> {
@@ -20,6 +21,7 @@ impl<'a> ReactionFrame<'a> {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         }
     }
 }
@@ -58,6 +60,7 @@ fn queued_reaction_pass(
         action_path,
         reentry_skill,
         current_skill_target,
+        ..
     } = frame;
     let mut skill_groups = HashMap::<(i64, i32, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
@@ -169,7 +172,8 @@ fn queued_reaction_pass(
                     (None, reuse_path.or(parent_path).map(|path| path.to_vec()))
                 }
                 crate::engine::skill::condition::registry::ReactionFrameScope::EventSibling => {
-                    let parent = parent_path
+                    let parent = reuse_path
+                        .or(parent_path)
                         .and_then(|path| (path.len() > 1).then(|| path[..path.len() - 1].to_vec()));
                     (None, parent)
                 }

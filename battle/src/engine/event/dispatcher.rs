@@ -6,7 +6,10 @@ use crate::engine::{
     manager::BattleManagers,
     skill::{
         action::{SkillInvocation, SkillRequest},
-        buff_act::{self, registry::OpeningRoundStart},
+        buff_act::{
+            self,
+            registry::{OpeningRoundStartLane, RecurringRoundStart},
+        },
         effect::SkillEffectCatalog,
         rule::{SetupStage, output::RuleOp},
         subscriber::{self, BuffActSubscriber, SetupSubscriber, SkillSubscriber, SubscriberError},
@@ -43,14 +46,58 @@ impl DispatchBatch {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundStartBuffLane {
+    AllBeforeSettlement,
+    BeforeReactionDuration,
+    AfterReactionDuration,
+    AfterSettlement,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReactionLane {
     Skills,
     BuffActs,
-    BuffActsBeforeSettlement,
-    BuffActsAfterSettlement,
-    OpeningHealthSettlement,
-    OpeningBeforeSkills,
-    OpeningBuffActsBeforeSettlement,
+    RoundStart(RoundStartBuffLane),
+    Opening(OpeningRoundStartLane),
+}
+
+use crate::engine::skill::buff_act::registry::OpeningRoundStart;
+
+impl RoundStartBuffLane {
+    fn accepts(self, recurring: RecurringRoundStart, timing: ReactionTiming) -> bool {
+        match self {
+            Self::AllBeforeSettlement => timing != ReactionTiming::AfterSettlement,
+            Self::BeforeReactionDuration => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring != RecurringRoundStart::AfterReactionDuration
+            }
+            Self::AfterReactionDuration => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring == RecurringRoundStart::AfterReactionDuration
+            }
+            Self::AfterSettlement => timing == ReactionTiming::AfterSettlement,
+        }
+    }
+}
+
+trait OpeningLaneAcceptor {
+    fn accepts(
+        self,
+        opening: OpeningRoundStart,
+        effect_time: Option<i32>,
+        timing: ReactionTiming,
+    ) -> bool;
+}
+
+impl OpeningLaneAcceptor for OpeningRoundStartLane {
+    fn accepts(
+        self,
+        opening: OpeningRoundStart,
+        effect_time: Option<i32>,
+        timing: ReactionTiming,
+    ) -> bool {
+        timing != ReactionTiming::AfterSettlement && opening.lane_for(effect_time) == Some(self)
+    }
 }
 
 impl ReactionLane {
@@ -61,42 +108,24 @@ impl ReactionLane {
         effect_time: Option<i32>,
         timing: ReactionTiming,
     ) -> bool {
+        let schedule = buff_act::registry::round_start_schedule(opcode, type_name);
         match self {
             Self::Skills => false,
             Self::BuffActs => true,
-            Self::BuffActsBeforeSettlement => timing != ReactionTiming::AfterSettlement,
-            Self::BuffActsAfterSettlement => timing == ReactionTiming::AfterSettlement,
-            Self::OpeningHealthSettlement
-            | Self::OpeningBeforeSkills
-            | Self::OpeningBuffActsBeforeSettlement => {
-                let opening = buff_act::registry::find(opcode, type_name)
-                    .map_or(OpeningRoundStart::Standard, |definition| {
-                        definition.runtime.opening_round_start
-                    });
-                let phase = match opening {
-                    OpeningRoundStart::Standard => Self::OpeningBuffActsBeforeSettlement,
-                    OpeningRoundStart::BeforeSettlementAt(authored)
-                        if effect_time == Some(authored) =>
-                    {
-                        Self::OpeningHealthSettlement
-                    }
-                    OpeningRoundStart::BeforeSettlementAt(_) => {
-                        Self::OpeningBuffActsBeforeSettlement
-                    }
-                    OpeningRoundStart::BeforeSkills => Self::OpeningBeforeSkills,
-                    OpeningRoundStart::LaterRoundsOnly => return false,
-                };
-                timing != ReactionTiming::AfterSettlement && self == phase
-            }
+            Self::RoundStart(lane) => lane.accepts(schedule.recurring, timing),
+            Self::Opening(lane) => lane.accepts(schedule.opening, effect_time, timing),
         }
     }
 
     pub(crate) fn batches_round_start_losses(self) -> bool {
         matches!(
             self,
-            Self::BuffActsBeforeSettlement
-                | Self::OpeningHealthSettlement
-                | Self::OpeningBuffActsBeforeSettlement
+            Self::RoundStart(
+                RoundStartBuffLane::AllBeforeSettlement
+                    | RoundStartBuffLane::BeforeReactionDuration
+            ) | Self::Opening(
+                OpeningRoundStartLane::HealthSettlement | OpeningRoundStartLane::BeforeSettlement
+            )
         )
     }
 }
@@ -245,36 +274,45 @@ fn ordered_subscriber_passes(
             ]
         }
         BattleEvent::EntityDied(_) => {
-            let (target_skills, observer_skills): (Vec<_>, Vec<_>) =
-                subscribers.skills.into_iter().partition(|subscriber| {
-                    crate::engine::skill::condition::registry::find_key(
-                        subscriber.key.definition.opcode,
-                        subscriber.key.definition.type_name,
-                    )
-                    .is_some_and(|definition| {
-                        definition.reaction_observer_scope
-                            == crate::engine::skill::condition::registry::ReactionObserverScope::EventTarget
-                    })
-                });
-            let (subscriber_skills, side_skills) = observer_skills.into_iter().partition(
-                |subscriber| {
-                    crate::engine::skill::condition::registry::find_key(
-                        subscriber.key.definition.opcode,
-                        subscriber.key.definition.type_name,
-                    )
-                    .is_none_or(|definition| {
-                        definition.reaction_frame_source
-                            == crate::engine::skill::condition::registry::ReactionFrameSource::Subscriber
-                    })
-                },
-            );
+            use crate::engine::skill::condition::registry::{
+                ReactionFrameSource, ReactionObserverScope, find_key,
+            };
+
+            let mut target_skills = Vec::new();
+            let mut condition_target_skills = Vec::new();
+            let mut broadcast_skills = Vec::new();
+            let mut side_skills = Vec::new();
+            for subscriber in subscribers.skills {
+                let definition = find_key(
+                    subscriber.key.definition.opcode,
+                    subscriber.key.definition.type_name,
+                )
+                .expect("compiled death subscriber is registered");
+                match (
+                    definition.reaction_observer_scope,
+                    definition.reaction_frame_source,
+                ) {
+                    (ReactionObserverScope::EventTarget, _) => target_skills.push(subscriber),
+                    (_, ReactionFrameSource::Side) => side_skills.push(subscriber),
+                    (ReactionObserverScope::ConditionTarget, _) => {
+                        condition_target_skills.push(subscriber);
+                    }
+                    (ReactionObserverScope::AnySubscriber, ReactionFrameSource::Subscriber) => {
+                        broadcast_skills.push(subscriber);
+                    }
+                }
+            }
             vec![
                 subscriber::EventSubscribers {
                     skills: target_skills,
                     buff_acts: subscribers.buff_acts,
                 },
                 subscriber::EventSubscribers {
-                    skills: subscriber_skills,
+                    skills: condition_target_skills,
+                    buff_acts: Vec::new(),
+                },
+                subscriber::EventSubscribers {
+                    skills: broadcast_skills,
                     buff_acts: Vec::new(),
                 },
                 subscriber::EventSubscribers {
@@ -586,7 +624,7 @@ fn dispatch_subscribers_with_multiplicity(
         let policy =
             buff_act::registry::find(subscriber.key.definition.opcode, &subscriber.act_type)
                 .map_or(RuntimeEventMultiplicity::EveryEvent, |definition| {
-                    definition.runtime.event_multiplicity
+                    definition.runtime.subscription.event_multiplicity
                 });
         let key = (
             subscriber.owner_uid,
@@ -722,6 +760,17 @@ fn retain_observing_subscribers(
         subscribers
             .buff_acts
             .retain(|subscriber| subscriber.owner_uid == trigger.owner_uid);
+    }
+    if let BattleEvent::QteRoundEnter { team_type } | BattleEvent::QteRoundExit { team_type } =
+        event
+    {
+        let is_attacker = *team_type == 1;
+        subscribers
+            .skills
+            .retain(|subscriber| pool.source_is_attacker(subscriber.owner_uid) == is_attacker);
+        subscribers
+            .buff_acts
+            .retain(|subscriber| subscriber.team_type == *team_type);
     }
     if let BattleEvent::EntityTransformed { target_uid, .. } = event {
         subscribers
@@ -966,6 +1015,7 @@ pub fn dispatch_setup(
     ))
 }
 
+#[cfg(test)]
 pub fn dispatch_compiled_setup(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -974,7 +1024,23 @@ pub fn dispatch_compiled_setup(
     priority: i32,
     round_start_team: Option<i32>,
 ) -> Result<Vec<(SetupSubscriber, RuleOp)>, SubscriberError> {
-    subscriber::for_compiled_setup_stage(pool, managers, catalog, stage, priority, round_start_team)
+    dispatch_compiled_setup_stages(
+        pool,
+        managers,
+        catalog,
+        &[(stage, priority)],
+        round_start_team,
+    )
+}
+
+pub fn dispatch_compiled_setup_stages(
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    stages: &[(SetupStage, i32)],
+    round_start_team: Option<i32>,
+) -> Result<Vec<(SetupSubscriber, RuleOp)>, SubscriberError> {
+    subscriber::for_compiled_setup_stages(pool, managers, catalog, stages, round_start_team)
         .map(compiled_setup_outputs)
 }
 

@@ -81,7 +81,7 @@ pub(super) fn bind_reactions(
                 SkillOpTrigger::Event(
                     BattleEvent::BuffAdded(gain) | BattleEvent::BuffChanged(gain),
                 ),
-            ) if gain.added_type_total.is_some()
+            ) if gain.added_totals.is_some()
                 && invocation
                     .condition_key
                     .and_then(|key| find_key(key.opcode, key.type_name))

@@ -19,6 +19,15 @@ impl CardManager {
         card
     }
 
+    pub fn add_hero_temp_card(&mut self, target_uid: i64, hero_id: i32, skill_id: i32) -> CardInfo {
+        let index = self.deck.hand().len();
+        let card = self
+            .deck
+            .push_temp_card(selected_precast_card(target_uid, hero_id, skill_id));
+        self.track_temporary(index);
+        card
+    }
+
     pub fn change_to_temp_card(&mut self, index: usize, skill_id: i32) -> Option<CardInfo> {
         let target_uid = self.deck.hand().get(index)?.uid.unwrap_or_default();
         self.change_to_temp_card_for(index, skill_id, target_uid, skill_id.to_string(), 1)

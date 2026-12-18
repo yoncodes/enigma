@@ -14,7 +14,7 @@ mod protocol;
 mod replay_rng;
 
 pub use attributes::{
-    StartRequestSource, atomic_side_skills, build_metadata_source, loadout_diffs,
+    LoadoutDiffs, StartRequestSource, atomic_side_skills, build_metadata_source, loadout_diffs,
     opening_card_push_path, preview_attributes, rouge2_side_skills,
 };
 pub use capture_timeline::capture_timeline_packet;

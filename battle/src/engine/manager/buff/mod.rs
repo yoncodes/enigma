@@ -42,7 +42,8 @@ pub use command::{
     BuffGrantUidReservation, BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration,
     BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
     BuffReplacementParts, BuffSelector, BuffSetAmount, BuffSetState, BuffSpecialCount,
-    DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant, SourceRelativeBuffGrant,
+    DecryptionKeyReceipt, DepletedBuff, DispelOrder, RelatedBuffGrant, SharedAttributeGrant,
+    SourceRelativeBuffGrant, SpecialCountPublication,
 };
 pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
@@ -421,27 +422,50 @@ impl BuffManager {
         uid
     }
 
-    fn record_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
-        let total = self.count_added(owner_uid, buff_id, amount)?;
+    fn record_added(
+        &mut self,
+        owner_uid: i64,
+        buff_id: i32,
+        amount: i32,
+    ) -> Option<crate::engine::event::payload::BuffAddedTotals> {
+        let totals = self.count_added(owner_uid, buff_id, amount)?;
         self.record_acquisition(owner_uid, buff_id);
-        Some(total)
+        Some(totals)
     }
 
-    fn count_added(&mut self, owner_uid: i64, buff_id: i32, amount: i32) -> Option<i32> {
+    fn count_added(
+        &mut self,
+        owner_uid: i64,
+        buff_id: i32,
+        amount: i32,
+    ) -> Option<crate::engine::event::payload::BuffAddedTotals> {
         if amount <= 0 {
             return None;
         }
-        *self.added_by_owner.entry((owner_uid, buff_id)).or_default() += amount;
-        if let Some(team_type) = self.team_type(owner_uid) {
-            *self.added_by_team.entry((team_type, buff_id)).or_default() += amount;
-        }
+        let owner_total = {
+            let entry = self.added_by_owner.entry((owner_uid, buff_id)).or_default();
+            *entry += amount;
+            *entry
+        };
+        let team_total = self.team_type(owner_uid).map(|team_type| {
+            let entry = self.added_by_team.entry((team_type, buff_id)).or_default();
+            *entry += amount;
+            *entry
+        });
         let type_id = self.catalog().buff_type_id(buff_id);
-        let total = self
-            .added_by_owner_type
-            .entry((owner_uid, type_id))
-            .or_default();
-        *total = total.saturating_add(amount);
-        Some(*total)
+        let owner_type_total = {
+            let total = self
+                .added_by_owner_type
+                .entry((owner_uid, type_id))
+                .or_default();
+            *total = total.saturating_add(amount);
+            *total
+        };
+        Some(crate::engine::event::payload::BuffAddedTotals {
+            owner_total,
+            team_total,
+            owner_type_total,
+        })
     }
 
     fn record_acquisition(&mut self, owner_uid: i64, buff_id: i32) {
@@ -514,6 +538,10 @@ pub(crate) fn configured_timed_stacks(game: &config::GameDB, buff_id: i32) -> Op
 
 pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id).is_some_and(|definition| definition.stacks_as_copies())
+}
+
+pub(crate) fn repeats_as_individual_grants(buff_id: i32) -> bool {
+    BuffDefinition::get(buff_id).is_some_and(|definition| definition.repeats_as_individual_grants())
 }
 
 #[cfg(test)]

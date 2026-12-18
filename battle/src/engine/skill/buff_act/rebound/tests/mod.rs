@@ -98,7 +98,10 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
     let ops = rule_ops(&managers, &subscriber, &event).unwrap();
 
     let [
-        RuleOp::BuffFeatureMarker { target_uid: 10, .. },
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+            target_uid: 10,
+            ..
+        }),
         damage @ RuleOp::Command(BattleCommand::ReboundDamage(ReflectedDamage(HpDamage {
             target_uid: 10,
             amount: 1_237,

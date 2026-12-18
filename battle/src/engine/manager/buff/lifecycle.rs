@@ -467,7 +467,7 @@ impl BuffManager {
             target_uid: plan.target_uid,
             before,
             after: self.buffs[index].buff.clone(),
-            added_type_total: None,
+            added_totals: None,
         })
     }
 
@@ -710,7 +710,7 @@ impl BuffManager {
                     target_uid: plan.target_uid,
                     before,
                     after,
-                    added_type_total: None,
+                    added_totals: None,
                 }],
                 ..Default::default()
             })

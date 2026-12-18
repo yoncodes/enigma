@@ -46,10 +46,14 @@ pub struct Character {
     pub name: String,
     #[serde(rename = "nameEng")]
     pub name_eng: String,
+    #[serde(rename = "oriHeroId")]
+    pub ori_hero_id: i32,
     #[serde(rename = "photoFrameBg")]
     pub photo_frame_bg: i32,
     #[serde(rename = "powerMax")]
     pub power_max: String,
+    #[serde(rename = "qteGroupId")]
+    pub qte_group_id: i32,
     pub rank: i32,
     pub rare: i32,
     pub resistance: i32,
@@ -60,6 +64,8 @@ pub struct Character {
     pub skill: String,
     #[serde(rename = "skinId")]
     pub skin_id: i32,
+    #[serde(rename = "spName")]
+    pub sp_name: String,
     pub stat: i32,
     #[serde(rename = "statShare")]
     pub stat_share: i32,
@@ -74,6 +80,7 @@ use std::collections::HashMap;
 pub struct CharacterTable {
     records: Vec<Character>,
     by_id: HashMap<i32, usize>,
+    by_group: HashMap<i32, Vec<usize>>,
 }
 
 impl CharacterTable {
@@ -81,20 +88,31 @@ impl CharacterTable {
         let records: Vec<Character> = crate::load_rows(path)?;
 
         let mut by_id = HashMap::with_capacity(records.len());
+        let mut by_group: HashMap<i32, Vec<usize>> = HashMap::new();
 
         for (idx, record) in records.iter().enumerate() {
             by_id.insert(record.id, idx);
+            by_group.entry(record.qte_group_id).or_default().push(idx);
         }
 
         Ok(Self {
             records,
             by_id,
+            by_group,
         })
     }
 
     #[inline]
     pub fn get(&self, id: i32) -> Option<&Character> {
         self.by_id.get(&id).map(|&i| &self.records[i])
+    }
+
+    pub fn by_group(&self, group_id: i32) -> impl Iterator<Item = &'_ Character> + '_ {
+        self.by_group
+            .get(&group_id)
+            .into_iter()
+            .flat_map(|idxs| idxs.iter())
+            .map(|&i| &self.records[i])
     }
 
     #[inline]

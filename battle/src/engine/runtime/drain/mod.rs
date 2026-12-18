@@ -35,6 +35,7 @@ use crate::engine::{
 
 mod access;
 mod assist_action;
+mod buff_act_frame;
 mod command_dispatch;
 mod command_prepare;
 mod convert_and_use;
@@ -46,13 +47,16 @@ mod fight_tasks;
 mod model;
 mod overflow_frame;
 mod paid_ultimate;
+mod reaction_scope;
 mod reactions;
+mod reactive_skill;
 mod round_start_loss;
 mod share_receipts;
 mod shield_counter;
 mod skill_dispatch;
 mod state;
 mod summon_entry;
+mod team_exits;
 
 pub(crate) use access::BattleAccess;
 use command_dispatch::drain_command;
@@ -66,7 +70,7 @@ use model::{
     queued_defeated_entity_halo_cleanup, queued_defeated_owner_card_cleanup,
     queued_terminal_settlement, required_buff_act_definition,
 };
-pub use model::{DrainError, DrainResult, ReactionLane};
+pub use model::{DrainError, DrainResult, OpeningRoundStartLane, ReactionLane, RoundStartBuffLane};
 use reactions::{
     EventFrame, ReactionAccess, ReactionDispatch, ReactionFrame, ReactionSelection,
     dispatch_event_groups, dispatch_owner_reactions, dispatch_reactions,
@@ -86,6 +90,13 @@ struct DrainAccess<'a> {
     determinism: &'a mut RoundDeterminism,
     result: &'a mut DrainResult,
     state: &'a mut DrainState,
+}
+
+#[derive(Default)]
+struct DrainBuffers {
+    bus: EventBus,
+    pending_hits: HashMap<FramePath, Vec<Vec<BattleEvent>>>,
+    reactive_reactions: reactive_skill::ReactiveSkillReactions,
 }
 
 fn drain_queue(
@@ -129,6 +140,7 @@ fn split_active_hit_event_groups(
     post_damage_expiry: &[BattleEvent],
 ) -> (Vec<Vec<BattleEvent>>, Vec<Vec<BattleEvent>>) {
     let mut immediate_groups = Vec::new();
+    let mut toughness_groups = Vec::new();
     let mut deferred_groups = Vec::new();
     for events in event_groups {
         let defers_hp_loss = events.iter().any(|event| {
@@ -142,22 +154,36 @@ fn split_active_hit_event_groups(
                     )
             )
         });
-        let (deferred, immediate): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
-            matches!(event, BattleEvent::Hit(_))
-                || post_damage_expiry.contains(event)
+        let mut immediate = Vec::new();
+        let mut toughness = Vec::new();
+        let mut deferred = Vec::new();
+        for event in events {
+            let is_deferred = matches!(event, BattleEvent::Hit(_))
+                || post_damage_expiry.contains(&event)
                 || defers_hp_loss
                     && matches!(
                         event,
                         BattleEvent::HpLost { .. } | BattleEvent::DamageShared { .. }
-                    )
-        });
+                    );
+            if is_deferred {
+                deferred.push(event);
+            } else if matches!(event, BattleEvent::ToughnessBroken { .. }) {
+                toughness.push(event);
+            } else {
+                immediate.push(event);
+            }
+        }
         if !immediate.is_empty() {
             immediate_groups.push(immediate);
+        }
+        if !toughness.is_empty() {
+            toughness_groups.push(toughness);
         }
         if !deferred.is_empty() {
             deferred_groups.push(deferred);
         }
     }
+    immediate_groups.extend(toughness_groups);
     (immediate_groups, deferred_groups)
 }
 
@@ -257,8 +283,7 @@ fn drain_state_queue(
     state: &mut DrainState,
 ) -> Result<DrainResult, DrainError> {
     let context = state.context();
-    let mut bus = EventBus::default();
-    let mut pending_hits = HashMap::<FramePath, Vec<Vec<BattleEvent>>>::new();
+    let mut buffers = DrainBuffers::default();
     let mut result = DrainResult {
         outcomes: Vec::new(),
         events: Vec::new(),
@@ -586,8 +611,7 @@ fn drain_state_queue(
                         base_pool,
                         context,
                         queue,
-                        &mut bus,
-                        &mut pending_hits,
+                        &mut buffers,
                         QueuedOp {
                             op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(consume))),
                             trigger,
@@ -613,8 +637,8 @@ fn drain_state_queue(
             | RuleOp::DebitUltimate { .. }
             | RuleOp::PayDelegatedUltimate { .. }
             | RuleOp::PaidSkillStarted(_)
-            | RuleOp::BuffFeatureMarker { .. }
-            | RuleOp::EffectMarker { .. }
+            | RuleOp::BuffFeatureMarker(_)
+            | RuleOp::EffectMarker(_)
             | RuleOp::CopyPreview { .. }
             | RuleOp::SceneChange { .. }
             | RuleOp::BuffActTrigger(_)
@@ -633,8 +657,7 @@ fn drain_state_queue(
                 base_pool,
                 context,
                 queue,
-                &mut bus,
-                &mut pending_hits,
+                &mut buffers,
                 QueuedOp {
                     op: command,
                     trigger,
@@ -649,6 +672,7 @@ fn drain_state_queue(
                 },
             )?,
         }
+        buffers.reactive_reactions.flush_ready(queue);
     }
 
     Ok(result)

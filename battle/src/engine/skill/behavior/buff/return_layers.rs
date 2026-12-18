@@ -41,13 +41,27 @@ pub(super) fn rule_ops(
         return Some(Vec::new());
     }
     let occurrences = if separate { 1 } else { count as u32 };
-    let command = grant_command(
+    let first = super::grant::grant_command_with_reservations(
         context.source_uid,
         context.target_uid,
         occurrences,
+        1,
         context.event,
         behavior,
     )?;
-    let op = RuleOp::Command(BattleCommand::Buff(command));
-    Some(vec![op; if separate { count as usize } else { 1 }])
+    let mut ops = vec![RuleOp::Command(BattleCommand::Buff(first))];
+    if separate && count > 1 {
+        let rest = grant_command(
+            context.source_uid,
+            context.target_uid,
+            occurrences,
+            context.event,
+            behavior,
+        )?;
+        ops.extend(std::iter::repeat_n(
+            RuleOp::Command(BattleCommand::Buff(rest)),
+            (count - 1) as usize,
+        ));
+    }
+    Some(ops)
 }

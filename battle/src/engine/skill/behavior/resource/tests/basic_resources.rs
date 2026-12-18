@@ -537,7 +537,7 @@ fn exact_consume_buff_charge_rewards_emits_captured_active_sequence() {
     assert_eq!(consume.target_uid, 10);
     assert_eq!(consume.selector, BuffSelector::ExactId(31460001));
     assert_eq!(consume.amount, 1);
-    assert_eq!(consume.depleted, DepletedBuff::Remove);
+    assert_eq!(consume.depleted, DepletedBuff::RemoveWithZeroLayer);
     assert_eq!(charge.buff_uid, 1006);
     assert_eq!(charge.act_id, 1139);
     assert_eq!(charge.delta, 8_000);
@@ -567,6 +567,48 @@ fn exact_consume_buff_charge_rewards_emits_captured_active_sequence() {
         ),
         OutputOwner::Parent
     );
+}
+
+#[test]
+fn depleting_final_attunement_stack_removes_with_zero_layer() {
+    crate::test_support::init_config();
+    let fight = rhiannon_resource_fight(1, 70_000);
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let behavior =
+        consume_buff_charge_behavior(["31460001", "1", "8000", "0", "31460002,2:31460111,1"]);
+
+    let ops = rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31460111,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    let Some(RuleOp::Command(BattleCommand::Buff(consume @ BuffCommand::Consume(_)))) = ops.first()
+    else {
+        panic!("expected ConsumeBuffMeiLeiEr to emit a buff consume command")
+    };
+    let result = managers.execute_buff(consume.clone()).unwrap();
+    assert_eq!(result.change.removed.len(), 1);
+    let removed = &result.change.removed[0].buff;
+    assert_eq!(removed.buff_id, Some(31460001));
+    assert_eq!(removed.uid, Some(1150));
+    assert_eq!(removed.layer, Some(0));
 }
 
 #[test]

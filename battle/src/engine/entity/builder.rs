@@ -164,6 +164,13 @@ impl EntityBuilder {
             destiny_rank: Some(hero.destiny_rank),
             custom_unit_id: Some(0),
             ex_point_max: Some(ex_point_max),
+            qte_skill_group: Destiny::qte_group_id(
+                game,
+                hero.hero_id,
+                hero.ex_skill_level,
+                hero.destiny_stone,
+                hero.destiny_rank,
+            ),
             ..Default::default()
         })
     }
@@ -332,6 +339,13 @@ impl EntityBuilder {
                 destiny_rank: Some(trial.facetslevel),
                 custom_unit_id: Some(0),
                 ex_point_max: Some(ex_point_max),
+                qte_skill_group: Destiny::qte_group_id(
+                    tables,
+                    trial.hero_id,
+                    trial.ex_skill_lv,
+                    trial.facets_id,
+                    trial.facetslevel,
+                ),
                 ..Default::default()
             },
             stats,

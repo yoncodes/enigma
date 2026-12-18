@@ -98,7 +98,9 @@ fn raspberry_threshold_cast_waits_for_both_round_start_losses() {
             },
         ),
         BattleEvent::RoundStart,
-        ReactionLane::BuffActsBeforeSettlement,
+        ReactionLane::RoundStart(
+            crate::engine::event::dispatcher::RoundStartBuffLane::AllBeforeSettlement,
+        ),
         Some(&[10, 11]),
     )
     .unwrap();

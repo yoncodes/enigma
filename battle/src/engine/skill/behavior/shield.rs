@@ -144,7 +144,7 @@ impl BehaviorHandler for ChildUidHandler {
             context,
             behavior,
             ShieldCarrierUid::Child,
-            ShieldCarrierDuration::Refresh,
+            ShieldCarrierDuration::Preserve,
             true,
         )
     }

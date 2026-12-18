@@ -104,7 +104,7 @@ fn setup_managers(hand: Vec<CardInfo>) -> (Fight, BattleManagers) {
 fn commands(ops: Vec<RuleOp>) -> Vec<(usize, i32)> {
     ops.chunks_exact(2)
         .map(|pair| {
-            let RuleOp::BuffFeatureMarker { .. } = pair[0] else {
+            let RuleOp::BuffFeatureMarker(_) = pair[0] else {
                 panic!("each card change starts with a marker")
             };
             let RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(change))) = &pair[1]
@@ -143,12 +143,13 @@ fn mode_one_uses_only_the_subscriber_owner_and_cards_with_a_next_rank() {
     assert_eq!(commands(ops.clone()), vec![(1, 10)]);
     assert!(matches!(
         ops[0],
-        RuleOp::BuffFeatureMarker {
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
             target_uid: 10,
             effect_type,
             effect_num: 5021,
             buff_act_id: 701,
-        } if effect_type == EffectType::Cardleveladd as i32
+            ..
+        }) if effect_type == EffectType::Cardleveladd as i32
     ));
     let RuleOp::Command(BattleCommand::Card(command)) = ops.into_iter().nth(1).unwrap() else {
         panic!("expected a card command")

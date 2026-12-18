@@ -194,6 +194,53 @@ fn typed_count_buff_repeat_adds_then_refreshes_same_copy() {
 }
 
 #[test]
+fn counted_analysis_recast_retains_the_held_marker() {
+    init_config();
+    for marker_id in [31070121, 31070111] {
+        let mut manager = BuffManager::default();
+        let hp = HpManager::default();
+        manager.seed(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(2),
+                        from_uid: Some(10),
+                        buff_id: Some(marker_id),
+                        duration: Some(2),
+                        act_common_params: Some("1003#5".into()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let before = manager.snapshot(10, 2).unwrap();
+        let repeat = manager.add_replacing_excluded(&hp, 10, 10, marker_id, 0);
+        assert!(
+            repeat.added.is_none(),
+            "held Analysis {marker_id} re-grant created a duplicate"
+        );
+        assert!(repeat.removed.is_empty() && repeat.refreshed.is_empty());
+        assert!(repeat.rejected.is_none());
+        assert_eq!(manager.snapshot(10, 2), Some(before));
+        assert_eq!(manager.active_for(10).count(), 1);
+        assert_eq!(manager.delete(10, 2).len(), 1);
+        let reentry = manager
+            .add_replacing_excluded(&hp, 10, 10, marker_id, 0)
+            .added
+            .unwrap();
+        assert_ne!(reentry.buff.uid, Some(2));
+        assert_eq!(reentry.buff.act_common_params.as_deref(), Some("1003#0"));
+        assert_eq!(manager.active_for(10).count(), 1);
+    }
+}
+
+#[test]
 fn reapply_include_type_replaces_effect_count_buff() {
     init_config();
     let mut manager = BuffManager::default();
@@ -862,4 +909,56 @@ fn include_type_two_grant_never_prolongs_a_permanent_family_member() {
             .active_for(10)
             .any(|buff| buff.buff_id == Some(801650341) && buff.duration.unwrap_or_default() == 0)
     );
+}
+
+#[test]
+fn timed_channel_with_empty_include_types_retains_existing_and_reserves_normal_uid() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(2),
+                    from_uid: Some(10),
+                    buff_id: Some(31200193),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let before = manager.snapshot(10, 2).unwrap();
+    let repeat = manager.add_replacing_excluded(&hp, 10, 10, 31200193, 0);
+    assert!(repeat.added.is_none());
+    assert!(repeat.removed.is_empty() && repeat.refreshed.is_empty());
+    assert!(repeat.rejected.is_none());
+    assert_eq!(manager.snapshot(10, 2), Some(before));
+
+    // Kept timed Channel re-grants reserve 1 normal UID (+2) on battle=116320001 round 3:
+    // 31200193 (1540) -> 31200142 child (1541) -> kept 31200193 (+2 -> 1543) -> 31200142 child (1544)
+    // -> 103370071 child (1545) -> 433031 normal (1547).
+    let next = manager.add_replacing_excluded(&hp, 10, 10, 101, 0);
+    assert_eq!(next.added.unwrap().buff.uid, Some(6));
+
+    // Negative control: includeTypes=1 replaces existing Channel.
+    manager.add_replacing_excluded(&hp, 10, 10, 31280115, 0);
+    let replaced = manager.add_replacing_excluded(&hp, 10, 10, 31280115, 0);
+    assert!(replaced.added.is_some());
+    assert_eq!(replaced.removed.len(), 1);
+
+    // Negative control: includeTypes=2 prolongs existing Channel in place.
+    manager.add_replacing_excluded(&hp, 10, 10, 31320114, 0);
+    let prolonged = manager.add_replacing_excluded(&hp, 10, 10, 31320114, 0);
+    assert!(prolonged.added.is_none());
+    assert!(prolonged.removed.is_empty());
+    assert_eq!(prolonged.refreshed.len(), 1);
 }

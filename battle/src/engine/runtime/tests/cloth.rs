@@ -529,7 +529,10 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     );
     let universal = universal.round.unwrap();
     assert_eq!(universal.power, Some(59));
-    assert_eq!(universal.hero_sp_attributes, defender_snapshot);
+    assert_eq!(
+        universal.hero_sp_attributes,
+        [defender_snapshot.as_slice(), defender_snapshot.as_slice()].concat()
+    );
     assert_eq!(
         universal.ex_point_info,
         runtime.managers.ex_point_info(&runtime.fight)
@@ -653,7 +656,10 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         .round
         .unwrap();
     assert_eq!(redeal.power, Some(9));
-    assert_eq!(redeal.hero_sp_attributes, defender_snapshot);
+    assert_eq!(
+        redeal.hero_sp_attributes,
+        [defender_snapshot.as_slice(), defender_snapshot.as_slice()].concat()
+    );
     assert_eq!(
         redeal.ex_point_info,
         runtime.managers.ex_point_info(&runtime.fight)
@@ -1114,6 +1120,35 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
         ))
         .unwrap();
 
+    let mut normal = runtime.clone();
+    normal
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                    key: crate::engine::skill::rule::DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: Vec::new(),
+            },
+        ))
+        .unwrap();
+    let normal = normal.advance_round(BeginRoundRequest::default()).unwrap();
+    let normal_change_round = normal
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert!(normal_change_round.act_effect.iter().all(|effect| {
+        effect.effect_type
+            != Some(sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32)
+    }));
+
     let round = runtime
         .use_cloth_skill(UseClothSkillRequest {
             skill_id: Some(0),
@@ -1152,6 +1187,7 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
     assert!(round.fight_step[0].act_effect.iter().any(|effect| {
         effect.effect_type
             == Some(sonettobuf::effect_type_enum::EffectType::Buffactinfoupdate as i32)
+            && effect.team_type == Some(0)
             && effect
                 .buff_act_info
                 .as_ref()
@@ -1231,6 +1267,50 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
         })
         .unwrap();
     assert_eq!(extra.cur_round, Some(active_round));
+    let extra_use_card = &extra.fight_step[1];
+    assert_eq!(extra_use_card.act_id, Some(0));
+    let inner_effect = extra_use_card.act_effect[0].fight_step.as_ref().unwrap();
+    assert_eq!(inner_effect.from_id, Some(10));
+    assert_eq!(inner_effect.to_id, Some(10));
+    assert_eq!(inner_effect.act_id, Some(31460143));
+    assert_eq!(
+        inner_effect.act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Addusecard as i32)
+    );
+    assert_eq!(inner_effect.act_effect[0].effect_num, Some(3));
+    assert_eq!(inner_effect.act_effect[0].team_type, Some(1));
+    assert_eq!(
+        inner_effect.act_effect[0]
+            .card_info
+            .as_ref()
+            .and_then(|card| card.skill_id),
+        Some(31460183)
+    );
+    let change_round_step = extra
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        change_round_step
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type.unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            sonettobuf::effect_type_enum::EffectType::Changeround as i32,
+            sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32,
+        ]
+    );
+    assert_eq!(
+        change_round_step.act_effect[1].reserve_str.as_deref(),
+        Some("18#1")
+    );
     let feast = extra
         .fight_step
         .iter()
@@ -1262,6 +1342,11 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
             .iter()
             .any(|step| { step.from_id == Some(-1) && step.act_id == Some(109390002) })
     );
+    assert!(next.fight_step.iter().all(|step| {
+        step.act_effect
+            .iter()
+            .all(|effect| effect.reserve_str.as_deref() != Some("18#1"))
+    }));
 }
 
 #[test]
@@ -1453,4 +1538,120 @@ fn configured_upgrade_and_contract_prompts_resolve_in_opening_order() {
     );
     assert_eq!(runtime.managers.upgrade.selected_option(10), Some(3086515));
     assert_eq!(runtime.managers.contract.bound_uid(20), Some(30));
+}
+
+#[test]
+fn extra_round_linked_skill_runs_in_extra_round_mode() {
+    crate::test_support::init_config();
+    fn has_act(steps: &[sonettobuf::FightStep], act_id: i32) -> bool {
+        steps.iter().any(|step| {
+            step.act_id == Some(act_id)
+                || step.act_effect.iter().any(|effect| {
+                    effect.config_effect == Some(act_id)
+                        || effect
+                            .fight_step
+                            .as_ref()
+                            .is_some_and(|nested| has_act(std::slice::from_ref(nested), act_id))
+                })
+        })
+    }
+    fn has_buff(steps: &[sonettobuf::FightStep], buff_id: i32) -> bool {
+        steps.iter().any(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(buff_id)
+                    || effect
+                        .fight_step
+                        .as_ref()
+                        .is_some_and(|nested| has_buff(std::slice::from_ref(nested), buff_id))
+            })
+        })
+    }
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    model_id: Some(3146),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(10),
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(1008),
+                        buff_id: Some(31460143),
+                        from_uid: Some(10),
+                        act_info: vec![sonettobuf::BuffActInfo {
+                            act_id: Some(1139),
+                            param: vec![102_000],
+                            str_param: Some(String::new()),
+                        }],
+                        ..Default::default()
+                    }],
+                    passive_skill: vec![436815],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    model_id: Some(3066),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(10),
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![306621481],
+                    power_infos: vec![sonettobuf::PowerInfo {
+                        power_id: Some(1),
+                        num: Some(0),
+                        max: Some(5),
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(109390001),
+                skill_group1: vec![109390002],
+                current_hp: Some(100_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1000),
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(0),
+            from_id: Some(10),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ExtraRound as i32),
+        })
+        .unwrap();
+
+    let extra = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    assert!(
+        extra
+            .fight_step
+            .iter()
+            .any(|step| step.from_id == Some(10) && step.act_id == Some(31460183))
+    );
+    assert!(has_act(&extra.fight_step, 306621481));
+    assert!(!has_act(&extra.fight_step, 436815));
+    assert!(!has_buff(&extra.fight_step, 436825));
 }

@@ -148,7 +148,7 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::RemoveCastChannel { origin, buff_uid } => {
             queue::remove_cast_channel(manager, origin, buff_uid)?
         }
-        CardCommand::QueueUseCard(queue) => queue::queue_use_card(manager, queue)?,
+        CardCommand::QueueUseCard(queue) => queue::queue_use_card(manager, *queue)?,
         CardCommand::QueueAssistAction { origin, card } => {
             let assist_action = Some(manager.queue_assist_action(card));
             CardChanges {
@@ -171,6 +171,13 @@ pub(in crate::engine::manager::card) fn execute(
 }
 
 impl CardChanges {
+    pub(crate) fn use_card_queued(queued: QueuedUseCard) -> Self {
+        Self {
+            queued_use_card: Some(queued),
+            ..Self::new(None, CardChangeKind::UseCardQueued)
+        }
+    }
+
     fn new(origin: Option<CommandOrigin>, kind: CardChangeKind) -> Self {
         Self {
             origin,

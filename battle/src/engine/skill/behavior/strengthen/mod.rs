@@ -16,15 +16,15 @@ impl BehaviorHandler for Handler {
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         Self::supports(behavior).then(|| {
-            vec![RuleOp::EffectMarker {
-                target_uid: context.target.runtime_target_uid,
-                effect_type: sonettobuf::effect_type_enum::EffectType::Unnamedstrengthen as i32,
-                effect_num: behavior.args[0],
-                effect_num1: Some(behavior.args[1]),
-                config_effect: 0,
-                reserve_id: None,
-                reserve_str: None,
-            }]
+            vec![RuleOp::EffectMarker(
+                crate::engine::skill::rule::output::EffectMarker::new(
+                    context.target.runtime_target_uid,
+                    sonettobuf::effect_type_enum::EffectType::Unnamedstrengthen as i32,
+                    behavior.args[0],
+                    0,
+                )
+                .with_effect_num1(behavior.args[1]),
+            )]
         })
     }
 }

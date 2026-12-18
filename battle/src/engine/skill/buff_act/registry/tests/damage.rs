@@ -25,11 +25,11 @@ fn hurt_to_progress_owns_the_pre_damage_hit_route() {
         Some(EventKind::BeAttacked)
     );
     assert_eq!(
-        definition.runtime.publication,
+        definition.runtime.schedule.publication,
         PublicationPhase::BeforePublish
     );
     assert_eq!(
-        definition.runtime.frame_scope,
+        definition.runtime.frame.frame_scope,
         RuntimeFrameScope::CausingFrame
     );
     let wire = definition.wire.unwrap();
@@ -68,7 +68,7 @@ fn foundation_shield_is_an_exact_snapshotted_damage_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::FoundationShield);
     assert_eq!(
-        definition.state.initial,
+        definition.state.lifecycle.initial,
         Some(BuffActInitialStateRule::SourceAttack)
     );
     assert!(
@@ -101,7 +101,7 @@ fn foundation_counter_is_an_exact_snapshotted_state_consumer() {
 
     assert_eq!(definition.kind, BuffActKind::FoundationCounter);
     assert_eq!(
-        definition.state.initial,
+        definition.state.lifecycle.initial,
         Some(BuffActInitialStateRule::FoundationCounter)
     );
     assert!(definition.state.consumer);
@@ -315,7 +315,7 @@ fn rapport_scaled_critical_defense_is_an_exact_add_only_consumer() {
     let definition = find(1141, "AddAttrByOtherBuffLayer").unwrap();
 
     assert_eq!(definition.kind, BuffActKind::AddAttrBySourceBuffLayer);
-    assert!(!definition.runtime.effect_time_subscription);
+    assert!(!definition.runtime.subscription.effect_time_subscription);
     assert_eq!(
         definition.destination(),
         Some(BuffActDestination::StateConsumer)
@@ -332,4 +332,24 @@ fn rapport_scaled_critical_defense_is_an_exact_add_only_consumer() {
     assert!(wire.markers(WirePhase::Refresh).is_empty());
     assert!(find(1029, "AddAttrByOtherBuffLayer").is_some());
     assert!(find(1036, "AddAttrByOtherBuffLayer").is_some());
+}
+
+#[test]
+fn healing_taken_terms_are_declared_on_burn_injury_and_missing_hp_cure() {
+    assert!(matches!(
+        crate::engine::skill::buff_act::registry::healing_taken(726, "Burn"),
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::Lowest(_))
+    ));
+    assert!(matches!(
+        crate::engine::skill::buff_act::registry::healing_taken(601, "Injury"),
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::Sum(
+            _
+        ))
+    ));
+    assert!(matches!(
+        crate::engine::skill::buff_act::registry::healing_taken(1011, "CureUpByLostHp"),
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::Sum(
+            _
+        ))
+    ));
 }

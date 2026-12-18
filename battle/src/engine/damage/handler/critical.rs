@@ -151,7 +151,7 @@ fn heal_multiplier_from_damage_multiplier(
     }
 }
 
-fn raw_chance(
+pub(crate) fn raw_chance(
     source_uid: i64,
     target_uid: i64,
     pool: &TargetPool,
@@ -189,6 +189,7 @@ fn raw_chance(
             source_uid,
             AttrId::CriticalRate,
         )
+        + crate::engine::skill::buff_act::equip_attr::critical_rate_delta(managers, source_uid)
         + modifiers::damage_type_attribute_delta(
             &managers.buff,
             &managers.hp,

@@ -159,7 +159,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         ) {
             continue;
         }
-        let timing = definition.runtime.timing_for(
+        let timing = definition.runtime.schedule.timing_for(
             managers.catalog(),
             feature.buff_id,
             feature.values.get(1..).unwrap_or_default(),
@@ -187,11 +187,11 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         {
             continue;
         }
-        let frame_scope = definition.runtime.frame_scope;
+        let frame_scope = definition.runtime.frame.frame_scope;
         let causing_path = reuse_path.or(parent_path);
         let (frame_path, parent_path) = match frame_scope {
             RuntimeFrameScope::CausingFrame => (causing_path.map(|path| path.to_vec()), None),
-            RuntimeFrameScope::SubscriberFrame => {
+            RuntimeFrameScope::SubscriberFrame | RuntimeFrameScope::SubscriberFramePublishAfter => {
                 let parent = if timing == ReactionTiming::AfterAction {
                     action_path.or(causing_path)
                 } else {
@@ -204,7 +204,9 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
 
         let frame_group = matches!(
             frame_scope,
-            RuntimeFrameScope::CausingFrame | RuntimeFrameScope::SubscriberFrame
+            RuntimeFrameScope::CausingFrame
+                | RuntimeFrameScope::SubscriberFrame
+                | RuntimeFrameScope::SubscriberFramePublishAfter
         )
         .then(|| {
             transaction_frame_groups
@@ -237,7 +239,9 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             }
             ReactionTiming::HpThresholds => &mut reactions.hp_thresholds,
             ReactionTiming::BeforeAfterHitObservers => &mut reactions.before_after_hit_observers,
-            ReactionTiming::AfterHitObservers => &mut reactions.after_hit_skills,
+            ReactionTiming::AfterHitObservers if action_path.is_some() => {
+                &mut reactions.after_hit_skills
+            }
             ReactionTiming::AfterHitShell => &mut reactions.after_hit_shell,
             ReactionTiming::AfterSettlement => &mut reactions.after_settlement,
             _ if publication == PublicationPhase::BeforePublish => &mut reactions.before_publish,
@@ -331,40 +335,41 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     reactions.after_publish.extend(after_hit_settlements);
-    for (timing, destination) in [
-        (
-            ReactionTiming::AfterSettlement,
-            &mut reactions.after_settlement,
-        ),
-        (ReactionTiming::AfterSkill, &mut reactions.after_skill),
-        (ReactionTiming::AfterHitSkills, &mut reactions.after_hit),
-        (
-            ReactionTiming::AttackedSkills,
-            if action_path.is_some() {
-                &mut reactions.attacked_skills
-            } else {
-                &mut reactions.after_publish
-            },
-        ),
-        (ReactionTiming::HpThresholds, &mut reactions.hp_thresholds),
-        (
-            ReactionTiming::BeforeAfterHitObservers,
-            &mut reactions.before_after_hit_observers,
-        ),
-        (
-            ReactionTiming::AfterHitObservers,
-            &mut reactions.after_hit_skills,
-        ),
-        (
-            ReactionTiming::AfterHitShell,
-            &mut reactions.after_hit_shell,
-        ),
-        (
-            ReactionTiming::AfterSharedHit,
-            &mut reactions.shared_hit_skills,
-        ),
-        (ReactionTiming::AfterAction, &mut reactions.after_action),
+    for timing in [
+        ReactionTiming::LateAllyAction,
+        ReactionTiming::AfterSettlement,
+        ReactionTiming::AfterSkill,
+        ReactionTiming::AfterHitSkills,
+        ReactionTiming::AttackedSkills,
+        ReactionTiming::HpThresholds,
+        ReactionTiming::BeforeAfterHitObservers,
+        ReactionTiming::AfterHitObservers,
+        ReactionTiming::AfterHitShell,
+        ReactionTiming::AfterSharedHit,
+        ReactionTiming::AfterAction,
     ] {
+        let destination = match timing {
+            ReactionTiming::AfterSettlement => &mut reactions.after_settlement,
+            ReactionTiming::AfterSkill => &mut reactions.after_skill,
+            ReactionTiming::AfterHitSkills => &mut reactions.after_hit,
+            ReactionTiming::AttackedSkills if action_path.is_some() => {
+                &mut reactions.attacked_skills
+            }
+            ReactionTiming::HpThresholds => &mut reactions.hp_thresholds,
+            ReactionTiming::BeforeAfterHitObservers => &mut reactions.before_after_hit_observers,
+            ReactionTiming::AfterHitObservers if action_path.is_some() => {
+                &mut reactions.after_hit_skills
+            }
+            ReactionTiming::AfterHitShell => &mut reactions.after_hit_shell,
+            ReactionTiming::AfterSharedHit => &mut reactions.shared_hit_skills,
+            ReactionTiming::AfterAction => &mut reactions.after_action,
+            ReactionTiming::Immediate
+            | ReactionTiming::LateAllyAction
+            | ReactionTiming::AfterHitPassives
+            | ReactionTiming::ReleasedTargetHit
+            | ReactionTiming::AttackedSkills
+            | ReactionTiming::AfterHitObservers => &mut reactions.after_publish,
+        };
         for publication in [
             PublicationPhase::BeforePublish,
             PublicationPhase::AfterPublish,
@@ -407,10 +412,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             reactions
                 .after_publish
                 .extend(queued_entity_entry_followups(
+                    managers,
+                    pool,
                     event,
                     entry_halo_scope,
                     parent_path,
-                ));
+                )?);
         }
     }
     Ok(reactions)
@@ -475,6 +482,13 @@ fn queued_selected_timing(
         },
         multiplicity,
     )?;
+    if matches!(event, BattleEvent::AllyAction(_)) {
+        dispatched.skills.retain(|(subscriber, _)| {
+            !frame
+                .ancestor_reactive_skills
+                .contains(&(subscriber.owner_uid, subscriber.skill_id))
+        });
+    }
     if matches!(lane, None | Some(ReactionLane::Skills))
         && event.kind() == crate::engine::event::kind::EventKind::BuffRejected
         && let Some((owner_uid, skill_id, _)) = reentry_skill
@@ -554,7 +568,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(
         ReactionFrame::for_event(event),
         None,
     )?;
-    reactions.extend(queued_entity_entry_followups(event, None, None));
+    let lifecycle_pool =
+        matches!(event, BattleEvent::EntityEntered { .. }).then(|| pool.runtime_view(managers));
+    let entry_pool = lifecycle_pool.as_ref().unwrap_or(pool);
+    reactions.extend(queued_entity_entry_followups(
+        managers, entry_pool, event, None, None,
+    )?);
     assign_subscriber_death_groups(&mut [&mut reactions]);
     Ok(reactions)
 }

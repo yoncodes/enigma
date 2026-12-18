@@ -24,6 +24,7 @@ pub struct BuffChanges {
     pub publish_part: BuffPublishPart,
     pub replaced_uids: Vec<i64>,
     pub leading_pre_markers: bool,
+    pub decryption_key: Option<DecryptionKeyReceipt>,
     wire_visible: bool,
 }
 
@@ -154,14 +155,16 @@ impl BuffChanges {
                             definition
                                 .command_refresh_wire_markers(transaction_event)
                                 .into_iter()
-                                .map(|effect_type| BuffMarkerResult {
-                                    target_uid: refresh.target_uid,
-                                    effect_type,
-                                    effect_num: definition.marker_effect_num(
+                                .map(|effect_type| {
+                                    BuffMarkerResult::new(
+                                        refresh.target_uid,
                                         effect_type,
-                                        refresh.after.act_common_params.as_deref(),
-                                    ),
-                                    buff_act_id: 0,
+                                        definition.marker_effect_num(
+                                            effect_type,
+                                            refresh.after.act_common_params.as_deref(),
+                                        ),
+                                        0,
+                                    )
                                 })
                                 .collect()
                         })
@@ -230,6 +233,7 @@ impl BuffChanges {
             publish_part: BuffPublishPart::Whole,
             replaced_uids: Vec::new(),
             leading_pre_markers: false,
+            decryption_key: None,
             wire_visible: true,
         }
     }
@@ -315,6 +319,7 @@ impl BuffChanges {
         mut self,
         catalog: crate::catalog::BattleCatalog,
     ) -> Self {
+        let origin = self.origin;
         self.state_snapshot_wire = self
             .change
             .refreshed
@@ -327,8 +332,17 @@ impl BuffChanges {
                 )
                 .into_iter()
                 .flat_map(move |definition| {
-                    definition
-                        .state_snapshot_wire(refresh.after.act_common_params.as_deref())
+                    let wire_markers = if origin.domain
+                        == crate::engine::skill::rule::RuleDomain::BuffAct
+                    {
+                        definition.state_snapshot_wire_for_buff_act(
+                            origin.key,
+                            refresh.after.act_common_params.as_deref(),
+                        )
+                    } else {
+                        definition.state_snapshot_wire(refresh.after.act_common_params.as_deref())
+                    };
+                    wire_markers
                         .into_iter()
                         .map(move |(effect_type, reserve_str)| BuffStateSnapshotWire {
                             refresh_index,

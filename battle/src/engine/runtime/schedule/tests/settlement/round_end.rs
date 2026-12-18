@@ -1144,3 +1144,215 @@ fn special_count_channel_casts_once_then_deletes_its_carrier() {
     let steps = crate::engine::packet::timeline::project_test(&second.output.frames).unwrap();
     assert!(!steps.iter().any(|step| find_step(step, 31070151).is_some()));
 }
+
+#[test]
+fn defender_round_end_settlement_includes_summoned_defenders_and_keeps_held_timed_marker() {
+    use crate::engine::manager::entity::{EntityCommand, EntityOperation};
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(109_390_001),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100_000),
+                passive_skill: vec![109_320_107],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let mut managers = BattleManagers::seeded(&fight);
+    let summon = managers
+        .execute_entity(EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -1,
+            target_uid: -1,
+            operation: EntityOperation::SummonCombatant {
+                model_id: 109_390_002,
+                position: 2,
+            },
+        })
+        .unwrap();
+    let summoned_uid = summon.entity.uid.expect("summoned defender uid");
+    let initial_marker = managers
+        .buff
+        .add(&managers.hp, summoned_uid, summoned_uid, 109_320_106, 0)
+        .unwrap();
+    let initial_uid = initial_marker.buff.uid.expect("initial marker uid");
+
+    let settled = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            battle_id: 109_390_001,
+            current_round: 4,
+            defender_start_round: Some(5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&settled.frames).unwrap();
+    let summoned_marker_changes = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.target_id == Some(summoned_uid)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(109_320_106)
+        })
+        .count();
+    let following = managers
+        .buff
+        .add(&managers.hp, -1, -1, 31_340_007, 0)
+        .unwrap();
+
+    assert_eq!(
+        managers.buff.buff_id_uid(summoned_uid, 109_320_106),
+        Some(initial_uid)
+    );
+    assert_eq!(
+        managers
+            .buff
+            .snapshot(summoned_uid, initial_uid)
+            .and_then(|buff| buff.duration),
+        Some(1)
+    );
+    assert_eq!(summoned_marker_changes, 0);
+    // Boss -1 adds 109320108 (initial_uid + 2), summoned defender keeps 109320106 (+2 -> initial_uid + 4),
+    // so the next normal grant lands at initial_uid + 6.
+    assert_eq!(following.buff.uid, Some(initial_uid + 6));
+}
+
+#[test]
+fn round_end_entity_settlement_runs_buff_acts_before_skills_regardless_of_owner_order() {
+    init_config();
+    let entity = |uid, team_type, model_id, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        model_id: Some(model_id),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    // Enigma (condition 303 skill 31430152) is in an earlier slot than Ulrich (effectTime 303 buff act 1002 on 31070131).
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 3143, vec![31430152], Vec::new()),
+                entity(
+                    20,
+                    1,
+                    3107,
+                    Vec::new(),
+                    vec![BuffInfo {
+                        uid: Some(200),
+                        buff_id: Some(31070131),
+                        from_uid: Some(20),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1000, Vec::new(), Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let settled = run_entity_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        &[10, 20],
+        SettlementSide::Attacker,
+    )
+    .unwrap();
+
+    assert_eq!(
+        settled
+            .output
+            .events
+            .iter()
+            .filter(|event| event.kind() == EventKind::RoundEndEntitySettlement)
+            .count(),
+        1
+    );
+    assert!(!managers.buff.has_buff_id(20, 31070131));
+    assert!(managers.buff.has_buff_id(10, 31430155));
+
+    let steps = crate::engine::packet::timeline::project_test(&settled.output.frames).unwrap();
+    assert_eq!(steps.len(), 1, "steps={steps:#?}");
+    let children = &steps[0].act_effect;
+    let ulrich_cast = children
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_id == Some(31070131) && find_step(step, 31070151).is_some()
+            })
+        })
+        .expect("Ulrich channel cast step");
+    let ulrich_remove = children
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_id == Some(31070131)
+                    && step.act_effect.iter().any(|inner| {
+                        inner.effect_type
+                            == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                            && inner.buff.as_ref().and_then(|buff| buff.uid) == Some(200)
+                    })
+            })
+        })
+        .expect("Ulrich channel buff removal step");
+    let enigma_skill = children
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| find_step(step, 31430152).is_some())
+        })
+        .expect("Enigma 303 passive step");
+    assert!(
+        ulrich_cast < ulrich_remove && ulrich_remove < enigma_skill,
+        "expected BuffActs ({ulrich_cast}, {ulrich_remove}) before Skills ({enigma_skill}): {children:#?}"
+    );
+}

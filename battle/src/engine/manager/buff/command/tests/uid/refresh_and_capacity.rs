@@ -50,6 +50,57 @@ fn grant_plan_removes_incoming_exclusions_before_add() {
 }
 
 #[test]
+fn grant_plan_clears_duration_on_excluded_buff_removals() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(1367),
+                    buff_id: Some(109320106),
+                    from_uid: Some(-2),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: -2,
+                target_uid: -2,
+                buff_id: 109320107,
+                amount: Some(0),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+
+    assert_eq!(changes.change.removed.len(), 1);
+    assert_eq!(changes.change.removed[0].buff.buff_id, Some(109320106));
+    assert_eq!(changes.change.removed[0].buff.uid, Some(1367));
+    assert_eq!(changes.change.removed[0].buff.duration, Some(0));
+    assert_eq!(
+        changes.change.added.as_ref().unwrap().buff.buff_id,
+        Some(109320107)
+    );
+}
+
+#[test]
 fn counted_refresh_only_reserves_children_during_initial_materialization() {
     crate::test_support::init_config();
     let fight = Fight {

@@ -32,10 +32,14 @@ fn captured_enemy_actions_in_an_allied_extra_round_fail_loudly() {
         skill_id: 251401,
         target_uid: 10,
     };
-    let round = ActionRound::AlliedExtra(crate::engine::skill::action::SkillRequest {
-        source_uid: 10,
-        skill_id: 31460181,
-    });
+    let round = ActionRound::AlliedExtra(
+        crate::engine::mechanic::extra_round::ExtraRoundGrant::for_skill(
+            crate::engine::skill::action::SkillRequest {
+                source_uid: 10,
+                skill_id: 31460181,
+            },
+        ),
+    );
     assert!(AiTurnPlan::new(round, Some(vec![choice]), &[]).is_err());
     assert!(
         AiTurnPlan::new(round, Some(Vec::new()), &[])

@@ -47,7 +47,7 @@ fn opening_unlocks_rightmost() {
     crate::test_support::init_config();
     let definition = super::super::registry::find(1134, "UnnamedUnlockSpCard").unwrap();
     assert_eq!(
-        definition.runtime.event_override,
+        definition.runtime.subscription.event_override,
         Some(crate::engine::event::kind::EventKind::SovereignUnlock)
     );
     let supports = definition.supports.unwrap();

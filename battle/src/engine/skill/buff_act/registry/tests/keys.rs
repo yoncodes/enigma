@@ -67,7 +67,7 @@ fn registry_requires_exact_id_and_type() {
     assert!(find(999, "RealDamageKill").is_none());
     let source_attribute = find(1152, "AttrFromEntityNoLayer").unwrap();
     assert_eq!(
-        source_attribute.state.initial,
+        source_attribute.state.lifecycle.initial,
         Some(BuffActInitialStateRule::SourceAttackAttribute)
     );
     assert!(
@@ -98,7 +98,7 @@ fn registry_requires_exact_id_and_type() {
         &[sonettobuf::effect_type_enum::EffectType::None as i32]
     );
     assert_eq!(
-        device_bank.state.initial,
+        device_bank.state.lifecycle.initial,
         Some(BuffActInitialStateRule::ZeroInteger)
     );
     assert!(!device_bank_wire.initial_state_marker);
@@ -108,9 +108,9 @@ fn registry_requires_exact_id_and_type() {
         destination(None, 1150, "LostHpToFakeHp", &[102, 4_000], None),
         Some(BuffActDestination::HpLossState)
     );
-    assert!(!fake_hp.runtime.effect_time_subscription);
-    assert!(fake_hp.runtime.handler.is_none());
-    assert!(fake_hp.state.hp_loss.is_some());
+    assert!(!fake_hp.runtime.subscription.effect_time_subscription);
+    assert!(fake_hp.runtime.execution.handler.is_none());
+    assert!(fake_hp.state.hooks.hp_loss.is_some());
     assert!(has_destination(1150, "LostHpToFakeHp", &[102, 4_000]));
     assert!(!has_destination(1150, "LostHpToFakeHp", &[101, 4_000]));
     assert!(!has_destination(1150, "LostHpToFakeHp", &[102, 0]));
@@ -207,26 +207,29 @@ fn registry_requires_exact_id_and_type() {
     }
     let card_record = find(929, "AddCardRecordByRound").unwrap();
     assert_eq!(
-        card_record.runtime.event_override,
+        card_record.runtime.subscription.event_override,
         Some(EventKind::ActionQueueCommitted)
     );
     assert_eq!(
-        card_record.runtime.publication,
+        card_record.runtime.schedule.publication,
         PublicationPhase::BeforePublish
     );
     assert_eq!(
-        card_record.runtime.frame_scope,
+        card_record.runtime.frame.frame_scope,
         RuntimeFrameScope::IndependentEvent
     );
     let emitter = find(875, "EmitterTag").unwrap();
     assert_eq!(
-        emitter.runtime.events,
+        emitter.runtime.subscription.events,
         &[
             EventKind::ActionQueueCommitted,
             EventKind::ImpromptuResolved,
         ]
     );
-    assert_eq!(emitter.runtime.frame_scope, RuntimeFrameScope::CausingFrame);
+    assert_eq!(
+        emitter.runtime.frame.frame_scope,
+        RuntimeFrameScope::CausingFrame
+    );
     assert_eq!(emitter.setup.routes, &[(SetupStage::BattleStart, 0)]);
     assert_eq!(
         emitter.setup_frame(SetupStage::BattleStart, 0),
@@ -234,16 +237,16 @@ fn registry_requires_exact_id_and_type() {
     );
     let emitter_threshold = find(893, "EmitterEnergyAddBuff").unwrap();
     assert_eq!(
-        emitter_threshold.runtime.event_override,
+        emitter_threshold.runtime.subscription.event_override,
         Some(EventKind::PlayerActionsResolved)
     );
     assert_eq!(
-        emitter_threshold.runtime.frame_scope,
+        emitter_threshold.runtime.frame.frame_scope,
         RuntimeFrameScope::IndependentEvent
     );
     let blood = find(953, "BloodPoolTag").unwrap();
     assert_eq!(
-        blood.runtime.events,
+        blood.runtime.subscription.events,
         &[
             EventKind::HpLost,
             EventKind::GaugeChanged,
@@ -280,7 +283,7 @@ fn registry_requires_exact_id_and_type() {
     );
     let glow = find(1052, "HeatScaleTag").unwrap();
     assert_eq!(
-        glow.runtime.events,
+        glow.runtime.subscription.events,
         &[
             EventKind::BuffAdded,
             EventKind::BuffChanged,
@@ -319,6 +322,7 @@ fn registry_requires_exact_id_and_type() {
         !find(501, "Shield")
             .unwrap()
             .runtime
+            .subscription
             .effect_time_subscription
     );
 }
@@ -338,7 +342,7 @@ fn registered_exact_keys_are_unique() {
 fn runtime_capability_lives_on_the_exact_registry_entry() {
     let definition = find(889, "BeAttackByEmitterDamage").unwrap();
 
-    assert!(definition.runtime.handler.is_some());
+    assert!(definition.runtime.execution.handler.is_some());
     assert!(definition.supports.unwrap()(&[102, 1_000, 5]));
     assert!(!definition.supports.unwrap()(&[102, 1_000, 0]));
     assert!(find(889, "Other").is_none());
@@ -353,6 +357,7 @@ fn transaction_capability_lives_on_the_exact_registry_entry() {
     assert!(
         !definition
             .runtime
+            .subscription
             .events
             .contains(&EventKind::EurekaChanged)
     );
@@ -361,19 +366,6 @@ fn transaction_capability_lives_on_the_exact_registry_entry() {
 #[test]
 fn registered_handlers_have_one_execution_path_and_a_capability() {
     for definition in definitions() {
-        let runtime_handlers = [
-            definition.runtime.handler.is_some(),
-            definition.runtime.scoped_handler.is_some(),
-            definition.runtime.fallible_scoped_handler.is_some(),
-        ]
-        .into_iter()
-        .filter(|registered| *registered)
-        .count();
-        assert!(
-            runtime_handlers <= 1,
-            "{:?} has multiple runtime handlers",
-            definition.key
-        );
         assert_eq!(
             definition.transaction.events.is_empty(),
             definition.transaction.handler.is_none(),
@@ -385,9 +377,7 @@ fn registered_handlers_have_one_execution_path_and_a_capability() {
             "{:?} has setup routes without a setup handler",
             definition.key
         );
-        if definition.runtime.handler.is_some()
-            || definition.runtime.scoped_handler.is_some()
-            || definition.runtime.fallible_scoped_handler.is_some()
+        if definition.runtime.execution.handler.is_some()
             || definition.transaction.handler.is_some()
             || definition.setup.handler.is_some()
         {
@@ -398,4 +388,47 @@ fn registered_handlers_have_one_execution_path_and_a_capability() {
             );
         }
     }
+}
+
+#[test]
+fn setup_frame_resolves_all_frame_scopes_and_defaults() {
+    let glow = find(1052, "HeatScaleTag").unwrap();
+    assert_eq!(
+        glow.setup_frame(SetupStage::OpeningBuffGate, 0),
+        (SetupFrameScope::MechanicFrame, 0)
+    );
+    assert_eq!(
+        glow.setup_frame(SetupStage::RoundTransitionStart, 3),
+        (SetupFrameScope::RootMechanicFrame, 0)
+    );
+    assert_eq!(
+        glow.setup_frame(SetupStage::BattleStart, 0),
+        (SetupFrameScope::IndependentStep, 1)
+    );
+    assert_eq!(
+        glow.setup_frame(SetupStage::RoundStart, 0),
+        (SetupFrameScope::SubscriberFrame, 0)
+    );
+
+    let side = find(1021, "BloodPoolCountAddExPoint").unwrap();
+    assert_eq!(
+        side.setup_frame(SetupStage::RoundStart, 4),
+        (SetupFrameScope::SideSubscriberFrame, 0)
+    );
+}
+
+#[test]
+fn add_to_buff_entity_2_declares_publish_after_frame_scope() {
+    let key = crate::engine::skill::rule::DefinitionKey::new(766, "AddToBuffEntity2");
+    let definition = find(766, "AddToBuffEntity2").unwrap();
+    assert_eq!(
+        definition.runtime.frame.frame_scope,
+        RuntimeFrameScope::SubscriberFramePublishAfter
+    );
+    assert!(crate::engine::skill::buff_act::registry::publishes_reactions_after_frame(key));
+    assert!(
+        !crate::engine::skill::buff_act::registry::publishes_reactions_after_frame(
+            crate::engine::skill::rule::DefinitionKey::new(745, "AddToBuffEntity")
+        )
+    );
 }

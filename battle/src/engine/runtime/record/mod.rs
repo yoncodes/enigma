@@ -97,6 +97,7 @@ pub enum RoundPhase {
     RoundStartEvent,
     RoundStartSettlement,
     RoundStartCapacitySync,
+    RoundStartAfterReactionDuration,
     RoundStartSync,
     RoundEndFinalSettlement,
     RoundEndAfterFinalSettlement,
@@ -128,6 +129,7 @@ pub enum FrameTrigger {
 pub enum RoundCue {
     // A committed cast can have a step even when it changes nothing.
     CastStep,
+    FakeTimeline,
     EnterFightDeal,
     ClearUniversalCard,
     DealCard1,
@@ -343,15 +345,29 @@ pub(crate) fn frame_at<'a>(frames: &'a [SemanticFrame], path: &[usize]) -> &'a S
 }
 
 pub(crate) fn owner_at_path<'a>(frames: &'a [SemanticFrame], path: &[usize]) -> &'a FrameOwner {
-    let (&root, children) = path.split_first().expect("a frame path has a root");
-    let mut frame = frames.get(root).expect("frame root exists");
-    for &child in children {
-        frame = match frame.items.get(child).expect("frame child exists") {
-            FrameItem::Child(frame) => frame,
-            FrameItem::Change(_) | FrameItem::Cue(_) => panic!("frame path points to a leaf"),
-        };
-    }
-    &frame.owner
+    &frame_at(frames, path).owner
+}
+
+pub(crate) fn ancestor_reactive_skills(
+    frames: &[SemanticFrame],
+    path: &[usize],
+) -> Vec<(i64, i32)> {
+    (1..path.len())
+        .filter_map(|depth| {
+            let frame = frame_at(frames, &path[..depth]);
+            match (&frame.owner, &frame.trigger) {
+                (
+                    FrameOwner::Skill {
+                        source_uid,
+                        skill_id,
+                        ..
+                    },
+                    FrameTrigger::Event(_),
+                ) => Some((*source_uid, *skill_id)),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 pub(crate) fn active_skill_scope_path(

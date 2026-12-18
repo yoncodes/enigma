@@ -3,9 +3,7 @@ use crate::engine::{
     skill::{
         action::SkillTrigger,
         behavior::classify::BehaviorKind,
-        condition::ParsedConditionKind,
         effect::{SkillEffectCatalog, SkillEffectSlot},
-        target::request::SOURCE_TARGET_CODE,
     },
 };
 
@@ -30,32 +28,17 @@ impl BehaviorHandler for Handler {
         slot: &SkillEffectSlot,
         catalog: &SkillEffectCatalog,
     ) -> Option<Vec<RuleOp>> {
-        let assassination_reward = matches!(context.event, Some(BattleEvent::AllyAction(action)) if action.assassinate)
-            && context.target_uid == context.source_uid
-            && !slot.target_from_condition
-            && slot.target.code == SOURCE_TARGET_CODE
-            && slot.target.raw.is_empty()
-            && matches!(
-                slot.conditions.as_slice(),
-                [condition] if condition.kind == ParsedConditionKind::Assassinate
-                    && condition.raw_args.is_empty()
-                    && slot.compiled_subscriptions().is_ok_and(|subscriptions|
-                        subscriptions.iter().any(|route|
-                            route.event == EventKind::AllyAction
-                                && route.definition.matches(condition.opcode, &condition.type_name)))
-            );
         let round_end_heal = matches!(
             context.event,
             Some(BattleEvent::Kind(EventKind::RoundEndAfterSettlement))
         ) && context.target_uid == context.source_uid
             && round_end_heal_route(slot);
         let mut ops = Self::emit_ops(context, &slot.behavior)?;
-        if let [RuleOp::Skill(child)] = ops.as_mut_slice() {
-            if assassination_reward {
-                child.trigger = SkillTrigger::AssassinationReward;
-            } else if round_end_heal && is_settlement_heal(catalog, child.plan.skill_id) {
-                child.trigger = SkillTrigger::RoundEndHeal;
-            }
+        if let [RuleOp::Skill(child)] = ops.as_mut_slice()
+            && round_end_heal
+            && is_settlement_heal(catalog, child.plan.skill_id)
+        {
+            child.trigger = SkillTrigger::RoundEndHeal;
         }
         Some(ops)
     }

@@ -12,14 +12,18 @@ pub(super) fn add_temporary(
         TemporaryCardKind::GenericSkill
         | TemporaryCardKind::ConfiguredSkill
         | TemporaryCardKind::PrecastSkill => manager.add_temp_card(add.skill_id),
-        TemporaryCardKind::ConfiguredSkill3
-        | TemporaryCardKind::RoundStartSkill3
-        | TemporaryCardKind::HeroSkill => manager.add_temp_card_for(
+        TemporaryCardKind::ConfiguredSkill3 | TemporaryCardKind::RoundStartSkill3 => manager
+            .add_temp_card_for(
+                add.target_uid,
+                add.skill_id,
+                add.hero_id,
+                add.reserve_id,
+                add.team_type,
+            ),
+        TemporaryCardKind::HeroSkill => manager.add_hero_temp_card(
             add.target_uid,
+            add.hero_id.unwrap_or(add.reserve_id as i32),
             add.skill_id,
-            add.hero_id,
-            add.reserve_id,
-            add.team_type,
         ),
     };
     manager.record_opening_temporary(add.kind, &card);

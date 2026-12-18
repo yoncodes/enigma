@@ -48,6 +48,16 @@ pub fn attribute_delta(feature: &ActiveBuffFeature, attr_id: AttrId) -> i32 {
     }
 }
 
+pub fn attack_only_rate(feature: &ActiveBuffFeature) -> i32 {
+    if !super::is_kind(
+        feature,
+        super::registry::BuffActKind::AttrOnlyCalDamageAttack,
+    ) {
+        return 0;
+    }
+    attribute_delta(feature, AttrId::Attack)
+}
+
 pub fn extra_action_attribute(feature: &ActiveBuffFeature) -> Option<(AttrId, i32)> {
     matches!(
         super::feature_kind(feature),
@@ -112,7 +122,7 @@ pub fn incoming_attribute_delta(
         Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttackedType) => {
             match feature.values.as_slice() {
                 [_, _, raw_attr, value, _] if AttrId::from_raw(*raw_attr) == Some(attr_id) => {
-                    value.saturating_mul(feature.amount)
+                    *value
                 }
                 _ => 0,
             }

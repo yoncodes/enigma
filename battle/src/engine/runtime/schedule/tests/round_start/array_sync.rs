@@ -148,7 +148,8 @@ fn defender_array_sync_runs_before_actions_once() {
             }).count()
         };
         assert_eq!(boss_grants(&early), early_count);
-        for uid in [10, -2, -3, -4] {
+        assert_eq!(managers.buff.has_buff_id(-2, 116330011), version == 7);
+        for uid in [10, -3, -4] {
             assert!(!managers.buff.has_buff_id(uid, 116330011));
         }
 

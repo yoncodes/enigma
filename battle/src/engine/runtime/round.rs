@@ -134,8 +134,8 @@ impl BattleRuntime {
             .filter(|skill_id| *skill_id > 0)
             .chain(self.determinism.card_play_skill_ids())
             .chain(match action_round {
-                crate::engine::round::state::ActionRound::AlliedExtra(skill) => {
-                    Some(skill.skill_id)
+                crate::engine::round::state::ActionRound::AlliedExtra(grant) => {
+                    Some(grant.skill.skill_id)
                 }
                 crate::engine::round::state::ActionRound::Standard => None,
             })
@@ -184,20 +184,39 @@ impl BattleRuntime {
             refill_slots,
             next_action_index,
             canceled_plays,
-        } = schedule::run_player_phase(
-            &self.fight,
-            BattleAccess::new(
-                &mut self.managers,
-                &pool,
-                catalog,
-                &mut self.determinism,
-                context,
+        } = match action_round {
+            crate::engine::round::state::ActionRound::AlliedExtra(grant) => {
+                schedule::run_extra_round_player_phase(
+                    &self.fight,
+                    BattleAccess::new(
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        context,
+                    ),
+                    commands.iter().cloned(),
+                    device_operations,
+                    1,
+                    crate::engine::manager::emitter::UID,
+                    grant,
+                )
+            }
+            crate::engine::round::state::ActionRound::Standard => schedule::run_player_phase(
+                &self.fight,
+                BattleAccess::new(
+                    &mut self.managers,
+                    &pool,
+                    catalog,
+                    &mut self.determinism,
+                    context,
+                ),
+                commands.iter().cloned(),
+                device_operations,
+                1,
+                crate::engine::manager::emitter::UID,
             ),
-            commands.iter().cloned(),
-            device_operations,
-            1,
-            crate::engine::manager::emitter::UID,
-        )
+        }
         .map_err(|error| format!("{error:?}"))?;
         schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &player);
         let ended_by_player = battle_ended(&self.fight, &pool, &self.managers);
@@ -536,12 +555,16 @@ impl BattleRuntime {
                 schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &ai);
                 fight_steps.extend(project_result(ai, wire)?);
             }
+            let defender_settlement_context = crate::engine::skill::target::TargetContext {
+                defender_start_round: defender_context.defender_start_round,
+                ..settlement_context
+            };
             let after_ai_round_end = schedule::run_after_ai_round_end(
                 &mut self.managers,
                 &pool,
                 catalog,
                 &mut self.determinism,
-                settlement_context,
+                defender_settlement_context,
             )
             .map_err(|error| format!("{error:?}"))?;
             fight_steps.extend(project_result(after_ai_round_end, wire)?);
@@ -628,14 +651,28 @@ impl BattleRuntime {
                     .player
                     .recover_power(self.round_state.cur_round);
                 let round_start_refill = prep_refill_limit.round_start(&self.fight, &self.managers);
-                let started = schedule::settle_round_start(
-                    &mut self.managers,
-                    &pool,
-                    catalog,
-                    &mut self.determinism,
-                    context,
-                    &wave_entering_uids,
-                )
+                let started = match action_round {
+                    crate::engine::round::state::ActionRound::AlliedExtra(_) => {
+                        schedule::settle_extra_round_start(
+                            &mut self.managers,
+                            &pool,
+                            catalog,
+                            &mut self.determinism,
+                            context,
+                            &wave_entering_uids,
+                        )
+                    }
+                    crate::engine::round::state::ActionRound::Standard => {
+                        schedule::settle_round_start(
+                            &mut self.managers,
+                            &pool,
+                            catalog,
+                            &mut self.determinism,
+                            context,
+                            &wave_entering_uids,
+                        )
+                    }
+                }
                 .map_err(|error| format!("{error:?}"))?;
                 let next_deal_limit = round_start_refill.after_expiry(&started.steps.events);
                 schedule::sync_cycle_roster(

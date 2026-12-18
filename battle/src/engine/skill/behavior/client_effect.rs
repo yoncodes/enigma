@@ -15,15 +15,12 @@ impl BehaviorHandler for Handler {
         let operation = if behavior.raw_arity == 1 && effect_num == COPY_PREVIEW {
             RuleOp::CopyPreview { target_uid }
         } else {
-            RuleOp::EffectMarker {
+            RuleOp::EffectMarker(crate::engine::skill::rule::output::EffectMarker::new(
                 target_uid,
-                effect_type: sonettobuf::effect_type_enum::EffectType::Clienteffect as i32,
+                sonettobuf::effect_type_enum::EffectType::Clienteffect as i32,
                 effect_num,
-                effect_num1: None,
-                config_effect: behavior.spec.key.opcode,
-                reserve_id: None,
-                reserve_str: None,
-            }
+                behavior.spec.key.opcode,
+            ))
         };
         Some(vec![operation])
     }

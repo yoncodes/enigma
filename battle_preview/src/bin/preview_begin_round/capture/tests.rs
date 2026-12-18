@@ -67,6 +67,7 @@ fn session_timeline_splits_battles_and_assigns_cloth_to_the_next_round() {
                     request: files[2].clone(),
                     reply: None,
                 }],
+                ..Default::default()
             },
             CapturedRound {
                 index: 2,
@@ -77,6 +78,7 @@ fn session_timeline_splits_battles_and_assigns_cloth_to_the_next_round() {
                     request: files[5].clone(),
                     reply: None,
                 }],
+                ..Default::default()
             },
         ]
     );
@@ -373,4 +375,141 @@ fn groups_timestamped_replies_by_battle_and_orders_selected_rounds() {
     assert_eq!(battles[1].battle.rounds.len(), 1);
     assert_eq!(battles[1].replies, [(1, other)]);
     fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn session_timeline_pairs_qte_phases_with_cloth_offset() {
+    let files = [
+        "000101_StartDungeonReply.json",
+        "000102_EnterQTERoundRequest.json",
+        "000103_EnterQTERoundReply.json",
+        "000104_UseQTESkillRequest.json",
+        "000105_UseQTESkillReply.json",
+        "000106_UseClothSkillRequest.json",
+        "000107_UseClothSkillReply.json",
+        "000108_EnterQTERoundRequest.json",
+        "000109_EnterQTERoundReply.json",
+        "000110_UseQTESkillRequest.json",
+        "000111_UseQTESkillReply.json",
+        "000112_UseQTESkillRequest.json",
+        "000113_UseQTESkillReply.json",
+        "000114_BeginRoundRequest.json",
+        "000115_BeginRoundReply.json",
+    ]
+    .map(PathBuf::from);
+
+    let battles = split_session(&files);
+    let [battle] = battles.as_slice() else {
+        panic!("expected exactly one battle");
+    };
+    let [round] = battle.rounds.as_slice() else {
+        panic!("expected one round");
+    };
+    assert_eq!(round.cloth.len(), 1);
+    assert_eq!(
+        round.qtes,
+        vec![
+            CapturedQte {
+                enter_request: files[1].clone(),
+                enter_reply: Some(files[2].clone()),
+                skills: vec![CapturedQteSkill {
+                    request: files[3].clone(),
+                    reply: Some(files[4].clone()),
+                }],
+                after_cloth: 0,
+            },
+            CapturedQte {
+                enter_request: files[7].clone(),
+                enter_reply: Some(files[8].clone()),
+                skills: vec![
+                    CapturedQteSkill {
+                        request: files[9].clone(),
+                        reply: Some(files[10].clone()),
+                    },
+                    CapturedQteSkill {
+                        request: files[11].clone(),
+                        reply: Some(files[12].clone()),
+                    },
+                ],
+                after_cloth: 1,
+            },
+        ]
+    );
+}
+
+#[test]
+fn fixed_folder_recovers_qte_phases_from_common_capture() {
+    let root =
+        std::env::temp_dir().join(format!("enigma-common-qte-pairing-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let battle = root.join("decoded/Dungeon/Battle1");
+    let common = root.join("decoded/common");
+    fs::create_dir_all(&battle).unwrap();
+    fs::create_dir_all(&common).unwrap();
+
+    fs::write(
+        battle.join("StartDungeonReply.json"),
+        r#"{"round":{"curRound":1}}"#,
+    )
+    .unwrap();
+    fs::write(battle.join("BeginRoundRequest_1.json"), r#"{"opers":[]}"#).unwrap();
+    let round_reply = battle.join("BeginRoundReply_1.json");
+    fs::write(&round_reply, r#"{"round":{"curRound":1}}"#).unwrap();
+    fs::write(battle.join("UseClothSkillRequest_1.json"), r#"{"type":9}"#).unwrap();
+    fs::write(
+        battle.join("UseClothSkillReply_1.json"),
+        r#"{"round":{"curRound":1}}"#,
+    )
+    .unwrap();
+
+    fs::write(
+        common.join("000101_StartDungeonReply.json"),
+        r#"{"round":{"curRound":1}}"#,
+    )
+    .unwrap();
+    fs::write(
+        common.join("000102_UseClothSkillRequest.json"),
+        r#"{"type":9}"#,
+    )
+    .unwrap();
+    fs::write(
+        common.join("000103_UseClothSkillReply.json"),
+        r#"{"round":{"curRound":1}}"#,
+    )
+    .unwrap();
+    let enter_req = common.join("000104_EnterQTERoundRequest.json");
+    let enter_rep = common.join("000105_EnterQTERoundReply.json");
+    let skill_req = common.join("000106_UseQTESkillRequest.json");
+    let skill_rep = common.join("000107_UseQTESkillReply.json");
+    fs::write(&enter_req, "{}").unwrap();
+    fs::write(&enter_rep, r#"{"round":{"fightStep":[]}}"#).unwrap();
+    fs::write(&skill_req, r#"{"fromId":-1,"toId":-5}"#).unwrap();
+    fs::write(&skill_rep, r#"{"round":{"fightStep":[]}}"#).unwrap();
+    fs::write(
+        common.join("000108_BeginRoundRequest.json"),
+        r#"{"opers":[]}"#,
+    )
+    .unwrap();
+    fs::write(
+        common.join("000109_BeginRoundReply.json"),
+        r#"{"round":{"curRound":1}}"#,
+    )
+    .unwrap();
+
+    let captured = CapturedBattle::from_folder(&round_reply).unwrap();
+    assert_eq!(captured.rounds.len(), 1);
+    assert_eq!(
+        captured.rounds[0].qtes,
+        vec![CapturedQte {
+            enter_request: enter_req,
+            enter_reply: Some(enter_rep),
+            skills: vec![CapturedQteSkill {
+                request: skill_req,
+                reply: Some(skill_rep),
+            }],
+            after_cloth: 1,
+        }]
+    );
+
+    fs::remove_dir_all(root).unwrap();
 }

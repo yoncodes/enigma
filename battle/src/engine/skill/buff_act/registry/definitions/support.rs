@@ -87,6 +87,7 @@ buff_act_definitions! {
         references: buff_act::team_per_power_add_buff::references,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1085, "TeamPerPowerAddBuff"), &[EffectType::None as i32]));
     (1086, "ToothFairyFantasy") => ToothFairyFantasy,
+        recurring_round_start: RecurringRoundStart::AfterReactionDuration,
         scoped_runtime: buff_act::fantasy::rule_ops,
         supports: buff_act::fantasy::supports,
         parser: buff_act::fantasy::parse,
@@ -94,7 +95,7 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1086, "ToothFairyFantasy"), &[EffectType::None as i32]));
     (1087, "EmitterExtraDamage") => EmitterExtraDamage,
         event: EventKind::SkillAction, phase: HitPassives, source: Applier, actor: OpposingTeam,
-        runtime: |context| buff_act::emitter_extra_damage::rule_ops(context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::emitter_extra_damage::rule_ops(context.subscriber, context.event?),
         supports: buff_act::emitter_extra_damage::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1087, "EmitterExtraDamage"), &[]));
     (1092, "EmitterChangeDmgType") => EmitterChangeDmgType,
@@ -109,7 +110,7 @@ buff_act_definitions! {
         setup: [RoundStart(2)],
         setup_handler: |context| buff_act::team_immunity_times::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: buff_act::team_immunity_times::supports, initial_state: SecondArgument,
-        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1126, "TeamImmunityTimes"), &[EffectType::None as i32]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1126, "TeamImmunityTimes"), &[EffectType::None as i32]).with_initial_state_refresh_projection());
     (1102, "ToughnessRecover") => ToughnessRecover,
         effect_time_subscription: false, events: [EventKind::ToughnessBroken],
         setup: [RoundStartCondition(100)],
@@ -122,13 +123,13 @@ buff_act_definitions! {
     (1127, "TeamExElectricTransConsumeValueAttr") => TeamExElectricTransConsumeValueAttr,
         effect_time_subscription: false, stat_read: OnGrant,
         supports: buff_act::electric_transform::supports_team_attribute, state_consumer: true, initial_state: GrantValue,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1127, "TeamExElectricTransConsumeValueAttr"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1127, "TeamExElectricTransConsumeValueAttr"), &[EffectType::Attr as i32]));
     (1128, "RecordTeamExElectricTransConsumeValue") => RecordTeamExElectricTransConsumeValue,
         effect_time_subscription: false,
         supports: buff_act::electric_transform::supports_record, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1128, "RecordTeamExElectricTransConsumeValue"), &[EffectType::None as i32]));
     (1129, "ExtraValueElectricTransform") => ExtraValueElectricTransform,
         effect_time_subscription: false,
-        supports: buff_act::electric_transform::supports_extra_value, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1129, "ExtraValueElectricTransform"), &[EffectType::None as i32]));
+        supports: buff_act::electric_transform::supports_extra_value, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(1129, "ExtraValueElectricTransform"), &[EffectType::None as i32]));
     (1130, "DeviceCostReduce") => DeviceCostReduce,
         effect_time_subscription: false,
         supports: buff_act::device_cost_reduce::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1130, "DeviceCostReduce"), &[EffectType::None as i32]));

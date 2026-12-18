@@ -10,12 +10,18 @@ use crate::engine::skill::rule::{CommandOrigin, DefinitionKey};
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct DirectCriticals {
     pub(crate) damage: bool,
+    pub(crate) primary_damage: bool,
+    pub(crate) origin_damage: bool,
     pub(crate) heal: bool,
 }
 
 impl DirectCriticals {
     pub(crate) fn count(self) -> i32 {
         i32::from(self.damage) + i32::from(self.heal)
+    }
+
+    pub(crate) fn count_with_origin(self) -> i32 {
+        i32::from(self.primary_damage) + i32::from(self.origin_damage) + i32::from(self.heal)
     }
 }
 
@@ -41,6 +47,7 @@ pub enum SkillExecutionMode {
     #[default]
     Nested,
     Direct,
+    ExtraRound,
     NestedExtra,
     Active,
     Synchronization,
@@ -55,6 +62,7 @@ impl SkillExecutionMode {
             self,
             Self::Active
                 | Self::Direct
+                | Self::ExtraRound
                 | Self::Synchronization
                 | Self::DirectBig
                 | Self::Device
@@ -241,7 +249,6 @@ pub enum SkillTrigger {
     #[default]
     None,
     Inherited,
-    AssassinationReward,
     UltimateRepeat,
     RoundEndHeal,
     Explicit(i32),
@@ -491,6 +498,7 @@ pub struct SkillModifiers {
     pub attack_attributes: Vec<(AttrId, i32)>,
     pub caster_attack_bonus: i32,
     pub caster_penetration: i32,
+    pub origin_damage_rate_bonus: i32,
     pub shared_attack_attributes: Vec<(AttrId, i32)>,
     pub redirected_damage_targets: Vec<i64>,
     pub force_critical: bool,
@@ -534,6 +542,9 @@ impl SkillModifiers {
             .caster_attack_bonus
             .saturating_add(other.caster_attack_bonus);
         self.caster_penetration += other.caster_penetration;
+        self.origin_damage_rate_bonus = self
+            .origin_damage_rate_bonus
+            .saturating_add(other.origin_damage_rate_bonus);
         self.shared_attack_attributes
             .append(&mut other.shared_attack_attributes);
         for target_uid in other.redirected_damage_targets {

@@ -410,10 +410,10 @@ fn captured_choice_resolves_by_card_identity_not_stale_hand_index() {
             hand_index: 7,
             target_uid: Some(-1),
             chosen_skill_id: None,
-            choice: Some(CardPlayChoice {
+            choice: Some(Box::new(CardPlayChoice {
                 source: card(100),
                 played: card(101),
-            }),
+            })),
             recorded_skill: None,
         }))
         .unwrap();

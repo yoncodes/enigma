@@ -37,6 +37,13 @@ impl std::ops::Deref for SkillEffectStartedEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuffAddedTotals {
+    pub owner_total: i32,
+    pub team_total: Option<i32>,
+    pub owner_type_total: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffChangeEvent {
     pub source_uid: i64,
     pub target_uid: i64,
@@ -44,13 +51,20 @@ pub struct BuffChangeEvent {
     pub buff_id: i32,
     pub before_amount: i32,
     pub after_amount: i32,
-    pub added_type_total: Option<i32>,
+    pub added_totals: Option<BuffAddedTotals>,
     pub act_id: i32,
     pub act_value: i32,
     pub replaced_fixed_max_hp: Option<i32>,
     pub replaced_buff_id: Option<i32>,
     pub depleted_by: Option<BuffDepletion>,
     pub expiry: BuffExpiry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectBuffAddition {
+    pub target_uid: i64,
+    pub buff_uid: i64,
+    pub buff_id: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -424,6 +438,12 @@ pub enum BattleEvent {
         delta: i32,
         after: i32,
     },
+    QteRoundEnter {
+        team_type: i32,
+    },
+    QteRoundExit {
+        team_type: i32,
+    },
     Kind(EventKind),
 }
 
@@ -499,6 +519,8 @@ impl BattleEvent {
             | Self::BuffsSettled(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
+            | Self::QteRoundEnter { .. }
+            | Self::QteRoundExit { .. }
             | Self::Kind(_) => None,
         }
     }
@@ -548,6 +570,8 @@ impl BattleEvent {
             | Self::BuffsSettled(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
+            | Self::QteRoundEnter { .. }
+            | Self::QteRoundExit { .. }
             | Self::Kind(_) => None,
         }
     }
@@ -605,6 +629,8 @@ impl BattleEvent {
                 }
             },
             Self::BloodtitheChanged { .. } => EventKind::BloodtitheChanged,
+            Self::QteRoundEnter { .. } => EventKind::QteRoundEnter,
+            Self::QteRoundExit { .. } => EventKind::QteRoundExit,
             Self::Kind(kind) => *kind,
         }
     }
@@ -656,7 +682,7 @@ mod tests {
             buff_id: 30,
             before_amount: 1,
             after_amount: 2,
-            added_type_total: None,
+            added_totals: None,
             act_id: 0,
             act_value: 0,
             replaced_fixed_max_hp: None,

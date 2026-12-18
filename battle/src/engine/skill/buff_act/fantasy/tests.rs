@@ -291,3 +291,34 @@ fn depleted_teeth_report_zero_before_removal() {
     assert_eq!(removed.unwrap().buff.layer, Some(0));
     assert!(!managers.buff.has_buff_id(10, 30530201));
 }
+
+#[test]
+fn tooth_fairy_fantasy_routes_to_after_reaction_duration_lane() {
+    use crate::engine::event::{
+        dispatcher::{ReactionLane, RoundStartBuffLane},
+        subscription::ReactionTiming,
+    };
+
+    let before = ReactionLane::RoundStart(RoundStartBuffLane::BeforeReactionDuration);
+    let after = ReactionLane::RoundStart(RoundStartBuffLane::AfterReactionDuration);
+    let all_before = ReactionLane::RoundStart(RoundStartBuffLane::AllBeforeSettlement);
+
+    assert!(!before.accepts_buff_act(
+        1086,
+        "ToothFairyFantasy",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(after.accepts_buff_act(
+        1086,
+        "ToothFairyFantasy",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(all_before.accepts_buff_act(
+        1086,
+        "ToothFairyFantasy",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+}

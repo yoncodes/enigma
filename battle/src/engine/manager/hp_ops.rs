@@ -20,6 +20,7 @@ pub(super) struct HpPlan {
 struct ShareHurtPlan {
     consume: BuffPlan,
     shares: Vec<hp::HpCommand>,
+    damage_from: hp::HurtDamageFromType,
 }
 
 struct LeechPlan {
@@ -99,6 +100,7 @@ impl BattleManagers {
             injury_bank: commit.injury_bank,
             before_hp_markers: commit.before_hp_markers,
             after_hp_markers: commit.after_hp_markers,
+            parent_after_hp_markers: commit.parent_after_hp_markers,
             shield_counter_credits: commit.shield_counter_credits,
             indicator,
         }
@@ -139,16 +141,41 @@ impl BattleManagers {
             share_spent,
             &mut command,
         )?;
-        let share = if let hp::HpCommand::Damage(damage)
-        | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
-            && let Some(split) = crate::engine::skill::buff_act::share_hurt::plan(
-                &self.buff,
-                hp,
-                &self.entity,
-                damage,
-                share_spent,
-            ) {
-            damage.amount = split.holder_amount;
+        let split = match &mut command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+                let split = crate::engine::skill::buff_act::share_hurt::plan(
+                    &self.buff,
+                    hp,
+                    &self.entity,
+                    damage,
+                    share_spent,
+                );
+                if let Some(split) = &split {
+                    damage.amount = split.holder_amount;
+                }
+                split
+            }
+            hp::HpCommand::Lose(loss) => {
+                let split = crate::engine::skill::buff_act::share_hurt::plan_loss(
+                    &self.buff,
+                    hp,
+                    &self.entity,
+                    loss,
+                    share_spent,
+                );
+                if let Some(split) = &split {
+                    loss.amount = split.holder_amount;
+                    if let Some(hurt) = loss.hurt.as_mut()
+                        && hurt.display_amount.is_some()
+                    {
+                        hurt.display_amount = Some(split.holder_amount);
+                    }
+                }
+                split
+            }
+            _ => None,
+        };
+        let share = if let Some(split) = split {
             *share_spent.entry(split.buff_uid).or_default() += 1;
             let shares = split
                 .shares
@@ -163,6 +190,7 @@ impl BattleManagers {
                     .plan_buff(split.consume, None)
                     .map_err(|_| hp::HpCommandError::InvalidShareHurtState)?,
                 shares,
+                damage_from: split.damage_from,
             })
         } else {
             None
@@ -227,9 +255,9 @@ impl BattleManagers {
                     damage.target_uid,
                 )
                 .is_some()
-                || self.buff.has_buff_act_kind(
+                || crate::engine::skill::buff_act::lost_hp_to_fake_hp::held(
+                    &self.buff,
                     damage.target_uid,
-                    crate::engine::skill::buff_act::registry::BuffActKind::LostHpToFakeHp,
                 )
                 || !self
                     .team_shared_shield_plans(hp, damage.target_uid, target_count)
@@ -377,7 +405,9 @@ impl BattleManagers {
         if let Some(state) = &plan.foundation_counter {
             self.commit_buff(state.buff.clone());
         }
-        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
+        if let ripple::Preparation::ConsumeSkill(ripple)
+        | ripple::Preparation::ConsumeBuffLoss(ripple) = &plan.ripple
+        {
             self.commit_buff(ripple.reset.clone());
         }
         for share in plan.share.iter().flat_map(|share| &share.shares) {
@@ -388,7 +418,9 @@ impl BattleManagers {
         if let Some(shield_break) = &plan.shield_break {
             self.commit_buff(shield_break.clone());
         }
-        if let ripple::Preparation::Consume(ripple) = &plan.ripple {
+        if let ripple::Preparation::ConsumeSkill(ripple)
+        | ripple::Preparation::ConsumeBuffLoss(ripple) = &plan.ripple
+        {
             self.commit_buff(ripple.remove.clone());
         }
     }
@@ -396,13 +428,20 @@ impl BattleManagers {
     pub(super) fn commit_hp(&mut self, plan: HpPlan) -> HpCommit {
         let settlement = plan.settlement();
         let mut before_hp_markers = Vec::new();
+        let mut parent_after_hp_markers = Vec::new();
         let immune = matches!(plan.ripple, ripple::Preparation::Immune);
-        let ripple_expiry = if let ripple::Preparation::Consume(ripple) = plan.ripple {
-            self.commit_buff(ripple.reset);
-            before_hp_markers.push(ripple.marker);
-            Some(ripple.remove)
-        } else {
-            None
+        let ripple_expiry = match plan.ripple {
+            ripple::Preparation::ConsumeSkill(ripple) => {
+                self.commit_buff(ripple.reset);
+                before_hp_markers.push(ripple.marker);
+                Some(ripple.remove)
+            }
+            ripple::Preparation::ConsumeBuffLoss(ripple) => {
+                self.commit_buff(ripple.reset);
+                parent_after_hp_markers.push(ripple.marker);
+                Some(ripple.remove)
+            }
+            ripple::Preparation::Unchanged | ripple::Preparation::Immune => None,
         };
         if let Some(state) = plan.foundation_counter {
             self.commit_buff(state.buff);
@@ -438,7 +477,11 @@ impl BattleManagers {
                     changes
                 })
                 .collect();
-            Box::new(hp::SharedHurt { consumed, shares })
+            Box::new(hp::SharedHurt {
+                consumed,
+                shares,
+                damage_from: share.damage_from,
+            })
         });
         let toughness = match plan.command {
             hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
@@ -455,9 +498,9 @@ impl BattleManagers {
         };
         if let Some(crossing) = toughness
             && crossing.point_delta > 0
-            && self.buff.has_buff_act_kind(
+            && crate::engine::skill::buff_act::toughness::records_overflow(
+                &self.buff,
                 crossing.target_uid,
-                crate::engine::skill::buff_act::registry::BuffActKind::ToughnessOverflowRecord,
             )
         {
             self.toughness.record_crossing(crossing);
@@ -474,6 +517,22 @@ impl BattleManagers {
             damage.hurt.display_amount.get_or_insert(damage.amount);
         }
         let mut changes = self.hp.commit_validated_command(command, settlement);
+        if immune
+            && changes.damage.is_none()
+            && changes.hp.is_none()
+            && let hp::HpCommand::Lose(loss) = command
+            && let Some(hurt) = loss.hurt
+        {
+            changes.damage = Some(hp::DamageRecord {
+                amount: 0,
+                config_effect: loss.config_effect,
+                effect_kind: hp::DamageEffectKind::Genesis,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt,
+            });
+        }
         changes.damage_immunity = immune.then_some(hp::DamageImmunity::RippleBalance);
         changes.fake_hp_consumed = plan.fake_hp.map(|plan| plan.consumption);
         changes.toughness = toughness;
@@ -513,6 +572,7 @@ impl BattleManagers {
             shield_counter_credits: plan.shield_counter_credits,
             before_hp_markers,
             after_hp_markers,
+            parent_after_hp_markers,
         }
     }
 
@@ -557,19 +617,13 @@ impl BattleManagers {
             .buff
             .active_features(hp)
             .into_iter()
-            .filter(|feature| {
-                feature.team_type == team
-                    && feature.owner_alive
-                    && crate::engine::skill::buff_act::is_kind(
-                        feature,
-                        crate::engine::skill::buff_act::registry::BuffActKind::TeamShareShield,
-                    )
-            })
+            .filter(|feature| feature.team_type == team && feature.owner_alive)
             .filter_map(|feature| {
-                let block_rate = crate::engine::skill::buff_act::team_share_shield::block_rate(
-                    feature.values.get(1..)?,
-                    target_count,
-                )?;
+                let block_rate =
+                    crate::engine::skill::buff_act::team_share_shield::feature_block_rate(
+                        &feature,
+                        target_count,
+                    )?;
                 let buff_act_id = feature.act_id()?;
                 let current = self
                     .buff

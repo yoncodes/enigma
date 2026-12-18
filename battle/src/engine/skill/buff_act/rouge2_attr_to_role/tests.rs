@@ -209,7 +209,7 @@ fn hp_rule_shifts_current_and_max_on_add_and_remove() {
             buff_id: 108_300_003,
             before_amount: 1,
             after_amount: 0,
-            added_type_total: None,
+            added_totals: None,
             act_id: ACT_ID,
             act_value,
             replaced_fixed_max_hp: None,
@@ -243,7 +243,7 @@ fn configured_transaction_emits_one_hp_change_and_five_ordered_markers() {
         buff_id: 108_300_003,
         before_amount: 0,
         after_amount: 1,
-        added_type_total: None,
+        added_totals: None,
         act_id: 0,
         act_value: 0,
         replaced_fixed_max_hp: None,
@@ -264,7 +264,12 @@ fn configured_transaction_emits_one_hp_change_and_five_ordered_markers() {
     ));
     assert!(ops[2..].iter().all(|(_, op)| matches!(
         op,
-        RuleOp::BuffFeatureMarker { effect_type, effect_num: 0, buff_act_id: 0, .. }
+        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+            effect_type,
+            effect_num: 0,
+            buff_act_id: 0,
+            ..
+        })
             if *effect_type == sonettobuf::effect_type_enum::EffectType::None as i32
     )));
 }

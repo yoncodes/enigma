@@ -149,7 +149,12 @@ impl BuffPolicy {
             definition.uses_shared_type_family() && definition.status != BuffStatus::Shield;
         let keep_existing_type_family = definition.keeps_existing_type_family();
         let type_family_match = shared_type_replacement || keep_existing_type_family;
-        let separate_copies = !type_family_match && definition.reapplies_as_new();
+        let keep_existing_timed_channel = definition.retains_existing_timed_channel();
+        let keep_existing_timed_hidden_marker = definition.retains_existing_timed_hidden_marker();
+        let separate_copies = !type_family_match
+            && !keep_existing_timed_channel
+            && !keep_existing_timed_hidden_marker
+            && definition.reapplies_as_new();
         let storage = Self::storage_for(definition, separate_copies);
         let match_existing = if type_family_match {
             ExistingBuffMatch::SharedTypeFamily
@@ -168,7 +173,10 @@ impl BuffPolicy {
         } else {
             ExistingBuffMatch::SameId
         };
-        let on_duplicate = if keep_existing_type_family {
+        let on_duplicate = if keep_existing_type_family
+            || keep_existing_timed_channel
+            || keep_existing_timed_hidden_marker
+        {
             DuplicateGrant::KeepExisting
         } else if separate_copies {
             DuplicateGrant::AddSeparateCopy
@@ -212,7 +220,8 @@ impl BuffPolicy {
                 normal_reservations_before_reapply: definition.normal_reservations_before_reapply(),
                 normal_reservations_after_first_apply: definition
                     .normal_reservations_after_first_apply(),
-                reserve_normal_on_kept_reapply: definition.reserves_normal_uid_on_kept_reapply(),
+                reserve_normal_on_kept_reapply:
+                    super::uid_policy::reserves_normal_uid_on_kept_reapply(definition),
                 reserve_after_first_apply: definition.reserves_child_after_first_apply(),
                 reserve_before_explicit_layer_apply: definition
                     .reserves_child_before_explicit_layer_apply(),

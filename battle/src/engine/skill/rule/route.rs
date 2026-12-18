@@ -97,7 +97,7 @@ pub enum RouteError {
     },
     UnsupportedConditionBehavior {
         condition: DefinitionKey,
-        required: DefinitionKey,
+        required: &'static [DefinitionKey],
     },
     MissingConditionDriver {
         condition: DefinitionKey,
@@ -284,12 +284,14 @@ fn compile_branch(
                     type_name: condition.type_name.clone(),
                 }
             })?;
-        if let Some(required) = definition.required_behavior
-            && Some(required) != options.behavior
+        if !definition.required_behaviors.is_empty()
+            && !options
+                .behavior
+                .is_some_and(|behavior| definition.required_behaviors.contains(&behavior))
         {
             return Err(RouteError::UnsupportedConditionBehavior {
                 condition: definition.key,
-                required,
+                required: definition.required_behaviors,
             });
         }
         if definition.strict_arguments

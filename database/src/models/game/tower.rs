@@ -85,6 +85,7 @@ impl From<HeroInfo> for sonettobuf::HeroNo {
             hero_id: Some(h.hero_id),
             equip_uid: h.equip_uids,
             trial_id: Some(h.trial_id),
+            skin_id: None,
         }
     }
 }

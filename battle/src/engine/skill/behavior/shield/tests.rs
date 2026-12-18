@@ -232,3 +232,69 @@ fn team_share_behavior_keeps_its_exact_shield_scope() {
         super::super::registry::OutputOwner::SetupParent
     );
 }
+
+#[test]
+fn supply_shield_60183_preserves_existing_carrier_duration() {
+    crate::test_support::init_config();
+    let behavior = ParsedBehavior::new(
+        60183,
+        "SupplyShield2",
+        vec![31170002, 102, 1500, 0, 102, 6500],
+    );
+    let mut managers = BattleManagers::seeded(&sonettobuf::Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                shield_value: Some(1_500),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(31170002),
+                    from_uid: Some(10),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31170121,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    let [RuleOp::Command(BattleCommand::Shield(command))] = ops.as_slice() else {
+        panic!("expected one shield command");
+    };
+    assert_eq!(command.carrier_duration, ShieldCarrierDuration::Preserve);
+
+    let changes = crate::engine::manager::shield::execute(&mut managers, *command).unwrap();
+    assert!(changes.buff.is_none());
+    assert_eq!(managers.buff.snapshot(10, 50).unwrap().duration, Some(1));
+    assert_eq!(managers.hp.shield(10), 3_000);
+}

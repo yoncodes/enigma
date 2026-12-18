@@ -65,15 +65,12 @@ pub(super) fn conduit_power_up_ops(
             skill_id: context.active_skill_id,
             power_ids: args.consumed_power_ids,
         })),
-        RuleOp::EffectMarker {
-            target_uid: context.source_uid,
-            effect_type: sonettobuf::effect_type_enum::EffectType::Twinspowerupcount as i32,
-            effect_num: spent,
-            effect_num1: None,
-            config_effect: behavior.spec.key.opcode,
-            reserve_id: None,
-            reserve_str: None,
-        },
+        RuleOp::EffectMarker(crate::engine::skill::rule::output::EffectMarker::new(
+            context.source_uid,
+            sonettobuf::effect_type_enum::EffectType::Twinspowerupcount as i32,
+            spent,
+            behavior.spec.key.opcode,
+        )),
     ])
 }
 

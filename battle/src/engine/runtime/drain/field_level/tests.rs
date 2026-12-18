@@ -106,7 +106,7 @@ fn recipient_reward_follows_the_field_level_skill() {
         BattleEvent::BuffAdded(gain) | BattleEvent::BuffChanged(gain)
             if gain.buff_id == 31350131 =>
         {
-            gain.added_type_total
+            gain.added_totals.map(|totals| totals.owner_type_total)
         }
         _ => None,
     });
@@ -276,7 +276,11 @@ fn earlier_reward_group_finishes_before_the_next_reward() {
                     buff_id: 31350131,
                     before_amount: total - 5,
                     after_amount: total,
-                    added_type_total: Some(total),
+                    added_totals: Some(crate::engine::event::payload::BuffAddedTotals {
+                        owner_total: total,
+                        team_total: None,
+                        owner_type_total: total,
+                    }),
                     act_id: 0,
                     act_value: 0,
                     replaced_fixed_max_hp: None,
@@ -351,4 +355,89 @@ fn earlier_reward_group_finishes_before_the_next_reward() {
         _ => None,
     });
     assert!(order.eq(["reward", "death", "reward"]));
+}
+
+#[test]
+fn add_magic_circle_targets_subscriber_owner_when_granting_to_front_ally_first() {
+    crate::test_support::init_config();
+    let entity = |uid, position, model_id, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        model_id: Some(model_id),
+        team_type: Some(1),
+        current_hp: Some(100),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(11, 1, 3132, Vec::new()),
+                entity(10, 2, 3128, vec![31280141]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31280141], []);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let field = |operation| FieldCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(50019, "AddMagicCircle"),
+        },
+        team: 1,
+        operation,
+    };
+    let thresholds = vec![FieldThreshold {
+        level: 3,
+        progress: 100,
+        definition: FieldDefinition {
+            field_id: 30003,
+            duration: 3,
+        },
+    }];
+    managers
+        .execute_field(field(FieldOperation::DeployIfAbsent {
+            definition: FieldDefinition {
+                field_id: 30001,
+                duration: 3,
+            },
+            create_uid: 10,
+            initial_level: 1,
+            thresholds: thresholds.clone(),
+        }))
+        .unwrap();
+    managers
+        .execute_field(field(FieldOperation::ChangeProgress { delta: 100 }))
+        .unwrap();
+
+    let result = drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        Default::default(),
+        [super::RuleOp::Command(BattleCommand::Field(field(
+            FieldOperation::ResolveLevel { thresholds },
+        )))],
+    )
+    .unwrap();
+
+    assert!(managers.buff.has_buff_id(11, 31280116));
+    assert!(managers.buff.has_buff_id(10, 31280116));
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let step = steps
+        .iter()
+        .find_map(|step| crate::test_support::find_step(step, 31280141))
+        .expect("31280141 reaction step should project on level 3 upgrade");
+    assert_eq!(step.from_id, Some(10));
+    assert_eq!(step.to_id, Some(10));
 }

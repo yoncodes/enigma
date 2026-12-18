@@ -13,6 +13,7 @@ pub(super) struct Scope<'a> {
     pub(super) field_transfer_owner: Option<&'a [usize]>,
     pub(super) field_level_grant: Option<&'a super::super::field_level::Grant>,
     pub(super) current_skill: Option<(i64, i32, Option<i64>)>,
+    pub(super) ancestor_reactive_skills: &'a [(i64, i32)],
     pub(super) fanout_output_owner: OutputOwner,
     pub(super) layer_halo_fanout_output_owner: OutputOwner,
 }
@@ -41,6 +42,7 @@ pub(super) fn record(
         action_scope,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
         ..
@@ -121,6 +123,7 @@ pub(super) fn record(
                     action_path: action_scope.map(Vec::as_slice),
                     entry_halo_scope: Some(entry_halo_scope),
                     current_skill,
+                    ancestor_reactive_skills,
                 },
                 ReactionSelection {
                     include_attack_consumption: false,
@@ -169,7 +172,23 @@ pub(super) fn record(
             }
             _ => None,
         };
+        let fake_timeline = matches!(
+            &change,
+            crate::engine::runtime::change::BattleChange::Buff(changes)
+                if changes.is_wire_visible()
+                    && matches!(
+                        changes.decryption_key,
+                        Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
+                    )
+        );
         push_change(&mut result.frames, frame_path, change);
+        if fake_timeline {
+            crate::engine::runtime::record::push_frame_cue(
+                &mut result.frames,
+                frame_path,
+                crate::engine::runtime::record::RoundCue::FakeTimeline,
+            );
+        }
         if let Some(charge) = charge {
             push_change(
                 &mut result.frames,
@@ -281,6 +300,7 @@ pub(super) fn dispatch_after(
         action_scope,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
         field_transfer_owner,
         field_level_grant,
         ..
@@ -297,7 +317,26 @@ pub(super) fn dispatch_after(
     } = events;
     // AfterPublish reactions are partitioned by their declared release
     // lane; after-hit and after-action work stays action-scoped in state.
-    let mut reactions = if was_skill_action_started {
+    let mut reactions = if team_layer_settlements.is_empty() {
+        ReactionBatch::default()
+    } else {
+        super::team_buff_layers::reactions(
+            DrainAccess {
+                managers: &mut *managers,
+                pool,
+                catalog,
+                determinism: &mut *determinism,
+                result: &mut *result,
+                state: &mut *state,
+            },
+            scope,
+            team_layer_settlements,
+            terminal_owner_uids,
+        )?
+    };
+    let reaction_parent =
+        super::super::reaction_scope::parent_path(&result.frames, frame_path, event_scope, trigger);
+    reactions.append(if was_skill_action_started {
         started_after_reactions.unwrap_or_default()
     } else {
         dispatch_event_groups(
@@ -310,11 +349,12 @@ pub(super) fn dispatch_after(
             state,
             event_groups,
             EventFrame {
-                parent_path: event_scope,
+                parent_path: reaction_parent,
                 reuse_path: frame_path,
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: was_hp_batch,
@@ -327,22 +367,7 @@ pub(super) fn dispatch_after(
             death_groups,
             field_transfer_owner,
         )?
-    };
-    if !team_layer_settlements.is_empty() {
-        reactions.append(super::team_buff_layers::reactions(
-            DrainAccess {
-                managers,
-                pool,
-                catalog,
-                determinism,
-                result,
-                state,
-            },
-            scope,
-            team_layer_settlements,
-            terminal_owner_uids,
-        )?);
-    }
+    });
     super::super::field_level::bind_reactions(
         field_level_grant,
         action_scope.map(Vec::as_slice),
@@ -400,6 +425,7 @@ pub(super) fn dispatch_after(
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,
@@ -427,6 +453,7 @@ pub(super) fn dispatch_after(
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,

@@ -153,6 +153,7 @@ fn queued_reactions_preserve_dispatch_pass_order() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )

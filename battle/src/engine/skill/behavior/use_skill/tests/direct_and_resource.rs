@@ -803,7 +803,7 @@ fn direct_use_skill_does_not_use_a_captured_nested_target() {
 }
 
 #[test]
-fn direct_use_skill_two_preserves_the_configured_reinforced_subtype() {
+fn direct_use_skill_two_defers_extra_kind_to_invoked_skill() {
     let managers = crate::engine::manager::BattleManagers::default();
     let pool = TargetPool::default();
     let mut determinism = RoundDeterminism::default();
@@ -837,7 +837,7 @@ fn direct_use_skill_two_preserves_the_configured_reinforced_subtype() {
             if invocation.plan.skill_id == 30860143
                 && invocation.target
                     == crate::engine::skill::action::SkillTarget::Explicit(-1)
-                && invocation.extra_skill_kind == Some(ExtraSkillKind::Reinforced)
+                && invocation.extra_skill_kind.is_none()
     ));
 }
 

@@ -74,6 +74,27 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn is_layer_type(&self, buff_id: i32) -> bool {
+        super::super::BuffDefinition::configured(self.catalog().game_data(), buff_id)
+            .is_some_and(|definition| definition.is_layer_type())
+    }
+
+    pub fn direct_buff_addition(
+        &self,
+        change: &crate::engine::event::payload::BuffChangeEvent,
+        is_changed: bool,
+    ) -> Option<crate::engine::event::payload::DirectBuffAddition> {
+        let is_direct = !self.is_fanout_instance(change.target_uid, change.buff_uid)
+            && (!is_changed
+                || (change.after_amount > change.before_amount
+                    && !self.is_layer_type(change.buff_id)));
+        is_direct.then_some(crate::engine::event::payload::DirectBuffAddition {
+            target_uid: change.target_uid,
+            buff_uid: change.buff_uid,
+            buff_id: change.buff_id,
+        })
+    }
+
     pub(crate) fn command_owns_attribute_refresh_markers(&self, buff_id: i32) -> bool {
         super::super::BuffDefinition::configured(self.catalog().game_data(), buff_id)
             .is_some_and(|definition| definition.command_owns_attribute_refresh_markers())
