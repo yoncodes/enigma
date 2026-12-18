@@ -245,11 +245,24 @@ impl TargetResolver {
                 .team_type(source_uid)
                 .and_then(BattleRuleSide::from_id)
                 .map_or_else(Vec::new, |side| side.owner_uids().to_vec()),
-            TargetRule::Allies | TargetRule::AlliesPreservingSelection => {
+            TargetRule::Allies => {
                 if crate::engine::fight::rules::is_side_uid(source_uid) {
                     vec![source_uid]
                 } else {
                     uids(pool.allies(source_uid))
+                }
+            }
+            TargetRule::AlliesPreservingSelection => {
+                if crate::engine::fight::rules::is_side_uid(source_uid) {
+                    vec![source_uid]
+                } else {
+                    pool.allies(source_uid)
+                        .iter()
+                        .filter(|entity| {
+                            !pool.is_special(entity.uid) && !pool.is_reserve(entity.uid)
+                        })
+                        .map(|entity| entity.uid)
+                        .collect()
                 }
             }
             TargetRule::AssistBoss => {

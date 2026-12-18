@@ -193,6 +193,7 @@ pub struct TargetPool {
     assist_bosses: HashMap<i32, i64>,
     assist_boss_skills: Vec<(i64, Vec<i32>)>,
     reserve_uids: HashSet<i64>,
+    special_uids: HashSet<i64>,
     virtual_entities: Vec<TargetEntity>,
     // Roster order, so team-wide owner scopes resolve the same way on every run.
     teams: Vec<(i64, i32)>,
@@ -216,6 +217,8 @@ impl TargetPool {
         if let Some(team) = &fight.attacker {
             pool.reserve_uids
                 .extend(team.sub_entitys.iter().filter_map(|entity| entity.uid));
+            pool.special_uids
+                .extend(team.sp_entitys.iter().filter_map(|entity| entity.uid));
             for uid in team_identities(team).filter_map(|entity| entity.uid) {
                 pool.set_team(uid, 1);
             }
@@ -252,6 +255,8 @@ impl TargetPool {
         if let Some(team) = &fight.defender {
             pool.reserve_uids
                 .extend(team.sub_entitys.iter().filter_map(|entity| entity.uid));
+            pool.special_uids
+                .extend(team.sp_entitys.iter().filter_map(|entity| entity.uid));
             for uid in team_identities(team).filter_map(|entity| entity.uid) {
                 pool.set_team(uid, 2);
             }
@@ -314,6 +319,10 @@ impl TargetPool {
                 .reserve_uids
                 .iter()
                 .any(|uid| managers.entity.roster_lane(*uid) != Some(RosterLane::Reserve))
+            || self
+                .special_uids
+                .iter()
+                .any(|uid| managers.entity.roster_lane(*uid) != Some(RosterLane::Special))
     }
 
     fn is_attacker_main_lane(managers: &BattleManagers, entity: &TargetEntity) -> bool {
@@ -357,6 +366,7 @@ impl TargetPool {
             assist_bosses: self.assist_bosses.clone(),
             assist_boss_skills: self.assist_boss_skills.clone(),
             reserve_uids: HashSet::new(),
+            special_uids: HashSet::new(),
             virtual_entities: self.virtual_entities.clone(),
             teams: self.teams.clone(),
         };
@@ -435,6 +445,11 @@ impl TargetPool {
             .ordered_uids()
             .filter(|uid| managers.entity.roster_lane(*uid) == Some(RosterLane::Reserve))
             .collect();
+        pool.special_uids = managers
+            .entity
+            .ordered_uids()
+            .filter(|uid| managers.entity.roster_lane(*uid) == Some(RosterLane::Special))
+            .collect();
         let roster_order = managers
             .entity
             .ordered_uids()
@@ -509,6 +524,10 @@ impl TargetPool {
 
     pub fn is_reserve(&self, uid: i64) -> bool {
         self.reserve_uids.contains(&uid)
+    }
+
+    pub fn is_special(&self, uid: i64) -> bool {
+        self.special_uids.contains(&uid)
     }
 
     pub fn boss_allies(&self, source_uid: i64) -> Vec<i64> {
