@@ -210,7 +210,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
             condition: *condition,
             reason: RuleIssueReason::UnsupportedConditionBehavior {
                 condition: *condition,
-                required: *required,
+                required,
             },
         });
     }

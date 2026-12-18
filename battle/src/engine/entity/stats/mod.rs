@@ -693,12 +693,12 @@ pub(crate) fn equipment_crit_rate(
     equip_break_attr_row(game, equip_id, equip_level, break_level).map_or(0, |row| row.cri)
 }
 
-fn equip_break_attr_row<'a>(
-    game: &'a config::GameDB,
+fn equip_break_attr_row(
+    game: &config::GameDB,
     equip_id: i32,
     equip_level: i32,
     break_level: i32,
-) -> Option<&'a config::equip_break_attr::EquipBreakAttr> {
+) -> Option<&config::equip_break_attr::EquipBreakAttr> {
     let equip = game.equip.get(equip_id)?;
     let inferred = game
         .equip_break_cost
