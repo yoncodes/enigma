@@ -256,6 +256,39 @@ fn owner_incantation_rank_rejects_an_ally_action() {
 }
 
 #[test]
+fn owner_use_skill_wildcard_matches_all_non_extra_ranks_and_rejects_follow_ups() {
+    init_config();
+    let condition = ParsedCondition {
+        opcode: 659212,
+        type_name: "UseSkill".into(),
+        kind: ParsedConditionKind::UseSkillRank(vec![0]),
+        raw_args: vec!["0".into()],
+    };
+    let matches = |active_skill_source_uid, active_skill_rank, extra_skill_kind| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            None,
+            &TargetPool::default(),
+            TargetContext {
+                active_skill_source_uid,
+                active_skill_rank,
+                extra_skill_kind,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(10, 0, 0));
+    assert!(matches(10, 1, 0));
+    assert!(matches(10, 2, 0));
+    assert!(matches(10, 3, 0));
+    assert!(!matches(10, 0, 2));
+    assert!(!matches(11, 1, 0));
+}
+
+#[test]
 fn active_ally_use_requires_the_configured_caster() {
     use crate::engine::{
         runtime::determinism::RoundDeterminism,
