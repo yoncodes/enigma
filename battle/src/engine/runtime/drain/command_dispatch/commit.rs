@@ -89,6 +89,12 @@ pub(super) fn apply(
             action_path,
             crate::engine::skill::action::DirectCriticals {
                 damage: hp_changes.iter().any(|hit| hit.changes.critical_damage()),
+                primary_damage: hp_changes
+                    .iter()
+                    .any(|hit| hit.changes.critical_primary_damage()),
+                origin_damage: hp_changes
+                    .iter()
+                    .any(|hit| hit.changes.critical_origin_damage()),
                 heal: hp_changes.iter().any(|hit| hit.critical_heal()),
             },
         );

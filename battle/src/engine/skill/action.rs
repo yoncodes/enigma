@@ -10,12 +10,18 @@ use crate::engine::skill::rule::{CommandOrigin, DefinitionKey};
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct DirectCriticals {
     pub(crate) damage: bool,
+    pub(crate) primary_damage: bool,
+    pub(crate) origin_damage: bool,
     pub(crate) heal: bool,
 }
 
 impl DirectCriticals {
     pub(crate) fn count(self) -> i32 {
         i32::from(self.damage) + i32::from(self.heal)
+    }
+
+    pub(crate) fn count_with_origin(self) -> i32 {
+        i32::from(self.primary_damage) + i32::from(self.origin_damage) + i32::from(self.heal)
     }
 }
 

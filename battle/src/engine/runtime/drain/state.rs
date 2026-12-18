@@ -544,12 +544,16 @@ impl DrainState {
         action_path: &FramePath,
         criticals: DirectCriticals,
     ) {
-        if criticals.count() > 0 && self.open_actions.contains(action_path) {
+        if (criticals.count() > 0 || criticals.count_with_origin() > 0)
+            && self.open_actions.contains(action_path)
+        {
             let current = self
                 .direct_criticals
                 .entry(action_path.clone())
                 .or_default();
             current.damage |= criticals.damage;
+            current.primary_damage |= criticals.primary_damage;
+            current.origin_damage |= criticals.origin_damage;
             current.heal |= criticals.heal;
         }
     }

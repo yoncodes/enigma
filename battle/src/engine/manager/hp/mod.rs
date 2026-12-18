@@ -396,6 +396,24 @@ impl HpChanges {
                 .is_some_and(|hurt| hurt.is_crit)
     }
 
+    pub(crate) fn critical_primary_damage(&self) -> bool {
+        self.damage
+            .is_some_and(|record| record.effect_kind == DamageEffectKind::Critical)
+            || self.hp.and_then(|change| change.hurt).is_some_and(|hurt| {
+                hurt.is_crit
+                    && hurt.hurt_effect_type
+                        != sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+            })
+    }
+
+    pub(crate) fn critical_origin_damage(&self) -> bool {
+        self.hp.and_then(|change| change.hurt).is_some_and(|hurt| {
+            hurt.is_crit
+                && hurt.hurt_effect_type
+                    == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+        })
+    }
+
     /// Every HP change this commit made: ShareHurt shares first, then this change.
     pub fn with_shares(&self) -> impl Iterator<Item = &HpChanges> {
         self.shared_hurt
