@@ -330,7 +330,7 @@ condition_definitions! {
     [516101] "HasTargetCareerNum" => career::target_team_career_count, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [565104] "EnemyHighestTypeIdBuffCountMoreThan" => buff::enemy_highest_buff_type_at_least, predicate(&[]);
     [508208] "CareerCheck" => career::parse_career_check, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
-    [508212] "CareerCheck" => career::parse_career_check, event_trigger(EventKind::AllyAction, None);
+    [508212] "CareerCheck" => career::parse_career_check, skip_energy_cards(event_trigger(EventKind::AllyAction, None));
     [517010] "PerHasTargetCareer" => career::per_team_career_count, setup_route(SetupStage::OpeningSync, 0, &[]);
     [650002, 650102] "PerHasTargetCareerList" => career::parse_per_target_career_count, setup_route(SetupStage::EnterFight, 0, &[]);
     [621002] "CareerNatureHeroNum" => career::natural_ally_count, setup_route(SetupStage::EnterFight, 0, &[]);

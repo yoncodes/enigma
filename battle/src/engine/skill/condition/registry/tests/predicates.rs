@@ -425,6 +425,12 @@ fn active_skill_status_thresholds_use_inclusive_bounds() {
         SkillActionTriggerPolicy::SkipEnergyCards
     );
     assert_eq!(
+        find_key(508212, "CareerCheck")
+            .unwrap()
+            .skill_action_trigger,
+        SkillActionTriggerPolicy::SkipEnergyCards
+    );
+    assert_eq!(
         find_key(42203, "HasTypeBuffMoreThan")
             .unwrap()
             .reaction_frame_target,
