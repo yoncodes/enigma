@@ -501,7 +501,10 @@ impl BattleRuntime {
         let hero_sp_attributes = self.managers.hero_sp_attributes(&self.fight);
         let tuning_snapshot =
             skill_type == ClothSkillType::ClothSkill && fight_version == FightVersion::V7;
-        if tuning_snapshot || hero_sp_attributes != self.round_state.hero_sp_attributes {
+        if tuning_snapshot {
+            self.round_state.hero_sp_attributes = hero_sp_attributes.clone();
+            round.hero_sp_attributes.extend(hero_sp_attributes);
+        } else if hero_sp_attributes != self.round_state.hero_sp_attributes {
             self.round_state.hero_sp_attributes = hero_sp_attributes.clone();
             round.hero_sp_attributes = hero_sp_attributes;
         } else {

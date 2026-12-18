@@ -529,7 +529,10 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     );
     let universal = universal.round.unwrap();
     assert_eq!(universal.power, Some(59));
-    assert_eq!(universal.hero_sp_attributes, defender_snapshot);
+    assert_eq!(
+        universal.hero_sp_attributes,
+        [defender_snapshot.as_slice(), defender_snapshot.as_slice()].concat()
+    );
     assert_eq!(
         universal.ex_point_info,
         runtime.managers.ex_point_info(&runtime.fight)
@@ -653,7 +656,10 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         .round
         .unwrap();
     assert_eq!(redeal.power, Some(9));
-    assert_eq!(redeal.hero_sp_attributes, defender_snapshot);
+    assert_eq!(
+        redeal.hero_sp_attributes,
+        [defender_snapshot.as_slice(), defender_snapshot.as_slice()].concat()
+    );
     assert_eq!(
         redeal.ex_point_info,
         runtime.managers.ex_point_info(&runtime.fight)
