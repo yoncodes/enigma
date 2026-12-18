@@ -63,6 +63,7 @@ impl ProfileManager {
                 destiny_level: Some(hero.record.destiny_level),
                 destiny_stone: Some(hero.record.destiny_stone),
                 extra_str: Some(hero.record.extra_str),
+                role_badge_ids: Vec::new(),
             },
         )))
     }

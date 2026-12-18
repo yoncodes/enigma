@@ -155,7 +155,10 @@ pub(in crate::gm) async fn send_snapshot_pushes(
             state,
             data.user_id,
             CmdId::HeroHeroUpdatePushCmd,
-            HeroUpdatePush { hero_updates },
+            HeroUpdatePush {
+                hero_updates,
+                hide_hero_uids: Vec::new(),
+            },
         )
         .await?;
         let player_card = crate::logic::profile::ProfileManager::new(data.user_id)

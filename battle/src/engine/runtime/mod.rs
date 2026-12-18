@@ -567,6 +567,7 @@ impl BattleRuntime {
                     .buff
                     .added_history_for_owner(hero_uid)
                     .to_vec(),
+                qte_skill_use_count: None,
             })
             .collect()
     }

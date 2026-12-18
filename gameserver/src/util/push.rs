@@ -313,7 +313,10 @@ async fn send_rouge2_hero_gains(
             crate::logic::rouge::HeroRewardEvent::HeroChanged(hero_updates) => {
                 ctx.notify(
                     CmdId::HeroHeroUpdatePushCmd,
-                    HeroUpdatePush { hero_updates },
+                    HeroUpdatePush {
+                        hero_updates,
+                        hide_hero_uids: Vec::new(),
+                    },
                 )
                 .await?;
             }
@@ -649,7 +652,10 @@ pub async fn send_hero_updates(
 ) -> Result<(), AppError> {
     ctx.notify(
         CmdId::HeroHeroUpdatePushCmd,
-        HeroUpdatePush { hero_updates },
+        HeroUpdatePush {
+            hero_updates,
+            hide_hero_uids: Vec::new(),
+        },
     )
     .await?;
     send_player_card_info_push(ctx, player_id).await

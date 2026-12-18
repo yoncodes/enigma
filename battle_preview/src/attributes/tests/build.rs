@@ -228,6 +228,7 @@ fn sorted_updates_override_roster_build_metadata() {
         directory.join("HeroUpdatePush_2.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![later.clone()],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )
@@ -236,6 +237,7 @@ fn sorted_updates_override_roster_build_metadata() {
         directory.join("HeroUpdatePush_1.json"),
         serde_json::to_vec(&HeroUpdatePush {
             hero_updates: vec![earlier],
+            hide_hero_uids: Vec::new(),
         })
         .unwrap(),
     )

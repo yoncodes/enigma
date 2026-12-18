@@ -193,6 +193,7 @@ pub async fn load_battle_replay(
         records.push(sonettobuf::FightRoundOperRecord {
             cloth_skill_opers,
             opers,
+            qte_skill_opers: Vec::new(),
         });
     }
 

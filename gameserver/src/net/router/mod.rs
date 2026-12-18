@@ -12,15 +12,33 @@ use sonettobuf::{CmdId, ServerErrorInfoPush};
 
 //Todo! port from sonetto rs
 
+type DispatchFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), AppError>> + Send + 'a>>;
+
+#[inline(never)]
+fn box_handler<'a, F, Fut>(
+    handler: F,
+    ctx: &'a mut ConnectionContext,
+    packet: ClientPacket,
+) -> DispatchFuture<'a>
+where
+    F: FnOnce(&'a mut ConnectionContext, ClientPacket) -> Fut,
+    Fut: std::future::Future<Output = Result<(), AppError>> + Send + 'a,
+{
+    Box::pin(handler(ctx, packet))
+}
+
 macro_rules! dispatch {
     ($cmd_id:expr, $ctx:expr, $packet:expr, {
         $($variant:path => $handler:expr),* $(,)?
     }) => {
         match $cmd_id {
             $(
-                $variant => Box::pin($handler($ctx, $packet)).await,
+                $variant => box_handler($handler, $ctx, $packet),
             )*
-            v => Err(AppError::Cmd(CmdError::UnhandledCmd(v))),
+            v => Box::pin(std::future::ready(Err(AppError::Cmd(
+                CmdError::UnhandledCmd(v),
+            )))),
         }
     };
 }
@@ -60,11 +78,11 @@ pub async fn dispatch_command(ctx: &mut ConnectionContext, req: Vec<u8>) -> Resu
     }
 }
 
-async fn dispatch_registered_command(
-    ctx: &mut ConnectionContext,
+fn dispatch_registered_command<'a>(
+    ctx: &'a mut ConnectionContext,
     cmd_id: CmdId,
     req: ClientPacket,
-) -> Result<(), AppError> {
+) -> DispatchFuture<'a> {
     dispatch!(cmd_id, ctx, req, {
         CmdId::LoginCmd => system::on_login,
         CmdId::ReconnectCmd => system::on_reconnect,

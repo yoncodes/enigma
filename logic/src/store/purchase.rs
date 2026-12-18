@@ -66,6 +66,7 @@ pub(super) async fn buy_goods(
             goods_id,
             num,
             select_cost,
+            deduction_item_indices: Vec::new(),
         },
         rewards,
         material_changes,

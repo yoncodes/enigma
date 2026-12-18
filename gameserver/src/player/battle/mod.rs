@@ -633,6 +633,7 @@ impl ActiveBattle {
                 Some(Act229HeroNo {
                     hero_id,
                     equip_uids,
+                    skin_id: None,
                 })
             })
             .collect()
@@ -648,6 +649,7 @@ impl ActiveBattle {
                     .map(cloth_skill_oper_record)
                     .collect(),
                 opers: round.request.opers.clone(),
+                qte_skill_opers: Vec::new(),
             })
             .collect()
     }
