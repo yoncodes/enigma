@@ -256,7 +256,12 @@ async fn act128_end_routes_emit_the_current_run_score() {
         let score_push = score_push.expect("Activity 128 completion must emit EndDungeonPush");
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&score_push.extra_str.unwrap()).unwrap(),
-            serde_json::json!({ "score": run_score })
+            serde_json::json!({
+                "score": run_score,
+                "baseScore": run_score,
+                "ruleScore": 0,
+                "evaluate": "",
+            })
         );
         let task = pushes
             .iter()
@@ -355,7 +360,12 @@ async fn successful_act128_settlement_includes_the_current_run_score() {
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&settlement.end_dungeon.extra_str.unwrap())
             .unwrap(),
-        serde_json::json!({ "score": run_score })
+        serde_json::json!({
+            "score": run_score,
+            "baseScore": run_score,
+            "ruleScore": 0,
+            "evaluate": "",
+        })
     );
 }
 

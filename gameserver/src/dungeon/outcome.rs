@@ -10,7 +10,16 @@ pub enum FightResult {
 
 pub fn act128_score_extra(active: &ActiveBattle) -> Option<String> {
     configs::get().activity128_battle(active.episode_id, active.battle_id)?;
-    Some(serde_json::json!({ "score": active.runtime.activity_score() }).to_string())
+    let score = active.runtime.activity_score();
+    Some(
+        serde_json::json!({
+            "score": score,
+            "baseScore": score,
+            "ruleScore": 0,
+            "evaluate": "",
+        })
+        .to_string(),
+    )
 }
 
 pub async fn act128_score_dungeon_updates(
