@@ -1527,3 +1527,111 @@ fn reactive_skill_flushes_sibling_reactions_before_child_skill() {
         .collect::<Vec<_>>();
     assert_eq!(child_skills, vec![306601941, 434735]);
 }
+
+#[test]
+fn ally_action_212_reactions_run_before_late_ally_action_power_compare() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = SkillEffectCatalog::from_roots(db, [306601211, 306601941, 31170141], []);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    model_id: Some(3066),
+                    career: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(2_000),
+                        technic: Some(5_000),
+                        ..Default::default()
+                    }),
+                    power_infos: vec![sonettobuf::PowerInfo {
+                        power_id: Some(1),
+                        num: Some(5),
+                        max: Some(10),
+                    }],
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(900),
+                        buff_id: Some(306601611),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    passive_skill: vec![306601941],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    position: Some(2),
+                    model_id: Some(3117),
+                    career: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    power_infos: vec![sonettobuf::PowerInfo {
+                        power_id: Some(1),
+                        num: Some(0),
+                        max: Some(5),
+                    }],
+                    passive_skill: vec![31170141],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: [-1, -2]
+                .into_iter()
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(2),
+                    model_id: Some(1),
+                    career: Some(2),
+                    current_hp: Some(1_000_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: 10,
+        skill_id: 306601211,
+    });
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+    let result = crate::engine::runtime::drain::run_round_action(
+        crate::engine::runtime::drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let child_skills = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref()?.act_id)
+        .collect::<Vec<_>>();
+    assert_eq!(child_skills, vec![31170141, 306601941]);
+}

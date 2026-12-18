@@ -336,6 +336,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     }
     reactions.after_publish.extend(after_hit_settlements);
     for timing in [
+        ReactionTiming::LateAllyAction,
         ReactionTiming::AfterSettlement,
         ReactionTiming::AfterSkill,
         ReactionTiming::AfterHitSkills,
@@ -363,6 +364,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             ReactionTiming::AfterSharedHit => &mut reactions.shared_hit_skills,
             ReactionTiming::AfterAction => &mut reactions.after_action,
             ReactionTiming::Immediate
+            | ReactionTiming::LateAllyAction
             | ReactionTiming::AfterHitPassives
             | ReactionTiming::ReleasedTargetHit
             | ReactionTiming::AttackedSkills

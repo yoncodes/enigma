@@ -203,6 +203,10 @@ fn eureka_threshold_keeps_same_and_opposing_action_routes_distinct() {
                 phase: None,
             })
         );
+        assert_eq!(
+            find_key(opcode, "PowerCompare").map(|definition| definition.reaction_timing),
+            Some(ReactionTimingPolicy::Fixed(ReactionTiming::LateAllyAction))
+        );
     }
     assert_eq!(
         find_key(180212999, "PowerCompare").map(|definition| definition.skill_action_observer),

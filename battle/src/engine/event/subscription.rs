@@ -14,6 +14,7 @@ pub enum PublicationPhase {
 pub enum ReactionTiming {
     #[default]
     Immediate,
+    LateAllyAction,
     AfterSettlement,
     AfterSkill,
     AfterHitSkills,
