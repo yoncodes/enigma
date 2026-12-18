@@ -571,6 +571,61 @@ fn defender_action_phase_fight_progress_gate_keeps_its_exact_route_and_payload_o
 }
 
 #[test]
+fn round_end_progress_value_routes_1010302_to_round_end() {
+    use crate::engine::skill::effect::SkillEffectCatalog;
+
+    crate::test_support::init_config();
+    assert_eq!(
+        parse(
+            1010302,
+            "ProgressValue",
+            &["1".into(), "3".into(), "100".into()]
+        ),
+        Some(ParsedConditionKind::FightProgressValue {
+            progress_id: 1,
+            compare_code: 3,
+            threshold: 100,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["1".into(), "3".into()],
+        vec!["1".into(), "4".into(), "100".into()],
+        vec!["1".into(), "3".into(), "100".into(), "0".into()],
+    ] {
+        assert_eq!(parse(1010302, "ProgressValue", &invalid), None);
+    }
+    assert_eq!(
+        find_key(1010302, "ProgressValue").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::RoundEnd,
+            phase: None,
+        })
+    );
+    assert_eq!(
+        find_key(1010302, "ProgressValue").map(|definition| definition.reaction_frame_target),
+        Some(ReactionFrameTarget::Owner)
+    );
+
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [109400107], []);
+    assert!(
+        catalog.issues(109400107).is_empty(),
+        "unexpected catalog issues for 109400107: {:?}",
+        catalog.issues(109400107)
+    );
+    let effect = catalog.get(109400107).unwrap();
+    for slot in &effect.slots[1..=2] {
+        let subscriptions = slot.compiled_subscriptions().unwrap();
+        assert_eq!(subscriptions.len(), 1);
+        assert_eq!(subscriptions[0].event, EventKind::RoundEnd);
+        assert_eq!(
+            subscriptions[0].definition,
+            DefinitionKey::new(1010302, "ProgressValue")
+        );
+    }
+}
+
+#[test]
 fn no_buff_id_57201_allows_skill_rate_up_and_summon_while_rejecting_unproven_behaviors() {
     use crate::engine::skill::behavior::registry::{SKILL_RATE_UP_KEY, SUMMON_KEY};
     use crate::engine::skill::effect::{SkillEffectCatalog, catalog::RuleIssueReason};
