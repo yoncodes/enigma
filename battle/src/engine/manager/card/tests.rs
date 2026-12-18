@@ -1498,3 +1498,48 @@ fn card(uid: i64, skill_id: i32) -> CardInfo {
         ..Default::default()
     }
 }
+
+#[test]
+fn redeal_keep_ranks_preserves_slot_energy() {
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let slot_one = CardInfo {
+        energy: Some(5),
+        ..card(10, 31170111)
+    };
+    let slot_two = CardInfo {
+        energy: Some(2),
+        card_effect: Some(2),
+        ..card(20, 30530168)
+    };
+    let mut manager = CardManager::new(vec![slot_one, slot_two]);
+    manager.set_catalog(catalog);
+    manager.rank_up.insert((20, 306601111), 306601121);
+
+    let redealt = manager
+        .execute_command(CardCommand::ApplyRedealKeepRanks(CardRedealKeepRanks {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60012, "RedealCardKeepStar2"),
+            },
+            replacements: vec![
+                CardInfo {
+                    energy: None,
+                    ..card(10, 30530167)
+                },
+                CardInfo {
+                    energy: Some(0),
+                    ..card(20, 306601111)
+                },
+            ],
+        }))
+        .unwrap();
+
+    assert_eq!(redealt.kind, CardChangeKind::RedealtKeepRanks);
+    assert_eq!(redealt.after[0].skill_id, Some(30530167));
+    assert_eq!(redealt.after[0].energy, Some(5));
+    assert_eq!(redealt.after[1].skill_id, Some(306601121));
+    assert_eq!(redealt.after[1].energy, Some(2));
+}
