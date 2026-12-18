@@ -1,4 +1,6 @@
 #[cfg(test)]
+pub(crate) use critical::raw_chance as raw_crit_chance;
+#[cfg(test)]
 pub(crate) use resolve::DamageFraction;
 
 use crate::engine::{

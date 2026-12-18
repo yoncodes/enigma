@@ -14,6 +14,11 @@ buff_act_definitions! {
         transaction: buff_act::attr::transaction_rule_ops,
         replacement_publication: BeforePublish,
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(100, "Attr"), &[EffectType::Attr as i32]).with_attr_max_hp());
+    (101, "EquipAttr") => EquipAttr,
+        effect_time_subscription: false,
+        supports: buff_act::equip_attr::supports,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(101, "EquipAttr"), &[EffectType::Attr as i32]));
     (108, "Attr") => UltimateAttribute,
         effect_time_subscription: false,
         supports: buff_act::ultimate_attribute::supports,

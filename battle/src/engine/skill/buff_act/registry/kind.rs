@@ -27,6 +27,7 @@ pub enum BuffActKind {
     AddToTarget,
     AttackNumSplitEmitterNum,
     Attr,
+    EquipAttr,
     AttrOnlyCalDamageBasicAttacked,
     AttrAndLayerAttr,
     AttrAsHalo,

@@ -684,24 +684,43 @@ fn equip_bonus(game: &config::GameDB, input: &StatInputs) -> Stats {
     }
 }
 
-fn equip_break_bonus(game: &config::GameDB, input: &StatInputs, base: Stats) -> Stats {
-    let Some(equip) = game.equip.get(input.equip_id) else {
-        return Stats::default();
-    };
+pub(crate) fn equipment_crit_rate(
+    game: &config::GameDB,
+    equip_id: i32,
+    equip_level: i32,
+    break_level: i32,
+) -> i32 {
+    equip_break_attr_row(game, equip_id, equip_level, break_level).map_or(0, |row| row.cri)
+}
+
+fn equip_break_attr_row<'a>(
+    game: &'a config::GameDB,
+    equip_id: i32,
+    equip_level: i32,
+    break_level: i32,
+) -> Option<&'a config::equip_break_attr::EquipBreakAttr> {
+    let equip = game.equip.get(equip_id)?;
     let inferred = game
         .equip_break_cost
         .iter()
-        .filter(|row| row.rare == equip.rare && input.equip_level <= row.level)
+        .filter(|row| row.rare == equip.rare && equip_level <= row.level)
         .map(|row| row.break_level)
         .min()
         .unwrap_or_default();
-    let level = input.equip_break_level.max(inferred);
-    let Some(row) = game
-        .equip_break_attr
+    let level = break_level.max(inferred);
+    game.equip_break_attr
         .iter()
-        .filter(|row| row.id == input.equip_id && row.break_level <= level)
+        .filter(|row| row.id == equip_id && row.break_level <= level)
         .max_by_key(|row| row.break_level)
-    else {
+}
+
+fn equip_break_bonus(game: &config::GameDB, input: &StatInputs, base: Stats) -> Stats {
+    let Some(row) = equip_break_attr_row(
+        game,
+        input.equip_id,
+        input.equip_level,
+        input.equip_break_level,
+    ) else {
         return Stats::default();
     };
     let scale = |value: i32, base: i32| ((value as i64 * base as i64) / 1000) as i32;
