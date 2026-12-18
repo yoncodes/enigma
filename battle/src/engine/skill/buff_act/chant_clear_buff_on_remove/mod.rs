@@ -66,7 +66,7 @@ pub fn transaction_rule_ops(
             }
             ops.push((
                 feature.clone(),
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::EndChannel(BuffRemove {
                     origin,
                     target_uid: change.target_uid,
                     selector: BuffRemoveSelector::IdOrType(buff_or_type_id),

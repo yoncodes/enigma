@@ -216,6 +216,7 @@ buff_act_definitions! {
     (1175, "ChantClearBuffOnRemove") => ChantClearBuffOnRemove,
         effect_time_subscription: false,
         transactions: [EventKind::BuffRemoved],
+        frame: CausingFrame,
         transaction: buff_act::chant_clear_buff_on_remove::transaction_rule_ops,
         supports: buff_act::chant_clear_buff_on_remove::supports,
         parser: buff_act::chant_clear_buff_on_remove::parse_feature,

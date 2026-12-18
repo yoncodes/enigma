@@ -35,6 +35,14 @@ fn parses_single_and_comma_separated_clear_targets() {
 #[test]
 fn removing_hyper_velocity_clears_configured_buffs_by_id_or_type() {
     crate::test_support::init_config();
+    assert_eq!(
+        buff_act::registry::find(1175, "ChantClearBuffOnRemove")
+            .unwrap()
+            .runtime
+            .frame
+            .frame_scope,
+        buff_act::registry::RuntimeFrameScope::CausingFrame
+    );
     let origin = CommandOrigin {
         domain: RuleDomain::Lifecycle,
         key: DefinitionKey::new(0, "TestClearOnRemove"),
@@ -75,7 +83,22 @@ fn removing_hyper_velocity_clears_configured_buffs_by_id_or_type() {
         let ops = transaction_rule_ops(&managers, &event);
         assert_eq!(ops.len(), 3);
         for (_, op) in ops {
-            execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
+            assert!(matches!(
+                &op,
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::EndChannel(_)))
+            ));
+            let outcome = execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
+            let effects = outcome
+                .changes()
+                .iter()
+                .flat_map(|change| {
+                    crate::engine::packet::timeline::project_change_for_test(change).unwrap()
+                })
+                .collect::<Vec<_>>();
+            assert!(
+                effects.iter().all(|effect| effect.config_effect == Some(0)),
+                "expected config_effect=0 on EndChannel cleanup, got {effects:?}"
+            );
         }
 
         assert!(!managers.buff.has_buff_id(10, supercharger));
