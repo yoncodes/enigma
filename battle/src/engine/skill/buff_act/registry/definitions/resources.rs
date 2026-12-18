@@ -206,4 +206,19 @@ buff_act_definitions! {
     (1043, "Revive") => Revive,
         runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1043, "Revive"), &[EffectType::Cure as i32]));
+    (1174, "ChantAddBuffAndReplace") => ChantAddBuffAndReplace,
+        events: [EventKind::SmallRoundEnd],
+        recurring_round_start: RecurringRoundStart::AfterReactionDuration,
+        runtime: |context| buff_act::chant_add_buff_and_replace::rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::chant_add_buff_and_replace::supports,
+        references: buff_act::chant_add_buff_and_replace::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1174, "ChantAddBuffAndReplace"), &[EffectType::None as i32]));
+    (1175, "ChantClearBuffOnRemove") => ChantClearBuffOnRemove,
+        effect_time_subscription: false,
+        transactions: [EventKind::BuffRemoved],
+        transaction: buff_act::chant_clear_buff_on_remove::transaction_rule_ops,
+        supports: buff_act::chant_clear_buff_on_remove::supports,
+        parser: buff_act::chant_clear_buff_on_remove::parse_feature,
+        references: buff_act::chant_clear_buff_on_remove::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1175, "ChantClearBuffOnRemove"), &[EffectType::None as i32]));
 }

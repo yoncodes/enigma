@@ -490,6 +490,7 @@ pub struct SkillModifiers {
     pub attack_attributes: Vec<(AttrId, i32)>,
     pub caster_attack_bonus: i32,
     pub caster_penetration: i32,
+    pub origin_damage_rate_bonus: i32,
     pub shared_attack_attributes: Vec<(AttrId, i32)>,
     pub redirected_damage_targets: Vec<i64>,
     pub force_critical: bool,
@@ -533,6 +534,9 @@ impl SkillModifiers {
             .caster_attack_bonus
             .saturating_add(other.caster_attack_bonus);
         self.caster_penetration += other.caster_penetration;
+        self.origin_damage_rate_bonus = self
+            .origin_damage_rate_bonus
+            .saturating_add(other.origin_damage_rate_bonus);
         self.shared_attack_attributes
             .append(&mut other.shared_attack_attributes);
         for target_uid in other.redirected_damage_targets {

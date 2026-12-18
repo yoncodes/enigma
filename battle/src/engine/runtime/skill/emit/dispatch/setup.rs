@@ -446,6 +446,32 @@ pub(super) fn prepare<'a>(
     // effects; other additional-damage activations follow those effects.
     if active_phase == Some(SkillPhase::Immediate) && !execution.opening_effects_emitted {
         execution.opening_effects_emitted = true;
+        let has_origin_damage = effect.slots.iter().any(|slot| {
+            matches!(
+                slot.behavior.spec.kind,
+                behavior::classify::BehaviorKind::OriginDamage
+                    | behavior::classify::BehaviorKind::OriginDamageCanCrit
+            )
+        });
+        if has_origin_damage {
+            let (bonus, frames) =
+                crate::engine::skill::buff_act::real_hurt_rate_by_origin_dmg::collect_and_consume(
+                    managers,
+                    invocation.plan.source_uid,
+                );
+            execution.modifiers.origin_damage_rate_bonus = execution
+                .modifiers
+                .origin_damage_rate_bonus
+                .saturating_add(bonus);
+            for (frame_owner, ops) in frames {
+                outputs.extend(ops.into_iter().map(|op| SkillEmissionOp {
+                    op,
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: Some(frame_owner.clone()),
+                }));
+            }
+        }
         for activation in plan::LinkedDamagePlan::activations(invocation, managers, execution) {
             if has_row_damage && activation.pays_extra_action_cost {
                 outputs.extend(emit_additional_damage_activation(

@@ -17,6 +17,7 @@ pub(super) struct OriginRuntime<'a> {
     pub managers: &'a BattleManagers,
     pub pool: &'a TargetPool,
     pub performs_extra_action: bool,
+    pub origin_damage_rate_bonus: i32,
 }
 
 pub(super) fn amount(
@@ -233,4 +234,5 @@ fn genesis_multiplier(
         modifiers::GenesisSource::Direct,
     )
     .saturating_add(local)
+    .saturating_add(runtime.origin_damage_rate_bonus)
 }

@@ -117,6 +117,17 @@ impl Passive {
         for passive in &mut passives {
             passive.skill_id = super::skill::talent_exchange(passive.skill_id, &talents);
         }
+        Self::extend_qte_group_passives(
+            game,
+            &mut passives,
+            Destiny::qte_group_id(
+                game,
+                hero.hero_id,
+                hero.ex_skill_level,
+                hero.destiny_stone,
+                hero.destiny_rank,
+            ),
+        );
         for equip in equips {
             passives.extend(Self::psychube_from(
                 game,
@@ -199,6 +210,11 @@ impl Passive {
             destiny_rank,
         ));
         Self::apply_ex_level_exchanges(game, &mut passives, destiny_stone, destiny_rank, ex_level);
+        Self::extend_qte_group_passives(
+            game,
+            &mut passives,
+            Destiny::qte_group_id(game, hero_id, ex_level, destiny_stone, destiny_rank),
+        );
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
@@ -248,10 +264,40 @@ impl Passive {
             destiny_rank,
         ));
         Self::apply_ex_level_exchanges(game, &mut passives, destiny_stone, destiny_rank, ex_level);
+        Self::extend_qte_group_passives(
+            game,
+            &mut passives,
+            Destiny::qte_group_id(game, hero_id, ex_level, destiny_stone, destiny_rank),
+        );
         if let Some((psychube_id, psychube_level)) = psychube {
             passives.extend(Self::psychube_from(game, psychube_id, Some(psychube_level)));
         }
         passives
+    }
+
+    fn extend_qte_group_passives(
+        game: &config::GameDB,
+        passives: &mut Vec<PassiveSkill>,
+        qte_group_id: Option<i32>,
+    ) {
+        let Some(group_id) = qte_group_id else {
+            return;
+        };
+        let Some(row) = game
+            .fight_qte_skillgroup
+            .iter()
+            .find(|row| row.qte_goup_id == group_id)
+        else {
+            return;
+        };
+        for skill_id in [row.passive_id1, row.passive_id2] {
+            if skill_id > 0 && !passives.iter().any(|passive| passive.skill_id == skill_id) {
+                passives.push(PassiveSkill {
+                    skill_id,
+                    source: PassiveSource::new(PassiveSourceKind::Extra),
+                });
+            }
+        }
     }
 
     fn apply_ex_level_exchanges(

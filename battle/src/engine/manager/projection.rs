@@ -246,6 +246,14 @@ impl BattleManagers {
                 attribute.reuse_dmg = Some(field_adjusted(AttrId::ReuseDmg));
                 attribute.device_skill_rate = (fight_version == FightVersion::V7)
                     .then(|| field_adjusted(AttrId::ConduitMight));
+                let qte_skill_dmg_add = field_adjusted(AttrId::PursuitDmgBonus);
+                if qte_skill_dmg_add != 0 {
+                    attribute.qte_skill_dmg_add = Some(qte_skill_dmg_add);
+                }
+                let qte_skill_dmg_reduce = field_adjusted(AttrId::PursuitDmgReduction);
+                if qte_skill_dmg_reduce != 0 {
+                    attribute.qte_skill_dmg_reduce = Some(qte_skill_dmg_reduce);
+                }
                 Some(FightHeroSpAttributeInfo {
                     uid: Some(uid),
                     attribute: Some(attribute),

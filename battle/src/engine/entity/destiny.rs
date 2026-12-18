@@ -120,13 +120,69 @@ impl Destiny {
             .find(|row| row.hero_id == facets_id && row.skill_level == ex_level)
     }
 
-    fn ex_level_exchange(game: &config::GameDB, facets_id: i32, rank: i32) -> bool {
+    pub(super) fn ex_level_exchange(game: &config::GameDB, facets_id: i32, rank: i32) -> bool {
         game.character_destiny_facets.iter().any(|row| {
             facets_id > 0
                 && row.facets_id == facets_id
                 && row.level == rank
                 && row.ex_level_exchange
         })
+    }
+
+    pub(crate) fn qte_group_id(
+        game: &config::GameDB,
+        hero_id: i32,
+        ex_skill_level: i32,
+        destiny_stone: i32,
+        destiny_rank: i32,
+    ) -> Option<i32> {
+        let mut group = game
+            .character
+            .get(hero_id)
+            .map(|c| c.qte_group_id)
+            .filter(|&id| id > 0);
+        if let Some(ex_group) = game
+            .skill_ex_level
+            .iter()
+            .filter(|row| {
+                row.hero_id == hero_id && row.skill_level <= ex_skill_level && row.qte_goup_id > 0
+            })
+            .max_by_key(|row| row.skill_level)
+            .map(|row| row.qte_goup_id)
+        {
+            group = Some(ex_group);
+        }
+        if destiny_stone > 0 && destiny_rank > 0 {
+            if let Some(facet_group) = game
+                .character_destiny_facets
+                .iter()
+                .filter(|row| {
+                    row.facets_id == destiny_stone
+                        && row.level > 0
+                        && row.level <= destiny_rank
+                        && row.qte_add > 0
+                })
+                .max_by_key(|row| row.level)
+                .map(|row| row.qte_add)
+            {
+                group = Some(facet_group);
+            }
+            if Self::ex_level_exchange(game, destiny_stone, destiny_rank)
+                && let Some(ex_facet_group) = game
+                    .destiny_facets_ex_level
+                    .iter()
+                    .filter(|row| {
+                        row.hero_id == destiny_stone
+                            && row.skill_level <= ex_skill_level
+                            && row.qteid > 0
+                    })
+                    .max_by_key(|row| row.skill_level)
+                    .map(|row| row.qteid)
+            {
+                group = Some(ex_facet_group);
+            }
+        }
+        group
     }
 
     pub fn unique_skill_point(game: &config::GameDB, facets_id: i32, rank: i32) -> Option<&str> {

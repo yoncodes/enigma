@@ -39,6 +39,8 @@ pub enum AttrId {
     ConduitMight = 231,
     UltimateIncantationMightMultiplier = 232,
     StrongerAfflatusDmgMultiplier = 233,
+    PursuitDmgBonus = 234,
+    PursuitDmgReduction = 235,
     PoisonDmgBonus = 301,
     PoisonDmgTakenReduction = 302,
     DazeResistance = 401,
@@ -104,6 +106,8 @@ impl AttrId {
             231 => Self::ConduitMight,
             232 => Self::UltimateIncantationMightMultiplier,
             233 => Self::StrongerAfflatusDmgMultiplier,
+            234 => Self::PursuitDmgBonus,
+            235 => Self::PursuitDmgReduction,
             301 => Self::PoisonDmgBonus,
             302 => Self::PoisonDmgTakenReduction,
             401 => Self::DazeResistance,
@@ -152,6 +156,8 @@ mod tests {
             AttrId::from_raw(233),
             Some(AttrId::StrongerAfflatusDmgMultiplier)
         );
+        assert_eq!(AttrId::from_raw(234), Some(AttrId::PursuitDmgBonus));
+        assert_eq!(AttrId::from_raw(235), Some(AttrId::PursuitDmgReduction));
         assert_eq!(AttrId::from_raw(608), Some(AttrId::MentalDefPercent));
         assert_eq!(AttrId::from_raw(999), None);
     }
