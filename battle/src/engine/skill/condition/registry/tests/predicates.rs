@@ -632,8 +632,8 @@ fn round_end_progress_value_routes_1010302_to_round_end() {
 }
 
 #[test]
-fn no_buff_id_57201_allows_skill_rate_up_and_summon_while_rejecting_unproven_behaviors() {
-    use crate::engine::skill::behavior::registry::{SKILL_RATE_UP_KEY, SUMMON_KEY};
+fn no_buff_id_57201_allows_skill_rate_up_summon_and_add_buff_while_rejecting_unproven_behaviors() {
+    use crate::engine::skill::behavior::registry::{ADD_BUFF_KEY, SKILL_RATE_UP_KEY, SUMMON_KEY};
     use crate::engine::skill::effect::{SkillEffectCatalog, catalog::RuleIssueReason};
 
     crate::test_support::init_config();
@@ -656,30 +656,37 @@ fn no_buff_id_57201_allows_skill_rate_up_and_summon_while_rejecting_unproven_beh
     assert_eq!(definition.role, ConditionRole::Predicate);
     assert_eq!(
         definition.required_behaviors,
-        &[SKILL_RATE_UP_KEY, SUMMON_KEY]
+        &[SKILL_RATE_UP_KEY, SUMMON_KEY, ADD_BUFF_KEY]
     );
 
     let catalog =
         SkillEffectCatalog::from_roots(config::configs::get(), [109400108, 6200157, 304101411], []);
-    assert!(!catalog.issues(109400108).iter().any(|issue| matches!(
-        issue.reason,
-        RuleIssueReason::UnsupportedConditionBehavior { .. }
-    )));
+    for proven_skill_id in [109400108, 304101411] {
+        assert!(
+            !catalog.issues(proven_skill_id).iter().any(|issue| matches!(
+                issue.reason,
+                RuleIssueReason::UnsupportedConditionBehavior { .. }
+            ))
+        );
+    }
     assert!(
         catalog.get(109400108).unwrap().slots[1]
             .compiled_route
             .is_ok()
     );
+    assert!(
+        catalog.get(304101411).unwrap().slots[3]
+            .compiled_route
+            .is_ok()
+    );
 
-    for unproven_skill_id in [6200157, 304101411] {
-        assert!(catalog.issues(unproven_skill_id).iter().any(|issue| {
-            matches!(
-                issue.reason,
-                RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
-                    if condition == DefinitionKey::new(57201, "NoBuffId")
-            )
-        }));
-    }
+    assert!(catalog.issues(6200157).iter().any(|issue| {
+        matches!(
+            issue.reason,
+            RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                if condition == DefinitionKey::new(57201, "NoBuffId")
+        )
+    }));
 }
 
 #[test]

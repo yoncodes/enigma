@@ -87,7 +87,7 @@ condition_definitions! {
     [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19107] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::ActionQueueCommitted, None));
     [19021] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
-    [19201] "HasBuffId" => buff::buff_present, reads_psychube_target_at_action_start(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
+    [19201] "HasBuffId" => buff::buff_present, actions_only(reads_psychube_target_at_action_start(filters_behavior_targets(predicate(&[EventKind::BuffChanged]))));
     [19204] "HasBuffId" => buff::buff_present, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
     [19205] "HasBuffId" => buff::exact_buff_present, filters_behavior_targets(predicate(&[]));
     [19203, 19901] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
@@ -117,7 +117,7 @@ condition_definitions! {
     [513101] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [513102] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [513012] "SelfTeamHasBuffTypeLayerMoreThan" => buff::death_team_buff_type_layer, predicate(&[EventKind::EntityDied]);
-    [57201] "NoBuffId" => buff::single_buff_absent, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY]);
+    [57201] "NoBuffId" => buff::single_buff_absent, actions_only(requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY, ADD_BUFF_KEY]));
     [57208] "NoBuffId" => buff::buff_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [57209] "NoBuffId" => buff::buff_absent, attacked_skills(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [57204] "NoBuffId" => buff::buff_absent, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
@@ -296,6 +296,7 @@ condition_definitions! {
     [1011208] "EnemyAliveNum" => entity_count::enemy_alive, predicate(&[]);
     [74210] "MonsterAliveNumMoreThan" => entity_count::alive_allied_model_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [595002] "TargetIncludeHero" => target_identity::target_model, setup_route(SetupStage::EnterFight, 0, &[]);
+    [595021] "TargetIncludeHero" => target_identity::positive_target_model, filters_behavior_targets(setup_route(SetupStage::BattleStart, 0, &[]));
     [595101] "TargetIncludeHero" => target_identity::positive_target_model, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [595203] "TargetIncludeHero" => target_identity::condition_target_model, attack_only(event_trigger(EventKind::SkillEffectsPrepared, Some(SkillPhase::Immediate)));
     [595210] "TargetIncludeHero" => target_identity::positive_active_skill_source_model, predicate(&[]);
@@ -400,6 +401,7 @@ condition_definitions! {
     [6622032] "ActiveUseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [662208] "ActiveUseSkillId" => active_skill::skill_id, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [662210] "ActiveUseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [662212] "ActiveUseSkillId" => active_skill::skill_id, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
     [403201, 403208] "SkillExtraType" => extra::active_action, predicate(&[]);
     [403203] "SkillExtraType" => extra::active_action, event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate));
     [403210] "SkillExtraType" => extra::active_action, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
@@ -500,6 +502,7 @@ condition_definitions! {
     [572212] "PerTeamEntityCritical" => parse::per_team_entity_critical, reaction_targets_causing_frame(team_observes(event_trigger(EventKind::AllyAction, None)));
     [7203] "BeforeCrit" => parse::before_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::Damage));
     [740203] "BloodPoolMax" => resource::blood_pool_max, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [751002] "ExSkillLevel" => target_identity::enter_fight_ex_skill_levels, setup_route(SetupStage::EnterFight, 0, &[]);
     [751101] "ExSkillLevel" => target_identity::ex_skill_level, predicate(&[]);
     [751104] "ExSkillLevel" => target_identity::ex_skill_level, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [751210] "ExSkillLevel" => target_identity::ex_skill_levels, predicate(&[]);

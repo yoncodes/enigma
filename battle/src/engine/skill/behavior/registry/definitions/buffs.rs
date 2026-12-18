@@ -2,7 +2,7 @@ use crate::engine::event::kind::EventKind;
 use crate::engine::skill::{
     action::SkillPhase,
     behavior::registry::{ConditionRouteOverride, arguments},
-    rule::DefinitionKey,
+    rule::{DefinitionKey, route::ConditionTrigger},
 };
 
 behavior_definitions! {
@@ -11,7 +11,13 @@ behavior_definitions! {
     [60112] "AddTargetBuffByPoison" => crate::engine::skill::behavior::buff::Handler, AddTargetBuffByPoison, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_add_target_buff_by_poison;
     [60142] "ConsumePowerAddBuff" => crate::engine::skill::behavior::buff::Handler, ConsumePowerAddBuff, Immediate, destination, crate::engine::skill::behavior::buff::supports_consume_power_add_buff;
     [60150] "ConsumePowerAddMultiBuff1" => crate::engine::skill::behavior::buff::Handler, ConsumePowerAddMultiBuff1, Immediate, destination, crate::engine::skill::behavior::buff::supports_consume_power_add_multi_buff;
-    [1 as ADD_BUFF_KEY] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, Immediate, aggregated_modifier, @route(ConditionRouteOverride::ActiveCompletion(DefinitionKey::new(212, "None"))), arguments::at_least_one;
+    [1 as ADD_BUFF_KEY] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, Immediate, aggregated_modifier, @route(ConditionRouteOverride::ActiveCompletionAndTriggers {
+        completion: DefinitionKey::new(212, "None"),
+        triggers: &[
+            ConditionTrigger { key: DefinitionKey::new(57201, "NoBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
+            ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
+        ],
+    }), arguments::at_least_one;
     [2] "AddBuffPowerUse" => crate::engine::skill::behavior::buff::Handler, AddBuffPowerUse, AfterDamage, aggregated_destination, arguments::at_least_one;
     [1210001] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, AfterDamage, aggregated_destination;
     [1210002] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, AfterDamage, aggregated_destination;

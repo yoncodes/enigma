@@ -973,6 +973,9 @@ fn skill_from_group_and_star(
     if group == 3 {
         return (source.ex_skill > 0).then_some(source.ex_skill);
     }
+    if let Some(skill_id) = loadout_skill(pool, source_uid, group, star) {
+        return Some(skill_id);
+    }
     if pool
         .catalog()
         .game_data()
@@ -980,7 +983,7 @@ fn skill_from_group_and_star(
         .get(source.model_id)
         .is_some()
     {
-        return loadout_skill(pool, source_uid, group, star);
+        return None;
     }
     let configured = match group {
         1 => Skill::get_skill_groups_with_destiny(source.model_id, 0, None).0,

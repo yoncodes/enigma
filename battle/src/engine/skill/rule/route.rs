@@ -170,22 +170,24 @@ impl ConditionRoute {
             behavior.key.opcode,
             &behavior.key.type_name,
         );
-        let contextual_route = definition
-            .and_then(|definition| definition.condition_route_override)
-            .filter(|route| {
-                matches!(
-                    route,
-                    ConditionRouteOverride::Trigger { .. }
-                        | ConditionRouteOverride::Triggers(_)
-                        | ConditionRouteOverride::Setup { .. }
-                )
+        let contextual_route = configured_setup
+            .map(|setup| ConditionRouteOverride::Setup {
+                key: setup.key,
+                stage: setup.stage,
+                priority: setup.priority,
             })
             .or_else(|| {
-                configured_setup.map(|setup| ConditionRouteOverride::Setup {
-                    key: setup.key,
-                    stage: setup.stage,
-                    priority: setup.priority,
-                })
+                definition
+                    .and_then(|definition| definition.condition_route_override)
+                    .filter(|route| {
+                        matches!(
+                            route,
+                            ConditionRouteOverride::Trigger { .. }
+                                | ConditionRouteOverride::Triggers(_)
+                                | ConditionRouteOverride::ActiveCompletionAndTriggers { .. }
+                                | ConditionRouteOverride::Setup { .. }
+                        )
+                    })
             });
         let predicate_only = contextual_route.is_none()
             && definition.is_some_and(|definition| definition.attack_modifier_only)
@@ -385,7 +387,8 @@ fn contextual_driver(
                 phase,
             }))
         }
-        ConditionRouteOverride::Triggers(triggers) => triggers
+        ConditionRouteOverride::Triggers(triggers)
+        | ConditionRouteOverride::ActiveCompletionAndTriggers { triggers, .. } => triggers
             .iter()
             .find(|trigger| trigger.key == condition)
             .copied()

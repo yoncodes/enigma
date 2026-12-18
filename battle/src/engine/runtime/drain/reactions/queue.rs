@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::skill::behavior::registry::ConditionRouteOverride;
 
 #[derive(Clone, Copy)]
 pub(in crate::engine::runtime::drain) struct ReactionFrame<'a> {
@@ -145,10 +144,7 @@ fn queued_reaction_pass(
             let frame_scope = if reenters_current_skill
                 && matches!(event, BattleEvent::AllyAction(_))
                 && behavior.is_some_and(|behavior| {
-                    behavior.condition_route_override
-                        == Some(ConditionRouteOverride::ActiveCompletion(
-                            subscriber.key.definition,
-                        ))
+                    behavior.active_completion_key() == Some(subscriber.key.definition)
                 }) {
                 crate::engine::skill::condition::registry::ReactionFrameScope::Causing
             } else {

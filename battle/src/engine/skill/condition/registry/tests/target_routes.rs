@@ -1311,3 +1311,44 @@ fn after_hit_ultimate_level_condition_is_a_membership_predicate() {
         assert!(find_key(opcode, "ExSkillLevel").is_none());
     }
 }
+
+#[test]
+fn matilda_euphoria_condition_routes_are_registered() {
+    let battle_start_hero = find_key(595021, "TargetIncludeHero").unwrap();
+    assert_eq!(
+        battle_start_hero.role,
+        ConditionRole::Setup {
+            stage: SetupStage::BattleStart,
+            priority: 0,
+        }
+    );
+    assert!(battle_start_hero.filters_behavior_targets);
+    assert_eq!(
+        crate::engine::skill::behavior::registry::find_key(1, "AddBuff")
+            .and_then(|definition| definition.active_completion_key()),
+        Some(DefinitionKey::new(212, "None"))
+    );
+    assert_eq!(
+        find_key(751002, "ExSkillLevel").map(|definition| definition.role),
+        Some(ConditionRole::Setup {
+            stage: SetupStage::EnterFight,
+            priority: 0,
+        })
+    );
+    assert_eq!(
+        parse(751002, "ExSkillLevel", &["3,4".into()]),
+        Some(ParsedConditionKind::ExSkillLevels(vec![3, 4]))
+    );
+    let ally_skill = find_key(662212, "ActiveUseSkillId").unwrap();
+    assert_eq!(
+        ally_skill.role,
+        ConditionRole::Trigger {
+            event: EventKind::AllyAction,
+            phase: None,
+        }
+    );
+    assert_eq!(
+        ally_skill.reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
+    );
+}

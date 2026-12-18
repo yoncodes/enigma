@@ -688,23 +688,32 @@ fn monster_group_skill_comes_from_the_loaded_actor() {
 }
 
 #[test]
-fn hero_group_skill_comes_from_authored_rank() {
+fn hero_group_skill_uses_loadout_with_authored_rank_fallback() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                model_id: Some(3063),
-                current_hp: Some(100),
-                skill_group2: vec![801750221, 801750222],
-                ..Default::default()
-            }],
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3041),
+                    current_hp: Some(100),
+                    skill_group2: vec![304101243, 304101253, 304101263],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3063),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }),
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    assert_eq!(skill_from_group_and_star(&pool, 10, 2, 2), Some(30630122));
+    assert_eq!(skill_from_group_and_star(&pool, 10, 2, 1), Some(304101243));
+    assert_eq!(skill_from_group_and_star(&pool, 11, 2, 2), Some(30630122));
 }
 
 #[test]

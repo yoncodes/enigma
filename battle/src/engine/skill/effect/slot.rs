@@ -267,10 +267,10 @@ impl SkillEffectSlot {
     }
 
     pub(crate) fn completion(&self) -> Result<Option<SubscriptionKey>, RouteError> {
-        use crate::engine::skill::behavior::registry::{ConditionRouteOverride, find};
+        use crate::engine::skill::behavior::registry::find;
 
-        let Some(ConditionRouteOverride::ActiveCompletion(trigger)) =
-            find(&self.behavior).and_then(|definition| definition.condition_route_override)
+        let Some(trigger) =
+            find(&self.behavior).and_then(|definition| definition.active_completion_key())
         else {
             return Ok(None);
         };
