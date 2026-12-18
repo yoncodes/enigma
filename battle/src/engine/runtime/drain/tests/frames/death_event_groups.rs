@@ -97,6 +97,7 @@ fn each_death_event_group_settles_before_the_next_group_reacts() {
             action_path: Some(&root),
             entry_halo_scope: Some(&root),
             current_skill: None,
+            ancestor_reactive_skills: &[],
         },
         ReactionSelection {
             include_attack_consumption: false,

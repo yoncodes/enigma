@@ -480,6 +480,13 @@ fn queued_selected_timing(
         },
         multiplicity,
     )?;
+    if matches!(event, BattleEvent::AllyAction(_)) {
+        dispatched.skills.retain(|(subscriber, _)| {
+            !frame
+                .ancestor_reactive_skills
+                .contains(&(subscriber.owner_uid, subscriber.skill_id))
+        });
+    }
     if matches!(lane, None | Some(ReactionLane::Skills))
         && event.kind() == crate::engine::event::kind::EventKind::BuffRejected
         && let Some((owner_uid, skill_id, _)) = reentry_skill

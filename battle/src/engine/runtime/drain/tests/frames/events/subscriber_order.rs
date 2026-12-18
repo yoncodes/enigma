@@ -38,6 +38,7 @@ fn independent_reaction_does_not_inherit_the_causing_frame() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )
@@ -92,6 +93,7 @@ fn queued_reaction_rejects_an_unregistered_exact_condition() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     );

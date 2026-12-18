@@ -47,6 +47,7 @@ pub(in super::super) fn prepare(
         action_scope,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
         ..
     } = scope;
     let reaction_parent = super::super::super::reaction_scope::parent_path(
@@ -119,6 +120,7 @@ pub(in super::super) fn prepare(
                 action_path: action_scope,
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: false,
@@ -173,6 +175,7 @@ pub(in super::super) fn prepare(
             action_path: action_scope,
             entry_halo_scope: Some(entry_halo_scope),
             current_skill,
+            ancestor_reactive_skills,
         },
         ReactionSelection {
             include_attack_consumption: matches!(outcome, RuleOutcome::HpBatch(_)),
@@ -209,6 +212,7 @@ pub(in super::super) fn prepare(
                 action_path: action_scope,
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: matches!(outcome, RuleOutcome::HpBatch(_)),
@@ -278,6 +282,7 @@ pub(in super::super) fn prepare(
                 action_path: action_scope,
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,

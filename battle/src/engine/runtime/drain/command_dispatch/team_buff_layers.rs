@@ -29,6 +29,7 @@ pub(super) fn reactions(
             action_path: scope.action_scope.map(Vec::as_slice),
             entry_halo_scope: Some(scope.entry_halo_scope),
             current_skill: scope.current_skill,
+            ancestor_reactive_skills: scope.ancestor_reactive_skills,
         },
         ReactionSelection {
             include_attack_consumption: false,

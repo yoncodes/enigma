@@ -549,6 +549,7 @@ fn allied_conduit_activation_keeps_each_behavior_frame_owner() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )

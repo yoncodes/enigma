@@ -262,6 +262,7 @@ fn one_skill_event_groups_all_of_its_subscribed_rules() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )
@@ -315,6 +316,7 @@ fn event_sibling_rules_share_one_skill_frame() {
             action_path: None,
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )
@@ -373,6 +375,7 @@ fn event_sibling_rules_use_causing_reuse_path_before_parent_path() {
             action_path: Some(&[23]),
             reentry_skill: None,
             current_skill_target: None,
+            ancestor_reactive_skills: &[],
         },
         None,
     )

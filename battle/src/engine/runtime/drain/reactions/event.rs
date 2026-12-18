@@ -14,6 +14,7 @@ pub(in crate::engine::runtime::drain) struct EventFrame<'a> {
     pub action_path: Option<&'a [usize]>,
     pub entry_halo_scope: Option<&'a [usize]>,
     pub current_skill: Option<(i64, i32, Option<i64>)>,
+    pub ancestor_reactive_skills: &'a [(i64, i32)],
 }
 
 #[derive(Clone, Copy)]
@@ -320,6 +321,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
         reuse_path,
         action_path,
         current_skill,
+        ancestor_reactive_skills,
         ..
     } = frame;
     let ReactionSelection {
@@ -346,6 +348,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
             action_path,
             entry_halo_scope: None,
             current_skill,
+            ancestor_reactive_skills,
         },
         ReactionSelection {
             include_attack_consumption,
@@ -399,6 +402,7 @@ fn dispatch_event_batch_inner(
         action_path,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
     } = frame;
     let ReactionSelection {
         include_attack_consumption,
@@ -508,6 +512,7 @@ fn dispatch_event_batch_inner(
                     action_path,
                     reentry_skill,
                     current_skill_target,
+                    ancestor_reactive_skills,
                 },
                 entry_halo_scope,
                 lane,

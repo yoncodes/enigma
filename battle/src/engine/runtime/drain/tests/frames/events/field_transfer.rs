@@ -143,6 +143,7 @@ fn field_transfer_reaction_uses_the_published_owner() {
                 action_path: None,
                 entry_halo_scope: Some(&cast),
                 current_skill: None,
+                ancestor_reactive_skills: &[],
             },
             ReactionSelection {
                 include_attack_consumption: false,

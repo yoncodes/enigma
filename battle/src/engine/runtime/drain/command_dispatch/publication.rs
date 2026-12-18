@@ -13,6 +13,7 @@ pub(super) struct Scope<'a> {
     pub(super) field_transfer_owner: Option<&'a [usize]>,
     pub(super) field_level_grant: Option<&'a super::super::field_level::Grant>,
     pub(super) current_skill: Option<(i64, i32, Option<i64>)>,
+    pub(super) ancestor_reactive_skills: &'a [(i64, i32)],
     pub(super) fanout_output_owner: OutputOwner,
     pub(super) layer_halo_fanout_output_owner: OutputOwner,
 }
@@ -41,6 +42,7 @@ pub(super) fn record(
         action_scope,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
         ..
@@ -121,6 +123,7 @@ pub(super) fn record(
                     action_path: action_scope.map(Vec::as_slice),
                     entry_halo_scope: Some(entry_halo_scope),
                     current_skill,
+                    ancestor_reactive_skills,
                 },
                 ReactionSelection {
                     include_attack_consumption: false,
@@ -297,6 +300,7 @@ pub(super) fn dispatch_after(
         action_scope,
         entry_halo_scope,
         current_skill,
+        ancestor_reactive_skills,
         field_transfer_owner,
         field_level_grant,
         ..
@@ -350,6 +354,7 @@ pub(super) fn dispatch_after(
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: was_hp_batch,
@@ -420,6 +425,7 @@ pub(super) fn dispatch_after(
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,
@@ -447,6 +453,7 @@ pub(super) fn dispatch_after(
                 action_path: action_scope.map(Vec::as_slice),
                 entry_halo_scope: Some(entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,

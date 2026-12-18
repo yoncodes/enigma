@@ -855,3 +855,141 @@ fn per_team_entity_exit_ignores_revived_targets_in_batch() {
     assert_eq!(run_with_revives(false), 2);
     assert_eq!(run_with_revives(true), 0);
 }
+
+#[test]
+fn ancestor_reactive_skill_does_not_reenter_on_its_own_descendant_ally_action() {
+    crate::test_support::init_config();
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(37),
+                    model_id: Some(3066),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    level: Some(180),
+                    passive_skill: vec![306601951],
+                    power_infos: vec![sonettobuf::PowerInfo {
+                        power_id: Some(1),
+                        num: Some(10),
+                        max: Some(10),
+                    }],
+                    attr: Some(HeroAttribute {
+                        attack: Some(1_000),
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3094),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    level: Some(180),
+                    skill_group1: vec![30941172],
+                    attr: Some(HeroAttribute {
+                        attack: Some(1_000),
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000_000),
+                    defense: Some(100),
+                    mdefense: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9001,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(9001, 202);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let context = TargetContext {
+        current_round: 1,
+        ..Default::default()
+    };
+
+    fn count_skill_steps(steps: &[sonettobuf::FightStep], skill_id: i32) -> usize {
+        steps
+            .iter()
+            .map(|step| {
+                usize::from(step.act_id == Some(skill_id))
+                    + step
+                        .act_effect
+                        .iter()
+                        .filter_map(|effect| effect.fight_step.as_ref())
+                        .map(|nested| count_skill_steps(std::slice::from_ref(nested), skill_id))
+                        .sum::<usize>()
+            })
+            .sum()
+    }
+
+    let mut active: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 9001,
+    }
+    .into();
+    active.target = SkillTarget::Explicit(-1);
+    active.mode = SkillExecutionMode::Active;
+    let first = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
+        [],
+        None,
+        active,
+    )
+    .unwrap();
+    let first_steps = crate::engine::packet::timeline::project_test(&first.frames).unwrap();
+    assert_eq!(count_skill_steps(&first_steps, 306601851), 1);
+    assert_eq!(managers.eureka.get(37, 1).current, 5);
+
+    let mut sibling_extra: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30941172,
+    }
+    .into();
+    sibling_extra.target = SkillTarget::Explicit(-1);
+    sibling_extra.mode = SkillExecutionMode::Active;
+    let second = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            context,
+        ),
+        [],
+        None,
+        sibling_extra,
+    )
+    .unwrap();
+    let second_steps = crate::engine::packet::timeline::project_test(&second.frames).unwrap();
+    assert_eq!(count_skill_steps(&second_steps, 306601851), 1);
+    assert_eq!(managers.eureka.get(37, 1).current, 0);
+}

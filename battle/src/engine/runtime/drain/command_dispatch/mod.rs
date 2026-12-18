@@ -351,6 +351,8 @@ pub(super) fn drain_command(
     } else {
         Vec::new()
     };
+    let ancestor_reactive_skills =
+        crate::engine::runtime::record::ancestor_reactive_skills(&result.frames, &frame_path);
     let has_active_continuation = queue.iter().any(|queued| {
         matches!(&queued.trigger, SkillOpTrigger::Active)
             && queued.frame_path.as_ref() == Some(&frame_path)
@@ -386,6 +388,7 @@ pub(super) fn drain_command(
                 action_path: action_scope.as_deref(),
                 entry_halo_scope: Some(&entry_halo_scope),
                 current_skill,
+                ancestor_reactive_skills: &ancestor_reactive_skills,
             },
             ReactionSelection {
                 include_attack_consumption: true,
@@ -430,6 +433,7 @@ pub(super) fn drain_command(
         },
         field_level_grant: super::field_level::command_grant(&trigger, subscriber.as_ref()),
         current_skill,
+        ancestor_reactive_skills: &ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
     };
