@@ -84,7 +84,7 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
                 target_uid: subscriber.owner_uid,
                 selector: BuffSelector::Uid(subscriber.buff_uid),
                 amount: 1,
-                depleted: DepletedBuff::Keep,
+                depleted: DepletedBuff::Remove,
             },
         ))),
     ])

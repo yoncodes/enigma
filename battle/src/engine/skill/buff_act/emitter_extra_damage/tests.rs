@@ -262,3 +262,85 @@ fn drain_keeps_marker_damage_and_consumption_in_the_applier_frame() {
     assert_eq!(managers.hp.current(-5), 1_522_086);
     assert_eq!(managers.buff.buff_id_amount(-5, 30530501), 2);
 }
+
+#[test]
+fn depleted_emitter_extra_damage_removes_buff() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                emitter::activation_entity(),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                team_type: Some(2),
+                current_hp: Some(2_000_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(2_000_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(2095),
+                    buff_id: Some(30530502),
+                    from_uid: Some(10),
+                    count: Some(1),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [], [30530502]);
+    let result = drain::run_group_event(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 5,
+                ..Default::default()
+            },
+        ),
+        impromptu(),
+        ReactionLane::BuffActs,
+        Some(&[-5]),
+    )
+    .unwrap();
+    assert_eq!(managers.buff.buff_id_amount(-5, 30530502), 0);
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &result.frames,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+    fn has_buff_del(step: &sonettobuf::FightStep, buff_id: i32) -> bool {
+        step.act_effect.iter().any(|effect| {
+            (effect.effect_type == Some(EffectType::Buffdel as i32)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(buff_id))
+                || effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|nested| has_buff_del(nested, buff_id))
+        })
+    }
+    assert!(steps.iter().any(|step| has_buff_del(step, 30530502)));
+}
