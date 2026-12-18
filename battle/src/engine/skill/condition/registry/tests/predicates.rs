@@ -571,6 +571,149 @@ fn defender_action_phase_fight_progress_gate_keeps_its_exact_route_and_payload_o
 }
 
 #[test]
+fn no_buff_id_57201_allows_skill_rate_up_and_summon_while_rejecting_unproven_behaviors() {
+    use crate::engine::skill::behavior::registry::{SKILL_RATE_UP_KEY, SUMMON_KEY};
+    use crate::engine::skill::effect::{SkillEffectCatalog, catalog::RuleIssueReason};
+
+    crate::test_support::init_config();
+    assert_eq!(
+        parse(57201, "NoBuffId", &["109320109".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Absent,
+            buff_ids: vec![109320109],
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["0".into()],
+        vec!["109320109".into(), "109320110".into()],
+    ] {
+        assert_eq!(parse(57201, "NoBuffId", &invalid), None);
+    }
+
+    let definition = find_key(57201, "NoBuffId").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.required_behaviors,
+        &[SKILL_RATE_UP_KEY, SUMMON_KEY]
+    );
+
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [109400108, 6200157, 304101411], []);
+    assert!(!catalog.issues(109400108).iter().any(|issue| matches!(
+        issue.reason,
+        RuleIssueReason::UnsupportedConditionBehavior { .. }
+    )));
+    assert!(
+        catalog.get(109400108).unwrap().slots[1]
+            .compiled_route
+            .is_ok()
+    );
+
+    for unproven_skill_id in [6200157, 304101411] {
+        assert!(catalog.issues(unproven_skill_id).iter().any(|issue| {
+            matches!(
+                issue.reason,
+                RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                    if condition == DefinitionKey::new(57201, "NoBuffId")
+            )
+        }));
+    }
+}
+
+#[test]
+fn no_buff_id_57201_summons_base_cavalryman_only_when_strengthening_buffs_are_absent() {
+    use crate::engine::{
+        manager::BattleManagers,
+        packet::timeline::project_test,
+        runtime::{determinism::RoundDeterminism, drain::run_skill},
+        skill::{
+            action::{SkillInvocation, SkillModifiers, SkillRequest, SkillTarget},
+            effect::SkillEffectCatalog,
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::{
+        BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute, effect_type_enum::EffectType,
+    };
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = SkillEffectCatalog::from_game_db(db);
+
+    let summoned_models = |boss_buffs: Vec<BuffInfo>| -> Vec<i32> {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-3),
+                    model_id: Some(109400001),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        ..Default::default()
+                    }),
+                    buffs: boss_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: -3,
+            skill_id: 109400108,
+        });
+        invocation.target = SkillTarget::Explicit(-3);
+        let result = run_skill(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            invocation,
+            SkillModifiers::default(),
+        )
+        .unwrap();
+        let steps = project_test(&result.frames).unwrap();
+        steps
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .filter(|effect| effect.effect_type == Some(EffectType::Summon as i32))
+            .filter_map(|effect| effect.effect_num)
+            .collect()
+    };
+
+    assert_eq!(summoned_models(Vec::new()), vec![109400002, 109400003]);
+    assert_eq!(
+        summoned_models(vec![BuffInfo {
+            uid: Some(500),
+            buff_id: Some(109320109),
+            from_uid: Some(-3),
+            ..Default::default()
+        }]),
+        vec![109400002, 109400004]
+    );
+}
+
+#[test]
 fn hp_loss_progress_completion_keeps_its_exact_predicate() {
     assert_eq!(
         parse(

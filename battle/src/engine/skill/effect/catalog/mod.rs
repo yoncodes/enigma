@@ -75,7 +75,7 @@ pub enum RuleIssueReason {
     MissingSummoned,
     UnsupportedConditionBehavior {
         condition: DefinitionKey,
-        required: DefinitionKey,
+        required: &'static [DefinitionKey],
     },
     MissingConditionDriver {
         condition: DefinitionKey,

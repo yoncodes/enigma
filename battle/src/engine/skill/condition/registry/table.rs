@@ -117,7 +117,7 @@ condition_definitions! {
     [513101] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [513102] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [513012] "SelfTeamHasBuffTypeLayerMoreThan" => buff::death_team_buff_type_layer, predicate(&[EventKind::EntityDied]);
-    [57201] "NoBuffId" => buff::single_buff_absent, requires_behavior(strict_arguments(predicate(&[])), crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY);
+    [57201] "NoBuffId" => buff::single_buff_absent, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY]);
     [57208] "NoBuffId" => buff::buff_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [57209] "NoBuffId" => buff::buff_absent, attacked_skills(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [57204] "NoBuffId" => buff::buff_absent, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
@@ -190,7 +190,7 @@ condition_definitions! {
     [59302] "PerBuffId" => buff::per_buff_id, event_trigger(EventKind::RoundEnd, None);
     [61208] "PerBuffIdCount" => buff::per_buff_id_count, uses_active_skill_targets(matching_buff_act_owns_behavior(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage))));
     [61210 as AFTER_HIT_BUFF_ID_COUNT_KEY] "PerBuffIdCount" => buff::per_buff_id_count, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
-    [85201] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behavior(strict_arguments(predicate(&[])), crate::engine::skill::behavior::registry::ATTR_FIX_KEY);
+    [85201] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85203] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, predicate(&[EventKind::BuffChanged]);
     [669203] "PerBuffGroupCount" => buff::per_buff_group_count, uses_active_skill_target_group(predicate(&[EventKind::BuffChanged]));
     [651103] "PerBullet" => buff::per_bullet, setup_route(SetupStage::RoundStart, 1, &[]);
@@ -314,7 +314,7 @@ condition_definitions! {
     [1022203] "Rouge2AttrExRand" => parse::rouge2_cast_attribute_random, predicate(&[]);
     [1022101] "Rouge2AttrExRand" => parse::rouge2_attribute_random, per_owned_passive_v7(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [10211061] "BattleTagCheck" => battle_tag::present, shows_empty_cast(in_shared_independent_frame(reaction_targets_owner(event_trigger(EventKind::ActionQueueSubmitted, None))));
-    [1021303] "BattleTagCheck" => battle_tag::round_end_ultimate, requires_behavior(reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None)), crate::engine::skill::behavior::registry::FREE_ULTIMATE_KEY);
+    [1021303] "BattleTagCheck" => battle_tag::round_end_ultimate, requires_behaviors(reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None)), &[crate::engine::skill::behavior::registry::FREE_ULTIMATE_KEY]);
     [1022303 as ROUND_END_ROUGE2_CHANCE_KEY] "Rouge2AttrExRand" => parse::rouge2_round_end_attribute_random, predicate(&[]);
     [10221061] "Rouge2AttrExRand" => parse::rouge2_attribute_random, predicate(&[]);
     [1021209] "BattleTagCheck" => battle_tag::present, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
