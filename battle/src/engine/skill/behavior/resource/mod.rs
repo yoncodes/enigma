@@ -151,6 +151,22 @@ impl ConsumeBuffIntoChargeAndRewards {
             rewards,
         })
     }
+
+    fn ordered_rewards(mut self) -> Vec<(i32, i32)> {
+        let len = self.rewards.len();
+        if len <= 1 {
+            return self.rewards;
+        }
+        let mut bucket_count = len.next_power_of_two();
+        while len > bucket_count * 3 / 4 {
+            bucket_count *= 2;
+        }
+        self.rewards.sort_by_key(|&(buff_id, _)| {
+            let hash = buff_id as u32;
+            ((hash ^ (hash >> 16)) as usize) & (bucket_count - 1)
+        });
+        self.rewards
+    }
 }
 
 fn buff_owned_charge_ops(
@@ -634,7 +650,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
             if parsed.ex_point_delta > 0 {
                 ops.push(ex_point(context.target_uid, parsed.ex_point_delta));
             }
-            ops.extend(parsed.rewards.into_iter().map(|(buff_id, amount)| {
+            ops.extend(parsed.ordered_rewards().into_iter().map(|(buff_id, amount)| {
                 RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                     origin,
                     source_uid: context.source_uid,
