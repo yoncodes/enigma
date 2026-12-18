@@ -99,3 +99,36 @@ fn observed_hands_must_match_the_hand_and_the_weighted_path() {
     assert!(unused_after(other_card, 6));
     assert!(unused_after(round_robin, 4));
 }
+
+#[test]
+fn v7_uses_weighted_allocation_and_replay_even_at_four_energy() {
+    let card = |uid: i64, energy| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(uid as i32),
+        card_effect: Some(1),
+        energy: Some(energy),
+        ..Default::default()
+    };
+    let cards = vec![card(1, 0), card(2, 0), card(3, 0), card(4, 0)];
+    let observed = vec![card(1, 0), card(2, 1), card(3, 1), card(4, 2)];
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_card_energy_allocations([observed]);
+
+    let allocated = allocate_for_version(
+        &BuffManager::default(),
+        &HpManager::default(),
+        &SkillEffectCatalog::default(),
+        &cards,
+        4,
+        BASE_LIMIT,
+        FightVersion::V7,
+        &mut determinism,
+    )
+    .unwrap();
+
+    assert_eq!(
+        allocated.iter().map(|card| card.energy).collect::<Vec<_>>(),
+        vec![Some(0), Some(1), Some(1), Some(2)]
+    );
+    assert!(determinism.take_card_energy_allocation(|_| true).is_none());
+}

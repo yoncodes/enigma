@@ -219,13 +219,14 @@ pub fn allocate_team_energy_rule_ops(
         .get(team_energy_key(team))
         .ok_or(ImpromptuError::MissingTeamEnergy(team))?
         .current;
-    let Some(cards) = crate::engine::manager::card::energy::allocate(
+    let Some(cards) = crate::engine::manager::card::energy::allocate_for_version(
         &managers.buff,
         &managers.hp,
         catalog,
         managers.card.hand(),
         available,
         limit,
+        managers.fight_version(),
         determinism,
     ) else {
         return Ok(Some(Vec::new()));
