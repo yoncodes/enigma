@@ -59,7 +59,7 @@ pub fn rule_ops(
         .and_then(|buff| buff.ex_info)
         .unwrap_or_default();
     let chance = base.saturating_add(ex_info);
-    if determinism.roll_permille(chance) {
+    if determinism.roll_qte_ally_buff(subscriber.owner_uid, *buff_id, chance) {
         Some(vec![
             RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(BuffSetState {
                 origin,

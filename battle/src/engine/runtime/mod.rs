@@ -475,6 +475,37 @@ impl BattleRuntime {
         self.determinism.replace_crystal_reuse_choices(choices);
     }
 
+    pub fn seed_qte_ally_buff_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::QteAllyBuffChoice>,
+    ) {
+        self.determinism.replace_qte_ally_buff_choices(choices);
+    }
+
+    pub fn active_qte_ally_buff_carriers(&self, actor_uid: i64) -> Vec<(i64, i32)> {
+        let owners = self.managers.entity.alive_combatants(1, &self.managers.hp);
+        crate::engine::skill::subscriber::active_buffs_for_owners(
+            &self.managers,
+            crate::engine::event::kind::EventKind::AllyAction,
+            &owners,
+        )
+        .into_iter()
+        .filter(|subscriber| {
+            subscriber.owner_uid != actor_uid
+                && crate::engine::skill::buff_act::subscriber_is_kind(
+                    subscriber,
+                    crate::engine::skill::buff_act::registry::BuffActKind::QteAllyAddBuff,
+                )
+        })
+        .filter_map(|subscriber| {
+            let [_, _, buff_id] = subscriber.args.as_slice() else {
+                return None;
+            };
+            (*buff_id > 0).then_some((subscriber.owner_uid, *buff_id))
+        })
+        .collect()
+    }
+
     pub fn seed_moxie_reduction_resistance_choices(
         &mut self,
         choices: impl IntoIterator<Item = determinism::MoxieReductionResistanceChoice>,

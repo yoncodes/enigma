@@ -39,8 +39,9 @@ pub mod replay {
                 ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
                 CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
                 HandRankChoice, MoxieReductionResistanceChoice, PaidCardRankChoice,
-                PreviousCardRepeatRoll, RandomBuffChoice, RefillConversionChoice, RoundDeterminism,
-                SkillTargetChoice, StatusGrantObservation, UltimateRepeatTargets,
+                PreviousCardRepeatRoll, QteAllyBuffChoice, RandomBuffChoice,
+                RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
+                StatusGrantObservation, UltimateRepeatTargets,
             },
         },
     };

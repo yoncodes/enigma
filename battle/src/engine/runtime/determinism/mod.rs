@@ -67,6 +67,13 @@ pub struct CrystalReuseChoice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QteAllyBuffChoice {
+    pub owner_uid: i64,
+    pub buff_id: i32,
+    pub granted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MoxieReductionResistanceChoice {
     pub producer_id: i32,
     pub source_uid: i64,
@@ -125,6 +132,7 @@ pub struct RoundDeterminism {
     periodic_origin_crits: HashMap<(i32, i64, i64), bool>,
     shell_moxie_choices: VecDeque<bool>,
     crystal_reuse_choices: VecDeque<CrystalReuseChoice>,
+    qte_ally_buff_choices: VecDeque<QteAllyBuffChoice>,
     delegated_caster_choices: HashMap<(i64, i32, i32), Option<SkillRequest>>,
     moxie_reduction_resistance_choices: VecDeque<MoxieReductionResistanceChoice>,
     additional_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
@@ -444,6 +452,21 @@ impl RoundDeterminism {
         self.roll_permille(chance)
     }
 
+    pub fn roll_qte_ally_buff(&mut self, owner_uid: i64, buff_id: i32, chance: i32) -> bool {
+        if let Some(index) = self
+            .qte_ally_buff_choices
+            .iter()
+            .position(|choice| choice.owner_uid == owner_uid && choice.buff_id == buff_id)
+        {
+            return self
+                .qte_ally_buff_choices
+                .remove(index)
+                .expect("matched QTE ally buff choice remains queued")
+                .granted;
+        }
+        self.roll_permille(chance)
+    }
+
     pub fn roll_moxie_reduction_resistance(
         &mut self,
         producer_id: i32,
@@ -506,6 +529,14 @@ impl RoundDeterminism {
     ) {
         self.crystal_reuse_choices.clear();
         self.crystal_reuse_choices.extend(choices);
+    }
+
+    pub fn replace_qte_ally_buff_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = QteAllyBuffChoice>,
+    ) {
+        self.qte_ally_buff_choices.clear();
+        self.qte_ally_buff_choices.extend(choices);
     }
 
     /// Consumes a captured additional-damage observation for a formula whose critical result is

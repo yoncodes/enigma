@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 use super::{
     AiSkillChoice, ConditionOutcomes, ConditionRandomChoice, CrystalReuseChoice,
-    MoxieReductionResistanceChoice, RoundDeterminism,
+    MoxieReductionResistanceChoice, QteAllyBuffChoice, RoundDeterminism,
 };
 
 #[test]
@@ -130,6 +130,30 @@ fn crystal_reuse_choices_are_owned_by_source_and_skill() {
     assert!(!determinism.roll_crystal_reuse(10, 100, 101, 1000));
     assert!(determinism.roll_crystal_reuse(10, 100, 101, 0));
     assert!(determinism.roll_crystal_reuse(20, 100, 101, 0));
+}
+
+#[test]
+fn qte_ally_buff_choices_match_owner_and_buff_before_permille_fallback() {
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_permille_rolls([0, 999]);
+    determinism.replace_qte_ally_buff_choices([
+        QteAllyBuffChoice {
+            owner_uid: 10,
+            buff_id: 306600081,
+            granted: false,
+        },
+        QteAllyBuffChoice {
+            owner_uid: 20,
+            buff_id: 306600081,
+            granted: true,
+        },
+    ]);
+
+    assert!(determinism.roll_qte_ally_buff(20, 306600081, 0));
+    assert!(!determinism.roll_qte_ally_buff(10, 306600081, 1000));
+    // Once matching entries are consumed, fall back to permille_rolls in order.
+    assert!(determinism.roll_qte_ally_buff(10, 306600081, 400));
+    assert!(!determinism.roll_qte_ally_buff(10, 999, 400));
 }
 
 #[test]
