@@ -139,6 +139,8 @@ pub struct SkillEffect {
     pub is_big_skill: i32,
     #[serde(rename = "isExtra")]
     pub is_extra: i32,
+    #[serde(rename = "isQteBlock")]
+    pub is_qte_block: i32,
     pub limit1: i32,
     pub limit10: i32,
     pub limit11: i32,
@@ -165,6 +167,8 @@ pub struct SkillEffect {
     pub need_ex_point: i32,
     #[serde(rename = "powerCost")]
     pub power_cost: String,
+    #[serde(rename = "qtePowerCost")]
+    pub qte_power_cost: String,
     #[serde(rename = "resistancesTag")]
     pub resistances_tag: String,
     #[serde(rename = "roundLimit1")]

@@ -22,7 +22,9 @@ impl Rouge2GeniusTypeTable {
     pub fn load(path: &str) -> anyhow::Result<Self> {
         let records: Vec<Rouge2GeniusType> = crate::load_rows(path)?;
 
-        Ok(Self { records })
+        Ok(Self {
+            records,
+        })
     }
 
     #[inline]
@@ -35,10 +37,6 @@ impl Rouge2GeniusTypeTable {
         self.records.iter()
     }
 
-    pub fn len(&self) -> usize {
-        self.records.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.records.is_empty()
-    }
+    pub fn len(&self) -> usize { self.records.len() }
+    pub fn is_empty(&self) -> bool { self.records.is_empty() }
 }

@@ -8,6 +8,8 @@ pub struct Reddot {
     #[serde(rename = "canLoad")]
     pub can_load: i32,
     pub id: i32,
+    #[serde(rename = "isChangeUi")]
+    pub is_change_ui: i32,
     #[serde(rename = "isOnline")]
     pub is_online: i32,
     pub parent: String,

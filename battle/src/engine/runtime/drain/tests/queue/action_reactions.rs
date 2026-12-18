@@ -643,7 +643,7 @@ fn held_be_attacked_cast_precedes_riposte_and_clears_duration() {
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
-        [31090111, 31572141, 31570124, 312101143],
+        [31090111, 31572141, 31570124, 312191143],
         [],
     );
     let mut invocation: SkillInvocation = SkillRequest {

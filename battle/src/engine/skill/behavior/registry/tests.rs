@@ -586,10 +586,11 @@ fn crystal_skill_rate_validates_its_halo_payload() {
 #[test]
 fn crystal_reuse_validates_chance_skill_and_lane() {
     let definition = find_key(60242, "CrystalReuse").unwrap();
-    let valid = ParsedBehavior::new(60242, "CrystalReuse", vec![334, 31340152, 1]);
-
-    assert!(definition.supports.is_some_and(|supports| supports(&valid)));
-    assert!(crate::engine::skill::behavior::is_supported(&valid));
+    for lane in [1, 10] {
+        let valid = ParsedBehavior::new(60242, "CrystalReuse", vec![334, 31340152, lane]);
+        assert!(definition.supports.is_some_and(|supports| supports(&valid)));
+        assert!(crate::engine::skill::behavior::is_supported(&valid));
+    }
     for args in [
         vec![],
         vec![334, 31340152],

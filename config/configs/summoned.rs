@@ -25,6 +25,8 @@ pub struct Summoned {
     pub id: i32,
     #[serde(rename = "includeTypes")]
     pub include_types: String,
+    #[serde(rename = "keyForEntiySummon")]
+    pub key_for_entiy_summon: i32,
     pub level: i32,
     #[serde(rename = "loopEffect")]
     pub loop_effect: String,

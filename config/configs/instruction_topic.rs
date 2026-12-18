@@ -9,6 +9,8 @@ pub struct InstructionTopic {
     #[serde(rename = "chapterId")]
     pub chapter_id: i32,
     pub id: i32,
+    #[serde(rename = "spToastId")]
+    pub sp_toast_id: i32,
 }
 use std::collections::HashMap;
 

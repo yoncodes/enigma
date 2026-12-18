@@ -178,6 +178,9 @@ pub mod activity240_backdate;
 pub mod activity240_task;
 pub mod activity243_const;
 pub mod activity243_episode;
+pub mod activity245;
+pub mod activity245_const;
+pub mod activity245_turntable;
 pub mod actvity186_like;
 pub mod actvity186_mini_game;
 pub mod actvity186_stage;
@@ -267,7 +270,13 @@ pub mod fight_effect_group;
 pub mod fight_eziozhuangbei;
 pub mod fight_eziozhuangbei_icon;
 pub mod fight_jgz_const;
+pub mod fight_move_clue;
+pub mod fight_move_cluepoint;
+pub mod fight_move_const;
+pub mod fight_move_skillgroup;
 pub mod fight_prompt;
+pub mod fight_qte_const;
+pub mod fight_qte_skillgroup;
 pub mod fight_task;
 pub mod fight_xcjl_const;
 pub mod formula;
@@ -335,6 +344,8 @@ pub mod resistances_const;
 pub mod reward;
 pub mod reward_group;
 pub mod role_activity_task;
+pub mod role_badge;
+pub mod role_badge_group;
 pub mod room_block_color;
 pub mod room_building;
 pub mod room_character_dialog_select;
@@ -646,6 +657,9 @@ pub struct GameDB {
     pub activity240_task: activity240_task::Activity240TaskTable,
     pub activity243_const: activity243_const::Activity243ConstTable,
     pub activity243_episode: activity243_episode::Activity243EpisodeTable,
+    pub activity245: activity245::Activity245Table,
+    pub activity245_const: activity245_const::Activity245ConstTable,
+    pub activity245_turntable: activity245_turntable::Activity245TurntableTable,
     pub actvity186_like: actvity186_like::Actvity186LikeTable,
     pub actvity186_mini_game: actvity186_mini_game::Actvity186MiniGameTable,
     pub actvity186_stage: actvity186_stage::Actvity186StageTable,
@@ -735,7 +749,13 @@ pub struct GameDB {
     pub fight_eziozhuangbei: fight_eziozhuangbei::FightEziozhuangbeiTable,
     pub fight_eziozhuangbei_icon: fight_eziozhuangbei_icon::FightEziozhuangbeiIconTable,
     pub fight_jgz_const: fight_jgz_const::FightJgzConstTable,
+    pub fight_move_clue: fight_move_clue::FightMoveClueTable,
+    pub fight_move_cluepoint: fight_move_cluepoint::FightMoveCluepointTable,
+    pub fight_move_const: fight_move_const::FightMoveConstTable,
+    pub fight_move_skillgroup: fight_move_skillgroup::FightMoveSkillgroupTable,
     pub fight_prompt: fight_prompt::FightPromptTable,
+    pub fight_qte_const: fight_qte_const::FightQteConstTable,
+    pub fight_qte_skillgroup: fight_qte_skillgroup::FightQteSkillgroupTable,
     pub fight_task: fight_task::FightTaskTable,
     pub fight_xcjl_const: fight_xcjl_const::FightXcjlConstTable,
     pub formula: formula::FormulaTable,
@@ -803,6 +823,8 @@ pub struct GameDB {
     pub reward: reward::RewardTable,
     pub reward_group: reward_group::RewardGroupTable,
     pub role_activity_task: role_activity_task::RoleActivityTaskTable,
+    pub role_badge: role_badge::RoleBadgeTable,
+    pub role_badge_group: role_badge_group::RoleBadgeGroupTable,
     pub room_block_color: room_block_color::RoomBlockColorTable,
     pub room_building: room_building::RoomBuildingTable,
     pub room_character_dialog_select: room_character_dialog_select::RoomCharacterDialogSelectTable,
@@ -1472,6 +1494,15 @@ impl GameDB {
         let activity243_episode = activity243_episode::Activity243EpisodeTable::load(
             &format!("{}/243_episode.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load 243_episode.json: {}", e))?;
+        let activity245 = activity245::Activity245Table::load(
+            &format!("{}/activity245.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity245.json: {}", e))?;
+        let activity245_const = activity245_const::Activity245ConstTable::load(
+            &format!("{}/activity245_const.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity245_const.json: {}", e))?;
+        let activity245_turntable = activity245_turntable::Activity245TurntableTable::load(
+            &format!("{}/activity245_turntable.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity245_turntable.json: {}", e))?;
         let actvity186_like = actvity186_like::Actvity186LikeTable::load(
             &format!("{}/actvity186_like.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load actvity186_like.json: {}", e))?;
@@ -1739,9 +1770,27 @@ impl GameDB {
         let fight_jgz_const = fight_jgz_const::FightJgzConstTable::load(
             &format!("{}/fight_jgz_const.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load fight_jgz_const.json: {}", e))?;
+        let fight_move_clue = fight_move_clue::FightMoveClueTable::load(
+            &format!("{}/fight_move_clue.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load fight_move_clue.json: {}", e))?;
+        let fight_move_cluepoint = fight_move_cluepoint::FightMoveCluepointTable::load(
+            &format!("{}/fight_move_cluepoint.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load fight_move_cluepoint.json: {}", e))?;
+        let fight_move_const = fight_move_const::FightMoveConstTable::load(
+            &format!("{}/fight_move_const.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load fight_move_const.json: {}", e))?;
+        let fight_move_skillgroup = fight_move_skillgroup::FightMoveSkillgroupTable::load(
+            &format!("{}/fight_move_skillgroup.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load fight_move_skillgroup.json: {}", e))?;
         let fight_prompt = fight_prompt::FightPromptTable::load(
             &format!("{}/fight_prompt.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load fight_prompt.json: {}", e))?;
+        let fight_qte_const = fight_qte_const::FightQteConstTable::load(
+            &format!("{}/fight_qte_const.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load fight_qte_const.json: {}", e))?;
+        let fight_qte_skillgroup = fight_qte_skillgroup::FightQteSkillgroupTable::load(
+            &format!("{}/fight_qte_skillgroup.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load fight_qte_skillgroup.json: {}", e))?;
         let fight_task = fight_task::FightTaskTable::load(
             &format!("{}/fight_task.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load fight_task.json: {}", e))?;
@@ -1943,6 +1992,12 @@ impl GameDB {
         let role_activity_task = role_activity_task::RoleActivityTaskTable::load(
             &format!("{}/role_activity_task.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load role_activity_task.json: {}", e))?;
+        let role_badge = role_badge::RoleBadgeTable::load(
+            &format!("{}/role_badge.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load role_badge.json: {}", e))?;
+        let role_badge_group = role_badge_group::RoleBadgeGroupTable::load(
+            &format!("{}/role_badge_group.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load role_badge_group.json: {}", e))?;
         let room_block_color = room_block_color::RoomBlockColorTable::load(
             &format!("{}/room_block_color.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load room_block_color.json: {}", e))?;
@@ -2512,6 +2567,9 @@ impl GameDB {
             activity240_task,
             activity243_const,
             activity243_episode,
+            activity245,
+            activity245_const,
+            activity245_turntable,
             actvity186_like,
             actvity186_mini_game,
             actvity186_stage,
@@ -2601,7 +2659,13 @@ impl GameDB {
             fight_eziozhuangbei,
             fight_eziozhuangbei_icon,
             fight_jgz_const,
+            fight_move_clue,
+            fight_move_cluepoint,
+            fight_move_const,
+            fight_move_skillgroup,
             fight_prompt,
+            fight_qte_const,
+            fight_qte_skillgroup,
             fight_task,
             fight_xcjl_const,
             formula,
@@ -2669,6 +2733,8 @@ impl GameDB {
             reward,
             reward_group,
             role_activity_task,
+            role_badge,
+            role_badge_group,
             room_block_color,
             room_building,
             room_character_dialog_select,

@@ -127,11 +127,19 @@ pub(super) fn supports_group_and_star_skill(behavior: &ParsedBehavior) -> bool {
     })
 }
 
+fn crystal_reuse_kind(raw: i32) -> Option<EmanationKind> {
+    // 4.0.0 config encodes Beryl's Blue CrystalReuse lane as 10 alongside legacy 1.
+    match raw {
+        10 => Some(EmanationKind::Blue),
+        other => EmanationKind::from_id(other),
+    }
+}
+
 pub(super) fn supports_crystal_reuse(behavior: &ParsedBehavior) -> bool {
     matches!(behavior.args.as_slice(), [chance, skill_id, crystal_type]
         if (1..=1000).contains(chance)
             && *skill_id > 0
-            && EmanationKind::from_id(*crystal_type).is_some())
+            && crystal_reuse_kind(*crystal_type).is_some())
 }
 
 impl BehaviorHandler for Handler {
@@ -612,7 +620,7 @@ impl BehaviorHandler for Handler {
                 let [chance, skill_id, crystal_type] = behavior.args.as_slice() else {
                     return Some(Vec::new());
                 };
-                let Some(kind) = EmanationKind::from_id(*crystal_type) else {
+                let Some(kind) = crystal_reuse_kind(*crystal_type) else {
                     return Some(Vec::new());
                 };
                 let count = context

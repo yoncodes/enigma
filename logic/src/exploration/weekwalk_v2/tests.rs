@@ -96,7 +96,7 @@ async fn info_seeds_captured_season_and_preserves_progress() {
             .iter()
             .map(|layer| layer.layer_id)
             .collect::<Vec<_>>(),
-        [Some(1061), Some(1062), Some(1063), Some(1064)]
+        [Some(1077), Some(1078), Some(1079), Some(1080)]
     );
 
     sqlx::query(
