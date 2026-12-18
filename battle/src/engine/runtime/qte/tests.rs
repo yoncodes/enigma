@@ -93,6 +93,64 @@ fn start_qte_runtime(
     runtime
 }
 
+#[test]
+fn qte_tag_emits_top_level_qteplugincreate_after_enter_fight_buffs_and_before_energy() {
+    let lilya = build_hero(10, 3155, 1, 0, 1);
+    let thirty_seven = build_hero(20, 3066, 2, 306601, 2);
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![lilya, thirty_seven],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![dummy_defender(-1, 50_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = BattleRuntime::new(
+        crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
+        fight,
+        RuntimeOptions {
+            wire_schema: FightWireSchema::V3_9,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let start_round = runtime.start_round(None).unwrap();
+    let steps = &start_round.fight_step;
+    let buff_step_idx = steps
+        .iter()
+        .position(|step| {
+            step_effects(std::slice::from_ref(step)).iter().any(|e| {
+                e.effect_type == Some(EffectType::Buffadd as i32) && e.effect_num == Some(31550007)
+            })
+        })
+        .expect("5021 EnterFight grants QTETag buff 31550007");
+    let create_step_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_id == Some(0)
+                && step
+                    .act_effect
+                    .iter()
+                    .any(|e| e.effect_type == Some(EffectType::Qteplugincreate as i32))
+        })
+        .expect("BattleStart emits top-level QTEPLUGINCREATE");
+    let energy_step_idx = steps
+        .iter()
+        .position(|step| {
+            step_effects(std::slice::from_ref(step))
+                .iter()
+                .any(|e| e.effect_type == Some(EffectType::Qtepluginupdate as i32))
+        })
+        .expect("EnterFight stage 5 emits QTEPLUGINUPDATE");
+    assert!(buff_step_idx < create_step_idx);
+    assert!(create_step_idx < energy_step_idx);
+}
+
 fn step_effects(steps: &[sonettobuf::FightStep]) -> Vec<&sonettobuf::ActEffect> {
     let mut out = Vec::new();
     fn visit_step<'a>(step: &'a sonettobuf::FightStep, out: &mut Vec<&'a sonettobuf::ActEffect>) {

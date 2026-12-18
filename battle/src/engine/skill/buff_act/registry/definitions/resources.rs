@@ -223,8 +223,8 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1175, "ChantClearBuffOnRemove"), &[EffectType::None as i32]));
     (1170, "QTETag") => QteTag,
         effect_time_subscription: false,
-        transactions: [EventKind::BuffAdded],
-        transaction: buff_act::qte_tag::transaction_rule_ops,
+        setup: [BattleStart(0)], independent_setup: [BattleStart(0, 1)],
+        setup_handler: |context| buff_act::qte_tag::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: |args| args.is_empty(),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1170, "QTETag"), &[EffectType::None as i32]));
     (1176, "QTECostModify") => QteCostModify,
