@@ -137,6 +137,7 @@ pub fn configured_skill3_subscriber_rule_ops(
 }
 
 pub fn hero_skill_subscriber_rule_ops(
+    managers: &BattleManagers,
     pool: &TargetPool,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
@@ -160,14 +161,23 @@ pub fn hero_skill_subscriber_rule_ops(
         .iter()
         .copied()
         .find(|skill_id| pool.catalog().skill_rank(*skill_id) == *rank)?;
-    temporary_card_rule_ops(
+    let mut ops = temporary_cards(
         subscriber,
         skill_id,
-        None,
+        Some(owner.model_id),
         i64::from(owner.model_id),
         TemporaryCardKind::HeroSkill,
         1,
-    )
+    )?;
+    if !matches!(
+        managers
+            .buff
+            .duration_stage(subscriber.owner_uid, subscriber.buff_uid),
+        Some(stage) if stage != ROUND_START_CARD_SETTLED_DURATION
+    ) {
+        ops.push(remove_after_trigger(subscriber)?);
+    }
+    Some(ops)
 }
 
 fn temporary_card_rule_ops(

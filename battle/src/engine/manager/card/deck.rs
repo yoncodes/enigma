@@ -385,6 +385,10 @@ impl CardDeck {
                 ..temp_card(skill_id)
             },
         );
+        self.push_temp_card(card)
+    }
+
+    pub fn push_temp_card(&mut self, card: CardInfo) -> CardInfo {
         self.push_hand(card.clone());
         self.generated.push(card.clone());
         card

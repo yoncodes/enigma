@@ -96,7 +96,7 @@ buff_act_definitions! {
         supports: buff_act::add_card_by_no_card::supports, references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(755, "AddCardByNoCard"), &[EffectType::None as i32]));
     (739, "CreateHeroTempCards") => CreateHeroTempCards,
-        scoped_runtime: |context| buff_act::add_sp_temp_card::hero_skill_subscriber_rule_ops(context.pool, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::add_sp_temp_card::hero_skill_subscriber_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: buff_act::add_sp_temp_card::supports_hero_skill,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(739, "CreateHeroTempCards"), &[EffectType::None as i32]));
     (10015, "CreateTempSkill3Card") => CreateTempSkill3Card,
