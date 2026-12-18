@@ -774,25 +774,36 @@ pub(super) fn direct_damage(
     } else {
         0
     };
+    let qte_damage_reduction = if is_qte_skill && formula == DamageFormula::StandardSkill {
+        let attr = AttrId::PursuitDmgReduction;
+        attributes.get(target.uid, attr)
+            + attribute_delta(target, attr)
+            + attack_attribute_delta(attr)
+    } else {
+        0
+    };
     let source_regular = source_base_regular
         + source_buff_regular
         + source_fixed_regular
         + source_attack_regular
         + attack_local_attribute(AttrId::DmgBonus)
-        + ultimate_damage_bonus
-        + qte_damage_bonus;
+        + ultimate_damage_bonus;
     let attack_attr = |attr_id| {
         attack_attributes
             .iter()
             .filter_map(|(actual, delta)| (*actual == attr_id).then_some(*delta))
             .sum::<i32>()
     };
-    let (might, might_remainder) = super::might::resolve(is_ultimate, is_conduit, |attr_id| {
-        attributes.get(source.uid, attr_id)
-            + attribute_delta(source, attr_id)
-            + attack_attr(attr_id)
-            + attack_local_attribute(attr_id)
-    });
+    let (might, might_remainder) = if is_qte_skill && formula == DamageFormula::StandardSkill {
+        ((1000 + qte_damage_bonus - qte_damage_reduction).max(300), 0)
+    } else {
+        super::might::resolve(is_ultimate, is_conduit, |attr_id| {
+            attributes.get(source.uid, attr_id)
+                + attribute_delta(source, attr_id)
+                + attack_attr(attr_id)
+                + attack_local_attribute(attr_id)
+        })
+    };
     let extra_kind =
         crate::engine::skill::condition::extra::skill_kind_from_is_extra(extra_skill_kind);
     let specific_action_attr = match extra_kind {
@@ -827,18 +838,9 @@ pub(super) fn direct_damage(
     let action_joins_might = formula_rules.combines_action_with_might;
     let target_base_regular = attributes.get(target.uid, AttrId::DmgTakenReduction);
     let target_buff_regular = attribute_delta(target, AttrId::DmgTakenReduction);
-    let qte_damage_reduction = if is_qte_skill && formula == DamageFormula::StandardSkill {
-        let attr = AttrId::PursuitDmgReduction;
-        attributes.get(target.uid, attr)
-            + attribute_delta(target, attr)
-            + attack_attribute_delta(attr)
-    } else {
-        0
-    };
     let target_regular = target_base_regular
         + target_buff_regular
-        + attack_attribute_delta(AttrId::DmgTakenReduction)
-        + qte_damage_reduction;
+        + attack_attribute_delta(AttrId::DmgTakenReduction);
     let playmode_increase = attributes.get(source.uid, AttrId::PlaymodeDmgIncrease)
         + attribute_delta(source, AttrId::PlaymodeDmgIncrease)
         + attack_attribute_delta(AttrId::PlaymodeDmgIncrease)
