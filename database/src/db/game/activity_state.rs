@@ -64,6 +64,8 @@ pub enum ActivityStateKind {
     Act128MaxTotalLatestPoint,
     Act245Summon,
     Act245Init,
+    Act246Card,
+    Act244State,
 }
 
 impl ActivityStateKind {
@@ -119,6 +121,8 @@ impl ActivityStateKind {
             Self::Act128MaxTotalLatestPoint => 48,
             Self::Act245Summon => 49,
             Self::Act245Init => 50,
+            Self::Act246Card => 51,
+            Self::Act244State => 52,
         }
     }
 }

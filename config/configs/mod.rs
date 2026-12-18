@@ -178,9 +178,24 @@ pub mod activity240_backdate;
 pub mod activity240_task;
 pub mod activity243_const;
 pub mod activity243_episode;
+pub mod activity244_challenge_reward;
+pub mod activity244_chapter;
+pub mod activity244_character;
+pub mod activity244_character_level;
+pub mod activity244_const;
+pub mod activity244_episode;
+pub mod activity244_episode_level;
+pub mod activity244_item;
+pub mod activity244_star_reward;
+pub mod activity244_talent;
+pub mod activity244_talent_branch;
 pub mod activity245;
 pub mod activity245_const;
 pub mod activity245_turntable;
+pub mod activity246;
+pub mod activity246_card;
+pub mod activity246_reward;
+pub mod activity246_task;
 pub mod actvity186_like;
 pub mod actvity186_mini_game;
 pub mod actvity186_stage;
@@ -231,6 +246,23 @@ pub mod character_rank_replace;
 pub mod character_talent;
 pub mod character_voice;
 pub mod cloth_level;
+pub mod college_actor;
+pub mod college_actor_growth;
+pub mod college_building;
+pub mod college_building_level;
+pub mod college_character_chain;
+pub mod college_const;
+pub mod college_entry;
+pub mod college_event;
+pub mod college_event_option;
+pub mod college_item;
+pub mod college_location;
+pub mod college_reward;
+pub mod college_skill;
+pub mod college_stage;
+pub mod college_story_node;
+pub mod college_story_theme;
+pub mod college_task;
 pub mod condition;
 pub mod r#const;
 pub mod copost_bonus;
@@ -389,6 +421,11 @@ pub mod skill_next;
 pub mod skill_passive_level;
 pub mod skill_target_type_define;
 pub mod skin;
+pub mod sonnet_dialog;
+pub mod sonnet_ink;
+pub mod sonnet_poem;
+pub mod sonnet_task;
+pub mod sonnet_words;
 pub mod store;
 pub mod store_charge_goods;
 pub mod store_charge_optional;
@@ -657,9 +694,24 @@ pub struct GameDB {
     pub activity240_task: activity240_task::Activity240TaskTable,
     pub activity243_const: activity243_const::Activity243ConstTable,
     pub activity243_episode: activity243_episode::Activity243EpisodeTable,
+    pub activity244_challenge_reward: activity244_challenge_reward::Activity244ChallengeRewardTable,
+    pub activity244_chapter: activity244_chapter::Activity244ChapterTable,
+    pub activity244_character: activity244_character::Activity244CharacterTable,
+    pub activity244_character_level: activity244_character_level::Activity244CharacterLevelTable,
+    pub activity244_const: activity244_const::Activity244ConstTable,
+    pub activity244_episode: activity244_episode::Activity244EpisodeTable,
+    pub activity244_episode_level: activity244_episode_level::Activity244EpisodeLevelTable,
+    pub activity244_item: activity244_item::Activity244ItemTable,
+    pub activity244_star_reward: activity244_star_reward::Activity244StarRewardTable,
+    pub activity244_talent: activity244_talent::Activity244TalentTable,
+    pub activity244_talent_branch: activity244_talent_branch::Activity244TalentBranchTable,
     pub activity245: activity245::Activity245Table,
     pub activity245_const: activity245_const::Activity245ConstTable,
     pub activity245_turntable: activity245_turntable::Activity245TurntableTable,
+    pub activity246: activity246::Activity246Table,
+    pub activity246_card: activity246_card::Activity246CardTable,
+    pub activity246_reward: activity246_reward::Activity246RewardTable,
+    pub activity246_task: activity246_task::Activity246TaskTable,
     pub actvity186_like: actvity186_like::Actvity186LikeTable,
     pub actvity186_mini_game: actvity186_mini_game::Actvity186MiniGameTable,
     pub actvity186_stage: actvity186_stage::Actvity186StageTable,
@@ -710,6 +762,23 @@ pub struct GameDB {
     pub character_talent: character_talent::CharacterTalentTable,
     pub character_voice: character_voice::CharacterVoiceTable,
     pub cloth_level: cloth_level::ClothLevelTable,
+    pub college_actor: college_actor::CollegeActorTable,
+    pub college_actor_growth: college_actor_growth::CollegeActorGrowthTable,
+    pub college_building: college_building::CollegeBuildingTable,
+    pub college_building_level: college_building_level::CollegeBuildingLevelTable,
+    pub college_character_chain: college_character_chain::CollegeCharacterChainTable,
+    pub college_const: college_const::CollegeConstTable,
+    pub college_entry: college_entry::CollegeEntryTable,
+    pub college_event: college_event::CollegeEventTable,
+    pub college_event_option: college_event_option::CollegeEventOptionTable,
+    pub college_item: college_item::CollegeItemTable,
+    pub college_location: college_location::CollegeLocationTable,
+    pub college_reward: college_reward::CollegeRewardTable,
+    pub college_skill: college_skill::CollegeSkillTable,
+    pub college_stage: college_stage::CollegeStageTable,
+    pub college_story_node: college_story_node::CollegeStoryNodeTable,
+    pub college_story_theme: college_story_theme::CollegeStoryThemeTable,
+    pub college_task: college_task::CollegeTaskTable,
     pub condition: condition::ConditionTable,
     pub r#const: r#const::ConstTable,
     pub copost_bonus: copost_bonus::CopostBonusTable,
@@ -868,6 +937,11 @@ pub struct GameDB {
     pub skill_passive_level: skill_passive_level::SkillPassiveLevelTable,
     pub skill_target_type_define: skill_target_type_define::SkillTargetTypeDefineTable,
     pub skin: skin::SkinTable,
+    pub sonnet_dialog: sonnet_dialog::SonnetDialogTable,
+    pub sonnet_ink: sonnet_ink::SonnetInkTable,
+    pub sonnet_poem: sonnet_poem::SonnetPoemTable,
+    pub sonnet_task: sonnet_task::SonnetTaskTable,
+    pub sonnet_words: sonnet_words::SonnetWordsTable,
     pub store: store::StoreTable,
     pub store_charge_goods: store_charge_goods::StoreChargeGoodsTable,
     pub store_charge_optional: store_charge_optional::StoreChargeOptionalTable,
@@ -1494,6 +1568,39 @@ impl GameDB {
         let activity243_episode = activity243_episode::Activity243EpisodeTable::load(
             &format!("{}/243_episode.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load 243_episode.json: {}", e))?;
+        let activity244_challenge_reward = activity244_challenge_reward::Activity244ChallengeRewardTable::load(
+            &format!("{}/activity244_challenge_reward.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_challenge_reward.json: {}", e))?;
+        let activity244_chapter = activity244_chapter::Activity244ChapterTable::load(
+            &format!("{}/activity244_chapter.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_chapter.json: {}", e))?;
+        let activity244_character = activity244_character::Activity244CharacterTable::load(
+            &format!("{}/activity244_character.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_character.json: {}", e))?;
+        let activity244_character_level = activity244_character_level::Activity244CharacterLevelTable::load(
+            &format!("{}/activity244_character_level.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_character_level.json: {}", e))?;
+        let activity244_const = activity244_const::Activity244ConstTable::load(
+            &format!("{}/activity244_const.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_const.json: {}", e))?;
+        let activity244_episode = activity244_episode::Activity244EpisodeTable::load(
+            &format!("{}/activity244_episode.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_episode.json: {}", e))?;
+        let activity244_episode_level = activity244_episode_level::Activity244EpisodeLevelTable::load(
+            &format!("{}/activity244_episode_level.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_episode_level.json: {}", e))?;
+        let activity244_item = activity244_item::Activity244ItemTable::load(
+            &format!("{}/activity244_item.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_item.json: {}", e))?;
+        let activity244_star_reward = activity244_star_reward::Activity244StarRewardTable::load(
+            &format!("{}/activity244_star_reward.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_star_reward.json: {}", e))?;
+        let activity244_talent = activity244_talent::Activity244TalentTable::load(
+            &format!("{}/activity244_talent.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_talent.json: {}", e))?;
+        let activity244_talent_branch = activity244_talent_branch::Activity244TalentBranchTable::load(
+            &format!("{}/activity244_talent_branch.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity244_talent_branch.json: {}", e))?;
         let activity245 = activity245::Activity245Table::load(
             &format!("{}/activity245.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity245.json: {}", e))?;
@@ -1503,6 +1610,18 @@ impl GameDB {
         let activity245_turntable = activity245_turntable::Activity245TurntableTable::load(
             &format!("{}/activity245_turntable.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity245_turntable.json: {}", e))?;
+        let activity246 = activity246::Activity246Table::load(
+            &format!("{}/activity246.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity246.json: {}", e))?;
+        let activity246_card = activity246_card::Activity246CardTable::load(
+            &format!("{}/activity246_card.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity246_card.json: {}", e))?;
+        let activity246_reward = activity246_reward::Activity246RewardTable::load(
+            &format!("{}/activity246_reward.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity246_reward.json: {}", e))?;
+        let activity246_task = activity246_task::Activity246TaskTable::load(
+            &format!("{}/activity246_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity246_task.json: {}", e))?;
         let actvity186_like = actvity186_like::Actvity186LikeTable::load(
             &format!("{}/actvity186_like.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load actvity186_like.json: {}", e))?;
@@ -1653,6 +1772,57 @@ impl GameDB {
         let cloth_level = cloth_level::ClothLevelTable::load(
             &format!("{}/cloth_level.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load cloth_level.json: {}", e))?;
+        let college_actor = college_actor::CollegeActorTable::load(
+            &format!("{}/college_actor.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_actor.json: {}", e))?;
+        let college_actor_growth = college_actor_growth::CollegeActorGrowthTable::load(
+            &format!("{}/college_actor_growth.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_actor_growth.json: {}", e))?;
+        let college_building = college_building::CollegeBuildingTable::load(
+            &format!("{}/college_building.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_building.json: {}", e))?;
+        let college_building_level = college_building_level::CollegeBuildingLevelTable::load(
+            &format!("{}/college_building_level.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_building_level.json: {}", e))?;
+        let college_character_chain = college_character_chain::CollegeCharacterChainTable::load(
+            &format!("{}/college_character_chain.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_character_chain.json: {}", e))?;
+        let college_const = college_const::CollegeConstTable::load(
+            &format!("{}/college_const.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_const.json: {}", e))?;
+        let college_entry = college_entry::CollegeEntryTable::load(
+            &format!("{}/college_entry.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_entry.json: {}", e))?;
+        let college_event = college_event::CollegeEventTable::load(
+            &format!("{}/college_event.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_event.json: {}", e))?;
+        let college_event_option = college_event_option::CollegeEventOptionTable::load(
+            &format!("{}/college_event_option.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_event_option.json: {}", e))?;
+        let college_item = college_item::CollegeItemTable::load(
+            &format!("{}/college_item.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_item.json: {}", e))?;
+        let college_location = college_location::CollegeLocationTable::load(
+            &format!("{}/college_location.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_location.json: {}", e))?;
+        let college_reward = college_reward::CollegeRewardTable::load(
+            &format!("{}/college_reward.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_reward.json: {}", e))?;
+        let college_skill = college_skill::CollegeSkillTable::load(
+            &format!("{}/college_skill.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_skill.json: {}", e))?;
+        let college_stage = college_stage::CollegeStageTable::load(
+            &format!("{}/college_stage.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_stage.json: {}", e))?;
+        let college_story_node = college_story_node::CollegeStoryNodeTable::load(
+            &format!("{}/college_story_node.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_story_node.json: {}", e))?;
+        let college_story_theme = college_story_theme::CollegeStoryThemeTable::load(
+            &format!("{}/college_story_theme.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_story_theme.json: {}", e))?;
+        let college_task = college_task::CollegeTaskTable::load(
+            &format!("{}/college_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load college_task.json: {}", e))?;
         let condition = condition::ConditionTable::load(
             &format!("{}/condition.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load condition.json: {}", e))?;
@@ -2127,6 +2297,21 @@ impl GameDB {
         let skin = skin::SkinTable::load(
             &format!("{}/skin.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load skin.json: {}", e))?;
+        let sonnet_dialog = sonnet_dialog::SonnetDialogTable::load(
+            &format!("{}/sonnet_dialog.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load sonnet_dialog.json: {}", e))?;
+        let sonnet_ink = sonnet_ink::SonnetInkTable::load(
+            &format!("{}/sonnet_ink.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load sonnet_ink.json: {}", e))?;
+        let sonnet_poem = sonnet_poem::SonnetPoemTable::load(
+            &format!("{}/sonnet_poem.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load sonnet_poem.json: {}", e))?;
+        let sonnet_task = sonnet_task::SonnetTaskTable::load(
+            &format!("{}/sonnet_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load sonnet_task.json: {}", e))?;
+        let sonnet_words = sonnet_words::SonnetWordsTable::load(
+            &format!("{}/sonnet_words.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load sonnet_words.json: {}", e))?;
         let store = store::StoreTable::load(
             &format!("{}/store.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load store.json: {}", e))?;
@@ -2567,9 +2752,24 @@ impl GameDB {
             activity240_task,
             activity243_const,
             activity243_episode,
+            activity244_challenge_reward,
+            activity244_chapter,
+            activity244_character,
+            activity244_character_level,
+            activity244_const,
+            activity244_episode,
+            activity244_episode_level,
+            activity244_item,
+            activity244_star_reward,
+            activity244_talent,
+            activity244_talent_branch,
             activity245,
             activity245_const,
             activity245_turntable,
+            activity246,
+            activity246_card,
+            activity246_reward,
+            activity246_task,
             actvity186_like,
             actvity186_mini_game,
             actvity186_stage,
@@ -2620,6 +2820,23 @@ impl GameDB {
             character_talent,
             character_voice,
             cloth_level,
+            college_actor,
+            college_actor_growth,
+            college_building,
+            college_building_level,
+            college_character_chain,
+            college_const,
+            college_entry,
+            college_event,
+            college_event_option,
+            college_item,
+            college_location,
+            college_reward,
+            college_skill,
+            college_stage,
+            college_story_node,
+            college_story_theme,
+            college_task,
             condition,
             r#const,
             copost_bonus,
@@ -2778,6 +2995,11 @@ impl GameDB {
             skill_passive_level,
             skill_target_type_define,
             skin,
+            sonnet_dialog,
+            sonnet_ink,
+            sonnet_poem,
+            sonnet_task,
+            sonnet_words,
             store,
             store_charge_goods,
             store_charge_optional,
