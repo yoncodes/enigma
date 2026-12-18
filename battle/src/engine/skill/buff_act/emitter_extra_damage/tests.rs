@@ -122,14 +122,32 @@ fn living_holder_reacts_to_opposing_emitter_attack_even_when_other_target_is_hit
     assert!(matches!(
         ops.as_slice(),
         [
-            RuleOp::EffectMarker(marker),
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(hp))),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeCount(consume))),
-        ] if marker.effect_type == EffectType::Emitterextradamage as i32
-            && marker.reserve_str.as_deref() == Some("-7#-6")
-            && hp.target_uid == -5
-            && consume.target_uid == -5
+            marker,
+            hp,
+            consume,
+        ] if marker.group_with_siblings
+            && hp.group_with_siblings
+            && consume.group_with_siblings
+            && matches!(
+                (&marker.op, &hp.op, &consume.op),
+                (
+                    RuleOp::EffectMarker(marker),
+                    RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(hp))),
+                    RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeCount(consume))),
+                ) if marker.effect_type == EffectType::Emitterextradamage as i32
+                    && marker.reserve_str.as_deref() == Some("-7#-6")
+                    && hp.target_uid == -5
+                    && consume.target_uid == -5
+            )
     ));
+
+    subscriber.amount = 1;
+    let depleted_ops = rule_ops(&subscriber, &event).unwrap();
+    assert_eq!(depleted_ops.len(), 3);
+    assert!(depleted_ops[0].group_with_siblings);
+    assert!(depleted_ops[1].group_with_siblings);
+    assert!(!depleted_ops[2].group_with_siblings);
+    subscriber.amount = 3;
 
     if let BattleEvent::SkillAction(action) = &mut event {
         action.attacked_target_uids.clear();
@@ -332,15 +350,31 @@ fn depleted_emitter_extra_damage_removes_buff() {
         crate::engine::fight::versions::FightVersion::V7,
     )
     .unwrap();
-    fn has_buff_del(step: &sonettobuf::FightStep, buff_id: i32) -> bool {
-        step.act_effect.iter().any(|effect| {
-            (effect.effect_type == Some(EffectType::Buffdel as i32)
-                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(buff_id))
-                || effect
-                    .fight_step
-                    .as_ref()
-                    .is_some_and(|nested| has_buff_del(nested, buff_id))
+    let subscriber_steps = steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|step| {
+            step.from_id == Some(10) && step.to_id == Some(-5) && step.act_id == Some(30530502)
         })
-    }
-    assert!(steps.iter().any(|step| has_buff_del(step, 30530502)));
+        .collect::<Vec<_>>();
+    assert_eq!(subscriber_steps.len(), 2);
+    assert!(
+        subscriber_steps[0]
+            .act_effect
+            .iter()
+            .any(|effect| effect.effect_type == Some(EffectType::Emitterextradamage as i32))
+            && subscriber_steps[0]
+                .act_effect
+                .iter()
+                .any(|effect| effect.effect_type == Some(EffectType::Origindamage as i32))
+            && subscriber_steps[0]
+                .act_effect
+                .iter()
+                .all(|effect| effect.effect_type != Some(EffectType::Buffdel as i32))
+    );
+    assert!(subscriber_steps[1].act_effect.iter().any(|effect| {
+        effect.effect_type == Some(EffectType::Buffdel as i32)
+            && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(30530502)
+    }));
 }

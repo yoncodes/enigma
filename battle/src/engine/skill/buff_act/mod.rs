@@ -508,6 +508,16 @@ impl BuffActRuleOp {
         }
     }
 
+    pub fn separate_subscriber_from_applier(op: RuleOp) -> Self {
+        Self {
+            op,
+            scope: BuffActFrameScope::SubscriberFrame,
+            source: BuffActFrameSource::Applier,
+            group_with_siblings: false,
+            frame_owner: BuffActFrameOwner::Subscriber,
+        }
+    }
+
     pub fn independent_event(op: RuleOp) -> Self {
         Self {
             op,

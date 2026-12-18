@@ -95,7 +95,7 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1086, "ToothFairyFantasy"), &[EffectType::None as i32]));
     (1087, "EmitterExtraDamage") => EmitterExtraDamage,
         event: EventKind::SkillAction, phase: HitPassives, source: Applier, actor: OpposingTeam,
-        runtime: |context| buff_act::emitter_extra_damage::rule_ops(context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::emitter_extra_damage::rule_ops(context.subscriber, context.event?),
         supports: buff_act::emitter_extra_damage::supports,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1087, "EmitterExtraDamage"), &[]));
     (1092, "EmitterChangeDmgType") => EmitterChangeDmgType,
