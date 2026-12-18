@@ -893,3 +893,31 @@ fn repeated_cast_keeps_both_exact_after_hit_gates() {
     );
     assert_eq!(route.branches[0].conditions.len(), 2);
 }
+
+#[test]
+fn is_effect_entity_subscribes_to_ally_action_when_standalone_and_keeps_compound_driver() {
+    init_config();
+    let db = config::configs::get();
+
+    let standalone =
+        ConditionRoute::compile(&parse_conditions(db, "737212!"), Default::default()).unwrap();
+    assert_eq!(standalone.branches[0].driver, None);
+    let subscriptions = standalone.branches[0].subscriptions();
+    assert_eq!(subscriptions.len(), 1);
+    assert_eq!(
+        subscriptions[0].key,
+        DefinitionKey::new(737212, "IsEffectEntity")
+    );
+    assert_eq!(subscriptions[0].event, EventKind::AllyAction);
+    assert_eq!(subscriptions[0].phase, None);
+
+    let compound =
+        ConditionRoute::compile(&parse_conditions(db, "25212&737212"), Default::default()).unwrap();
+    assert_eq!(
+        compound.branches[0].driver_key(),
+        Some(DefinitionKey::new(25212, "UseExSkill"))
+    );
+    let compound_subscriptions = compound.branches[0].subscriptions();
+    assert_eq!(compound_subscriptions.len(), 1);
+    assert_eq!(compound_subscriptions[0].event, EventKind::AllyAction);
+}

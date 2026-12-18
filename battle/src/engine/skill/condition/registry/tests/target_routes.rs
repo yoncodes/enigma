@@ -73,6 +73,10 @@ fn effect_entity_keeps_its_exact_actor_predicate() {
         find_key(737212, "IsEffectEntity").map(|definition| definition.role),
         Some(ConditionRole::Predicate)
     );
+    assert_eq!(
+        find_key(737212, "IsEffectEntity").map(|definition| definition.dependencies),
+        Some([EventKind::AllyAction].as_slice())
+    );
     assert_eq!(parse(737212, "IsEffectEntity", &["1".into()]), None);
 }
 
