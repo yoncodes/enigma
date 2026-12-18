@@ -370,3 +370,65 @@ fn runtime_view_keeps_a_replacement_before_its_defeated_event_subject() {
         vec![-1, -5, -4]
     );
 }
+
+#[test]
+fn combatant_sp_supporter_joins_attacker_main_and_card_pool_while_non_combatant_stays_out() {
+    crate::test_support::init_config();
+    let ally = |uid, position, skill_group1: Vec<i32>| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(uid as i32),
+        team_type: Some(1),
+        position: Some(position),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        skill_group1,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![ally(10, 1, vec![101])],
+            sp_entitys: vec![ally(-6, 5, vec![22301911]), ally(-7, 6, Vec::new())],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let from_fight = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    assert!(!from_fight.roster_changed(&managers));
+    let from_managers = from_fight.runtime_view(&managers);
+
+    assert_eq!(
+        from_fight
+            .attacker_main
+            .iter()
+            .map(|entity| entity.uid)
+            .collect::<Vec<_>>(),
+        vec![10, -6]
+    );
+    assert_eq!(
+        from_managers
+            .attacker_main
+            .iter()
+            .map(|entity| entity.uid)
+            .collect::<Vec<_>>(),
+        vec![10, -6]
+    );
+    assert_eq!(
+        crate::engine::manager::card::pool::active_player_uids(&fight),
+        vec![10, -6]
+    );
+}

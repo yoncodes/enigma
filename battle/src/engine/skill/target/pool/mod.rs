@@ -219,7 +219,14 @@ impl TargetPool {
             for uid in team_identities(team).filter_map(|entity| entity.uid) {
                 pool.set_team(uid, 1);
             }
-            pool.attacker_main = alive_uids(catalog, &team.entitys);
+            pool.attacker_main = alive_uids(
+                catalog,
+                team.entitys
+                    .iter()
+                    .chain(team.sp_entitys.iter().filter(|entity| {
+                        crate::engine::manager::entity::is_combatant_sp_supporter(entity)
+                    })),
+            );
             if let Some(uid) = team.assist_boss.as_ref().and_then(|entity| entity.uid) {
                 pool.assist_bosses.insert(1, uid);
                 pool.assist_boss_skills.push((
@@ -298,12 +305,21 @@ impl TargetPool {
     pub(crate) fn roster_changed(&self, managers: &BattleManagers) -> bool {
         self.attacker_main
             .iter()
-            .chain(&self.defender_main)
-            .any(|entity| managers.entity.roster_lane(entity.uid) != Some(RosterLane::Main))
+            .any(|entity| !Self::is_attacker_main_lane(managers, entity))
+            || self
+                .defender_main
+                .iter()
+                .any(|entity| managers.entity.roster_lane(entity.uid) != Some(RosterLane::Main))
             || self
                 .reserve_uids
                 .iter()
                 .any(|uid| managers.entity.roster_lane(*uid) != Some(RosterLane::Reserve))
+    }
+
+    fn is_attacker_main_lane(managers: &BattleManagers, entity: &TargetEntity) -> bool {
+        managers.entity.roster_lane(entity.uid) == Some(RosterLane::Main)
+            || (managers.entity.roster_lane(entity.uid) == Some(RosterLane::Special)
+                && entity.is_combatant_sp_supporter())
     }
 
     pub(crate) fn runtime_view_including(
@@ -405,7 +421,7 @@ impl TargetPool {
         pool.attacker_main = pool
             .attacker_all
             .iter()
-            .filter(|entity| managers.entity.roster_lane(entity.uid) == Some(RosterLane::Main))
+            .filter(|entity| Self::is_attacker_main_lane(managers, entity))
             .cloned()
             .collect();
         pool.defender_main = pool
@@ -752,6 +768,10 @@ impl TargetEntity {
             ),
             buffs: Vec::new(),
         })
+    }
+
+    pub(super) fn is_combatant_sp_supporter(&self) -> bool {
+        !self.skill_group1.is_empty() || !self.skill_group2.is_empty()
     }
 
     pub(super) fn has_buff_id(&self, id: i32) -> bool {

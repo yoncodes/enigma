@@ -18,6 +18,11 @@ mod reserve;
 const SPECIAL_POSITION: i32 = 5;
 pub(crate) const MAX_COMBAT_POSITION: i32 = SPECIAL_POSITION - 1;
 
+pub(crate) fn is_combatant_sp_supporter(entity: &FightEntityInfo) -> bool {
+    entity.team_type == Some(1)
+        && (!entity.skill_group1.is_empty() || !entity.skill_group2.is_empty())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RosterLane {
     Main,

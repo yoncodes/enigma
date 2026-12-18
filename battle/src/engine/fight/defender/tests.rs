@@ -167,4 +167,16 @@ fn tower_supporter_uses_reserved_normal_uid_space() {
     );
     assert_eq!(setup.attacker_sp_entitys[0].uid, Some(-6));
     assert_eq!(setup.attacker_sp_entitys[0].model_id, Some(900030304));
+    assert_eq!(setup.attacker_sp_entitys[0].position, Some(5));
+}
+
+#[test]
+fn attacker_sp_supporter_uses_player_max_for_slot_position() {
+    crate::test_support::init_config();
+
+    let setup = Defender::get(1811, 1).unwrap();
+
+    assert_eq!(setup.attacker_sp_entitys[0].model_id, Some(181103));
+    assert_eq!(setup.attacker_sp_entitys[0].team_type, Some(1));
+    assert_eq!(setup.attacker_sp_entitys[0].position, Some(5));
 }
