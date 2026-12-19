@@ -630,6 +630,9 @@ pub(super) fn emit(
                 behavior::registry::FireCountMode::Transfer => (1, fire_count),
             };
             for _ in 0..emissions {
+                if !matches!(trigger, SkillOpTrigger::Event(_)) {
+                    execution.context.active_skill_primary_target = execution.primary_target_uid;
+                }
                 let mut behavior_ops = behavior::registry::emit_runtime_ops(
                     definition,
                     BehaviorOpContext {

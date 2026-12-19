@@ -175,6 +175,48 @@ fn crystal_reuse_scales_the_configured_chance_by_selected_crystals() {
 }
 
 #[test]
+fn crystal_reuse_forwards_active_skill_primary_target() {
+    crate::test_support::init_config();
+    let behavior = ParsedBehavior::new(60242, "CrystalReuse", vec![334, 31340152, 10]);
+    let mut managers = crate::engine::manager::BattleManagers::default();
+    assert!(managers.emanation.select(10, 300));
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_permille_rolls([999]);
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext {
+        active_skill_primary_target: Some(-3),
+        ..Default::default()
+    };
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 313401534,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 31340152
+                && invocation.target
+                    == crate::engine::skill::action::SkillTarget::Explicit(-3)
+    ));
+}
+
+#[test]
 fn crystal_reuse_observed_failure_overrides_guaranteed_chance() {
     let behavior = ParsedBehavior::new(60242, "CrystalReuse", vec![1000, 31340152, 1]);
     let mut managers = crate::engine::manager::BattleManagers::default();

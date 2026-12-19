@@ -647,6 +647,10 @@ impl BehaviorHandler for Handler {
                         skill_id: *skill_id,
                     }
                     .into();
+                if let Some(primary_target) = context.target.active_skill_primary_target {
+                    invocation.target =
+                        crate::engine::skill::action::SkillTarget::Explicit(primary_target);
+                }
                 invocation.extra_skill_kind = skill_kind_from_is_extra(
                     crate::engine::skill::effect::catalog::configured_extra_kind(*skill_id),
                 );
