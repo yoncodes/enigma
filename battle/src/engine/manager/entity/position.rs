@@ -82,6 +82,7 @@ impl EntityManager {
             .get_mut(&ally)
             .expect("living ally exists")
             .position = Some(before);
+        self.sync_order_by_position(&[uid, ally]);
         Ok(Some(MoveBackChanges {
             origin: command.origin,
             target: PositionChange { uid, before, after },
@@ -145,6 +146,12 @@ impl EntityManager {
             .get_mut(&command.target_uid)
             .expect("position owner validated the target")
             .position = Some(after);
+        if !displaced.is_empty() {
+            let mut moved_uids = Vec::with_capacity(displaced.len() + 1);
+            moved_uids.push(command.target_uid);
+            moved_uids.extend(displaced.iter().map(|change| change.uid));
+            self.sync_order_by_position(&moved_uids);
+        }
 
         Ok(MoveFrontChanges {
             origin: command.origin,
@@ -155,5 +162,28 @@ impl EntityManager {
             },
             displaced,
         })
+    }
+
+    fn sync_order_by_position(&mut self, moved_uids: &[i64]) {
+        let mut slots = Vec::with_capacity(moved_uids.len());
+        let mut ordered = Vec::with_capacity(moved_uids.len());
+        for (index, &uid) in self.order.iter().enumerate() {
+            if moved_uids.contains(&uid) {
+                slots.push(index);
+                ordered.push(uid);
+            }
+        }
+        ordered.sort_by_key(|uid| {
+            (
+                self.identities
+                    .get(uid)
+                    .and_then(|entity| entity.position)
+                    .unwrap_or(i32::MAX),
+                *uid,
+            )
+        });
+        for (slot, uid) in slots.into_iter().zip(ordered) {
+            self.order[slot] = uid;
+        }
     }
 }

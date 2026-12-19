@@ -1013,3 +1013,76 @@ fn passive_overrides_follow_roster_order() {
         roster
     );
 }
+
+#[test]
+fn move_back_and_move_front_keep_entity_order_synced_with_positions() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(30),
+                    team_type: Some(1),
+                    position: Some(3),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = EntityManager::seed(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60345, "MoveBack"),
+    };
+
+    manager
+        .execute_move_back(
+            super::position::MoveBackCommand {
+                origin,
+                target_uid: 10,
+            },
+            &hp,
+        )
+        .unwrap();
+    assert_eq!(manager.ordered_uids().collect::<Vec<_>>(), [20, 10, 30, -1]);
+
+    manager
+        .execute_move_front(super::position::MoveFrontCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60292, "MoveFront"),
+            },
+            target_uid: 30,
+            distance: 2,
+        })
+        .unwrap();
+    assert_eq!(manager.ordered_uids().collect::<Vec<_>>(), [30, 20, 10, -1]);
+}
