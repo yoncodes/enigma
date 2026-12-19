@@ -15,7 +15,7 @@ buff_act_definitions! {
         supports: buff_act::conduit_select::supports, state_consumer: true, initial_state: ConduitCardSelection,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10030, "TwinsNotifySelect"), &[EffectType::None as i32]));
     (1050, "HeatScaleUseSkill") => HeatScaleUseSkill,
-        scoped_runtime: |context| Some(buff_act::heat_scale_use_skill::rule_ops(context.managers, context.catalog, context.subscriber)),
+        scoped_runtime: |context| Some(buff_act::heat_scale_use_skill::rule_ops(context.managers, context.pool, context.catalog, context.subscriber)),
         supports: |_| true, references: references_for_feature, initial_state: HeatScale,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1050, "HeatScaleUseSkill"), &[EffectType::None as i32]));
     (1051, "CrystalAddBuff") => CrystalAddBuff,

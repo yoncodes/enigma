@@ -443,9 +443,8 @@ fn ready_cast_is_derived_from_the_subscriber_and_current_state() {
     };
 
     let cast = ready_cast_rule_ops(
-        &managers.gauge,
-        &managers.buff,
-        &managers.emanation,
+        &managers,
+        &crate::engine::skill::target::TargetPool::default(),
         &SkillEffectCatalog::default(),
         &use_skill,
     )
@@ -563,6 +562,114 @@ fn bloodtithe_and_lingering_glow_cannot_both_enable_for_one_team() {
     };
     blood_first.execute_gauge(command).unwrap();
     assert!(enable_rule_ops(&blood_first.gauge, &glow_features, &catalog).is_empty());
+}
+
+#[test]
+fn ready_cast_targets_living_enemy_with_highest_configured_buff_layers() {
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(1_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1001),
+                        buff_id: Some(31340001),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(0),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1002),
+                        buff_id: Some(31340001),
+                        layer: Some(20),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(1_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1003),
+                        buff_id: Some(31340001),
+                        layer: Some(12),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin =
+        buff_act::feature_command_origin(&feature(10, 1, 20, 31340003, "HeatScaleTag", vec![1052]))
+            .unwrap();
+    managers
+        .execute_gauge(GaugeCommand::new(
+            origin,
+            key(1),
+            GaugeOperation::Enable { max: Some(750) },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(
+            GaugeCommand::new(origin, key(1), GaugeOperation::ChangeValue { delta: 150 })
+                .with_progress_raw_delta(150_000),
+        )
+        .unwrap();
+
+    let use_skill = crate::engine::skill::subscriber::BuffActSubscriber {
+        owner_uid: 10,
+        source_uid: 10,
+        buff_uid: 30,
+        buff_id: 313400054,
+        amount: 1,
+        team_type: 1,
+        owner_alive: true,
+        key: crate::engine::event::subscription::SubscriptionKey::new(
+            crate::engine::event::kind::EventKind::AllyAction,
+            crate::engine::skill::rule::DefinitionKey::new(1050, "HeatScaleUseSkill"),
+        ),
+        act_type: "HeatScaleUseSkill".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "1050#150000#111,222,333#31340001#10#31340002#-50000".to_owned(),
+        args: vec![150_000],
+    };
+
+    let cast =
+        ready_cast_rule_ops(&managers, &pool, &SkillEffectCatalog::default(), &use_skill).unwrap();
+    assert!(matches!(
+        cast.outputs.last(),
+        Some(RuleOp::Skill(invocation))
+            if invocation.plan.skill_id == 111
+                && invocation.target == crate::engine::skill::action::SkillTarget::Explicit(-3)
+    ));
 }
 
 fn feature(

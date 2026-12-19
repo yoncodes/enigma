@@ -9,9 +9,8 @@ use crate::engine::{
     manager::{
         buff::{
             ActiveBuffFeature, BuffActInfoMarkerResult, BuffCommand, BuffConsume, BuffGrantChild,
-            BuffManager, BuffSelector, BuffSetState, DepletedBuff,
+            BuffSelector, BuffSetState, DepletedBuff,
         },
-        emanation::EmanationManager,
         gauge::{GaugeCommand, GaugeKey, GaugeKind, GaugeManager, GaugeOperation, GaugeOwner},
     },
     mechanic::{
@@ -362,9 +361,8 @@ pub fn visible_counter_info(
 }
 
 pub fn ready_cast_rule_ops(
-    gauges: &GaugeManager,
-    buffs: &BuffManager,
-    emanation: &EmanationManager,
+    managers: &crate::engine::manager::BattleManagers,
+    pool: &crate::engine::skill::target::TargetPool,
     catalog: &SkillEffectCatalog,
     subscriber: &BuffActSubscriber,
 ) -> Option<LingeringGlowCast> {
@@ -378,7 +376,7 @@ pub fn ready_cast_rule_ops(
     }
     let origin = buff_act::command_origin(subscriber)?;
     let gauge_key = key(subscriber.team_type);
-    let current_raw = gauges.accumulated_raw_value(
+    let current_raw = managers.gauge.accumulated_raw_value(
         gauge_key,
         subscriber.buff_uid,
         subscriber.key.definition.opcode,
@@ -386,12 +384,16 @@ pub fn ready_cast_rule_ops(
     let current = current_raw / 1000;
     let selected = ready_cast_selection(
         &subscriber.raw,
-        emanation.count(
+        managers.emanation.count(
             subscriber.owner_uid,
             crate::engine::manager::emanation::EmanationKind::Green,
         ),
         current,
-        |buff_id| buffs.has_buff_id_or_type(subscriber.owner_uid, buff_id),
+        |buff_id| {
+            managers
+                .buff
+                .has_buff_id_or_type(subscriber.owner_uid, buff_id)
+        },
     )?;
     let after = current - selected.threshold;
     let cast = HeatScaleCast {
@@ -440,6 +442,23 @@ pub fn ready_cast_rule_ops(
         skill_id: selected.skill_id,
     }
     .into();
+    if let Some(target_buff_id) = selected.target_buff_id {
+        let mut best_target = None;
+        let mut best_layers = 0;
+        for enemy in pool.field_enemies(subscriber.owner_uid) {
+            if managers.hp.current(enemy.uid) <= 0 {
+                continue;
+            }
+            let layers = managers.buff.id_or_type_layer(enemy.uid, target_buff_id);
+            if layers > best_layers {
+                best_layers = layers;
+                best_target = Some(enemy.uid);
+            }
+        }
+        if let Some(target_uid) = best_target {
+            invocation.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+        }
+    }
     invocation.mode = SkillExecutionMode::Active;
     invocation.extra_skill_kind = skill_kind_from_is_extra(catalog.extra_kind(selected.skill_id));
     outputs.push(RuleOp::Skill(invocation));
