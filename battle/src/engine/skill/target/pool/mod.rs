@@ -154,6 +154,7 @@ pub struct TargetContext {
     pub direct_buff_addition: Option<crate::engine::event::payload::DirectBuffAddition>,
     pub added_buff_status_id: i32,
     pub removed_buff_id: i32,
+    pub removed_buff_type_id: i32,
     pub removed_buff_target_uid: i64,
     pub removed_buff_duration_expired: bool,
     pub rejected_buff_id: i32,

@@ -379,7 +379,9 @@ pub(super) fn buff_removed(
 ) -> bool {
     context.removed_buff_target_uid != 0
         && condition_targets.contains(&context.removed_buff_target_uid)
-        && buff_ids.contains(&context.removed_buff_id)
+        && (buff_ids.contains(&context.removed_buff_id)
+            || (context.removed_buff_type_id != 0
+                && buff_ids.contains(&context.removed_buff_type_id)))
 }
 
 pub(super) fn buff_expired(
@@ -389,5 +391,7 @@ pub(super) fn buff_expired(
 ) -> bool {
     context.removed_buff_duration_expired
         && condition_targets.contains(&context.removed_buff_target_uid)
-        && buff_ids.contains(&context.removed_buff_id)
+        && (buff_ids.contains(&context.removed_buff_id)
+            || (context.removed_buff_type_id != 0
+                && buff_ids.contains(&context.removed_buff_type_id)))
 }

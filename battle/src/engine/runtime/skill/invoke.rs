@@ -157,6 +157,7 @@ pub(super) fn apply_event_context(
         BattleEvent::BuffRemoved(change) => {
             context.runtime_target_uid = change.target_uid;
             context.removed_buff_id = change.buff_id;
+            context.removed_buff_type_id = catalog.buff_type_id(change.buff_id);
             context.removed_buff_target_uid = change.target_uid;
             context.removed_buff_duration_expired = change.expiry.expired();
         }
