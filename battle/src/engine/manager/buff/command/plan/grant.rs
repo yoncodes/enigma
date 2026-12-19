@@ -154,7 +154,9 @@ impl BuffManager {
                 _ => false,
             };
         let blocked = blocker.is_some() || resisted || !semantic_grant_allowed;
-        let excluded_uids = if blocked || force_instance {
+        let applies_exclusions =
+            !force_instance || matches!(request.input, GrantInput::StackReplacement);
+        let excluded_uids = if blocked || !applies_exclusions {
             Vec::new()
         } else {
             self.exclusion_uids(request.target_uid, &policy)
