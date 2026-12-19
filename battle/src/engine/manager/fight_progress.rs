@@ -45,10 +45,16 @@ pub struct FightProgressChange {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FightProgressValueOp {
+    Add(i32),
+    Set(i32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FightProgressValueCommand {
     pub origin: CommandOrigin,
     pub progress_id: i32,
-    pub delta: i32,
+    pub op: FightProgressValueOp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,10 +202,11 @@ impl FightProgressManager {
                 command.progress_id,
             ));
         }
-        let value = before
-            .value
-            .saturating_add(command.delta)
-            .clamp(0, before.max);
+        let value = match command.op {
+            FightProgressValueOp::Add(delta) => before.value.saturating_add(delta),
+            FightProgressValueOp::Set(target) => target,
+        }
+        .clamp(0, before.max);
         let after = FightProgressState { value, ..before };
         record.value = Some(after.value);
         if after == before {

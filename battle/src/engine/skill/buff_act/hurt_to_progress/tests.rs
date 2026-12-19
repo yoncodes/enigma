@@ -58,7 +58,7 @@ fn converts_damage_using_configured_permille() {
         Some([RuleOp::Command(BattleCommand::FightProgressValue(
             FightProgressValueCommand {
                 progress_id: 8,
-                delta: 34,
+                op: crate::engine::manager::fight_progress::FightProgressValueOp::Add(34),
                 ..
             }
         ))])

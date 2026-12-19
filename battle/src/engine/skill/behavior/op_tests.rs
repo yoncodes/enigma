@@ -116,7 +116,9 @@ fn progress_change_new_emits_the_signed_delta() {
         Some(ops) if matches!(
             ops.as_slice(),
             [RuleOp::Command(BattleCommand::FightProgressValue(command))]
-                if command.delta == -100 && command.progress_id == 8
+                if command.op
+                    == crate::engine::manager::fight_progress::FightProgressValueOp::Add(-100)
+                    && command.progress_id == 8
         )
     ));
 }
