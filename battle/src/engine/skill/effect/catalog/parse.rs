@@ -106,7 +106,16 @@ pub(super) enum SlotParseError {
     },
 }
 
+#[cfg(test)]
 pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlot, SlotParseError> {
+    parse_slot_with_passive(db, raw, false)
+}
+
+pub(super) fn parse_slot_with_passive(
+    db: &GameDB,
+    raw: RawSlot<'_>,
+    is_passive: bool,
+) -> Result<SkillEffectSlot, SlotParseError> {
     let RawSlot {
         behavior,
         target,
@@ -180,6 +189,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         db,
         &conditions,
         &behavior,
+        is_passive,
     );
     if let Err(RouteError::StandaloneConditionRequired {
         condition,

@@ -91,6 +91,7 @@ pub enum ConditionRouteOverride {
     ActiveCompletionAndTriggers {
         completion: DefinitionKey,
         triggers: &'static [ConditionTrigger],
+        passive_triggers: &'static [ConditionTrigger],
     },
     OwnerFrame(DefinitionKey),
     CausingFrame(DefinitionKey),

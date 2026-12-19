@@ -17,6 +17,9 @@ behavior_definitions! {
             ConditionTrigger { key: DefinitionKey::new(57201, "NoBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
             ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
         ],
+        passive_triggers: &[
+            ConditionTrigger { key: DefinitionKey::new(16210, "TargetCareer"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) },
+        ],
     }), arguments::at_least_one;
     [2] "AddBuffPowerUse" => crate::engine::skill::behavior::buff::Handler, AddBuffPowerUse, AfterDamage, aggregated_destination, arguments::at_least_one;
     [1210001] "AddBuff" => crate::engine::skill::behavior::buff::Handler, AddBuff, AfterDamage, aggregated_destination;

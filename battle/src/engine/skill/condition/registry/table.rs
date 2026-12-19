@@ -88,7 +88,7 @@ condition_definitions! {
     [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19107] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::ActionQueueCommitted, None));
     [19021] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
-    [19201] "HasBuffId" => buff::buff_present, actions_only(reads_psychube_target_at_action_start(filters_behavior_targets(predicate(&[EventKind::BuffChanged]))));
+    [19201] "HasBuffId" => buff::buff_present, uses_active_skill_targets(actions_only(reads_psychube_target_at_action_start(filters_behavior_targets(predicate(&[EventKind::BuffChanged])))));
     [19204] "HasBuffId" => buff::buff_present, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
     [19205] "HasBuffId" => buff::exact_buff_present, filters_behavior_targets(predicate(&[]));
     [19203, 19901] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
@@ -118,7 +118,7 @@ condition_definitions! {
     [513101] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [513102] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [513012] "SelfTeamHasBuffTypeLayerMoreThan" => buff::death_team_buff_type_layer, predicate(&[EventKind::EntityDied]);
-    [57201] "NoBuffId" => buff::single_buff_absent, actions_only(requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY, ADD_BUFF_KEY]));
+    [57201] "NoBuffId" => buff::single_buff_absent, uses_active_skill_targets(actions_only(requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY, ADD_BUFF_KEY])));
     [57208] "NoBuffId" => buff::buff_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [57209] "NoBuffId" => buff::buff_absent, attacked_skills(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [57204] "NoBuffId" => buff::buff_absent, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
@@ -326,7 +326,7 @@ condition_definitions! {
     [760212] "CurUseCardEnchant" => card::current_enchant, event_trigger(EventKind::AllyAction, None);
     [760402] "CurUseCardEnchant" => card::current_enchant, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [16010, 16203] "TargetCareer" => career::target_career, predicate(&[]);
-    [16210] "TargetCareer" => career::target_career, filters_behavior_targets(predicate(&[]));
+    [16210] "TargetCareer" => career::target_career, actions_only(filters_behavior_targets(predicate(&[])));
     [36021] "HeroReal" => parse::hero_reality, setup_route(SetupStage::BattleStart, 0, &[]);
     [37021] "HeroMagic" => parse::hero_mental, setup_route(SetupStage::BattleStart, 0, &[]);
     [508104] "CareerCheck" => career::parse_career_check, with_attacker_setup_override(setup_route(SetupStage::RoundStart, 1, &[]), SetupStage::RoundStartLate, 0);

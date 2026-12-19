@@ -1,6 +1,6 @@
 use super::parse::{
-    RawSlot, SlotParseError, monster_model_skills, numeric_ids, parse_slot, parse_target,
-    row_slots, rule_issue, target_issue,
+    RawSlot, SlotParseError, monster_model_skills, numeric_ids, parse_slot_with_passive,
+    parse_target, row_slots, rule_issue, target_issue,
 };
 use super::*;
 use crate::engine::skill::behavior::registry::BehaviorConfigError;
@@ -307,7 +307,7 @@ impl SkillEffectCatalog {
             if behavior.trim().is_empty() {
                 continue;
             }
-            match parse_slot(
+            match parse_slot_with_passive(
                 db,
                 RawSlot {
                     behavior,
@@ -318,6 +318,7 @@ impl SkillEffectCatalog {
                     limit,
                     round_limit,
                 },
+                row.r#type == 1,
             ) {
                 Ok(mut slot) => {
                     slot.behavior.effect_id = row.id;
