@@ -1230,7 +1230,7 @@ fn round_start_post_sync_has_buff_id_keeps_its_stage_and_evaluates() {
         definition.role,
         ConditionRole::Setup {
             stage: SetupStage::RoundStart,
-            priority: 3,
+            priority: 5,
         }
     );
     assert!(definition.filters_behavior_targets);

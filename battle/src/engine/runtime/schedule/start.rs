@@ -382,6 +382,18 @@ fn run_start_v7(
             catalog,
             determinism,
             context,
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
+        )?,
+    );
+    append(
+        result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
             SetupStage::OpeningSync,
             setup_priority::DEFAULT,
         )?,
@@ -608,6 +620,18 @@ fn run_start_v6(
             context,
             SetupStage::RoundStart,
             setup_priority::ROUND_START_POST_SYNC,
+        )?,
+    );
+    append(
+        result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
         )?,
     );
     append(

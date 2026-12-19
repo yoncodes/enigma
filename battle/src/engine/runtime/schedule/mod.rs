@@ -70,6 +70,10 @@ pub const START: &[(SetupStage, i32)] = &[
         SetupStage::RoundStart,
         setup_priority::ROUND_START_POST_SYNC,
     ),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
+    ),
     (SetupStage::OpeningSync, setup_priority::DEFAULT),
     (SetupStage::CardSetup, setup_priority::DEFAULT),
     (SetupStage::AfterRoundStart, setup_priority::DEFAULT),
@@ -126,6 +130,10 @@ const ROUND_START_SETTLEMENT_SETUP: &[(SetupStage, i32)] = &[
     (
         SetupStage::RoundTransitionStart,
         setup_priority::ROUND_START_POST_SYNC,
+    ),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
     ),
 ];
 
