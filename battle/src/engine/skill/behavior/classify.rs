@@ -117,6 +117,7 @@ pub enum BehaviorKind {
     ConsumeBuffByTypeId,
     ConsumeBuffByTypeId2,
     ConsumeBuffLayerAndOtherAddBuff,
+    ConsumeBuffAddBuffLimit,
     ConsumeBuffChangeTargets,
     ConsumeBuffUpSkillDamageRate,
     ConsumeBuffAttrFix,

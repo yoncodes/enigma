@@ -444,3 +444,88 @@ fn consume_layer_and_team_grant_uses_the_consumed_amount() {
         ]
     ));
 }
+
+#[test]
+fn consume_buff_add_buff_limit_caps_chunks_and_scales_grant() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31340002,
+                amount: Some(19),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(
+            60336,
+            "ConsumeBuffAddBuffLimit",
+        ),
+        vec![31340002, 3, 313401692, 1, 2],
+        Vec::new(),
+    );
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 313401684,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
+                target_uid: 10,
+                amount: 6,
+                depleted: DepletedBuff::RemoveWithZeroLayer,
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 313401692,
+                amount: Some(2),
+                ..
+            })))
+        ]
+    ));
+}
