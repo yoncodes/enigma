@@ -48,7 +48,9 @@ fn grants(
     let kind = registry::kind(subscriber.key.definition.opcode, &subscriber.act_type)?;
     let (target_uid, target_uids, is_attack) = match (kind, event) {
         (BuffActKind::AddToAttacker, BattleEvent::Hit(hit)) => {
-            if hit.target_uid != subscriber.owner_uid {
+            if hit.target_uid != subscriber.owner_uid
+                || hit.damage_from != crate::engine::manager::hp::HurtDamageFromType::Skill
+            {
                 return Some(Vec::new());
             }
             (hit.source_uid, &[][..], true)

@@ -202,7 +202,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let hit = |target_uid| {
+    let hit = |target_uid, damage_from| {
         BattleEvent::Hit(HitEvent {
             origin: CommandOrigin {
                 domain: RuleDomain::Skill,
@@ -215,7 +215,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             resolved_damage: 1,
             shield_absorbed: 0,
             career_restraint: false,
-            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            damage_from,
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
@@ -226,13 +226,31 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
     };
 
     let mut managers = BattleManagers::seeded(&fight);
+    for secondary in [
+        crate::engine::manager::hp::HurtDamageFromType::Additional,
+        crate::engine::manager::hp::HurtDamageFromType::SkillEffect,
+    ] {
+        let ignored = super::super::rule_ops(
+            &managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
+            &subscriber,
+            Some(&hit(10, secondary)),
+        )
+        .unwrap();
+        assert!(ignored.is_empty());
+    }
     let ops = super::super::rule_ops(
         &managers,
         &pool,
         &SkillEffectCatalog::default(),
         &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
         &subscriber,
-        Some(&hit(10)),
+        Some(&hit(
+            10,
+            crate::engine::manager::hp::HurtDamageFromType::Skill,
+        )),
     )
     .unwrap();
 
@@ -307,7 +325,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
         rule_ops(
             &managers,
             &subscriber,
-            &hit(11),
+            &hit(11, crate::engine::manager::hp::HurtDamageFromType::Skill),
             &SkillEffectCatalog::default(),
             &pool,
         ),
