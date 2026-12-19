@@ -1078,7 +1078,7 @@ impl BuffDefinition {
         self.is_no_show
             && self.duration > 0
             && self.count == 0
-            && !self.has_features
+            && (!self.has_features || self.status == BuffStatus::Counter)
             && self.include_entries.is_empty()
             && self.stack_transition().is_none()
             && !self.blocks_status_id(self.status_id)
