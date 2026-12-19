@@ -14,6 +14,8 @@ use crate::engine::{
 };
 
 const RAW_LINGERING_GLOW_PER_LAYER: i32 = 5_000;
+const DEFAULT_MAX_AMOUNT: i32 = 750;
+const DEFAULT_RAW_MAX_AMOUNT: i32 = 75_000;
 
 pub(crate) struct Handler;
 
@@ -473,7 +475,7 @@ pub fn creation_specs(
         if tag.team_type == 0 || !tag.owner_alive || !is_kind(tag, BuffActKind::HeatScaleTag) {
             continue;
         }
-        let Some((amount, raw_amount)) = features
+        let (amount, raw_amount) = features
             .iter()
             .filter(|feature| {
                 feature.team_type == tag.team_type
@@ -482,9 +484,7 @@ pub fn creation_specs(
             })
             .filter_map(|feature| linked_heat_scale_amount(feature, catalog))
             .max_by_key(|(amount, _)| *amount)
-        else {
-            continue;
-        };
+            .unwrap_or((DEFAULT_MAX_AMOUNT, DEFAULT_RAW_MAX_AMOUNT));
         let create = HeatScaleCreate {
             team: tag.team_type,
             amount,

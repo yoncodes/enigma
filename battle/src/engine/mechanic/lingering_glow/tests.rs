@@ -145,7 +145,14 @@ fn round_start_bonus_snapshots_remaining_pool_then_depletes_half() {
         ..Default::default()
     });
     let catalog = crate::engine::skill::effect::catalog::global();
-    assert!(round_start_attribute_rule_ops_for_team(&managers, catalog, 1).is_empty());
+    assert!(matches!(
+        round_start_attribute_rule_ops_for_team(&managers, catalog, 1).as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(grant))),
+            RuleOp::Command(BattleCommand::Gauge(_)),
+            ..
+        ] if grant.target_uid == 11
+    ));
     let transition = round_transition_attribute_rule_ops_for_team(&managers, 1);
     assert!(matches!(
         transition.as_slice(),
