@@ -622,7 +622,7 @@ pub fn run_entity_settlement(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
                         BattleEvent::PostSettlement(settlement_changes.clone()),
                         &active_owner_uids,
-                        &[drain::ReactionLane::BuffActs],
+                        &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
                         cleanup,
                     )?
                 }

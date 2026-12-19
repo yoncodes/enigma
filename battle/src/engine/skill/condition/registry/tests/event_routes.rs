@@ -1,6 +1,29 @@
 use super::*;
 
 #[test]
+fn post_settlement_type_buff_total_count_uses_post_settlement_event() {
+    assert_eq!(
+        parse(
+            537305,
+            "HasTypeIdBuffTotalCountMoreThan",
+            &["304121314".into(), "1".into()],
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![304121314],
+            compare: crate::engine::skill::condition::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 1,
+        })
+    );
+    assert_eq!(
+        find_key(537305, "HasTypeIdBuffTotalCountMoreThan").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::RoundEndPostSettlement,
+            phase: None,
+        })
+    );
+}
+
+#[test]
 fn active_extra_action_kind_keeps_its_exact_after_hit_route() {
     assert_eq!(
         parse(626210, "ActionSkillExtraType", &["1".into()]),
