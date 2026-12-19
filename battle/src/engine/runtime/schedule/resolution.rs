@@ -108,6 +108,27 @@ pub fn run_impromptu(
     emitter_uid: i64,
 ) -> Result<ImpromptuResult, DrainError> {
     let mut result = DrainResult::default();
+    let enemies = pool.enemies(emitter_uid, false);
+    let all_enemies_defeated = !enemies.is_empty()
+        && enemies
+            .iter()
+            .all(|target| managers.hp.current(target.uid) <= 0);
+    if all_enemies_defeated && impromptu::build_plan(managers, team, emitter_uid).is_some() {
+        let mut ops = vec![RuleOp::Command(BattleCommand::Card(
+            CardCommand::ClearEnergy {
+                origin: CARD_ENERGY_CLEAR_ORIGIN,
+            },
+        ))];
+        ops.extend(impromptu::resolved_rule_ops(managers, team, emitter_uid));
+        append(
+            &mut result,
+            drain::run_command_group(managers, pool, catalog, determinism, context, ops)?,
+        );
+        return Ok(ImpromptuResult {
+            drain: result,
+            card_energy_finalized: true,
+        });
+    }
     if impromptu::build_plan(managers, team, emitter_uid).is_some() {
         append(
             &mut result,
