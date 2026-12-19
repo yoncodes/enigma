@@ -357,25 +357,30 @@ pub fn run_after_ai_round_end(
 }
 
 pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleManagers) -> Vec<i64> {
-    let mut owners = pool
+    let mut main = pool
         .defender_main
         .iter()
         .filter(|entity| managers.hp.current(entity.uid) > 0)
-        .map(|entity| entity.uid)
+        .map(|entity| (entity.position, entity.uid))
         .collect::<Vec<_>>();
-    let summoned = managers
-        .entity
-        .ordered_uids()
-        .filter(|uid| {
-            !owners.contains(uid)
-                && managers.hp.current(*uid) > 0
-                && managers.entity.team_type(*uid)
-                    == Some(crate::engine::fight::rules::Side::Defender.team_type())
-                && managers.entity.roster_lane(*uid)
-                    == Some(crate::engine::manager::entity::RosterLane::Main)
-        })
-        .collect::<Vec<_>>();
-    owners.extend(summoned);
+    for uid in managers.entity.ordered_uids() {
+        if !main.iter().any(|(_, existing)| *existing == uid)
+            && managers.hp.current(uid) > 0
+            && managers.entity.team_type(uid)
+                == Some(crate::engine::fight::rules::Side::Defender.team_type())
+            && managers.entity.roster_lane(uid)
+                == Some(crate::engine::manager::entity::RosterLane::Main)
+        {
+            let position = managers
+                .entity
+                .snapshot(uid)
+                .and_then(|entity| entity.position)
+                .unwrap_or(i32::MAX);
+            main.push((position, uid));
+        }
+    }
+    main.sort_by_key(|(position, _)| *position);
+    let mut owners = main.into_iter().map(|(_, uid)| uid).collect::<Vec<_>>();
     owners.extend(
         pool.defender_all
             .iter()
@@ -430,13 +435,15 @@ fn run_defender_settlement(
     if !small_first {
         append(&mut result, small_round_end(managers, determinism)?);
     }
+    let settlement_pool = pool.runtime_view(managers);
+    let settlement_owners = defender_round_owner_uids(&settlement_pool, managers);
     let settlement = run_entity_settlement(
         managers,
-        pool,
+        &settlement_pool,
         catalog,
         determinism,
         context,
-        &owners,
+        &settlement_owners,
         SettlementSide::Defender,
     )?;
     let settled_buffs = settlement.settled_buffs;

@@ -47,8 +47,10 @@ pub(super) fn condition_kind_matches(
             start_round,
             period,
         } => super::super::lifecycle::interval_matches(
-            context
-                .defender_start_round
+            managers
+                .and_then(|managers| managers.entity.defender_round(source_uid))
+                .map(|round| round.max(1))
+                .or(context.defender_start_round)
                 .unwrap_or(context.current_round),
             *start_round,
             *period,

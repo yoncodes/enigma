@@ -1356,3 +1356,132 @@ fn round_end_entity_settlement_runs_buff_acts_before_skills_regardless_of_owner_
         "expected BuffActs ({ulrich_cast}, {ulrich_remove}) before Skills ({enigma_skill}): {children:#?}"
     );
 }
+
+#[test]
+fn defender_summoned_during_round_end_participates_in_entity_settlement() {
+    crate::test_support::init_config();
+    let boss_round_end = 900_001;
+    let boss_settlement = 900_003;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(3),
+                current_hp: Some(1_000),
+                passive_skill: vec![boss_round_end, boss_settlement],
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog_fight = fight.clone();
+    catalog_fight
+        .defender
+        .as_mut()
+        .unwrap()
+        .entitys
+        .push(crate::engine::fight::defender::Defender::test_monster(109400003, -2, 1, 2).unwrap());
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &catalog_fight);
+
+    let mut summon_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(60008, "Summon", vec![109400003, 1]),
+        TargetRequest::self_only(),
+    );
+    summon_slot.conditions = vec![ParsedCondition {
+        opcode: 302,
+        type_name: "None".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(302, "None", &[]).unwrap(),
+        raw_args: Vec::new(),
+    }];
+    summon_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &summon_slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: boss_round_end,
+        slots: vec![summon_slot],
+    });
+
+    let mut boss_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(1, "AddBuff", vec![109320106]),
+        TargetRequest::self_only(),
+    );
+    boss_slot.conditions = vec![ParsedCondition {
+        opcode: 303,
+        type_name: "None".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(303, "None", &[]).unwrap(),
+        raw_args: Vec::new(),
+    }];
+    boss_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &boss_slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: boss_settlement,
+        slots: vec![boss_slot],
+    });
+
+    let result = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 18,
+            defender_start_round: Some(18),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let summoned_uid = managers
+        .entity
+        .ordered_uids()
+        .find(|uid| *uid != 10 && *uid != -1 && managers.entity.team_type(*uid) == Some(2))
+        .expect("RoundEnd summoned a defender");
+    assert_eq!(managers.entity.defender_round(summoned_uid), Some(0));
+    assert!(managers.buff.has_buff_id(-1, 109320106));
+    assert!(managers.buff.has_buff_id(summoned_uid, 109320108));
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let settlement_skills = steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter_map(|step| step.act_id)
+        .filter(|act_id| *act_id == 109320245 || *act_id == boss_settlement)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        settlement_skills,
+        vec![109320245, 109320245, boss_settlement]
+    );
+
+    managers.entity.advance_defender_rounds(&managers.hp);
+    assert_eq!(managers.entity.defender_round(summoned_uid), Some(1));
+    managers.entity.advance_defender_rounds(&managers.hp);
+    assert_eq!(managers.entity.defender_round(summoned_uid), Some(2));
+}

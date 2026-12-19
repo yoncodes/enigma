@@ -507,6 +507,9 @@ impl BattleRuntime {
         }
         if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
+            self.managers
+                .entity
+                .advance_defender_rounds(&self.managers.hp);
             let defender_context = crate::engine::skill::target::TargetContext {
                 defender_start_round: Some(self.round_state.start_defender_round()),
                 ..context

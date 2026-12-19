@@ -122,6 +122,7 @@ pub struct EntityManager {
     qte_skill_use_counts: HashMap<i64, i32>,
     next_special_uid: i64,
     pending_defender_entries: Vec<i64>,
+    defender_rounds: HashMap<i64, i32>,
 }
 
 impl EntityManager {
@@ -272,6 +273,7 @@ impl EntityManager {
             qte_skill_use_counts: HashMap::new(),
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
             pending_defender_entries: Vec::new(),
+            defender_rounds: HashMap::new(),
         }
     }
 
@@ -341,6 +343,9 @@ impl EntityManager {
                 self.teams.insert(uid, team_type);
                 self.identities.insert(uid, entity.clone());
                 self.roster_lanes.insert(uid, RosterLane::Main);
+                if team_type == crate::engine::fight::rules::Side::Defender.team_type() {
+                    self.defender_rounds.insert(uid, 0);
+                }
                 self.order.push(uid);
                 self.identity_order.push(uid);
                 if let Some(defeated_index) = defeated_index {
@@ -671,6 +676,18 @@ impl EntityManager {
 
     pub(crate) fn team_type(&self, uid: i64) -> Option<i32> {
         self.teams.get(&uid).copied()
+    }
+
+    pub(crate) fn defender_round(&self, uid: i64) -> Option<i32> {
+        self.defender_rounds.get(&uid).copied()
+    }
+
+    pub(crate) fn advance_defender_rounds(&mut self, hp: &HpManager) {
+        for (&uid, round) in &mut self.defender_rounds {
+            if hp.current(uid) > 0 {
+                *round = round.saturating_add(1);
+            }
+        }
     }
 
     pub(crate) fn qte_skill_group(&self, uid: i64) -> Option<i32> {
