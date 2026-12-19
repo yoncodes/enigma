@@ -499,3 +499,118 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     ];
     assert_eq!(effects, one_batch.repeat(4));
 }
+
+#[test]
+fn v7_settles_cycle_to_sub_reaction_cycles_on_non_wave_round_start_kill() {
+    init_config();
+    let buff = |uid, buff_id| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        ..Default::default()
+    };
+    let run_for_version = |version: i32| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3120),
+                    team_type: Some(1),
+                    current_hp: Some(30_000),
+                    position: Some(1),
+                    attr: Some(HeroAttribute {
+                        hp: Some(30_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![
+                        buff(101, 6270501),
+                        buff(102, 31200184),
+                        buff(103, 31200124),
+                        buff(104, 31250151),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-2, 1, true), entity(-3, 2, true)],
+                sub_entitys: vec![entity(-5, -1, false)],
+                ..Default::default()
+            }),
+            version: Some(version),
+            ..Default::default()
+        };
+        let battle_catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+        let mut catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+        catalog.insert(crate::engine::skill::effect::ParsedSkillEffect {
+            skill_id: 31200192,
+            slots: vec![crate::engine::skill::effect::SkillEffectSlot::new(
+                crate::engine::skill::effect::ParsedBehavior::from_spec(
+                    crate::engine::skill::behavior::classify::BehaviorSpec::new(60015, "Kill"),
+                    Vec::new(),
+                    Vec::new(),
+                ),
+                crate::engine::skill::target::TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            )],
+        });
+        let mut managers = BattleManagers::seeded_with_catalog(
+            battle_catalog,
+            &fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        )
+        .unwrap();
+        managers
+            .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+                CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(953, "BloodPoolTag"),
+                },
+                crate::engine::mechanic::bloodtithe::rule::key(1),
+                crate::engine::manager::gauge::GaugeOperation::Enable { max: Some(100) },
+            ))
+            .unwrap();
+        assert_eq!(
+            managers.advance_rule_progress(
+                10,
+                102,
+                DefinitionKey::new(1009, "BloodValueUseSkill"),
+                6000,
+                5000
+            ),
+            0
+        );
+        let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+        let mut determinism = RoundDeterminism::default();
+        let started = settle_round_start(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            &[],
+        )
+        .unwrap();
+        let has_cycle_phase = started
+            .steps
+            .frames
+            .iter()
+            .any(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle));
+        (
+            has_cycle_phase,
+            managers.entity.roster_lane(-2),
+            managers.entity.roster_lane(-5),
+        )
+    };
+
+    assert_eq!(
+        run_for_version(7),
+        (true, Some(RosterLane::Inactive), Some(RosterLane::Main))
+    );
+    assert_eq!(
+        run_for_version(6),
+        (false, Some(RosterLane::Main), Some(RosterLane::Reserve))
+    );
+}

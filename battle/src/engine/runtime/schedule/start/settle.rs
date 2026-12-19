@@ -297,7 +297,7 @@ fn settle_round_start_with_cues(
     if policy.track_granted_settlement_timers {
         granted_timers.extend(timer_grants(&split_losses));
     }
-    if policy.settle_wave_entry_reaction_cycles && !entering_uids.is_empty() {
+    if policy.settle_round_start_reaction_cycles {
         promotion::settle_reaction_cycles(
             managers,
             pool,

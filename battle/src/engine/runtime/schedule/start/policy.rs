@@ -30,7 +30,7 @@ pub(super) struct RoundStartVersionPolicy {
     pub(super) defer_after_reaction_channel_to_stage_104: bool,
     pub(super) include_defender_round_start_owners: bool,
     pub(super) track_granted_settlement_timers: bool,
-    pub(super) settle_wave_entry_reaction_cycles: bool,
+    pub(super) settle_round_start_reaction_cycles: bool,
     pub(super) track_scheduled_death_card_cleanup: bool,
     pub(super) owner_scoped_settlement_setup: bool,
     pub(super) unified_round_sync_setup: bool,
@@ -66,7 +66,7 @@ impl RoundStartVersionPolicy {
         defer_after_reaction_channel_to_stage_104: false,
         include_defender_round_start_owners: false,
         track_granted_settlement_timers: false,
-        settle_wave_entry_reaction_cycles: false,
+        settle_round_start_reaction_cycles: false,
         track_scheduled_death_card_cleanup: false,
         owner_scoped_settlement_setup: false,
         unified_round_sync_setup: false,
@@ -89,7 +89,7 @@ impl RoundStartVersionPolicy {
         defer_after_reaction_channel_to_stage_104: true,
         include_defender_round_start_owners: true,
         track_granted_settlement_timers: true,
-        settle_wave_entry_reaction_cycles: true,
+        settle_round_start_reaction_cycles: true,
         track_scheduled_death_card_cleanup: true,
         owner_scoped_settlement_setup: true,
         unified_round_sync_setup: true,
@@ -140,8 +140,8 @@ mod tests {
         assert!(v7.include_defender_round_start_owners);
         assert!(!v6.track_granted_settlement_timers);
         assert!(v7.track_granted_settlement_timers);
-        assert!(!v6.settle_wave_entry_reaction_cycles);
-        assert!(v7.settle_wave_entry_reaction_cycles);
+        assert!(!v6.settle_round_start_reaction_cycles);
+        assert!(v7.settle_round_start_reaction_cycles);
         assert!(!v6.track_scheduled_death_card_cleanup);
         assert!(v7.track_scheduled_death_card_cleanup);
         assert!(!v6.owner_scoped_settlement_setup);
