@@ -98,7 +98,7 @@ impl HpManager {
                 if loss > 0 {
                     let mut hurt = value.hurt;
                     hurt.from_uid = source_uid;
-                    hurt.is_crit = value.effect_kind == DamageEffectKind::Critical;
+                    hurt.is_crit |= value.effect_kind == DamageEffectKind::Critical;
                     if loss < remaining {
                         hurt.display_amount.get_or_insert(remaining);
                     }

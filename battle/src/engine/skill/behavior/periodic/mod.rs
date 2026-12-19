@@ -1,6 +1,6 @@
 use crate::engine::{
     event::kind::EventKind,
-    manager::hp::{HpCommand, HpLoss},
+    manager::hp::{HpCommand, HpDamage},
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         buff_act::{self, registry::BuffActKind},
@@ -28,26 +28,26 @@ impl BehaviorHandler for Handler {
             return None;
         };
         Some(
-            poison_losses(context, behavior, *rounds, *rate)?
+            poison_damages(context, behavior, *rounds, *rate)?
                 .into_iter()
-                .map(loss_op)
+                .map(damage_op)
                 .collect(),
         )
     }
 }
 
-fn loss_op(loss: HpLoss) -> RuleOp {
-    RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))
+fn damage_op(damage: HpDamage) -> RuleOp {
+    RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
 }
 
-fn poison_losses(
+fn poison_damages(
     mut context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
     rounds: i32,
     rate: i32,
-) -> Option<Vec<HpLoss>> {
+) -> Option<Vec<HpDamage>> {
     let origin = super::command_origin(behavior)?;
-    let mut losses = Vec::new();
+    let mut damages = Vec::new();
     let dots = subscriber::active_buffs_for_owners(
         context.managers,
         EventKind::RoundEnd,
@@ -58,23 +58,23 @@ fn poison_losses(
     .collect::<Vec<_>>();
     for _ in 0..rounds {
         for dot in &dots {
-            let Some(mut loss) = poison_loss(&mut context, dot, rate) else {
+            let Some(mut damage) = poison_damage(&mut context, dot, rate) else {
                 continue;
             };
-            loss.origin = origin;
-            loss.config_effect = behavior.config_effect;
-            losses.push(loss);
+            damage.origin = origin;
+            damage.config_effect = behavior.config_effect;
+            damages.push(damage);
         }
     }
-    Some(losses)
+    Some(damages)
 }
 
-fn poison_loss(
+fn poison_damage(
     context: &mut BehaviorOpContext<'_>,
     dot: &subscriber::BuffActSubscriber,
     rate: i32,
-) -> Option<HpLoss> {
-    let RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss))) =
+) -> Option<HpDamage> {
+    let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage))) =
         buff_act::damage_over_time::damage_rule_op(
             context.managers,
             context.pool,
@@ -85,11 +85,8 @@ fn poison_loss(
     else {
         return None;
     };
-    loss.amount = loss.amount.saturating_mul(rate) / 1000;
-    if let Some(hurt) = &mut loss.hurt {
-        hurt.display_amount = Some(loss.amount);
-    }
-    (loss.amount > 0).then_some(loss)
+    damage.amount = damage.amount.saturating_mul(rate) / 1000;
+    (damage.amount > 0).then_some(damage)
 }
 
 mod scheduled;

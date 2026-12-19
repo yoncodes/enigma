@@ -115,11 +115,16 @@ impl BehaviorHandler for Handler {
             else {
                 continue;
             };
-            if consuming_poison
-                && let HpCommand::Lose(loss) = &mut command
-                && let Some(hurt) = &mut loss.hurt
-            {
-                hurt.credit_skill_effect(context.active_skill_id, behavior.effect_id);
+            if consuming_poison {
+                if let HpCommand::Damage(damage) = &mut command {
+                    damage
+                        .hurt
+                        .credit_skill_effect(context.active_skill_id, behavior.effect_id);
+                } else if let HpCommand::Lose(loss) = &mut command
+                    && let Some(hurt) = &mut loss.hurt
+                {
+                    hurt.credit_skill_effect(context.active_skill_id, behavior.effect_id);
+                }
             }
             effects.push(RuleOp::Command(BattleCommand::Hp(command)));
         }
@@ -153,6 +158,17 @@ fn scaled(
             heal.config_effect = origin.key.opcode;
             heal.origin = origin;
             (heal.amount > 0).then_some(HpCommand::Heal(heal))
+        }
+        HpCommand::Damage(mut damage) => {
+            damage.amount = damage.amount.saturating_mul(rate) / 1000;
+            damage.config_effect = origin.key.opcode;
+            damage.origin = origin;
+            damage.hurt.hurt_effect_type = if damage.hurt.is_crit {
+                EffectType::Origincrit
+            } else {
+                EffectType::Origindamage
+            } as i32;
+            (damage.amount > 0).then_some(HpCommand::Damage(damage))
         }
         HpCommand::Lose(mut loss) => {
             loss.amount = loss.amount.saturating_mul(rate) / 1000;

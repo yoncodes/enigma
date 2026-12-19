@@ -134,8 +134,8 @@ fn current_attack_scales_with_burn_and_resolves_it_without_consuming_stacks() {
     assert!(ops.iter().any(|op| matches!(
         op,
         RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Hp(
-            HpCommand::Lose(loss)
-        )) if loss.target_uid == 10 && loss.amount == 197
+            HpCommand::Damage(damage)
+        )) if damage.target_uid == 10 && damage.amount == 197
     )));
     assert_eq!(managers.buff.buff_id_amount(10, 4150001), 6);
 }

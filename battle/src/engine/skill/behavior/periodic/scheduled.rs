@@ -1,11 +1,12 @@
 use super::{
-    BehaviorHandler, BehaviorKind, BehaviorOpContext, ParsedBehavior, RuleOp, loss_op, poison_loss,
+    BehaviorHandler, BehaviorKind, BehaviorOpContext, ParsedBehavior, RuleOp, damage_op,
+    poison_damage,
 };
 use crate::engine::{
     event::kind::EventKind,
     manager::{
         buff::{BuffCommand, BuffDurationAdvance},
-        hp::{HpCommand, HpLoss},
+        hp::{HpCommand, HpDamage, HpLoss},
     },
     skill::{
         buff_act::{self, effect_time::ROUND_END_ENTITY_SETTLEMENT, registry::BuffActKind},
@@ -40,11 +41,11 @@ impl BehaviorHandler for ScheduledHandler {
         for dot in dots {
             match buff_act::subscriber_kind(&dot) {
                 Some(BuffActKind::Poison) => {
-                    let Some(mut loss) = poison_loss(&mut context, &dot, rate) else {
+                    let Some(mut damage) = poison_damage(&mut context, &dot, rate) else {
                         continue;
                     };
-                    attribute_loss(&mut loss, behavior, origin, cast);
-                    ops.push(loss_op(loss));
+                    attribute_damage(&mut damage, behavior, origin, cast);
+                    ops.push(damage_op(damage));
                 }
                 Some(BuffActKind::DeadlyPoison) => {
                     let Some(mut settlement) = buff_act::deadly_poison::triggered_settlement(
@@ -78,6 +79,22 @@ impl BehaviorHandler for ScheduledHandler {
         }
         Some(ops)
     }
+}
+
+fn attribute_damage(
+    damage: &mut HpDamage,
+    behavior: &ParsedBehavior,
+    origin: CommandOrigin,
+    cast: i32,
+) {
+    damage.origin = origin;
+    damage.config_effect = behavior.config_effect;
+    damage.hurt.credit_skill_effect(cast, behavior.effect_id);
+    damage.hurt.hurt_effect_type = if damage.hurt.is_crit {
+        EffectType::Origincrit
+    } else {
+        EffectType::Origindamage
+    } as i32;
 }
 
 fn attribute_loss(loss: &mut HpLoss, behavior: &ParsedBehavior, origin: CommandOrigin, cast: i32) {

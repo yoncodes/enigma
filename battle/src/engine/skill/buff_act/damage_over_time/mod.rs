@@ -7,7 +7,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{BuffAmount, BuffCommand, BuffRemove, BuffRemoveSelector, BuffSetAmount},
-        hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
+        hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
     },
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -251,14 +251,18 @@ pub(crate) fn damage_rule_op(
             subscriber.owner_uid,
         );
     }
-    (amount > 0).then_some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-        HpLoss {
+    (amount > 0).then_some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+        HpDamage {
             origin,
             source_uid,
             target_uid: subscriber.owner_uid,
             amount,
             config_effect: 0,
-            hurt: Some(HurtInfoData {
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
                 from_uid: source_uid,
                 is_crit,
                 career_restraint: false,
@@ -273,8 +277,9 @@ pub(crate) fn damage_rule_op(
                 } else {
                     EffectType::Origindamage as i32
                 },
-                display_amount: Some(amount),
-            }),
+                display_amount: None,
+            },
+            leech: None,
         },
     ))))
 }

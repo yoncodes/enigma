@@ -39,6 +39,12 @@ pub(super) fn prepare(
                 false,
             )
         }
+        hp::HpCommand::Damage(hit) if is_proven_buff_genesis_dot(&hit.origin, hit.hurt) => (
+            hit.target_uid,
+            hit.amount,
+            other_mitigation(managers, hp, hit, target_count, shared_values, share_spent),
+            true,
+        ),
         hp::HpCommand::Lose(loss) if is_proven_buff_genesis_dot_loss(loss) => (
             loss.target_uid,
             loss.amount,
@@ -85,18 +91,24 @@ pub(super) fn prepare(
     }
 }
 
-fn is_proven_buff_genesis_dot_loss(loss: &hp::HpLoss) -> bool {
-    loss.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
-        && buff_act::registry::kind(loss.origin.key.opcode, loss.origin.key.type_name)
+fn is_proven_buff_genesis_dot(
+    origin: &crate::engine::skill::rule::CommandOrigin,
+    hurt: hp::HurtInfoData,
+) -> bool {
+    origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
+        && buff_act::registry::kind(origin.key.opcode, origin.key.type_name)
             == Some(BuffActKind::Dot)
-        && loss.hurt.is_some_and(|hurt| {
-            hurt.damage_from == hp::HurtDamageFromType::Buff
-                && matches!(
-                    hurt.hurt_effect_type,
-                    x if x == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
-                        || x == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
-                )
-        })
+        && hurt.damage_from == hp::HurtDamageFromType::Buff
+        && matches!(
+            hurt.hurt_effect_type,
+            x if x == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
+                || x == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+        )
+}
+
+fn is_proven_buff_genesis_dot_loss(loss: &hp::HpLoss) -> bool {
+    loss.hurt
+        .is_some_and(|hurt| is_proven_buff_genesis_dot(&loss.origin, hurt))
 }
 
 fn other_loss_mitigation(

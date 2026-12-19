@@ -3,6 +3,7 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 use super::*;
 use crate::engine::{
     event::{bus::EventBus, kind::EventKind, subscription::SubscriptionKey},
+    manager::hp::HpLoss,
     runtime::executor::execute_test_rule_op,
 };
 
@@ -273,7 +274,7 @@ fn layered_dot_emits_one_current_hp_settlement_per_stack() {
                     buff_act_id: 213,
                     ..
                 }),
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
                     amount: 264,
                     ..
                 })))
@@ -340,10 +341,27 @@ fn corrode_uses_current_hp_damage_capped_by_the_casters_max_hp() {
             &subscriber,
             false
         ),
-        Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-            HpLoss { amount: 150, .. }
+        Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+            HpDamage { amount: 150, .. }
         ))))
     ));
+    let mut shielded_managers = BattleManagers::seeded(&fight);
+    shielded_managers.hp.set_shield(-1, 500);
+    let op = damage_rule_op(
+        &shielded_managers,
+        &pool,
+        &mut RoundDeterminism::default(),
+        &subscriber,
+        false,
+    )
+    .unwrap();
+    let RuleOp::Command(BattleCommand::Hp(command)) = op else {
+        panic!("expected Hp command");
+    };
+    let changes = shielded_managers.execute_hp(command).unwrap();
+    assert_eq!(changes.shield_absorbed.unwrap().absorbed, 150);
+    assert_eq!(shielded_managers.hp.current(-1), 5_000);
+    assert_eq!(shielded_managers.hp.shield(-1), 350);
 }
 
 #[test]
@@ -789,4 +807,70 @@ fn holder_scaled_dot_reads_current_hp_when_the_action_triggers() {
     execute_test_rule_op(&mut managers, &mut EventBus::default(), output).unwrap();
 
     assert_eq!(managers.hp.current(10), 720);
+}
+
+#[test]
+fn critical_genesis_damage_preserves_is_crit_on_hp_execution() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(5_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(5_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let changes = managers
+        .execute_hp(HpCommand::Damage(HpDamage {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+                key: crate::engine::skill::rule::DefinitionKey::new(204, "Poison"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            amount: 250,
+            config_effect: 0,
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: true,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: 204,
+                buff_uid: 1,
+                hurt_effect_type: EffectType::Origincrit as i32,
+                display_amount: None,
+            },
+            leech: None,
+        }))
+        .unwrap();
+
+    assert!(changes.critical_origin_damage());
+    assert!(changes.critical_damage());
+    assert_eq!(managers.hp.current(-1), 4_750);
 }

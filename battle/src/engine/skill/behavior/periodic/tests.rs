@@ -103,7 +103,7 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
     assert_eq!(
         ops.iter()
             .map(|op| match op {
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) => loss.amount,
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) => damage.amount,
                 _ => 0,
             })
             .collect::<Vec<_>>(),
@@ -111,9 +111,9 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
     );
     assert!(ops.iter().all(|op| matches!(
         op,
-        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))
-            if loss.config_effect == 60083
-                && loss.hurt.as_ref().and_then(|hurt| hurt.display_amount) == Some(loss.amount)
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
+            if damage.config_effect == 60083
+                && damage.hurt.display_amount.is_none()
     )));
     for buff_uid in buff_uids {
         assert_eq!(
@@ -167,26 +167,38 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
         .unwrap();
 
         assert_eq!(ops.len(), 7);
-        let losses = ops
+        let hits = ops
             .iter()
             .filter_map(|op| match op {
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) => Some(loss),
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) => Some((
+                    loss.amount,
+                    loss.source_uid,
+                    loss.config_effect,
+                    loss.hurt.unwrap(),
+                )),
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) => Some((
+                    damage.amount,
+                    damage.source_uid,
+                    damage.config_effect,
+                    damage.hurt,
+                )),
                 _ => None,
             })
             .collect::<Vec<_>>();
         assert_eq!(
-            losses.iter().map(|loss| loss.amount).collect::<Vec<_>>(),
+            hits.iter().map(|(amount, ..)| *amount).collect::<Vec<_>>(),
             [400, if locked { 840 } else { 600 }, 200]
         );
-        assert!(losses.iter().all(|loss| loss.source_uid == 10
-            && loss.config_effect == 60073
-            && loss.hurt.as_ref().is_some_and(|hurt| hurt.from_uid == 10
+        assert!(hits.iter().all(|(_, source_uid, config_effect, hurt)| {
+            *source_uid == 10
+                && *config_effect == 60073
+                && hurt.from_uid == 10
                 && hurt.skill_id == cast
                 && hurt.effect_id == effect
                 && hurt.buff_act_id == 0
                 && hurt.buff_uid == 0
-                && hurt.damage_from
-                    == crate::engine::manager::hp::HurtDamageFromType::SkillEffect)));
+                && hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+        }));
         crate::engine::runtime::drain::run(
             &mut managers,
             &pool,
