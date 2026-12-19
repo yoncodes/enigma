@@ -274,7 +274,7 @@ pub(super) fn condition_repeat_count(
                 })
                 .unwrap_or_default(),
         ),
-        ParsedConditionKind::BurnOverflow => Some(context.buff_overflow_amount),
+        ParsedConditionKind::BurnOverflow => Some(context.buff_overflow_amount.saturating_mul(2)),
         ParsedConditionKind::MainBurnOverflow => Some(context.main_burn_overflow.saturating_mul(2)),
         ParsedConditionKind::AccTeamEnemyBuffLayers { type_id, threshold } => {
             Some(super::super::buff::team_enemy_layer_repeats(

@@ -80,7 +80,7 @@ fn burn_overflow_repeats_once_per_rejected_layer() {
                 ..Default::default()
             },
         ),
-        4
+        8
     );
 }
 
