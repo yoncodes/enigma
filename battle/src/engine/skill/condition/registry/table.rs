@@ -509,6 +509,7 @@ condition_definitions! {
     [623203] "HpLostRatio" => hp::per_lost_hp, predicate(&[EventKind::HpLost]);
     [623204] "HpLostRatio" => hp::per_lost_hp, incoming_attack_modifier(predicate(&[EventKind::HpLost]));
     [30208] "AttackCrit" => parse::attack_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [30209] "AttackCrit" => parse::attack_crit, attacked_skills(event_target_observes(predicate(&[EventKind::TargetAttacked])));
     [30402] "AttackCrit" => parse::attack_crit, initial_critical_follow_up(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [30210] "AttackCrit" => parse::attack_crit, phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterHit);
     [572212] "PerTeamEntityCritical" => parse::per_team_entity_critical, reaction_targets_causing_frame(team_observes(event_trigger(EventKind::AllyAction, None)));

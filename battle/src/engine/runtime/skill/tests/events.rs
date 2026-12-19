@@ -547,6 +547,7 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         amount: 1,
         resolved_damage: 321,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: true,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         typed_attack: None,
@@ -998,4 +999,93 @@ fn active_child_skill_enters_the_phase_required_by_an_owner_passive() {
         emission.continuation.and_then(|next| next.phase),
         Some(SkillPhase::AfterDamage)
     );
+}
+
+#[test]
+fn attack_crit_target_attacked_triggers_on_critical_hits() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                passive_skill: vec![212000141],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [212000141], []);
+    let make_hit = |is_crit, career_restraint| {
+        BattleEvent::Hit(crate::engine::event::payload::HitEvent {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(2, "Damage"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            skill_id: 100,
+            amount: 100,
+            resolved_damage: 100,
+            shield_absorbed: 0,
+            is_crit,
+            career_restraint,
+            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
+            share_count: 0,
+            received_share_count: 0,
+            defeat: None,
+            assassinate: false,
+            ignore_riposte: false,
+        })
+    };
+
+    for (is_crit, career_restraint, expected) in [
+        (false, false, 0usize),
+        (true, false, 1usize),
+        (false, true, 0usize),
+        (true, true, 1usize),
+    ] {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: -1,
+            skill_id: 212000141,
+        }
+        .into();
+        invocation.condition_key = Some(DefinitionKey::new(30209, "AttackCrit"));
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Event(make_hit(is_crit, career_restraint)),
+        )
+        .unwrap();
+        let fatigue_grants = ops
+            .iter()
+            .filter(|op| {
+                matches!(
+                    op,
+                    RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+                        if grant.buff_id == 23512
+                )
+            })
+            .count();
+        assert_eq!(fatigue_grants, expected);
+    }
 }

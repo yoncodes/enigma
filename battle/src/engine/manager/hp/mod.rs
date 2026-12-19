@@ -555,6 +555,7 @@ impl HpChanges {
                             .map(|change| change.absorbed)
                             .unwrap_or_default(),
                     ),
+                is_crit: damage.effect_kind == DamageEffectKind::Critical,
                 career_restraint: damage.hurt.career_restraint,
                 damage_from: damage.hurt.damage_from,
                 typed_attack: damage.typed_attack,

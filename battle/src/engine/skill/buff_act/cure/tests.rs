@@ -207,6 +207,7 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         amount: 10,
         resolved_damage: 10,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
         typed_attack: None,

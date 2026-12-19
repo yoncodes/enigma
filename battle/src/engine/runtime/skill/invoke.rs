@@ -204,6 +204,7 @@ pub(super) fn apply_event_context(
             context.hit_source_uid = hit.source_uid;
             context.hit_target_uid = hit.target_uid;
             context.hit_resolved_damage = hit.resolved_damage;
+            context.action_crit_count = i32::from(hit.is_crit);
             context.hit_career_restraint = Some(hit.career_restraint);
             context.hit_damage_from = Some(hit.damage_from);
             context.damage_shared_uid = if hit.received_share_count > 0 {

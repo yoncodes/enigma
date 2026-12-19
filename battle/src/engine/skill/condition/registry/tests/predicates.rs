@@ -1137,7 +1137,22 @@ fn attack_crit_after_damage_route_is_exact() {
         find_key(30210, "AttackCrit").map(|definition| definition.skill_action_trigger),
         Some(SkillActionTriggerPolicy::Default)
     );
-    assert!(find_key(30209, "AttackCrit").is_none());
+    assert_eq!(
+        find_key(30209, "AttackCrit").map(|definition| definition.role),
+        Some(ConditionRole::Predicate)
+    );
+    assert_eq!(
+        find_key(30209, "AttackCrit").map(|definition| definition.dependencies),
+        Some(&[EventKind::TargetAttacked][..])
+    );
+    assert_eq!(
+        find_key(30209, "AttackCrit").map(|definition| definition.reaction_timing),
+        Some(ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills))
+    );
+    assert_eq!(
+        find_key(30209, "AttackCrit").map(|definition| definition.reaction_observer_scope),
+        Some(ReactionObserverScope::EventTarget)
+    );
 }
 
 #[test]
