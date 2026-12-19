@@ -114,17 +114,23 @@ pub(super) fn counted_refreshes(
     target_uid: i64,
     count: i32,
 ) -> Vec<UidAllocationPlan> {
-    if !manager.uses_shared_uid_lane() {
+    if !manager.uses_shared_uid_lane() || count <= 0 {
         return Vec::new();
     }
 
     let mut allocator = allocator_snapshot(manager, target_uid);
-    (0..count.max(0))
-        .map(|_| UidAllocationPlan {
-            lane: UidLane::Normal,
-            uid: allocator.next(),
-        })
-        .collect()
+    let mut plans = Vec::with_capacity(count as usize);
+    plans.push(UidAllocationPlan {
+        lane: UidLane::Normal,
+        uid: allocator.next(),
+    });
+    for _ in 1..count {
+        plans.push(UidAllocationPlan {
+            lane: UidLane::Child,
+            uid: allocator.next_child(),
+        });
+    }
+    plans
 }
 
 pub(super) fn children(

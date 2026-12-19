@@ -353,7 +353,7 @@ fn explicit_count_refresh_reuses_the_existing_instance_uid() {
             .iter()
             .map(|uid| uid.uid)
             .collect::<Vec<_>>(),
-        [1520, 1522]
+        [1520, 1521, 1522]
     );
     let changes = manager.commit(&HpManager::default(), plan);
     assert_eq!(changes.change.refreshed.len(), 3);
@@ -362,6 +362,72 @@ fn explicit_count_refresh_reuses_the_existing_instance_uid() {
         .add(&HpManager::default(), 10, 10, 70015, 0)
         .unwrap();
     assert_eq!(next.buff.uid, Some(1524));
+}
+
+#[test]
+fn existing_refresh_counted_buff_allocates_one_normal_then_children() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1228),
+                        buff_id: Some(31020111),
+                        count: Some(5),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1427),
+                        buff_id: Some(31020117),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let plan = manager
+        .plan(
+            &HpManager::default(),
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60222, "ConsumeCardAddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31020111,
+                amount: Some(20),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let refresh_uids = grant_plan(&plan)
+        .refresh_uids
+        .iter()
+        .map(|uid| uid.uid)
+        .collect::<Vec<_>>();
+    assert_eq!(refresh_uids.len(), 20);
+    assert_eq!(refresh_uids.first(), Some(&1429));
+    assert_eq!(refresh_uids.last(), Some(&1448));
+
+    let changes = manager.commit(&HpManager::default(), plan);
+    assert_eq!(changes.change.refreshed.len(), 20);
+    assert_eq!(changes.change.refreshed[19].after.count, Some(25));
+    let next = manager
+        .add(&HpManager::default(), 10, 10, 31020113, 0)
+        .unwrap();
+    assert_eq!(next.buff.uid, Some(1450));
 }
 
 #[test]
