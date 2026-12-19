@@ -56,6 +56,16 @@ pub(super) fn drain_command(
         caster_frame,
         independent_parent_group,
     } = operation;
+    if let Some(FrameOwner::BuffAct { owner_uid, key, .. }) = frame_owner
+        && crate::engine::skill::buff_act::registry::kind(key.opcode, key.type_name)
+            == Some(crate::engine::skill::buff_act::registry::BuffActKind::HeatScaleUseSkill)
+        && pool
+            .enemies(owner_uid, false)
+            .iter()
+            .all(|target| managers.hp.current(target.uid) <= 0)
+    {
+        return Ok(());
+    }
     // After-hit observers must execute before the lifecycle operation
     // that closes their boundary, so requeue that closer behind them.
     let releases_after_hit = matches!(
