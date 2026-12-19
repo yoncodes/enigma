@@ -245,6 +245,7 @@ pub enum BuffActKind {
     RaspberryBigSkill,
     Raspberry,
     Radiance,
+    RadianceSettleCountAddBuff,
     Rouge2AttrToRole,
     Rouge2RelicMight,
     Rouge2RevivalCoin,

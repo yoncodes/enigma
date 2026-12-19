@@ -305,6 +305,7 @@ pub(super) fn apply_event_context(
         | BattleEvent::HealResolved(_)
         | BattleEvent::UltimateMoxiePaid(_)
         | BattleEvent::BuffsSettled(_)
+        | BattleEvent::PostSettlement(_)
         | BattleEvent::AfterSideFinalExpiry(_)
         | BattleEvent::CardChanged(_)
         | BattleEvent::FieldTransferred { .. }

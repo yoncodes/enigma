@@ -377,6 +377,7 @@ pub enum BattleEvent {
     BuffRemoved(BuffChangeEvent),
     BuffRejected(BuffRejectedEvent),
     BuffsSettled(Vec<BuffChangeEvent>),
+    PostSettlement(Vec<BuffChangeEvent>),
     AfterSideFinalExpiry(Vec<BuffChangeEvent>),
     BuffFeatureTriggered(BuffFeatureTriggeredEvent),
     HpLost {
@@ -526,6 +527,7 @@ impl BattleEvent {
             | Self::FieldTransferred { .. }
             | Self::TeamBuffLayersSettled(_)
             | Self::BuffsSettled(_)
+            | Self::PostSettlement(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
             | Self::QteRoundEnter { .. }
@@ -578,6 +580,7 @@ impl BattleEvent {
             | Self::FieldTransferred { .. }
             | Self::TeamBuffLayersSettled(_)
             | Self::BuffsSettled(_)
+            | Self::PostSettlement(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
             | Self::QteRoundEnter { .. }
@@ -608,6 +611,7 @@ impl BattleEvent {
             Self::BuffRemoved(_) => EventKind::BuffRemoved,
             Self::BuffRejected(_) => EventKind::BuffRejected,
             Self::BuffsSettled(_) => EventKind::RoundEndFinalSettlement,
+            Self::PostSettlement(_) => EventKind::RoundEndPostSettlement,
             Self::AfterSideFinalExpiry(_) => EventKind::RoundEndAfterSideFinalExpiry,
             Self::BuffFeatureTriggered(_) => EventKind::BuffFeatureTriggered,
             Self::HpLost { .. } => EventKind::HpLost,

@@ -20,6 +20,7 @@ impl SettlementSide {
 enum SettlementStep {
     OwnerEvent(EventKind),
     Settlement,
+    PostSettlement,
     ResetEureka,
 }
 
@@ -27,6 +28,7 @@ const ATTACKER_SETTLEMENT: &[SettlementStep] = &[
     SettlementStep::Settlement,
     SettlementStep::OwnerEvent(EventKind::RoundEndEntitySettlement),
     SettlementStep::OwnerEvent(EventKind::RoundEndAfterSettlement),
+    SettlementStep::PostSettlement,
     SettlementStep::ResetEureka,
 ];
 
@@ -34,6 +36,7 @@ const DEFENDER_SETTLEMENT: &[SettlementStep] = &[
     SettlementStep::Settlement,
     SettlementStep::OwnerEvent(EventKind::RoundEndEntitySettlement),
     SettlementStep::OwnerEvent(EventKind::RoundEndAfterSettlement),
+    SettlementStep::PostSettlement,
     SettlementStep::ResetEureka,
 ];
 
@@ -610,6 +613,19 @@ pub fn run_entity_settlement(
                     })
                     .collect();
                 settlement
+            }
+            SettlementStep::PostSettlement => {
+                if settlement_changes.is_empty() {
+                    DrainResult::default()
+                } else {
+                    drain::run_grouped_owner_event_lanes_with_cleanup(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        BattleEvent::PostSettlement(settlement_changes.clone()),
+                        &active_owner_uids,
+                        &[drain::ReactionLane::BuffActs],
+                        cleanup,
+                    )?
+                }
             }
             SettlementStep::ResetEureka => drain::run(
                 managers,

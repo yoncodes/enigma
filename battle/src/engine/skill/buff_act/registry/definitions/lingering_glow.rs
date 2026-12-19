@@ -47,4 +47,11 @@ buff_act_definitions! {
     (1062, "HeatScaleDecrCounter") => HeatScaleDecrCounter, effect_time_subscription: false,
         supports: |args| matches!(args, [50 | 100]), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1062, "HeatScaleDecrCounter"), &[EffectType::None as i32]));
+    (1163, "RadianceSettleCountAddBuff") => RadianceSettleCountAddBuff,
+        effect_time_subscription: false,
+        events: [EventKind::RoundEndPostSettlement],
+        runtime: |context| buff_act::radiance_settle_count_add_buff::rule_ops(context.pool, context.subscriber, context.event?),
+        supports: buff_act::radiance_settle_count_add_buff::supports,
+        references: references_for_feature,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1163, "RadianceSettleCountAddBuff"), &[EffectType::None as i32]));
 }
