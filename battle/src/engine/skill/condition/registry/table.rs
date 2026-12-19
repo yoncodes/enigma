@@ -55,7 +55,7 @@ condition_definitions! {
     [215] "None" => none::shell_retrieve, reaction_targets_causing_frame(event_trigger(EventKind::ShellRetrieved, None));
     [501000] "None" => none::qte_round_enter, event_trigger(EventKind::QteRoundEnter, None);
     [502000] "None" => none::qte_round_exit, event_trigger(EventKind::QteRoundExit, None);
-    [30321] "None" => none::position_changed, reaction_targets_causing_frame(event_trigger(EventKind::PositionChanged, None));
+    [30321] "None" => none::position_changed, reaction_targets_owner(event_trigger(EventKind::PositionChanged, None));
     [301] "None" => none::small_round_end, event_trigger(EventKind::SmallRoundEnd, None);
     [302 as ROUND_END_KEY] "None" => none::round_end, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
     [305] "None" => none::round_end_after_settlement, group_reaction_v7(BehaviorKind::Summon, in_independent_frame(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None)));

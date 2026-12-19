@@ -72,9 +72,23 @@ fn project_frames(
 ) -> Result<Vec<FightStep>, ProjectionError> {
     let mut steps = Vec::new();
     for frame in frames {
-        if let Some(step) = project_frame(frame, writes_reduce_hp, wire)? {
+        if let Some(mut step) = project_frame(frame, writes_reduce_hp, wire)? {
             if frame.owner == FrameOwner::ConduitSelectionCommit {
                 steps.push(step.clone());
+            }
+            if let FrameOwner::Skill { source_uid, .. } = frame.owner
+                && let Some(split_at) = step
+                    .act_effect
+                    .iter()
+                    .position(|effect| effect.effect_type == Some(EffectType::Moveback as i32))
+                && split_at > 0
+            {
+                let trailing = step.act_effect.split_off(split_at);
+                steps.push(step);
+                steps.push(normalize_framed_step(
+                    EffectPacket::effect_fight_step_action(source_uid, 0, 0, trailing),
+                ));
+                continue;
             }
             steps.push(step);
         }
@@ -626,7 +640,7 @@ fn project_change(
                 crate::engine::manager::clue::ClueChange::Removed {
                     team_type,
                     position,
-                    ..
+                    clues,
                 } => ActEffect {
                     target_id: Some(0),
                     effect_type: Some(EffectType::Cluedel as i32),
@@ -638,7 +652,7 @@ fn project_change(
                     effect_num1: Some(0),
                     clue_position: Some(sonettobuf::FightCluePosition {
                         position: Some(*position),
-                        clues: Vec::new(),
+                        clues: clues.iter().copied().map(|clue| clue.to_wire()).collect(),
                     }),
                     ..Default::default()
                 },

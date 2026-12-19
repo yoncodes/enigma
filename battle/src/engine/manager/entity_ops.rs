@@ -73,14 +73,24 @@ impl BattleManagers {
         &mut self,
         command: entity::position::MoveFrontCommand,
     ) -> Result<entity::position::MoveFrontChanges, entity::position::MoveFrontError> {
-        self.entity.execute_move_front(command)
+        let changes = self.entity.execute_move_front(command)?;
+        if !changes.displaced.is_empty() {
+            let order = self.entity.ordered_uids().collect::<Vec<_>>();
+            self.buff.sync_entity_order(&order);
+        }
+        Ok(changes)
     }
 
     pub(crate) fn execute_move_back(
         &mut self,
         command: entity::position::MoveBackCommand,
     ) -> Result<Option<entity::position::MoveBackChanges>, entity::position::MoveBackError> {
-        self.entity.execute_move_back(command, &self.hp)
+        let changes = self.entity.execute_move_back(command, &self.hp)?;
+        if changes.is_some() {
+            let order = self.entity.ordered_uids().collect::<Vec<_>>();
+            self.buff.sync_entity_order(&order);
+        }
+        Ok(changes)
     }
 
     pub(crate) fn first_open_combat_position(&self, source_uid: i64) -> Option<i32> {
