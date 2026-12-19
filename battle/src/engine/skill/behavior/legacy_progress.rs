@@ -73,6 +73,15 @@ impl BehaviorHandler for ChangeHandler {
                             .matches(condition.opcode, &condition.type_name)
                             && condition.kind == ParsedConditionKind::AfterUltimate
                     )
+                    || matches!(
+                        slot.conditions.as_slice(),
+                        [condition] if crate::engine::skill::condition::registry::HEALED_KEY
+                            .matches(condition.opcode, &condition.type_name)
+                            && condition.kind
+                                == ParsedConditionKind::None(
+                                    crate::engine::skill::condition::none::NoneMode::Healed
+                                )
+                    )
                     || progress::matches(slot)
             }
             Some(Change::Clear) => matches!(

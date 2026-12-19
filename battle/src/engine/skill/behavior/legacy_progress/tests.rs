@@ -371,3 +371,78 @@ fn limbo_progress_gains_after_ally_ultimate() {
     managers.fight_progress.sync_fight(&mut fight);
     assert_eq!(fight.progress, Some(40));
 }
+
+#[test]
+fn healed_progress_change_grants_progress_up_to_round_limit() {
+    crate::test_support::init_config();
+    let progress_skill = 9280205;
+    let mut fight = Fight {
+        progress: Some(0),
+        progress_max: Some(100),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![progress_skill],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![progress_skill],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [progress_skill], []);
+    assert!(catalog.get(progress_skill).is_some());
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    for expected in [&[6][..], &[6][..], &[6][..], &[][..]] {
+        let result = drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+            BattleEvent::HpHealed {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(20016, "Heal"),
+                },
+                source_uid: 11,
+                target_uid: 10,
+                amount: 100,
+            },
+        )
+        .unwrap();
+        let gains = result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                RuleOutcome::LegacyProgressDelta(change) => Some(change.delta),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gains, expected);
+        if !expected.is_empty() {
+            let mut owners = Vec::new();
+            for frame in &result.frames {
+                collect_progress_owners(frame, progress_skill, &mut owners);
+            }
+            assert_eq!(owners, [10]);
+        }
+    }
+    managers.fight_progress.sync_fight(&mut fight);
+    assert_eq!(fight.progress, Some(18));
+}
