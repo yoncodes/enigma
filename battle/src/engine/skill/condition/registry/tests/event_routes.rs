@@ -1073,6 +1073,7 @@ fn buff_presence_action_opcodes_keep_their_exact_phases() {
 fn post_hit_buff_presence_conditions_are_filters_with_event_dependencies() {
     for (opcode, type_name, expected_phase) in [
         (19210, "HasBuffId", Some(SkillPhase::AfterHit)),
+        (56210, "NoBuff", None),
         (57210, "NoBuffId", None),
     ] {
         let definition = find_key(opcode, type_name).unwrap();
@@ -1081,6 +1082,13 @@ fn post_hit_buff_presence_conditions_are_filters_with_event_dependencies() {
         assert_eq!(definition.dependency_phase, expected_phase);
         assert!(definition.filters_behavior_targets);
     }
+    assert_eq!(
+        parse(56210, "NoBuff", &["7".into()]),
+        Some(ParsedConditionKind::PrimaryStatusAbsent(vec![
+            crate::engine::manager::buff::BuffStatus::Shield
+        ]))
+    );
+    assert!(parse(56210, "NoBuff", &["99".into()]).is_none());
 }
 
 #[test]
