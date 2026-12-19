@@ -77,11 +77,18 @@ pub(super) fn drain_skill(
     }
     let active_cast = matches!(trigger, SkillOpTrigger::Active)
         || matches!(&frame_owner, Some(FrameOwner::BuffAct { .. }));
+    let nested_inline_in_open_action = invocation.mode == SkillExecutionMode::Nested
+        && invocation.start == crate::engine::skill::action::SkillStart::Immediate
+        && frame_owner.is_none()
+        && parent_path
+            .as_deref()
+            .is_some_and(|parent| state.action_in_progress(parent));
     // After terminal commitment, only admitted settlement work can start a skill frame.
     if active_cast
         && frame_path.is_none()
         && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
+        && !nested_inline_in_open_action
         && !(invocation.trigger == SkillTrigger::RoundEndHeal
             && outcome
                 .winning_team()

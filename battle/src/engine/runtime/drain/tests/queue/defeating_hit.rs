@@ -386,3 +386,96 @@ fn add_to_attacker_completes_on_the_hit_that_defeats_the_last_enemy() {
         assert_eq!(effect_types, expected);
     }
 }
+
+#[test]
+fn defeating_action_still_runs_immediate_inline_nested_buff_subskill() {
+    crate::test_support::init_config();
+    const ATTACK: i32 = 990_520;
+    const SUB_SKILL: i32 = 31210133;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1),
+                attr: Some(HeroAttribute {
+                    hp: Some(1),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [SUB_SKILL], []);
+    let mut sub_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50012, "DirectUseSkillNoAct", vec![SUB_SKILL]),
+        TargetRequest::self_only(),
+    );
+    sub_slot.conditions =
+        crate::engine::skill::condition::parse_conditions(config::configs::get(), "210");
+    sub_slot.compiled_route = ConditionRoute::compile(&sub_slot.conditions, Default::default());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: ATTACK,
+        slots: vec![sub_slot],
+    });
+    catalog.insert_damage_rate(ATTACK, 1000);
+    catalog.insert_logic_target(ATTACK, 202);
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
+        [],
+        None,
+        SkillInvocation {
+            mode: SkillExecutionMode::Active,
+            target: SkillTarget::Explicit(-1),
+            ..SkillRequest {
+                source_uid: 10,
+                skill_id: ATTACK,
+            }
+            .into()
+        },
+    )
+    .unwrap();
+
+    assert!(managers.terminal_outcome().is_some());
+    assert_eq!(managers.buff.max_id_or_type_layer(10, SUB_SKILL), 1);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let action = steps
+        .iter()
+        .find(|step| step.act_id == Some(ATTACK))
+        .unwrap();
+    assert!(action.act_effect.iter().any(|effect| {
+        effect
+            .fight_step
+            .as_ref()
+            .is_some_and(|child| child.act_id == Some(SUB_SKILL))
+    }));
+}
