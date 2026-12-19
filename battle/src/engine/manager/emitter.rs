@@ -390,9 +390,16 @@ pub(crate) fn ally_derived_attribute(
     features
         .iter()
         .filter(|feature| feature.owner_uid == uid)
-        .filter(|feature| is_kind(feature, BuffActKind::AttrByShield))
         .map(|feature| {
-            crate::engine::skill::buff_act::attack_attribute_delta(feature, attr_id, buffs, hp)
+            if is_kind(feature, BuffActKind::AttrByShield) {
+                crate::engine::skill::buff_act::attack_attribute_delta(feature, attr_id, buffs, hp)
+            } else if is_kind(feature, BuffActKind::AttrByHeatScale) {
+                crate::engine::skill::buff_act::attr_by_heat_scale::attribute_delta(
+                    feature, attr_id, buffs,
+                )
+            } else {
+                0
+            }
         })
         .sum()
 }

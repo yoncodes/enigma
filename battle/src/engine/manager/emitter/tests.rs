@@ -296,3 +296,71 @@ fn emitter_snapshot_includes_existing_conditional_shield_attributes() {
 
     assert_eq!(managers.emitter.ally_attribute(AttrId::DmgBonus), 90);
 }
+
+#[test]
+fn emitter_averages_ally_heat_scale_attribute_buffs() {
+    crate::test_support::init_config();
+    let entity = |uid, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        buffs,
+        ..Default::default()
+    };
+    let heat_buff = |uid, buff_id, param| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        duration: Some(1),
+        act_info: vec![sonettobuf::BuffActInfo {
+            act_id: Some(1053),
+            param: vec![param],
+            str_param: None,
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    vec![
+                        heat_buff(1001, 30810253, 900),
+                        heat_buff(1002, 31340007, 178),
+                    ],
+                ),
+                entity(
+                    11,
+                    vec![
+                        heat_buff(1003, 30810253, 900),
+                        heat_buff(1004, 31340007, 178),
+                    ],
+                ),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+
+    assert_eq!(
+        average_ally_attribute_delta(
+            &managers.emitter,
+            &managers.attribute,
+            &managers.buff,
+            &managers.hp,
+            AttrId::DmgBonus,
+        ),
+        900
+    );
+    assert_eq!(
+        average_ally_attribute_delta(
+            &managers.emitter,
+            &managers.attribute,
+            &managers.buff,
+            &managers.hp,
+            AttrId::CriticalRate,
+        ),
+        178
+    );
+}
