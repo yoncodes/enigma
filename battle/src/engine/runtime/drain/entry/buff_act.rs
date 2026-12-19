@@ -130,6 +130,7 @@ fn run_owned_buff_act_groups(
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)
                 | RuleOp::ConvertAndUse { .. }
+                | RuleOp::HeatScaleUseSkill(_)
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion
                 | RuleOp::DeathSettlement(_)

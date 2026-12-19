@@ -10,12 +10,10 @@ pub fn rule_ops(
     catalog: &SkillEffectCatalog,
     subscriber: &BuffActSubscriber,
 ) -> Vec<super::BuffActRuleOp> {
-    lingering_glow::ready_cast_rule_ops(managers, pool, catalog, subscriber)
-        .map(|cast| {
-            cast.outputs
-                .into_iter()
-                .map(super::BuffActRuleOp::subscriber_from_owner)
-                .collect()
-        })
-        .unwrap_or_default()
+    if lingering_glow::ready_cast_rule_ops(managers, pool, catalog, subscriber).is_none() {
+        return Vec::new();
+    }
+    vec![super::BuffActRuleOp::subscriber_from_owner(
+        crate::engine::skill::rule::output::RuleOp::HeatScaleUseSkill(Box::new(subscriber.clone())),
+    )]
 }

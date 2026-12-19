@@ -507,6 +507,26 @@ fn drain_state_queue(
             RuleOp::TerminalSettlement => {
                 commit_terminal(managers, base_pool, context, state, &mut result.events);
             }
+            RuleOp::HeatScaleUseSkill(mut buff_act) => {
+                buff_act.owner_alive = managers.hp.current(buff_act.owner_uid) > 0;
+                if let Some(cast) = crate::engine::mechanic::lingering_glow::ready_cast_rule_ops(
+                    managers, pool, catalog, &buff_act,
+                ) {
+                    let expanded = cast.outputs.into_iter().map(|op| QueuedOp {
+                        op,
+                        trigger: trigger.clone(),
+                        skill_execution: None,
+                        frame_path: frame_path.clone(),
+                        parent_path: parent_path.clone(),
+                        frame_group: frame_group.clone(),
+                        independent_parent_group: independent_parent_group.clone(),
+                        frame_owner: frame_owner.clone(),
+                        subscriber: subscriber.clone(),
+                        caster_frame: caster_frame.clone(),
+                    });
+                    prepend(queue, expanded);
+                }
+            }
             RuleOp::ConvertAndUse { owner_uid } => {
                 let parent = frame_path
                     .as_deref()

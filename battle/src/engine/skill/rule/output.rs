@@ -207,6 +207,7 @@ pub enum RuleOp {
     ConvertAndUse {
         owner_uid: i64,
     },
+    HeatScaleUseSkill(Box<crate::engine::skill::subscriber::BuffActSubscriber>),
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {
         origin: crate::engine::skill::rule::CommandOrigin,
