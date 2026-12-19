@@ -262,3 +262,112 @@ fn limbo_progress_counts_committed_allied_conduit_energy() {
     managers.fight_progress.sync_fight(&mut fight);
     assert_eq!(fight.progress, Some(100));
 }
+
+#[test]
+fn limbo_progress_gains_after_ally_ultimate() {
+    use crate::engine::skill::action::{SkillActionEvent, SkillPhase};
+
+    let progress_skill = 120390032;
+    let ultimate_skill = 31200131;
+    let basic_skill = 31200114;
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        ex_skill: Some(ultimate_skill),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let ally = |uid| FightEntityInfo {
+        team_type: Some(1),
+        passive_skill: vec![progress_skill],
+        ..entity(uid)
+    };
+    let mut fight = Fight {
+        version: Some(7),
+        battle_id: Some(120393400),
+        attacker: Some(FightTeam {
+            entitys: vec![ally(10), ally(11)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                team_type: Some(2),
+                ..entity(-1)
+            }],
+            ..Default::default()
+        }),
+        progress: Some(0),
+        progress_max: Some(100),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    assert!(catalog.issues(progress_skill).is_empty());
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    for (source_uid, skill_id, skill_slot, expected) in [
+        (10, ultimate_skill, 3, &[20][..]),
+        (10, basic_skill, 1, &[][..]),
+        (-1, ultimate_skill, 3, &[][..]),
+        (11, ultimate_skill, 3, &[20][..]),
+    ] {
+        let result = drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+            BattleEvent::SkillAction(SkillActionEvent {
+                attack_afflatus: Default::default(),
+                trigger: Default::default(),
+                source_uid,
+                card_index: 0,
+                skill_id,
+                target_uid: -1,
+                target_uids: vec![-1],
+                attacked_target_uids: Vec::new(),
+                phase: SkillPhase::AfterHit,
+                skill_slot,
+                is_attack: false,
+                rank: 1,
+                skill_type: 1,
+                effect_tag: 0,
+                assassinate: false,
+                ignore_riposte: false,
+                damage_amount: 0,
+                kill_count: 0,
+                crit_count: 0,
+                guard_break_count: 0,
+                additional_moxie: 0,
+                extra_skill_kind: 0,
+                mode: SkillExecutionMode::Active,
+                teammate_injury_count: 0,
+                teammate_injury_count_not_reset: 0,
+                team_injury_count_round: 0,
+                card_enchants: Vec::new(),
+                buff_additions: Box::default(),
+            }),
+        )
+        .unwrap();
+        let gains = result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                RuleOutcome::LegacyProgressDelta(change) => Some(change.delta),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gains, expected);
+        if !expected.is_empty() {
+            let mut owners = Vec::new();
+            for frame in &result.frames {
+                collect_progress_owners(frame, progress_skill, &mut owners);
+            }
+            assert_eq!(owners, [source_uid]);
+        }
+    }
+    managers.fight_progress.sync_fight(&mut fight);
+    assert_eq!(fight.progress, Some(40));
+}

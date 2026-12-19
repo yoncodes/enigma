@@ -67,6 +67,12 @@ impl BehaviorHandler for ChangeHandler {
                             .matches(condition.opcode, &condition.type_name)
                             && matches!(condition.kind, ParsedConditionKind::PerConduitCurrentCost { .. })
                     )
+                    || matches!(
+                        slot.conditions.as_slice(),
+                        [condition] if crate::engine::skill::condition::registry::AFTER_ULTIMATE_KEY
+                            .matches(condition.opcode, &condition.type_name)
+                            && condition.kind == ParsedConditionKind::AfterUltimate
+                    )
                     || progress::matches(slot)
             }
             Some(Change::Clear) => matches!(
