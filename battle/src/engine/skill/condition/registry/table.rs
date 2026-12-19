@@ -123,6 +123,7 @@ condition_definitions! {
     [57201] "NoBuffId" => buff::single_buff_absent, uses_active_skill_targets(actions_only(requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY, ADD_BUFF_KEY])));
     [57208] "NoBuffId" => buff::buff_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [57209] "NoBuffId" => buff::buff_absent, attacked_skills(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
+    [57202] "NoBuffId" => buff::buff_absent, incoming_attack_modifier(attack_target_observes(filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)))));
     [57204] "NoBuffId" => buff::buff_absent, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
     [57210] "NoBuffId" => buff::buff_absent, filters_behavior_targets(predicate(&[EventKind::SkillAction]));
     [572081] "NoBuffId" => buff::buff_absent, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AdditionalDamage));
