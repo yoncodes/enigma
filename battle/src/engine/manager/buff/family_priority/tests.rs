@@ -5,7 +5,11 @@ use crate::engine::manager::hp::HpManager;
 fn weaker_family_grant_is_discarded_without_prolonging_or_reactivation() {
     crate::test_support::init_config();
     let hp = HpManager::default();
-    for (stronger, weaker) in [(30880151, 30880150), (712314, 120380010)] {
+    for (stronger, weaker) in [
+        (30880151, 30880150),
+        (712314, 120380010),
+        (304121213, 304111213),
+    ] {
         let mut manager = BuffManager::default();
         manager.seed(&sonettobuf::Fight {
             version: Some(7),

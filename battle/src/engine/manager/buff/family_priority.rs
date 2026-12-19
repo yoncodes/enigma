@@ -36,9 +36,12 @@ fn shared_static_attribute(
     incoming: &BuffDefinition,
     policy: &BuffPolicy,
 ) -> Option<(AttrId, i32)> {
-    (policy.match_existing == ExistingBuffMatch::SharedTypeFamily)
-        .then(|| static_attribute(incoming))
-        .flatten()
+    matches!(
+        policy.match_existing,
+        ExistingBuffMatch::SharedTypeFamily | ExistingBuffMatch::SameTimedType
+    )
+    .then(|| static_attribute(incoming))
+    .flatten()
 }
 
 fn matching_static_family_residents<'a>(
@@ -60,7 +63,7 @@ fn matching_static_family_residents<'a>(
 
 fn static_attribute(definition: &BuffDefinition) -> Option<(AttrId, i32)> {
     if definition.status != BuffStatus::StatsUp
-        || !definition.uses_shared_type_family()
+        || !(definition.uses_shared_type_family() || definition.replaces_timed_rank())
         || !definition
             .features()
             .iter()
