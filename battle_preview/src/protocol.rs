@@ -8,7 +8,7 @@ pub fn take_wire_schema(args: &mut Vec<String>) -> anyhow::Result<FightWireSchem
     args.remove(index);
     anyhow::ensure!(
         args.get(index).is_some_and(|arg| !arg.starts_with("--")),
-        "{FLAG} needs the original fight's schema: legacy or 3.9.0"
+        "{FLAG} needs the original fight's schema: legacy, 3.9.0, or 4.0.0"
     );
     let schema = args.remove(index);
     anyhow::ensure!(
@@ -19,6 +19,6 @@ pub fn take_wire_schema(args: &mut Vec<String>) -> anyhow::Result<FightWireSchem
         "legacy" => Ok(FightWireSchema::Legacy),
         "3.9.0" => Ok(FightWireSchema::V3_9),
         "4.0.0" => Ok(FightWireSchema::V4_0),
-        _ => anyhow::bail!("unsupported fight wire schema {schema}; use legacy or 3.9.0"),
+        _ => anyhow::bail!("unsupported fight wire schema {schema}; use legacy, 3.9.0, or 4.0.0"),
     }
 }

@@ -528,3 +528,155 @@ fn skill_frame_fake_timeline_follows_committed_cue_not_buff_receipt() {
     let with_cue = project_test(&[skill_frame(true)]).unwrap();
     assert_eq!(with_cue[0].fake_timeline, Some(true));
 }
+
+#[test]
+fn buff_act_heal_projects_buff_act_id_only_on_v4_0_wire_schema() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(20),
+                team_type: Some(1),
+                current_hp: Some(50),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let heal = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Heal(
+            crate::engine::manager::hp::HpHeal {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1155, "UltimateMoxieHeal"),
+                },
+                source_uid: 10,
+                target_uid: 20,
+                amount: 25,
+                config_effect: 0,
+                kind: crate::engine::manager::hp::HpHealKind::Normal,
+            },
+        ))
+        .unwrap();
+    let frame = SemanticFrame {
+        owner: FrameOwner::BuffReward {
+            owner_uid: 10,
+            buff_id: 31570002,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::Hp(Box::new(
+            heal,
+        ))))],
+    };
+
+    let v3_9 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V3_9,
+        },
+    )
+    .unwrap();
+    let v4_0 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V4_0,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(v3_9[0].act_effect[0].buff_act_id, Some(0));
+    assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(1155));
+}
+
+#[test]
+fn move_back_splits_into_sibling_effect_step_and_cluedel_keeps_removed_clues() {
+    let clue = crate::engine::manager::clue::ClueEntry {
+        uid: 1,
+        entity_uid: 10,
+        clue_id: 303201,
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 303201212,
+            card_index: 1,
+            target_uid: Some(-1),
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60346, "AddClue"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Added {
+                        team_type: 1,
+                        position: 1,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::MoveBack(
+                crate::engine::manager::entity::position::MoveBackChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60062, "MoveBack"),
+                    },
+                    target: crate::engine::manager::entity::position::PositionChange {
+                        uid: 10,
+                        before: 1,
+                        after: 2,
+                    },
+                    displaced: crate::engine::manager::entity::position::PositionChange {
+                        uid: 20,
+                        before: 2,
+                        after: 1,
+                    },
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60349, "DelClueExPoint"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Removed {
+                        team_type: 1,
+                        position: 2,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+        ],
+    };
+
+    let steps = project_test(&[frame]).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].act_id, Some(303201212));
+    assert_eq!(steps[0].act_effect.len(), 1);
+    assert_eq!(steps[1].act_id, Some(0));
+    assert_eq!(steps[1].from_id, Some(10));
+    assert_eq!(steps[1].act_effect.len(), 2);
+    assert_eq!(
+        steps[1].act_effect[0].effect_type,
+        Some(EffectType::Moveback as i32)
+    );
+    assert_eq!(
+        steps[1].act_effect[1].effect_type,
+        Some(EffectType::Cluedel as i32)
+    );
+    let clues = &steps[1].act_effect[1].clue_position.as_ref().unwrap().clues;
+    assert_eq!(clues.len(), 1);
+    assert_eq!(clues[0].entity_uid, Some(10));
+    assert_eq!(clues[0].clue_id, Some(303201));
+}

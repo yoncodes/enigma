@@ -1367,4 +1367,8 @@ fn matilda_euphoria_condition_routes_are_registered() {
         )
         .is_some()
     );
+    assert_eq!(
+        find_key(30321, "None").map(|definition| definition.reaction_frame_target),
+        Some(ReactionFrameTarget::Owner)
+    );
 }

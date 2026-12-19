@@ -37,8 +37,7 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                 let mut candidates = effect.slots.iter().filter_map(|slot| {
                     let rule = &slot.behavior;
                     let definition = behavior::registry::find(rule)?;
-                    if definition.key.opcode != 20021
-                        || definition.key.type_name != "AddBuffRanId"
+                    if definition.kind != behavior::classify::BehaviorKind::AddBuffRanId
                         || !behavior::is_supported(rule)
                     {
                         return None;
@@ -102,8 +101,7 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     let Some(definition) = behavior::registry::find(rule) else {
                         continue;
                     };
-                    if definition.key.opcode != 20022
-                        || definition.key.type_name != "AddBuffRanTypeId"
+                    if definition.kind != behavior::classify::BehaviorKind::AddBuffRanTypeId
                         || !behavior::is_supported(rule)
                         || behavior::random_arsenal_pool(rule).is_some()
                     {
