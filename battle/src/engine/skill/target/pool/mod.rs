@@ -166,6 +166,7 @@ pub struct TargetContext {
     pub action_hit_target_count: Option<i32>,
     pub action_crit_count: i32,
     pub(crate) action_direct_criticals: DirectCriticals,
+    pub(crate) crit_progress_banked: bool,
     pub critical_action_count: i32,
     pub action_kill_count: i32,
     pub action_guard_break_count: i32,

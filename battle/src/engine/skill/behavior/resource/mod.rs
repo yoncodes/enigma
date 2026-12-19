@@ -523,11 +523,15 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                         owner_uid: context.target_uid,
                         key: origin.key.into(),
                         threshold: *threshold,
-                        amount: context
-                            .target
-                            .critical_action_count
-                            .max(context.target.action_direct_criticals.count_with_origin())
-                            .max(i32::from(context.target.action_crit_count > 0)),
+                        amount: if context.target.crit_progress_banked {
+                            context.target.critical_action_count
+                        } else {
+                            context
+                                .target
+                                .critical_action_count
+                                .max(context.target.action_direct_criticals.count_with_origin())
+                                .max(i32::from(context.target.action_crit_count > 0))
+                        },
                     },
                 },
             ))])

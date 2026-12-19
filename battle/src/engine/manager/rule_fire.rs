@@ -153,6 +153,32 @@ impl BattleManagers {
         self.configured_rule_progress.is_held(owner_uid, key)
     }
 
+    pub(crate) fn bank_rule_progress(
+        &mut self,
+        owner_uid: i64,
+        instance_uid: i64,
+        key: impl Into<ProgressRule>,
+        threshold: i32,
+        delta: i32,
+    ) {
+        if threshold <= 0 || delta <= 0 {
+            return;
+        }
+        let key = key.into();
+        let progress = self
+            .rule_progress
+            .entry((owner_uid, instance_uid, key, threshold))
+            .or_default();
+        let before = *progress;
+        *progress = progress.saturating_add(delta);
+        if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Gauge) {
+            eprintln!(
+                "rule progress bank owner={owner_uid} key={key:?} delta={delta} threshold={threshold} progress={before}->{}",
+                *progress,
+            );
+        }
+    }
+
     pub(crate) fn advance_rule_progress(
         &mut self,
         owner_uid: i64,
@@ -161,7 +187,7 @@ impl BattleManagers {
         threshold: i32,
         delta: i32,
     ) -> i32 {
-        if threshold <= 0 || delta <= 0 {
+        if threshold <= 0 || delta < 0 {
             return 0;
         }
         let key = key.into();

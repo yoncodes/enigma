@@ -266,6 +266,7 @@ pub(super) fn drain_command(
     state.defeats.hold_redefeat_events(&mut events);
     state.assist_actions.record_grants(&frame_path, &events);
     let team_layer_settlements = managers.buff.settle_team_buff_layers(&events, catalog);
+    bank_ally_crit_progress(managers, pool, catalog, &mut events);
     let mut event_groups = match &outcome {
         RuleOutcome::HpBatch(batch) => grouped_hp_events(
             &events,
@@ -840,4 +841,73 @@ pub(super) fn drain_command(
     }
 
     Ok(())
+}
+
+fn bank_ally_crit_progress(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    events: &mut [BattleEvent],
+) {
+    use crate::engine::{
+        event::kind::EventKind,
+        skill::{
+            behavior::{classify::BehaviorKind, command_origin},
+            subscriber::active_skills,
+        },
+    };
+    use std::collections::HashSet;
+
+    for event in events {
+        let BattleEvent::AllyAction(action) = event else {
+            continue;
+        };
+        if action.crit_progress_banked {
+            continue;
+        }
+        let amount = action
+            .direct_criticals
+            .count_with_origin()
+            .max(i32::from(action.crit_count > 0));
+        if amount <= 0 {
+            continue;
+        }
+        let Some(source_team) = pool.team_type(action.source_uid) else {
+            continue;
+        };
+        let mut banked = HashSet::new();
+        for (owner_uid, skill_id) in active_skills(pool, managers) {
+            if pool.team_type(owner_uid) != Some(source_team) || managers.hp.current(owner_uid) <= 0
+            {
+                continue;
+            }
+            let Some(effect) = catalog.get(skill_id) else {
+                continue;
+            };
+            for slot in &effect.slots {
+                if slot.behavior.spec.kind != BehaviorKind::AddPowerByCritCount {
+                    continue;
+                }
+                if !slot
+                    .subscriptions()
+                    .iter()
+                    .any(|sub| sub.event == EventKind::AllyAction)
+                {
+                    continue;
+                }
+                let [threshold, _] = slot.behavior.args.as_slice() else {
+                    continue;
+                };
+                let Some(origin) = command_origin(&slot.behavior) else {
+                    continue;
+                };
+                if banked.insert((owner_uid, origin.key, *threshold)) {
+                    managers.bank_rule_progress(owner_uid, 0, origin.key, *threshold, amount);
+                }
+            }
+        }
+        if !banked.is_empty() {
+            action.crit_progress_banked = true;
+        }
+    }
 }

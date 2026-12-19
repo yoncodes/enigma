@@ -197,6 +197,7 @@ pub struct ActionEvent {
     pub kill_count: i32,
     pub crit_count: i32,
     pub(crate) direct_criticals: DirectCriticals,
+    pub(crate) crit_progress_banked: bool,
     pub(crate) status_applications:
         Option<Arc<Vec<super::buff_act::probability_status_grant::Application>>>,
     pub teammate_injury_count: i32,
@@ -227,6 +228,7 @@ impl ActionEvent {
         context.action_kill_count = self.kill_count;
         context.action_crit_count = self.crit_count;
         context.action_direct_criticals = self.direct_criticals;
+        context.crit_progress_banked = self.crit_progress_banked;
         context.active_skill_assassinate = self.assassinate;
         context.teammate_injury_count = self.teammate_injury_count;
         context.teammate_injury_count_not_reset = self.teammate_injury_count_not_reset;
