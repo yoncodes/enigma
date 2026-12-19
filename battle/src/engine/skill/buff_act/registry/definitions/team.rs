@@ -68,7 +68,7 @@ buff_act_definitions! {
         supports: buff_act::must_crit_and_fix_temp_attr::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(860, "MustCritAndFixTempAttr"), &[EffectType::None as i32]));
     (863, "CreateAdditionalDamage") => CreateAdditionalDamage, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(863, "CreateAdditionalDamage"), &[EffectType::None as i32]));
     (865, "AddPassiveSkills") => AddPassiveSkills,
-        supports: |args| matches!(args, [skill_id] if *skill_id > 0), references: references_for_feature, state_consumer: true,
+        supports: |args| !args.is_empty() && args.iter().all(|skill_id| *skill_id > 0), references: references_for_feature, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(865, "AddPassiveSkills"), &[EffectType::None as i32]));
     (869, "ShellProcess") => ShellProcess, effect_time_subscription: false,
         events: [EventKind::ShellDeployed, EventKind::ShellRetrieved], frame: CausingFrame,

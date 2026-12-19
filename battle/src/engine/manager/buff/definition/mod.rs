@@ -1115,10 +1115,16 @@ impl BuffDefinition {
                 .all(|feature| self.features.contains(feature))
             && incoming.features.iter().any(|feature| {
                 feature.kind == Some(BuffActKind::AddPassiveSkills)
-                    && feature.values.get(1).is_some_and(|skill_id| {
-                        self.features.iter().any(|resident| {
-                            resident.kind == Some(BuffActKind::AddPassiveSkills)
-                                && resident.values.get(1) == Some(skill_id)
+                    && feature.arguments_supported
+                    && feature.values.get(1..).is_some_and(|incoming_skills| {
+                        incoming_skills.iter().any(|skill_id| {
+                            self.features.iter().any(|resident| {
+                                resident.kind == Some(BuffActKind::AddPassiveSkills)
+                                    && resident.arguments_supported
+                                    && resident.values.get(1..).is_some_and(|resident_skills| {
+                                        resident_skills.contains(skill_id)
+                                    })
+                            })
                         })
                     })
             })

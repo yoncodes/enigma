@@ -121,8 +121,12 @@ pub(super) fn references_for_feature(
                 buff_act::consume_buff_layer_cast_channel::referenced_skills(&feature.args),
             );
         }
+        Some(BuffActKind::AddPassiveSkills) if feature.arguments_supported => {
+            for &skill_id in &feature.args {
+                add_skill(&mut references, Some(skill_id));
+            }
+        }
         Some(BuffActKind::AddCardByNoCard)
-        | Some(BuffActKind::AddPassiveSkills)
         | Some(BuffActKind::AddSpTempCard)
         | Some(BuffActKind::CastChannel)
         | Some(BuffActKind::ContinueChannel)
