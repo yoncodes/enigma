@@ -26,6 +26,8 @@ pub enum ClothSkillType {
     BattleSelection = 8,
     ExtraRound = 9,
     TwinsSelect = 10,
+    UseQteSkill = 11,
+    EnterQteRound = 12,
 }
 
 impl TryFrom<i32> for ClothSkillType {
@@ -44,6 +46,8 @@ impl TryFrom<i32> for ClothSkillType {
             8 => Ok(Self::BattleSelection),
             9 => Ok(Self::ExtraRound),
             10 => Ok(Self::TwinsSelect),
+            11 => Ok(Self::UseQteSkill),
+            12 => Ok(Self::EnterQteRound),
             _ => Err(()),
         }
     }
