@@ -428,3 +428,65 @@ fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
     crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op).unwrap();
     assert!(managers.buff.snapshot(1, 3).is_none());
 }
+
+#[test]
+fn attr_real_and_attr_magic_apply_only_to_matching_incoming_damage_type() {
+    let real = ActiveBuffFeature {
+        buff_id: 722601,
+        act_type: "AttrReal".to_owned(),
+        effect_time: 202,
+        values: vec![104, AttrId::DmgTakenReduction as i32, 500],
+        ..feature(Vec::new())
+    };
+    assert_eq!(
+        incoming_attribute_delta(&real, EntityDamageType::Reality, AttrId::DmgTakenReduction),
+        500
+    );
+    assert_eq!(
+        incoming_attribute_delta(&real, EntityDamageType::Mental, AttrId::DmgTakenReduction),
+        0
+    );
+    assert!(!consumes_after_attack(&real));
+
+    let magic = ActiveBuffFeature {
+        act_type: "AttrMagic".to_owned(),
+        effect_time: 202,
+        values: vec![105, AttrId::DmgTakenReduction as i32, 300],
+        ..feature(Vec::new())
+    };
+    assert_eq!(
+        incoming_attribute_delta(&magic, EntityDamageType::Mental, AttrId::DmgTakenReduction),
+        300
+    );
+    assert_eq!(
+        incoming_attribute_delta(&magic, EntityDamageType::Reality, AttrId::DmgTakenReduction),
+        0
+    );
+    assert!(!consumes_after_attack(&magic));
+
+    assert_eq!(
+        super::super::wire::find(104, "AttrReal")
+            .unwrap()
+            .markers(super::super::wire::WirePhase::Add),
+        &[EffectType::Attr as i32]
+    );
+    assert_eq!(
+        super::super::wire::find(105, "AttrMagic")
+            .unwrap()
+            .markers(super::super::wire::WirePhase::Add),
+        &[EffectType::Attr as i32]
+    );
+    assert!(supports_damage_type_attr(&[
+        AttrId::DmgTakenReduction as i32,
+        500
+    ]));
+    assert!(supports_damage_type_attr(&[
+        AttrId::CriticalResistRate as i32,
+        200
+    ]));
+    assert!(!supports_damage_type_attr(&[AttrId::Attack as i32, 200]));
+    assert!(!supports_damage_type_attr(&[
+        AttrId::DmgTakenReduction as i32,
+        0
+    ]));
+}

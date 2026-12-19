@@ -19,6 +19,16 @@ buff_act_definitions! {
         supports: buff_act::equip_attr::supports,
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(101, "EquipAttr"), &[EffectType::Attr as i32]));
+    (104, "AttrReal") => AttrReal,
+        effect_time_subscription: false,
+        supports: buff_act::attr_only_cal_damage_attack::supports_damage_type_attr,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(104, "AttrReal"), &[EffectType::Attr as i32]));
+    (105, "AttrMagic") => AttrMagic,
+        effect_time_subscription: false,
+        supports: buff_act::attr_only_cal_damage_attack::supports_damage_type_attr,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(105, "AttrMagic"), &[EffectType::Attr as i32]));
     (108, "Attr") => UltimateAttribute,
         effect_time_subscription: false,
         supports: buff_act::ultimate_attribute::supports,
