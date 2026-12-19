@@ -270,7 +270,10 @@ impl BuffManager {
         let readds_prior_instance = action == GrantAction::Add
             && self
                 .added_history_for_owner(route.target_uid)
-                .contains(&route.buff_id);
+                .contains(&route.buff_id)
+            && !self.buffs.iter().any(|active| {
+                active.owner_uid == route.target_uid && active.buff.buff_id == Some(route.buff_id)
+            });
         if !self.uses_shared_uid_lane()
             && action == GrantAction::Add
             && semantic_grant_allowed

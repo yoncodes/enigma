@@ -1351,4 +1351,20 @@ fn matilda_euphoria_condition_routes_are_registered() {
         ally_skill.reaction_frame_target,
         ReactionFrameTarget::CausingFrame
     );
+    let after_hit_type_count = find_key(537210, "HasTypeIdBuffTotalCountMoreThan").unwrap();
+    assert_eq!(
+        after_hit_type_count.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert!(
+        parse(
+            537210,
+            "HasTypeIdBuffTotalCountMoreThan",
+            &["31340001".into(), "5".into()]
+        )
+        .is_some()
+    );
 }

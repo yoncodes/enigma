@@ -901,6 +901,57 @@ fn emitter_attack_count_carrier_reserves_two_normal_uids_before_reapply() {
 }
 
 #[test]
+fn timed_bare_include_type_seven_coexists_without_reapply_uid_reservation() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let command = || {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 434025,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    let first = manager
+        .execute(&HpManager::default(), command())
+        .unwrap()
+        .change;
+    let second = manager
+        .execute(&HpManager::default(), command())
+        .unwrap()
+        .change;
+
+    assert!(second.removed.is_empty());
+    assert_eq!(first.added.unwrap().buff.uid, Some(1002));
+    assert_eq!(second.added.unwrap().buff.uid, Some(1004));
+    assert_eq!(
+        manager
+            .active_for(10)
+            .filter(|buff| buff.buff_id == Some(434025))
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn unrelated_bare_include_type_seven_does_not_reserve_emitter_uids() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();

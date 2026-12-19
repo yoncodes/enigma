@@ -979,7 +979,7 @@ impl BuffDefinition {
             || self.capped_separate_copy_limit().is_some()
             || self.reapplies_consumable_charge()
             || (!self.uses_stack_layer()
-                && !self.is_no_show
+                && (!self.is_no_show || self.has_include_type(BuffIncludeType::ReapplyReserve))
                 && self.duration > 0
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
