@@ -1056,3 +1056,111 @@ fn assert_deferred_round_end_defender_card_cleanup(entity_settlement_passive: bo
             && target == Some(-2)
     }));
 }
+
+#[test]
+fn after_ai_round_end_kill_promotes_waiting_defender_reserve() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type, position, hp| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(team_type),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        cur_round: Some(1),
+        cur_wave: Some(1),
+        max_round: Some(20),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 50), entity(-2, 2, 2, 200)],
+            sub_entitys: vec![entity(-3, 2, 0, 120)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let skill_id = 9_900_083;
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
+        TargetRequest {
+            code: 210,
+            raw: Vec::new(),
+        },
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 307,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::RoundEndFinalSettlement),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    runtime.catalog.insert(ParsedSkillEffect {
+        skill_id,
+        slots: vec![slot],
+    });
+    runtime.managers.battle_rule.extend_owned_skills([
+        crate::engine::fight::rules::OwnedBattleSkill {
+            owner_uid: 10,
+            skill_id,
+        },
+    ]);
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+
+    fn collect_effects(
+        step: &sonettobuf::FightStep,
+        out: &mut Vec<(Option<i32>, Option<i64>, Option<i64>)>,
+    ) {
+        for effect in &step.act_effect {
+            out.push((
+                effect.effect_type,
+                effect.target_id,
+                effect.entity.as_ref().and_then(|entity| entity.uid),
+            ));
+            if let Some(nested) = effect.fight_step.as_ref() {
+                collect_effects(nested, out);
+            }
+        }
+    }
+
+    let mut effects = Vec::new();
+    for step in &round.fight_step {
+        collect_effects(step, &mut effects);
+    }
+    let change_hero = effects
+        .iter()
+        .position(|&(kind, _, entity_uid)| {
+            kind == Some(sonettobuf::effect_type_enum::EffectType::Changehero as i32)
+                && entity_uid == Some(-3)
+        })
+        .expect("reserve promotion emits CHANGEHERO for entering defender");
+    let change_round = effects
+        .iter()
+        .position(|&(kind, _, _)| {
+            kind == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+        })
+        .expect("round emits CHANGEROUND");
+    assert!(change_hero < change_round);
+    let defenders = runtime.fight.defender.as_ref().unwrap();
+    assert!(defenders.entitys.iter().any(|unit| unit.uid == Some(-3)));
+    assert!(
+        defenders
+            .sub_entitys
+            .iter()
+            .all(|unit| unit.uid != Some(-3))
+    );
+    assert_eq!(runtime.managers.hp.current(-1), 0);
+    assert_eq!(runtime.managers.hp.current(-3), 120);
+    assert_eq!(round.is_finish, Some(false));
+    assert_eq!(round.cur_round, Some(2));
+}

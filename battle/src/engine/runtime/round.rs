@@ -571,6 +571,47 @@ impl BattleRuntime {
             )
             .map_err(|error| format!("{error:?}"))?;
             fight_steps.extend(project_result(after_ai_round_end, wire)?);
+            if !battle_ended(&self.fight, &pool, &self.managers) {
+                let defeated_defender_slots = self
+                    .managers
+                    .entity
+                    .defeated_main_uids(Side::Defender.team_type(), &self.managers.hp);
+                let round_end_promotions = self.managers.promote_reserves(&mut self.fight);
+                self.objectives
+                    .record_promotions(round_end_promotions.promotions());
+                if !round_end_promotions.is_empty() {
+                    self.managers.sync_roster(&self.fight);
+                    pool = crate::engine::skill::target::TargetPool::from_fight_with_catalog(
+                        self.catalog_data
+                            .expect("battle runtime was not constructed with a catalog"),
+                        &self.fight,
+                    );
+                    let promotion = if round_end_promotions.is_regular_defender_entry() {
+                        schedule::run_defender_reserve_entries(
+                            BattleAccess::new(
+                                &mut self.managers,
+                                &pool,
+                                catalog,
+                                &mut self.determinism,
+                                context,
+                            ),
+                            &round_end_promotions,
+                            &defeated_defender_slots,
+                        )
+                    } else {
+                        schedule::run_promotions(
+                            &pool,
+                            &mut self.managers,
+                            catalog,
+                            &mut self.determinism,
+                            context,
+                            &round_end_promotions,
+                        )
+                    }
+                    .map_err(|error| format!("{error:?}"))?;
+                    fight_steps.extend(project_result(promotion, wire)?);
+                }
+            }
         }
         let mut wave_entering_uids = Vec::new();
         if let Some(transition) = advance_wave_transition(
