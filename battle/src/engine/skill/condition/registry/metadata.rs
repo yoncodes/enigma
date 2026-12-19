@@ -36,7 +36,6 @@ pub const fn definition(
         reaction_frame_target: metadata.reaction_frame_target,
         reaction_frame_scope: metadata.reaction_frame_scope,
         shows_empty_cast: metadata.shows_empty_cast,
-        shares_limit_with_equal_threshold: metadata.shares_limit_with_equal_threshold,
         opens_field_level_grant: metadata.opens_field_level_grant,
         skill_action_observer: metadata.skill_action_observer,
         skill_action_trigger: metadata.skill_action_trigger,
@@ -83,7 +82,6 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
         shows_empty_cast: false,
-        shares_limit_with_equal_threshold: false,
         opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
@@ -139,7 +137,6 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
         shows_empty_cast: false,
-        shares_limit_with_equal_threshold: false,
         opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
@@ -190,7 +187,6 @@ pub const fn setup_route(
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
         shows_empty_cast: false,
-        shares_limit_with_equal_threshold: false,
         opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
@@ -567,13 +563,6 @@ pub const fn in_shared_independent_frame(mut metadata: ConditionMetadata) -> Con
 
 pub const fn opens_field_level_grant(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.opens_field_level_grant = true;
-    metadata
-}
-
-pub const fn shares_limit_with_equal_threshold(
-    mut metadata: ConditionMetadata,
-) -> ConditionMetadata {
-    metadata.shares_limit_with_equal_threshold = true;
     metadata
 }
 

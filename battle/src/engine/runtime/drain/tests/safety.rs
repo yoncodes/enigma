@@ -17,7 +17,7 @@ fn queued(op: RuleOp) -> QueuedOp {
 
 #[test]
 fn failed_once_per_action_condition_remains_eligible_until_it_fires() {
-    let condition_key = DefinitionKey::new(1304, "LifeLess");
+    let condition_key = DefinitionKey::new(1209, "LifeLess");
     let mut invocation: SkillInvocation = SkillRequest {
         source_uid: 10,
         skill_id: 2340,

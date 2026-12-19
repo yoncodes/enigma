@@ -1294,23 +1294,6 @@ fn only_bloodlust_replaces_the_generic_leech() {
 }
 
 #[test]
-fn equal_threshold_limit_sharing_is_declared_on_its_life_less_conditions() {
-    let mut sharing = crate::engine::skill::condition::registry::definitions()
-        .filter(|definition| definition.shares_limit_with_equal_threshold)
-        .map(|definition| definition.key)
-        .collect::<Vec<_>>();
-    sharing.sort_unstable_by_key(|key| key.opcode);
-    assert_eq!(
-        sharing,
-        [
-            DefinitionKey::new(1104, "LifeLess"),
-            DefinitionKey::new(1209, "LifeLess"),
-            DefinitionKey::new(1304, "LifeLess"),
-        ]
-    );
-}
-
-#[test]
 fn only_the_magic_circle_condition_opens_a_field_level_grant() {
     let opening = crate::engine::skill::condition::registry::definitions()
         .filter(|definition| definition.opens_field_level_grant)

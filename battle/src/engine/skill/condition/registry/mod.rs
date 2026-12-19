@@ -59,9 +59,9 @@ use metadata::{
     enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card, moxie_spend_targets,
     opens_field_level_grant, per_owned_passive_v7, phased_predicate, qualifies_driver,
     reads_psychube_target_at_action_start, released_target_hit, requires_behaviors,
-    requires_event_driver, self_origin_damage_targets, shares_limit_with_equal_threshold,
-    shows_empty_cast, strict_arguments, team_buff_layer_reward, timed_array_deployment,
-    uses_inherited_skill_targets, with_attacker_setup_override, with_defender_companion_setup,
+    requires_event_driver, self_origin_damage_targets, shows_empty_cast, strict_arguments,
+    team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
+    with_attacker_setup_override, with_defender_companion_setup,
 };
 pub use table::DEFINITIONS;
 pub(crate) use table::*;
@@ -422,7 +422,6 @@ pub struct ConditionDefinition {
     pub reaction_frame_target: ReactionFrameTarget,
     pub reaction_frame_scope: ReactionFrameScope,
     pub shows_empty_cast: bool,
-    pub shares_limit_with_equal_threshold: bool,
     pub opens_field_level_grant: bool,
     pub skill_action_observer: SkillActionObserver,
     pub skill_action_trigger: SkillActionTriggerPolicy,
@@ -500,7 +499,6 @@ pub struct ConditionMetadata {
     pub reaction_frame_target: ReactionFrameTarget,
     pub reaction_frame_scope: ReactionFrameScope,
     pub shows_empty_cast: bool,
-    pub shares_limit_with_equal_threshold: bool,
     pub opens_field_level_grant: bool,
     pub skill_action_observer: SkillActionObserver,
     pub skill_action_trigger: SkillActionTriggerPolicy,

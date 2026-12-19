@@ -131,17 +131,25 @@ fn life_more_at_round_end_does_not_subscribe_to_hp_lost() {
 
 #[test]
 fn damage_hp_threshold_reactions_keep_their_owned_phase() {
-    for opcode in [1209, 1304] {
-        let definition = find_key(opcode, "LifeLess").unwrap();
-        assert_eq!(
-            definition.reaction_timing.resolve(Default::default()),
-            ReactionTiming::HpThresholds
-        );
-        assert_eq!(
-            definition.reaction_multiplicity,
-            ReactionMultiplicity::OncePerAction
-        );
-    }
+    let definition = find_key(1209, "LifeLess").unwrap();
+    assert_eq!(
+        definition.reaction_timing.resolve(Default::default()),
+        ReactionTiming::HpThresholds
+    );
+    assert_eq!(
+        definition.reaction_multiplicity,
+        ReactionMultiplicity::OncePerAction
+    );
+
+    let round_end = find_key(1304, "LifeLess").unwrap();
+    assert_eq!(
+        round_end.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(round_end.reaction_frame_target, ReactionFrameTarget::Owner);
 }
 
 #[test]

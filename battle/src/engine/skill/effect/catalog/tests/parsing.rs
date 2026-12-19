@@ -474,7 +474,7 @@ fn alternative_opcodes_share_one_event_lane_inside_their_parent_slot() {
 }
 
 #[test]
-fn alternative_hp_threshold_routes_share_their_configured_limit_owner() {
+fn life_less_threshold_routes_keep_independent_slot_limits() {
     init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
 
@@ -490,7 +490,9 @@ fn alternative_hp_threshold_routes_share_their_configured_limit_owner() {
                 .collect::<Vec<_>>();
 
             assert_eq!(owners.len(), 3);
-            assert!(owners.iter().all(|owner| *owner == owners[0]));
+            assert_ne!(owners[0], owners[1]);
+            assert_ne!(owners[1], owners[2]);
+            assert_ne!(owners[0], owners[2]);
         }
     }
 }
