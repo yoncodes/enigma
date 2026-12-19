@@ -835,7 +835,7 @@ fn action_expiry_preserves_the_removed_stack_layer() {
 }
 
 #[test]
-fn emitter_attack_count_carrier_reserves_two_normal_uids_before_reapply() {
+fn emitter_attack_count_carrier_does_not_reserve_extra_normal_uids_before_reapply() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();
     manager.seed(&Fight {
@@ -889,15 +889,8 @@ fn emitter_attack_count_carrier_reserves_two_normal_uids_before_reapply() {
     let grant = grant_plan(&planned);
 
     assert_eq!(first, Some(1002));
-    assert_eq!(
-        grant
-            .pre_add_uids
-            .iter()
-            .map(|plan| plan.uid)
-            .collect::<Vec<_>>(),
-        vec![1004, 1006]
-    );
-    assert_eq!(grant.uid.unwrap().uid, 1008);
+    assert!(grant.pre_add_uids.is_empty());
+    assert_eq!(grant.uid.unwrap().uid, 1004);
 }
 
 #[test]

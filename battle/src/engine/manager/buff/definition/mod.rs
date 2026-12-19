@@ -904,6 +904,7 @@ impl BuffDefinition {
         if self.is_no_show
             && self.duration == 1
             && self.replaces_existing_copy()
+            && !self.reapplies_as_new()
             && self.features.iter().any(|feature| {
                 feature.kind
                     == Some(crate::engine::skill::buff_act::registry::BuffActKind::EmitterNumChange)
