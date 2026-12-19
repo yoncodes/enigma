@@ -1152,6 +1152,7 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
     for (opcode, type_name) in [
         (204, "None"),
         (18202, "HasBuff"),
+        (19202, "HasBuffId"),
         (19204, "HasBuffId"),
         (1007204, "FromBuffAndToBuff"),
         (57204, "NoBuffId"),
