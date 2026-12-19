@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 
 use crate::engine::{
-    event::payload::BattleEvent,
-    manager::buff::{
-        BuffCommand, BuffConsume, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSelector,
-        DepletedBuff,
+    event::payload::{BattleEvent, HitEvent},
+    manager::{
+        buff::{
+            BuffCommand, BuffConsume, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSelector,
+            DepletedBuff,
+        },
+        hp::HurtDamageFromType,
     },
     skill::{
         buff_act::registry::{self, BuffActKind},
@@ -13,6 +16,10 @@ use crate::engine::{
         subscriber::BuffActSubscriber,
     },
 };
+
+pub(crate) fn accepts_defeating_hit(hit: &HitEvent) -> bool {
+    hit.damage_from == HurtDamageFromType::Skill
+}
 
 pub fn rule_ops(
     managers: &crate::engine::manager::BattleManagers,

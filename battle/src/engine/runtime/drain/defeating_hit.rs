@@ -139,15 +139,30 @@ pub(super) fn completes_receipt(
     if hit.target_uid != *owner_uid {
         return false;
     }
+    let accepts_receipt = || {
+        registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
+            event
+                .subscription_kinds()
+                .any(|event_kind| event_kind == kind)
+        })
+    };
     match op {
         RuleOp::BuffFeatureMarker(marker) => {
-            marker.target_uid == *owner_uid
+            (marker.target_uid == *owner_uid || marker.target_uid == hit.source_uid)
                 && marker.buff_act_id == key.opcode
-                && registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
-                    event
-                        .subscription_kinds()
-                        .any(|event_kind| event_kind == kind)
-                })
+                && accepts_receipt()
+        }
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+            grant.origin.domain == RuleDomain::BuffAct
+                && grant.origin.key == *key
+                && grant.target_uid == hit.source_uid
+                && accepts_receipt()
+        }
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(remove))) => {
+            remove.origin.domain == RuleDomain::BuffAct
+                && remove.origin.key == *key
+                && remove.target_uid == hit.source_uid
+                && accepts_receipt()
         }
         RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume))) => {
             consume.origin.key == *key

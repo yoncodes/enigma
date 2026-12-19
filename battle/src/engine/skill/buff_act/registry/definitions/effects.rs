@@ -123,6 +123,7 @@ buff_act_definitions! {
         runtime: |context| buff_act::rebound::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::rebound::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(303, "Rebound"), &[EffectType::Rebound as i32]));
     (305, "AddToAttacker") => AddToAttacker,
+        defeating_hit_receipt: EventKind::BeAttacked => buff_act::add_to_target::accepts_defeating_hit,
         runtime_marker: BeforeChanges(EventSource),
         scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
         supports: |args| matches!(args, [buff_id] if *buff_id > 0),

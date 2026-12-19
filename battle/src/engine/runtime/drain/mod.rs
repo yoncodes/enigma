@@ -290,6 +290,7 @@ fn drain_state_queue(
         frames,
     };
     let base_pool = pool;
+    let mut terminal_receipt_groups = std::collections::HashSet::new();
 
     // Eligible skills expand into queued operations. Non-skill operations reach
     // manager commit only after observers at the preceding boundary are released.
@@ -299,7 +300,7 @@ fn drain_state_queue(
         skill_execution,
         frame_path,
         parent_path,
-        mut frame_group,
+        frame_group,
         independent_parent_group,
         frame_owner,
         subscriber,
@@ -349,12 +350,15 @@ fn drain_state_queue(
                 .as_ref()
                 .and_then(|group| group.borrow().clone())
         });
+        let frame_group_key = frame_group.as_ref().map(|group| Rc::as_ptr(group) as usize);
         let frame_group_started = frame_group
             .as_ref()
             .is_some_and(|group| group.borrow().is_some());
+        let started_before_terminal = frame_group_started
+            && !frame_group_key.is_some_and(|key| terminal_receipt_groups.contains(&key));
         if !matches!(op, RuleOp::SubscriberGroupComplete)
             && matches!(trigger, SkillOpTrigger::Event(_))
-            && !frame_group_started
+            && !started_before_terminal
             && managers
                 .terminal_outcome()
                 .and_then(|outcome| outcome.winning_team())
@@ -368,7 +372,9 @@ fn drain_state_queue(
             if !defeating_hit::completes_receipt(managers, &trigger, &op, frame_owner.as_ref()) {
                 continue;
             }
-            frame_group = None;
+            if let Some(key) = frame_group_key {
+                terminal_receipt_groups.insert(key);
+            }
         }
         let parent_path = if let Some(IndependentParent::SharedRoot { root, wrapper }) =
             &independent_parent_group
