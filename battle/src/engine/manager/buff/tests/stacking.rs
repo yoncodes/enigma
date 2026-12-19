@@ -962,3 +962,60 @@ fn timed_channel_with_empty_include_types_retains_existing_and_reserves_normal_u
     assert!(prolonged.removed.is_empty());
     assert_eq!(prolonged.refreshed.len(), 1);
 }
+
+#[test]
+fn reapply_reserve_poison_expands_explicit_count_as_separate_copies() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(823100101).expect("Sootikiki Poison policy");
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::AddSeparateCopy);
+    assert!(!policy.uid.reserve_normal_on_kept_reapply);
+    assert!(super::super::grants_stacks_as_copies(823100101));
+    assert!(!super::super::grants_stacks_as_copies(31280115));
+    assert!(!super::super::grants_stacks_as_copies(4150001));
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let grant = BuffGrant {
+        origin: CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Behavior,
+            key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+        },
+        source_uid: -1,
+        target_uid: -1,
+        buff_id: 823100101,
+        amount: None,
+        occurrences: 1,
+        child_uid_reservations: 0,
+    };
+    let first = manager
+        .execute(&hp, BuffCommand::Grant(grant))
+        .unwrap()
+        .change
+        .added
+        .expect("first copy");
+    let second = manager
+        .execute(&hp, BuffCommand::GrantUsingChildUid(grant))
+        .unwrap()
+        .change
+        .added
+        .expect("second copy");
+    let first_uid = first.buff.uid.expect("first uid");
+    assert_eq!(second.buff.uid, Some(first_uid + 1));
+    assert_eq!(first.buff.layer.unwrap_or_default(), 0);
+    assert_eq!(second.buff.layer.unwrap_or_default(), 0);
+    assert_eq!(manager.buff_id_amount(-1, 823100101), 2);
+}

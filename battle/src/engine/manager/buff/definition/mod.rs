@@ -1003,6 +1003,15 @@ impl BuffDefinition {
         self.has_include_type(BuffIncludeType::Stacked14)
     }
 
+    pub(super) fn expands_reapply_reserve_as_copies(&self) -> bool {
+        !self.uses_stack_layer()
+            && self.duration > 0
+            && self.count == 0
+            && self.has_include_type(BuffIncludeType::ReapplyReserve)
+            && !self.has_include_type(BuffIncludeType::ReplaceExisting)
+            && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
+    }
+
     pub(super) fn repeats_as_individual_grants(&self) -> bool {
         !self.uses_stack_layer() && self.has_include_type(BuffIncludeType::ReplaceExisting)
     }

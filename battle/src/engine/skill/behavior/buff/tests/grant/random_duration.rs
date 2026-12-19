@@ -507,6 +507,13 @@ fn stacks_granted_as_copies_split_into_a_normal_then_child_grant() {
         BattleCommand::Buff(BuffCommand::Grant(grant(11410011, None)))
     );
     assert_eq!(
+        super::super::grant::stacks_as_copies(BuffCommand::Grant(grant(823100101, Some(2)))),
+        BattleCommand::BuffBatch(vec![
+            BuffCommand::Grant(grant(823100101, None)),
+            BuffCommand::GrantUsingChildUid(grant(823100101, None)),
+        ])
+    );
+    assert_eq!(
         super::super::grant::stacks_as_copies(BuffCommand::Grant(grant(30061, Some(2)))),
         BattleCommand::Buff(BuffCommand::Grant(grant(30061, Some(2))))
     );
