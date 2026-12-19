@@ -12,7 +12,7 @@ pub(crate) struct BurnApplication {
 
 impl BurnApplication {
     pub(super) fn with_partial_overflow(mut self, change: &BuffReplaceResult) -> Self {
-        let stored = change
+        if let Some(stored) = change
             .refreshed
             .iter()
             .find(|update| {
@@ -21,8 +21,7 @@ impl BurnApplication {
             .map(|update| {
                 update.after.layer.unwrap_or_default() - update.before.layer.unwrap_or_default()
             })
-            .unwrap_or_default();
-        if stored > 0 {
+        {
             self.partial_overflow = (self.layers - stored).max(0);
         }
         self

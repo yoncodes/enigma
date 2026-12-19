@@ -111,7 +111,7 @@ fn after_hit_overflow_counts_the_main_targets_committed_burn_refresh() {
     crate::test_support::init_config();
     const BURN: i32 = 4150001;
     const REWARD: i32 = 30810109;
-    for (main_layers, expected_reward) in [(25, 10), (17, 0)] {
+    for (main_layers, expected_reward) in [(30, 20), (25, 10), (17, 0)] {
         let defender = |uid, layers| FightEntityInfo {
             uid: Some(uid),
             current_hp: Some(10000),
