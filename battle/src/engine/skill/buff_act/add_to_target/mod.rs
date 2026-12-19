@@ -102,10 +102,13 @@ fn grants(
     let targets = targets.iter().copied().filter(|&uid| {
         !is_attack || pool.source_is_attacker(uid) != pool.source_is_attacker(subscriber.owner_uid)
     });
-    let marker_effect_type =
-        super::wire::find(subscriber.key.definition.opcode, &subscriber.act_type)
-            .and_then(|wire| wire.markers(super::wire::WirePhase::Add).first())
-            .copied();
+    let marker_effect_type = (kind != BuffActKind::AddToAttacker)
+        .then(|| {
+            super::wire::find(subscriber.key.definition.opcode, &subscriber.act_type)
+                .and_then(|wire| wire.markers(super::wire::WirePhase::Add).first())
+                .copied()
+        })
+        .flatten();
     let mut ops = Vec::new();
     for target_uid in targets {
         let mut emitted_marker = false;

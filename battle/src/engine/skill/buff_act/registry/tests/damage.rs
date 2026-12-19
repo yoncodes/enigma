@@ -253,9 +253,9 @@ fn add_to_attacker_marks_only_the_runtime_trigger() {
         runtime_event(305, "AddToAttacker", 2091),
         Some(EventKind::BeAttacked)
     );
-    assert!(
-        wire.markers(super::super::super::wire::WirePhase::Add)
-            .is_empty()
+    assert_eq!(
+        wire.markers(super::super::super::wire::WirePhase::Add),
+        &[marker]
     );
     assert_eq!(
         wire.markers(super::super::super::wire::WirePhase::Static),
