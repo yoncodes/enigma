@@ -95,6 +95,7 @@ pub enum RoundPhase {
     CardRefill,
     DealtCardConversion,
     RoundStartEvent,
+    RoundStartLossReactions,
     RoundStartSettlement,
     RoundStartCapacitySync,
     RoundStartAfterReactionDuration,

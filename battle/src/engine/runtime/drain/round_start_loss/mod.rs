@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::runtime::record::FrameItem;
 
 pub(super) fn hold(state: &mut DrainState, mut queued: QueuedOp) -> Option<QueuedOp> {
     use crate::engine::skill::action::SkillStart;
@@ -42,12 +43,23 @@ pub(super) fn run(
             catalog,
             determinism,
             &mut casts,
-            std::mem::take(&mut result.frames),
+            Vec::new(),
             &mut state,
         )?;
         result.outcomes.extend(cast_result.outcomes);
         result.events.extend(cast_result.events);
-        result.frames = cast_result.frames;
+        if !cast_result.frames.is_empty() {
+            let phase = SemanticFrame {
+                owner: FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions),
+                trigger: FrameTrigger::Active,
+                items: cast_result
+                    .frames
+                    .into_iter()
+                    .map(|frame| FrameItem::Child(Box::new(frame)))
+                    .collect(),
+            };
+            result.frames.push(phase);
+        }
     }
     Ok(result)
 }

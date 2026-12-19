@@ -67,7 +67,21 @@ pub(super) fn settle_reaction_cycles(
         context,
         Window::AfterReaction(&defeated),
     )?;
-    append(result, next);
+    if let Some(phase) = result
+        .frames
+        .last_mut()
+        .filter(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions))
+    {
+        result.outcomes.extend(next.outcomes);
+        result.events.extend(next.events);
+        phase.items.extend(
+            next.frames
+                .into_iter()
+                .map(|frame| FrameItem::Child(Box::new(frame))),
+        );
+    } else {
+        append(result, next);
+    }
     Ok(())
 }
 

@@ -593,11 +593,16 @@ fn v7_settles_cycle_to_sub_reaction_cycles_on_non_wave_round_start_kill() {
             &[],
         )
         .unwrap();
-        let has_cycle_phase = started
-            .steps
-            .frames
-            .iter()
-            .any(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle));
+        let has_cycle_phase = started.steps.frames.iter().any(|frame| {
+            frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
+                && frame.items.iter().any(|item| {
+                    matches!(
+                        item,
+                        FrameItem::Child(child)
+                            if child.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle)
+                    )
+                })
+        });
         (
             has_cycle_phase,
             managers.entity.roster_lane(-2),
