@@ -115,6 +115,57 @@ fn opening_grant_imports_only_the_unambiguous_random_ally() {
 }
 
 #[test]
+fn opening_grant_imports_enter_fight_random_enemy_rule_grant() {
+    use sonettobuf::{ActEffect, Fight};
+
+    crate::init_test_config();
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(119401060),
+        episode_id: Some(1412),
+        ..Default::default()
+    };
+    let source = -99999;
+    let grant = |target_id| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_id),
+        buff: Some(BuffInfo {
+            buff_id: Some(119401201),
+            from_uid: Some(source),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(119401201),
+            from_id: Some(source),
+            act_effect: vec![grant(101)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let choices = |round: &FightRound| {
+        super::super::opening_determinism(config::configs::get(), &fight, round)
+            .unwrap()
+            .skill_targets
+    };
+    let picked = choices(&round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected exactly one opening target choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (119401201, source, 206)
+    );
+    assert_eq!(choice.targets, [101]);
+
+    round.fight_step[0].act_effect.push(grant(102));
+    assert!(choices(&round).is_empty());
+}
+
+#[test]
 fn random_grant_target_reads_one_direct_refresh_from_its_own_cast() {
     use sonettobuf::{ActEffect, effect_type_enum::EffectType, fight_step::ActType};
 

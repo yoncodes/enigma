@@ -117,16 +117,30 @@ fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, i32
     checked_grant(catalog, step, slot, source_uid)
 }
 
-// Stage rules cast from uid 0. Each random slot grants its own buff, read back in slot order.
-fn opening_cast(
+fn is_setup_stage_slot(slot: &SkillEffectSlot, stage: SetupStage) -> bool {
+    let Ok(route) = slot.compiled_route.as_ref() else {
+        return false;
+    };
+    matches!(
+        route.branches.as_slice(),
+        [branch] if matches!(branch.driver, Some(ConditionDriver::Setup(setup)) if setup.stage == stage)
+    )
+}
+
+fn is_random_grant_target(code: i32) -> bool {
+    is_random_ally_by_rng(code) || is_random_enemy_by_rng(code)
+}
+
+fn stage_opening_cast(
     catalog: &SkillEffectCatalog,
     step: &FightStep,
+    stage: SetupStage,
 ) -> Option<(CastKey, Option<Vec<i64>>)> {
     let skill_id = step.act_id?;
     let slots = &catalog.get(skill_id)?.slots;
     let random = slots
         .iter()
-        .filter(|slot| is_random_ally_by_rng(slot.target.code))
+        .filter(|slot| is_setup_stage_slot(slot, stage) && is_random_grant_target(slot.target.code))
         .collect::<Vec<_>>();
     let first = *random.first()?;
     let target_code = first.target.code;
@@ -134,13 +148,6 @@ fn opening_cast(
     let mut buff_ids = Vec::new();
     for slot in &random {
         if slot.target.code != target_code || slot.compiled_route != first.compiled_route {
-            return None;
-        }
-        let [branch] = slot.compiled_route.as_ref().ok()?.branches.as_slice() else {
-            return None;
-        };
-        if !matches!(branch.driver, Some(ConditionDriver::Setup(setup)) if setup.stage == SetupStage::RoundStart)
-        {
             return None;
         }
         let (_, buff_id) = checked_grant(catalog, step, slot, source_uid)?;
@@ -151,6 +158,7 @@ fn opening_cast(
     }
     if slots.iter().any(|other| {
         !random.iter().any(|slot| std::ptr::eq(*slot, other))
+            && is_setup_stage_slot(other, stage)
             && (other.condition_target.code == target_code
                 || other.target_from_condition
                 || grant_id(other).is_some_and(|id| buff_ids.contains(&id)))
@@ -162,6 +170,22 @@ fn opening_cast(
         .map(|buff_id| direct_target(step, source_uid, *buff_id))
         .collect();
     Some(((skill_id, source_uid, target_code), targets))
+}
+
+fn opening_cast(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<Vec<i64>>)> {
+    if grant(catalog, step).is_some() {
+        return None;
+    }
+    let enter = stage_opening_cast(catalog, step, SetupStage::EnterFight);
+    let round_start = stage_opening_cast(catalog, step, SetupStage::RoundStart);
+    match (enter, round_start) {
+        (Some(choice), None) | (None, Some(choice)) => Some(choice),
+        (Some(enter), Some(round_start)) if enter == round_start => Some(enter),
+        _ => None,
+    }
 }
 
 fn checked_grant(
