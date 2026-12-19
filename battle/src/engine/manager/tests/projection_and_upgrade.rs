@@ -811,6 +811,42 @@ fn damage_cap_applies_to_every_damage_instance_above_the_configured_limit() {
         ),
         (700, 800, 700, 700)
     );
+
+    let origin_damage = managers
+        .execute_rule_hp(HpCommand::OriginDamage(HpLoss {
+            origin,
+            source_uid: -1,
+            target_uid: 1,
+            amount: 450,
+            config_effect: 0,
+            hurt: Some(HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 1,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 190,
+                display_amount: Some(450),
+            }),
+        }))
+        .unwrap();
+    assert_eq!(origin_damage.changes.applied_damage(), 300);
+    assert_eq!(origin_damage.changes.requested_loss, Some(300));
+    assert_eq!(
+        origin_damage
+            .changes
+            .hp
+            .unwrap()
+            .hurt
+            .unwrap()
+            .display_amount,
+        Some(300)
+    );
+    assert_eq!(managers.hp.current(1), 400);
 }
 
 #[test]

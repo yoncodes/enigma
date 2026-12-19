@@ -221,18 +221,28 @@ impl BattleManagers {
             })
         })
         .transpose()?;
-        let damage_cap = if let hp::HpCommand::Damage(damage)
-        | hp::HpCommand::SettleAccumulatedDamage(damage) = &mut command
-        {
-            self.damage_cap(hp, damage.target_uid)
-        } else {
-            None
+        let damage_cap = match &command {
+            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+                self.damage_cap(hp, damage.target_uid)
+            }
+            hp::HpCommand::OriginDamage(loss) => self.damage_cap(hp, loss.target_uid),
+            _ => None,
         };
-        if let hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) =
-            &mut command
-            && let Some(cap) = damage_cap
-        {
-            damage.amount = damage.amount.min(cap);
+        if let Some(cap) = damage_cap {
+            match &mut command {
+                hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+                    damage.amount = damage.amount.min(cap);
+                }
+                hp::HpCommand::OriginDamage(loss) => {
+                    loss.amount = loss.amount.min(cap);
+                    if let Some(hurt) = loss.hurt.as_mut()
+                        && let Some(display) = hurt.display_amount.as_mut()
+                    {
+                        *display = (*display).min(cap);
+                    }
+                }
+                _ => {}
+            }
         }
         let mut foundation_counter = None;
         if let hp::HpCommand::Damage(damage) = &mut command
