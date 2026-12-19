@@ -409,7 +409,8 @@ pub(super) fn emit(
             .uses_active_skill_targets(inherits_action_targets)
             || crate::engine::skill::condition::registry::conditions_use_active_skill_targets(
                 &conditions,
-                inherits_action_targets,
+                inherits_action_targets
+                    && (condition_key.is_none() || invocation.phase == Some(SkillPhase::AfterHit)),
             );
         let condition_uses_hit_targets = behavior_target_source
             == crate::engine::skill::condition::registry::BehaviorTargetSource::HitTargets

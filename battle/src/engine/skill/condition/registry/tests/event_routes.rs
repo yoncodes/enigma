@@ -1455,3 +1455,19 @@ fn after_hit_status_presence_uses_exact_skill_action_phase() {
     assert!(definition.filters_behavior_targets);
     assert!(find_key(18210, "HasBuffId").is_none());
 }
+
+#[test]
+fn after_hit_none_trigger_inherits_originating_skill_targets() {
+    let definition = find_key(210, "None").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        definition.behavior_target_source,
+        BehaviorTargetSource::InheritedSkillTargets
+    );
+}

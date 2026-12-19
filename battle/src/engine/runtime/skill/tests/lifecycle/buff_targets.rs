@@ -505,8 +505,11 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         card_enchants: Vec::new(),
         buff_additions: Default::default(),
     });
-    let catalog =
-        SkillEffectCatalog::from_roots(config::configs::get(), [30620144, 823100141, 1183003], []);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [30620144, 823100141, 823100142, 1183003],
+        [],
+    );
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     for (skill_id, buff_id, condition, targets) in [
@@ -520,6 +523,12 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
             823100141,
             823100104,
             DefinitionKey::new(501210, "UseHurtSkill"),
+            &[-2, -1][..],
+        ),
+        (
+            823100142,
+            823100101,
+            DefinitionKey::new(210, "None"),
             &[-2, -1][..],
         ),
         (
