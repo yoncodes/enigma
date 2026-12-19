@@ -505,6 +505,12 @@ pub enum CardCommand {
         index: usize,
         team_type: i32,
     },
+    RemoveUnreadyUltimate {
+        origin: CommandOrigin,
+        owner_uid: i64,
+        index: usize,
+        team_type: i32,
+    },
     RedealKeepRanks {
         origin: CommandOrigin,
     },
@@ -633,6 +639,7 @@ pub enum CardChangeKind {
     HedoneAdded,
     UniversalAdded,
     TuningRemoved,
+    UnreadyUltimateRemoved,
     TuningPrecastAdded,
     RedealtKeepRanks,
     GenericTemporaryAdded,

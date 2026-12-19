@@ -112,6 +112,17 @@ impl CardPacket {
                 team_type: Some(team_type),
                 ..Default::default()
             },
+            CardChange::UnreadyUltimateRemove {
+                owner_uid,
+                index,
+                team_type,
+            } => ActEffect {
+                target_id: Some(owner_uid),
+                effect_type: Some(EffectType::Cardremove2 as i32),
+                reserve_str: Some(card_indices(vec![index])),
+                team_type: Some(team_type),
+                ..Default::default()
+            },
             CardChange::TuningPrecast { card, team_type } => ActEffect {
                 target_id: card.uid,
                 effect_type: Some(EffectType::Masteraddhandcard as i32),

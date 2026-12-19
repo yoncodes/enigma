@@ -48,6 +48,11 @@ pub enum CardChange {
         index: usize,
         team_type: i32,
     },
+    UnreadyUltimateRemove {
+        owner_uid: i64,
+        index: usize,
+        team_type: i32,
+    },
     TuningPrecast {
         card: CardInfo,
         team_type: i32,

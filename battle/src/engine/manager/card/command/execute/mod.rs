@@ -63,6 +63,12 @@ pub(in crate::engine::manager::card) fn execute(
             index,
             team_type,
         } => hand::remove_by_tuning(manager, origin, index, team_type)?,
+        CardCommand::RemoveUnreadyUltimate {
+            origin,
+            owner_uid,
+            index,
+            team_type,
+        } => hand::remove_unready_ultimate(manager, origin, owner_uid, index, team_type)?,
         CardCommand::RedealKeepRanks { .. } => return Err(CardCommandError::InvalidCommand),
         CardCommand::ApplyRedealKeepRanks(redeal) => {
             draw::apply_redeal_keep_ranks(manager, redeal)?

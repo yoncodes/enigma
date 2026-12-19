@@ -387,6 +387,108 @@ fn conduit_roster_refreshes_at_the_matching_round_end_boundary() {
 }
 
 #[test]
+fn round_end_removes_unready_dealt_ultimate_and_keeps_ready_or_temporary() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    ex_point: Some(4),
+                    ex_point_max: Some(5),
+                    ex_skill: Some(31570131),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    ex_point: Some(5),
+                    ex_point_max: Some(5),
+                    ex_skill: Some(31460131),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .execute_card(CardCommand::Setup(
+            crate::engine::manager::card::CardSetup {
+                hand: vec![
+                    CardInfo {
+                        uid: Some(10),
+                        skill_id: Some(31570131),
+                        temp_card: Some(true),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(10),
+                        skill_id: Some(31570131),
+                        temp_card: Some(false),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(11),
+                        skill_id: Some(31460131),
+                        temp_card: Some(false),
+                        ..Default::default()
+                    },
+                ],
+                draw_pile: Vec::new(),
+                deck_num: 0,
+            },
+        ))
+        .unwrap();
+
+    let result = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    assert_eq!(managers.card.hand().len(), 2);
+    assert_eq!(managers.card.hand()[0].temp_card, Some(true));
+    assert_eq!(managers.card.hand()[1].uid, Some(11));
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let mut removed = Vec::new();
+    let mut stack: Vec<&sonettobuf::FightStep> = steps.iter().collect();
+    while let Some(step) = stack.pop() {
+        for effect in &step.act_effect {
+            if effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Cardremove2 as i32)
+            {
+                removed.push(effect);
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                stack.push(nested);
+            }
+        }
+    }
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].target_id, Some(10));
+    assert_eq!(removed[0].reserve_str.as_deref(), Some("2"));
+    assert_eq!(removed[0].team_type, Some(1));
+}
+
+#[test]
 fn final_settlement_runs_side_expiry_reactions_before_entity_expiry() {
     init_config();
     let fight = Fight {

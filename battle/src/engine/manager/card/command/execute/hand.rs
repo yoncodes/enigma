@@ -141,6 +141,27 @@ pub(super) fn remove_by_tuning(
     })
 }
 
+pub(super) fn remove_unready_ultimate(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    owner_uid: i64,
+    index: usize,
+    team_type: i32,
+) -> Result<CardChanges, CardCommandError> {
+    manager
+        .deck
+        .take_for_play(index)
+        .ok_or(CardCommandError::InvalidCommand)?;
+    Ok(CardChanges {
+        operation: Some(CardChange::UnreadyUltimateRemove {
+            owner_uid,
+            index,
+            team_type,
+        }),
+        ..CardChanges::new(Some(origin), CardChangeKind::UnreadyUltimateRemoved)
+    })
+}
+
 pub(super) fn add_hedone(
     manager: &mut CardManager,
     add: CardAddHedone,

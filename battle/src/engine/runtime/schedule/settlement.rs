@@ -463,6 +463,10 @@ fn run_round_end_transition(
     push_cue(&mut result.frames, RoundCue::SmallRoundEnd { team_type: 1 });
     append(
         &mut result,
+        run_remove_unready_ultimates(managers, pool, catalog, determinism, context)?,
+    );
+    append(
+        &mut result,
         run_committed_terminal_conduit_roster_refresh(
             managers,
             pool,
@@ -488,6 +492,71 @@ fn run_round_end_transition(
         let mut phase = begin_round_phase(RoundPhase::PostSettlementConduitRosterRefresh);
         append_round_phase(&mut phase, refresh);
         append(&mut result, phase);
+    }
+    Ok(result)
+}
+
+fn run_remove_unready_ultimates(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    if managers.terminal_outcome().is_some() {
+        return Ok(DrainResult::default());
+    }
+    let removals = managers
+        .card
+        .hand()
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(|(index, card)| {
+            if card.temp_card.unwrap_or(false) {
+                return None;
+            }
+            let owner_uid = card.uid?;
+            let entity = pool
+                .attacker_main
+                .iter()
+                .find(|entity| entity.uid == owner_uid)?;
+            if !crate::engine::mechanic::card::CardMechanic
+                .is_dealt_ultimate(managers, card, entity)
+                || crate::engine::mechanic::card::CardMechanic.ultimate_ready(managers, entity)
+            {
+                return None;
+            }
+            Some((owner_uid, index))
+        })
+        .collect::<Vec<_>>();
+    if removals.is_empty() {
+        return Ok(DrainResult::default());
+    }
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "RoundEndUnreadyUltimate"),
+    };
+    let mut result = DrainResult::default();
+    for (owner_uid, index) in removals {
+        append(
+            &mut result,
+            drain::run_command_group(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [RuleOp::Command(BattleCommand::Card(
+                    CardCommand::RemoveUnreadyUltimate {
+                        origin,
+                        owner_uid,
+                        index,
+                        team_type: 1,
+                    },
+                ))],
+            )?,
+        );
     }
     Ok(result)
 }
