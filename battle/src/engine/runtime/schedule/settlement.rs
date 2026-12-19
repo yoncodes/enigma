@@ -259,6 +259,16 @@ pub fn run_finished_attacker_settlement(
     );
     append(
         &mut result,
+        drain::run_group_event_lanes_with_cleanup(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            BattleEvent::Kind(EventKind::RoundEnd),
+            &[drain::ReactionLane::BuffActs],
+            Some(&owners),
+            cleanup,
+        )?,
+    );
+    append(
+        &mut result,
         drain::run_attacker_round_end_skills(
             managers,
             pool,
