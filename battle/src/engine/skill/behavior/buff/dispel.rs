@@ -54,54 +54,60 @@ pub(super) fn sort_buff_by_hp_ops(
         .pool
         .enemies(context.source_uid, true)
         .iter()
-        .filter(|enemy| context.managers.hp.current(enemy.uid) > 0)
-        .map(|enemy| (enemy.uid, enemy.position))
+        .filter_map(|enemy| {
+            let current_hp = context.managers.hp.current(enemy.uid);
+            (current_hp > 0).then_some((enemy.uid, enemy.position, current_hp))
+        })
         .collect::<Vec<_>>();
-    enemies.sort_by_key(|(uid, position)| {
-        (
-            std::cmp::Reverse(context.managers.hp.current(*uid)),
-            *position,
-            *uid,
-        )
-    });
-
-    let mut remaining = enemies
+    let total_layers = enemies
         .iter()
-        .map(|(uid, _)| context.managers.buff.buff_id_amount(*uid, buff_id))
+        .map(|(uid, _, _)| context.managers.buff.buff_id_amount(*uid, buff_id))
         .sum::<i32>();
+    let total_hp = enemies
+        .iter()
+        .map(|(_, _, current_hp)| i128::from(*current_hp))
+        .sum::<i128>();
+    if total_layers <= 0 || total_hp <= 0 {
+        return Some(Vec::new());
+    }
+
     let origin = super::command_origin(behavior)?;
     let mut ops = Vec::new();
-    for (target_uid, _) in enemies {
-        let assigned = remaining.min(stack_limit).max(0);
-        remaining -= assigned;
-        let buff_uid = context
+    for (target_uid, _, _) in &enemies {
+        if let Some(buff_uid) = context
             .managers
             .buff
-            .active_for(target_uid)
+            .active_for(*target_uid)
             .find(|buff| buff.buff_id == Some(buff_id))
-            .and_then(|buff| buff.uid);
-        if let Some(buff_uid) = buff_uid {
+            .and_then(|buff| buff.uid)
+        {
             ops.push(RuleOp::Command(BattleCommand::Buff(
                 BuffCommand::RemoveAfterTrigger(BuffRemove {
                     origin,
-                    target_uid,
+                    target_uid: *target_uid,
                     selector: BuffRemoveSelector::Uid(buff_uid),
                 }),
             )));
         }
-        if assigned > 0 {
-            ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-                BuffGrant {
-                    origin,
-                    source_uid: context.source_uid,
-                    target_uid,
-                    buff_id,
-                    amount: Some(assigned),
-                    occurrences: 1,
-                    child_uid_reservations: 0,
-                },
-            ))));
-        }
+    }
+
+    enemies.sort_by_key(|(uid, position, current_hp)| {
+        (std::cmp::Reverse(*current_hp), *position, *uid)
+    });
+    for (target_uid, _, current_hp) in enemies {
+        let share = (i128::from(total_layers) * i128::from(current_hp) / total_hp)
+            .clamp(1, i128::from(stack_limit)) as i32;
+        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+            BuffGrant {
+                origin,
+                source_uid: context.source_uid,
+                target_uid,
+                buff_id,
+                amount: Some(share),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))));
     }
     Some(ops)
 }
