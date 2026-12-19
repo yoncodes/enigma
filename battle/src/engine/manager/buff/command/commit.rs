@@ -38,6 +38,7 @@ impl BuffManager {
                 if changes.change.rejected.is_none() && (refresh || changes.change.added.is_some())
                 {
                     changes.burn_application = burn.map(|application| {
+                        let application = application.with_committed_add_layer(&changes.change);
                         if origin.domain == crate::engine::skill::rule::RuleDomain::Behavior
                             && origin.key == crate::engine::skill::behavior::registry::ADD_BUFF_KEY
                         {

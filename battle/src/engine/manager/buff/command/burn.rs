@@ -11,6 +11,15 @@ pub(crate) struct BurnApplication {
 }
 
 impl BurnApplication {
+    pub(super) fn with_committed_add_layer(mut self, change: &BuffReplaceResult) -> Self {
+        if let Some(added) = change.added.as_ref().filter(|added| {
+            added.target_uid == self.target_uid && added.buff.buff_id == Some(self.buff_id)
+        }) {
+            self.layers = added.buff.layer.unwrap_or(self.layers);
+        }
+        self
+    }
+
     pub(super) fn with_partial_overflow(mut self, change: &BuffReplaceResult) -> Self {
         if let Some(stored) = change
             .refreshed
