@@ -1433,3 +1433,25 @@ fn career_check_after_damage_uses_exact_skill_action_phase() {
     assert!(!definition.filters_behavior_targets);
     assert!(find_key(508208, "TargetCareer").is_none());
 }
+
+#[test]
+fn after_hit_status_presence_uses_exact_skill_action_phase() {
+    assert_eq!(
+        parse(18210, "HasBuff", &["6".into()]),
+        Some(ParsedConditionKind::BuffStatusCount {
+            status_ids: vec![6],
+            compare: super::super::super::ConditionCompare::GreaterThanOrEqual,
+            threshold: 1,
+        })
+    );
+    let definition = find_key(18210, "HasBuff").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert!(definition.filters_behavior_targets);
+    assert!(find_key(18210, "HasBuffId").is_none());
+}
