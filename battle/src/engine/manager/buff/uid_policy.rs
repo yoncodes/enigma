@@ -155,6 +155,7 @@ pub(super) fn reserves_normal_uid_on_kept_reapply(definition: &BuffDefinition) -
     definition.reserves_normal_uid_on_kept_reapply()
         || definition.retains_existing_timed_channel()
         || definition.retains_existing_timed_hidden_marker()
+        || definition.retains_existing_timed_hidden_counter()
 }
 
 pub(super) fn follows_replaced_halo_copies(

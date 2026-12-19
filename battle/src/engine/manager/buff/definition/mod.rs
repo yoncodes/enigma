@@ -1078,7 +1078,18 @@ impl BuffDefinition {
         self.is_no_show
             && self.duration > 0
             && self.count == 0
-            && (!self.has_features || self.status == BuffStatus::Counter)
+            && !self.has_features
+            && self.include_entries.is_empty()
+            && self.stack_transition().is_none()
+            && !self.blocks_status_id(self.status_id)
+            && !self.blocks_type(self.effective_type_id())
+    }
+
+    pub(super) fn retains_existing_timed_hidden_counter(&self) -> bool {
+        self.status == BuffStatus::Counter
+            && self.is_no_show
+            && self.duration > 0
+            && self.count == 0
             && self.include_entries.is_empty()
             && self.stack_transition().is_none()
             && !self.blocks_status_id(self.status_id)
