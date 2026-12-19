@@ -139,6 +139,9 @@ pub(crate) fn damage_rule_op(
     remaining_duration: bool,
 ) -> Option<RuleOp> {
     let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
+    if !subscriber.owner_alive {
+        return None;
+    }
     if matches!(kind, DamageOverTimeKind::Burn)
         && holder_acts(managers, subscriber.owner_uid, BuffActKind::ImmunityBurn)
             .next()
@@ -338,6 +341,9 @@ pub fn settlement_rule_op(
     subscriber: &BuffActSubscriber,
 ) -> Option<RuleOp> {
     let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
+    if !subscriber.owner_alive {
+        return None;
+    }
     if matches!(kind, DamageOverTimeKind::Burn)
         && holder_acts(managers, subscriber.owner_uid, BuffActKind::LockBurn)
             .any(|args| args == [subscriber.buff_id])

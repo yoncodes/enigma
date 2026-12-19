@@ -459,6 +459,11 @@ fn a_burn_immune_holder_takes_no_burn_damage_and_keeps_locked_stacks() {
             })
         )))
     ));
+
+    let mut dead_subscriber = subscriber(11, 22);
+    dead_subscriber.owner_alive = false;
+    assert!(damage_rule_ops(&managers, &pool, &mut determinism, &dead_subscriber).is_empty());
+    assert!(settlement_rule_op(&managers, &dead_subscriber).is_none());
 }
 
 #[test]
