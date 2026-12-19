@@ -247,16 +247,6 @@ pub(super) fn finish(
         );
     }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage) {
-        let additional_damage_commands = execution.take_additional_damage();
-        if !additional_damage_commands.is_empty() {
-            outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::LinkedDamage(additional_damage_commands)),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: None,
-                frame_group: None,
-            });
-        }
         for additional in &execution.modifiers.additional_damage {
             let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
                 managers.catalog(),

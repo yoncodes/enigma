@@ -693,3 +693,144 @@ fn additional_damage_activation_consumes_source_count_before_temporary_buff() {
         .unwrap();
     assert!(phase < cleanup);
 }
+
+#[test]
+fn linked_additional_damage_precedes_suspended_additional_damage_slots() {
+    crate::test_support::init_config();
+    const TRIANGULATION: i32 = 306601111;
+    const CRIT_GATE_BUFF: i32 = 306601611;
+
+    for has_gate_buff in [false, true] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    skill_group1: vec![TRIANGULATION],
+                    buffs: if has_gate_buff {
+                        vec![BuffInfo {
+                            uid: Some(1001),
+                            buff_id: Some(CRIT_GATE_BUFF),
+                            layer: Some(1),
+                            ..Default::default()
+                        }]
+                    } else {
+                        Vec::new()
+                    },
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let managers = BattleManagers::seeded(&fight);
+
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: TRIANGULATION,
+        }
+        .into();
+        invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+        invocation.phase = Some(SkillPhase::AdditionalDamage);
+
+        let mut execution = SkillExecution::new(TargetContext {
+            runtime_target_uid: -1,
+            ..Default::default()
+        });
+        execution.primary_target_uid = Some(-1);
+        execution.configured_targets = Some(vec![-1]);
+        execution.affected_targets = vec![-1];
+        execution.record_attacks([-1]);
+        execution
+            .pending_additional_damage
+            .push(crate::engine::manager::hp::LinkedHit {
+                target_uid: -1,
+                commands: vec![crate::engine::manager::hp::HpCommand::Damage(
+                    crate::engine::manager::hp::HpDamage {
+                        origin: CommandOrigin {
+                            domain: RuleDomain::BuffAct,
+                            key: DefinitionKey::new(100, "AdditionalDamage"),
+                        },
+                        source_uid: 10,
+                        target_uid: -1,
+                        amount: 100,
+                        config_effect: -1,
+                        effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+                        typed_attack: None,
+                        assassinate: false,
+                        ignore_riposte: false,
+                        hurt: crate::engine::manager::hp::HurtInfoData {
+                            from_uid: 10,
+                            is_crit: false,
+                            career_restraint: false,
+                            reduce_hp: 0,
+                            effect_id: 0,
+                            skill_id: TRIANGULATION,
+                            damage_from: crate::engine::manager::hp::HurtDamageFromType::Additional,
+                            buff_act_id: 0,
+                            buff_uid: 0,
+                            hurt_effect_type: 0,
+                            display_amount: None,
+                        },
+                        leech: None,
+                    },
+                )],
+            });
+
+        let emission = emit_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Active,
+        )
+        .unwrap();
+
+        let linked = emission
+            .ops
+            .iter()
+            .position(|op| matches!(op.op, RuleOp::Command(BattleCommand::LinkedDamage(_))))
+            .expect("expected linked additional damage op");
+        let origin = emission
+            .ops
+            .iter()
+            .position(|op| {
+                matches!(
+                    op.op,
+                    RuleOp::Command(BattleCommand::Hp(
+                        crate::engine::manager::hp::HpCommand::Damage(_)
+                            | crate::engine::manager::hp::HpCommand::Lose(_)
+                    )) | RuleOp::Command(BattleCommand::HpBatch(_))
+                )
+            })
+            .expect("expected origin damage slot op");
+        assert!(linked < origin, "has_gate_buff={has_gate_buff}");
+    }
+}

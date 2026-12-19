@@ -1066,7 +1066,10 @@ fn genesis_critical_branch_uses_exact_static_buff_predicates() {
         let definition = find_key(opcode, type_name).unwrap();
         assert_eq!(definition.role, ConditionRole::Predicate);
         assert_eq!(definition.dependencies, &[EventKind::SkillAction]);
-        assert_eq!(definition.dependency_phase, Some(SkillPhase::AfterDamage));
+        assert_eq!(
+            definition.dependency_phase,
+            Some(SkillPhase::AdditionalDamage)
+        );
         assert!(definition.filters_behavior_targets);
     }
 }

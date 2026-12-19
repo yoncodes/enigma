@@ -958,7 +958,7 @@ fn post_hit_has_buff_predicate_subscribes_after_hit_and_keeps_explicit_compound_
 }
 
 #[test]
-fn after_damage_buff_predicates_subscribe_after_damage() {
+fn additional_damage_buff_predicates_subscribe_in_additional_damage() {
     init_config();
     let db = config::configs::get();
 
@@ -979,7 +979,7 @@ fn after_damage_buff_predicates_subscribe_after_damage() {
         assert_eq!(subscriptions[0].event, EventKind::SkillAction, "{raw}");
         assert_eq!(
             subscriptions[0].phase,
-            Some(SkillPhase::AfterDamage),
+            Some(SkillPhase::AdditionalDamage),
             "{raw}"
         );
     }
