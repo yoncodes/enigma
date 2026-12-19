@@ -67,6 +67,7 @@ fn archive_wire_schema_is_selected_explicitly() {
     for (argument, expected) in [
         ("legacy", FightWireSchema::Legacy),
         ("3.9.0", FightWireSchema::V3_9),
+        ("4.0.0", FightWireSchema::V4_0),
     ] {
         let mut args = [capture, "--wire-schema", argument]
             .map(str::to_owned)

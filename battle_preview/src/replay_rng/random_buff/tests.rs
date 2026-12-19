@@ -87,3 +87,42 @@ fn opening_random_buffs_keep_the_configured_producer_and_eligibility() {
     });
     assert!(choices(&catalog, &round).is_empty());
 }
+
+#[test]
+fn multi_slot_random_type_buffs_seed_each_slot_in_observed_order() {
+    crate::init_test_config();
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(303201314),
+            from_id: Some(10),
+            act_effect: [303201414, 303201416, 303201411]
+                .map(|buff_id| ActEffect {
+                    target_id: Some(10),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(buff_id),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(effect_catalog::global(), &round);
+    assert_eq!(seeded.len(), 3);
+    assert_eq!(
+        seeded
+            .iter()
+            .map(|choice| (choice.rule.slot, choice.buff_ids.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (13, vec![303201414]),
+            (14, vec![303201416]),
+            (15, vec![303201411]),
+        ]
+    );
+}

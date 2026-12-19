@@ -36,7 +36,7 @@ impl Battle {
                 ex_attributes,
                 sp_attributes,
                 player_level,
-                wire_schema: FightWireSchema::V3_9,
+                wire_schema: FightWireSchema::V4_0,
             },
         )?;
         runtime.extend_tower_rules(tower_rules);

@@ -1,7 +1,7 @@
 use sonettobuf::{ActEffect, fight_hurt_info::ImmunityFromType};
 
 use crate::engine::{
-    fight::versions::{AbsorbHurtMapLayout, FightVersion, FightWireSchema, WireProfile},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
     manager::{
         hp::{DamageImmunity, HpChanges, HpSegmentAdvance},
         shield::ShieldChanges,
@@ -104,7 +104,13 @@ pub(super) fn project_hp(
         })
     };
     if let Some(mut effect) = hp_effect {
-        if wire.schema == FightWireSchema::V3_9
+        if wire.schema.includes_buff_act_heal_id()
+            && changes.hp.is_some_and(|hp| hp.hurt.is_none())
+            && changes.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
+        {
+            effect.buff_act_id = Some(changes.origin.key.opcode);
+        }
+        if wire.schema.includes_immunity_from_type()
             && let Some(hurt) = &mut effect.hurt_info
         {
             hurt.immunity_from_type = Some(match changes.damage_immunity {

@@ -94,6 +94,77 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     && candidates.next().is_none()
                 {
                     choices.push(choice);
+                    continue;
+                }
+                let mut seen_pools = Vec::<Vec<i32>>::new();
+                for slot in &effect.slots {
+                    let rule = &slot.behavior;
+                    let Some(definition) = behavior::registry::find(rule) else {
+                        continue;
+                    };
+                    if definition.key.opcode != 20022
+                        || definition.key.type_name != "AddBuffRanTypeId"
+                        || !behavior::is_supported(rule)
+                        || behavior::random_arsenal_pool(rule).is_some()
+                    {
+                        continue;
+                    }
+                    let Some(pool) = behavior::random_buff_pool(rule) else {
+                        continue;
+                    };
+                    if seen_pools.contains(&pool) {
+                        continue;
+                    }
+                    seen_pools.push(pool.clone());
+                    let matching_slots = effect
+                        .slots
+                        .iter()
+                        .filter(|other| {
+                            let other_rule = &other.behavior;
+                            behavior::registry::find(other_rule)
+                                .is_some_and(|other_def| other_def.key == definition.key)
+                                && behavior::random_buff_pool(other_rule).as_ref() == Some(&pool)
+                        })
+                        .collect::<Vec<_>>();
+                    let selected = ids
+                        .iter()
+                        .copied()
+                        .filter(|id| pool.contains(id))
+                        .collect::<Vec<_>>();
+                    if selected.is_empty() {
+                        continue;
+                    }
+                    if matching_slots.len() == 1
+                        && matching_slots[0].behavior.arg(1) == Some(selected.len() as i32)
+                    {
+                        choices.push(RandomBuffChoice {
+                            rule: ConfiguredRuleKey::new(
+                                matching_slots[0].behavior.effect_id,
+                                matching_slots[0].behavior.slot,
+                                definition.key,
+                            ),
+                            source_uid,
+                            target_uid,
+                            buff_ids: selected,
+                        });
+                    } else if matching_slots
+                        .iter()
+                        .all(|other| other.behavior.arg(1) == Some(1))
+                        && selected.len() <= matching_slots.len()
+                    {
+                        for (other, buff_id) in matching_slots.into_iter().zip(selected) {
+                            choices.push(RandomBuffChoice {
+                                rule: ConfiguredRuleKey::new(
+                                    other.behavior.effect_id,
+                                    other.behavior.slot,
+                                    definition.key,
+                                ),
+                                source_uid,
+                                target_uid,
+                                buff_ids: vec![buff_id],
+                            });
+                        }
+                    }
                 }
             }
         }
