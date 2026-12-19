@@ -849,3 +849,73 @@ fn direct_use_skill_two_rejects_unproven_modes() {
         vec![102011481, 0, 1, 5],
     )));
 }
+
+#[test]
+fn direct_use_skill_defaults_extra_kind_to_extra_action_without_overwriting_catalog_kind() {
+    let managers = crate::engine::manager::BattleManagers::default();
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_extra_kind(304101336, 0);
+    catalog.insert_extra_kind(304101337, ExtraSkillKind::Riposte.id());
+
+    let plain_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![304101336, 0]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let plain_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 304101435,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &plain_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        plain_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 304101336
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+    ));
+
+    let riposte_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![304101337, 0]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let riposte_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 304101435,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &riposte_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        riposte_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 304101337
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::Riposte)
+    ));
+}

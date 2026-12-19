@@ -304,6 +304,10 @@ impl TargetPool {
             .expect("target pool was not constructed with a catalog")
     }
 
+    pub(crate) fn try_catalog(&self) -> Option<crate::catalog::BattleCatalog> {
+        self.catalog_data
+    }
+
     pub(crate) fn runtime_view(&self, managers: &BattleManagers) -> Self {
         self.runtime_view_including(managers, None)
     }

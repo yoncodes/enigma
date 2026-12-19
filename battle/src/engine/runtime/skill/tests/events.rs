@@ -272,7 +272,10 @@ fn nearby_attack_crit_route_still_triggers_for_an_extra_action() {
     );
 
     assert_eq!(children.len(), 1);
-    assert_eq!(children[0].extra_skill_kind, None);
+    assert_eq!(
+        children[0].extra_skill_kind,
+        Some(crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction)
+    );
 }
 
 #[test]

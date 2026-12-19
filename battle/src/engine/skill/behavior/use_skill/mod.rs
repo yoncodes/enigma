@@ -151,8 +151,8 @@ impl BehaviorHandler for Handler {
         if slot.behavior.spec.kind == BehaviorKind::DirectUseSkill {
             let skill_id = slot.behavior.arg(0)?;
             let target = direct::aim(&context, slot, catalog, skill_id);
-            let cast = defeat_counter::cast(&context, slot, skill_id, target)
-                .unwrap_or_else(|| direct::cast(&context, skill_id, target));
+            let cast = defeat_counter::cast(&context, catalog, slot, skill_id, target)
+                .unwrap_or_else(|| direct::cast(&context, Some(catalog), skill_id, target));
             return Some(vec![cast]);
         }
         let repeat = ultimate_repeat::UltimateRepeat::from_slot(slot);
@@ -492,6 +492,7 @@ impl BehaviorHandler for Handler {
             }
             BehaviorKind::DirectUseSkill => Some(vec![direct::cast(
                 &context,
+                None,
                 behavior.arg(0)?,
                 context.target_uid,
             )]),
