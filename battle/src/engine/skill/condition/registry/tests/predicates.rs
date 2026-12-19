@@ -997,6 +997,12 @@ fn firebud_rank_gate_uses_the_exact_after_damage_lane() {
         parse(501208, "UseHurtSkill", &[]),
         Some(ParsedConditionKind::UseHurtSkill)
     );
+    assert_eq!(
+        find_key(501208, "UseHurtSkill")
+            .unwrap()
+            .behavior_target_source,
+        BehaviorTargetSource::HitTargets
+    );
 }
 
 #[test]

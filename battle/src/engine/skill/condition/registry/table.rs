@@ -213,7 +213,7 @@ condition_definitions! {
     [701212] "HasMasterHalo" => buff::master_halo, predicate(&[EventKind::BuffChanged]);
     [501203] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [501201] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [501208] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [501208] "UseHurtSkill" => active_skill::hurt_skill, uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [5012081] "UseHurtSkill" => active_skill::hurt_skill, uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [501209] "UseHurtSkill" => active_skill::hurt_skill, attacked_skills(once_per_action(event_target_observes(event_trigger(EventKind::TargetAttacked, None))));
     [501210 as AFTER_HIT_ATTACK_KEY] "UseHurtSkill" => active_skill::hurt_skill, uses_inherited_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
