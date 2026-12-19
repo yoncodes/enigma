@@ -451,10 +451,12 @@ impl SkillEffectCatalog {
     ) -> Option<i32> {
         let mut target_codes = self.get(skill_id)?.slots.iter().filter_map(|slot| {
             let definition = crate::engine::skill::behavior::registry::find(&slot.behavior)?;
-            (definition.kind == BehaviorKind::DirectUseSkill
-                && (definition.references)(&slot.behavior)
-                    .skills
-                    .contains(&child_skill_id))
+            (matches!(
+                definition.kind,
+                BehaviorKind::DirectUseSkill | BehaviorKind::ConsumePowerDirectUseSkill
+            ) && (definition.references)(&slot.behavior)
+                .skills
+                .contains(&child_skill_id))
             .then_some(slot.target.code)
         });
         let target_code = target_codes.next()?;

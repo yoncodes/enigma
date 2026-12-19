@@ -956,3 +956,13 @@ fn per_status_type_count_stays_unsupported_outside_attribute_fixes() {
         assert!(!issue.reason.is_blocking());
     }
 }
+
+#[test]
+fn direct_skill_target_code_for_child_includes_consume_power_direct_use_skill() {
+    init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [306601941], []);
+    assert_eq!(
+        catalog.direct_skill_target_code_for_child(306601941, 306601841),
+        Some(206)
+    );
+}
