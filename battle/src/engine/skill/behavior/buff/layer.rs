@@ -146,21 +146,22 @@ pub(super) fn add_buff_by_layer_range_ops(
                 .buff
                 .has_buff_id_or_type(context.target_uid, **buff_id)
         })
-        .map(|buff_id| BuffSelector::IdOrType(*buff_id))
+        .map(|buff_id| BuffRemoveSelector::IdOrType(*buff_id))
         .collect::<Vec<_>>();
-    if !active.is_empty() {
-        return Some(vec![RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::Replace(BuffReplace {
-                origin,
-                source_uid: context.source_uid,
-                target_uid: context.target_uid,
-                sources: active,
-                replacement_id_or_type: selected,
-            }),
-        ))]);
-    }
-    Some(vec![RuleOp::Command(BattleCommand::Buff(
-        BuffCommand::Grant(BuffGrant {
+    let mut ops = active
+        .into_iter()
+        .map(|selector| {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+                BuffRemove {
+                    origin,
+                    target_uid: context.target_uid,
+                    selector,
+                },
+            )))
+        })
+        .collect::<Vec<_>>();
+    ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+        BuffGrant {
             origin,
             source_uid: context.source_uid,
             target_uid: context.target_uid,
@@ -168,8 +169,9 @@ pub(super) fn add_buff_by_layer_range_ops(
             amount: None,
             occurrences: 1,
             child_uid_reservations: 0,
-        }),
-    ))])
+        },
+    ))));
+    Some(ops)
 }
 
 pub(super) fn consume_buff_layer_and_team_grant_ops(
