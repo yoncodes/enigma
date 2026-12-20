@@ -771,19 +771,19 @@ fn after_hit_passive_uses_the_active_skills_successful_buff_additions() {
             slots: vec![passive_slot],
         });
 
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
         let result = run(
             &mut managers,
             &pool,
             &catalog,
             &mut RoundDeterminism::default(),
             TargetContext::default(),
-            [RuleOp::Skill(
-                SkillRequest {
-                    source_uid: 10,
-                    skill_id: 100,
-                }
-                .into(),
-            )],
+            [RuleOp::Skill(invocation)],
         )
         .unwrap();
 

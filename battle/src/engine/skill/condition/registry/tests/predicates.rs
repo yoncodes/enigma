@@ -1564,3 +1564,42 @@ fn entity_died_type_id_buff_count_predicate_keeps_strict_grammar_and_driver_requ
     }
     assert!(find_key(535, "HasTypeIdBuffMoreThan").is_none());
 }
+
+#[test]
+fn after_hit_none_trigger_rejects_nested_passive_reactions_without_blocking_own_cast() {
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    let definition = find_key(210, "None").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        definition.skill_action_trigger,
+        SkillActionTriggerPolicy::ActionsOnly
+    );
+    assert!(definition.skill_action_trigger.rejects_action(
+        false,
+        SkillExecutionMode::Nested,
+        PassiveSourceKind::Unknown,
+        0,
+        false,
+    ));
+    assert!(!definition.skill_action_trigger.rejects_action(
+        false,
+        SkillExecutionMode::Nested,
+        PassiveSourceKind::Unknown,
+        0,
+        true,
+    ));
+    assert!(!definition.skill_action_trigger.rejects_action(
+        true,
+        SkillExecutionMode::Active,
+        PassiveSourceKind::Unknown,
+        100,
+        false,
+    ));
+}

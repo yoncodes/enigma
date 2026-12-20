@@ -72,19 +72,19 @@ fn burn_returns_count_admitted_layers_before_the_cap() {
             skill_id: 200,
             slots: vec![passive],
         });
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
         let result = run(
             &mut managers,
             &pool,
             &catalog,
             &mut RoundDeterminism::default(),
             TargetContext::default(),
-            [RuleOp::Skill(
-                SkillRequest {
-                    source_uid: 10,
-                    skill_id: 100,
-                }
-                .into(),
-            )],
+            [RuleOp::Skill(invocation)],
         )
         .unwrap();
         let attempts = result.outcomes.iter().filter(|outcome| {
@@ -328,19 +328,19 @@ fn burn_returns_reserve_one_child_uid_before_first_grant_across_add_refresh_and_
             skill_id: 200,
             slots: vec![passive],
         });
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 100,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
         run(
             &mut managers,
             &pool,
             &catalog,
             &mut RoundDeterminism::default(),
             TargetContext::default(),
-            [RuleOp::Skill(
-                SkillRequest {
-                    source_uid: 10,
-                    skill_id: 100,
-                }
-                .into(),
-            )],
+            [RuleOp::Skill(invocation)],
         )
         .unwrap();
 
@@ -427,19 +427,19 @@ fn burn_returns_cap_fresh_adds_while_keeping_refresh_layers() {
         skill_id: 200,
         slots: vec![passive],
     });
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
     let result = run(
         &mut managers,
         &pool,
         &catalog,
         &mut RoundDeterminism::default(),
         TargetContext::default(),
-        [RuleOp::Skill(
-            SkillRequest {
-                source_uid: 10,
-                skill_id: 100,
-            }
-            .into(),
-        )],
+        [RuleOp::Skill(invocation)],
     )
     .unwrap();
     let attempts = result
