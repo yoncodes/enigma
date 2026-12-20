@@ -385,6 +385,83 @@ fn explicit_zero_layer_removal_clears_a_depleted_stack_snapshot() {
 }
 
 #[test]
+fn timed_independent_stack_depletion_clears_layer_in_delete_snapshot() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(31550004),
+                    uid: Some(20),
+                    layer: Some(6),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Consume(BuffConsume {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                },
+                target_uid: 10,
+                selector: BuffSelector::IdOrType(31550004),
+                amount: 6,
+                depleted: DepletedBuff::Remove,
+            }),
+        )
+        .unwrap();
+
+    assert!(manager.snapshot(10, 20).is_none());
+    assert_eq!(changes.change.removed[0].buff.layer, Some(0));
+
+    manager.seed(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(31460002),
+                    uid: Some(21),
+                    duration: Some(2),
+                    layer: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let timed = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::Consume(BuffConsume {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                },
+                target_uid: 10,
+                selector: BuffSelector::IdOrType(31460002),
+                amount: 2,
+                depleted: DepletedBuff::Remove,
+            }),
+        )
+        .unwrap();
+
+    assert!(manager.snapshot(10, 21).is_none());
+    assert_eq!(timed.change.removed[0].buff.layer, Some(2));
+}
+
+#[test]
 fn depleted_layer_consume_reports_zero_in_the_delete_snapshot() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();

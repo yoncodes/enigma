@@ -840,7 +840,9 @@ impl BuffDefinition {
             || (before_layer != Some(1)
                 && !self.is_no_show
                 && self.cannot_remove
-                && self.has_include_type(BuffIncludeType::Stacked))
+                && (self.has_include_type(BuffIncludeType::Stacked)
+                    || (self.has_include_type(BuffIncludeType::TimedIndependentStacks)
+                        && self.duration == 0)))
     }
 
     pub(super) fn uses_typed_count(&self) -> bool {
