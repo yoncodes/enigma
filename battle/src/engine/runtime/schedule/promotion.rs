@@ -114,6 +114,9 @@ fn settle_cycles(
         .first()
         .map(|promotion| promotion.team_type)
     else {
+        if matches!(window, Window::AfterAction) {
+            return run_wave_wipe_card_cleanup(pool, managers, catalog, determinism, context);
+        }
         return Ok(DrainResult::default());
     };
     let mut result = run_cycles_batch(
@@ -127,6 +130,57 @@ fn settle_cycles(
     )?;
     result.outcomes.push(RuleOutcome::ReserveCycleCommitted);
     Ok(result)
+}
+
+fn run_wave_wipe_card_cleanup(
+    pool: &TargetPool,
+    managers: &mut BattleManagers,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    if managers.fight_version() != crate::engine::fight::versions::FightVersion::V7
+        || !managers.wave.has_next_wave()
+        || !crate::engine::round::outcome::defenders_defeated(pool, managers)
+    {
+        return Ok(DrainResult::default());
+    }
+    let team_type = Side::Defender.team_type();
+    let defeated_with_cards = managers
+        .entity
+        .ordered_uids()
+        .filter(|&uid| {
+            managers.entity.team_type(uid) == Some(team_type)
+                && managers.hp.current(uid) <= 0
+                && managers
+                    .card
+                    .ai_queue()
+                    .iter()
+                    .any(|card| card.uid == Some(uid))
+        })
+        .collect::<Vec<_>>();
+    if defeated_with_cards.is_empty() {
+        return Ok(DrainResult::default());
+    }
+    let pool = pool.runtime_view(managers);
+    let mut phase = begin_round_phase(RoundPhase::ReserveCycle);
+    phase.frames[0]
+        .items
+        .push(FrameItem::Cue(RoundCue::ReserveSplitStart { team_type }));
+    let defeated = std::sync::Arc::<[i64]>::from(defeated_with_cards.as_slice());
+    super::refill::append_entity_card_cleanup(
+        &mut phase,
+        BattleAccess::new(managers, &pool, catalog, determinism, context),
+        defeated_with_cards,
+        |owner| CardCommand::RemoveDefeatedAiOwner {
+            owner,
+            defeated: defeated.clone(),
+        },
+    )?;
+    phase.frames[0]
+        .items
+        .push(FrameItem::Cue(RoundCue::ReserveSplitEnd { team_type }));
+    Ok(phase)
 }
 
 pub fn run_promotions(

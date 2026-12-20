@@ -774,3 +774,186 @@ fn v7_immediate_reserve_promotion_settles_cycle_to_sub_in_event_rule_cast() {
         (false, Some(RosterLane::Main), Some(RosterLane::Reserve))
     );
 }
+
+#[test]
+fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let battle_catalog = crate::catalog::BattleCatalog::new(config::configs::get());
+    let defender = |uid, position, skill_group1| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        position: Some(position),
+        current_hp: Some(100),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        skill_group1,
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let build = |version, reserves: Vec<FightEntityInfo>, kill_uids: &[i64]| {
+        let fight = Fight {
+            version: Some(version),
+            battle_id: Some(120393600),
+            cur_wave: Some(1),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![
+                    defender(-1, 1, vec![102, 103]),
+                    defender(-2, 2, vec![101, 104]),
+                ],
+                sub_entitys: reserves,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded_with_catalog(
+            battle_catalog,
+            &fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        )
+        .unwrap();
+        let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+        for &uid in kill_uids {
+            managers
+                .execute_rule_hp(crate::engine::manager::hp::HpCommand::Lose(
+                    crate::engine::manager::hp::HpLoss {
+                        origin: CommandOrigin {
+                            domain: RuleDomain::Behavior,
+                            key: DefinitionKey::new(0, "TestKill"),
+                        },
+                        source_uid: 10,
+                        target_uid: uid,
+                        amount: 100,
+                        config_effect: 0,
+                        hurt: None,
+                    },
+                ))
+                .unwrap();
+        }
+        managers
+            .execute_card(CardCommand::SetAiQueue(
+                crate::engine::manager::card::CardSetAiQueue {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "TestAiQueue"),
+                    },
+                    cards: vec![
+                        CardInfo {
+                            uid: Some(-2),
+                            skill_id: Some(101),
+                            ..Default::default()
+                        },
+                        CardInfo {
+                            uid: Some(-1),
+                            skill_id: Some(102),
+                            ..Default::default()
+                        },
+                        CardInfo {
+                            uid: Some(-2),
+                            skill_id: Some(101),
+                            ..Default::default()
+                        },
+                    ],
+                },
+            ))
+            .unwrap();
+        (managers, pool)
+    };
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+
+    let (mut managers, pool) = build(7, Vec::new(), &[-1, -2]);
+    let first = run_cycles(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&first.frames).unwrap();
+    assert_eq!(steps.len(), 1);
+    let effects = &steps[0].act_effect;
+    assert_eq!(
+        effects.first().and_then(|e| e.effect_type),
+        Some(EffectType::Splitstart as i32)
+    );
+    assert_eq!(
+        effects.last().and_then(|e| e.effect_type),
+        Some(EffectType::Splitend as i32)
+    );
+    let removed_owners = effects
+        .iter()
+        .filter_map(|e| e.fight_step.as_ref())
+        .flat_map(|step| &step.act_effect)
+        .filter(|e| e.effect_type == Some(EffectType::Removeentitycards as i32))
+        .filter_map(|e| e.target_id)
+        .collect::<Vec<_>>();
+    assert_eq!(removed_owners, vec![-1, -2]);
+    assert!(
+        !first
+            .events
+            .iter()
+            .any(|event| matches!(event, BattleEvent::ExPointChanged(_))),
+        "defeated defenders must not gain composition moxie during wave-wipe cleanup"
+    );
+
+    let second = run_cycles(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    assert!(second.frames.is_empty());
+
+    // Contrast 1: living non-CycleToSub defender reserve pending promotion (wave not wiped).
+    let (mut with_reserve, reserve_pool) = build(7, vec![defender(-5, 5, Vec::new())], &[-1, -2]);
+    let reserve_result = run_cycles(
+        &mut with_reserve,
+        &reserve_pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    assert!(reserve_result.frames.is_empty());
+
+    // Contrast 2: partial defender kill (wave not wiped).
+    let (mut partial, partial_pool) = build(7, Vec::new(), &[-1]);
+    let partial_result = run_cycles(
+        &mut partial,
+        &partial_pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    assert!(partial_result.frames.is_empty());
+
+    // Contrast 3: FightVersion::V6 does not run V7 wave-wipe ReserveCycle cleanup.
+    let (mut v6, v6_pool) = build(6, Vec::new(), &[-1, -2]);
+    let v6_result = run_cycles(
+        &mut v6,
+        &v6_pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    assert!(v6_result.frames.is_empty());
+}
