@@ -685,8 +685,20 @@ pub(super) fn direct_damage(
         + attack_local_attribute(AttrId::Attack)
         - attack_only_rate;
     let attack_input_replacement = attack_replacement.map(|replacement| replacement.amount);
-    let final_atk =
-        attack_input_replacement.unwrap_or_else(|| base_attack * attack_rate / 1000 + flat_attack);
+    let final_atk = attack_input_replacement.unwrap_or_else(|| {
+        let scaled = if source.uid == crate::engine::manager::emitter::UID
+            && let Some(emitter) = runtime.emitter
+            && let Some((remainder, count)) =
+                crate::engine::manager::emitter::average_ally_attack_rate_remainder(emitter, buffs)
+            && remainder != 0
+        {
+            (i64::from(base_attack) * (i64::from(attack_rate) * count + remainder) / (1000 * count))
+                as i32
+        } else {
+            base_attack * attack_rate / 1000
+        };
+        scaled + flat_attack
+    });
     let final_atk = if final_atk <= 0 {
         base_attack / 10
     } else {

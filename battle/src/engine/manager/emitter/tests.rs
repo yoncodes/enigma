@@ -364,3 +364,43 @@ fn emitter_averages_ally_heat_scale_attribute_buffs() {
         178
     );
 }
+
+#[test]
+fn emitter_attack_rate_remainder_preserves_fractional_ally_average() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10), entity(11), entity(12), entity(13)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    for uid in [10, 11, 12, 13] {
+        managers.buff.add(&managers.hp, uid, uid, 304121213, 0);
+    }
+    managers.buff.add(&managers.hp, 13, 13, 101, 0);
+
+    let avg = average_ally_attribute_delta(
+        &managers.emitter,
+        &managers.attribute,
+        &managers.buff,
+        &managers.hp,
+        AttrId::Attack,
+    );
+    let (remainder, count) =
+        average_ally_attack_rate_remainder(&managers.emitter, &managers.buff).unwrap();
+    let base_attack = 1_791_i64;
+    let truncated = base_attack * i64::from(1000 + avg) / 1000;
+    let exact = base_attack * (i64::from(1000 + avg) * count + remainder) / (1000 * count);
+    assert_eq!(count, 4);
+    assert_eq!((avg, remainder), (262, 2));
+    assert_eq!(truncated, 2260);
+    assert_eq!(exact, 2261);
+}

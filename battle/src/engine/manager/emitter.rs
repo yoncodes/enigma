@@ -335,6 +335,22 @@ pub fn average_ally_attribute_delta(
     delta.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
+pub(crate) fn average_ally_attack_rate_remainder(
+    emitter: &EmitterManager,
+    buffs: &BuffManager,
+) -> Option<(i64, i64)> {
+    let count = i64::try_from(emitter.ally_uids.len()).ok()?;
+    if count <= 0 {
+        return None;
+    }
+    let sum = emitter
+        .ally_uids
+        .iter()
+        .map(|uid| i64::from(buffs.attribute_delta(*uid, AttrId::Attack)))
+        .sum::<i64>();
+    Some((sum % count, count))
+}
+
 pub(crate) fn average_ally_flat_attack(
     emitter: &EmitterManager,
     attributes: &AttributeManager,
