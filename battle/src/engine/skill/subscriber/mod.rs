@@ -500,6 +500,7 @@ fn collect_event_skills(
                 events,
                 &subscriptions,
                 managers.entity.passive_source(owner_uid, skill_id),
+                managers.fight_version(),
             )?;
         }
     }
@@ -515,6 +516,7 @@ fn collect_event_skills(
             events,
             &subscriptions,
             passive_source,
+            managers.fight_version(),
         )?;
     }
     Ok(skills)
@@ -528,6 +530,7 @@ fn push_skill_subscribers(
     events: &[EventKind],
     subscriptions: &impl Fn(i32) -> Result<Vec<(Option<usize>, SubscriptionKey)>, RouteError>,
     passive_source: PassiveSourceKind,
+    fight_version: crate::engine::fight::versions::FightVersion,
 ) -> Result<(), SubscriberError> {
     for &skill_id in skill_ids {
         if catalog.get(skill_id).is_none() {
@@ -560,6 +563,7 @@ fn push_skill_subscribers(
                     passive_source,
                     slot,
                     definition.key,
+                    fight_version,
                 ));
             }
             let subscriber = SkillSubscriber {
@@ -602,6 +606,7 @@ pub(crate) fn for_compiled_skill_event(
                 .collect())
         },
         managers.entity.passive_source(owner_uid, skill_id),
+        managers.fight_version(),
     )?;
     Ok(subscribers)
 }

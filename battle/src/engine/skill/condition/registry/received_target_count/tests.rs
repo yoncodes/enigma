@@ -12,15 +12,21 @@ fn target_count_power_settles_with_the_attack_and_buff_delivery_keeps_its_lane()
     assert_eq!(power.behavior.spec.kind, BehaviorKind::ChangePower);
     assert_eq!(buff.behavior.spec.kind, BehaviorKind::AddBuff);
     assert_eq!(
-        definition
-            .reaction_timing
-            .resolve_slot(Default::default(), Some(power), definition.key),
+        definition.reaction_timing.resolve_slot(
+            Default::default(),
+            Some(power),
+            definition.key,
+            Default::default(),
+        ),
         ReactionTiming::AttackedSkills
     );
     assert_eq!(
-        definition
-            .reaction_timing
-            .resolve_slot(Default::default(), Some(buff), definition.key),
+        definition.reaction_timing.resolve_slot(
+            Default::default(),
+            Some(buff),
+            definition.key,
+            Default::default(),
+        ),
         ReactionTiming::AfterSharedHit
     );
 }

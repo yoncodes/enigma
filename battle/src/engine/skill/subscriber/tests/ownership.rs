@@ -121,6 +121,32 @@ fn conduit_energy_reactions_delay_only_equipped_psychube_passives() {
         managers.entity.passive_source(11, 437311),
         crate::engine::entity::passive::PassiveSourceKind::Psychube
     );
+
+    let v7_fight = Fight {
+        version: Some(7),
+        ..fight
+    };
+    let v7_pool = TargetPool::from_fight(&v7_fight);
+    let v7_managers = BattleManagers::seeded(&v7_fight);
+    let v7_subscribers = for_compiled_event(
+        &v7_pool,
+        &v7_managers,
+        &catalog,
+        EventKind::ConduitActivated,
+    )
+    .unwrap()
+    .skills;
+    for skill_id in [31440141, 31450141, 437311, 437011] {
+        assert_eq!(
+            v7_subscribers
+                .iter()
+                .find(|subscriber| subscriber.skill_id == skill_id)
+                .unwrap()
+                .key
+                .timing,
+            crate::engine::event::subscription::ReactionTiming::Immediate
+        );
+    }
 }
 
 #[test]

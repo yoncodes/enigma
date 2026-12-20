@@ -357,11 +357,7 @@ pub const fn late_ally_action(mut metadata: ConditionMetadata) -> ConditionMetad
 }
 
 pub const fn psychube_after_action(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_timing = ReactionTimingPolicy::ByPassiveSource {
-        psychube: ReactionTiming::AfterAction,
-        battle_rule: ReactionTiming::Immediate,
-        fallback: ReactionTiming::Immediate,
-    };
+    metadata.reaction_timing = ReactionTimingPolicy::PsychubeAfterActionV6;
     metadata
 }
 

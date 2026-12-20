@@ -305,6 +305,7 @@ pub enum ReactionTimingPolicy {
     Fixed(ReactionTiming),
     AfterFieldLevelSkill,
     CastPsychube,
+    PsychubeAfterActionV6,
     ReceivedTargetCount,
     ByPassiveSource {
         psychube: ReactionTiming,
@@ -319,6 +320,10 @@ impl ReactionTimingPolicy {
             Self::Fixed(timing) => timing,
             Self::AfterFieldLevelSkill => ReactionTiming::Immediate,
             Self::CastPsychube => ReactionTiming::AfterSkill,
+            Self::PsychubeAfterActionV6 => match source {
+                PassiveSourceKind::Psychube => ReactionTiming::AfterAction,
+                _ => ReactionTiming::Immediate,
+            },
             Self::ReceivedTargetCount => ReactionTiming::AfterSharedHit,
             Self::ByPassiveSource {
                 psychube,
@@ -337,9 +342,16 @@ impl ReactionTimingPolicy {
         source: PassiveSourceKind,
         slot: Option<&SkillEffectSlot>,
         condition: DefinitionKey,
+        version: crate::engine::fight::versions::FightVersion,
     ) -> ReactionTiming {
         match self {
             Self::CastPsychube => psychube_cast::resolve(source, slot, condition),
+            Self::PsychubeAfterActionV6 => match (version, source) {
+                (crate::engine::fight::versions::FightVersion::V6, PassiveSourceKind::Psychube) => {
+                    ReactionTiming::AfterAction
+                }
+                _ => ReactionTiming::Immediate,
+            },
             Self::ReceivedTargetCount => received_target_count::resolve(slot),
             _ => self.resolve(source),
         }
