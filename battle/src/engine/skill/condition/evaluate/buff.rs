@@ -129,6 +129,7 @@ pub(super) fn buff_type_count(
     };
     let amount: i32 = condition_targets
         .iter()
+        .filter(|uid| managers.hp.max(**uid) == 0 || managers.hp.current(**uid) > 0)
         .map(|uid| {
             type_ids
                 .iter()
