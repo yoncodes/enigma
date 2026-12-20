@@ -651,6 +651,55 @@ fn cycle_substitution_queues_a_fresh_copy_of_the_entrant() {
 }
 
 #[test]
+fn reserve_cycle_appends_defender_battle_rule_passives_after_intrinsic_passives() {
+    crate::test_support::init_config();
+    let entity = |uid: i64, current_hp: i32, position: i32| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(120393512),
+        position: Some(position),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        passive_skill: vec![9260008, 201002, 9260001, 9260007],
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 0, 1)],
+            sub_entitys: vec![entity(-2, 100, -1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = EntityManager::seed(&fight);
+    manager.extend_battle_rule_passives(Side::Defender, vec![9260008]);
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+
+    let promotion = manager.promote_reserves(&hp).remove(0);
+    let queued = manager.queue_reserve_cycle(
+        catalog(),
+        crate::engine::fight::reserve::CycleCommand {
+            defeated_uid: promotion.defeated_uid,
+            entering_uid: promotion.entering_uid,
+            team_type: promotion.team_type,
+        },
+    );
+
+    assert_eq!(
+        queued.entity.passive_skill,
+        vec![201002, 9260001, 9260007, 9260008]
+    );
+    assert_eq!(
+        manager.passive_skills(queued.entity.uid.unwrap()),
+        Some(&[201002, 9260001, 9260007, 9260008][..])
+    );
+}
+
+#[test]
 fn defeated_combatant_count_keeps_prior_waves_and_excludes_special_entities() {
     let entity = |uid, current_hp, position| FightEntityInfo {
         uid: Some(uid),
