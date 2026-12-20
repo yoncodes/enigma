@@ -53,14 +53,6 @@ pub fn rule_ops(
                 .map(BuffActRuleOp::separate_independent_command)
                 .collect()
         }
-        BattleEvent::ImpromptuResolved {
-            team, emitter_uid, ..
-        } if *team == subscriber.team_type => {
-            impromptu::resolved_rule_ops(managers, *team, *emitter_uid)
-                .into_iter()
-                .map(BuffActRuleOp::causing)
-                .collect()
-        }
         _ => Vec::new(),
     };
     Some(ops)

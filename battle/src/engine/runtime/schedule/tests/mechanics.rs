@@ -835,11 +835,125 @@ fn player_actions_resolved_groups_visible_inspiration_thresholds() {
             .iter()
             .map(BattleEvent::kind)
             .collect::<Vec<_>>(),
-        vec![EventKind::ImpromptuResolved, EventKind::GaugeChanged]
+        vec![EventKind::GaugeChanged, EventKind::ImpromptuResolved]
+    );
+    let steps = crate::engine::packet::timeline::project_test(&resolved.frames).unwrap();
+    assert_eq!(steps.len(), 1);
+    assert_eq!(
+        steps[0]
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Emitterskillend as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Emitterenergychange as i32),
+        ]
     );
     assert_eq!(
         managers.gauge.get(inspiration_key(99998)).unwrap().current,
         0
+    );
+}
+
+#[test]
+fn impromptu_resolved_emits_energy_reset_before_condition_931_passives() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3117),
+                current_hp: Some(100),
+                team_type: Some(1),
+                passive_skill: vec![31170141],
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(1),
+                    num: Some(0),
+                    max: Some(5),
+                    ..Default::default()
+                }],
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(2240000),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            sp_entitys: vec![FightEntityInfo {
+                uid: Some(99998),
+                team_type: Some(1),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = crate::engine::skill::effect::catalog::global();
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(875, "EmitterTag"),
+            },
+            inspiration_key(99998),
+            crate::engine::manager::gauge::GaugeOperation::Enable { max: None },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(875, "EmitterTag"),
+            },
+            inspiration_key(99998),
+            crate::engine::manager::gauge::GaugeOperation::ChangeValue { delta: 6 },
+        ))
+        .unwrap();
+
+    let resolved = run_impromptu_resolved(
+        &mut managers,
+        &pool,
+        catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        ImpromptuResolution {
+            team: 1,
+            emitter_uid: 99998,
+            critical_action_count: 2,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        managers.gauge.get(inspiration_key(99998)).unwrap().current,
+        0
+    );
+    let steps = crate::engine::packet::timeline::project_test(&resolved.frames).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(
+        steps[0]
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Emitterskillend as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Emitterenergychange as i32),
+        ]
+    );
+    assert_eq!(
+        steps[1]
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+            .map(|step| step.act_id)
+            .collect::<Vec<_>>(),
+        vec![Some(31170141)]
     );
 }
 

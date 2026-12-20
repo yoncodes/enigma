@@ -76,25 +76,33 @@ pub fn run_impromptu_resolved(
     context: TargetContext,
     resolution: ImpromptuResolution,
 ) -> Result<DrainResult, DrainError> {
-    drain::run_command_group(
+    let mut ops = vec![RuleOp::SkillLifecycle(
+        crate::engine::skill::action::SkillLifecycle::EmitterSkillEnded {
+            source_uid: resolution.emitter_uid,
+        },
+    )];
+    ops.extend(impromptu::resolved_rule_ops(
         managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        [
-            RuleOp::SkillLifecycle(
-                crate::engine::skill::action::SkillLifecycle::EmitterSkillEnded {
-                    source_uid: resolution.emitter_uid,
-                },
-            ),
-            RuleOp::Publish(BattleEvent::ImpromptuResolved {
+        resolution.team,
+        resolution.emitter_uid,
+    ));
+    let mut result = drain::run_command_group(managers, pool, catalog, determinism, context, ops)?;
+    append(
+        &mut result,
+        drain::run_command_group(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            [RuleOp::Publish(BattleEvent::ImpromptuResolved {
                 team: resolution.team,
                 emitter_uid: resolution.emitter_uid,
                 critical_action_count: resolution.critical_action_count,
-            }),
-        ],
-    )
+            })],
+        )?,
+    );
+    Ok(result)
 }
 
 /// Resolves the configured Impromptu mechanic after player actions settle.

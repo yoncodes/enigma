@@ -234,10 +234,7 @@ fn registry_requires_exact_id_and_type() {
     let emitter = find(875, "EmitterTag").unwrap();
     assert_eq!(
         emitter.runtime.subscription.events,
-        &[
-            EventKind::ActionQueueCommitted,
-            EventKind::ImpromptuResolved,
-        ]
+        &[EventKind::ActionQueueCommitted]
     );
     assert_eq!(
         emitter.runtime.frame.frame_scope,
