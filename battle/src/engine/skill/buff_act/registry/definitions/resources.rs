@@ -140,7 +140,7 @@ buff_act_definitions! {
         ));
     (1160, "HedoneFixAttr") => HedoneFixAttr, effect_time_subscription: false,
         supports: buff_act::hedone_fix_attr::supports, state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1160, "HedoneFixAttr"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1160, "HedoneFixAttr"), &[EffectType::None as i32]));
     (1029, "AddAttrByOtherBuffLayer") => AddAttrByOtherBuffLayer,
         effect_time_subscription: false,
         supports: buff_act::add_attr_by_other_buff_layer::supports, state_consumer: true,

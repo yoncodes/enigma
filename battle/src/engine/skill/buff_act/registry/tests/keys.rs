@@ -445,3 +445,14 @@ fn add_to_buff_entity_2_declares_publish_after_frame_scope() {
         )
     );
 }
+
+#[test]
+fn hedone_fix_attr_emits_none_wire_marker_on_add() {
+    use crate::engine::skill::buff_act::wire::{WirePhase, find as find_wire};
+    let wire = find_wire(1160, "HedoneFixAttr").unwrap();
+    assert_eq!(
+        wire.markers(WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(wire.markers(WirePhase::Refresh).is_empty());
+}
