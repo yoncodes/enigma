@@ -237,6 +237,9 @@ fn capture_conventions_change_representation_without_shaping_fields() {
         "cardType": 0,
         "actType": 3,
         "damageFromType": 2,
+        "immunityFromType": 0,
+        "rippleImmunity": 1,
+        "mismatchedImmunity": 0,
         "extraDefault": null
     });
     let template = json!({
@@ -245,6 +248,9 @@ fn capture_conventions_change_representation_without_shaping_fields() {
         "cardType": "NONE",
         "actType": "EFFECT",
         "damageFromType": "SkillEffect",
+        "immunityFromType": "None",
+        "rippleImmunity": "Narcissus",
+        "mismatchedImmunity": "Narcissus",
         "captureOnly": 9
     });
 
@@ -256,6 +262,9 @@ fn capture_conventions_change_representation_without_shaping_fields() {
             "cardType": "NONE",
             "actType": "EFFECT",
             "damageFromType": "SkillEffect",
+            "immunityFromType": "None",
+            "rippleImmunity": "Narcissus",
+            "mismatchedImmunity": 0,
             "extraDefault": null
         })
     );

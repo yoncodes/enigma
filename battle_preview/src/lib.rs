@@ -475,6 +475,11 @@ fn enum_name<'a>(number: &serde_json::Number, raw: &'a str) -> Option<&'a str> {
     {
         return Some(raw);
     }
+    if sonettobuf::fight_hurt_info::ImmunityFromType::from_str_name(raw)
+        .is_some_and(|kind| i64::from(kind as i32) == value)
+    {
+        return Some(raw);
+    }
     match raw {
         "Normal" if value == 1 => Some("Normal"),
         "NONE" if value == 0 => Some("NONE"),
