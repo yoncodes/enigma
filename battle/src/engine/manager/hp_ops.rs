@@ -372,9 +372,10 @@ impl BattleManagers {
     ) -> Result<(), hp::HpCommandError> {
         let injury_bank::Projection {
             shares,
-            changes,
+            mut changes,
             banks,
         } = injury_bank::settle(self, plan)?;
+        self.apply_ripple_immune_shield(&plan.ripple, plan.command, &mut changes);
         plan.injury_bank = banks;
         let mut losses: Vec<_> = shares
             .into_iter()
@@ -406,6 +407,33 @@ impl BattleManagers {
         }
         plan.shield_break = shield::plan_break(self, &changes)?;
         Ok(())
+    }
+
+    fn apply_ripple_immune_shield(
+        &self,
+        ripple: &ripple::Preparation,
+        command: hp::HpCommand,
+        changes: &mut hp::HpChanges,
+    ) {
+        if !matches!(ripple, ripple::Preparation::Immune) {
+            return;
+        }
+        changes.damage_immunity = Some(hp::DamageImmunity::RippleBalance);
+        if changes.shield_absorbed.is_none()
+            && matches!(command, hp::HpCommand::Damage(_))
+            && let Some(buff_uid) = self.buff.shield_carrier_uid(changes.target_uid)
+        {
+            let before = self.hp.shield(changes.target_uid);
+            if before > 0 {
+                changes.shield_absorbed = Some(hp::ShieldChange {
+                    target_uid: changes.target_uid,
+                    buff_uid,
+                    before,
+                    after: before,
+                    absorbed: 0,
+                });
+            }
+        }
     }
 
     pub(super) fn commit_hp_preview(&mut self, plan: &HpPlan) {
@@ -544,6 +572,8 @@ impl BattleManagers {
                 .buff
                 .shield_carrier_uid(changes.target_uid)
                 .unwrap_or_default();
+        } else if immune {
+            self.apply_ripple_immune_shield(&ripple::Preparation::Immune, command, &mut changes);
         }
         if let (Some(shield_break), Some(absorption)) = (plan.shield_break, changes.shield_absorbed)
         {

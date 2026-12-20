@@ -892,3 +892,149 @@ fn ripple_balance_mitigates_poison_origin_damage_tick() {
     assert_eq!(hurt.damage, Some(1312));
     assert_eq!(hurt.reduce_hp, Some(-1312));
 }
+
+#[test]
+fn ripple_immune_skill_hit_engages_personal_shield_and_earns_riposte_credit() {
+    crate::test_support::init_config();
+    use crate::engine::{
+        fight::versions::AbsorbHurtMapLayout, manager::hp::ShieldChange,
+        skill::buff_act::shield_counter,
+    };
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                shield_value: Some(500),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(31570001),
+                        from_uid: Some(10),
+                        act_info: vec![BuffActInfo {
+                            act_id: Some(1153),
+                            param: vec![800],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(101),
+                        buff_id: Some(30941151),
+                        from_uid: Some(10),
+                        duration: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(102),
+                        buff_id: Some(30941181),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let immune = managers
+        .execute_rule_hp(HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(40211111, "A Plant"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            amount: 799,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: -1,
+                skill_id: 40211111,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 2,
+                display_amount: None,
+            },
+            leech: None,
+        }))
+        .unwrap();
+    assert_eq!(
+        immune.changes.shield_absorbed,
+        Some(ShieldChange {
+            target_uid: 10,
+            buff_uid: 101,
+            before: 500,
+            after: 500,
+            absorbed: 0,
+        })
+    );
+    assert_eq!(managers.hp.shield(10), 500);
+
+    assert_eq!(immune.shield_counter_credits.len(), 1);
+    assert_eq!(immune.shield_counter_credits[0].owner_uid, 10);
+    assert_eq!(immune.shield_counter_credits[0].buff_uid, 102);
+    assert_eq!(immune.shield_counter_credits[0].buff_id, 30941181);
+
+    let credits = shield_counter::credits(&managers, &immune.changes);
+    assert_eq!(credits.len(), 1);
+    assert_eq!(credits[0].owner_uid, 10);
+    assert_eq!(credits[0].buff_uid, 102);
+    assert_eq!(credits[0].buff_id, 30941181);
+
+    let mut frames = Vec::new();
+    let frame = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+    push_change(
+        &mut frames,
+        &frame,
+        BattleChange::Hp(Box::new(immune.changes.clone())),
+    );
+    let steps = timeline::project(
+        &frames,
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V3_9,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let hurt = steps[0].act_effect[0].hurt_info.as_ref().unwrap();
+    assert_eq!(
+        hurt.absorb_hurt_param.as_deref(),
+        Some(
+            r#"{"consumeFakeHpBuffMap":"","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":"101#0"}"#
+        )
+    );
+}

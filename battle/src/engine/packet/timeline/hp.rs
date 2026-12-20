@@ -48,7 +48,7 @@ pub(super) fn project_hp(
     }
     if let Some(shield) = changes
         .shield_absorbed
-        .filter(|_| wire.version == FightVersion::V6)
+        .filter(|shield| wire.version == FightVersion::V6 && shield.absorbed > 0)
     {
         effects.push(EffectPacket::shield(
             shield.target_uid,
