@@ -1024,3 +1024,27 @@ fn type_id_buff_count_predicate_requires_entity_died_driver() {
             if condition == DefinitionKey::new(535, "TypeIdBuffCountMoreThan")
     ));
 }
+
+#[test]
+fn consume_buff_into_charge_and_rewards_routes_before_attack_buff_gate_to_source_opening() {
+    init_config();
+    let db = config::configs::get();
+    let conditions = parse_conditions(db, "19201#31460001");
+
+    let route = ConditionRoute::compile_for_behavior(
+        &conditions,
+        &crate::engine::skill::behavior::classify::BehaviorSpec::new(60305, "ConsumeBuffMeiLeiEr"),
+    )
+    .unwrap();
+    assert_eq!(
+        route.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(19201, "HasBuffId"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::SourceOpening),
+        }))
+    );
+
+    let default_route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
+    assert_eq!(default_route.branches[0].driver, None);
+}
