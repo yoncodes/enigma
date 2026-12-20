@@ -299,6 +299,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         1008 => TargetRule::AlliesWithMonsterLabel(8),
         1009 => TargetRule::AlliesWithMonsterLabel(9),
         1010 => TargetRule::AlliesWithMonsterLabel(10),
+        1042 => TargetRule::AlliesWithMonsterLabel(42),
         3101..=3106 => TargetRule::AlliesWithCareer(code - 3100),
         SELECTED_TARGET_CODE => TargetRule::SelectedTarget,
         203 => TargetRule::EventSource,

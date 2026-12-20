@@ -651,3 +651,35 @@ fn target_6_selects_the_emitter_only_after_it_is_created() {
         vec![crate::engine::manager::emitter::UID]
     );
 }
+
+#[test]
+fn target_code_1042_selects_allies_with_monster_label_42() {
+    init_config();
+    assert!(is_mapped_target_code(1042));
+    let defender = |uid, model_id, position| FightEntityInfo {
+        model_id: Some(model_id),
+        entity_type: Some(2),
+        ..entity_at(uid, position)
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                defender(-2, 900043102, 1),
+                defender(-3, 900043102, 2),
+                defender(-5, 900043101, 4),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    assert_eq!(
+        resolve_code(1042, -5, &pool, &mut RoundDeterminism::default()),
+        vec![-2, -3]
+    );
+}
