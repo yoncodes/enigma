@@ -68,6 +68,7 @@ fn death_reactions_run_subscriber_frames_before_side_frames() {
             skills: vec![
                 skill(1, DefinitionKey::new(8, "Dead")),
                 skill(4, DefinitionKey::new(86, "EnemyDead")),
+                skill(5, DefinitionKey::new(17, "TeammateDead")),
                 skill(2, DefinitionKey::new(648003, "SelfExit")),
                 skill(3, DefinitionKey::new(812, "Dead")),
             ],
@@ -89,7 +90,7 @@ fn death_reactions_run_subscriber_frames_before_side_frames() {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>(),
-        vec![vec![2], vec![3], vec![4], vec![1]]
+        vec![vec![2], vec![3], vec![1], vec![4, 5]]
     );
 }
 

@@ -312,11 +312,11 @@ fn ordered_subscriber_passes(
                     buff_acts: Vec::new(),
                 },
                 subscriber::EventSubscribers {
-                    skills: broadcast_skills,
+                    skills: side_skills,
                     buff_acts: Vec::new(),
                 },
                 subscriber::EventSubscribers {
-                    skills: side_skills,
+                    skills: broadcast_skills,
                     buff_acts: Vec::new(),
                 },
             ]
