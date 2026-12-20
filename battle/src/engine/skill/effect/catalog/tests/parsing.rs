@@ -968,3 +968,13 @@ fn direct_skill_target_code_for_child_includes_consume_power_direct_use_skill() 
         Some(206)
     );
 }
+
+#[test]
+fn direct_skill_target_code_for_child_includes_direct_use_skill_two() {
+    init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30865176], []);
+    assert_eq!(
+        catalog.direct_skill_target_code_for_child(30865176, 30865143),
+        Some(206)
+    );
+}

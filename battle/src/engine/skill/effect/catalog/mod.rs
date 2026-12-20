@@ -426,7 +426,9 @@ impl SkillEffectCatalog {
             let definition = crate::engine::skill::behavior::registry::find(&slot.behavior)?;
             (matches!(
                 definition.kind,
-                BehaviorKind::DirectUseSkill | BehaviorKind::ConsumePowerDirectUseSkill
+                BehaviorKind::DirectUseSkill
+                    | BehaviorKind::DirectUseSkill2
+                    | BehaviorKind::ConsumePowerDirectUseSkill
             ) && (definition.references)(&slot.behavior)
                 .skills
                 .contains(&child_skill_id))
