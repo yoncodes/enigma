@@ -14,6 +14,8 @@ pub async fn get_tower_info(
     Vec<sonettobuf::TowerNo>,
     Vec<AssistBossInfo>,
 )> {
+    ensure_tower_info(pool, user_id).await?;
+
     // Get main info
     let mut info =
         sqlx::query_as::<_, UserTowerInfo>("SELECT * FROM user_tower_info WHERE user_id = ?")
@@ -37,6 +39,27 @@ pub async fn get_tower_info(
     let assist_bosses = get_assist_bosses(pool, user_id).await?;
 
     Ok((info, tower_opens, towers, assist_bosses))
+}
+
+async fn ensure_tower_info(pool: &SqlitePool, user_id: i64) -> Result<()> {
+    let has_info: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_tower_info WHERE user_id = ?)")
+            .bind(user_id)
+            .fetch_one(pool)
+            .await?;
+    let has_permanent: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM user_towers WHERE user_id = ? AND tower_type = ? AND tower_id = 0)",
+    )
+    .bind(user_id)
+    .bind(TowerType::Normal.id())
+    .fetch_one(pool)
+    .await?;
+    if !has_info || !has_permanent {
+        let mut tx = pool.begin().await?;
+        crate::db::starter_data::load_tower_info(&mut tx, user_id).await?;
+        tx.commit().await?;
+    }
+    Ok(())
 }
 
 pub fn tower_open_schedule(tables: &config::GameDB, now: i64) -> Vec<TowerOpen> {

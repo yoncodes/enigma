@@ -23,7 +23,7 @@ use misc::{
 use room::load_starter_room;
 use summon::load_starter_summon;
 use tasks::load_starter_tasks;
-use tower_player::load_tower_info;
+pub(crate) use tower_player::load_tower_info;
 
 pub async fn load_all_starter_data(pool: &SqlitePool, uid: i64) -> sqlx::Result<()> {
     tracing::info!("Loading all starter data for uid {uid} in a single transaction");

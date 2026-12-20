@@ -160,3 +160,44 @@ async fn abort_finish_reports_the_saved_layer_and_battle_levels() {
     assert_eq!(push.team_level, Some(180));
     assert_eq!(push.layer.unwrap().layer_id, Some(25));
 }
+
+#[tokio::test]
+async fn tower_info_backfills_missing_permanent_tower_for_existing_accounts() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (18, 'legacy', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = info(&pool, 18).await.unwrap();
+    let permanent = first
+        .towers
+        .iter()
+        .find(|tower| tower.r#type == Some(1) && tower.tower_id == Some(0))
+        .expect("permanent tower must be backfilled");
+    assert_eq!(permanent.pass_layer_id, Some(0));
+    assert!(!first.assist_bosses.is_empty());
+
+    sqlx::query(
+        "UPDATE user_towers SET pass_layer_id = 12 WHERE user_id = 18 AND tower_type = 1 AND tower_id = 0",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = info(&pool, 18).await.unwrap();
+    let permanent_after = second
+        .towers
+        .iter()
+        .find(|tower| tower.r#type == Some(1) && tower.tower_id == Some(0))
+        .unwrap();
+    assert_eq!(permanent_after.pass_layer_id, Some(12));
+}
