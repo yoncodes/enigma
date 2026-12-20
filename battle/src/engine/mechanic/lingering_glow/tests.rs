@@ -672,6 +672,133 @@ fn ready_cast_targets_living_enemy_with_highest_configured_buff_layers() {
     ));
 }
 
+#[test]
+fn ready_cast_prefers_boss_enemy_when_target_buff_stacks_tie() {
+    use crate::engine::{
+        manager::BattleManagers,
+        skill::{
+            effect::SkillEffectCatalog, rule::output::RuleOp, subscriber::BuffActSubscriber,
+            target::TargetPool,
+        },
+    };
+    use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(9000221),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(1001),
+                    buff_id: Some(313400054),
+                    from_uid: Some(10),
+                    act_info: vec![BuffActInfo {
+                        act_id: Some(1050),
+                        param: vec![150],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    model_id: Some(900022103),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    model_id: Some(900022101),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let origin =
+        buff_act::feature_command_origin(&feature(10, 1, 20, 31340003, "HeatScaleTag", vec![1052]))
+            .unwrap();
+    managers
+        .execute_gauge(GaugeCommand::new(
+            origin,
+            key(1),
+            GaugeOperation::Enable { max: Some(750) },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(
+            GaugeCommand::new(origin, key(1), GaugeOperation::ChangeValue { delta: 150 })
+                .with_progress_raw_delta(150_000),
+        )
+        .unwrap();
+    let use_skill = BuffActSubscriber {
+        owner_uid: 10,
+        source_uid: 10,
+        buff_uid: 1001,
+        buff_id: 313400054,
+        amount: 1,
+        team_type: 1,
+        owner_alive: true,
+        key: crate::engine::event::subscription::SubscriptionKey::new(
+            crate::engine::event::kind::EventKind::AllyAction,
+            crate::engine::skill::rule::DefinitionKey::new(1050, "HeatScaleUseSkill"),
+        ),
+        act_type: "HeatScaleUseSkill".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "1050#150000#111,222,333#31340001#10#31340002#-50000".to_owned(),
+        args: vec![150_000],
+    };
+
+    let target_for = |managers: &BattleManagers| {
+        let cast = ready_cast_rule_ops(managers, &pool, &SkillEffectCatalog::default(), &use_skill)
+            .unwrap();
+        match cast.outputs.last() {
+            Some(RuleOp::Skill(invocation)) => invocation.target,
+            other => panic!("expected skill invocation, got {other:?}"),
+        }
+    };
+
+    // Both enemies at 0 Halo -> boss (-4) wins.
+    assert_eq!(
+        target_for(&managers),
+        crate::engine::skill::action::SkillTarget::Explicit(-4)
+    );
+
+    // Both enemies tied at 3 Halo -> boss (-4) still wins.
+    managers.buff.add(&managers.hp, 10, -2, 31340001, 3);
+    managers.buff.add(&managers.hp, 10, -4, 31340001, 3);
+    assert_eq!(
+        target_for(&managers),
+        crate::engine::skill::action::SkillTarget::Explicit(-4)
+    );
+
+    // Non-boss strictly higher (4 vs 3) -> non-boss (-2) wins.
+    managers.buff.add(&managers.hp, 10, -2, 31340001, 1);
+    assert_eq!(
+        target_for(&managers),
+        crate::engine::skill::action::SkillTarget::Explicit(-2)
+    );
+}
+
 fn feature(
     owner_uid: i64,
     team_type: i32,

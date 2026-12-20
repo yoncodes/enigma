@@ -553,7 +553,7 @@ impl TargetPool {
             .collect()
     }
 
-    pub(super) fn is_boss_model(&self, model_id: i32) -> bool {
+    pub(crate) fn is_boss_model(&self, model_id: i32) -> bool {
         self.boss_model_ids.contains(&model_id)
     }
 

@@ -444,14 +444,15 @@ pub fn ready_cast_rule_ops(
     .into();
     if let Some(target_buff_id) = selected.target_buff_id {
         let mut best_target = None;
-        let mut best_layers = 0;
+        let mut best_key: Option<(i32, bool)> = None;
         for enemy in pool.field_enemies(subscriber.owner_uid) {
             if managers.hp.current(enemy.uid) <= 0 {
                 continue;
             }
             let layers = managers.buff.id_or_type_layer(enemy.uid, target_buff_id);
-            if layers > best_layers {
-                best_layers = layers;
+            let key = (layers, pool.is_boss_model(enemy.model_id));
+            if best_key.is_none_or(|best| key > best) {
+                best_key = Some(key);
                 best_target = Some(enemy.uid);
             }
         }
