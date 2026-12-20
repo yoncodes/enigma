@@ -513,6 +513,14 @@ impl BattleRuntime {
         .collect()
     }
 
+    pub fn buff_at_layer_limit(&self, owner_uid: i64, buff_id: i32) -> bool {
+        let limit = self
+            .managers
+            .buff
+            .granted_stack_limit(owner_uid, owner_uid, buff_id);
+        limit > 0 && self.managers.buff.buff_id_amount(owner_uid, buff_id) >= limit
+    }
+
     pub fn seed_moxie_reduction_resistance_choices(
         &mut self,
         choices: impl IntoIterator<Item = determinism::MoxieReductionResistanceChoice>,
