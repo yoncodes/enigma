@@ -175,6 +175,7 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
                     ..
                 }
             ))),
+            source: super::super::BuffActFrameSource::Applier,
             ..
         }]
     ));
@@ -204,7 +205,7 @@ fn before_attack_target_bullet_518_uses_primary_target_spends_charge_and_emits_a
                 buffs: vec![BuffInfo {
                     uid: Some(20),
                     buff_id: Some(91130035),
-                    from_uid: Some(10),
+                    from_uid: Some(99),
                     count: Some(1),
                     ..Default::default()
                 }],
@@ -271,6 +272,7 @@ fn before_attack_target_bullet_518_uses_primary_target_spends_charge_and_emits_a
                     ..
                 }
             ))),
+            source: super::super::BuffActFrameSource::Applier,
             ..
         }]
     ));

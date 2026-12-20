@@ -101,7 +101,7 @@ pub(crate) fn reaction(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
             amount: 1,
             depleted: DepletedBuff::Remove,
         });
-        return Some(vec![BuffActRuleOp::separate_subscriber_from_owner(
+        return Some(vec![BuffActRuleOp::separate_subscriber_from_applier(
             RuleOp::Command(BattleCommand::Buff(consume)),
         )]);
     }
