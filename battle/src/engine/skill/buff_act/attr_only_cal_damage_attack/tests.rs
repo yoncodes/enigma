@@ -490,3 +490,49 @@ fn attr_real_and_attr_magic_apply_only_to_matching_incoming_damage_type() {
         0
     ]));
 }
+
+#[test]
+fn counted_extra_action_bullet_consumes_only_on_extra_action_attacks() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(91130038),
+                    from_uid: Some(2),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    assert!(
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false, false)
+            .is_empty()
+    );
+    let extra_ops =
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false, true);
+    assert!(matches!(
+        extra_ops.as_slice(),
+        [(
+            _,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
+                BuffConsume {
+                    target_uid: 1,
+                    selector: BuffSelector::Uid(20),
+                    amount: 1,
+                    ..
+                }
+            )))
+        )]
+    ));
+}
