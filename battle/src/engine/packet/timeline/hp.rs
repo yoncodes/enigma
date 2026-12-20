@@ -17,7 +17,12 @@ pub(crate) fn projected_hurt_display_amount(changes: &HpChanges) -> Option<i32> 
         && changes.publishes_hit
         && let Some(damage) = changes.damage
         && damage.hurt.display_amount.is_none()
-        && damage.hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::Skill
+        && matches!(
+            damage.hurt.damage_from,
+            crate::engine::manager::hp::HurtDamageFromType::Skill
+                | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+                | crate::engine::manager::hp::HurtDamageFromType::Buff
+        )
         && changes
             .shield_absorbed
             .is_some_and(|shield| (1..damage.amount).contains(&shield.before))

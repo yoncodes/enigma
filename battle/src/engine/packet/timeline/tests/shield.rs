@@ -709,6 +709,31 @@ fn partial_personal_shield_projects_incoming_skill_damage_without_mutating_hp_ch
         Some(100)
     );
 
+    for damage_from in [HurtDamageFromType::SkillEffect, HurtDamageFromType::Buff] {
+        let mut from_other = base.clone();
+        from_other.damage.as_mut().unwrap().hurt.damage_from = damage_from;
+        from_other
+            .hp
+            .as_mut()
+            .unwrap()
+            .hurt
+            .as_mut()
+            .unwrap()
+            .damage_from = damage_from;
+        let effects =
+            project_change_for_test(&BattleChange::Hp(Box::new(from_other.clone()))).unwrap();
+        let dmg = effects
+            .iter()
+            .find(|effect| effect.hurt_info.is_some())
+            .unwrap();
+        assert_eq!(dmg.effect_num, Some(70));
+        assert_eq!(dmg.hurt_info.as_ref().unwrap().damage, Some(100));
+        assert_eq!(
+            crate::engine::packet::timeline::projected_hurt_display_amount(&from_other),
+            Some(100)
+        );
+    }
+
     let mut team_shield_present = base.clone();
     team_shield_present.team_shared_shield_present = true;
     assert_eq!(
