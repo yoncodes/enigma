@@ -17,6 +17,16 @@ impl CardManager {
         self.prepared_ai_skills.clear();
     }
 
+    pub(super) fn consume_ai_queue_head(&mut self, owner_uid: i64) {
+        if self
+            .ai_queue
+            .first()
+            .is_some_and(|card| card.uid == Some(owner_uid))
+        {
+            self.ai_queue.remove(0);
+        }
+    }
+
     pub(super) fn refresh_ai_queue(&mut self, cards: Vec<CardInfo>) -> Vec<i64> {
         let composed_owners = cards
             .iter()

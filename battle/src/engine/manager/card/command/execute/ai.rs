@@ -37,6 +37,18 @@ pub(super) fn set_ai_queue(manager: &mut CardManager, set: CardSetAiQueue) -> Ca
     }
 }
 
+pub(super) fn consume_ai_queue_head(
+    manager: &mut CardManager,
+    consume: CardConsumeAiQueueHead,
+) -> CardChanges {
+    manager.consume_ai_queue_head(consume.owner_uid);
+    let ai_queue = Some(manager.ai_queue().to_vec());
+    CardChanges {
+        ai_queue,
+        ..CardChanges::new(Some(consume.origin), CardChangeKind::AiQueueHeadConsumed)
+    }
+}
+
 pub(super) fn record_ai_cast(manager: &mut CardManager, record: CardRecordAiCast) -> CardChanges {
     manager.ai_casters.push(record.owner_uid);
     CardChanges::new(Some(record.origin), CardChangeKind::AiCastRecorded)

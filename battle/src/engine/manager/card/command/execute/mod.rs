@@ -100,6 +100,7 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::PrepareAiSkill(prepare) => ai::prepare_ai_skill(manager, prepare)?,
         CardCommand::RefreshAiQueue(refresh) => ai::refresh_ai_queue(manager, refresh),
         CardCommand::SetAiQueue(set) => ai::set_ai_queue(manager, set),
+        CardCommand::ConsumeAiQueueHead(consume) => ai::consume_ai_queue_head(manager, consume),
         CardCommand::RecordAiCast(record) => ai::record_ai_cast(manager, record),
         CardCommand::SetTeamCards(set) => ai::set_team_cards(manager, set),
         CardCommand::RemoveOwner(remove) => hand::remove_owner(manager, remove, &[])?,

@@ -402,32 +402,37 @@ impl AiTurnPlan {
         let Some(choices) = &mut self.choices else {
             return;
         };
-        let mut canceled_owners = Vec::new();
-        for outcome in &result.outcomes {
-            let changes = match outcome {
-                RuleOutcome::Card(changes) => Some(changes.as_ref()),
-                RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
-                RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
-                _ => None,
-            };
-            let Some(changes) = changes.filter(|changes| {
-                changes.kind == crate::engine::manager::card::CardChangeKind::AiCardsInvalidated
-            }) else {
-                continue;
-            };
-            canceled_owners.extend(
-                changes
-                    .ai_invalidations
-                    .iter()
-                    .filter_map(|invalidated| invalidated.card.uid),
-            );
-        }
+        let canceled_owners = canceled_ai_owners(result);
         choices.retain(|choice| !canceled_owners.contains(&choice.source_uid));
     }
 
     pub(crate) fn into_choices(self) -> Option<Vec<AiSkillChoice>> {
         self.choices
     }
+}
+
+fn canceled_ai_owners(result: &DrainResult) -> Vec<i64> {
+    let mut canceled_owners = Vec::new();
+    for outcome in &result.outcomes {
+        let changes = match outcome {
+            RuleOutcome::Card(changes) => Some(changes.as_ref()),
+            RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
+            RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
+            _ => None,
+        };
+        let Some(changes) = changes.filter(|changes| {
+            changes.kind == crate::engine::manager::card::CardChangeKind::AiCardsInvalidated
+        }) else {
+            continue;
+        };
+        canceled_owners.extend(
+            changes
+                .ai_invalidations
+                .iter()
+                .filter_map(|invalidated| invalidated.card.uid),
+        );
+    }
+    canceled_owners
 }
 
 /// Executes registered AI choices through the same skill and manager pipeline.
@@ -445,29 +450,25 @@ pub fn run_ai_actions(
         context,
     } = battle;
     let mut result = DrainResult::default();
-    append(
-        &mut result,
-        drain::run_command_group(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            [RuleOp::Command(BattleCommand::Card(
-                CardCommand::SetAiQueue(CardSetAiQueue {
-                    origin: CommandOrigin {
-                        domain: RuleDomain::Lifecycle,
-                        key: DefinitionKey::new(0, "AiActionQueueSettlement"),
-                    },
-                    cards: Vec::new(),
-                }),
-            ))],
-        )?,
-    );
+    let mut canceled_owners = Vec::new();
     for (index, choice) in choices.into_iter().enumerate() {
         if crate::engine::round::outcome::battle_ended(fight, pool, managers) {
             break;
         }
+        if canceled_owners.contains(&choice.source_uid) {
+            continue;
+        }
+        managers
+            .execute_card(CardCommand::ConsumeAiQueueHead(
+                crate::engine::manager::card::CardConsumeAiQueueHead {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "AiActionQueueConsume"),
+                    },
+                    owner_uid: choice.source_uid,
+                },
+            ))
+            .map_err(|error| DrainError::Command(error.into()))?;
         let current_pool = pool.runtime_view(managers);
         let pool = &current_pool;
         let card_index = index as i32 + 1;
@@ -623,25 +624,43 @@ pub fn run_ai_actions(
             invocation.target =
                 crate::engine::skill::action::SkillTarget::Explicit(choice.target_uid);
         }
-        append(
-            &mut result,
-            run_active_action(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                ActiveActionRequest {
-                    skill: invocation,
-                    grants_ex_point: true,
-                    grant_after_action: false,
-                    composition_rewards: Vec::new(),
-                    assist_payment: None,
-                    prelude: Vec::new(),
-                },
-            )?,
-        );
+        let action_result = run_active_action(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            ActiveActionRequest {
+                skill: invocation,
+                grants_ex_point: true,
+                grant_after_action: false,
+                composition_rewards: Vec::new(),
+                assist_payment: None,
+                prelude: Vec::new(),
+            },
+        )?;
+        canceled_owners.extend(canceled_ai_owners(&action_result));
+        append(&mut result, action_result);
     }
+    append(
+        &mut result,
+        drain::run_command_group(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            [RuleOp::Command(BattleCommand::Card(
+                CardCommand::SetAiQueue(CardSetAiQueue {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "AiActionQueueSettlement"),
+                    },
+                    cards: Vec::new(),
+                }),
+            ))],
+        )?,
+    );
     Ok(result)
 }
 

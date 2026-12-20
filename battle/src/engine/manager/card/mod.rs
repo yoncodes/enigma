@@ -32,15 +32,16 @@ pub use change::CardChange;
 pub use command::{
     CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
     CardAddMissingPrecast, CardAddPrecast, CardAddTemporary, CardAddUniversal, CardChangeKind,
-    CardChanges, CardCommand, CardCommandError, CardConsumeForEffect, CardConsumptionKind,
-    CardConvertRefilled, CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation,
-    CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign,
-    CardInvalidateAiOwner, CardInvalidatePlayed, CardMarkTemporary, CardOpeningDraw,
-    CardPersistTemporary, CardPlay, CardQueueUse, CardRankChange, CardRankFailure, CardRankResult,
-    CardRecordAiCast, CardRecordCastChannel, CardRedealKeepRanks, CardRefillOne, CardRefillStage,
-    CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue, CardSetTeamCards,
-    CardSetUltimateAvailability, CardSetup, CardUnlockHedone, CardUseUniversal, HandCardRankUp,
-    QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
+    CardChanges, CardCommand, CardCommandError, CardConsumeAiQueueHead, CardConsumeForEffect,
+    CardConsumptionKind, CardConvertRefilled, CardDeckRankUpRange, CardEnchantHand,
+    CardEnergyAllocation, CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost,
+    CardInsertSovereign, CardInvalidateAiOwner, CardInvalidatePlayed, CardMarkTemporary,
+    CardOpeningDraw, CardPersistTemporary, CardPlay, CardQueueUse, CardRankChange, CardRankFailure,
+    CardRankResult, CardRecordAiCast, CardRecordCastChannel, CardRedealKeepRanks, CardRefillOne,
+    CardRefillStage, CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue,
+    CardSetTeamCards, CardSetUltimateAvailability, CardSetup, CardUnlockHedone, CardUseUniversal,
+    HandCardRankUp, QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange,
+    TemporaryCardKind,
 };
 pub use deck::CardDeck;
 pub(crate) use deck::CardInstanceId;

@@ -72,7 +72,9 @@ pub(super) fn project_card(
         | CardChangeKind::PostActionRefillStarted
         | CardChangeKind::AssistActionQueued => Vec::new(),
         CardChangeKind::AiQueueRefreshed => Vec::new(),
-        CardChangeKind::AiQueueSet | CardChangeKind::AiCastRecorded => Vec::new(),
+        CardChangeKind::AiQueueSet
+        | CardChangeKind::AiQueueHeadConsumed
+        | CardChangeKind::AiCastRecorded => Vec::new(),
         CardChangeKind::TeamCardsSet => Vec::new(),
         CardChangeKind::OwnerSkillsReplaced | CardChangeKind::UpgradeSkillsReplaced => {
             let Some(entity) = changes.entity.as_ref() else {

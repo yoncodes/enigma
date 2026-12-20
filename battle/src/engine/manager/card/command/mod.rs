@@ -302,6 +302,12 @@ pub struct CardSetAiQueue {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardConsumeAiQueueHead {
+    pub origin: CommandOrigin,
+    pub owner_uid: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardRecordAiCast {
     pub origin: CommandOrigin,
     pub owner_uid: i64,
@@ -545,6 +551,7 @@ pub enum CardCommand {
     RefreshAiQueue(CardRefreshAiQueue),
     PrepareAiSkill(CardPrepareAiSkill),
     SetAiQueue(CardSetAiQueue),
+    ConsumeAiQueueHead(CardConsumeAiQueueHead),
     RecordAiCast(CardRecordAiCast),
     SetTeamCards(CardSetTeamCards),
     RemoveOwner(CardRemoveOwner),
@@ -662,6 +669,7 @@ pub enum CardChangeKind {
     AiQueueRefreshed,
     AiSkillPrepared,
     AiQueueSet,
+    AiQueueHeadConsumed,
     AiCastRecorded,
     TeamCardsSet,
     AiOwnerRemoved,

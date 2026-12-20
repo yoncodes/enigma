@@ -147,3 +147,130 @@ fn monster_change_invalidation_cancels_only_the_matching_scheduled_enemy() {
         }])
     );
 }
+
+#[test]
+fn run_ai_actions_keeps_remaining_ai_queue_for_mid_turn_40008_invalidation() {
+    init_config();
+    let mut attacker =
+        crate::engine::fight::defender::Defender::test_monster(900043102, 10, 1, 1).unwrap();
+    attacker.current_hp = Some(1_000_000);
+    if let Some(attr) = attacker.attr.as_mut() {
+        attr.hp = Some(1_000_000);
+    }
+    attacker.passive_skill.clear();
+    let mut boss =
+        crate::engine::fight::defender::Defender::test_monster(900043101, -5, 1, 2).unwrap();
+    boss.passive_skill = vec![6302143];
+    let mut ally_a =
+        crate::engine::fight::defender::Defender::test_monster(900043102, -6, 2, 2).unwrap();
+    ally_a.passive_skill.clear();
+    let mut ally_b =
+        crate::engine::fight::defender::Defender::test_monster(900043102, -7, 3, 2).unwrap();
+    ally_b.passive_skill.clear();
+    let mut ally_c =
+        crate::engine::fight::defender::Defender::test_monster(900043102, -8, 4, 2).unwrap();
+    ally_c.passive_skill.clear();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![boss, ally_a, ally_b, ally_c],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let choices = vec![
+        AiSkillChoice {
+            source_uid: -5,
+            skill_id: 6302111,
+            target_uid: 10,
+        },
+        AiSkillChoice {
+            source_uid: -7,
+            skill_id: 40211111,
+            target_uid: 10,
+        },
+        AiSkillChoice {
+            source_uid: -6,
+            skill_id: 40211111,
+            target_uid: 10,
+        },
+        AiSkillChoice {
+            source_uid: -8,
+            skill_id: 40211111,
+            target_uid: 10,
+        },
+    ];
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: choices
+                    .iter()
+                    .map(|choice| CardInfo {
+                        uid: Some(choice.source_uid),
+                        skill_id: Some(choice.skill_id),
+                        target_uid: Some(choice.target_uid),
+                        ..Default::default()
+                    })
+                    .collect(),
+            },
+        ))
+        .unwrap();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [6302111, 40211111, 6302143], []);
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_ai_actions(
+        &fight,
+        BattleAccess {
+            managers: &mut managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            context: TargetContext::default(),
+        },
+        choices,
+        &[],
+    )
+    .unwrap();
+
+    assert!(managers.card.ai_queue().is_empty());
+    let invalidations: Vec<(i32, i32, i32)> = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
+            RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
+            RuleOutcome::Card(changes) => Some(changes.as_ref()),
+            _ => None,
+        })
+        .flat_map(|changes| &changes.ai_invalidations)
+        .map(|inv| (inv.card_index, inv.config_effect, inv.team_type))
+        .collect();
+    assert_eq!(
+        invalidations,
+        vec![(2, 40008, 2), (1, 40008, 2), (1, 40008, 2)]
+    );
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let skill_steps: Vec<_> = steps
+        .iter()
+        .filter(|step| step.act_type == Some(1))
+        .filter_map(|step| step.act_id)
+        .collect();
+    assert_eq!(skill_steps, vec![6302111]);
+    assert!(!steps.iter().any(|step| {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
+                && effect.config_effect != Some(40008)
+        })
+    }));
+}
