@@ -80,6 +80,7 @@ pub struct EntityChanges {
     pub source_uid: i64,
     pub target_uid: i64,
     pub entity: FightEntityInfo,
+    pub replaced_uid: Option<i64>,
     pub operation: EntityOperation,
 }
 
@@ -310,6 +311,7 @@ impl EntityManager {
         if command.source_uid == 0 || command.target_uid == 0 {
             return Err(EntityCommandError::InvalidCommand);
         }
+        let mut replaced_uid = None;
         let entity = match command.operation {
             EntityOperation::SummonCombatant { model_id, position } => {
                 if model_id <= 0
@@ -359,6 +361,7 @@ impl EntityManager {
                 if let Some(defeated_index) = defeated_index {
                     let defeated_uid = self.order[defeated_index];
                     self.roster_lanes.insert(defeated_uid, RosterLane::Replaced);
+                    replaced_uid = Some(defeated_uid);
                     let summoned_index = self.order.len() - 1;
                     self.order.swap(defeated_index, summoned_index);
                 }
@@ -460,6 +463,7 @@ impl EntityManager {
             source_uid: command.source_uid,
             target_uid: command.target_uid,
             entity,
+            replaced_uid,
             operation: command.operation,
         })
     }

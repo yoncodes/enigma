@@ -1135,3 +1135,80 @@ fn move_back_and_move_front_keep_entity_order_synced_with_positions() {
         .unwrap();
     assert_eq!(manager.ordered_uids().collect::<Vec<_>>(), [30, 20, 10, -1]);
 }
+
+#[test]
+fn summon_combatant_clears_buffs_on_replaced_defeated_owner_only() {
+    crate::test_support::init_config();
+    let halo = |uid| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(31340001),
+        from_uid: Some(10),
+        layer: Some(4),
+        count: Some(1),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(1_000),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(0),
+                    buffs: vec![halo(101)],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(0),
+                    buffs: vec![halo(102)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    assert!(managers.buff.has_buff_id(-2, 31340001));
+    assert!(managers.buff.has_buff_id(-3, 31340001));
+
+    let changes = managers
+        .execute_entity(EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -1,
+            target_uid: -1,
+            operation: EntityOperation::SummonCombatant {
+                model_id: 900043102,
+                position: 2,
+            },
+        })
+        .unwrap();
+
+    assert_eq!(changes.replaced_uid, Some(-2));
+    assert!(!managers.buff.has_buff_id(-2, 31340001));
+    assert!(managers.buff.has_buff_id(-3, 31340001));
+}

@@ -47,6 +47,9 @@ impl BattleManagers {
             self.project_primary_attributes(&mut changes.entity);
             self.entity.update(changes.entity.clone());
         }
+        if let Some(replaced_uid) = changes.replaced_uid {
+            self.buff.clear_replaced_owner(replaced_uid);
+        }
         if matches!(
             changes.operation,
             entity::EntityOperation::SummonCombatant { .. }

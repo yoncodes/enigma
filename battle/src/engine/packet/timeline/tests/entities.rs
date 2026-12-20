@@ -66,6 +66,7 @@ fn special_entity_projection_keeps_source_target_and_spawned_identity_distinct()
             position: Some(5),
             ..Default::default()
         },
+        replaced_uid: None,
         operation: EntityOperation::SummonSpecial { model_id: 151416 },
     };
 
@@ -93,6 +94,7 @@ fn transformed_entity_projects_the_committed_replacement() {
             position: Some(1),
             ..Default::default()
         },
+        replaced_uid: None,
         operation: EntityOperation::Transform {
             model_id: 251407,
             parameters: [1000, 1],
@@ -124,6 +126,7 @@ fn career_change_projects_committed_entity_state() {
             career: Some(3),
             ..Default::default()
         },
+        replaced_uid: None,
         operation: EntityOperation::ChangeCareer { career: 3 },
     };
 
