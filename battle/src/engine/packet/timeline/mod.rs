@@ -346,22 +346,27 @@ fn project_change(
                 let Some(max_hp) = changes.hp.max_hp else {
                     return Ok(Vec::new());
                 };
-                vec![
-                    EffectPacket::current_hp_change(max_hp.target_uid, max_hp.after_current),
-                    EffectPacket::buff_act_info(
+                let mut effects = Vec::with_capacity(3);
+                if max_hp.after_current != max_hp.before_current {
+                    effects.push(EffectPacket::current_hp_change(
                         max_hp.target_uid,
-                        changes.buff_uid,
-                        changes.buff_act_id,
-                        vec![changes.current, changes.cap],
-                        String::new(),
-                        0,
-                    ),
-                    EffectPacket::max_hp_change(
-                        max_hp.target_uid,
-                        max_hp.after_max,
-                        changes.buff_act_id,
-                    ),
-                ]
+                        max_hp.after_current,
+                    ));
+                }
+                effects.push(EffectPacket::buff_act_info(
+                    max_hp.target_uid,
+                    changes.buff_uid,
+                    changes.buff_act_id,
+                    vec![changes.current, changes.cap],
+                    String::new(),
+                    0,
+                ));
+                effects.push(EffectPacket::max_hp_change(
+                    max_hp.target_uid,
+                    max_hp.after_max,
+                    changes.buff_act_id,
+                ));
+                effects
             }
             crate::engine::skill::buff_act::raspberry::CapacityResult::AtCap(sync) => vec![
                 EffectPacket::buff_act_info(

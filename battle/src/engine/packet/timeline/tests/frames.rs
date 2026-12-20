@@ -242,6 +242,88 @@ fn raspberry_capacity_at_cap_projects_sync_without_an_hp_change() {
 }
 
 #[test]
+fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
+    use crate::engine::skill::buff_act::raspberry::{
+        CapacityCommand, CapacityResult, execute_capacity,
+    };
+
+    crate::test_support::init_config();
+    let run_case = |current_hp: i32| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(current_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(17_455),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        buff_id: Some(31250151),
+                        uid: Some(77),
+                        from_uid: Some(10),
+                        act_common_params: Some("1000#2502".to_owned()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let changes = execute_capacity(
+            &mut managers,
+            CapacityCommand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60233, "RaspberryBigSkill"),
+                },
+                source_uid: 10,
+                target_uid: 11,
+                buff_uid: 77,
+                buff_act_id: 1042,
+                current: 0,
+                cap: 2_502,
+                delta: -1_000,
+            },
+        )
+        .unwrap();
+        project_change_for_test(&BattleChange::RaspberryCapacity(Box::new(
+            CapacityResult::Applied(Box::new(changes)),
+        )))
+        .unwrap()
+    };
+
+    let unchanged = run_case(16_209);
+    assert_eq!(
+        unchanged
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+
+    let clamped = run_case(17_000);
+    assert_eq!(
+        clamped
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Currenthpchange as i32,
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+    assert_eq!(clamped[0].effect_num, Some(16_455));
+}
+
+#[test]
 fn recorded_pre_add_wire_effect_stays_before_buff_add() {
     crate::test_support::init_config();
     let fight = Fight {
