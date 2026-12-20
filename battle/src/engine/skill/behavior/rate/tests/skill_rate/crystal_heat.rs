@@ -173,6 +173,80 @@ fn crystal_focus_prefers_the_first_enemy_tied_for_the_highest_halo() {
 }
 
 #[test]
+fn crystal_focus_breaks_tied_halo_by_boss_and_lowest_current_hp_skipping_dead() {
+    crate::test_support::init_config();
+    let enemy = |uid, model_id, hp, layer| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(2),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        buffs: vec![BuffInfo {
+            uid: Some(-uid),
+            buff_id: Some(31340001),
+            from_uid: Some(10),
+            layer: Some(layer),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let attacker = FightEntityInfo {
+        uid: Some(10),
+        team_type: Some(1),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+
+    // Boss model (900022101) beats tied non-boss (900022103) even when non-boss appears earlier
+    // and has lower HP.
+    let boss_fight = Fight {
+        battle_id: Some(9000221),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker.clone()],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-2, 900022103, 200, 6), enemy(-4, 900022101, 500, 6)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let boss_managers = BattleManagers::seeded(&boss_fight);
+    let boss_pool = TargetPool::from_fight(&boss_fight);
+    assert_eq!(
+        first_enemy_with_highest_buff_amount(&boss_pool, &boss_managers, 10, 31340001),
+        Some(-4)
+    );
+
+    // Among tied non-boss enemies, lowest living current HP wins and dead enemies are skipped.
+    let hp_fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                enemy(-1, 900030301, 0, 10),
+                enemy(-2, 900030301, 600, 6),
+                enemy(-3, 900030301, 300, 6),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let hp_managers = BattleManagers::seeded(&hp_fight);
+    let hp_pool = TargetPool::from_fight(&hp_fight);
+    assert_eq!(
+        first_enemy_with_highest_buff_amount(&hp_pool, &hp_managers, 10, 31340001),
+        Some(-3)
+    );
+}
+
+#[test]
 fn selected_crystal_rank_row_scales_mass_and_focus_damage_by_matching_crystals() {
     let mut managers = BattleManagers::default();
     assert_eq!(

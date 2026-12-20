@@ -569,9 +569,21 @@ fn first_enemy_with_highest_buff_amount(
     source_uid: i64,
     buff_id: i32,
 ) -> Option<i64> {
-    pool.enemies(source_uid, false)
-        .iter()
-        .map(|enemy| (enemy.uid, managers.buff.buff_id_amount(enemy.uid, buff_id)))
+    pool.field_enemies(source_uid)
+        .into_iter()
+        .filter_map(|enemy| {
+            let current_hp = managers.hp.current(enemy.uid);
+            (current_hp > 0).then(|| {
+                (
+                    enemy.uid,
+                    (
+                        managers.buff.buff_id_amount(enemy.uid, buff_id),
+                        pool.is_boss_model(enemy.model_id),
+                        std::cmp::Reverse(current_hp),
+                    ),
+                )
+            })
+        })
         .reduce(|best, candidate| {
             if candidate.1 > best.1 {
                 candidate
