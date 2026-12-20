@@ -62,7 +62,12 @@ pub(super) fn prepare(
         return Err(hp::HpCommandError::UnsupportedRippleInteraction(target_uid));
     }
     match command {
-        hp::HpCommand::Damage(hit) => hit.amount = mitigation.damage,
+        hp::HpCommand::Damage(hit) => {
+            hit.amount = mitigation.damage;
+            if hit.hurt.display_amount.is_some() {
+                hit.hurt.display_amount = Some(mitigation.damage);
+            }
+        }
         hp::HpCommand::Lose(loss) => {
             loss.amount = mitigation.damage;
             if let Some(hurt) = &mut loss.hurt {
@@ -96,8 +101,10 @@ fn is_proven_buff_genesis_dot(
     hurt: hp::HurtInfoData,
 ) -> bool {
     origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
-        && buff_act::registry::kind(origin.key.opcode, origin.key.type_name)
-            == Some(BuffActKind::Dot)
+        && matches!(
+            buff_act::registry::kind(origin.key.opcode, origin.key.type_name),
+            Some(BuffActKind::Dot | BuffActKind::DotNoLimit)
+        )
         && hurt.damage_from == hp::HurtDamageFromType::Buff
         && matches!(
             hurt.hurt_effect_type,

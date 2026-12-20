@@ -633,3 +633,128 @@ fn ripple_ignores_non_buff_hp_loss_and_rejects_lock_hp_conflict() {
         [800]
     );
 }
+
+#[test]
+fn ripple_balance_mitigates_dot_no_limit_origin_damage_tick() {
+    crate::test_support::init_config();
+    use crate::engine::manager::hp::{DamageEffectKind, HpDamage};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(31570001),
+                    from_uid: Some(20),
+                    act_info: vec![BuffActInfo {
+                        act_id: Some(1153),
+                        param: vec![453],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let dot_no_limit_damage = |amount| {
+        HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(721, "DotNoLimit"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            amount,
+            effect_kind: DamageEffectKind::Genesis,
+            config_effect: 0,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: 721,
+                buff_uid: 1173,
+                hurt_effect_type: EffectType::Origindamage as i32,
+                display_amount: Some(amount),
+            },
+            leech: None,
+        })
+    };
+    let project = |changes: &crate::engine::manager::hp::HpChanges| {
+        let mut frames = Vec::new();
+        let frame = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+        push_change(
+            &mut frames,
+            &frame,
+            BattleChange::Hp(Box::new(changes.clone())),
+        );
+        timeline::project(
+            &frames,
+            WireProfile {
+                version: FightVersion::V7,
+                schema: FightWireSchema::V3_9,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+
+    // Below threshold (387 < 453): negated to 0 with Narcissus immunity and Ripple preserved.
+    let mut managers = BattleManagers::seeded(&fight);
+    let mitigated = managers.execute_rule_hp(dot_no_limit_damage(387)).unwrap();
+    assert_eq!(mitigated.changes.applied_damage(), 0);
+    assert_eq!(
+        mitigated.changes.damage_immunity,
+        Some(DamageImmunity::RippleBalance)
+    );
+    assert_eq!(managers.hp.current(10), 10_000);
+    assert_eq!(
+        managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [453]
+    );
+    let steps = project(&mitigated.changes);
+    let effect = &steps[0].act_effect[0];
+    let hurt = effect.hurt_info.as_ref().unwrap();
+    assert_eq!(effect.effect_type, Some(EffectType::Origindamage as i32));
+    assert_eq!(effect.buff_act_id, Some(721));
+    assert_eq!(effect.effect_num, Some(0));
+    assert_eq!(hurt.damage, Some(0));
+    assert_eq!(hurt.reduce_hp, Some(0));
+    assert_eq!(
+        hurt.immunity_from_type,
+        Some(ImmunityFromType::Narcissus as i32)
+    );
+
+    // Break-through (>= 453): 1873 reduced by 30% to 1312, updating display_amount and removing Ripple.
+    let mut managers = BattleManagers::seeded(&fight);
+    let broken = managers.execute_rule_hp(dot_no_limit_damage(1873)).unwrap();
+    assert_eq!(broken.changes.applied_damage(), 1312);
+    assert_eq!(managers.hp.current(10), 10_000 - 1312);
+    assert!(managers.buff.snapshot(10, 100).is_none());
+    let steps = project(&broken.changes);
+    let effect = &steps[0].act_effect[0];
+    let hurt = effect.hurt_info.as_ref().unwrap();
+    assert_eq!(effect.effect_type, Some(EffectType::Origindamage as i32));
+    assert_eq!(effect.buff_act_id, Some(721));
+    assert_eq!(effect.effect_num, Some(1312));
+    assert_eq!(hurt.damage, Some(1312));
+    assert_eq!(hurt.reduce_hp, Some(-1312));
+}
