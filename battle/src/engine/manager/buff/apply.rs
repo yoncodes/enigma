@@ -479,11 +479,11 @@ impl BuffManager {
         }
     }
 
-    pub(super) fn blocking_buff_id(
+    pub(super) fn blocking_rejection(
         &self,
         target_uid: i64,
         definition: &BuffDefinition,
-    ) -> Option<i32> {
+    ) -> Option<BuffRejection> {
         self.buffs.iter().find_map(|active| {
             let resident_buff_id = active.buff.buff_id.unwrap_or_default();
             let resident = active.definition.as_ref()?;
@@ -495,11 +495,30 @@ impl BuffManager {
                     resident.effective_type_id(),
                     definition.effective_type_id(),
                 );
-            (active.owner_uid == target_uid
-                && !incoming_blocks_resident
-                && resident_blocks_incoming)
-                .then_some(resident_buff_id)
+            if active.owner_uid != target_uid
+                || incoming_blocks_resident
+                || !resident_blocks_incoming
+            {
+                return None;
+            }
+            Some(Self::rejection_for_blocker(resident_buff_id, resident))
         })
+    }
+
+    fn rejection_for_blocker(buff_id: i32, resident: &BuffDefinition) -> BuffRejection {
+        if resident.is_visible() {
+            if let Some(act) = resident.features().iter().find_map(|feature| {
+                if feature.kind != Some(BuffActKind::Immunity) {
+                    return None;
+                }
+                let act_id = *feature.values.first()?;
+                crate::engine::skill::buff_act::registry::find(act_id, &feature.act_type)
+                    .map(|definition| definition.key)
+            }) {
+                return BuffRejection::Immunity { buff_id, act };
+            }
+        }
+        BuffRejection::Blocked(buff_id)
     }
 
     // "A chance to resist that status based on their resistance to the status", in permille;
@@ -548,6 +567,7 @@ impl BuffManager {
                         if active.owner_uid == target_uid
                             && incoming_status == BuffStatus::Control =>
                     {
+                        reason = Self::rejection_for_blocker(buff_id, definition);
                         command::ConsumeAction::Noop
                     }
                     Some(BuffActKind::ImmunityTimes)

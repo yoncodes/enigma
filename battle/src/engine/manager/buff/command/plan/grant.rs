@@ -131,16 +131,15 @@ impl BuffManager {
             | GrantInput::ChildUid { .. } => false,
         };
         let configured_blocker = (!force_instance)
-            .then(|| self.blocking_buff_id(request.target_uid, &definition))
+            .then(|| self.blocking_rejection(request.target_uid, &definition))
             .flatten();
         let checks_immunity =
             !force_instance || matches!(request.input, GrantInput::StackReplacement);
         let immunity = (checks_immunity && semantic_grant_allowed && configured_blocker.is_none())
             .then(|| self.immunity_blocker(request.target_uid, definition.status))
             .flatten();
-        let blocker = configured_blocker
-            .map(BuffRejection::Blocked)
-            .or_else(|| immunity.as_ref().map(|(reason, _, _)| *reason));
+        let blocker =
+            configured_blocker.or_else(|| immunity.as_ref().map(|(reason, _, _)| *reason));
         let resisted = !force_instance
             && semantic_grant_allowed
             && blocker.is_none()

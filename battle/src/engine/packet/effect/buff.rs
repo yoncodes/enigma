@@ -72,6 +72,7 @@ impl EffectPacket {
                 RuleDomain::Behavior if rejected.reason != BuffRejection::Resisted => {
                     changes.origin.key.opcode
                 }
+                _ if matches!(rejected.reason, BuffRejection::Immunity { .. }) => 0,
                 _ => 1,
             };
             Self::buff_reject(rejected, config_effect)
@@ -301,8 +302,10 @@ impl EffectPacket {
     fn buff_reject(change: &BuffRejectResult, config_effect: i32) -> ActEffect {
         let (effect, act_id) = match change.reason {
             BuffRejection::Blocked(_) => (EffectType::Buffreject, 0),
+            BuffRejection::Immunity { act, .. } | BuffRejection::TimedImmunity { act, .. } => {
+                (EffectType::Immunity, act.opcode)
+            }
             BuffRejection::Resisted => (EffectType::Resistances, 0),
-            BuffRejection::TimedImmunity { act, .. } => (EffectType::Immunity, act.opcode),
         };
         ActEffect {
             target_id: Some(change.target_uid),

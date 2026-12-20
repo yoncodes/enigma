@@ -331,9 +331,9 @@ impl BuffRejectResult {
 
     pub(crate) fn blocker_buff_id(&self) -> i32 {
         match self.reason {
-            BuffRejection::Blocked(buff_id) | BuffRejection::TimedImmunity { buff_id, .. } => {
-                buff_id
-            }
+            BuffRejection::Blocked(buff_id)
+            | BuffRejection::Immunity { buff_id, .. }
+            | BuffRejection::TimedImmunity { buff_id, .. } => buff_id,
             BuffRejection::Resisted => 0,
         }
     }
@@ -342,6 +342,10 @@ impl BuffRejectResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuffRejection {
     Blocked(i32),
+    Immunity {
+        buff_id: i32,
+        act: DefinitionKey,
+    },
     Resisted,
     TimedImmunity {
         buff_id: i32,

@@ -348,8 +348,8 @@ impl BuffManager {
         repeat: i32,
         stack_layer: i32,
     ) -> GrantAction {
-        if let Some(blocker) = self.blocking_buff_id(route.target_uid, definition) {
-            return GrantAction::Reject(BuffRejection::Blocked(blocker));
+        if let Some(blocker) = self.blocking_rejection(route.target_uid, definition) {
+            return GrantAction::Reject(blocker);
         }
         if self.buffs.iter().any(|active| {
             active.owner_uid == route.target_uid
