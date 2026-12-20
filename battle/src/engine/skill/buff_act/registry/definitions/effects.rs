@@ -201,8 +201,8 @@ buff_act_definitions! {
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(509, "ImmunityExpointChange"), &[EffectType::Immunityexpointchange as i32]));
     (518, "AddToTarget") => AddToTarget,
-        scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
-        supports: |_| true;
+        scoped_runtime: buff_act::bullet::add_to_target,
+        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(518, "AddToTarget"), &[EffectType::Addtotarget as i32]));
     (519, "RealHurtFix") => RealHurtFix, effect_time_subscription: false,
         supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(519, "RealHurtFix"), &[EffectType::Realhurtfix as i32]));
     (520, "RealHarmFix") => RealHarmFix, effect_time_subscription: false,

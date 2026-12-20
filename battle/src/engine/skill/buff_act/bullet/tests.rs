@@ -179,3 +179,99 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         }]
     ));
 }
+
+#[test]
+fn before_attack_target_bullet_518_uses_primary_target_spends_charge_and_emits_add_wire_marker() {
+    use crate::engine::{
+        manager::BattleManagers,
+        runtime::determinism::RoundDeterminism,
+        skill::{effect::SkillEffectCatalog, subscriber::for_active_buffs, target::TargetPool},
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let wire = super::super::wire::find(518, "AddToTarget").unwrap();
+    assert_eq!(
+        wire.markers(super::super::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Addtotarget as i32]
+    );
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(91130035),
+                    from_uid: Some(10),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let grant = for_active_buffs(&managers, EventKind::SkillAction)
+        .into_iter()
+        .find(|buff| buff.key.definition.opcode == 518)
+        .unwrap();
+    assert!(matches!(
+        recipients(&managers, &grant, true),
+        RecipientScope::Primary
+    ));
+    let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        target_uid: 0,
+        target_uids: Vec::new(),
+        ..attack()
+    });
+    let ops = add_to_target(&mut RuntimeContext {
+        paid_assist_grants: &[],
+        managers: &managers,
+        catalog: &catalog,
+        pool: &pool,
+        determinism: &mut determinism,
+        subscriber: &grant,
+        event: Some(&event),
+    })
+    .unwrap();
+    let [op] = ops.as_slice() else {
+        panic!("expected one charge trigger and no grant");
+    };
+    let RuleOp::Publish(trigger) = &op.op else {
+        panic!("expected a charge trigger");
+    };
+    let bullet = for_active_buffs(&managers, EventKind::BuffFeatureTriggered)
+        .into_iter()
+        .find(|buff| buff.act_type == "Bullet")
+        .unwrap();
+    let ops = reaction(&mut RuntimeContext {
+        paid_assist_grants: &[],
+        managers: &managers,
+        catalog: &catalog,
+        pool: &pool,
+        determinism: &mut determinism,
+        subscriber: &bullet,
+        event: Some(trigger),
+    })
+    .unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [BuffActRuleOp {
+            op: RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
+                BuffConsume {
+                    selector: BuffSelector::Uid(20),
+                    amount: 1,
+                    ..
+                }
+            ))),
+            ..
+        }]
+    ));
+}
