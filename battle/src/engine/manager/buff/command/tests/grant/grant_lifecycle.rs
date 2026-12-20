@@ -794,6 +794,69 @@ fn action_expired_add_to_target_carrier_reserves_child_before_reapply() {
 }
 
 #[test]
+fn readded_existing_refresh_add_to_target_bullet_does_not_reserve_extra_uid() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(20021, "AddRandomBullet"),
+    };
+    let grant = || {
+        BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 91_130_035,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let first = manager
+        .execute(&HpManager::default(), grant())
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::ConsumeAttackCharge(BuffConsume {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(827, "Bullet"),
+                },
+                target_uid: 10,
+                selector: BuffSelector::Uid(first),
+                amount: 1,
+                depleted: DepletedBuff::Remove,
+            }),
+        )
+        .unwrap();
+
+    let plan = manager
+        .plan(&HpManager::default(), grant())
+        .expect("re-added bullet plans");
+    let plan = grant_plan(&plan);
+    assert!(plan.pre_add_uids.is_empty());
+    assert_eq!(plan.uid.unwrap().uid, first + 2);
+}
+
+#[test]
 fn action_expiry_preserves_the_removed_stack_layer() {
     crate::test_support::init_config();
     let mut manager = BuffManager::default();

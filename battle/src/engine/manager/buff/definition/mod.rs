@@ -767,6 +767,7 @@ impl BuffDefinition {
 
     pub(super) fn reserves_child_before_reapply(&self) -> bool {
         self.count > 0
+            && self.has_include_type(BuffIncludeType::ReplaceExisting)
             && self
                 .features
                 .iter()
