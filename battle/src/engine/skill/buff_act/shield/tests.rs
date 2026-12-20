@@ -37,15 +37,17 @@ fn shield_rate_scales_from_the_sources_tracked_layers() {
 
 #[test]
 fn cumulative_missing_hp_requires_a_positive_rate_for_recipient_basis() {
-    let attr = AttrId::LostHp as i32;
-    assert_eq!(
-        configured_shield_rate(&[501, 1, attr, 300]),
-        Some((ShieldAttributeOwner::Recipient, AttrId::LostHp, 300))
-    );
-    assert_eq!(
-        configured_shield_rate(&[501, 1, attr, 0]),
-        Some((ShieldAttributeOwner::Source, AttrId::LostHp, 0))
-    );
+    for attr in [AttrId::LostHp, AttrId::Hp] {
+        let raw = attr as i32;
+        assert_eq!(
+            configured_shield_rate(&[501, 1, raw, 300]),
+            Some((ShieldAttributeOwner::Recipient, attr, 300))
+        );
+        assert_eq!(
+            configured_shield_rate(&[501, 1, raw, 0]),
+            Some((ShieldAttributeOwner::Source, attr, 0))
+        );
+    }
 }
 
 #[test]

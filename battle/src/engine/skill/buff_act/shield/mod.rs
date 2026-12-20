@@ -82,7 +82,9 @@ fn configured_shield_rate(values: &[i32]) -> Option<(ShieldAttributeOwner, AttrI
     };
     let attr = AttrId::from_raw(*raw_attr)?;
     let owner = match (*mode, attr) {
-        (1, AttrId::LostHp) if values.len() == 4 && *rate > 0 => ShieldAttributeOwner::Recipient,
+        (1, AttrId::LostHp | AttrId::Hp) if values.len() == 4 && *rate > 0 => {
+            ShieldAttributeOwner::Recipient
+        }
         _ => ShieldAttributeOwner::Source,
     };
     Some((owner, attr, *rate))
