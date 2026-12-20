@@ -60,6 +60,8 @@ impl HpExecution {
                 target_uid: self.changes.target_uid,
                 amount: heal.amount,
                 cast: None,
+                from_buff: self.changes.origin.domain
+                    == crate::engine::skill::rule::RuleDomain::BuffAct,
             }));
         }
         events.extend(self.leech_events());

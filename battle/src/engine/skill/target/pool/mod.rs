@@ -98,6 +98,7 @@ pub struct TargetContext {
     pub active_card_index: i32,
     pub recorded_skill_id: i32,
     pub recorded_skill_source_uid: i64,
+    pub heal_from_buff: bool,
     pub shell_change_amount: i32,
     pub shell_deployed_buff_id: i32,
     pub active_skill_slot: i32,

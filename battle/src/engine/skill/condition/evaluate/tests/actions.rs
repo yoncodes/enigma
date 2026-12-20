@@ -1206,3 +1206,39 @@ fn resonance_energy_active_use_matches_non_ultimate_slots_only() {
     assert!(matches(2));
     assert!(!matches(3));
 }
+
+#[test]
+fn healed_condition_rejects_buff_originated_heals() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = satisfied_condition(
+        &exact_condition(591, "None", &[]),
+        crate::engine::skill::rule::DefinitionKey::new(591, "None"),
+    );
+    let matches = |heal_from_buff| {
+        condition_matches(
+            &condition,
+            10,
+            &[10],
+            None,
+            &pool,
+            TargetContext {
+                heal_from_buff,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(false));
+    assert!(!matches(true));
+}

@@ -69,6 +69,7 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::None(super::super::none::NoneMode::EmitterSkillAction) => {
             context.active_skill_source_uid == crate::engine::manager::emitter::UID
         }
+        ParsedConditionKind::None(super::super::none::NoneMode::Healed) => !context.heal_from_buff,
         ParsedConditionKind::None(_) => condition.allows_active_skill(),
         ParsedConditionKind::BuffId { mode, buff_ids } => {
             buff::buff_id(mode, buff_ids, condition_targets, managers)

@@ -83,7 +83,9 @@ pub fn satisfied_condition(
         | ParsedConditionKind::EntityDead => true,
         ParsedConditionKind::None(mode) => !matches!(
             mode,
-            super::none::NoneMode::AllyAction | super::none::NoneMode::EmitterSkillAction
+            super::none::NoneMode::AllyAction
+                | super::none::NoneMode::EmitterSkillAction
+                | super::none::NoneMode::Healed
         ),
         _ => false,
     };

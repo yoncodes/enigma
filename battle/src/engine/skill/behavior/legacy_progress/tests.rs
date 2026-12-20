@@ -425,6 +425,7 @@ fn healed_progress_change_grants_progress_up_to_round_limit() {
                 target_uid: 10,
                 amount,
                 cast: None,
+                from_buff: false,
             }),
         )
         .unwrap();

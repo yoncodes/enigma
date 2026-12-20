@@ -173,6 +173,7 @@ pub struct HealResolvedEvent {
     pub target_uid: i64,
     pub amount: i32,
     pub cast: Option<HealCast>,
+    pub from_buff: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

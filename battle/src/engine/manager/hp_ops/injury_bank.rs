@@ -127,6 +127,7 @@ impl Settlement {
                         target_uid: changes.target_uid,
                         amount: *amount,
                         cast: Some(HealCast::Passive),
+                        from_buff: true,
                     })])
             }))
     }

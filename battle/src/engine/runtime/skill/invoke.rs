@@ -191,7 +191,10 @@ pub(super) fn apply_event_context(
         BattleEvent::HpLost { target_uid, .. }
         | BattleEvent::HpHealed { target_uid, .. }
         | BattleEvent::AttackAvoided { target_uid, .. } => context.runtime_target_uid = *target_uid,
-        BattleEvent::HealResolved(heal) => context.runtime_target_uid = heal.target_uid,
+        BattleEvent::HealResolved(heal) => {
+            context.runtime_target_uid = heal.target_uid;
+            context.heal_from_buff = heal.from_buff;
+        }
         BattleEvent::ToughnessBroken {
             target_uid,
             target_defeated,
