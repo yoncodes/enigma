@@ -386,7 +386,14 @@ fn start_decks_from(
                 .any(|candidate| same_card(card, candidate))
         });
         ai_candidates.extend_from_slice(prepared);
-        let ai_valid = captured_ai.len() == expected_ai_count && prepared_present && ordinary_valid;
+        let ai_len = captured_ai.len();
+        let next_ai_only = captured_player.is_none();
+        let ai_count_valid = if next_ai_only {
+            ai_len <= expected_ai_count && (ai_len > 0 || expected_ai_count == 0)
+        } else {
+            ai_len == expected_ai_count
+        };
+        let ai_valid = ai_count_valid && prepared_present && ordinary_valid;
         let ai = ai_valid
             .then(|| {
                 captured_ai

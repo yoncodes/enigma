@@ -486,6 +486,103 @@ fn captured_next_ai_snapshot_rejects_a_replaced_target() {
 }
 
 #[test]
+fn next_ai_capture_accepts_shortened_surviving_queue_but_opening_requires_exact_count() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(12, 1002, 1, &[202], &[203])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2001, 1, &[117100111, 117100112], &[117100121]),
+                entity(-5, 2002, 1, &[40120211], &[40120221]),
+                entity(-6, 2003, 1, &[40120211], &[40120221]),
+                entity(-19, 2004, 1, &[40120211], &[40120221]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_fight(
+        crate::test_support::game_data(),
+        &fight,
+    );
+    let determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let surviving = vec![
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100112),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100121),
+            ..Default::default()
+        },
+    ];
+
+    let shortened = configured_start_decks(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        0,
+        Some(CapturedDeckSeed::NextAi(surviving.clone())),
+    )
+    .unwrap();
+    assert!(shortened.used_capture);
+    assert_eq!(shortened.ai.len(), 2);
+    assert_eq!(
+        shortened
+            .ai
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![117100112, 117100121]
+    );
+
+    let empty = configured_start_decks(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        0,
+        Some(CapturedDeckSeed::NextAi(Vec::new())),
+    )
+    .unwrap();
+    assert!(!empty.used_capture);
+
+    let opening = configured_start_decks(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        0,
+        Some(CapturedDeckSeed::Opening {
+            ai: surviving,
+            player: vec![
+                CardInfo {
+                    uid: Some(12),
+                    skill_id: Some(202),
+                    ..Default::default()
+                };
+                hand_size(&fight)
+            ],
+            reserved_ultimate_slots: 0,
+        }),
+    )
+    .unwrap();
+    assert!(!opening.used_ai_capture);
+    assert_eq!(opening.ai.len(), 4);
+}
+
+#[test]
 fn captured_player_opening_rejects_count_or_identity_mismatch() {
     let fight = Fight {
         attacker: Some(FightTeam {
