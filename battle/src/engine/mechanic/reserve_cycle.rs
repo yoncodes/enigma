@@ -10,6 +10,18 @@ pub(crate) enum Window<'a> {
     EndOfPhase,
 }
 
+pub(crate) fn has_pending_promotion(managers: &BattleManagers, uid: i64, team_type: i32) -> bool {
+    managers
+        .entity
+        .has_pending_reserve_promotion(uid, &managers.hp)
+        || (managers
+            .buff
+            .has_buff_act_kind(uid, BuffActKind::CycleToSub)
+            && managers
+                .entity
+                .team_has_pending_promotion(team_type, &managers.hp))
+}
+
 pub(crate) fn promote(managers: &mut BattleManagers, window: Window<'_>) -> PromotionBatch {
     let mut promotions = Vec::new();
     loop {

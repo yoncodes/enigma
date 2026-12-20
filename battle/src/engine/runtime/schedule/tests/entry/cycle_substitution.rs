@@ -619,3 +619,68 @@ fn v7_settles_cycle_to_sub_reaction_cycles_on_non_wave_round_start_kill() {
         (false, Some(RosterLane::Main), Some(RosterLane::Reserve))
     );
 }
+
+#[test]
+fn cycle_to_sub_defers_card_cleanup_when_defeated_exceed_initial_reserves() {
+    crate::test_support::init_config();
+    let battle_catalog = crate::engine::runtime::BattleCatalog::new(config::configs::get());
+    let cycle_buff = |uid, owner_uid| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(9260001),
+        from_uid: Some(owner_uid),
+        ..Default::default()
+    };
+    let defender = |uid, pos, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(120393512),
+        position: Some(pos),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        buffs: if current_hp == 0 {
+            vec![cycle_buff(1000 - uid, uid)]
+        } else {
+            Vec::new()
+        },
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender(-2, 2, 0), defender(-3, 3, 0), defender(-4, 4, 0)],
+            sub_entitys: vec![defender(-5, 5, 100), defender(-6, 6, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers =
+        BattleManagers::seeded_with_catalog(battle_catalog, &fight, FightVersion::V7).unwrap();
+    assert!(
+        managers
+            .entity
+            .has_pending_reserve_promotion(-2, &managers.hp)
+    );
+    assert!(
+        managers
+            .entity
+            .has_pending_reserve_promotion(-3, &managers.hp)
+    );
+    assert!(
+        !managers
+            .entity
+            .has_pending_reserve_promotion(-4, &managers.hp)
+    );
+    assert!(crate::engine::mechanic::reserve_cycle::has_pending_promotion(&managers, -4, 2));
+}
