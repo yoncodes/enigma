@@ -261,6 +261,8 @@ impl BehaviorHandler for Handler {
                                 &[],
                             ),
                         ));
+                let origin_attack_attributes =
+                    context.modifiers.origin_attack_attributes(target_uid);
                 let amount = origin::amount(
                     source_uid,
                     target_uid,
@@ -270,7 +272,7 @@ impl BehaviorHandler for Handler {
                         performs_extra_action,
                         origin_damage_rate_bonus: context.modifiers.origin_damage_rate_bonus,
                     },
-                    &context.modifiers.attack_attributes,
+                    &origin_attack_attributes,
                     is_crit,
                     behavior,
                 )?;
@@ -336,6 +338,8 @@ impl BehaviorHandler for Handler {
                         target_uid,
                         crit_chance(source_uid, target_uid, context.pool, context.managers, &[]),
                     );
+                let origin_attack_attributes =
+                    context.modifiers.origin_attack_attributes(target_uid);
                 let amount = origin::buff_group_amount(
                     source_uid,
                     target_uid,
@@ -345,7 +349,7 @@ impl BehaviorHandler for Handler {
                         performs_extra_action,
                         origin_damage_rate_bonus: 0,
                     },
-                    &context.modifiers.attack_attributes,
+                    &origin_attack_attributes,
                     is_crit,
                     behavior,
                 )?;
@@ -722,6 +726,9 @@ impl BehaviorHandler for Handler {
             .spec
             .is(crate::engine::skill::behavior::registry::DAMAGE_KEY)
         {
+            let origin_attack_attributes = context
+                .modifiers
+                .origin_attack_attributes(context.target_uid);
             let amount = origin::amount(
                 context.source_uid,
                 context.target_uid,
@@ -731,7 +738,7 @@ impl BehaviorHandler for Handler {
                     performs_extra_action,
                     origin_damage_rate_bonus: 0,
                 },
-                &context.modifiers.attack_attributes,
+                &origin_attack_attributes,
                 false,
                 behavior,
             )?;

@@ -525,6 +525,7 @@ pub struct SkillModifiers {
     pub force_career_restraint: bool,
     pub additional_damage: Vec<AdditionalDamageModifier>,
     pub post_immediate_target_buffs: Vec<PostImmediateTargetBuffModifier>,
+    pub target_attack_attributes: std::collections::HashMap<i64, Vec<(AttrId, i32)>>,
     pub consume_team_injury_count_round: Option<DefinitionKey>,
 }
 
@@ -533,6 +534,14 @@ impl SkillModifiers {
         let mut attributes = self.attack_attributes.clone();
         if self.caster_penetration != 0 {
             attributes.push((AttrId::Penetration, self.caster_penetration));
+        }
+        attributes
+    }
+
+    pub(crate) fn origin_attack_attributes(&self, target_uid: i64) -> Vec<(AttrId, i32)> {
+        let mut attributes = self.attack_attributes.clone();
+        if let Some(target_attributes) = self.target_attack_attributes.get(&target_uid) {
+            attributes.extend_from_slice(target_attributes);
         }
         attributes
     }
@@ -579,6 +588,12 @@ impl SkillModifiers {
         self.additional_damage.append(&mut other.additional_damage);
         self.post_immediate_target_buffs
             .append(&mut other.post_immediate_target_buffs);
+        for (target_uid, mut attributes) in other.target_attack_attributes {
+            self.target_attack_attributes
+                .entry(target_uid)
+                .or_default()
+                .append(&mut attributes);
+        }
         self.consume_team_injury_count_round = self
             .consume_team_injury_count_round
             .or(other.consume_team_injury_count_round);

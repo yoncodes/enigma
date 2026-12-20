@@ -237,6 +237,7 @@ pub(in super::super) fn damage_ops(
                 &managers.buff,
                 &managers.hp,
             );
+        let base_attack_attr_len = execution.modifiers.attack_attributes.len();
         let mut attack_attributes = target_modifiers.primary_attack_attributes();
         if execution.payment_critical_damage != 0 {
             attack_attributes.push((
@@ -335,6 +336,12 @@ pub(in super::super) fn damage_ops(
         }
         if converted != 0 {
             attack_attributes.push((crate::engine::entity::attr::AttrId::CriticalDmg, converted));
+        }
+        if attack_attributes.len() > base_attack_attr_len {
+            execution.modifiers.target_attack_attributes.insert(
+                target_uid,
+                attack_attributes[base_attack_attr_len..].to_vec(),
+            );
         }
         let rate_terms = target_modifiers
             .rates
