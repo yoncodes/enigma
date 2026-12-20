@@ -42,12 +42,14 @@ impl WaveManager {
             .filter_map(|group_id| db.monster_group.get(*group_id))
             .map(|group| monster_ids(&group.monster).len())
             .sum();
-        let occupied_offset =
-            crate::engine::skill::target::TargetPool::from_fight_with_catalog(catalog, fight)
-                .entities()
-                .filter_map(|entity| (entity.uid < 0).then_some(entity.uid.unsigned_abs() as usize))
-                .max()
-                .unwrap_or_default();
+        let pool =
+            crate::engine::skill::target::TargetPool::from_fight_with_catalog(catalog, fight);
+        let occupied_offset = pool
+            .entities()
+            .filter(|entity| Side::Defender.is(pool.team_type(entity.uid)))
+            .filter_map(|entity| (entity.uid < 0).then_some(entity.uid.unsigned_abs() as usize))
+            .max()
+            .unwrap_or_default();
         Self {
             group_ids,
             current_index,
@@ -146,5 +148,42 @@ mod tests {
         assert_eq!(third.wave, 3);
         assert_eq!(third.entering_uids, vec![-5, -6]);
         assert!(waves.has_next_wave());
+    }
+
+    #[test]
+    fn attacker_sp_supporter_negative_uid_does_not_shift_next_defender_wave_uid() {
+        init_config();
+        let fight = Fight {
+            battle_id: Some(9000303),
+            cur_wave: Some(1),
+            attacker: Some(sonettobuf::FightTeam {
+                sp_entitys: vec![FightEntityInfo {
+                    uid: Some(-6),
+                    model_id: Some(900030304),
+                    team_type: Some(Side::Attacker.team_type()),
+                    current_hp: Some(1_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(sonettobuf::FightTeam {
+                entitys: [-2, -3, -4]
+                    .into_iter()
+                    .map(|uid| FightEntityInfo {
+                        uid: Some(uid),
+                        team_type: Some(DEFENDER_TEAM),
+                        current_hp: Some(1_000),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut waves = WaveManager::seed(&fight);
+        let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+        let second = waves.advance(catalog).unwrap().unwrap();
+        assert_eq!(second.wave, 2);
+        assert_eq!(second.entering_uids, vec![-5]);
     }
 }
