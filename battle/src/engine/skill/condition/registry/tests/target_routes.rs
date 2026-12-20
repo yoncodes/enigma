@@ -814,6 +814,10 @@ fn small_round_end_buff_and_status_gates_keep_separate_exact_keys() {
             })
         );
     }
+    assert_eq!(
+        find_key(19301, "HasBuffId").map(|definition| definition.reaction_frame_target),
+        Some(ReactionFrameTarget::Owner)
+    );
 }
 
 #[test]
