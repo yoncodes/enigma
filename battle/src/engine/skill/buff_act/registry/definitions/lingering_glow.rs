@@ -50,7 +50,7 @@ buff_act_definitions! {
     (1163, "RadianceSettleCountAddBuff") => RadianceSettleCountAddBuff,
         effect_time_subscription: false,
         events: [EventKind::RoundEndPostSettlement],
-        runtime: |context| buff_act::radiance_settle_count_add_buff::rule_ops(context.pool, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::radiance_settle_count_add_buff::scoped_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::radiance_settle_count_add_buff::supports,
         references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1163, "RadianceSettleCountAddBuff"), &[EffectType::None as i32]));

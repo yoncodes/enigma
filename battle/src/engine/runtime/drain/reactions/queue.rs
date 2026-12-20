@@ -260,11 +260,11 @@ fn queued_reaction_pass(
                 op.frame_owner == crate::engine::skill::buff_act::BuffActFrameOwner::Instance
             })
         {
-            let key = subscriber.key.definition;
-            let (first, group) = instance_groups
+            let (count, group) = instance_groups
                 .entry((subscriber.owner_uid, subscriber.buff_uid))
-                .or_insert((key, None));
-            if *first != key {
+                .or_insert((0usize, None));
+            *count += 1;
+            if *count > 1 {
                 group.get_or_insert_with(|| Rc::new(RefCell::new(None)));
             }
         }

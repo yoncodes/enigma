@@ -46,6 +46,7 @@ fn refracted_light_subscribers() -> (TargetPool, Vec<BuffActSubscriber>) {
                 uid: Some(-1),
                 team_type: Some(2),
                 current_hp: Some(1_000),
+                passive_skill: vec![304131314],
                 ..Default::default()
             }],
             ..Default::default()
@@ -117,4 +118,83 @@ fn emits_nothing_when_no_radiance_layers_settled_for_owner() {
     assert!(rule_ops(&pool, &subscribers[1], &event).unwrap().is_empty());
     assert!(!supports(&[4150001, 0]));
     assert!(!supports(&[0, 2000]));
+}
+
+#[test]
+fn same_buff_instance_groups_multiple_radiance_settle_features_into_one_frame() {
+    crate::test_support::init_config();
+    use crate::engine::{
+        runtime::{determinism::RoundDeterminism, drain, record::FrameOwner},
+        skill::target::TargetContext,
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                passive_skill: vec![304131314],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            buff_id: 304111314,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let event = BattleEvent::PostSettlement(vec![settled_change(-1, 31340001, 19, 9)]);
+    let mut determinism = RoundDeterminism::default();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data())
+        .skill_effects_for_fight(&fight);
+    let result = drain::run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        event,
+    )
+    .unwrap();
+    let instance_frames = result
+        .frames
+        .iter()
+        .filter(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::BuffInstance {
+                    owner_uid: -1,
+                    source_uid: 10,
+                    buff_id: 304111314,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(instance_frames, 1);
+    assert!(managers.buff.has_buff_id(-1, 4150001));
+    assert!(managers.buff.has_buff_id(-1, 304121314));
 }

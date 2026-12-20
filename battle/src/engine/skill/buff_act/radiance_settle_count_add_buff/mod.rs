@@ -67,5 +67,18 @@ pub fn rule_ops(
     ))])
 }
 
+pub fn scoped_rule_ops(
+    pool: &TargetPool,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<super::BuffActRuleOp>> {
+    Some(
+        rule_ops(pool, subscriber, event)?
+            .into_iter()
+            .map(super::BuffActRuleOp::instance_from_applier)
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests;

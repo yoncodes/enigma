@@ -489,6 +489,13 @@ impl BuffActRuleOp {
         }
     }
 
+    pub fn instance_from_applier(op: RuleOp) -> Self {
+        Self {
+            frame_owner: BuffActFrameOwner::Instance,
+            ..Self::subscriber_from_applier(op)
+        }
+    }
+
     pub fn separate_subscriber_from_owner(op: RuleOp) -> Self {
         Self {
             op,
