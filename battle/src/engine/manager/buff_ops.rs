@@ -23,7 +23,8 @@ impl BattleManagers {
             | BuffCommand::GrantIndependent(grant)
             | BuffCommand::Accumulate(grant)
             | BuffCommand::GrantUsingChildUid(grant)
-            | BuffCommand::GrantUsingNormalUid(grant) => {
+            | BuffCommand::GrantUsingNormalUid(grant)
+            | BuffCommand::DiscardWeaker(grant) => {
                 let chance = self.buff.buff_resistance(grant.target_uid, grant.buff_id);
                 (chance > 0 && chance < 1000).then(|| buff::ResistRoll {
                     target_uid: grant.target_uid,
@@ -70,7 +71,8 @@ impl BattleManagers {
             | BuffCommand::GrantIndependent(grant)
             | BuffCommand::Accumulate(grant)
             | BuffCommand::GrantUsingChildUid(grant)
-            | BuffCommand::GrantUsingNormalUid(grant) => Some(if grant.source_uid != 0 {
+            | BuffCommand::GrantUsingNormalUid(grant)
+            | BuffCommand::DiscardWeaker(grant) => Some(if grant.source_uid != 0 {
                 grant.source_uid
             } else {
                 grant.target_uid

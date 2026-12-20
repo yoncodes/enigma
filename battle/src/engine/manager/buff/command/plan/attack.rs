@@ -156,6 +156,22 @@ impl BuffManager {
                     inputs,
                 )?)),
             ),
+            BuffCommand::DiscardWeaker(grant) => (
+                grant.origin,
+                BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
+                    hp,
+                    GrantRequest {
+                        source_uid: grant.source_uid,
+                        target_uid: grant.target_uid,
+                        buff_id: grant.buff_id,
+                        input: GrantInput::DiscardWeaker,
+                        occurrences: grant.occurrences,
+                        child_uid_reservations: grant.child_uid_reservations,
+                        uid_mode: GrantUidMode::Configured,
+                    },
+                    inputs,
+                )?)),
+            ),
             command @ (BuffCommand::GrantChild(_)
             | BuffCommand::GrantArray { .. }
             | BuffCommand::GrantInternalChild(_)

@@ -19,7 +19,7 @@ impl BuffManager {
             | GrantInput::TriggeredChildInstance { layer, .. } => layer,
             #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => layer,
-            GrantInput::Default | GrantInput::StackReplacement => 0,
+            GrantInput::Default | GrantInput::DiscardWeaker | GrantInput::StackReplacement => 0,
         };
         if request.buff_id <= 0 || requested_layer < 0 || request.occurrences == 0 {
             return Err(BuffCommandError::InvalidGrant);
@@ -92,7 +92,7 @@ impl BuffManager {
             GrantInput::StackReplacement => BuffAddArgs::layer(0),
             #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => BuffAddArgs::layer(layer),
-            GrantInput::Default | GrantInput::Layer(_) => {
+            GrantInput::Default | GrantInput::DiscardWeaker | GrantInput::Layer(_) => {
                 let base_amount = if let GrantInput::Layer(amount) = request.input {
                     amount
                 } else {
@@ -125,7 +125,10 @@ impl BuffManager {
             | GrantInput::StackReplacement => true,
             #[cfg(test)]
             GrantInput::UnconditionalLayer(_) => true,
-            GrantInput::Default | GrantInput::Layer(_) | GrantInput::ChildUid { .. } => false,
+            GrantInput::Default
+            | GrantInput::DiscardWeaker
+            | GrantInput::Layer(_)
+            | GrantInput::ChildUid { .. } => false,
         };
         let configured_blocker = (!force_instance)
             .then(|| self.blocking_buff_id(request.target_uid, &definition))
@@ -154,8 +157,8 @@ impl BuffManager {
                 _ => false,
             };
         let blocked = blocker.is_some() || resisted || !semantic_grant_allowed;
-        let applies_exclusions =
-            !force_instance || matches!(request.input, GrantInput::StackReplacement);
+        let applies_exclusions = !matches!(request.input, GrantInput::DiscardWeaker)
+            && (!force_instance || matches!(request.input, GrantInput::StackReplacement));
         let excluded_uids = if blocked || !applies_exclusions {
             Vec::new()
         } else {
@@ -208,6 +211,8 @@ impl BuffManager {
             GrantAction::Add
         } else if resisted {
             GrantAction::Reject(BuffRejection::Resisted)
+        } else if matches!(request.input, GrantInput::DiscardWeaker) {
+            GrantAction::DiscardWeaker
         } else {
             self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer)
         };

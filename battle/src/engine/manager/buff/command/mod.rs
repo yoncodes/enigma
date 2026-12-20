@@ -112,6 +112,7 @@ pub(super) enum GrantInput {
         layer: i32,
         layer_specified: bool,
     },
+    DiscardWeaker,
     StackReplacement,
     #[cfg(test)]
     UnconditionalLayer(i32),
@@ -466,6 +467,7 @@ pub enum BuffCommand {
     GrantSharedAttribute(SharedAttributeGrant),
     GrantUsingChildUid(BuffGrant),
     GrantUsingNormalUid(BuffGrant),
+    DiscardWeaker(BuffGrant),
     GrantChild(BuffGrantChild),
     GrantArray {
         grant: BuffGrantChild,
