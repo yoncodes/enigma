@@ -45,13 +45,15 @@ pub fn rule_ops(
 ) -> Option<Vec<RuleOp>> {
     let BattleEvent::HpLost {
         source_uid,
+        skill_id,
         target_uid,
         ..
     } = event
     else {
         return None;
     };
-    if !super::subscriber_is_kind(subscriber, BuffActKind::ControlTeamInjuryCountRound)
+    if *skill_id == 0
+        || !super::subscriber_is_kind(subscriber, BuffActKind::ControlTeamInjuryCountRound)
         || !super::is_primary_team_subscriber(
             managers,
             subscriber,
