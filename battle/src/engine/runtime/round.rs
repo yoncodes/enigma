@@ -275,7 +275,7 @@ impl BattleRuntime {
                 &pool,
                 catalog,
                 &mut self.determinism,
-                conduit_context,
+                context,
             ),
             action_round,
             next_action_index,

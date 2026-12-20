@@ -124,3 +124,77 @@ fn defender_round_end_settlement_interval_counts_defender_rounds_across_extra_ro
         }
     }
 }
+
+#[test]
+fn extra_round_mass_skill_does_not_inherit_previous_player_card_target() {
+    crate::test_support::init_config();
+    let entity = |uid, team, position, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(position),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(hp),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut attacker = entity(10, 1, 1, 10_000);
+    attacker.skill_group1 = vec![31460211];
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        cur_round: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, 1, 500_000),
+                entity(-2, 2, 2, 500_000),
+                entity(-3, 2, 3, 500_000),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    runtime.managers.card.resync_hand(vec![CardInfo {
+        uid: Some(10),
+        skill_id: Some(31460211),
+        ..Default::default()
+    }]);
+    runtime.round_state.grant_extra_round(
+        crate::engine::mechanic::extra_round::ExtraRoundGrant::for_skill(
+            crate::engine::skill::action::SkillRequest {
+                source_uid: 10,
+                skill_id: 31460181,
+            },
+        ),
+    );
+    let reply = runtime
+        .advance_round(BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(2),
+                param1: Some(1),
+                to_id: Some(-3),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+
+    let extra_step = reply
+        .fight_step
+        .iter()
+        .find(|step| step.act_id == Some(31460181))
+        .expect("extra-round mass skill should emit a fight step");
+    assert_eq!(extra_step.to_id, Some(-1));
+    let hit_order = extra_step
+        .act_effect
+        .iter()
+        .filter(|effect| effect.hurt_info.is_some())
+        .filter_map(|effect| effect.target_id)
+        .collect::<Vec<_>>();
+    assert_eq!(hit_order, vec![-1, -2, -3]);
+}
