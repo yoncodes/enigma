@@ -115,11 +115,15 @@ pub(crate) fn counted_attack_charge_settlements(
                 || !managers
                     .buff
                     .buff_has_act(action.source_uid, buff_uid, BuffActKind::Bullet)
-                || !managers.buff.buff_has_act(
+                || !(managers.buff.buff_has_act(
                     action.source_uid,
                     buff_uid,
                     BuffActKind::AddToTarget,
-                )
+                ) || managers.buff.buff_has_act(
+                    action.source_uid,
+                    buff_uid,
+                    BuffActKind::AttrOnlyCalDamageInExtra,
+                ))
             {
                 return None;
             }

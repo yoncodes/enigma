@@ -492,7 +492,7 @@ fn attr_real_and_attr_magic_apply_only_to_matching_incoming_damage_type() {
 }
 
 #[test]
-fn counted_extra_action_bullet_consumes_only_on_extra_action_attacks() {
+fn counted_extra_action_bullet_defers_charge_consumption_to_bullet_settlement() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -500,13 +500,22 @@ fn counted_extra_action_bullet_consumes_only_on_extra_action_attacks() {
                 uid: Some(1),
                 team_type: Some(1),
                 current_hp: Some(1_000),
-                buffs: vec![BuffInfo {
-                    uid: Some(20),
-                    buff_id: Some(91130038),
-                    from_uid: Some(2),
-                    count: Some(1),
-                    ..Default::default()
-                }],
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(91130038),
+                        from_uid: Some(2),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(433411),
+                        from_uid: Some(1),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             }],
             ..Default::default()
@@ -528,7 +537,7 @@ fn counted_extra_action_bullet_consumes_only_on_extra_action_attacks() {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
                 BuffConsume {
                     target_uid: 1,
-                    selector: BuffSelector::Uid(20),
+                    selector: BuffSelector::Uid(21),
                     amount: 1,
                     ..
                 }

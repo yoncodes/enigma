@@ -371,3 +371,61 @@ fn before_attack_target_bullet_518_skips_no_op_exclusion_grant_unless_target_has
         "{dispel_ops:#?}"
     );
 }
+
+#[test]
+fn counted_extra_action_bullet_settles_at_hit_passives_in_buff_uid_order() {
+    use crate::engine::manager::BattleManagers;
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1550),
+                        buff_id: Some(91130035),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1552),
+                        buff_id: Some(91130038),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1554),
+                        buff_id: Some(91130034),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    let settlements = counted_attack_charge_settlements(&managers, &attack());
+    assert_eq!(
+        settlements
+            .iter()
+            .map(|entry| (entry.buff_uid, entry.buff_id, entry.source_uid))
+            .collect::<Vec<_>>(),
+        vec![(1550, 91130035, 99), (1552, 91130038, 99)]
+    );
+    let non_attack = crate::engine::skill::action::SkillActionEvent {
+        is_attack: false,
+        ..attack()
+    };
+    assert!(counted_attack_charge_settlements(&managers, &non_attack).is_empty());
+}
