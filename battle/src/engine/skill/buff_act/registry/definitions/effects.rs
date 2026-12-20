@@ -201,8 +201,10 @@ buff_act_definitions! {
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(509, "ImmunityExpointChange"), &[EffectType::Immunityexpointchange as i32]));
     (518, "AddToTarget") => AddToTarget,
-        scoped_runtime: buff_act::bullet::add_to_target,
-        supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(518, "AddToTarget"), &[EffectType::Addtotarget as i32]));
+        scoped_runtime: buff_act::bullet::before_attack_add_to_target,
+        supports: |_| true,
+        completion_gap: "before-attack exclusion-dispel grant when the primary target holds a removable excluded status is uncaptured; captures with no matching target status emit no 518 wire record or UID",
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(518, "AddToTarget"), &[EffectType::Addtotarget as i32]));
     (519, "RealHurtFix") => RealHurtFix, effect_time_subscription: false,
         supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(519, "RealHurtFix"), &[EffectType::Realhurtfix as i32]));
     (520, "RealHarmFix") => RealHarmFix, effect_time_subscription: false,

@@ -30,16 +30,7 @@ pub(crate) struct AttackChargeSettlement {
 pub(crate) fn add_to_target(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
     let subscriber = context.subscriber;
     let event = context.event?;
-    let counted = context
-        .managers
-        .catalog()
-        .buff_has_effect_count(subscriber.buff_id)
-        && context.managers.buff.buff_has_act(
-            subscriber.owner_uid,
-            subscriber.buff_uid,
-            BuffActKind::Bullet,
-        );
-    let recipients = recipients(context.managers, subscriber, counted);
+    let recipients = target_scope(context.managers, subscriber);
     super::add_to_target::scoped_rule_ops(
         context.managers,
         subscriber,
@@ -48,6 +39,59 @@ pub(crate) fn add_to_target(context: &mut RuntimeContext<'_>) -> Option<Vec<Buff
         context.pool,
         recipients,
     )
+}
+
+pub(crate) fn before_attack_add_to_target(
+    context: &mut RuntimeContext<'_>,
+) -> Option<Vec<BuffActRuleOp>> {
+    let subscriber = context.subscriber;
+    let event = context.event?;
+    if let BattleEvent::SkillAction(action) = event {
+        if !action.is_attack {
+            return Some(Vec::new());
+        }
+        let scope = target_scope(context.managers, subscriber);
+        let raw_targets = match scope {
+            RecipientScope::Primary if action.target_uid == 0 => &[][..],
+            RecipientScope::Primary => std::slice::from_ref(&action.target_uid),
+            RecipientScope::Action if action.target_uids.is_empty() => {
+                std::slice::from_ref(&action.target_uid)
+            }
+            RecipientScope::Action => action.target_uids.as_slice(),
+        };
+        let buff_ids = subscriber.args.get(1..)?;
+        let has_effective_grant = raw_targets
+            .iter()
+            .copied()
+            .filter(|&uid| {
+                uid != 0
+                    && context.pool.source_is_attacker(uid)
+                        != context.pool.source_is_attacker(subscriber.owner_uid)
+            })
+            .any(|target_uid| {
+                buff_ids.iter().copied().any(|buff_id| {
+                    buff_id > 0
+                        && !context
+                            .managers
+                            .buff
+                            .is_no_op_exclusion_carrier(target_uid, buff_id)
+                })
+            });
+        if !has_effective_grant {
+            return Some(Vec::new());
+        }
+    }
+    add_to_target(context)
+}
+
+fn target_scope(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> RecipientScope {
+    let counted = managers.catalog().buff_has_effect_count(subscriber.buff_id)
+        && managers.buff.buff_has_act(
+            subscriber.owner_uid,
+            subscriber.buff_uid,
+            BuffActKind::Bullet,
+        );
+    recipients(managers, subscriber, counted)
 }
 
 pub(crate) fn counted_attack_charge_settlements(

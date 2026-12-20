@@ -217,6 +217,20 @@ impl BuffManager {
         })
     }
 
+    pub(crate) fn is_no_op_exclusion_carrier(&self, target_uid: i64, buff_id: i32) -> bool {
+        let game = self.catalog().game_data();
+        let Some(definition) = BuffDefinition::configured(game, buff_id) else {
+            return false;
+        };
+        if !definition.is_pure_exclusion_carrier() {
+            return false;
+        }
+        let Ok(policy) = BuffPolicy::configured(game, buff_id) else {
+            return false;
+        };
+        self.exclusion_uids(target_uid, &policy).is_empty()
+    }
+
     pub(super) fn exclusion_uids(&self, target_uid: i64, policy: &BuffPolicy) -> Vec<i64> {
         let mut uids = policy
             .exclusions

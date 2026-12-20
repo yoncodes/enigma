@@ -246,6 +246,11 @@ impl BuffDefinition {
         &self.exclude_status_ids
     }
 
+    pub(in crate::engine::manager::buff) fn is_pure_exclusion_carrier(&self) -> bool {
+        !self.has_features
+            && (!self.exclude_type_ids.is_empty() || !self.exclude_status_ids.is_empty())
+    }
+
     pub(super) fn features(&self) -> &[ResolvedBuffFeature] {
         &self.features
     }
