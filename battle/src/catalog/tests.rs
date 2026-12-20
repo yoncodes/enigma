@@ -658,6 +658,9 @@ fn normalizes_entity_identity_metadata() {
     assert_eq!(catalog.entity_damage_type(3081, Some(1)), 1);
     assert_eq!(catalog.entity_damage_type(3081, Some(2)), 0);
     assert_eq!(catalog.entity_damage_type(900016101, Some(2)), 1);
+    assert_eq!(catalog.entity_damage_type(3, Some(5)), 2);
+    assert_eq!(catalog.entity_damage_type(2, Some(5)), 1);
+    assert_eq!(catalog.entity_damage_type(-1, Some(5)), 0);
     assert_eq!(catalog.entity_damage_type(-1, Some(1)), 0);
     assert_eq!(catalog.entity_damage_type(-1, Some(2)), 0);
 }
