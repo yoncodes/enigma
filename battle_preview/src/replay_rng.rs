@@ -458,7 +458,13 @@ fn skill_target_choices(
                 crit_targets: Vec::new(),
                 additional_crit_targets: Vec::new(),
             };
+            let mut nuodika_targets = Vec::new();
             for effect in &step.act_effect {
+                if effect.effect_type == Some(EffectType::Nuodikarandomattack as i32)
+                    && let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0)
+                {
+                    nuodika_targets.push(target_uid);
+                }
                 let Some(hurt) = effect.hurt_info.as_ref() else {
                     continue;
                 };
@@ -481,6 +487,17 @@ fn skill_target_choices(
             }
             if !choice.targets.is_empty() || !choice.additional_targets.is_empty() {
                 choices.push(choice);
+            }
+            if !nuodika_targets.is_empty() {
+                choices.push(SkillTargetChoice {
+                    skill_id,
+                    source_uid,
+                    target_code: 0,
+                    targets: nuodika_targets,
+                    additional_targets: Vec::new(),
+                    crit_targets: Vec::new(),
+                    additional_crit_targets: Vec::new(),
+                });
             }
             for child in step
                 .act_effect
@@ -625,6 +642,15 @@ fn crit_choices(
                                         hurt.hurt_effect == Some(EffectType::Crit as i32)
                                     })
                                 })
+                            })
+                            .or_else(|| {
+                                matches!(
+                                    effect_type,
+                                    value
+                                        if value == EffectType::Nuodikarandomattack as i32
+                                            || value == EffectType::Nuodikateamattack as i32
+                                )
+                                .then(|| effect.effect_num1 == Some(EffectType::Crit as i32))
                             })
                             .or_else(|| {
                                 heal_crit.filter(|_| matches!(config_effect, 20001 | 60179 | 90001))

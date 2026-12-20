@@ -917,3 +917,62 @@ fn card_energy_import_keeps_allocations_from_both_step_lists() {
         vec![Some(2), Some(3)]
     );
 }
+
+#[test]
+fn nuodika_replay_import_collects_random_targets_and_hit_crits() {
+    use sonettobuf::effect_type_enum::EffectType;
+    let hit = |kind: EffectType, target_uid: i64, crit: bool| sonettobuf::ActEffect {
+        effect_type: Some(kind as i32),
+        target_id: Some(target_uid),
+        config_effect: Some(60209),
+        effect_num1: Some(if crit {
+            EffectType::Crit as i32
+        } else {
+            EffectType::Damage as i32
+        }),
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(31200173),
+            from_id: Some(10),
+            act_effect: vec![
+                hit(EffectType::Nuodikarandomattack, -2, true),
+                hit(EffectType::Nuodikarandomattack, -1, false),
+                hit(EffectType::Nuodikarandomattack, -2, true),
+                hit(EffectType::Nuodikateamattack, -1, false),
+                hit(EffectType::Nuodikateamattack, -2, true),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let targets = skill_target_choices(&SkillEffectCatalog::default(), &round);
+    assert_eq!(
+        targets,
+        vec![SkillTargetChoice {
+            skill_id: 31200173,
+            source_uid: 10,
+            target_code: 0,
+            targets: vec![-2, -1, -2],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]
+    );
+
+    let (hidden, additional, indirect_heals) = crit_choices(config::configs::get(), &round);
+    assert_eq!(
+        hidden,
+        vec![
+            ((31200173, 10), true),
+            ((31200173, 10), false),
+            ((31200173, 10), true),
+            ((31200173, 10), false),
+            ((31200173, 10), true),
+        ]
+    );
+    assert!(additional.is_empty());
+    assert!(indirect_heals.is_empty());
+}

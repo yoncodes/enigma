@@ -86,14 +86,24 @@ fn emit_ops(
         emitter: Some(&context.managers.emitter),
         team_inspiration: 0,
     };
-    let random_targets = (0..points)
-        .map(|_| {
-            context
-                .determinism
-                .lua_random_index(enemies.len())
-                .map(|index| enemies[index])
-        })
-        .collect::<Option<Vec<_>>>()?;
+    let seeded_targets = context
+        .determinism
+        .take_skill_target_choice(context.active_skill_id, context.source_uid, 0)
+        .map(|choice| choice.targets)
+        .filter(|targets| {
+            targets.len() == points as usize && targets.iter().all(|uid| enemies.contains(uid))
+        });
+    let random_targets = match seeded_targets {
+        Some(targets) => targets,
+        None => (0..points)
+            .map(|_| {
+                context
+                    .determinism
+                    .lua_random_index(enemies.len())
+                    .map(|index| enemies[index])
+            })
+            .collect::<Option<Vec<_>>>()?,
+    };
     let effects = match effects {
         Some(effects) => effects,
         None => crate::engine::skill::effect::catalog::global(),
