@@ -649,14 +649,6 @@ pub fn run_entity_settlement(
                     }
                     append(&mut result, tail);
                     result
-                } else if *kind == EventKind::RoundEndEntitySettlement {
-                    drain::run_grouped_owner_event_lanes_with_cleanup(
-                        BattleAccess::new(managers, pool, catalog, determinism, context),
-                        event,
-                        &active_owner_uids,
-                        &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
-                        cleanup,
-                    )?
                 } else {
                     drain::run_grouped_owner_event_lanes_with_cleanup(
                         BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -668,13 +660,14 @@ pub fn run_entity_settlement(
                 }
             }
             SettlementStep::Settlement => {
-                let settlement = run_round_end_settlement(
+                let settlement = super::run_round_end_settlement_with_cleanup(
                     managers,
                     pool,
                     catalog,
                     determinism,
                     context,
                     &active_owner_uids,
+                    cleanup,
                 )?;
                 settlement_changes = settlement
                     .events

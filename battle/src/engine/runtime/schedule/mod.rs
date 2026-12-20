@@ -230,6 +230,7 @@ pub fn run_wave_start_triggers(
     Ok(result)
 }
 
+#[cfg(test)]
 pub fn run_round_end_settlement(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -238,12 +239,44 @@ pub fn run_round_end_settlement(
     context: TargetContext,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
+    run_round_end_settlement_with_cleanup(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        owner_uids,
+        drain::DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+fn run_round_end_settlement_with_cleanup(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    owner_uids: &[i64],
+    defender_card_cleanup_owner: drain::DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
     let mut result = begin_round_phase(RoundPhase::EntitySettlement);
     let ops = damage_over_time::settlement_rule_ops(managers, owner_uids);
     append_round_phase(
         &mut result,
         drain::run_buff_act_ops(managers, pool, catalog, determinism, context, ops)?,
     );
+    let event = BattleEvent::Kind(EventKind::RoundEndEntitySettlement);
+    let mut buff_acts = drain::run_grouped_owner_event_lanes_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        event.clone(),
+        owner_uids,
+        &[drain::ReactionLane::BuffActs],
+        defender_card_cleanup_owner,
+    )?;
+    if let Some(index) = buff_acts.events.iter().position(|item| item == &event) {
+        buff_acts.events.remove(index);
+    }
+    append_round_phase(&mut result, buff_acts);
     let duration = drain::run(
         managers,
         pool,
@@ -334,6 +367,14 @@ fn append_round_phase_frames(
                 FrameOwner::RoundPhase(RoundPhase::RoundStartAfterReactionDuration)
             ) && matches!(frame.owner, FrameOwner::EventRule)
                 && matches!(&frame.trigger, FrameTrigger::Event(BattleEvent::RoundStart)))
+            || (matches!(
+                root.owner,
+                FrameOwner::RoundPhase(RoundPhase::EntitySettlement)
+            ) && matches!(frame.owner, FrameOwner::EventRule)
+                && matches!(
+                    &frame.trigger,
+                    FrameTrigger::Event(BattleEvent::Kind(EventKind::RoundEndEntitySettlement))
+                ))
         {
             items.extend(frame.items);
         } else {

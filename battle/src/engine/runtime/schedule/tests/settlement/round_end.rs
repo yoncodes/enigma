@@ -1587,3 +1587,112 @@ fn defender_summoned_during_round_end_participates_in_entity_settlement() {
     managers.entity.advance_defender_rounds(&managers.hp);
     assert_eq!(managers.entity.defender_round(summoned_uid), Some(2));
 }
+
+#[test]
+fn round_end_entity_settlement_runs_303_buff_acts_before_duration_expiry() {
+    init_config();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(1),
+                    num: Some(5),
+                    max: Some(5),
+                    ..Default::default()
+                }],
+                buffs: vec![
+                    sonettobuf::BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(30530205),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                    sonettobuf::BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(30530302),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+
+    managers
+        .eureka
+        .execute_command(crate::engine::manager::eureka::EurekaCommand::Change(
+            crate::engine::manager::eureka::EurekaChange {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(20025, "ChangePower"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                power_id: 1,
+                delta: -5,
+                effect_type: 0,
+            },
+        ))
+        .unwrap();
+
+    let result = run_attacker_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let settlement = steps
+        .iter()
+        .find(|step| {
+            step.act_effect
+                .iter()
+                .any(|effect| effect.buff.as_ref().and_then(|b| b.buff_id) == Some(30530201))
+        })
+        .expect("entity settlement step emits 1085 Baby Tooth grant");
+    let add_index = settlement
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32)
+                && effect.buff.as_ref().and_then(|b| b.buff_id) == Some(30530201)
+        })
+        .expect("BUFFADD 30530201 in settlement step");
+    let del_index = settlement
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                && effect.buff.as_ref().and_then(|b| b.buff_id) == Some(30530302)
+        })
+        .expect("BUFFDEL 30530302 in the same settlement step");
+    assert!(
+        add_index < del_index,
+        "303 buff-act grant must precede 303 duration expiry: add={add_index}, del={del_index}"
+    );
+}
