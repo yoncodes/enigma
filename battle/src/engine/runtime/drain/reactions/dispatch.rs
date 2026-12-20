@@ -313,6 +313,34 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
                 caster_frame: None,
             });
         }
+        if runs_after {
+            for settlement in
+                crate::engine::skill::buff_act::bullet::counted_attack_charge_settlements(
+                    managers, action,
+                )
+            {
+                reactions.after_publish.push(QueuedOp {
+                    op: RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
+                        settlement.command,
+                    )),
+                    trigger: SkillOpTrigger::Event(event.clone()),
+                    skill_execution: None,
+                    frame_path: None,
+                    parent_path: parent_path.map(|path| path.to_vec()),
+                    frame_group: None,
+                    independent_parent_group: None,
+                    frame_owner: Some(FrameOwner::BuffAct {
+                        owner_uid: settlement.owner_uid,
+                        source_uid: settlement.source_uid,
+                        buff_uid: settlement.buff_uid,
+                        buff_id: settlement.buff_id,
+                        key: settlement.key,
+                    }),
+                    subscriber: None,
+                    caster_frame: None,
+                });
+            }
+        }
     }
     if runs_after {
         let mut selected = queued_selected_timing(
@@ -330,6 +358,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             None
         };
         reactions.after_publish.extend(selected);
+        if lane.is_none()
+            && let BattleEvent::SkillAction(action) = event
+            && action.phase == crate::engine::skill::action::SkillPhase::HitPassives
+        {
+            order_owner_action_charge_settlements(&mut reactions.after_publish, action.source_uid);
+        }
         if let Some(settlement) = settlement {
             reactions.after_publish.push(settlement);
         }
@@ -599,4 +633,56 @@ pub(in crate::engine::runtime::drain) fn terminal_owner_scope(
         (Some(requested), None) => Some(requested.to_vec()),
         (None, None) => None,
     }
+}
+
+fn order_owner_action_charge_settlements(ops: &mut Vec<QueuedOp>, source_uid: i64) {
+    use crate::engine::{
+        manager::buff::BuffCommand,
+        skill::rule::output::{BattleCommand, RuleOp},
+    };
+
+    let mut slots = Vec::new();
+    for (index, queued) in ops.iter().enumerate() {
+        let Some(FrameOwner::BuffAct {
+            owner_uid,
+            buff_uid,
+            ..
+        }) = queued.frame_owner
+        else {
+            continue;
+        };
+        if owner_uid == source_uid
+            && matches!(
+                queued.op,
+                RuleOp::Command(BattleCommand::Buff(
+                    BuffCommand::ConsumeCount(_)
+                        | BuffCommand::ConsumeAttackCharge(_)
+                        | BuffCommand::ExpireAction(_)
+                ))
+            )
+        {
+            slots.push((index, buff_uid));
+        }
+    }
+    if slots.len() <= 1 {
+        return;
+    }
+    let mut staged = std::mem::take(ops)
+        .into_iter()
+        .map(Some)
+        .collect::<Vec<_>>();
+    let mut ordered = slots
+        .iter()
+        .map(|&(index, buff_uid)| {
+            (
+                buff_uid,
+                staged[index].take().expect("matched slot index is unique"),
+            )
+        })
+        .collect::<Vec<_>>();
+    ordered.sort_by_key(|(buff_uid, _)| *buff_uid);
+    for ((index, _), (_, queued)) in slots.into_iter().zip(ordered) {
+        staged[index] = Some(queued);
+    }
+    *ops = staged.into_iter().flatten().collect();
 }

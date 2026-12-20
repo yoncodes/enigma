@@ -145,37 +145,28 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         event: Some(&event),
     })
     .unwrap();
-    let [op] = ops.as_slice() else {
-        panic!("expected one charge trigger and no grant");
-    };
-    let RuleOp::Publish(trigger) = &op.op else {
-        panic!("expected a charge trigger");
-    };
-    let bullet = for_active_buffs(&managers, EventKind::BuffFeatureTriggered)
-        .into_iter()
-        .find(|buff| buff.act_type == "Bullet")
-        .unwrap();
-    let ops = reaction(&mut RuntimeContext {
-        paid_assist_grants: &[],
-        managers: &managers,
-        catalog: &catalog,
-        pool: &pool,
-        determinism: &mut determinism,
-        subscriber: &bullet,
-        event: Some(trigger),
-    })
-    .unwrap();
+    assert!(ops.is_empty());
+
+    let settlements = counted_attack_charge_settlements(
+        &managers,
+        &crate::engine::skill::action::SkillActionEvent {
+            target_uid: 0,
+            target_uids: Vec::new(),
+            ..attack()
+        },
+    );
     assert!(matches!(
-        ops.as_slice(),
-        [BuffActRuleOp {
-            op: RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
-                BuffConsume {
-                    selector: BuffSelector::Uid(20),
-                    amount: 1,
-                    ..
-                }
-            ))),
-            source: super::super::BuffActFrameSource::Applier,
+        settlements.as_slice(),
+        [AttackChargeSettlement {
+            owner_uid: 10,
+            source_uid: 10,
+            buff_uid: 20,
+            buff_id: 30920151,
+            command: BuffCommand::ConsumeAttackCharge(BuffConsume {
+                selector: BuffSelector::Uid(20),
+                amount: 1,
+                ..
+            }),
             ..
         }]
     ));
@@ -202,13 +193,22 @@ fn before_attack_target_bullet_518_uses_primary_target_spends_charge_and_emits_a
                 uid: Some(10),
                 team_type: Some(1),
                 current_hp: Some(1_000),
-                buffs: vec![BuffInfo {
-                    uid: Some(20),
-                    buff_id: Some(91130035),
-                    from_uid: Some(99),
-                    count: Some(1),
-                    ..Default::default()
-                }],
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(91130035),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(91130034),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             }],
             ..Default::default()
@@ -242,38 +242,27 @@ fn before_attack_target_bullet_518_uses_primary_target_spends_charge_and_emits_a
         event: Some(&event),
     })
     .unwrap();
-    let [op] = ops.as_slice() else {
-        panic!("expected one charge trigger and no grant");
-    };
-    let RuleOp::Publish(trigger) = &op.op else {
-        panic!("expected a charge trigger");
-    };
-    let bullet = for_active_buffs(&managers, EventKind::BuffFeatureTriggered)
-        .into_iter()
-        .find(|buff| buff.act_type == "Bullet")
-        .unwrap();
-    let ops = reaction(&mut RuntimeContext {
-        paid_assist_grants: &[],
-        managers: &managers,
-        catalog: &catalog,
-        pool: &pool,
-        determinism: &mut determinism,
-        subscriber: &bullet,
-        event: Some(trigger),
-    })
-    .unwrap();
+    assert!(ops.is_empty());
+
+    let settlements = counted_attack_charge_settlements(&managers, &attack());
     assert!(matches!(
-        ops.as_slice(),
-        [BuffActRuleOp {
-            op: RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
-                BuffConsume {
-                    selector: BuffSelector::Uid(20),
-                    amount: 1,
-                    ..
-                }
-            ))),
-            source: super::super::BuffActFrameSource::Applier,
+        settlements.as_slice(),
+        [AttackChargeSettlement {
+            owner_uid: 10,
+            source_uid: 99,
+            buff_uid: 20,
+            buff_id: 91130035,
+            command: BuffCommand::ConsumeAttackCharge(BuffConsume {
+                selector: BuffSelector::Uid(20),
+                amount: 1,
+                ..
+            }),
             ..
         }]
     ));
+    let non_attack = crate::engine::skill::action::SkillActionEvent {
+        is_attack: false,
+        ..attack()
+    };
+    assert!(counted_attack_charge_settlements(&managers, &non_attack).is_empty());
 }

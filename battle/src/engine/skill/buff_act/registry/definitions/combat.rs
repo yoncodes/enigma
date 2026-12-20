@@ -425,10 +425,8 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(826, "LockBulletCountDecr"), &[EffectType::Lockbulletcountdecr as i32]));
     (827, "Bullet") => Bullet,
-        events: [EventKind::BuffFeatureTriggered],
         source: Applier,
         timing: AfterHitSkills,
-        timings: [EventKind::BuffFeatureTriggered => BeforeAfterHitObservers],
         scoped_runtime: buff_act::bullet::reaction,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
 }

@@ -671,3 +671,145 @@ fn add_to_buff_entity_two_orders_per_stack_grants_reactions_and_bullet_charge() 
     );
     assert_eq!(locked_managers.buff.added_count_for_owner(10, &[90071]), 10);
 }
+
+#[test]
+fn preignition_and_multiple_counted_bullets_settle_in_ascending_buff_uid_order() {
+    use crate::engine::fight::versions::FightVersion;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let entity = |uid, team, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    1,
+                    vec![
+                        BuffInfo {
+                            uid: Some(1_131),
+                            buff_id: Some(4150002),
+                            from_uid: Some(11),
+                            count: Some(1),
+                            layer: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(1_144),
+                            buff_id: Some(91130036),
+                            from_uid: Some(12),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(1_146),
+                            buff_id: Some(91130033),
+                            from_uid: Some(12),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                ),
+                entity(11, 1, Vec::new()),
+                entity(12, 1, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 310201421,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.mode = SkillExecutionMode::Active;
+
+    let result = run(
+        &mut managers,
+        &pool,
+        crate::engine::skill::effect::catalog::global(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let attack = steps
+        .iter()
+        .find_map(|step| crate::test_support::find_step(step, 310201421))
+        .unwrap();
+
+    let last_add_to_target = attack
+        .act_effect
+        .iter()
+        .rposition(|effect| {
+            effect.fight_step.as_ref().is_some_and(|step| {
+                step.act_effect
+                    .iter()
+                    .any(|inner| inner.buff_act_id == Some(503))
+            })
+        })
+        .unwrap();
+    let depleted_steps: Vec<(usize, Option<i64>, Option<i32>, Option<i64>)> = attack
+        .act_effect
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, effect)| {
+            let step = effect.fight_step.as_ref()?;
+            let del = step.act_effect.iter().find(|inner| {
+                inner.effect_type == Some(EffectType::Buffdel as i32) && inner.target_id == Some(10)
+            })?;
+            Some((
+                idx,
+                step.from_id,
+                step.act_id,
+                del.buff.as_ref().and_then(|buff| buff.uid),
+            ))
+        })
+        .collect();
+    let pos_right_on_target = attack
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .buff
+                .as_ref()
+                .is_some_and(|buff| buff.buff_id == Some(31020120))
+        })
+        .unwrap();
+
+    assert_eq!(
+        depleted_steps
+            .iter()
+            .map(|&(_, from_id, act_id, uid)| (from_id, act_id, uid))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(11), Some(4150002), Some(1_131)),
+            (Some(12), Some(91130036), Some(1_144)),
+            (Some(12), Some(91130033), Some(1_146)),
+        ]
+    );
+    assert!(last_add_to_target < depleted_steps[0].0);
+    assert!(depleted_steps[2].0 < pos_right_on_target);
+}
