@@ -976,3 +976,44 @@ fn nuodika_replay_import_collects_random_targets_and_hit_crits() {
     assert!(additional.is_empty());
     assert!(indirect_heals.is_empty());
 }
+
+#[test]
+fn damage_real_lost_life_crit_rolls_are_collected_as_hidden_crits() {
+    use sonettobuf::effect_type_enum::EffectType;
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(31200165),
+            from_id: Some(10),
+            act_effect: vec![
+                sonettobuf::ActEffect {
+                    effect_type: Some(EffectType::Damage as i32),
+                    target_id: Some(-1),
+                    config_effect: Some(60212),
+                    ..Default::default()
+                },
+                sonettobuf::ActEffect {
+                    effect_type: Some(EffectType::Crit as i32),
+                    target_id: Some(-1),
+                    config_effect: Some(60216),
+                    ..Default::default()
+                },
+                sonettobuf::ActEffect {
+                    effect_type: Some(EffectType::Damage as i32),
+                    target_id: Some(-2),
+                    config_effect: Some(60216),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let (hidden, additional, indirect_heals) = crit_choices(config::configs::get(), &round);
+    assert_eq!(
+        hidden,
+        vec![((31200165, 10), true), ((31200165, 10), false)]
+    );
+    assert!(additional.is_empty());
+    assert!(indirect_heals.is_empty());
+}

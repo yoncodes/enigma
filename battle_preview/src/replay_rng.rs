@@ -628,7 +628,12 @@ fn crit_choices(
                         ));
                     } else {
                         let rolled = crit(EffectType::Damage, EffectType::Crit)
-                            .filter(|_| config_effect == -1)
+                            .filter(|_| {
+                                config_effect == -1
+                                    || battle::tooling::replay::behavior_rolls_damage_crit(
+                                        config_effect,
+                                    )
+                            })
                             .or_else(|| {
                                 matches!(
                                     effect_type,

@@ -86,6 +86,10 @@ pub mod replay {
         catalog.delegated_ultimate_target(skill_id).is_some()
     }
 
+    pub fn behavior_rolls_damage_crit(config_effect: i32) -> bool {
+        config_effect == crate::engine::skill::behavior::registry::DAMAGE_REAL_LOST_LIFE_KEY.opcode
+    }
+
     pub fn plan_auto_with_ally_aims(
         runtime: &ReplayBattle,
         request: &sonettobuf::AutoRoundRequest,
