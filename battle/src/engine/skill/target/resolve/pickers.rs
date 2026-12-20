@@ -14,6 +14,7 @@ pub(super) fn allies_by_status(
         .unwrap_or(BuffStatus::Unknown);
     pool.field_allies(source_uid)
         .iter()
+        .filter(|entity| !pool.is_special(entity.uid))
         .filter(|entity| entity.has_buff_status(status) == present)
         .map(|entity| entity.uid)
         .collect()

@@ -475,8 +475,44 @@ fn status_targets_partition_allies_from_configured_buff_status() {
         )
     };
 
-    assert_eq!(resolve(249, &mut determinism), vec![11, 15]);
-    assert_eq!(resolve(250, &mut determinism), vec![10, 12, 16]);
+    assert_eq!(resolve(249, &mut determinism), vec![11]);
+    assert_eq!(resolve(250, &mut determinism), vec![10, 12]);
+}
+
+#[test]
+fn targets_249_and_250_exclude_special_sp_supporter_allies() {
+    init_config();
+    let mut sp_supporter = entity_at(-6, 5);
+    sp_supporter.team_type = Some(1);
+    sp_supporter.skill_group1 = vec![22301911];
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            sp_entitys: vec![sp_supporter],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let resolve = |code, raw, determinism: &mut RoundDeterminism| {
+        TargetResolver::resolve(
+            &TargetRequest { code, raw },
+            1001,
+            10,
+            &pool,
+            determinism,
+            None,
+            Default::default(),
+        )
+    };
+
+    assert_eq!(resolve(101, vec![], &mut determinism), vec![10, 11, -6]);
+    assert_eq!(
+        resolve(250, vec![BuffStatus::Control as i32], &mut determinism),
+        vec![10, 11]
+    );
+    assert!(resolve(249, vec![BuffStatus::Control as i32], &mut determinism).is_empty());
 }
 
 #[test]
