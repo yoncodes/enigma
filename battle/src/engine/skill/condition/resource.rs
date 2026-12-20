@@ -416,12 +416,16 @@ fn event_condition_count(
         }
         ParsedConditionKind::ExPointDecrease { threshold } => {
             let ResourceEvent::ExPoint {
-                target_uid, delta, ..
+                target_uid,
+                kind,
+                delta,
             } = event
             else {
                 return 0;
             };
-            if condition_targets.contains(&target_uid) {
+            if kind == crate::engine::manager::ex_point::ExPointKind::Common.as_wire()
+                && condition_targets.contains(&target_uid)
+            {
                 super::ex_point::decrease_count(delta, *threshold)
             } else {
                 0

@@ -178,6 +178,7 @@ pub(super) fn ex_point_decrease(
     context: TargetContext,
 ) -> bool {
     context.ex_point_changed_uid != 0
+        && context.ex_point_kind == crate::engine::manager::ex_point::ExPointKind::Common.as_wire()
         && context.ex_point_delta < 0
         && -context.ex_point_delta >= *threshold
         && condition_targets.contains(&context.ex_point_changed_uid)

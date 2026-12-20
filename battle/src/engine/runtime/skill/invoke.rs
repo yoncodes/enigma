@@ -247,6 +247,7 @@ pub(super) fn apply_event_context(
         BattleEvent::ExPointChanged(change) | BattleEvent::ExPointOverflow(change) => {
             context.runtime_target_uid = change.target_uid;
             context.ex_point_changed_uid = change.target_uid;
+            context.ex_point_kind = change.kind.as_wire();
             context.ex_point_delta = change.applied_delta;
             context.additional_moxie = change.applied_delta.max(0);
         }
