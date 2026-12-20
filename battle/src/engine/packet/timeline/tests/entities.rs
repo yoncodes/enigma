@@ -26,6 +26,28 @@ fn summon_projection_uses_the_committed_operation() {
     assert_eq!(summoned.summoned_id, Some(60008));
     assert_eq!(summoned.level, Some(2));
     assert_eq!(summoned.from_uid, Some(10));
+    assert_eq!(summoned.uid, Some(2));
+
+    let removed = summons
+        .execute_command(SummonCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(40012, "RemoveSummoned"),
+            },
+            owner_uid: 10,
+            summoned_id: 60008,
+            operation: SummonOperation::Remove { level: 2, count: 1 },
+        })
+        .unwrap();
+    let delete_effects = project_change_for_test(&BattleChange::Summon(removed)).unwrap();
+    assert_eq!(delete_effects.len(), 1);
+    assert_eq!(
+        delete_effects[0].effect_type,
+        Some(EffectType::Summoneddelete as i32)
+    );
+    assert_eq!(delete_effects[0].reserve_id, Some(2));
+    assert_eq!(delete_effects[0].effect_num, Some(0));
+    assert_eq!(delete_effects[0].config_effect, Some(0));
 }
 
 #[test]

@@ -429,7 +429,7 @@ impl RuleOutcome {
                     )))
                     .collect()
             }
-            Self::Summon(change) => vec![BattleChange::Summon(*change)],
+            Self::Summon(change) => vec![BattleChange::Summon(change.clone())],
             Self::Upgrade(change) => vec![BattleChange::Upgrade(change.clone())],
             Self::ToughnessRecovered(change) => vec![BattleChange::ToughnessRecovered(*change)],
             Self::ThresholdSkills(_) => Vec::new(),

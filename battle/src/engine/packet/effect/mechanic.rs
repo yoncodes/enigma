@@ -341,20 +341,17 @@ impl EffectPacket {
         }
     }
 
-    pub fn summoned_delete(
-        source_uid: i64,
-        summoned_id: i32,
-        count: i32,
-        config_effect: i32,
-    ) -> ActEffect {
+    pub fn summoned_delete(source_uid: i64, uid: i64) -> ActEffect {
         ActEffect {
             target_id: Some(source_uid),
             effect_type: Some(EffectType::Summoneddelete as i32),
-            effect_num: Some(count),
-            config_effect: Some(config_effect),
+            effect_num: Some(0),
+            config_effect: Some(0),
             buff_act_id: Some(0),
-            reserve_id: Some(summoned_lane(summoned_id) as i64),
+            reserve_id: Some(uid),
+            reserve_str: Some(String::new()),
             team_type: Some(0),
+            effect_num1: Some(0),
             ..Default::default()
         }
     }

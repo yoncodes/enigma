@@ -19,7 +19,7 @@ use crate::engine::{
         ex_point::ExPointChanges,
         field::{FieldChange, FieldChangeKind},
         gauge::GaugeKind,
-        summon::{SummonApplyResult, SummonOperation, summoned_lane},
+        summon::SummonOperation,
         upgrade::UpgradeOperation,
     },
     runtime::{
@@ -552,48 +552,29 @@ fn project_change(
             vec![effect]
         }
         BattleChange::Field(change) => return Err(ProjectionError::Field(change.kind)),
-        BattleChange::Summon(changes) => {
-            let applied = |level| SummonApplyResult {
-                target_uid: changes.target_uid,
-                summoned_id: changes.summoned_id,
-                level,
-                uid: summoned_lane(changes.summoned_id) as i64,
-                from_uid: changes.owner_uid,
-            };
-            match changes.operation {
-                SummonOperation::Add { .. } if changes.before.is_none() => changes
-                    .after
-                    .map(|state| EffectPacket::summoned_add(&applied(state.level)))
-                    .into_iter()
-                    .collect(),
-                SummonOperation::ChangeLevel { level } if changes.before != changes.after => {
-                    vec![EffectPacket::summoned_level_up(
-                        &applied(changes.after.map(|state| state.level).unwrap_or_default()),
-                        level,
+        BattleChange::Summon(changes) => match changes.operation {
+            SummonOperation::Add { .. } => changes
+                .applied
+                .iter()
+                .map(EffectPacket::summoned_add)
+                .collect(),
+            SummonOperation::ChangeLevel { .. } | SummonOperation::AddLevel { .. } => changes
+                .applied
+                .iter()
+                .map(|applied| {
+                    EffectPacket::summoned_level_up(
+                        applied,
+                        applied.delta,
                         changes.origin.key.opcode,
-                    )]
-                }
-                SummonOperation::AddLevel { delta } if changes.before != changes.after => {
-                    vec![EffectPacket::summoned_level_up(
-                        &applied(changes.after.map(|state| state.level).unwrap_or_default()),
-                        delta,
-                        changes.origin.key.opcode,
-                    )]
-                }
-                SummonOperation::Remove { count } if changes.before != changes.after => {
-                    vec![EffectPacket::summoned_delete(
-                        changes.owner_uid,
-                        changes.summoned_id,
-                        count,
-                        changes.origin.key.opcode,
-                    )]
-                }
-                SummonOperation::ChangeLevel { .. }
-                | SummonOperation::AddLevel { .. }
-                | SummonOperation::Remove { .. }
-                | SummonOperation::Add { .. } => Vec::new(),
-            }
-        }
+                    )
+                })
+                .collect(),
+            SummonOperation::Remove { .. } => changes
+                .applied
+                .iter()
+                .map(|applied| EffectPacket::summoned_delete(changes.owner_uid, applied.uid))
+                .collect(),
+        },
         BattleChange::Entity(changes) => match changes.operation {
             crate::engine::manager::entity::EntityOperation::SummonCombatant { .. }
             | crate::engine::manager::entity::EntityOperation::SummonSpecial { .. } => {

@@ -194,6 +194,25 @@ impl BattleCatalog {
         summoned_unique_skills(self.game_data, summoned_id)
     }
 
+    pub(crate) fn summoned_max_count(self, summoned_id: i32) -> i32 {
+        self.game_data
+            .summoned
+            .get(summoned_id)
+            .and_then(|row| row.include_types.split('#').nth(1))
+            .and_then(|limit| limit.trim().parse::<i32>().ok())
+            .filter(|limit| *limit > 0)
+            .unwrap_or(1)
+    }
+
+    pub(crate) fn summoned_max_level(self, summoned_id: i32) -> i32 {
+        self.game_data
+            .summoned
+            .get(summoned_id)
+            .map(|row| row.max_level)
+            .filter(|level| *level > 0)
+            .unwrap_or(i32::MAX)
+    }
+
     pub(crate) fn upgrade_selection(
         self,
         upgrade_id: i32,

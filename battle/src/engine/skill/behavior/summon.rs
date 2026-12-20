@@ -25,6 +25,7 @@ pub fn rule_op(source_uid: i64, target_uid: i64, behavior: &ParsedBehavior) -> O
             delta: behavior.arg(1)?,
         },
         BehaviorKind::RemoveSummoned => SummonOperation::Remove {
+            level: behavior.arg(1)?,
             count: behavior.arg(2)?,
         },
         _ => return None,

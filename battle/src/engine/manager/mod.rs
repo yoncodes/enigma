@@ -442,7 +442,8 @@ impl BattleManagers {
         &mut self,
         command: summon::SummonCommand,
     ) -> Result<summon::SummonChanges, summon::SummonCommandError> {
-        self.summon.execute_command(command)
+        self.summon
+            .execute_command_with_catalog(Some(self.catalog()), command)
     }
 
     pub(crate) fn execute_upgrade(

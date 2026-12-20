@@ -18,7 +18,7 @@ use crate::engine::{
         eureka::EurekaApplyResult,
         ex_point::ExPointApplyResult,
         hp::{DamageRecord, HpChange, HurtDamageFromType, HurtInfoData},
-        summon::{SummonApplyResult, summoned_lane},
+        summon::SummonApplyResult,
     },
     mechanic::magic_circle::MagicCircleApplyResult,
 };

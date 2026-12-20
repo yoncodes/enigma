@@ -141,7 +141,7 @@ fn remove_summoned_requires_the_observed_level_and_count() {
 }
 
 #[test]
-fn remove_summoned_emits_the_configured_count() {
+fn remove_summoned_emits_the_configured_level_and_count() {
     let behavior = ParsedBehavior::new(40012, "RemoveSummoned", vec![150011, 4, 2]);
 
     assert!(matches!(
@@ -149,7 +149,7 @@ fn remove_summoned_emits_the_configured_count() {
         Some(RuleOp::Command(BattleCommand::Summon(SummonCommand {
             owner_uid: 7,
             summoned_id: 150011,
-            operation: SummonOperation::Remove { count: 2 },
+            operation: SummonOperation::Remove { level: 4, count: 2 },
             ..
         })))
     ));

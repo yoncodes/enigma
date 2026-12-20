@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+const FIRST_SUMMON_UID: i64 = 2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SummonApplyResult {
     pub target_uid: i64,
@@ -7,12 +9,19 @@ pub struct SummonApplyResult {
     pub level: i32,
     pub uid: i64,
     pub from_uid: i64,
+    pub delta: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SummonState {
     pub count: i32,
     pub level: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SummonInstance {
+    uid: i64,
+    level: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +38,7 @@ pub enum SummonOperation {
         delta: i32,
     },
     Remove {
+        level: i32,
         count: i32,
     },
 }
@@ -41,7 +51,7 @@ pub struct SummonCommand {
     pub operation: SummonOperation,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummonChanges {
     pub origin: crate::engine::skill::rule::CommandOrigin,
     pub owner_uid: i64,
@@ -50,11 +60,12 @@ pub struct SummonChanges {
     pub after: Option<SummonState>,
     pub target_uid: i64,
     pub operation: SummonOperation,
+    pub applied: Vec<SummonApplyResult>,
 }
 
 impl SummonChanges {
-    pub fn events(self) -> Vec<crate::engine::event::payload::BattleEvent> {
-        (self.before != self.after)
+    pub fn events(&self) -> Vec<crate::engine::event::payload::BattleEvent> {
+        (!self.applied.is_empty() || self.before != self.after)
             .then_some(crate::engine::event::payload::BattleEvent::SummonChanged(
                 crate::engine::event::payload::SummonChangeEvent {
                     origin: self.origin,
@@ -77,25 +88,58 @@ pub enum SummonCommandError {
     MissingSummon,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SummonManager {
-    active: HashMap<(i64, i32), SummonState>,
+    active: HashMap<(i64, i32), Vec<SummonInstance>>,
+    next_uid: i64,
+}
+
+impl Default for SummonManager {
+    fn default() -> Self {
+        Self {
+            active: HashMap::new(),
+            next_uid: FIRST_SUMMON_UID,
+        }
+    }
 }
 
 impl SummonManager {
     pub fn get(&self, owner_uid: i64, summoned_id: i32) -> Option<SummonState> {
-        self.active.get(&(owner_uid, summoned_id)).copied()
+        let instances = self.active.get(&(owner_uid, summoned_id))?;
+        (!instances.is_empty()).then(|| SummonState {
+            count: instances.len() as i32,
+            level: instances
+                .iter()
+                .map(|instance| instance.level)
+                .max()
+                .unwrap_or_default(),
+        })
     }
 
+    #[cfg(test)]
     pub(crate) fn execute_command(
         &mut self,
+        command: SummonCommand,
+    ) -> Result<SummonChanges, SummonCommandError> {
+        self.execute_command_with_catalog(crate::catalog::BattleCatalog::try_global(), command)
+    }
+
+    pub(crate) fn execute_command_with_catalog(
+        &mut self,
+        catalog: Option<crate::catalog::BattleCatalog>,
         command: SummonCommand,
     ) -> Result<SummonChanges, SummonCommandError> {
         if command.owner_uid == 0 || command.summoned_id <= 0 {
             return Err(SummonCommandError::InvalidCommand);
         }
         let before = self.get(command.owner_uid, command.summoned_id);
-        let target_uid = match command.operation {
+        let max_count = catalog
+            .map(|catalog| catalog.summoned_max_count(command.summoned_id))
+            .unwrap_or(1);
+        let max_level = catalog
+            .map(|catalog| catalog.summoned_max_level(command.summoned_id))
+            .unwrap_or(i32::MAX);
+        let (target_uid, applied) = match command.operation {
             SummonOperation::Add {
                 target_uid,
                 count,
@@ -104,40 +148,74 @@ impl SummonManager {
                 if count <= 0 {
                     return Err(SummonCommandError::InvalidCommand);
                 }
-                let state = self
-                    .active
-                    .entry((command.owner_uid, command.summoned_id))
-                    .or_insert(SummonState {
-                        count,
-                        level: level.max(1),
-                    });
-                state.count = state.count.max(count);
-                state.level = state.level.max(level.max(1));
-                target_uid
+                let applied = self.add_with_limit(
+                    command.owner_uid,
+                    target_uid,
+                    command.summoned_id,
+                    count,
+                    level.clamp(1, max_level),
+                    max_count,
+                );
+                (target_uid, applied)
             }
             SummonOperation::ChangeLevel { level } => {
-                self.active
+                let target_level = level.clamp(0, max_level);
+                let instances = self
+                    .active
                     .get_mut(&(command.owner_uid, command.summoned_id))
-                    .ok_or(SummonCommandError::MissingSummon)?
-                    .level = level.max(0);
-                command.owner_uid
+                    .filter(|instances| !instances.is_empty())
+                    .ok_or(SummonCommandError::MissingSummon)?;
+                let mut applied = Vec::new();
+                for instance in instances.iter_mut() {
+                    let delta = target_level - instance.level;
+                    if delta != 0 {
+                        instance.level = target_level;
+                        applied.push(SummonApplyResult {
+                            target_uid: command.owner_uid,
+                            summoned_id: command.summoned_id,
+                            level: target_level,
+                            uid: instance.uid,
+                            from_uid: command.owner_uid,
+                            delta,
+                        });
+                    }
+                }
+                (command.owner_uid, applied)
             }
             SummonOperation::AddLevel { delta } => {
                 if delta == 0 {
                     return Err(SummonCommandError::InvalidCommand);
                 }
-                let state = self
+                let instances = self
                     .active
                     .get_mut(&(command.owner_uid, command.summoned_id))
+                    .filter(|instances| !instances.is_empty())
                     .ok_or(SummonCommandError::MissingSummon)?;
-                state.level = state.level.saturating_add(delta).max(0);
-                command.owner_uid
+                let mut applied = Vec::new();
+                for instance in instances.iter_mut() {
+                    let next = instance.level.saturating_add(delta).clamp(0, max_level);
+                    let applied_delta = next - instance.level;
+                    if applied_delta != 0 {
+                        instance.level = next;
+                        applied.push(SummonApplyResult {
+                            target_uid: command.owner_uid,
+                            summoned_id: command.summoned_id,
+                            level: next,
+                            uid: instance.uid,
+                            from_uid: command.owner_uid,
+                            delta: applied_delta,
+                        });
+                    }
+                }
+                (command.owner_uid, applied)
             }
-            SummonOperation::Remove { count } => {
-                if !self.remove(command.owner_uid, command.summoned_id, count) {
+            SummonOperation::Remove { level, count } => {
+                let removed =
+                    self.remove_matching(command.owner_uid, command.summoned_id, level, count);
+                if removed.is_empty() {
                     return Err(SummonCommandError::MissingSummon);
                 }
-                command.owner_uid
+                (command.owner_uid, removed)
             }
         };
         Ok(SummonChanges {
@@ -148,8 +226,10 @@ impl SummonManager {
             after: self.get(command.owner_uid, command.summoned_id),
             target_uid,
             operation: command.operation,
+            applied,
         })
     }
+
     pub fn active_unique_skills(&self, game_data: &config::GameDB) -> Vec<(i64, i32)> {
         self.skill_owners(|summoned_id| {
             crate::catalog::summoned_unique_skills(game_data, summoned_id)
@@ -172,21 +252,111 @@ impl SummonManager {
     pub fn count(&self, owner_uid: i64, summoned_id: i32, required_level: i32) -> i32 {
         self.active
             .get(&(owner_uid, summoned_id))
-            .filter(|state| required_level <= 0 || state.level == required_level)
-            .map(|state| state.count)
+            .map(|instances| {
+                instances
+                    .iter()
+                    .filter(|instance| required_level <= 0 || instance.level == required_level)
+                    .count() as i32
+            })
             .unwrap_or_default()
     }
 
     pub fn total(&self, owner_uid: i64, required_level: i32) -> i32 {
         self.active
             .iter()
-            .filter(|((uid, _), state)| {
-                *uid == owner_uid && (required_level <= 0 || state.level == required_level)
-            })
-            .map(|(_, state)| state.count)
-            .sum()
+            .filter(|((uid, _), _)| *uid == owner_uid)
+            .flat_map(|(_, instances)| instances.iter())
+            .filter(|instance| required_level <= 0 || instance.level == required_level)
+            .count() as i32
     }
 
+    fn allocate_uid(&mut self) -> i64 {
+        let uid = self.next_uid;
+        self.next_uid += 1;
+        uid
+    }
+
+    fn add_with_limit(
+        &mut self,
+        source_uid: i64,
+        target_uid: i64,
+        summoned_id: i32,
+        count: i32,
+        level: i32,
+        max_count: i32,
+    ) -> Vec<SummonApplyResult> {
+        if source_uid == 0 || summoned_id == 0 || count <= 0 || max_count <= 0 {
+            return Vec::new();
+        }
+        let key = (source_uid, summoned_id);
+        let existing = self.active.get(&key).map(Vec::len).unwrap_or_default();
+        let to_add = (max_count as usize)
+            .saturating_sub(existing)
+            .min(count as usize);
+        if to_add == 0 {
+            return Vec::new();
+        }
+        let level = level.max(1);
+        let mut added = Vec::with_capacity(to_add);
+        for _ in 0..to_add {
+            let uid = self.allocate_uid();
+            self.active
+                .entry(key)
+                .or_default()
+                .push(SummonInstance { uid, level });
+            added.push(SummonApplyResult {
+                target_uid,
+                summoned_id,
+                level,
+                uid,
+                from_uid: source_uid,
+                delta: 0,
+            });
+        }
+        added
+    }
+
+    fn remove_matching(
+        &mut self,
+        source_uid: i64,
+        summoned_id: i32,
+        required_level: i32,
+        count: i32,
+    ) -> Vec<SummonApplyResult> {
+        let key = (source_uid, summoned_id);
+        let Some(instances) = self.active.get_mut(&key) else {
+            return Vec::new();
+        };
+        let limit = if count <= 0 {
+            usize::MAX
+        } else {
+            count as usize
+        };
+        let mut removed = Vec::new();
+        let mut retained = Vec::with_capacity(instances.len());
+        for instance in instances.drain(..) {
+            if removed.len() < limit && (required_level <= 0 || instance.level == required_level) {
+                removed.push(SummonApplyResult {
+                    target_uid: source_uid,
+                    summoned_id,
+                    level: instance.level,
+                    uid: instance.uid,
+                    from_uid: source_uid,
+                    delta: 0,
+                });
+            } else {
+                retained.push(instance);
+            }
+        }
+        if retained.is_empty() {
+            self.active.remove(&key);
+        } else {
+            *instances = retained;
+        }
+        removed
+    }
+
+    #[cfg(test)]
     pub fn add(
         &mut self,
         source_uid: i64,
@@ -195,42 +365,40 @@ impl SummonManager {
         count: i32,
         level: i32,
     ) -> Vec<SummonApplyResult> {
-        if source_uid == 0 || summoned_id == 0 || count <= 0 {
-            return Vec::new();
-        }
-        let key = (source_uid, summoned_id);
-        if let Some(current) = self.active.get_mut(&key) {
-            current.count = current.count.max(count);
-            current.level = current.level.max(level.max(1));
-            return Vec::new();
-        }
-        self.active.insert(
-            key,
-            SummonState {
-                count,
-                level: level.max(1),
-            },
-        );
-        vec![SummonApplyResult {
-            target_uid,
-            summoned_id,
-            level: level.max(1),
-            uid: summoned_lane(summoned_id) as i64,
-            from_uid: source_uid,
-        }]
+        let max_count = crate::catalog::BattleCatalog::try_global()
+            .map(|catalog| catalog.summoned_max_count(summoned_id))
+            .unwrap_or(1);
+        self.add_with_limit(source_uid, target_uid, summoned_id, count, level, max_count)
     }
 
+    #[cfg(test)]
     pub fn change_level(
         &mut self,
         source_uid: i64,
         summoned_id: i32,
         level: i32,
     ) -> Option<SummonApplyResult> {
-        let state = self.active.get_mut(&(source_uid, summoned_id))?;
-        state.level = level.max(0);
-        Some(result(source_uid, summoned_id, state.level))
+        let max_level = crate::catalog::BattleCatalog::try_global()
+            .map(|catalog| catalog.summoned_max_level(summoned_id))
+            .unwrap_or(i32::MAX);
+        let target_level = level.clamp(0, max_level);
+        let instance = self
+            .active
+            .get_mut(&(source_uid, summoned_id))?
+            .first_mut()?;
+        let delta = target_level - instance.level;
+        instance.level = target_level;
+        Some(SummonApplyResult {
+            target_uid: source_uid,
+            summoned_id,
+            level: target_level,
+            uid: instance.uid,
+            from_uid: source_uid,
+            delta,
+        })
     }
 
+    #[cfg(test)]
     pub fn add_level(
         &mut self,
         source_uid: i64,
@@ -240,32 +408,31 @@ impl SummonManager {
         if delta == 0 {
             return None;
         }
-        let state = self.active.get_mut(&(source_uid, summoned_id))?;
-        state.level = (state.level + delta).max(0);
-        Some(result(source_uid, summoned_id, state.level))
+        let max_level = crate::catalog::BattleCatalog::try_global()
+            .map(|catalog| catalog.summoned_max_level(summoned_id))
+            .unwrap_or(i32::MAX);
+        let instance = self
+            .active
+            .get_mut(&(source_uid, summoned_id))?
+            .first_mut()?;
+        let next = instance.level.saturating_add(delta).clamp(0, max_level);
+        let applied_delta = next - instance.level;
+        instance.level = next;
+        Some(SummonApplyResult {
+            target_uid: source_uid,
+            summoned_id,
+            level: next,
+            uid: instance.uid,
+            from_uid: source_uid,
+            delta: applied_delta,
+        })
     }
 
+    #[cfg(test)]
     pub fn remove(&mut self, source_uid: i64, summoned_id: i32, count: i32) -> bool {
-        let key = (source_uid, summoned_id);
-        let Some(state) = self.active.get_mut(&key) else {
-            return false;
-        };
-        if count <= 0 || state.count <= count {
-            self.active.remove(&key);
-        } else {
-            state.count -= count;
-        }
-        true
-    }
-}
-
-fn result(source_uid: i64, summoned_id: i32, level: i32) -> SummonApplyResult {
-    SummonApplyResult {
-        target_uid: source_uid,
-        summoned_id,
-        level,
-        uid: summoned_lane(summoned_id) as i64,
-        from_uid: source_uid,
+        !self
+            .remove_matching(source_uid, summoned_id, 0, count)
+            .is_empty()
     }
 }
 
