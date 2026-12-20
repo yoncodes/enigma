@@ -87,6 +87,11 @@ pub fn rule_ops(
         return Some(Vec::new());
     }
     let occurrences = u32::try_from(stacks).ok()?;
+    let grants_burn = managers
+        .buff
+        .definition_features(buff_id)
+        .iter()
+        .any(|feature| super::is_kind(feature, super::registry::BuffActKind::Burn));
     let mut ops = Vec::new();
     for target_uid in target_uids
         .expect("skill-action branch has targets")
@@ -94,24 +99,35 @@ pub fn rule_ops(
         .copied()
         .filter(|target_uid| *target_uid != 0)
     {
-        ops.push(super::BuffActRuleOp::causing(RuleOp::Command(
-            BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-                origin,
-                source_uid,
-                target_uid,
-                buff_id,
-                amount: None,
-                occurrences,
-                child_uid_reservations: 0,
-            })),
-        )));
-        ops.push(super::BuffActRuleOp::causing(RuleOp::BuffActTrigger(
-            crate::engine::manager::buff::BuffActTriggerResult {
-                target_uid: source_uid,
-                buff_id: subscriber.buff_id,
-                buff_act_id: subscriber.key.definition.opcode,
-            },
-        )));
+        let grant = RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid,
+            target_uid,
+            buff_id,
+            amount: None,
+            occurrences,
+            child_uid_reservations: 0,
+        })));
+        if grants_burn {
+            ops.push(super::BuffActRuleOp::causing(grant));
+            ops.push(super::BuffActRuleOp::causing(RuleOp::BuffActTrigger(
+                crate::engine::manager::buff::BuffActTriggerResult {
+                    target_uid: source_uid,
+                    buff_id: subscriber.buff_id,
+                    buff_act_id: subscriber.key.definition.opcode,
+                },
+            )));
+        } else {
+            ops.push(super::BuffActRuleOp::subscriber_from_applier(
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+                    source_uid,
+                    sonettobuf::effect_type_enum::EffectType::None as i32,
+                    subscriber.buff_id,
+                    origin.key.opcode,
+                )),
+            ));
+            ops.push(super::BuffActRuleOp::subscriber_from_applier(grant));
+        }
     }
     Some(ops)
 }
