@@ -1316,6 +1316,7 @@ fn per_buff_type_layer_is_an_exact_static_multiplier() {
             type_ids: vec![31280114],
             layers_per_repeat: 1,
             max_repeats: 100,
+            sum_targets: false,
         })
     );
     assert_eq!(
@@ -1337,6 +1338,7 @@ fn post_hit_buff_layer_conversion_keeps_its_repeat_cap() {
             type_ids: vec![31100147],
             layers_per_repeat: 1,
             max_repeats: 3,
+            sum_targets: false,
         })
     );
     assert_eq!(
@@ -1344,6 +1346,37 @@ fn post_hit_buff_layer_conversion_keeps_its_repeat_cap() {
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,
             phase: Some(SkillPhase::AfterHit),
+        })
+    );
+}
+
+#[test]
+fn per_self_team_buff_type_layer_routes_round_start_and_after_damage() {
+    assert_eq!(
+        parse(
+            519208,
+            "PerSelfTeamHasBuffTypeLayer",
+            &["1".into(), "4150001".into()]
+        ),
+        Some(ParsedConditionKind::PerBuffTypeLayer {
+            type_ids: vec![4150001],
+            layers_per_repeat: 1,
+            max_repeats: i32::MAX,
+            sum_targets: true,
+        })
+    );
+    assert_eq!(
+        find_key(519208, "PerSelfTeamHasBuffTypeLayer").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        })
+    );
+    assert_eq!(
+        find_key(519101, "PerSelfTeamHasBuffTypeLayer").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::RoundStart,
+            phase: None,
         })
     );
 }

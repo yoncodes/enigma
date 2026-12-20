@@ -158,8 +158,15 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::PerBuffTypeLayer {
             type_ids,
             layers_per_repeat,
+            sum_targets,
             ..
-        } => buff::per_buff_type_layer(type_ids, layers_per_repeat, condition_targets, managers),
+        } => buff::per_buff_type_layer(
+            type_ids,
+            layers_per_repeat,
+            *sum_targets,
+            condition_targets,
+            managers,
+        ),
         ParsedConditionKind::BuffStatusCount {
             status_ids,
             compare,

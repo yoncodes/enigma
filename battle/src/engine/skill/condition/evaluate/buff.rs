@@ -234,12 +234,13 @@ pub(super) fn enemy_highest_buff_type_count(
 pub(super) fn per_buff_type_layer(
     type_ids: &[i32],
     layers_per_repeat: &i32,
+    sum_targets: bool,
     condition_targets: &[i64],
     managers: Option<&BattleManagers>,
 ) -> bool {
     managers
         .and_then(|managers| {
-            super::super::buff::holder_layers(type_ids, condition_targets, managers)
+            super::super::buff::holder_layers(type_ids, condition_targets, managers, sum_targets)
         })
         .is_some_and(|count| count >= *layers_per_repeat)
 }

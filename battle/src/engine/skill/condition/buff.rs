@@ -190,6 +190,23 @@ pub fn per_type_layer(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCond
         layers_per_repeat,
         max_repeats,
         type_ids: parse_buff_ids(std::slice::from_ref(type_ids))?,
+        sum_targets: false,
+    })
+}
+
+pub fn per_team_type_layer(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [layers_per_repeat, type_ids] = raw_args else {
+        return None;
+    };
+    let layers_per_repeat = layers_per_repeat.parse().ok()?;
+    if layers_per_repeat <= 0 {
+        return None;
+    }
+    Some(ParsedConditionKind::PerBuffTypeLayer {
+        layers_per_repeat,
+        max_repeats: i32::MAX,
+        type_ids: parse_buff_ids(std::slice::from_ref(type_ids))?,
+        sum_targets: true,
     })
 }
 
@@ -734,8 +751,10 @@ pub fn per_type_layer_count(
                 type_ids,
                 layers_per_repeat,
                 max_repeats,
+                sum_targets,
             } => {
-                let count = holder_layers(type_ids, targets, managers).unwrap_or_default();
+                let count =
+                    holder_layers(type_ids, targets, managers, *sum_targets).unwrap_or_default();
                 Some((count / layers_per_repeat).min(*max_repeats))
             }
             _ => None,
@@ -748,7 +767,21 @@ pub(super) fn holder_layers(
     type_ids: &[i32],
     targets: &[i64],
     managers: &BattleManagers,
+    sum_targets: bool,
 ) -> Option<i32> {
+    if sum_targets {
+        return (!targets.is_empty()).then(|| {
+            targets
+                .iter()
+                .map(|holder| {
+                    type_ids
+                        .iter()
+                        .map(|id| managers.buff.buff_type_amount(*holder, *id))
+                        .sum::<i32>()
+                })
+                .sum()
+        });
+    }
     let [holder] = targets else {
         return None;
     };
@@ -763,7 +796,9 @@ pub(super) fn holder_layers(
 pub(crate) fn reads_one_holder(conditions: &[ParsedCondition]) -> bool {
     fn reads(kind: &ParsedConditionKind) -> bool {
         match kind {
-            ParsedConditionKind::PerBuffTypeLayer { .. } => true,
+            ParsedConditionKind::PerBuffTypeLayer {
+                sum_targets: false, ..
+            } => true,
             ParsedConditionKind::Not(condition) => reads(condition),
             ParsedConditionKind::Any(branches) => {
                 branches.iter().any(|branch| reads_one_holder(branch))

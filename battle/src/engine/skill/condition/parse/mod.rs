@@ -124,6 +124,7 @@ pub enum ParsedConditionKind {
         type_ids: Vec<i32>,
         layers_per_repeat: i32,
         max_repeats: i32,
+        sum_targets: bool,
     },
     BuffStatusCount {
         status_ids: Vec<i32>,
