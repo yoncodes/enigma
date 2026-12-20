@@ -984,3 +984,43 @@ fn additional_damage_buff_predicates_subscribe_in_additional_damage() {
         );
     }
 }
+
+#[test]
+fn type_id_buff_count_predicate_requires_entity_died_driver() {
+    init_config();
+    let db = config::configs::get();
+
+    let route = ConditionRoute::compile(
+        &parse_conditions(db, "17&535#105300115#25"),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        route.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(17, "TeammateDead"),
+            event: EventKind::EntityDied,
+            phase: None,
+        }))
+    );
+
+    for raw in ["535#110120104#3", "49#110080101&535#110080102#1"] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MissingConditionDriver {
+                condition: DefinitionKey::new(535, "TypeIdBuffCountMoreThan"),
+                event: EventKind::EntityDied,
+            }),
+            "{raw}"
+        );
+    }
+
+    assert!(matches!(
+        ConditionRoute::compile(
+            &parse_conditions(db, "17&535#105300115#0"),
+            Default::default(),
+        ),
+        Err(RouteError::MalformedConditionArguments { condition, .. })
+            if condition == DefinitionKey::new(535, "TypeIdBuffCountMoreThan")
+    ));
+}

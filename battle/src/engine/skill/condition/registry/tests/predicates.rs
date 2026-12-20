@@ -1529,3 +1529,38 @@ fn active_device_group_gate_keeps_its_exact_after_hit_route() {
     );
     assert!(find_key(794209, "DeviceSkillIndex").is_none());
 }
+
+#[test]
+fn entity_died_type_id_buff_count_predicate_keeps_strict_grammar_and_driver_requirement() {
+    let definition = find_key(535, "TypeIdBuffCountMoreThan").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert!(definition.dependencies.is_empty());
+    assert!(definition.strict_arguments);
+    assert_eq!(
+        definition.required_event_driver,
+        Some(EventKind::EntityDied)
+    );
+    assert_eq!(
+        parse(
+            535,
+            "TypeIdBuffCountMoreThan",
+            &["105300115".into(), "25".into()],
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![105300115],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 25,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["105300115".into()],
+        vec!["0".into(), "25".into()],
+        vec!["105300115".into(), "0".into()],
+        vec!["105300115,105300116".into(), "25".into()],
+        vec!["105300115".into(), "25".into(), "1".into()],
+    ] {
+        assert_eq!(parse(535, "TypeIdBuffCountMoreThan", &invalid), None);
+    }
+    assert!(find_key(535, "HasTypeIdBuffMoreThan").is_none());
+}
