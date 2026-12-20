@@ -145,6 +145,18 @@ pub(super) fn drain_skill(
         if let Some(path) = frame_path.as_deref() {
             prepend(queue, state.take_followup_cleanup(path));
         }
+        if attack_has_no_target
+            && managers.wave.has_next_wave()
+            && let Some(refund) = invocation.refund_rule_progress
+        {
+            managers.bank_rule_progress(
+                refund.owner_uid,
+                refund.instance_uid,
+                refund.key,
+                refund.threshold,
+                refund.threshold,
+            );
+        }
         cancel_invocation_progress(managers, state, frame_path.as_ref(), &invocation);
         return Ok(());
     }

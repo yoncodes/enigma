@@ -87,6 +87,41 @@ fn unrelated_extra_action_bloodtithe_gain_advances_the_threshold_skill() {
     ));
 }
 
+#[test]
+fn round_start_setup_emits_zero_delta_threshold_check() {
+    let feature = crate::engine::manager::buff::ActiveBuffFeature {
+        owner_uid: 20,
+        source_uid: 20,
+        buff_uid: 1,
+        buff_id: 31200184,
+        amount: 1,
+        team_type: 1,
+        owner_alive: true,
+        act_type: "BloodValueUseSkill".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "1009#31200124#6#31200192".to_owned(),
+        values: vec![1009, 31200124, 6, 31200192],
+    };
+    let key = DefinitionKey::new(1009, "BloodValueUseSkill");
+    let ops = setup_rule_ops(&managers(true), &feature, key).unwrap();
+    let [RuleOp::Command(BattleCommand::ThresholdSkill(command))] = ops.as_slice() else {
+        panic!("expected threshold skill setup command, got {ops:?}");
+    };
+    assert_eq!(command.delta, 0);
+    assert_eq!(command.threshold, 6000);
+    assert_eq!(command.invocation.plan.skill_id, 31200192);
+    assert_eq!(
+        command.invocation.start,
+        crate::engine::skill::action::SkillStart::Immediate
+    );
+    assert!(
+        setup_rule_ops(&managers(false), &feature, key)
+            .unwrap()
+            .is_empty()
+    );
+}
+
 fn subscriber() -> BuffActSubscriber {
     BuffActSubscriber {
         owner_uid: 20,

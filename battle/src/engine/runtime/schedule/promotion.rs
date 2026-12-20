@@ -67,24 +67,28 @@ pub(super) fn settle_reaction_cycles(
         context,
         Window::AfterReaction(&defeated),
     )?;
-    if let Some(phase) = result
-        .frames
-        .last_mut()
-        .filter(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions))
-    {
+    if let Some(frame) = result.frames.last_mut().filter(|frame| {
+        matches!(
+            frame.owner,
+            FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
+                | FrameOwner::BuffAct { .. }
+        )
+    }) {
         result.outcomes.extend(next.outcomes);
         result.events.extend(next.events);
         let children = next
             .frames
             .into_iter()
             .map(|frame| FrameItem::Child(Box::new(frame)));
-        if let Some(child_items) = phase.items.iter_mut().rev().find_map(|item| match item {
-            FrameItem::Child(child) => Some(&mut child.items),
-            _ => None,
-        }) {
+        if frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
+            && let Some(child_items) = frame.items.iter_mut().rev().find_map(|item| match item {
+                FrameItem::Child(child) => Some(&mut child.items),
+                _ => None,
+            })
+        {
             child_items.extend(children);
         } else {
-            phase.items.extend(children);
+            frame.items.extend(children);
         }
     } else {
         append(result, next);

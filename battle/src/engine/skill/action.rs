@@ -292,6 +292,7 @@ pub struct SkillInvocation {
     pub start: SkillStart,
     /// Exact rule whose progress resumes when this cast starts.
     pub release_progress: Option<super::rule::ConfiguredRuleKey>,
+    pub(crate) refund_rule_progress: Option<RuleProgressRefund>,
     /// Hand settlement owned by this generated action's start.
     pub action_hand_settlement: Option<CommandOrigin>,
     pub card_enchants: Vec<i32>,
@@ -345,6 +346,14 @@ pub(crate) struct BuffActRoundCap {
     pub limit: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RuleProgressRefund {
+    pub owner_uid: i64,
+    pub instance_uid: i64,
+    pub key: DefinitionKey,
+    pub threshold: i32,
+}
+
 impl From<SkillRequest> for SkillInvocation {
     fn from(plan: SkillRequest) -> Self {
         Self {
@@ -373,6 +382,7 @@ impl From<SkillRequest> for SkillInvocation {
             converted_incantation: false,
             start: SkillStart::Immediate,
             release_progress: None,
+            refund_rule_progress: None,
             action_hand_settlement: None,
             card_enchants: Vec::new(),
             recorded_skill: None,

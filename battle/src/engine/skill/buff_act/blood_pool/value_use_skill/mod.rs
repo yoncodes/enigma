@@ -77,5 +77,36 @@ pub fn rule_ops(
     ))])
 }
 
+pub fn setup_rule_ops(
+    managers: &BattleManagers,
+    feature: &crate::engine::manager::buff::ActiveBuffFeature,
+    key: crate::engine::skill::rule::DefinitionKey,
+) -> Option<Vec<RuleOp>> {
+    let [_, required_buff_id, threshold, skill_id] = feature.values.as_slice() else {
+        return None;
+    };
+    if !managers
+        .buff
+        .has_buff_id_or_type(feature.owner_uid, *required_buff_id)
+    {
+        return Some(Vec::new());
+    }
+    let invocation: crate::engine::skill::action::SkillInvocation = SkillRequest {
+        source_uid: feature.owner_uid,
+        skill_id: *skill_id,
+    }
+    .into();
+    Some(vec![RuleOp::Command(BattleCommand::ThresholdSkill(
+        Box::new(ThresholdSkillCommand {
+            owner_uid: feature.owner_uid,
+            buff_uid: feature.buff_uid,
+            key,
+            threshold: threshold.saturating_mul(1000),
+            delta: 0,
+            invocation,
+        }),
+    ))])
+}
+
 #[cfg(test)]
 mod tests;

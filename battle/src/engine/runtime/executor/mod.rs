@@ -395,8 +395,16 @@ pub(crate) fn execute_rule_op(
                 command.threshold,
                 command.delta,
             );
+            let mut invocation = command.invocation;
+            invocation.refund_rule_progress =
+                Some(crate::engine::skill::action::RuleProgressRefund {
+                    owner_uid: command.owner_uid,
+                    instance_uid: command.buff_uid,
+                    key: command.key,
+                    threshold: command.threshold,
+                });
             Ok(RuleOutcome::ThresholdSkills(
-                (0..repeats).map(|_| command.invocation.clone()).collect(),
+                (0..repeats).map(|_| invocation.clone()).collect(),
             ))
         }
         RuleOp::Command(BattleCommand::NuoDiKa(command)) => Ok(RuleOutcome::NuoDiKa(

@@ -111,6 +111,7 @@ pub(super) fn run_round_start_before_duration(
                     determinism,
                     context,
                     &pending_owner_uids,
+                    policy.settle_round_start_reaction_cycles,
                 )?,
             );
             continue;

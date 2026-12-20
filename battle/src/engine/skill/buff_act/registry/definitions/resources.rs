@@ -45,7 +45,9 @@ buff_act_definitions! {
     (1007, "AttrOnlyCalDamageReplaceAttr") => AttrOnlyCalDamageReplaceAttr,
         attack_replacement: buff_act::attr_only_cal_damage_replace_attr_ad_creator::skill_attack_replacement, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1007, "AttrOnlyCalDamageReplaceAttr"), &[EffectType::None as i32]));
     (1009, "BloodValueUseSkill") => BloodValueUseSkill, event: EventKind::GaugeChanged,
+        setup: [RoundStart(-2)],
         runtime: |context| buff_act::blood_pool::value_use_skill::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        setup_handler: |context| buff_act::blood_pool::value_use_skill::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.key),
         supports: buff_act::blood_pool::value_use_skill::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1009, "BloodValueUseSkill"), &[EffectType::None as i32]));
     (1010, "DyingHealDisperse1") => DyingHealDisperse1,
         runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),

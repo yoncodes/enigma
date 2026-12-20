@@ -36,6 +36,7 @@ pub(super) fn run_round_start_side_clock(
     determinism: &mut RoundDeterminism,
     context: TargetContext,
     owner_uids: &[i64],
+    settle_reaction_cycles: bool,
 ) -> Result<DrainResult, DrainError> {
     const SETUP: &[(SetupStage, i32)] = &[(SetupStage::RoundStart, -1)];
     let mut result = drain::run_skill_setup_schedule(
@@ -44,18 +45,40 @@ pub(super) fn run_round_start_side_clock(
         Some(owner_uids),
         drain::SetupFrameContainer::Standalone,
     )?;
-    let timers = duration_snapshot(managers, &[crate::engine::fight::rules::ATTACKER_SIDE_UID]);
-    append(
-        &mut result,
-        drain::run(
+    let mut pre_clock = drain::run_buff_act_setup_stage_for_owners(
+        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+        SetupStage::RoundStart,
+        -2,
+        owner_uids,
+    )?;
+    if settle_reaction_cycles {
+        super::promotion::settle_reaction_cycles(
             managers,
             pool,
             catalog,
             determinism,
             context,
-            duration_advance_rule(effect_time::ROUND_START_INITIAL_DURATION, &timers),
-        )?,
-    );
+            &mut pre_clock,
+        )?;
+    }
+    let timers = duration_snapshot(managers, &[crate::engine::fight::rules::ATTACKER_SIDE_UID]);
+    let clock = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        duration_advance_rule(effect_time::ROUND_START_INITIAL_DURATION, &timers),
+    )?;
+    if pre_clock.frames.is_empty() {
+        append(&mut result, pre_clock);
+        append(&mut result, clock);
+    } else {
+        let mut phase = begin_round_phase(RoundPhase::RoundStartSettlement);
+        append_round_phase(&mut phase, pre_clock);
+        append_round_phase(&mut phase, clock);
+        append(&mut result, phase);
+    }
     append(
         &mut result,
         drain::run_buff_act_setup_schedule_for_owners_in_round_phase(
