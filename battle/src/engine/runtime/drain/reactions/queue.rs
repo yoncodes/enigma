@@ -473,6 +473,9 @@ pub(in crate::engine::runtime::drain) fn reaction_counterparty(
     if crate::engine::fight::rules::is_side_uid(target_uid) {
         return Some(source_uid);
     }
+    if crate::engine::fight::rules::is_side_uid(source_uid) {
+        return Some(target_uid);
+    }
     if owner_uid == source_uid {
         Some(target_uid)
     } else if owner_uid == target_uid {
