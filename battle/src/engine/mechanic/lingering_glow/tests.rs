@@ -799,6 +799,115 @@ fn ready_cast_prefers_boss_enemy_when_target_buff_stacks_tie() {
     );
 }
 
+#[test]
+fn ready_cast_breaks_non_boss_target_buff_ties_by_lowest_current_hp() {
+    use crate::engine::{
+        manager::BattleManagers,
+        skill::{
+            effect::SkillEffectCatalog, rule::output::RuleOp, subscriber::BuffActSubscriber,
+            target::TargetPool,
+        },
+    };
+    use sonettobuf::{BuffActInfo, BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+
+    let fight = Fight {
+        version: Some(7),
+        battle_id: Some(9000303),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(1001),
+                    buff_id: Some(313400054),
+                    from_uid: Some(10),
+                    act_info: vec![BuffActInfo {
+                        act_id: Some(1050),
+                        param: vec![150],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    model_id: Some(900030302),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(91_155),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    model_id: Some(900030301),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(65_535),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let origin =
+        buff_act::feature_command_origin(&feature(10, 1, 20, 31340003, "HeatScaleTag", vec![1052]))
+            .unwrap();
+    managers
+        .execute_gauge(GaugeCommand::new(
+            origin,
+            key(1),
+            GaugeOperation::Enable { max: Some(750) },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(
+            GaugeCommand::new(origin, key(1), GaugeOperation::ChangeValue { delta: 150 })
+                .with_progress_raw_delta(150_000),
+        )
+        .unwrap();
+    let use_skill = BuffActSubscriber {
+        owner_uid: 10,
+        source_uid: 10,
+        buff_uid: 1001,
+        buff_id: 313400054,
+        amount: 1,
+        team_type: 1,
+        owner_alive: true,
+        key: crate::engine::event::subscription::SubscriptionKey::new(
+            crate::engine::event::kind::EventKind::AllyAction,
+            crate::engine::skill::rule::DefinitionKey::new(1050, "HeatScaleUseSkill"),
+        ),
+        act_type: "HeatScaleUseSkill".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "1050#150000#111,222,333#31340001#10#31340002#-50000".to_owned(),
+        args: vec![150_000],
+    };
+
+    managers.buff.add(&managers.hp, 10, -2, 31340001, 4);
+    managers.buff.add(&managers.hp, 10, -4, 31340001, 4);
+
+    let cast =
+        ready_cast_rule_ops(&managers, &pool, &SkillEffectCatalog::default(), &use_skill).unwrap();
+    assert!(matches!(
+        cast.outputs.last(),
+        Some(RuleOp::Skill(invocation))
+            if invocation.target == crate::engine::skill::action::SkillTarget::Explicit(-4)
+    ));
+}
+
 fn feature(
     owner_uid: i64,
     team_type: i32,

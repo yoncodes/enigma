@@ -444,13 +444,18 @@ pub fn ready_cast_rule_ops(
     .into();
     if let Some(target_buff_id) = selected.target_buff_id {
         let mut best_target = None;
-        let mut best_key: Option<(i32, bool)> = None;
+        let mut best_key: Option<(i32, bool, std::cmp::Reverse<i32>)> = None;
         for enemy in pool.field_enemies(subscriber.owner_uid) {
-            if managers.hp.current(enemy.uid) <= 0 {
+            let current_hp = managers.hp.current(enemy.uid);
+            if current_hp <= 0 {
                 continue;
             }
             let layers = managers.buff.id_or_type_layer(enemy.uid, target_buff_id);
-            let key = (layers, pool.is_boss_model(enemy.model_id));
+            let key = (
+                layers,
+                pool.is_boss_model(enemy.model_id),
+                std::cmp::Reverse(current_hp),
+            );
             if best_key.is_none_or(|best| key > best) {
                 best_key = Some(key);
                 best_target = Some(enemy.uid);
