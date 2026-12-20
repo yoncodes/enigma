@@ -1039,9 +1039,14 @@ fn dreamscape_active_skill_condition_runs_after_hit() {
 
 #[test]
 fn immediate_buff_type_threshold_observes_add_and_update() {
+    let definition = find_key(51213999, "HasTypeIdBuffMoreThan").unwrap();
     assert_eq!(
-        find_key(51213999, "HasTypeIdBuffMoreThan").map(|definition| definition.dependencies),
-        Some(&[EventKind::BuffAdded, EventKind::BuffChanged][..])
+        definition.dependencies,
+        &[EventKind::BuffAdded, EventKind::BuffChanged][..]
+    );
+    assert_eq!(
+        definition.reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
     );
 }
 
