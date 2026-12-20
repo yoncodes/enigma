@@ -92,7 +92,7 @@ pub(super) fn replace_buff2_ops(
             context
                 .managers
                 .buff
-                .buff_id_amount(context.target_uid, *buff_id)
+                .buff_id_or_type_amount(context.target_uid, *buff_id)
         })
         .sum::<i32>()
         / threshold;

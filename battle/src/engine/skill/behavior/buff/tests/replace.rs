@@ -136,6 +136,79 @@ fn replace_buff2_compiles_to_one_grant_without_consuming_sources() {
 }
 
 #[test]
+fn replace_buff2_counts_upgraded_source_buffs_sharing_base_type_id() {
+    crate::test_support::init_config();
+    for (sources, replacement, held_a, held_b) in [
+        ("31140111,31140112", 31140143, 31140113, 31140114),
+        ("311401111,311401121", 311401431, 311401131, 311401141),
+    ] {
+        let behavior = ParsedBehavior::from_spec(
+            crate::engine::skill::behavior::classify::BehaviorSpec::new(60176, "ReplaceBuff2"),
+            vec![replacement, 10, 2],
+            vec![
+                sources.into(),
+                replacement.to_string(),
+                "10".into(),
+                "2".into(),
+            ],
+        );
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(1),
+                            buff_id: Some(held_a),
+                            layer: Some(12),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(2),
+                            buff_id: Some(held_b),
+                            layer: Some(9),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        let ops = super::super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 11,
+                source_team: 1,
+                target_uid: 11,
+                active_skill_id: 0,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &TargetPool::default(),
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+        let [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))] = ops.as_slice()
+        else {
+            panic!("expected one buff grant for {sources}");
+        };
+        assert_eq!((grant.buff_id, grant.amount), (replacement, Some(2)));
+        managers.execute_buff(BuffCommand::Grant(*grant)).unwrap();
+        assert_eq!(managers.buff.buff_id_amount(11, replacement), 2);
+    }
+}
+
+#[test]
 fn replace_buff_uses_the_configured_counter_threshold_and_manager_transaction() {
     crate::test_support::init_config();
     let behavior = ParsedBehavior::from_spec(
