@@ -697,7 +697,7 @@ fn ultimate_triggers_recognize_active_configured_assist_ultimates() {
         (-2, 12310016, SkillExecutionMode::Active, false),
         (10, 12310012, SkillExecutionMode::Active, false),
     ] {
-        for opcode in [25201, 25210] {
+        for opcode in [25201, 25203, 25210] {
             let condition = exact_condition(opcode, "UseExSkill", &[]);
             assert_eq!(
                 condition_matches(

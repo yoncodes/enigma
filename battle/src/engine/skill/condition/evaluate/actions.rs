@@ -159,7 +159,8 @@ pub(super) fn use_ex_skill(
     context: TargetContext,
 ) -> bool {
     (*slot == 0 || context.active_skill_slot == *slot)
-        && card_ultimate(source_uid, pool, managers, context)
+        && (card_ultimate(source_uid, pool, managers, context)
+            || active_assist_ultimate(action_owner(source_uid, context), managers, pool, context))
 }
 
 pub(super) fn action_ultimate(
