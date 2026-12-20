@@ -987,3 +987,90 @@ fn terminal_commit_keeps_winner_reactions_and_completes_the_current_action() {
         BattleEvent::BattleTerminalCommitted { .. } | BattleEvent::SkillAction(_)
     )));
 }
+
+#[test]
+fn teammate_dead_ignores_observers_felled_in_the_same_aoe_batch() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 100, Vec::new())],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 1, vec![101]),
+                entity(-2, 1, vec![101]),
+                entity(-3, 500, vec![101]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut teammate_dead_slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![2], Vec::new()),
+        TargetRequest::self_only(),
+    );
+    teammate_dead_slot.conditions = vec![ParsedCondition {
+        opcode: 17,
+        type_name: "TeammateDead".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(17, "TeammateDead", &[]).unwrap(),
+        raw_args: Vec::new(),
+    }];
+    teammate_dead_slot.compiled_route =
+        ConditionRoute::compile(&teammate_dead_slot.conditions, Default::default());
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 101,
+        slots: vec![teammate_dead_slot],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 200,
+        slots: Vec::new(),
+    });
+    catalog.insert_damage_rate(200, 1_000);
+    catalog.insert_logic_target(200, 202);
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut attack: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 200,
+    }
+    .into();
+    attack.mode = SkillExecutionMode::Active;
+    attack.target = SkillTarget::Explicit(-1);
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(attack)],
+    )
+    .unwrap();
+
+    let reacted_owners = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::ExPointChanged(change) => Some(change.source_uid),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(reacted_owners, vec![-3, -3]);
+}

@@ -476,6 +476,7 @@ pub(super) fn condition_kind_matches(
             context.runtime_target_uid != 0
                 && context.runtime_target_uid != source_uid
                 && pool.entity(source_uid).is_some()
+                && managers.is_none_or(|managers| managers.hp.current(source_uid) > 0)
                 && pool.source_is_attacker(source_uid)
                     == pool.source_is_attacker(context.runtime_target_uid)
         }
