@@ -355,7 +355,7 @@ fn configured_ultimate_kind_applies_only_to_the_current_ultimate() {
                 key: DefinitionKey::new(100012, "EzioBigSkillWeapon2"),
             },
             target_uid: 10,
-            ultimate_kind: ExtraSkillKind::ExtraAction,
+            effect: EntitySkillEffect::UltimateKind(ExtraSkillKind::ExtraAction),
         })
         .unwrap();
 

@@ -502,7 +502,9 @@ fn entity_ultimate_kind_overrides_the_catalog_for_only_that_ultimate() {
                 key: DefinitionKey::new(100012, "EzioBigSkillWeapon2"),
             },
             target_uid: 10,
-            ultimate_kind: ExtraSkillKind::ExtraAction,
+            effect: crate::engine::manager::entity::EntitySkillEffect::UltimateKind(
+                ExtraSkillKind::ExtraAction,
+            ),
         })
         .unwrap();
     let pool = TargetPool::from_fight(&fight);

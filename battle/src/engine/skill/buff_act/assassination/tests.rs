@@ -398,3 +398,60 @@ fn active_field_stack_grants_are_unique_per_target_and_commit_through_buff_manag
     assert_eq!(managers.buff.max_id_or_type_layer(-1, 31240121), 2);
     assert_eq!(managers.buff.max_id_or_type_layer(-2, 31240121), 1);
 }
+
+#[test]
+fn weapon3_suppresses_assassination_final_damage_while_preserving_assassination_flag() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    technic: Some(1_106),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    technic: Some(184),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let unsuppressed = target_modifier(&managers, 10, -1, true, None, None);
+    assert!(unsuppressed.assassinate);
+    assert_eq!(unsuppressed.final_damage_bonus, 450);
+
+    managers
+        .execute_entity_skill(crate::engine::manager::entity::EntitySkillCommand {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(100013, "EzioBigSkillWeapon3"),
+            },
+            target_uid: 10,
+            effect:
+                crate::engine::manager::entity::EntitySkillEffect::RedirectAssassinationToGenesis,
+        })
+        .unwrap();
+
+    let suppressed = target_modifier(&managers, 10, -1, true, None, None);
+    assert!(suppressed.assassinate);
+    assert_eq!(suppressed.final_damage_bonus, 0);
+}

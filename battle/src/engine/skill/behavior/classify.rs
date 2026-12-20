@@ -266,6 +266,7 @@ pub enum BehaviorKind {
     CreateQteEnergy,
     ReplaceQteSkill,
     SkillRateUpByQteActionCount,
+    UltimateWeapon3,
     Unknown,
 }
 

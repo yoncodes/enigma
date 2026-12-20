@@ -62,10 +62,16 @@ pub struct EntityCommand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntitySkillEffect {
+    UltimateKind(ExtraSkillKind),
+    RedirectAssassinationToGenesis,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EntitySkillCommand {
     pub origin: CommandOrigin,
     pub target_uid: i64,
-    pub ultimate_kind: ExtraSkillKind,
+    pub effect: EntitySkillEffect,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -119,6 +125,7 @@ pub struct EntityManager {
     passive_sources: HashMap<i64, HashMap<i32, PassiveSourceKind>>,
     battle_rule_passives: HashMap<i32, Vec<i32>>,
     ultimate_kinds: HashMap<i64, ExtraSkillKind>,
+    assassination_genesis_redirect: std::collections::HashSet<i64>,
     qte_skill_use_counts: HashMap<i64, i32>,
     next_special_uid: i64,
     pending_defender_entries: Vec<i64>,
@@ -270,6 +277,7 @@ impl EntityManager {
             passive_sources,
             battle_rule_passives: HashMap::new(),
             ultimate_kinds: HashMap::new(),
+            assassination_genesis_redirect: std::collections::HashSet::new(),
             qte_skill_use_counts: HashMap::new(),
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
             pending_defender_entries: Vec::new(),
@@ -596,11 +604,19 @@ impl EntityManager {
             .identities
             .get(&command.target_uid)
             .ok_or(EntityCommandError::MissingSource)?;
-        if entity.ex_skill.unwrap_or_default() <= 0 {
-            return Err(EntityCommandError::InvalidCommand);
+        match command.effect {
+            EntitySkillEffect::UltimateKind(ultimate_kind) => {
+                if entity.ex_skill.unwrap_or_default() <= 0 {
+                    return Err(EntityCommandError::InvalidCommand);
+                }
+                self.ultimate_kinds
+                    .insert(command.target_uid, ultimate_kind);
+            }
+            EntitySkillEffect::RedirectAssassinationToGenesis => {
+                self.assassination_genesis_redirect
+                    .insert(command.target_uid);
+            }
         }
-        self.ultimate_kinds
-            .insert(command.target_uid, command.ultimate_kind);
         Ok(())
     }
 
@@ -672,6 +688,10 @@ impl EntityManager {
         (entity.ex_skill == Some(skill_id))
             .then(|| self.ultimate_kinds.get(&uid).copied())
             .flatten()
+    }
+
+    pub(crate) fn assassination_redirects_to_genesis(&self, uid: i64) -> bool {
+        self.assassination_genesis_redirect.contains(&uid)
     }
 
     pub(crate) fn team_type(&self, uid: i64) -> Option<i32> {

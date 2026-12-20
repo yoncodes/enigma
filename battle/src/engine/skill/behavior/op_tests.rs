@@ -166,8 +166,10 @@ fn exact_ultimate_kind_definition_emits_entity_owned_state() {
             ops.as_slice(),
             [RuleOp::Command(BattleCommand::EntitySkill(command))]
                 if command.target_uid == 10
-                    && command.ultimate_kind
-                        == crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction
+                    && command.effect
+                        == crate::engine::manager::entity::EntitySkillEffect::UltimateKind(
+                            crate::engine::skill::condition::extra::ExtraSkillKind::ExtraAction,
+                        )
                     && command.origin.key
                         == crate::engine::skill::rule::DefinitionKey::new(
                             100012,
@@ -177,4 +179,61 @@ fn exact_ultimate_kind_definition_emits_entity_owned_state() {
     ));
     assert!(registry::find_key(100012, "EzioBigSkillWeapon2").is_some());
     assert!(registry::find_key(100012, "EzioReuse").is_none());
+
+    let weapon3 = ParsedBehavior::new(
+        100013,
+        "EzioBigSkillWeapon3",
+        vec![7, 135, 7200, 10, 255, 20],
+    );
+    assert!(matches!(
+        rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 0,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &weapon3,
+        ),
+        Some(ops) if matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::EntitySkill(command))]
+                if command.target_uid == 10
+                    && command.effect
+                        == crate::engine::manager::entity::EntitySkillEffect::RedirectAssassinationToGenesis
+                    && command.origin.key
+                        == crate::engine::skill::rule::DefinitionKey::new(
+                            100013,
+                            "EzioBigSkillWeapon3",
+                        )
+        )
+    ));
+    assert!(registry::find_key(100013, "EzioBigSkillWeapon3").is_some());
+    let malformed_weapon3 = ParsedBehavior::new(100013, "EzioBigSkillWeapon3", vec![7, 0]);
+    assert!(
+        rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 0,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &malformed_weapon3,
+        )
+        .is_none()
+    );
 }
