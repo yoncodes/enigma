@@ -199,7 +199,7 @@ buff_act_definitions! {
         supports: buff_act::damage_not_more_than::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(510, "DamageNotMoreThan"), &[EffectType::Damagenotmorethan as i32]));
     (509, "ImmunityExpointChange") => MoxieReductionImmunity,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(509, "ImmunityExpointChange"), &[EffectType::None as i32]));
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(509, "ImmunityExpointChange"), &[EffectType::Immunityexpointchange as i32]));
     (518, "AddToTarget") => AddToTarget,
         scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
         supports: |_| true;
