@@ -124,11 +124,18 @@ impl EffectPacket {
             if let Some(reason) = Self::buff_delete_reason(removed) {
                 effects.push(reason);
             }
-            effects.push(Self::buff_delete(removed));
-            if let Some(shield) = changes
+            let shield = changes
                 .shield_removed
                 .iter()
-                .find(|shield| shield.buff_uid == removed.buff.uid.unwrap_or_default())
+                .find(|shield| shield.buff_uid == removed.buff.uid.unwrap_or_default());
+            if change.added.is_some()
+                && let Some(shield) = shield
+            {
+                effects.push(Self::shield_delete(shield.target_uid, shield.value));
+            }
+            effects.push(Self::buff_delete(removed));
+            if change.added.is_none()
+                && let Some(shield) = shield
             {
                 effects.push(Self::shield_delete(shield.target_uid, shield.value));
             }

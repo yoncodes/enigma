@@ -156,18 +156,29 @@ impl BattleManagers {
             .map(|removed| removed.target_uid)
             .collect::<std::collections::HashSet<_>>()
         {
-            if !self.buff.has_status(target_uid, buff::BuffStatus::Shield) {
+            let removed_shield_uid = changes.change.removed.iter().find_map(|removed| {
+                if removed.target_uid != target_uid {
+                    return None;
+                }
+                let buff_id = removed.buff.buff_id?;
+                (self.catalog().buff_status(buff_id)? == buff::BuffStatus::Shield)
+                    .then_some(removed.buff.uid)
+                    .flatten()
+            });
+            let replaced_by_new_shield = removed_shield_uid.is_some()
+                && changes.change.added.as_ref().is_some_and(|added| {
+                    added.target_uid == target_uid
+                        && added
+                            .buff
+                            .buff_id
+                            .and_then(|buff_id| self.catalog().buff_status(buff_id))
+                            == Some(buff::BuffStatus::Shield)
+                });
+            if !self.buff.has_status(target_uid, buff::BuffStatus::Shield) || replaced_by_new_shield
+            {
                 let value = self.hp.shield(target_uid);
                 if value > 0
-                    && let Some(buff_uid) = changes.change.removed.iter().find_map(|removed| {
-                        if removed.target_uid != target_uid {
-                            return None;
-                        }
-                        let buff_id = removed.buff.buff_id?;
-                        (self.catalog().buff_status(buff_id)? == buff::BuffStatus::Shield)
-                            .then_some(removed.buff.uid)
-                            .flatten()
-                    })
+                    && let Some(buff_uid) = removed_shield_uid
                 {
                     changes.shield_removed.push(buff::BuffShieldRemoveResult {
                         target_uid,

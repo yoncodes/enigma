@@ -978,3 +978,71 @@ fn depleted_team_shared_shield_removes_its_exact_carrier_before_reseed() {
     let reseeded = BattleManagers::seeded(&fight);
     assert!(!reseeded.buff.has_buff_id(1, 31430144));
 }
+
+#[test]
+fn replacing_shield_buff_via_buff_grant_emits_shield_removed() {
+    use crate::engine::manager::buff;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                shield_value: Some(34_813),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1010),
+                    buff_id: Some(4130045),
+                    from_uid: Some(-2),
+                    duration: Some(3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let changes = managers
+        .execute_buff(buff::BuffCommand::Grant(buff::BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: -2,
+            target_uid: -2,
+            buff_id: 2130033,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert_eq!(
+        changes.shield_removed,
+        vec![buff::BuffShieldRemoveResult {
+            target_uid: -2,
+            buff_uid: 1010,
+            value: 34_813,
+        }]
+    );
+    assert_eq!(managers.hp.shield(-2), 0);
+    let effect_types = crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&changes)
+        .into_iter()
+        .filter_map(|effect| effect.effect_type)
+        .take(3)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        effect_types,
+        vec![
+            sonettobuf::effect_type_enum::EffectType::Shielddel as i32,
+            sonettobuf::effect_type_enum::EffectType::Buffdel as i32,
+            sonettobuf::effect_type_enum::EffectType::Buffadd as i32,
+        ]
+    );
+}
