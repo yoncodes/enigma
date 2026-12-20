@@ -333,11 +333,12 @@ impl BuffDefinition {
 
     pub(super) fn command_owns_attribute_refresh_markers(&self) -> bool {
         self.has_initial_state_refresh_projection()
-            || (self
-                .features
-                .iter()
-                .any(|feature| feature.kind == Some(BuffActKind::RealHarmFix))
-                && !self.features.iter().any(mutates_max_hp))
+            || (self.features.iter().any(|feature| {
+                matches!(
+                    feature.kind,
+                    Some(BuffActKind::RealHarmFix | BuffActKind::RealHurtFix)
+                )
+            }) && !self.features.iter().any(mutates_max_hp))
     }
 
     fn has_initial_state_refresh_projection(&self) -> bool {
