@@ -1243,3 +1243,91 @@ fn v7_round_start_merges_round_start_and_buff_gate_passives_in_passive_order() {
         .collect();
     assert_eq!(buff_gate_containers, vec![vec![31430172, 31430144]]);
 }
+
+#[test]
+fn round_start_duration_updates_follow_shifted_entity_positions() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(31460124),
+                        from_uid: Some(10),
+                        duration: Some(3),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    position: Some(2),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(101),
+                        buff_id: Some(31460124),
+                        from_uid: Some(20),
+                        duration: Some(3),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    managers
+        .execute_move_back(crate::engine::manager::entity::position::MoveBackCommand {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+                key: crate::engine::skill::rule::DefinitionKey::new(1000, "MoveBack"),
+            },
+            target_uid: 10,
+        })
+        .unwrap();
+
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&started.steps.frames).unwrap();
+    let updated_targets = steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
+        })
+        .filter_map(|effect| effect.target_id)
+        .collect::<Vec<_>>();
+    assert_eq!(updated_targets, vec![20, 10]);
+}

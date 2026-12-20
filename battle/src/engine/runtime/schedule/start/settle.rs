@@ -253,13 +253,14 @@ fn settle_round_start_with_cues(
     // These mechanics are the first actions of the next round, even though they are projected in
     // the preceding BeginRound reply. Their reactions use the next round's fresh quotas.
     managers.begin_reaction_round();
-    let mut owner_uids = pool
+    let live_pool = pool.runtime_view(managers);
+    let mut owner_uids = live_pool
         .attacker_main
         .iter()
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
-    owner_uids.extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
+    owner_uids.extend(live_pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     let setup_owner_uids = round_start_setup_owner_uids(&owner_uids, 1);
     let round_start_duration_snapshot = duration_snapshot(managers, &owner_uids);
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
@@ -272,14 +273,14 @@ fn settle_round_start_with_cues(
         );
     }
     let defender_round_start_owner_uids = if policy.include_defender_round_start_owners {
-        let mut defender_owner_uids = pool
+        let mut defender_owner_uids = live_pool
             .defender_main
             .iter()
             .filter(|entity| managers.hp.current(entity.uid) > 0)
             .map(|entity| entity.uid)
             .collect::<Vec<_>>();
         defender_owner_uids
-            .extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
+            .extend(live_pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
         round_start_setup_owner_uids(&defender_owner_uids, 2)
     } else {
         Vec::new()
