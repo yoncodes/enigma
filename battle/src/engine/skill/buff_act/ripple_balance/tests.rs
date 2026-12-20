@@ -134,14 +134,23 @@ fn ripple_negates_smaller_hits_and_breaks_on_an_equal_hit() {
         [800]
     );
 
-    managers.hp.add_shield(10, 30, 30);
-    assert!(matches!(
-        managers.execute_rule_hp(hit(10, 800)),
-        Err(HpCommandError::UnsupportedRippleInteraction(10))
-    ));
-    assert_eq!(managers.hp.current(10), 10_000);
-    assert_eq!(managers.hp.shield(10), 30);
-    managers.hp.absorb_shield(10, 30);
+    let mut shielded = managers.clone();
+    shielded.hp.add_shield(10, 30, 30);
+    let shielded_immune = shielded.execute_rule_hp(hit(10, 799)).unwrap();
+    assert!(shielded_immune.changes.hp.is_none());
+    assert_eq!(shielded.hp.current(10), 10_000);
+    assert_eq!(shielded.hp.shield(10), 30);
+    assert_eq!(
+        shielded.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [800]
+    );
+
+    let shielded_break = shielded.execute_rule_hp(hit(10, 800)).unwrap();
+    assert_eq!(shielded_break.before_hp_markers.len(), 1);
+    assert_eq!(shielded_break.changes.hp.unwrap().delta, -530);
+    assert_eq!(shielded.hp.current(10), 9_470);
+    assert_eq!(shielded.hp.shield(10), 0);
+    assert!(shielded.buff.snapshot(10, 100).is_none());
 
     assert!(
         managers

@@ -141,11 +141,10 @@ fn other_mitigation(
 ) -> bool {
     let uid = hit.target_uid;
     let active = |kind| managers.buff.has_buff_act_kind(uid, kind);
-    hp.shield(uid) > 0
-        || managers
-            .team_shared_shield_for_hit(hp, uid, target_count, shared_values)
-            .and_then(|shield| shield.absorption(hit.amount))
-            .is_some()
+    managers
+        .team_shared_shield_for_hit(hp, uid, target_count, shared_values)
+        .and_then(|shield| shield.absorption(hit.amount))
+        .is_some()
         || (active(BuffActKind::ShareHurt)
             && buff_act::share_hurt::plan(&managers.buff, hp, &managers.entity, hit, share_spent)
                 .is_some())
