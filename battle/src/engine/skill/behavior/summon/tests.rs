@@ -339,3 +339,73 @@ fn summon_is_a_valid_noop_at_the_configured_combat_capacity() {
         assert!(ops.is_empty());
     }
 }
+
+#[test]
+fn add_summoned_reserves_child_buff_uids_only_outside_v7_shared_lane() {
+    let behavior = ParsedBehavior::new(40009, "AddSummoned", vec![15001, 1, 1]);
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+
+    let v6_managers = BattleManagers::seeded(&Fight {
+        version: Some(6),
+        ..Default::default()
+    });
+    let v6_ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: -5,
+            source_team: 2,
+            target_uid: -5,
+            active_skill_id: 6302111,
+            transfer_count: 1,
+            event: None,
+            managers: &v6_managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    assert!(matches!(
+        v6_ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Summon(_)),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::ReserveChildUids(
+                BuffChildUidReservation {
+                    target_uid: -5,
+                    count: 1,
+                    ..
+                }
+            )))
+        ]
+    ));
+
+    let v7_managers = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        ..Default::default()
+    });
+    let v7_ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: -5,
+            source_team: 2,
+            target_uid: -5,
+            active_skill_id: 6302111,
+            transfer_count: 1,
+            event: None,
+            managers: &v7_managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    assert!(matches!(
+        v7_ops.as_slice(),
+        [RuleOp::Command(BattleCommand::Summon(_))]
+    ));
+}

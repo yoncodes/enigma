@@ -150,7 +150,9 @@ impl BehaviorHandler for Handler {
         }
         let summon = rule_op(context.source_uid, context.target_uid, behavior)?;
         let mut ops = vec![summon];
-        if behavior.spec.kind == BehaviorKind::AddSummoned {
+        if behavior.spec.kind == BehaviorKind::AddSummoned
+            && !context.managers.buff.uses_shared_uid_lane()
+        {
             let count = summoned_lane(behavior.arg(0)?);
             if count > 0 {
                 ops.push(RuleOp::Command(BattleCommand::Buff(

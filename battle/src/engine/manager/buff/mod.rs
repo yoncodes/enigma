@@ -179,7 +179,7 @@ impl BuffManager {
         self.catalog_data
     }
 
-    pub(super) fn uses_shared_uid_lane(&self) -> bool {
+    pub(crate) fn uses_shared_uid_lane(&self) -> bool {
         uid::uses_shared_lane(self.fight_version)
     }
 
