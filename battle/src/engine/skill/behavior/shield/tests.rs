@@ -298,3 +298,81 @@ fn supply_shield_60183_preserves_existing_carrier_duration() {
     assert_eq!(managers.buff.snapshot(10, 50).unwrap().duration, Some(1));
     assert_eq!(managers.hp.shield(10), 3_000);
 }
+
+#[test]
+fn supply_shield_60118_scales_from_current_hp_and_stacks_on_existing_shield() {
+    crate::test_support::init_config();
+    let behavior = ParsedBehavior::new(60118, "SupplyShield", vec![6305008, 100, 500, 2000]);
+    let mut managers = BattleManagers::seeded(&sonettobuf::Fight {
+        defender: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(-5),
+                team_type: Some(2),
+                current_hp: Some(218_589),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_002_573),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let initial = ShieldCommand {
+        origin: CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Behavior,
+            key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+        },
+        source_uid: -5,
+        target_uid: -5,
+        buff_id: 6305008,
+        attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
+        amount_attr: AttrId::Hp,
+        amount_rate: 1_000,
+        multiplier_bonus: None,
+        cap: ShieldCap::Attribute {
+            attr: AttrId::Hp,
+            rate: 1_000,
+        },
+        scope: ShieldScope::Entity,
+        carrier_uid: ShieldCarrierUid::Definition,
+        carrier_duration: ShieldCarrierDuration::Preserve,
+    };
+    let seeded = crate::engine::manager::shield::execute(&mut managers, initial).unwrap();
+    assert!(seeded.buff.is_some());
+    assert_eq!(managers.hp.shield(-5), 1_002_573);
+
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: -5,
+            source_team: 2,
+            target_uid: -5,
+            active_skill_id: 6302142,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    let [RuleOp::Command(BattleCommand::Shield(command))] = ops.as_slice() else {
+        panic!("expected one shield command");
+    };
+    assert_eq!(command.amount_attr, AttrId::CurrentHp);
+
+    let changes = crate::engine::manager::shield::execute(&mut managers, *command).unwrap();
+    assert!(changes.buff.is_none());
+    assert_eq!(changes.hp.unwrap().shield_granted.unwrap().added, 109_294);
+    assert_eq!(managers.hp.shield(-5), 1_111_867);
+}
