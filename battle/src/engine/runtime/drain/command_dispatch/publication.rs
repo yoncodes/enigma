@@ -16,6 +16,7 @@ pub(super) struct Scope<'a> {
     pub(super) ancestor_reactive_skills: &'a [(i64, i32)],
     pub(super) fanout_output_owner: OutputOwner,
     pub(super) layer_halo_fanout_output_owner: OutputOwner,
+    pub(super) entry_halo_fanout: bool,
 }
 
 pub(super) fn record(
@@ -45,6 +46,7 @@ pub(super) fn record(
         ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
+        entry_halo_fanout,
         ..
     } = scope;
     if let RuleOutcome::SkillLifecycle(
@@ -69,14 +71,25 @@ pub(super) fn record(
     let (leading_fanout, fanout): (Vec<_>, Vec<_>) = fanout
         .into_iter()
         .partition(|fanout| fanout.precedes_carrier_change());
+    let mut adopted_event_rule = false;
     for fanout in leading_fanout {
         let parent = output_frame_path(layer_halo_fanout_output_owner, event_scope);
+        let fanout_path = allocate_fanout_frame(
+            &mut result.frames,
+            &parent,
+            &fanout,
+            frame_trigger(trigger),
+            entry_halo_fanout,
+            &mut adopted_event_rule,
+        );
         if fanout.allies.iter().all(|ally| ally.replaced.is_empty()) {
-            push_fanout(&mut result.frames, &parent, fanout, frame_trigger(trigger));
+            push_change(
+                &mut result.frames,
+                &fanout_path,
+                crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
+            );
             continue;
         }
-        let fanout_path =
-            push_fanout_frame(&mut result.frames, &parent, &fanout, frame_trigger(trigger));
         let mut lead = fanout;
         let allies = std::mem::take(&mut lead.allies);
         for ally in allies {
@@ -160,6 +173,17 @@ pub(super) fn record(
         }
     }
     for change in outcome.changes() {
+        if entry_halo_fanout
+            && matches!(
+                &change,
+                crate::engine::runtime::change::BattleChange::Buff(changes)
+                    if changes.change.added.is_none()
+                        && changes.change.removed.is_empty()
+                        && changes.change.refreshed.is_empty()
+            )
+        {
+            continue;
+        }
         let change = match (replacement, change) {
             (Some(parts), crate::engine::runtime::change::BattleChange::Buff(_)) => {
                 crate::engine::runtime::change::BattleChange::Buff(Box::new(parts.addition.clone()))
@@ -223,49 +247,61 @@ pub(super) fn record(
             );
         }
     }
+    let fanout_parent = output_frame_path(fanout_output_owner, event_scope);
     for fanout in fanout {
-        push_fanout(
+        let fanout_path = allocate_fanout_frame(
             &mut result.frames,
-            &output_frame_path(fanout_output_owner, event_scope),
-            fanout,
+            &fanout_parent,
+            &fanout,
             frame_trigger(trigger),
+            entry_halo_fanout,
+            &mut adopted_event_rule,
+        );
+        push_change(
+            &mut result.frames,
+            &fanout_path,
+            crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
         );
     }
 
     Ok(())
 }
 
-fn push_fanout_frame(
-    frames: &mut [SemanticFrame],
+fn allocate_fanout_frame(
+    frames: &mut Vec<SemanticFrame>,
     parent: &[usize],
     fanout: &crate::engine::manager::buff::BuffFanoutResult,
     trigger: FrameTrigger,
+    entry_halo_fanout: bool,
+    adopted_event_rule: &mut bool,
 ) -> Vec<usize> {
-    push_child(
-        frames,
-        parent,
-        FrameOwner::BuffRule {
-            emitter_uid: fanout.emitter_uid,
-            carrier_buff_uid: fanout.carrier_buff_uid,
-            carrier_buff_id: fanout.carrier_buff_id,
-            rule: fanout.rule,
-        },
-        trigger,
-    )
-}
-
-fn push_fanout(
-    frames: &mut [SemanticFrame],
-    parent: &[usize],
-    fanout: crate::engine::manager::buff::BuffFanoutResult,
-    trigger: FrameTrigger,
-) {
-    let fanout_path = push_fanout_frame(frames, parent, &fanout, trigger);
-    push_change(
-        frames,
-        &fanout_path,
-        crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
-    );
+    let owner = FrameOwner::BuffRule {
+        emitter_uid: fanout.emitter_uid,
+        carrier_buff_uid: fanout.carrier_buff_uid,
+        carrier_buff_id: fanout.carrier_buff_id,
+        rule: fanout.rule,
+    };
+    if entry_halo_fanout
+        && !*adopted_event_rule
+        && matches!(
+            crate::engine::runtime::record::frame_at(frames, parent),
+            frame if frame.owner == FrameOwner::EventRule && frame.items.is_empty()
+        )
+    {
+        *adopted_event_rule = true;
+        let frame = crate::engine::runtime::record::frame_mut(frames, parent);
+        frame.owner = owner;
+        frame.trigger = trigger;
+        parent.to_vec()
+    } else if *adopted_event_rule {
+        if parent.len() > 1 {
+            push_child(frames, &parent[..parent.len() - 1], owner, trigger)
+        } else {
+            push_root(frames, owner, trigger)
+        }
+    } else {
+        push_child(frames, parent, owner, trigger)
+    }
 }
 
 pub(super) struct ReleasedEvents<'a> {

@@ -898,14 +898,15 @@ fn entity_entry_fans_existing_halo_to_each_entrant() {
 
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 3);
-    let children = steps
-        .iter()
-        .flat_map(|step| &step.act_effect)
-        .filter_map(|effect| effect.fight_step.as_ref())
-        .collect::<Vec<_>>();
-    assert_eq!(children.len(), 3);
+    assert!(
+        steps
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .all(|effect| effect.fight_step.is_none()),
+        "entry halo fanout should adopt the empty EventRule frame rather than nesting a second FIGHTSTEP wrapper"
+    );
     assert_eq!(
-        children
+        steps
             .iter()
             .map(|step| (
                 step.from_id.unwrap(),
@@ -977,6 +978,38 @@ fn entity_entry_orders_halo_carriers_by_owner_uid() {
             .map(|fanout| (fanout.emitter_uid, fanout.added[0].buff.buff_id.unwrap()))
             .collect::<Vec<_>>(),
         [(-1, 109320111), (10, 31270413)]
+    );
+    assert_eq!(
+        result
+            .frames
+            .iter()
+            .filter(|frame| !frame.items.is_empty())
+            .map(|frame| match frame.owner {
+                FrameOwner::BuffRule { emitter_uid, .. } => emitter_uid,
+                ref other => panic!("expected sibling BuffRule root frame, got {other:?}"),
+            })
+            .collect::<Vec<_>>(),
+        vec![-1, 10]
+    );
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert!(
+        steps
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .all(|effect| effect.fight_step.is_none()),
+        "multiple entry halo fanouts should project as flat sibling steps"
+    );
+    assert_eq!(
+        steps
+            .iter()
+            .map(|step| (
+                step.from_id.unwrap(),
+                step.act_effect[0].target_id.unwrap(),
+                step.act_effect[0].effect_num.unwrap(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![(-1, -4, 109320111), (10, -4, 31270413)]
     );
 }
 

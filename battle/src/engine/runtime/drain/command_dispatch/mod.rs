@@ -447,6 +447,7 @@ pub(super) fn drain_command(
         ancestor_reactive_skills: &ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
+        entry_halo_fanout,
     };
     let publication::before::PreparedEvents {
         replacement,

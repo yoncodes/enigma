@@ -462,7 +462,10 @@ pub(crate) fn push_cues(frames: &mut Vec<SemanticFrame>, cues: impl IntoIterator
     });
 }
 
-fn frame_mut<'a>(frames: &'a mut [SemanticFrame], path: &[usize]) -> &'a mut SemanticFrame {
+pub(crate) fn frame_mut<'a>(
+    frames: &'a mut [SemanticFrame],
+    path: &[usize],
+) -> &'a mut SemanticFrame {
     let (&root, children) = path.split_first().expect("a frame path has a root");
     let mut frame = frames.get_mut(root).expect("frame root exists");
     for &child in children {
