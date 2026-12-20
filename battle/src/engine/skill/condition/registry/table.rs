@@ -282,7 +282,7 @@ condition_definitions! {
     [794103] "DeviceSkillIndex" => conduit::selected_group, setup_route(SetupStage::RoundStart, 1, &[]);
     [794107] "DeviceSkillIndex" => conduit::selected_group, in_independent_frame(event_trigger(EventKind::ActionQueueCommitted, None));
     [794210] "DeviceSkillIndex" => conduit::selected_group, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
-    [591 as HEALED_KEY] "None" => none::healed, event_target_observes(reaction_targets_owner(event_trigger(EventKind::HpHealed, None)));
+    [591 as HEALED_KEY] "None" => none::healed, event_target_observes(reaction_targets_owner(event_trigger(EventKind::HealResolved, None)));
     [592, 593] "None" => none::healed, event_trigger(EventKind::HpHealed, None);
     [41] "DamagePercentMoreThan" => hp::hit_damage_percent_more_than, attacked_skills(event_trigger(EventKind::TargetAttacked, None));
     [613026, 613403] "PerTeamEntityExitCount" => lifecycle::team_entity_exited, once_per_event_batch(after_settlement(reaction_targets_owner(event_trigger(EventKind::EntityDied, None))));

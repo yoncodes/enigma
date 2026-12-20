@@ -144,6 +144,9 @@ impl BehaviorHandler for ReceivedHealDamage {
         if !matches!(
             context.event,
             Some(BattleEvent::HpHealed { target_uid, .. }) if *target_uid == context.source_uid
+        ) && !matches!(
+            context.event,
+            Some(BattleEvent::HealResolved(heal)) if heal.target_uid == context.source_uid
         ) {
             return Some(Vec::new());
         }

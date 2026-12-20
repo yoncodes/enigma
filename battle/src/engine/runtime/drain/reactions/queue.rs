@@ -393,6 +393,7 @@ fn event_target(event: &BattleEvent) -> Option<i64> {
         BattleEvent::HpLost { target_uid, .. } | BattleEvent::HpHealed { target_uid, .. } => {
             Some(*target_uid)
         }
+        BattleEvent::HealResolved(heal) => Some(heal.target_uid),
         BattleEvent::Hit(hit) => Some(hit.target_uid),
         BattleEvent::EntityTransformed { target_uid, .. } => Some(*target_uid),
         BattleEvent::EntityDied(death) => Some(death.target_uid),
@@ -454,6 +455,7 @@ pub(in crate::engine::runtime::drain) fn reaction_counterparty(
             target_uid,
             ..
         } => (*source_uid, *target_uid),
+        BattleEvent::HealResolved(heal) => (heal.source_uid, heal.target_uid),
         BattleEvent::Hit(hit) => (hit.source_uid, hit.target_uid),
         BattleEvent::DamageShared {
             source_uid,

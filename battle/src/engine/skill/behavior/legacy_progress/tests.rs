@@ -405,7 +405,12 @@ fn healed_progress_change_grants_progress_up_to_round_limit() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
 
-    for expected in [&[6][..], &[6][..], &[6][..], &[][..]] {
+    for (amount, expected) in [
+        (100, &[6][..]),
+        (0, &[6][..]),
+        (0, &[6][..]),
+        (100, &[][..]),
+    ] {
         let result = drain::run_event(
             &mut managers,
             &pool,
@@ -415,15 +420,12 @@ fn healed_progress_change_grants_progress_up_to_round_limit() {
                 current_round: 1,
                 ..Default::default()
             },
-            BattleEvent::HpHealed {
-                origin: CommandOrigin {
-                    domain: RuleDomain::Behavior,
-                    key: DefinitionKey::new(20016, "Heal"),
-                },
+            BattleEvent::HealResolved(crate::engine::event::payload::HealResolvedEvent {
                 source_uid: 11,
                 target_uid: 10,
-                amount: 100,
-            },
+                amount,
+                cast: None,
+            }),
         )
         .unwrap();
         let gains = result
