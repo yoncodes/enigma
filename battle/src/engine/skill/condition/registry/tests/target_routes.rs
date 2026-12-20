@@ -1046,21 +1046,41 @@ fn round_start_broken_checks_keep_their_exact_priorities() {
 
 #[test]
 fn round_end_teammate_count_keeps_its_exact_scope_and_route() {
+    for opcode in [73301, 73302] {
+        assert_eq!(
+            parse(opcode, "TeammateAliveNum", &["0".into()]),
+            Some(ParsedConditionKind::EntityCount {
+                scope: super::super::super::parse::EntityCountScope::AliveOtherTeammates,
+                compare: ConditionCompare::Equal,
+                count: 0,
+            })
+        );
+        let definition = find_key(opcode, "TeammateAliveNum").unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Trigger {
+                event: EventKind::RoundEnd,
+                phase: None,
+            }
+        );
+    }
+}
+
+#[test]
+fn incoming_attack_teammate_alive_keeps_its_exact_modifier_route() {
     assert_eq!(
-        parse(73301, "TeammateAliveNum", &["0".into()]),
+        parse(24204, "TeammateAlive", &[]),
         Some(ParsedConditionKind::EntityCount {
-            scope: super::super::super::parse::EntityCountScope::AliveOtherTeammates,
-            compare: ConditionCompare::Equal,
-            count: 0,
+            scope: super::super::super::parse::EntityCountScope::LivingFieldTeammate,
+            compare: ConditionCompare::GreaterThanOrEqual,
+            count: 1,
         })
     );
-    let definition = find_key(73301, "TeammateAliveNum").unwrap();
+    let definition = find_key(24204, "TeammateAlive").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
     assert_eq!(
-        definition.role,
-        ConditionRole::Trigger {
-            event: EventKind::RoundEnd,
-            phase: None,
-        }
+        definition.attack_modifier_side,
+        Some(AttackModifierSide::IncomingTarget)
     );
 }
 
