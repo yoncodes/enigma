@@ -103,7 +103,7 @@ fn is_proven_buff_genesis_dot(
     origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
         && matches!(
             buff_act::registry::kind(origin.key.opcode, origin.key.type_name),
-            Some(BuffActKind::Dot | BuffActKind::DotNoLimit)
+            Some(BuffActKind::Dot | BuffActKind::DotNoLimit | BuffActKind::Poison)
         )
         && hurt.damage_from == hp::HurtDamageFromType::Buff
         && matches!(
