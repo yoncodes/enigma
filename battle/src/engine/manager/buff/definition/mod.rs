@@ -980,11 +980,14 @@ impl BuffDefinition {
             || self.capped_separate_copy_limit().is_some()
             || self.reapplies_consumable_charge()
             || (!self.uses_stack_layer()
-                && (!self.is_no_show || self.has_include_type(BuffIncludeType::ReapplyReserve))
-                && self.duration > 0
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
-                && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy))
+                && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
+                && (((!self.is_no_show || self.has_include_type(BuffIncludeType::ReapplyReserve))
+                    && self.duration > 0)
+                    || (self.has_include_type(BuffIncludeType::ReapplyReserve)
+                        && (!self.exclude_type_ids.is_empty()
+                            || !self.exclude_status_ids.is_empty()))))
     }
 
     pub(super) fn replaces_timed_rank(&self) -> bool {

@@ -1019,3 +1019,40 @@ fn reapply_reserve_poison_expands_explicit_count_as_separate_copies() {
     assert_eq!(second.buff.layer.unwrap_or_default(), 0);
     assert_eq!(manager.buff_id_amount(-1, 823100101), 2);
 }
+
+#[test]
+fn permanent_uncapped_reapply_reserve_buff_reapplies_as_separate_copy() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(23515).expect("Wither policy");
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::AddSeparateCopy);
+    assert_eq!(policy.lifetime.duration, 0);
+    assert_eq!(policy.same_type_capacity, None);
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let first = manager.add_replacing_excluded(&hp, -2, -2, 23515, 0);
+    let second = manager.add_replacing_excluded(&hp, -2, -2, 23515, 0);
+
+    let first_uid = first.added.expect("first Wither copy").buff.uid.unwrap();
+    let second_uid = second.added.expect("second Wither copy").buff.uid.unwrap();
+    assert_ne!(first_uid, second_uid);
+    assert!(second.removed.is_empty());
+    assert_eq!(manager.buff_id_amount(-2, 23515), 2);
+
+    let no_exclusions = BuffPolicy::for_buff_id(109330262).expect("passive marker policy");
+    assert_eq!(no_exclusions.storage, BuffStorage::Single);
+    assert_ne!(no_exclusions.on_duplicate, DuplicateGrant::AddSeparateCopy);
+
+    let permanent_halo = BuffPolicy::for_buff_id(312401441).expect("Way of Ares halo policy");
+    assert_eq!(permanent_halo.storage, BuffStorage::Single);
+    assert_ne!(permanent_halo.on_duplicate, DuplicateGrant::AddSeparateCopy);
+
+    let timed_reapply_reserve =
+        BuffPolicy::for_buff_id(421511).expect("timed hidden includeTypes=7 policy");
+    assert_eq!(timed_reapply_reserve.storage, BuffStorage::SeparateCopies);
+    assert_eq!(
+        timed_reapply_reserve.on_duplicate,
+        DuplicateGrant::AddSeparateCopy
+    );
+}
