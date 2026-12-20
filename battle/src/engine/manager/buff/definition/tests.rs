@@ -252,6 +252,28 @@ fn command_refresh_markers_keep_their_registered_owner() {
 }
 
 #[test]
+fn layer_type_dot_buffs_omit_dot_refresh_markers() {
+    crate::test_support::init_config();
+    let dot = sonettobuf::effect_type_enum::EffectType::Dot as i32;
+
+    let red_sparks = BuffDefinition::get(105_300_115).unwrap();
+    assert_eq!(red_sparks.command_add_wire_markers(), vec![dot]);
+    assert!(
+        red_sparks
+            .command_refresh_wire_markers(Some(crate::engine::event::kind::EventKind::BuffChanged))
+            .is_empty()
+    );
+    assert!(red_sparks.command_refresh_wire_markers(None).is_empty());
+
+    let dread = BuffDefinition::get(12_110_011).unwrap();
+    assert!(
+        dread
+            .command_refresh_wire_markers(Some(crate::engine::event::kind::EventKind::BuffChanged))
+            .contains(&dot)
+    );
+}
+
+#[test]
 fn initializes_common_params_for_stateful_buff_acts() {
     crate::test_support::init_config();
 
