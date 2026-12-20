@@ -74,11 +74,18 @@ pub(super) fn settle_reaction_cycles(
     {
         result.outcomes.extend(next.outcomes);
         result.events.extend(next.events);
-        phase.items.extend(
-            next.frames
-                .into_iter()
-                .map(|frame| FrameItem::Child(Box::new(frame))),
-        );
+        let children = next
+            .frames
+            .into_iter()
+            .map(|frame| FrameItem::Child(Box::new(frame)));
+        if let Some(child_items) = phase.items.iter_mut().rev().find_map(|item| match item {
+            FrameItem::Child(child) => Some(&mut child.items),
+            _ => None,
+        }) {
+            child_items.extend(children);
+        } else {
+            phase.items.extend(children);
+        }
     } else {
         append(result, next);
     }

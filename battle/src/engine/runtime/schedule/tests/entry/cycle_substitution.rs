@@ -598,8 +598,12 @@ fn v7_settles_cycle_to_sub_reaction_cycles_on_non_wave_round_start_kill() {
                 && frame.items.iter().any(|item| {
                     matches!(
                         item,
-                        FrameItem::Child(child)
-                            if child.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle)
+                        FrameItem::Child(cast)
+                            if cast.items.iter().any(|nested| matches!(
+                                nested,
+                                FrameItem::Child(child)
+                                    if child.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle)
+                            ))
                     )
                 })
         });
