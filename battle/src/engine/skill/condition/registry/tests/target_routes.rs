@@ -1153,7 +1153,7 @@ fn player_buff_gate_keeps_side_presence_and_exact_buff_identity() {
 }
 
 #[test]
-fn hopscotch_kill_count_uses_the_captured_after_hit_route() {
+fn hopscotch_kill_count_uses_the_captured_hit_passives_route() {
     assert_eq!(
         parse(992101, "PerKillNum", &["1".into()]),
         Some(ParsedConditionKind::PerKillCount { divisor: 1 })
@@ -1162,7 +1162,7 @@ fn hopscotch_kill_count_uses_the_captured_after_hit_route() {
         find_key(992101, "PerKillNum").map(|definition| definition.role),
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,
-            phase: Some(SkillPhase::AfterHit),
+            phase: Some(SkillPhase::HitPassives),
         })
     );
 }
