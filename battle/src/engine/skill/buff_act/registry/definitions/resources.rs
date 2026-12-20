@@ -87,7 +87,7 @@ buff_act_definitions! {
     (1025, "LifeAttackFixRate") => LifeAttackFixRate,
         effect_time_subscription: false,
         supports: buff_act::life_attack_fix_rate::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1025, "LifeAttackFixRate"), &[EffectType::None as i32]));
-    (1026, "CreateMaxHpAdditionalDamageAndRemove") => CreateMaxHpAdditionalDamageAndRemove, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1026, "CreateMaxHpAdditionalDamageAndRemove"), &[EffectType::None as i32]));
+    (1026, "CreateMaxHpAdditionalDamageAndRemove") => CreateMaxHpAdditionalDamageAndRemove, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(1026, "CreateMaxHpAdditionalDamageAndRemove"), &[EffectType::None as i32], &[EffectType::None as i32], &[]));
     (1027, "AddBuffByChargingTimes") => AddBuffByChargingTimes,
         runtime: |context| Some(buff_act::add_buff_by_charging_times::rule_ops(context.managers, context.pool, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1027, "AddBuffByChargingTimes"), &[EffectType::None as i32]));

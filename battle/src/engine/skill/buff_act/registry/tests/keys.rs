@@ -63,6 +63,19 @@ fn registry_requires_exact_id_and_type() {
     assert!(!has_destination(865, "AddPassiveSkills", &[0]));
     assert!(has_destination(933, "SubBuff", &[31260201]));
     assert!(!has_destination(933, "SubBuff", &[0]));
+    let max_hp_add_wire = find(1026, "CreateMaxHpAdditionalDamageAndRemove")
+        .unwrap()
+        .wire
+        .unwrap();
+    assert_eq!(
+        max_hp_add_wire.markers(super::super::super::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(
+        max_hp_add_wire
+            .markers(super::super::super::wire::WirePhase::Refresh)
+            .is_empty()
+    );
     assert!(find(1028, "AddToTarget").is_none());
     assert!(find(999, "RealDamageKill").is_none());
     let source_attribute = find(1152, "AttrFromEntityNoLayer").unwrap();
