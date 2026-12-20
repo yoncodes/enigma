@@ -94,6 +94,58 @@ fn death_reactions_run_subscriber_frames_before_side_frames() {
 }
 
 #[test]
+fn heal_resolved_runs_buff_acts_before_skill_reactions() {
+    let buff_act = BuffActSubscriber {
+        owner_uid: 10,
+        source_uid: 10,
+        buff_uid: 100,
+        buff_id: 31570001,
+        team_type: 1,
+        owner_alive: true,
+        amount: 1,
+        key: crate::engine::event::subscription::SubscriptionKey::new(
+            EventKind::HealResolved,
+            DefinitionKey::new(1154, "NarcissusHealToCounter"),
+        ),
+        act_type: "NarcissusHealToCounter".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        args: Vec::new(),
+        raw: String::new(),
+    };
+    let skill = SkillSubscriber {
+        owner_uid: 11,
+        skill_id: 6304901,
+        slot_index: Some(0),
+        key: crate::engine::event::subscription::SubscriptionKey::new(
+            EventKind::HealResolved,
+            DefinitionKey::new(591, "None"),
+        ),
+    };
+    let passes = ordered_subscriber_passes(
+        subscriber::EventSubscribers {
+            skills: vec![skill],
+            buff_acts: vec![buff_act],
+        },
+        &BattleEvent::HealResolved(crate::engine::event::payload::HealResolvedEvent {
+            source_uid: 10,
+            target_uid: 11,
+            amount: 1000,
+            cast: None,
+            from_buff: false,
+        }),
+    );
+
+    assert_eq!(passes.len(), 2);
+    assert!(passes[0].skills.is_empty());
+    assert_eq!(passes[0].buff_acts.len(), 1);
+    assert_eq!(passes[0].buff_acts[0].key.definition.opcode, 1154);
+    assert_eq!(passes[1].skills.len(), 1);
+    assert_eq!(passes[1].skills[0].skill_id, 6304901);
+    assert!(passes[1].buff_acts.is_empty());
+}
+
+#[test]
 fn life_threshold_reactions_observe_only_their_own_hp_loss() {
     let subscriber = |owner_uid, condition, slot_index| SkillSubscriber {
         owner_uid,

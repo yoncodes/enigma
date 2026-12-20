@@ -321,6 +321,16 @@ fn ordered_subscriber_passes(
                 },
             ]
         }
+        BattleEvent::HealResolved(_) => vec![
+            subscriber::EventSubscribers {
+                skills: Vec::new(),
+                buff_acts: subscribers.buff_acts,
+            },
+            subscriber::EventSubscribers {
+                skills: subscribers.skills,
+                buff_acts: Vec::new(),
+            },
+        ],
         _ => vec![subscribers],
     }
 }
