@@ -688,3 +688,89 @@ fn cycle_to_sub_defers_card_cleanup_when_defeated_exceed_initial_reserves() {
     );
     assert!(crate::engine::mechanic::reserve_cycle::has_pending_promotion(&managers, -4, 2));
 }
+
+#[test]
+fn v7_immediate_reserve_promotion_settles_cycle_to_sub_in_event_rule_cast() {
+    crate::test_support::init_config();
+    let battle_catalog = crate::engine::runtime::BattleCatalog::new(config::configs::get());
+    let defender = |uid, pos, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(120393512),
+        position: Some(pos),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        buffs: if current_hp == 0 {
+            vec![sonettobuf::BuffInfo {
+                uid: Some(1000 - uid),
+                buff_id: Some(9260001),
+                from_uid: Some(uid),
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
+        },
+        ..Default::default()
+    };
+    let run_for_version = |version| {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![defender(-1, 1, 100), defender(-2, 2, 0)],
+                sub_entitys: vec![defender(-5, 5, 100)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded_with_catalog(
+            battle_catalog,
+            &fight,
+            FightVersion::declared(fight.version).unwrap_or_default(),
+        )
+        .unwrap();
+        let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+        let drained = drain::run_command_group(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::ImmediateReservePromotion],
+        )
+        .unwrap();
+        let has_cycle = drained.frames.iter().any(|frame| {
+            frame.items.iter().any(|item| {
+                matches!(
+                    item,
+                    FrameItem::Child(child)
+                        if child.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle)
+                )
+            })
+        });
+        (
+            has_cycle,
+            managers.entity.roster_lane(-2),
+            managers.entity.roster_lane(-5),
+        )
+    };
+    assert_eq!(
+        run_for_version(7),
+        (true, Some(RosterLane::Inactive), Some(RosterLane::Main))
+    );
+    assert_eq!(
+        run_for_version(6),
+        (false, Some(RosterLane::Main), Some(RosterLane::Reserve))
+    );
+}

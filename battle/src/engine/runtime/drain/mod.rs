@@ -437,19 +437,47 @@ fn drain_state_queue(
                     .or(parent_path.as_deref())
                     .expect("action-boundary promotion keeps its action frame");
                 let promotions = managers.promote_immediate_reserves();
-                if promotions.is_empty() {
+                let (mut promoted, attach_path) = if !promotions.is_empty() {
+                    (
+                        crate::engine::runtime::schedule::run_promotions(
+                            base_pool,
+                            managers,
+                            catalog,
+                            determinism,
+                            context,
+                            &promotions,
+                        )?,
+                        parent_path,
+                    )
+                } else if managers.fight_version()
+                    == crate::engine::fight::versions::FightVersion::V7
+                    && result.frames.get(parent_path[0]).is_some_and(|root| {
+                        matches!(root.owner, FrameOwner::EventRule | FrameOwner::Command)
+                    })
+                {
+                    let cycle_parent = if parent_path.len() > 1 {
+                        &parent_path[..parent_path.len() - 1]
+                    } else {
+                        parent_path
+                    };
+                    (
+                        crate::engine::runtime::schedule::run_cycles(
+                            managers,
+                            base_pool,
+                            catalog,
+                            determinism,
+                            context,
+                        )?,
+                        cycle_parent,
+                    )
+                } else {
+                    continue;
+                };
+                if promoted.frames.is_empty() {
                     continue;
                 }
-                let mut promoted = crate::engine::runtime::schedule::run_promotions(
-                    base_pool,
-                    managers,
-                    catalog,
-                    determinism,
-                    context,
-                    &promotions,
-                )?;
                 for frame in promoted.frames.drain(..) {
-                    push_frame_child(&mut result.frames, parent_path, frame);
+                    push_frame_child(&mut result.frames, attach_path, frame);
                 }
                 result.outcomes.append(&mut promoted.outcomes);
                 result.events.append(&mut promoted.events);
