@@ -224,7 +224,9 @@ impl HpManager {
     pub fn add_shield(&mut self, uid: i64, amount: i32, max: i32) -> ShieldGain {
         let shield = &mut self.shields.entry(uid).or_default().value;
         let before = *shield;
-        *shield = before.saturating_add(amount.max(0)).min(max.max(0));
+        *shield = before
+            .saturating_add(amount.max(0))
+            .min(max.max(before).max(0));
         ShieldGain {
             target_uid: uid,
             before,

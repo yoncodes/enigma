@@ -599,6 +599,13 @@ fn shield_gain_reports_the_added_value_and_keeps_the_total() {
 
     assert_eq!(change.added, 40);
     assert_eq!(change.after, 140);
+
+    let weaker = hp.add_shield(10, 80, 80);
+
+    assert_eq!(weaker.before, 140);
+    assert_eq!(weaker.added, 0);
+    assert_eq!(weaker.after, 140);
+    assert_eq!(hp.shield(10), 140);
 }
 
 #[test]
