@@ -98,6 +98,23 @@ fn active_extra_action_after_damage_kind_keeps_its_exact_route() {
 }
 
 #[test]
+fn active_extra_action_predicate_kinds_626201_and_626203_parse_and_route() {
+    for opcode in [626201, 626203] {
+        assert_eq!(
+            parse(opcode, "ActionSkillExtraType", &["1,2,3".into()]),
+            Some(ParsedConditionKind::ExtraAction {
+                mode: super::super::super::extra::ExtraActionConditionMode::ActiveAction,
+                kinds: vec![1, 2, 3],
+            })
+        );
+        assert_eq!(
+            find_key(opcode, "ActionSkillExtraType").map(|definition| definition.role),
+            Some(ConditionRole::Predicate)
+        );
+    }
+}
+
+#[test]
 fn exact_life_less_uses_the_default_hp_lost_reaction_lane() {
     let definition = find_key(1, "LifeLess").unwrap();
 
