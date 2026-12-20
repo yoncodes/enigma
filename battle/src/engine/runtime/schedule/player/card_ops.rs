@@ -183,19 +183,16 @@ pub(super) fn run_player_card_ops(
             let skill_pays = crate::engine::skill::behavior::resource::assist_payment::spends_all(
                 catalog, skill_id, power.max,
             );
-            let prelude = (cost > 0 && !skill_pays)
-                .then(|| {
-                    RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
-                        origin: CARD_PLAY_ORIGIN,
-                        source_uid,
-                        target_uid: source_uid,
-                        power_id: PowerType::AssistBoss.id(),
-                        delta: -cost,
-                        effect_type: sonettobuf::effect_type_enum::EffectType::Powerchange as i32,
-                    })))
+            let assist_payment = (cost > 0 && !skill_pays).then(|| {
+                EurekaCommand::Change(EurekaChange {
+                    origin: CARD_PLAY_ORIGIN,
+                    source_uid,
+                    target_uid: source_uid,
+                    power_id: PowerType::AssistBoss.id(),
+                    delta: -cost,
+                    effect_type: sonettobuf::effect_type_enum::EffectType::Powerchange as i32,
                 })
-                .into_iter()
-                .collect();
+            });
             skills.push(QueuedPlayerAction {
                 skill: invocation,
                 source: PlayerActionSource::AssistBoss,
@@ -203,7 +200,8 @@ pub(super) fn run_player_card_ops(
                 grant_after_action: false,
                 composed_owners: Vec::new(),
                 before_rewards: std::mem::take(&mut pending_rewards),
-                prelude,
+                assist_payment,
+                prelude: Vec::new(),
             });
             continue;
         }
@@ -332,6 +330,7 @@ pub(super) fn run_player_card_ops(
                 grant_after_action: played.card.temp_card.unwrap_or_default(),
                 composed_owners: Vec::new(),
                 before_rewards: Vec::new(),
+                assist_payment: None,
                 prelude: Vec::new(),
             })
         }));
@@ -460,6 +459,7 @@ pub(super) fn run_player_card_ops(
             grant_after_action: false,
             composed_owners: Vec::new(),
             before_rewards: Vec::new(),
+            assist_payment: None,
             prelude: Vec::new(),
         })
     }));
@@ -549,6 +549,7 @@ pub(super) fn run_player_card_ops(
             grant_after_action,
             composed_owners,
             before_rewards,
+            assist_payment,
             prelude,
         } = queued;
         let is_card_action = source == PlayerActionSource::Card;
@@ -722,6 +723,7 @@ pub(super) fn run_player_card_ops(
                     grants_ex_point,
                     grant_after_action,
                     composition_rewards,
+                    assist_payment,
                     prelude,
                 },
             )?,

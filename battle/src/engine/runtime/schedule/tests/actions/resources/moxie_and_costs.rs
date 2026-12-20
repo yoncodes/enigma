@@ -46,6 +46,7 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             grants_ex_point: true,
             grant_after_action: false,
             composition_rewards: Vec::new(),
+            assist_payment: None,
             prelude: Vec::new(),
         },
     )
@@ -69,6 +70,7 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             grants_ex_point: true,
             grant_after_action: false,
             composition_rewards: Vec::new(),
+            assist_payment: None,
             prelude: Vec::new(),
         },
     ) {

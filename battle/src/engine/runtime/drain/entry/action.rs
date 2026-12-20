@@ -128,10 +128,12 @@ pub fn run_action(
     run_root_action(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         prelude,
-        action_cost.map(|cost| crate::engine::skill::action::ActionPayment {
-            cost,
-            composition: Vec::new(),
-        }),
+        action_cost.map(
+            |cost| crate::engine::skill::action::ActionPayment::ExPoint {
+                cost,
+                composition: Vec::new(),
+            },
+        ),
         invocation,
         RootAction::Standalone,
     )

@@ -88,6 +88,7 @@ pub(super) fn finish(
         );
         outputs.extend(super::super::payment::settle(
             invocation,
+            managers,
             execution,
             phase_completed,
             prepared,
@@ -345,9 +346,10 @@ pub(super) fn finish(
 
     if publishes_lifecycle && active_phase == Some(SkillPhase::SourceOpening) {
         let source_uid = invocation.plan.source_uid;
-        if managers
-            .card
-            .is_assist_action(source_uid, invocation.card_index)
+        if !execution.has_assist_payment()
+            && managers
+                .card
+                .is_assist_action(source_uid, invocation.card_index)
             && managers.assist_cooldown.starts_on_cast(source_uid)
         {
             outputs.push(SkillEmissionOp {

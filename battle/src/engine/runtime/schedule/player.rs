@@ -243,6 +243,7 @@ pub(super) struct QueuedPlayerAction {
     grant_after_action: bool,
     composed_owners: Vec<(i64, i32)>,
     before_rewards: Vec<(i64, i32)>,
+    assist_payment: Option<EurekaCommand>,
     prelude: Vec<RuleOp>,
 }
 
@@ -251,6 +252,7 @@ pub(super) struct ActiveActionRequest {
     pub(super) grants_ex_point: bool,
     pub(super) grant_after_action: bool,
     pub(super) composition_rewards: Vec<ExPointChange>,
+    pub(super) assist_payment: Option<EurekaCommand>,
     pub(super) prelude: Vec<RuleOp>,
 }
 
@@ -267,6 +269,7 @@ pub(super) fn run_active_action(
         grants_ex_point,
         grant_after_action,
         composition_rewards,
+        assist_payment,
         prelude,
     } = request;
     let mut result = DrainResult::default();
@@ -352,7 +355,7 @@ pub(super) fn run_active_action(
     let (composition_delta, payment) = if ultimate_moxie > 0 {
         (
             0,
-            Some(crate::engine::skill::action::ActionPayment {
+            Some(crate::engine::skill::action::ActionPayment::ExPoint {
                 cost: ExPointCommand::Spend(ExPointChange {
                     origin: CARD_PLAY_ORIGIN,
                     source_uid,
@@ -370,7 +373,7 @@ pub(super) fn run_active_action(
                 .into_iter()
                 .map(|change| change.delta)
                 .fold(0, i32::saturating_add),
-            None,
+            assist_payment.map(crate::engine::skill::action::ActionPayment::AssistPower),
         )
     };
     let pre_action_delta = composition_delta.saturating_add(

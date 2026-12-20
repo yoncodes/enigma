@@ -173,7 +173,7 @@ fn assert_moxie_spend(base_cost: i32) {
     invocation.target = SkillTarget::Explicit(-1);
     let mut execution = SkillExecution::with_payment(
         TargetContext::default(),
-        Some(crate::engine::skill::action::ActionPayment {
+        Some(crate::engine::skill::action::ActionPayment::ExPoint {
             cost: crate::engine::manager::ex_point::ExPointCommand::Spend(
                 crate::engine::manager::ex_point::ExPointChange {
                     origin: CommandOrigin {

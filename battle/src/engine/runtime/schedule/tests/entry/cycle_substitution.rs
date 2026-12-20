@@ -163,6 +163,7 @@ fn a_cycle_reserve_enters_after_the_action_without_promoting_ordinary_deaths() {
                 grants_ex_point: false,
                 grant_after_action: false,
                 composition_rewards: Vec::new(),
+                assist_payment: None,
                 prelude: Vec::new(),
             },
         )

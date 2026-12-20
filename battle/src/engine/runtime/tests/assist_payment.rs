@@ -220,3 +220,121 @@ fn authored_after_hit_assist_cost_is_paid_after_the_opening_buff() {
         0
     );
 }
+
+#[test]
+fn non_authored_assist_boss_cost_settles_after_before_action_passives() {
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(123),
+                passive_skill: vec![12310015, 12720032],
+                current_hp: Some(1_000),
+                team_type: Some(1),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    defense: Some(100),
+                    mdefense: Some(100),
+                    technic: Some(100),
+                    ..Default::default()
+                }),
+                power_infos: vec![PowerInfo {
+                    power_id: Some(PowerType::AssistBoss.id()),
+                    num: Some(70),
+                    max: Some(100),
+                }],
+                ..Default::default()
+            }),
+            assist_boss_info: Some(AssistBossInfo {
+                skills: vec![AssistBossSkillInfo {
+                    skill_id: Some(12310012),
+                    need_power: Some(50),
+                    power_low: Some(50),
+                    power_high: Some(99),
+                }],
+                cd_cfg: Some(3),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                current_hp: Some(10_000),
+                team_type: Some(2),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(100),
+                    defense: Some(100),
+                    mdefense: Some(100),
+                    technic: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut active = runtime(fight);
+    let round = active
+        .advance_round(BeginRoundRequest {
+            opers: vec![BeginRoundOper {
+                oper_type: Some(CardOpType::AssistBoss.id()),
+                param1: Some(12310012),
+                to_id: Some(-2),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+    let cast = round
+        .fight_step
+        .iter()
+        .find(|step| step.act_id == Some(12310012))
+        .expect("assist cast");
+    let before_action = cast
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(12720032))
+        })
+        .expect("before-action passive 12720032");
+    let power_spend = cast
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(EffectType::Powerchange as i32)
+                && effect.effect_num == Some(-50)
+        })
+        .expect("power spend -50");
+    let cooldown = cast
+        .act_effect
+        .iter()
+        .position(|effect| effect.effect_type == Some(EffectType::Assistbossskillcd as i32))
+        .expect("assist boss cooldown");
+    let damage = cast
+        .act_effect
+        .iter()
+        .position(|effect| {
+            matches!(
+                effect.effect_type,
+                Some(t) if t == EffectType::Damage as i32 || t == EffectType::Crit as i32
+            )
+        })
+        .expect("skill damage");
+    assert!(before_action < power_spend);
+    assert!(power_spend < cooldown);
+    assert!(cooldown < damage);
+}

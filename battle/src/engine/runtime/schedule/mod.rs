@@ -636,6 +636,7 @@ pub fn run_ai_actions(
                     grants_ex_point: true,
                     grant_after_action: false,
                     composition_rewards: Vec::new(),
+                    assist_payment: None,
                     prelude: Vec::new(),
                 },
             )?,

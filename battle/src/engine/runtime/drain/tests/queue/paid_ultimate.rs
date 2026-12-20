@@ -423,7 +423,7 @@ fn paid_ultimate_runs_immediate_skill_reactions_before_payment() {
             },
         ),
         [],
-        Some(ActionPayment {
+        Some(ActionPayment::ExPoint {
             cost: ExPointCommand::Spend(ExPointChange {
                 origin: CARD_PLAY_ORIGIN,
                 source_uid: 10,
@@ -608,7 +608,7 @@ fn paid_ultimate_runs_immediate_skill_action_before_prepared_effects_and_payment
             },
         ),
         [],
-        Some(ActionPayment {
+        Some(ActionPayment::ExPoint {
             cost: ExPointCommand::Spend(ExPointChange {
                 origin: CARD_PLAY_ORIGIN,
                 source_uid: 10,

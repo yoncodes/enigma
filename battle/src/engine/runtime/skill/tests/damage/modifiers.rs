@@ -221,7 +221,7 @@ fn paid_action_damage_uses_committed_source_and_target_state() {
     invocation.target = SkillTarget::Explicit(-1);
     let mut execution = SkillExecution::with_payment(
         TargetContext::default(),
-        Some(crate::engine::skill::action::ActionPayment {
+        Some(crate::engine::skill::action::ActionPayment::ExPoint {
             cost: crate::engine::manager::ex_point::ExPointCommand::Spend(
                 crate::engine::manager::ex_point::ExPointChange {
                     origin: CommandOrigin {

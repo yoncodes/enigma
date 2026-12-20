@@ -204,9 +204,10 @@ pub(super) fn prepare<'a>(
             .any(|subscriber| subscriber.key.phase == Some(SkillPhase::SourceOpening));
         Some(match invocation.phase {
             Some(phase) => phase,
-            None if (managers
-                .card
-                .is_assist_action(invocation.plan.source_uid, invocation.card_index)
+            None if (!execution.has_assist_payment()
+                && managers
+                    .card
+                    .is_assist_action(invocation.plan.source_uid, invocation.card_index)
                 && managers
                     .assist_cooldown
                     .starts_on_cast(invocation.plan.source_uid))

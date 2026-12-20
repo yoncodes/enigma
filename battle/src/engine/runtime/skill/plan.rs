@@ -218,7 +218,9 @@ impl SkillExecution {
         payment: Option<crate::engine::skill::action::ActionPayment>,
     ) -> Self {
         let mut execution = Self::new(context);
-        execution.context.action_moxie_cost = payment.as_ref().map(|payment| payment.spent());
+        execution.context.action_moxie_cost = payment
+            .as_ref()
+            .and_then(crate::engine::skill::action::ActionPayment::moxie_spent);
         execution.payment = payment;
         execution
     }
@@ -227,8 +229,15 @@ impl SkillExecution {
         self.payment.take()
     }
 
+    pub(super) fn has_assist_payment(&self) -> bool {
+        matches!(
+            self.payment,
+            Some(crate::engine::skill::action::ActionPayment::AssistPower(_))
+        )
+    }
+
     pub(super) fn record_payment(&mut self, payment: &crate::engine::skill::action::ActionPayment) {
-        self.moxie_spent = payment.spent();
+        self.moxie_spent = payment.moxie_spent().unwrap_or_default();
     }
 
     pub(in crate::engine::runtime) fn prepare_direct_big(&mut self, additional_moxie: i32) {

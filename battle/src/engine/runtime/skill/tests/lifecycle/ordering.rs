@@ -72,7 +72,7 @@ fn source_opening_and_pre_effect_reactions_precede_action_cost() {
     invocation.mode = SkillExecutionMode::Active;
     let mut execution = SkillExecution::with_payment(
         TargetContext::default(),
-        Some(crate::engine::skill::action::ActionPayment {
+        Some(crate::engine::skill::action::ActionPayment::ExPoint {
             cost: crate::engine::manager::ex_point::ExPointCommand::Spend(
                 crate::engine::manager::ex_point::ExPointChange {
                     origin: CommandOrigin {
@@ -218,7 +218,7 @@ fn paid_skill_prepares_effects_between_immediate_commands_and_payment() {
     .into();
     let mut execution = SkillExecution::with_payment(
         TargetContext::default(),
-        Some(crate::engine::skill::action::ActionPayment {
+        Some(crate::engine::skill::action::ActionPayment::ExPoint {
             cost: crate::engine::manager::ex_point::ExPointCommand::Spend(
                 crate::engine::manager::ex_point::ExPointChange {
                     origin: CommandOrigin {
