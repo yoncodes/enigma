@@ -79,6 +79,7 @@ pub(super) fn settle_defeat(
     }
     managers.conduit.record_death(death);
     let check_health = state.defeats.is_primary(death);
+    let already_published = state.defeats.take_published_death(death);
     let death = death.transition();
     for change in fight_tasks::settle_death(managers, death.target_uid, check_health)
         .into_iter()
@@ -86,7 +87,9 @@ pub(super) fn settle_defeat(
     {
         push_change(&mut result.frames, path, BattleChange::FightTask(change));
     }
-    push_change(&mut result.frames, path, BattleChange::Death(death));
+    if !already_published {
+        push_change(&mut result.frames, path, BattleChange::Death(death));
+    }
 
     let trigger = SkillOpTrigger::Event(BattleEvent::EntityDied(EntityDiedEvent {
         source_uid: death.source_uid,

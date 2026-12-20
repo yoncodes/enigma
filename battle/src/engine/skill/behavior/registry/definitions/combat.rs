@@ -9,7 +9,7 @@ behavior_definitions! {
     COMBAT;
     [60202] "AddSkillRateBySpecialCount" => crate::engine::skill::behavior::special_count::Handler, AddSkillRateBySpecialCount, Immediate, modifier, crate::engine::skill::behavior::special_count::supports_rate;
     [60015] "Kill" => crate::engine::skill::behavior::kill::Handler, Kill, Immediate, destination, crate::engine::skill::behavior::kill::supports;
-    [60018] "Kill" => crate::engine::skill::behavior::kill::Handler, LethalHpLoss, Immediate, destination, crate::engine::skill::behavior::kill::supports;
+    [60018] "Kill" => crate::engine::skill::behavior::kill::Handler, LethalHpLoss, Immediate, immediate_death_destination, crate::engine::skill::behavior::kill::supports;
     [60019] "KillTargets" => crate::engine::skill::behavior::kill::Handler, KillTargets, AfterDamage, destination, crate::engine::skill::behavior::kill::supports_targets;
     [60058] "CareerRatioFix" => crate::engine::skill::behavior::career::Handler, CareerRatioFix, Immediate, modifier;
     [50013] "ChangeCareer" => crate::engine::skill::behavior::career::Handler, ChangeCareer, Immediate, destination;

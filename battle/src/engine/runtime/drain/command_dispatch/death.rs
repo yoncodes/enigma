@@ -118,6 +118,14 @@ pub(super) fn settle(
     let mut non_action_deaths = Vec::new();
     if settles_death_immediately && let Some(action_scope) = settlement_action_scope {
         for death in &settled_deaths {
+            if frame_path != action_scope {
+                push_change(
+                    &mut result.frames,
+                    frame_path,
+                    crate::engine::runtime::change::BattleChange::Death(death.transition()),
+                );
+                state.defeats.record_published_death(*death);
+            }
             let cleanup =
                 queued_defeated_entity_halo_cleanup(managers, death.transition(), action_scope);
             drain_defeated_entity_halo_cleanup(
@@ -146,6 +154,16 @@ pub(super) fn settle(
     } else if let Some(action_scope) = active_action_scope {
         state.record_deaths(action_scope.clone(), settled_deaths.iter().copied());
     } else {
+        if settles_death_immediately {
+            for death in &settled_deaths {
+                push_change(
+                    &mut result.frames,
+                    frame_path,
+                    crate::engine::runtime::change::BattleChange::Death(death.transition()),
+                );
+                state.defeats.record_published_death(*death);
+            }
+        }
         cleanup_deaths.extend(settled_deaths.iter().map(|death| death.transition()));
         if let Some(group) = subscriber.and_then(|subscriber| subscriber.group.as_ref()) {
             state.record_subscriber_deaths(group, event_scope, settled_deaths.iter().copied());
