@@ -508,6 +508,22 @@ impl BattleRuntime {
         if tuning_snapshot {
             self.round_state.hero_sp_attributes = hero_sp_attributes.clone();
             round.hero_sp_attributes.extend(hero_sp_attributes);
+            let buffs = self.managers.buff.layer_halo_sync();
+            if !buffs.is_empty() {
+                let mut sync = drain::DrainResult::default();
+                sync.frames.push(record::SemanticFrame {
+                    owner: record::FrameOwner::Command,
+                    trigger: record::FrameTrigger::Active,
+                    items: vec![record::FrameItem::Cue(record::RoundCue::LayerHaloSync {
+                        buffs,
+                    })],
+                });
+                round.next_round_begin_step = project_result(sync, wire)
+                    .inspect_err(|error| {
+                        tracing::warn!(%error, "cloth skill layer halo sync projection failed")
+                    })
+                    .ok()?;
+            }
         } else if hero_sp_attributes != self.round_state.hero_sp_attributes {
             self.round_state.hero_sp_attributes = hero_sp_attributes.clone();
             round.hero_sp_attributes = hero_sp_attributes;

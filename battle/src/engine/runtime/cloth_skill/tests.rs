@@ -125,3 +125,81 @@ fn crystal_selection_confirms_choice_and_reveals_existing_hand() {
     assert_eq!(runtime.managers.card.team_cards(), &[ultimate]);
     assert_eq!(runtime.managers.card.deck_num(), 64);
 }
+
+#[test]
+fn v7_cloth_skill_emits_trailing_layer_halo_sync() {
+    crate::test_support::init_config();
+    let run_for_version = |version: i32| {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                cloth_id: Some(1),
+                skill_infos: vec![sonettobuf::PlayerSkillInfo {
+                    skill_id: Some(30010202),
+                    cd: Some(0),
+                    ..Default::default()
+                }],
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    model_id: Some(3146),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(2043),
+                        buff_id: Some(31460002),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        layer: Some(1),
+                        r#type: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut runtime = BattleRuntime::new(
+            crate::catalog::BattleCatalog::new(crate::test_support::game_data()),
+            fight,
+            Default::default(),
+        )
+        .unwrap();
+        let card = CardInfo {
+            uid: Some(10),
+            skill_id: Some(31460111),
+            ..Default::default()
+        };
+        runtime
+            .managers
+            .execute_card(CardCommand::Setup(CardSetup {
+                hand: vec![card.clone()],
+                draw_pile: vec![card.clone(), card],
+                deck_num: 30,
+            }))
+            .unwrap();
+        runtime.managers.player.set_power(100);
+        let round = runtime
+            .use_cloth_skill(UseClothSkillRequest {
+                r#type: Some(ClothSkillType::ClothSkill as i32),
+                skill_id: Some(30010202),
+                from_id: Some(0),
+                to_id: Some(0),
+            })
+            .unwrap()
+            .round
+            .unwrap();
+        round
+            .next_round_begin_step
+            .last()
+            .map(|step| {
+                step.act_effect
+                    .iter()
+                    .any(|effect| effect.effect_type == Some(EffectType::Layerhalosync as i32))
+            })
+            .unwrap_or(false)
+    };
+
+    assert!(run_for_version(7));
+    assert!(!run_for_version(6));
+}
