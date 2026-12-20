@@ -136,6 +136,24 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        Self::emit_ops_with_catalog(context, behavior, None)
+    }
+
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &crate::engine::skill::effect::SkillEffectSlot,
+        catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        Self::emit_ops_with_catalog(context, &slot.behavior, Some(catalog))
+    }
+}
+
+impl Handler {
+    fn emit_ops_with_catalog(
+        context: BehaviorOpContext<'_>,
+        behavior: &ParsedBehavior,
+        catalog: Option<&crate::engine::skill::effect::SkillEffectCatalog>,
+    ) -> Option<Vec<RuleOp>> {
         let origin = crate::engine::skill::behavior::command_origin(behavior)?;
         let source_uid = context.source_uid;
         let target_uid = context.target_uid;
@@ -582,7 +600,44 @@ impl BehaviorHandler for Handler {
                 let mut source = context.pool.entity(source_uid)?.clone();
                 source.damage_type = crate::engine::skill::target::EntityDamageType::Reality;
                 let target = context.pool.entity(target_uid)?;
-                let mut attack_attributes = context.modifiers.primary_attack_attributes();
+                let mut target_modifiers = context.modifiers.clone();
+                if let Some(catalog) = catalog {
+                    let mut target_context = *context.target;
+                    target_context.hit_source_uid = source_uid;
+                    target_context.hit_skill_is_attack =
+                        Some(catalog.is_attack(context.active_skill_id));
+                    target_context.hit_target_uid = target_uid;
+                    target_context.runtime_target_uid = target_uid;
+                    crate::engine::skill::behavior::rate::emit_passive_hit_attributes(
+                        &mut target_modifiers,
+                        source_uid,
+                        context.active_skill_id,
+                        &source.passive_skills,
+                        crate::engine::skill::behavior::rate::RateRuntime {
+                            effects: catalog,
+                            managers: context.managers,
+                            pool: context.pool,
+                            context: target_context,
+                        },
+                        context.determinism,
+                        None,
+                    );
+                    let incoming_modifiers =
+                        crate::engine::skill::behavior::rate::incoming_target_attack_modifiers(
+                            source_uid,
+                            target_uid,
+                            context.active_skill_id,
+                            crate::engine::skill::behavior::rate::RateRuntime {
+                                effects: catalog,
+                                managers: context.managers,
+                                pool: context.pool,
+                                context: *context.target,
+                            },
+                            context.determinism,
+                        );
+                    target_modifiers.merge(incoming_modifiers);
+                }
+                let mut attack_attributes = target_modifiers.primary_attack_attributes();
                 attack_attributes.extend(
                     crate::engine::skill::buff_act::incoming_target_attack_attributes(
                         context.managers,
@@ -615,12 +670,12 @@ impl BehaviorHandler for Handler {
                         skill_id: context.active_skill_id,
                         rate,
                         rate_terms: &[],
-                        attack_bonus: context.modifiers.caster_attack_bonus,
+                        attack_bonus: target_modifiers.caster_attack_bonus,
                         attack_attributes: &attack_attributes,
-                        career_ratio_bonus: context.modifiers.career_ratio_bonus,
-                        attack_career: context.modifiers.attack_career,
-                        additional_attack_career: context.modifiers.additional_attack_career,
-                        force_career_restraint: context.modifiers.force_career_restraint,
+                        career_ratio_bonus: target_modifiers.career_ratio_bonus,
+                        attack_career: target_modifiers.attack_career,
+                        additional_attack_career: target_modifiers.additional_attack_career,
+                        force_career_restraint: target_modifiers.force_career_restraint,
                         critical_multiplier_remainder: 0,
                         is_conduit: context
                             .managers
