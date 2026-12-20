@@ -236,7 +236,10 @@ impl TargetResolver {
                 .filter(|managers| managers.emitter.is_enabled())
                 .map(|_| vec![emitter::UID])
                 .unwrap_or_default(),
-            TargetRule::EventSource => event_source(context),
+            TargetRule::EventSource => event_source(context)
+                .into_iter()
+                .filter(|uid| !pool.is_assist_boss(*uid))
+                .collect(),
             TargetRule::Source => vec![source_uid],
             TargetRule::AllActiveEntities => {
                 pool.active_entities().map(|entity| entity.uid).collect()

@@ -57,6 +57,10 @@ fn target_203_selects_the_event_source() {
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![entity_at(10, 1)],
+            assist_boss: Some(FightEntityInfo {
+                entity_type: Some(5),
+                ..entity_at(-1, 0)
+            }),
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -80,6 +84,20 @@ fn target_203_selects_the_event_source() {
             },
         ),
         vec![10]
+    );
+    assert_eq!(
+        resolve_code_with_context(
+            203,
+            -10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                runtime_target_uid: -10,
+                event_source_uid: -1,
+                ..Default::default()
+            },
+        ),
+        Vec::<i64>::new()
     );
 }
 
