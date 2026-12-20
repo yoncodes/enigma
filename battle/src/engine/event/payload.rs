@@ -38,6 +38,7 @@ impl std::ops::Deref for SkillEffectStartedEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffAddedTotals {
+    pub added_amount: i32,
     pub owner_total: i32,
     pub team_total: Option<i32>,
     pub owner_type_total: i32,

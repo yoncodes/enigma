@@ -697,7 +697,7 @@ impl BuffManager {
         plan: LayerRefreshPlan,
         promoted_uid: Option<i64>,
     ) -> Option<BuffUpdateResult> {
-        let (index, next_layer, next_duration) = match plan {
+        let (index, next_layer, next_duration, requested_added) = match plan {
             LayerRefreshPlan::NoChange { acquisition } => {
                 if let Some(buff_id) = acquisition {
                     self.record_acquisition(target_uid, buff_id);
@@ -720,23 +720,25 @@ impl BuffManager {
                 buff_id,
                 next_layer,
                 next_duration,
+                requested_added,
             } => {
                 let index = self.buffs.iter().position(|active| {
                     active.owner_uid == target_uid
                         && active.buff.buff_id == Some(buff_id)
                         && active.buff.uid.is_none()
                 })?;
-                (index, next_layer, next_duration)
+                (index, next_layer, next_duration, requested_added)
             }
             LayerRefreshPlan::Update {
                 buff_uid,
                 next_layer,
                 next_duration,
+                requested_added,
             } => {
                 let index = self.buffs.iter().position(|active| {
                     active.owner_uid == target_uid && active.buff.uid == Some(buff_uid)
                 })?;
-                (index, next_layer, next_duration)
+                (index, next_layer, next_duration, requested_added)
             }
         };
         let active = &mut self.buffs[index];
@@ -747,7 +749,8 @@ impl BuffManager {
         active.buff.layer = Some(next_layer);
         active.buff.duration = Some(next_duration);
         let after = active.buff.clone();
-        let added = after.layer.unwrap_or_default() - before.layer.unwrap_or_default();
+        let added =
+            requested_added.max(after.layer.unwrap_or_default() - before.layer.unwrap_or_default());
         let added_totals = self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
         Some(BuffUpdateResult {
             source_uid,

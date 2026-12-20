@@ -139,7 +139,10 @@ pub(super) fn apply_event_context(
             context.runtime_target_uid = change.target_uid;
             context.added_buff_id = change.buff_id;
             context.added_buff_type_id = catalog.buff_type_id(change.buff_id);
-            context.added_buff_amount = (change.after_amount - change.before_amount).max(0);
+            context.added_buff_amount = change
+                .added_totals
+                .map(|totals| totals.added_amount)
+                .unwrap_or_else(|| (change.after_amount - change.before_amount).max(0));
             context.added_buff_type_total =
                 change.added_totals.map(|totals| totals.owner_type_total);
             context.added_buff_owner_total = change.added_totals.map(|totals| totals.owner_total);

@@ -36,11 +36,13 @@ pub(super) enum LayerRefreshPlan {
         buff_id: i32,
         next_layer: i32,
         next_duration: i32,
+        requested_added: i32,
     },
     Update {
         buff_uid: i64,
         next_layer: i32,
         next_duration: i32,
+        requested_added: i32,
     },
 }
 
@@ -477,16 +479,23 @@ impl BuffManager {
             return Some(LayerRefreshPlan::NoChange { acquisition });
         }
 
+        let requested_added = if next_layer > current_layer {
+            (requested_layer - current_layer).max(0)
+        } else {
+            0
+        };
         Some(buff_uid.map_or(
             LayerRefreshPlan::PromoteRestored {
                 buff_id: route.buff_id,
                 next_layer,
                 next_duration,
+                requested_added,
             },
             |buff_uid| LayerRefreshPlan::Update {
                 buff_uid,
                 next_layer,
                 next_duration,
+                requested_added,
             },
         ))
     }

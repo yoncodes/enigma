@@ -527,6 +527,7 @@ impl BuffManager {
                 buff_uid,
                 next_layer,
                 next_duration,
+                ..
             }) => self.fanout_refresh_specs(hp, route, buff_uid, next_layer, next_duration),
             Some(LayerRefreshPlan::PromoteRestored {
                 next_layer,

@@ -466,6 +466,7 @@ impl BuffManager {
             *total
         };
         Some(crate::engine::event::payload::BuffAddedTotals {
+            added_amount: amount,
             owner_total,
             team_total,
             owner_type_total,

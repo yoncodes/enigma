@@ -79,6 +79,40 @@ fn capped_stack_does_not_create_a_loose_copy() {
 }
 
 #[test]
+fn partially_capped_layer_refresh_counts_full_requested_gain() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    manager.add_replacing_excluded(&HpManager::default(), 10, 10, 90071, 25);
+    let partial = manager.add_replacing_excluded(&HpManager::default(), 10, 10, 90071, 10);
+    assert_eq!(manager.buff_id_amount(10, 90071), 30);
+    assert_eq!(manager.added_count_for_team(1, &[90071]), 35);
+    assert_eq!(
+        partial.refreshed[0]
+            .added_totals
+            .map(|totals| (totals.added_amount, totals.team_total)),
+        Some((10, Some(35)))
+    );
+
+    let already_capped = manager.add_replacing_excluded(&HpManager::default(), 10, 10, 90071, 2);
+    assert!(already_capped.refreshed.is_empty());
+    assert_eq!(manager.added_count_for_team(1, &[90071]), 35);
+}
+
+#[test]
 fn capped_layer_echo_buff_keeps_its_no_change_refresh() {
     init_config();
     let mut manager = BuffManager::default();
