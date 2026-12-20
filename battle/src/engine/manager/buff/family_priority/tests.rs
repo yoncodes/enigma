@@ -137,3 +137,29 @@ fn non_shared_family_and_stronger_replacements_keep_incoming_duration() {
     assert_eq!(added.buff.buff_id, Some(712313));
     assert_eq!(added.buff.duration, Some(2));
 }
+
+#[test]
+fn stronger_stats_down_is_retained_against_weaker_shared_family_debuff() {
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&sonettobuf::Fight {
+        version: Some(7),
+        ..Default::default()
+    });
+
+    // 722503: Reality DEF -30% (typeId 2002, duration 2)
+    let stronger = manager
+        .add_replacing_excluded(&hp, 10, -5, 722503, 0)
+        .added
+        .unwrap();
+    assert_eq!(stronger.buff.buff_id, Some(722503));
+    assert_eq!(stronger.buff.duration, Some(2));
+
+    // 30262: Reality DEF -20% (typeId 2002, duration 3) is weaker and must not overwrite 722503.
+    let weaker = manager.add_replacing_excluded(&hp, 20, -5, 30262, 0);
+    assert!(weaker.added.is_none());
+    assert!(weaker.removed.is_empty());
+    assert!(manager.has_buff_id(-5, 722503));
+    assert!(!manager.has_buff_id(-5, 30262));
+}
