@@ -1038,3 +1038,144 @@ fn ripple_immune_skill_hit_engages_personal_shield_and_earns_riposte_credit() {
         )
     );
 }
+
+#[test]
+fn leech_skips_ripple_immune_and_fully_shielded_hits_but_keeps_post_shield_and_overkill_damage() {
+    crate::test_support::init_config();
+    let damage_cmd = |target_uid, amount| {
+        HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(100, "Skill"),
+            },
+            source_uid: 10,
+            target_uid,
+            amount,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: -1,
+                skill_id: 100,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 2,
+                display_amount: None,
+            },
+            leech: Some(crate::engine::manager::hp::HpLeech {
+                rate: 500,
+                efficacy: 1_000,
+                hit_amount: amount,
+            }),
+        })
+    };
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(31570001),
+                        from_uid: Some(-1),
+                        act_info: vec![BuffActInfo {
+                            act_id: Some(1153),
+                            param: vec![800],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    shield_value: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    current_hp: Some(200),
+                    attr: Some(HeroAttribute {
+                        hp: Some(200),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+
+    // 1. RippleBalance-immune hit emits no leech.
+    let immune = managers.execute_rule_hp(damage_cmd(-1, 799)).unwrap();
+    assert!(immune.changes.leech.is_none());
+    assert_eq!(managers.hp.current(10), 1_000);
+
+    // 2. Fully shielded hit emits no leech.
+    let fully_shielded = managers.execute_rule_hp(damage_cmd(-2, 600)).unwrap();
+    assert!(fully_shielded.changes.leech.is_none());
+    assert_eq!(managers.hp.current(10), 1_000);
+
+    // 3. Partially shielded hit (400 shield left vs 1000 damage -> 600 post-shield) leeches from 600 -> 300.
+    let partially_shielded = managers.execute_rule_hp(damage_cmd(-2, 1_000)).unwrap();
+    assert_eq!(
+        partially_shielded
+            .changes
+            .leech
+            .as_ref()
+            .and_then(|leech| leech.hp)
+            .map(|hp| hp.delta),
+        Some(300)
+    );
+    assert_eq!(managers.hp.current(10), 1_300);
+
+    // 4. Unshielded overkill (2000 vs 200 HP) leeches from full 2000 -> 1000.
+    let overkill = managers.execute_rule_hp(damage_cmd(-3, 2_000)).unwrap();
+    assert_eq!(
+        overkill
+            .changes
+            .leech
+            .as_ref()
+            .and_then(|leech| leech.hp)
+            .map(|hp| hp.delta),
+        Some(1_000)
+    );
+    assert_eq!(managers.hp.current(10), 2_300);
+}

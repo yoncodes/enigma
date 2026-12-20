@@ -586,10 +586,27 @@ impl BattleManagers {
                 .expect("a settled HP segment must have a registered entity");
             changes.next_segment = Some(hp::HpSegmentAdvance::Snapshot(Box::new(entity)));
         }
-        changes.leech = plan
-            .leech
-            .as_ref()
-            .and_then(|leech| leech.commit(&mut self.hp, leech.holder_amount));
+        changes.leech = plan.leech.as_ref().and_then(|leech| {
+            let amount = if immune || changes.hp.is_none() {
+                0
+            } else {
+                leech
+                    .holder_amount
+                    .saturating_sub(
+                        changes
+                            .team_shared_shield_absorbed
+                            .map(|change| change.absorbed)
+                            .unwrap_or_default(),
+                    )
+                    .saturating_sub(
+                        changes
+                            .shield_absorbed
+                            .map(|change| change.absorbed)
+                            .unwrap_or_default(),
+                    )
+            };
+            leech.commit(&mut self.hp, amount)
+        });
         crate::engine::damage::export::settlement(
             command,
             &changes,
