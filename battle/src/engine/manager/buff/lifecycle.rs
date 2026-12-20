@@ -721,6 +721,11 @@ impl BuffManager {
         for entity in &team.entitys {
             self.seed_entity(entity, fallback_team_type, true);
         }
+        for entity in &team.sp_entitys {
+            if crate::engine::manager::entity::is_combatant_sp_supporter(entity) {
+                self.seed_entity(entity, fallback_team_type, true);
+            }
+        }
         for entity in &team.sub_entitys {
             self.seed_entity(entity, fallback_team_type, false);
         }
