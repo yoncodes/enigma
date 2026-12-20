@@ -495,6 +495,7 @@ impl SkillRateModifier {
 pub struct AdditionalDamageModifier {
     pub origin: CommandOrigin,
     pub buff_id: i32,
+    pub bound_buff: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

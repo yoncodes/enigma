@@ -246,8 +246,13 @@ pub(super) fn finish(
                 }),
         );
     }
-    if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage) {
+    if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage)
+        && prepared.executed_additional_damage
+    {
         for additional in &execution.modifiers.additional_damage {
+            if !additional.bound_buff {
+                continue;
+            }
             let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
                 managers.catalog(),
                 additional.buff_id,

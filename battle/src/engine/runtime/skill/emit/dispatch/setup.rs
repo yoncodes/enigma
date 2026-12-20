@@ -518,8 +518,12 @@ pub(super) fn prepare<'a>(
             execution,
         );
     }
+    let mut executed_additional_damage = false;
     if !resuming_phase && active_phase == Some(SkillPhase::AdditionalDamage) {
         let additional_damage_commands = execution.take_additional_damage();
+        executed_additional_damage = additional_damage_commands
+            .iter()
+            .any(|hit| managers.hp.current(hit.target_uid) > 0);
         if !additional_damage_commands.is_empty() {
             outputs.push(SkillEmissionOp {
                 op: RuleOp::Command(BattleCommand::LinkedDamage(additional_damage_commands)),
@@ -539,6 +543,7 @@ pub(super) fn prepare<'a>(
             resume_target,
             source_team,
             has_row_damage,
+            executed_additional_damage,
         },
         outputs,
     )))

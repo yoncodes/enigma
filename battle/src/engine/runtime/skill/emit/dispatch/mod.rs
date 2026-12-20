@@ -59,6 +59,7 @@ struct Prepared<'a> {
     resume_target: usize,
     source_team: i32,
     has_row_damage: bool,
+    executed_additional_damage: bool,
 }
 
 struct SlotOutput {

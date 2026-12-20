@@ -438,6 +438,12 @@ fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
     invocation.phase = Some(SkillPhase::AdditionalDamage);
 
     let mut execution = SkillExecution::new(TargetContext::default());
+    execution
+        .pending_additional_damage
+        .push(crate::engine::manager::hp::LinkedHit {
+            target_uid: -1,
+            commands: Vec::new(),
+        });
     execution.modifiers.additional_damage.push(
         crate::engine::skill::action::AdditionalDamageModifier {
             origin: CommandOrigin {
@@ -445,6 +451,7 @@ fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
                 key: DefinitionKey::new(60206, "CreateAdditionalDamageAddBuff"),
             },
             buff_id: 31200111,
+            bound_buff: true,
         },
     );
 
@@ -512,6 +519,142 @@ fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
     assert_eq!(buff.count, Some(0));
     assert_eq!(buff.layer, Some(0));
     assert!(managers.buff.snapshot(10, 20).is_none());
+}
+
+#[test]
+fn cast_local_additional_damage_skips_cleanup_when_targets_dead_or_unbound() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(308801711),
+                    from_uid: Some(10),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(0),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 308801711,
+        slots: Vec::new(),
+    });
+    catalog.insert_damage_rate(308801711, 800);
+    catalog.insert_logic_target(308801711, 202);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 308801711,
+    }
+    .into();
+    invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.phase = Some(SkillPhase::AdditionalDamage);
+
+    let mut dead_execution = SkillExecution::new(TargetContext::default());
+    dead_execution
+        .pending_additional_damage
+        .push(crate::engine::manager::hp::LinkedHit {
+            target_uid: -1,
+            commands: Vec::new(),
+        });
+    dead_execution.modifiers.additional_damage.push(
+        crate::engine::skill::action::AdditionalDamageModifier {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60206, "CreateAdditionalDamageAddBuff"),
+            },
+            buff_id: 308801711,
+            bound_buff: true,
+        },
+    );
+    let dead_emission = emit_ops(
+        invocation.clone(),
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut dead_execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert!(
+        !dead_emission
+            .ops
+            .iter()
+            .any(|op| matches!(op.op, RuleOp::Command(BattleCommand::Buff(_))))
+    );
+
+    let mut unbound_execution = SkillExecution::new(TargetContext::default());
+    unbound_execution
+        .pending_additional_damage
+        .push(crate::engine::manager::hp::LinkedHit {
+            target_uid: -2,
+            commands: Vec::new(),
+        });
+    unbound_execution.modifiers.additional_damage.push(
+        crate::engine::skill::action::AdditionalDamageModifier {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60206, "CreateAdditionalDamageAddBuff"),
+            },
+            buff_id: 308801711,
+            bound_buff: false,
+        },
+    );
+    let unbound_emission = emit_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut unbound_execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert!(
+        !unbound_emission
+            .ops
+            .iter()
+            .any(|op| matches!(op.op, RuleOp::Command(BattleCommand::Buff(_))))
+    );
 }
 
 #[test]
