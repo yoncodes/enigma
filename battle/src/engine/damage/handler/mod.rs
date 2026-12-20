@@ -646,51 +646,75 @@ impl BehaviorHandler for Handler {
                         attack_replacement: Some(replacement),
                     },
                 );
-                return Some(
-                    (damage.amount > 0)
-                        .then(|| {
-                            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
+                let mut ops = vec![
+                    RuleOp::Command(BattleCommand::Buff(
+                        crate::engine::manager::buff::BuffCommand::GrantUsingChildUid(
+                            crate::engine::manager::buff::BuffGrant {
                                 origin,
                                 source_uid,
-                                target_uid,
-                                amount: damage.amount,
-                                config_effect: behavior.config_effect,
-                                effect_kind: if is_crit {
-                                    DamageEffectKind::Critical
+                                target_uid: source_uid,
+                                buff_id: *replacement_buff_id,
+                                amount: None,
+                                occurrences: 1,
+                                child_uid_reservations: 0,
+                            },
+                        ),
+                    )),
+                    RuleOp::Command(BattleCommand::Buff(
+                        crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(
+                            crate::engine::manager::buff::BuffRemove {
+                                origin,
+                                target_uid: source_uid,
+                                selector: crate::engine::manager::buff::BuffRemoveSelector::ExactId(
+                                    *replacement_buff_id,
+                                ),
+                            },
+                        ),
+                    )),
+                ];
+                if damage.amount > 0 {
+                    ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+                        HpDamage {
+                            origin,
+                            source_uid,
+                            target_uid,
+                            amount: damage.amount,
+                            config_effect: behavior.config_effect,
+                            effect_kind: if is_crit {
+                                DamageEffectKind::Critical
+                            } else {
+                                DamageEffectKind::Normal
+                            },
+                            typed_attack: Some(kind),
+                            assassinate: false,
+                            ignore_riposte: false,
+                            hurt: HurtInfoData {
+                                from_uid: source_uid,
+                                is_crit,
+                                career_restraint: restrains_target_either(
+                                    context.managers.catalog(),
+                                    context.modifiers.attack_career.unwrap_or(source.career),
+                                    context.modifiers.additional_attack_career,
+                                    target,
+                                ),
+                                reduce_hp: 0,
+                                effect_id: context.active_skill_id,
+                                skill_id: context.target.active_skill_id,
+                                damage_from: HurtDamageFromType::SkillEffect,
+                                buff_act_id: 0,
+                                buff_uid: 0,
+                                hurt_effect_type: if is_crit {
+                                    EffectType::Crit as i32
                                 } else {
-                                    DamageEffectKind::Normal
+                                    EffectType::Damage as i32
                                 },
-                                typed_attack: Some(kind),
-                                assassinate: false,
-                                ignore_riposte: false,
-                                hurt: HurtInfoData {
-                                    from_uid: source_uid,
-                                    is_crit,
-                                    career_restraint: restrains_target_either(
-                                        context.managers.catalog(),
-                                        context.modifiers.attack_career.unwrap_or(source.career),
-                                        context.modifiers.additional_attack_career,
-                                        target,
-                                    ),
-                                    reduce_hp: 0,
-                                    effect_id: context.active_skill_id,
-                                    skill_id: context.target.active_skill_id,
-                                    damage_from: HurtDamageFromType::SkillEffect,
-                                    buff_act_id: 0,
-                                    buff_uid: 0,
-                                    hurt_effect_type: if is_crit {
-                                        EffectType::Crit as i32
-                                    } else {
-                                        EffectType::Damage as i32
-                                    },
-                                    display_amount: None,
-                                },
-                                leech: None,
-                            })))
-                        })
-                        .into_iter()
-                        .collect(),
-                );
+                                display_amount: None,
+                            },
+                            leech: None,
+                        },
+                    ))));
+                }
+                return Some(ops);
             }
             _ => {}
         }

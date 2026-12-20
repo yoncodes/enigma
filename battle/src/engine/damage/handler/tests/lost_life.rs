@@ -222,13 +222,34 @@ fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
     .unwrap();
     assert!(matches!(
         damage.as_slice(),
-        [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
-            HpDamage {
+        [
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::GrantUsingChildUid(
+                    crate::engine::manager::buff::BuffGrant {
+                        source_uid: 1,
+                        target_uid: 1,
+                        buff_id: 31200174,
+                        ..
+                    }
+                )
+            )),
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(
+                    crate::engine::manager::buff::BuffRemove {
+                        target_uid: 1,
+                        selector: crate::engine::manager::buff::BuffRemoveSelector::ExactId(
+                            31200174
+                        ),
+                        ..
+                    }
+                )
+            )),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
                 amount: 2_100,
                 target_uid: -1,
                 ..
-            }
-        )))]
+            })))
+        ]
     ));
 }
 
