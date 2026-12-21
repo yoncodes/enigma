@@ -1,4 +1,5 @@
 use super::*;
+use rand::Rng;
 
 pub fn parse(value: &str) -> RewardSet {
     let mut rewards = RewardSet::default();
@@ -160,6 +161,46 @@ pub fn parse_bonus_with_cost(bonus_id: i32, cost: i32) -> RewardSet {
     }
 
     let mut rewards = parse_reward_id_with_cost(bonus_id, cost);
+    collect_bonus_table_row(&mut rewards, bonus_id, cost);
+    rewards
+}
+
+pub fn roll_reward_id(reward_id: i32, cost: i32) -> RewardSet {
+    let mut rng = rand::rng();
+    roll_reward_id_with_rng(reward_id, cost, &mut rng)
+}
+
+pub fn roll_reward_id_with_rng(reward_id: i32, cost: i32, rng: &mut impl Rng) -> RewardSet {
+    if reward_id == 0 {
+        return RewardSet::default();
+    }
+    let Some(row) = config::configs::get().reward(reward_id) else {
+        return RewardSet::default();
+    };
+
+    let mut rewards = RewardSet::default();
+    for group in groups(row) {
+        roll_reward_group(&mut rewards, group, cost, rng);
+    }
+    rewards
+}
+
+pub fn roll_bonus_with_cost(bonus_id: i32, cost: i32) -> RewardSet {
+    let mut rng = rand::rng();
+    roll_bonus_with_cost_with_rng(bonus_id, cost, &mut rng)
+}
+
+pub fn roll_bonus_with_cost_with_rng(bonus_id: i32, cost: i32, rng: &mut impl Rng) -> RewardSet {
+    if bonus_id == 0 {
+        return RewardSet::default();
+    }
+
+    let mut rewards = roll_reward_id_with_rng(bonus_id, cost, rng);
+    collect_bonus_table_row(&mut rewards, bonus_id, cost);
+    rewards
+}
+
+fn collect_bonus_table_row(rewards: &mut RewardSet, bonus_id: i32, cost: i32) {
     if let Some(bonus) = config::configs::get().bonus.get(bonus_id) {
         rewards.extend(parse(&bonus.fix_bonus));
         rewards.player_exp = rewards
@@ -169,7 +210,103 @@ pub fn parse_bonus_with_cost(bonus_id: i32, cost: i32) -> RewardSet {
             rewards.currencies.push((3, score));
         }
     }
-    rewards
+}
+
+fn roll_reward_group(rewards: &mut RewardSet, group_ref: &str, cost: i32, rng: &mut impl Rng) {
+    if group_ref.is_empty() {
+        return;
+    }
+
+    let mut parts = group_ref.split(':');
+    let Some(group) = parts.next().filter(|group| !group.is_empty()) else {
+        return;
+    };
+    let mode = parts.next().unwrap_or("NORMAL");
+
+    let rows: Vec<_> = config::configs::get().reward_group(group).collect();
+    if rows.is_empty() {
+        return;
+    }
+
+    match mode {
+        "NORMAL" => {
+            for row in rows {
+                collect_reward_group_row(rewards, row, cost);
+            }
+        }
+        "WEIGHT" => {
+            let non_zero_total: u32 = rows
+                .iter()
+                .filter(|row| reward_count(&row.count, cost).unwrap_or_default() > 0)
+                .map(|row| label_weight(&row.label))
+                .sum();
+            let zero_count = rows
+                .iter()
+                .filter(|row| reward_count(&row.count, cost).unwrap_or_default() <= 0)
+                .count() as u32;
+            let zero_row_weight = if zero_count > 0 && non_zero_total > 0 {
+                ((non_zero_total.saturating_mul(35) / 65).max(1) / zero_count).max(1)
+            } else {
+                0
+            };
+
+            let total_weight: u32 = rows
+                .iter()
+                .map(|row| {
+                    if reward_count(&row.count, cost).unwrap_or_default() <= 0 {
+                        zero_row_weight
+                    } else {
+                        label_weight(&row.label)
+                    }
+                })
+                .sum();
+            if total_weight == 0 {
+                return;
+            }
+            let mut roll = rng.random_range(0..total_weight);
+            for row in rows {
+                let w = if reward_count(&row.count, cost).unwrap_or_default() <= 0 {
+                    zero_row_weight
+                } else {
+                    label_weight(&row.label)
+                };
+                if roll < w {
+                    collect_reward_group_row(rewards, row, cost);
+                    break;
+                }
+                roll -= w;
+            }
+        }
+        "RANDOM" => {
+            for row in rows {
+                let chance = label_random_chance(&row.label);
+                if rng.random_range(0..100) < chance {
+                    collect_reward_group_row(rewards, row, cost);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn label_weight(label: &str) -> u32 {
+    match label {
+        "guding" => 100,
+        "dagailv" => 60,
+        "gailv" => 40,
+        "jixiaogailv" => 12,
+        _ => 40,
+    }
+}
+
+fn label_random_chance(label: &str) -> u32 {
+    match label {
+        "guding" => 100,
+        "dagailv" => 60,
+        "gailv" => 35,
+        "jixiaogailv" => 12,
+        _ => 35,
+    }
 }
 
 pub fn hero_duplicate_rewards(hero_id: i32, duplicate_count: i32) -> Result<RewardSet, AppError> {

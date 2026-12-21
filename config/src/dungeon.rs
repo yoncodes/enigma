@@ -144,6 +144,24 @@ impl GameDB {
             .is_some_and(|chapter| chapter.r#type == ChapterKind::Breakthrough as i32)
     }
 
+    pub fn is_analysis_episode(&self, episode: &Episode) -> bool {
+        self.chapter
+            .get(episode.chapter_id)
+            .is_some_and(|chapter| chapter.r#type == ChapterKind::Equipment as i32)
+    }
+
+    pub fn is_buildings_episode(&self, episode: &Episode) -> bool {
+        self.chapter
+            .get(episode.chapter_id)
+            .is_some_and(|chapter| chapter.r#type == ChapterKind::Buildings as i32)
+    }
+
+    pub fn is_story_or_hard_episode(&self, episode: &Episode) -> bool {
+        self.chapter
+            .get(episode.chapter_id)
+            .is_some_and(|chapter| ChapterKind::is_story_family(chapter.r#type))
+    }
+
     fn episodes_in_chapter_kind(&self, kind: ChapterKind) -> impl Iterator<Item = &Episode> {
         self.episode.iter().filter(move |episode| {
             self.chapter

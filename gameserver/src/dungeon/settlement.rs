@@ -140,6 +140,16 @@ async fn settle_completion_in_transaction(
 
     let previous_star = dungeons::episode_star_in_transaction(tx, player_id, episode_id).await?;
     let first_pass = previous_star == 0;
+    let (free_runs, paid_runs) =
+        if let Some(chapter_type) = entry::analysis_chapter_type(chapter_id) {
+            let allowance = dungeons::chapter_type_daily_allowance(chapter_type)?;
+            let passes =
+                dungeons::chapter_type_passes_in_transaction(tx, player_id, chapter_type).await?;
+            let free = allowance.saturating_sub(passes).clamp(0, multiplier);
+            (free, multiplier - free)
+        } else {
+            (0, multiplier)
+        };
     let (mut dungeon_info, chapter_type_nums) = dungeons::update_dungeon_progress_in_transaction(
         tx, player_id, chapter_id, episode_id, star, multiplier,
     )
@@ -158,8 +168,14 @@ async fn settle_completion_in_transaction(
     } else {
         Vec::new()
     };
-    let completion_rewards =
-        logic::dungeon::completion_rewards(episode, first_pass, previous_star, star, multiplier);
+    let completion_rewards = logic::dungeon::completion_rewards_with_free_runs(
+        episode,
+        first_pass,
+        previous_star,
+        star,
+        free_runs,
+        paid_runs,
+    );
     let rewards = reward::RewardManager::new(player_id)
         .apply_dungeon_in_transaction(tx, completion_rewards.rewards)
         .await?;

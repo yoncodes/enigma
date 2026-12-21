@@ -368,9 +368,129 @@ fn breakthrough_repeat_clear_grants_configured_normal_rewards() {
 
     assert_eq!(completion.player_exp, 0);
     assert!(completion.first_bonus.is_empty());
-    assert!(completion.normal_bonus.contains(&(1, 115012, 1)));
+    assert!(completion.normal_bonus.contains(&(1, 115012, 2)));
     assert!(completion.normal_bonus.contains(&(2, 3, 240)));
     assert!(completion.normal_bonus.contains(&(3, 0, 240)));
+
+    let four_runs = completion_rewards(episode, false, 2, 2, 4);
+    assert!(four_runs.normal_bonus.contains(&(1, 115012, 8)));
+}
+
+#[test]
+fn pneuma_analysis_splits_free_and_paid_runs_with_thoughts_and_psychubes() {
+    use rand::{SeedableRng, rngs::StdRng};
+
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let episode = config::configs::get().episode.get(60107).unwrap();
+
+    let mut rng = StdRng::seed_from_u64(42);
+    let mixed = completion_rewards_with_rng(episode, false, 2, 2, 2, 2, &mut rng);
+    assert!(mixed.normal_bonus.contains(&(2, 21, 14)));
+    assert!(mixed.normal_bonus.contains(&(2, 20, 18)));
+    assert!(mixed.normal_bonus.contains(&(9, 1003, 8)));
+    assert!(mixed.normal_bonus.contains(&(9, 1002, 10)));
+    assert!(mixed.normal_bonus.contains(&(3, 0, 500)));
+    assert!(mixed.normal_bonus.contains(&(2, 3, 500)));
+    let five_star_count: i32 = mixed
+        .normal_bonus
+        .iter()
+        .filter(|(ty, id, _)| *ty == 9 && (1306..=1310).contains(id))
+        .map(|(_, _, qty)| *qty)
+        .sum();
+    let four_star_count: i32 = mixed
+        .normal_bonus
+        .iter()
+        .filter(|(ty, id, _)| *ty == 9 && (1201..=1206).contains(id))
+        .map(|(_, _, qty)| *qty)
+        .sum();
+    assert_eq!(five_star_count, 2);
+    assert_eq!(four_star_count, 8);
+
+    let paid = completion_rewards_with_rng(episode, false, 2, 2, 0, 4, &mut rng);
+    assert!(paid.normal_bonus.contains(&(2, 21, 8)));
+    assert!(
+        !paid
+            .normal_bonus
+            .iter()
+            .any(|(ty, id, _)| *ty == 2 && *id == 20)
+    );
+    assert!(paid.normal_bonus.contains(&(9, 1003, 4)));
+    assert!(paid.normal_bonus.contains(&(9, 1002, 12)));
+    assert!(paid.normal_bonus.contains(&(3, 0, 1000)));
+    assert!(paid.normal_bonus.contains(&(2, 3, 1000)));
+    let paid_five_star: i32 = paid
+        .normal_bonus
+        .iter()
+        .filter(|(ty, id, _)| *ty == 9 && (1306..=1310).contains(id))
+        .map(|(_, _, qty)| *qty)
+        .sum();
+    let paid_four_star: i32 = paid
+        .normal_bonus
+        .iter()
+        .filter(|(ty, id, _)| *ty == 9 && (1201..=1206).contains(id))
+        .map(|(_, _, qty)| *qty)
+        .sum();
+    assert_eq!(paid_five_star, 0);
+    assert_eq!(paid_four_star, 12);
+}
+
+#[test]
+fn hard_reward_tables_roll_weight_and_random_groups_per_run() {
+    use rand::{SeedableRng, rngs::StdRng};
+
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let episode = config::configs::get().episode.get(21002).unwrap();
+
+    let mut rng = StdRng::seed_from_u64(7);
+    let mut main_110603 = 0;
+    let mut main_110201 = 0;
+    let mut random_110602 = 0;
+    for _ in 0..25 {
+        let res = completion_rewards_with_rng(episode, false, 2, 2, 0, 4, &mut rng);
+        assert!(res.normal_bonus.contains(&(3, 0, 800)));
+        for &(ty, id, qty) in &res.normal_bonus {
+            if ty == 1 && id == 110603 {
+                main_110603 += qty;
+            } else if ty == 1 && id == 110201 {
+                main_110201 += qty;
+            } else if ty == 1 && id == 110602 {
+                random_110602 += qty;
+            }
+        }
+    }
+    assert_eq!(main_110603 + main_110201, 100);
+    assert!(main_110603 > 0);
+    assert!(main_110201 > 0);
+    assert!(random_110602 > 0);
+}
+
+#[test]
+fn legacy_empty_fix_bonus_stages_roll_reward_list_drops() {
+    use rand::{SeedableRng, rngs::StdRng};
+
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let hard = config::configs::get().episode.get(20411).unwrap();
+    let building = config::configs::get().episode.get(100104).unwrap();
+
+    let mut rng = StdRng::seed_from_u64(99);
+    let mut hard_items = 0;
+    for _ in 0..20 {
+        let res = completion_rewards_with_rng(hard, false, 2, 2, 0, 1, &mut rng);
+        assert!(res.normal_bonus.contains(&(3, 0, 180)));
+        hard_items += res
+            .normal_bonus
+            .iter()
+            .filter(|(ty, _, _)| *ty == 1)
+            .map(|(_, _, qty)| *qty)
+            .sum::<i32>();
+    }
+    assert!(hard_items > 0);
+
+    let bld = completion_rewards_with_rng(building, false, 2, 2, 0, 1, &mut rng);
+    assert!(bld.normal_bonus.contains(&(1, 190007, 12)));
 }
 
 #[test]
