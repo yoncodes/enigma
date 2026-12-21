@@ -150,11 +150,104 @@ async fn missing_summon_tickets_are_paid_from_the_configured_currency() {
     .await
     .unwrap();
 
-    let (selected, _) = select_summon_cost(&pool, 28, "1#140002#1|1#140001#10", None)
-        .await
-        .unwrap();
+    let (selected, _) = select_summon_cost(
+        &pool,
+        28,
+        "1#140002#1|1#140001#10",
+        &std::collections::BTreeMap::new(),
+    )
+    .await
+    .unwrap();
     assert_eq!(selected.items, [(140001, 4)]);
     assert_eq!(selected.currencies, [(2, 1080)]);
+}
+
+#[tokio::test]
+async fn partial_unitones_split_with_unilogs_and_clear_drops_for_ten_pulls() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (30, 'summon-unitone-split', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO items (user_id, item_id, quantity)
+         VALUES (30, 140138, 3), (30, 140001, 10)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO currencies (user_id, currency_id, quantity)
+         VALUES (30, 2, 1800)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let no_discounts = std::collections::BTreeMap::new();
+    let cost10 = "1#140137#1|1#140002#1|1#140138#10|1#140001#10";
+
+    // Fewer than 10 Unitones split across Unitone + Unilog in priority order.
+    let (selected, discounted) = select_summon_cost(&pool, 30, cost10, &no_discounts)
+        .await
+        .unwrap();
+    assert!(!discounted);
+    assert_eq!(selected.items, [(140138, 3), (140001, 7)]);
+    assert!(selected.currencies.is_empty());
+
+    // End-to-end 10-pull on 40161 consumes 3 Unitones + 7 Unilogs and reports both.
+    let completion = SummonManager::new(30)
+        .summon(&pool, 40161, None, None, 10)
+        .await
+        .unwrap();
+    let items = UserItemModel::new(30, pool.clone());
+    assert_eq!(items.get_item(140138).await.unwrap().unwrap().quantity, 0);
+    assert_eq!(items.get_item(140001).await.unwrap().unwrap().quantity, 3);
+    assert!(completion.changed.item_ids.contains(&140138));
+    assert!(completion.changed.item_ids.contains(&140001));
+
+    // When Unitone + Unilog combined are still under 10, Clear Drops cover only the remainder.
+    sqlx::query("UPDATE items SET quantity = 4 WHERE user_id = 30 AND item_id = 140138")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (selected, _) = select_summon_cost(&pool, 30, cost10, &no_discounts)
+        .await
+        .unwrap();
+    assert_eq!(selected.items, [(140138, 4), (140001, 3)]);
+    assert_eq!(selected.currencies, [(2, 540)]);
+
+    // Multiple Unitone tiers accumulate in config order before Unilog.
+    sqlx::query(
+        "INSERT INTO items (user_id, item_id, quantity)
+         VALUES (30, 140052, 2), (30, 140050, 4)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let multi_unitone_cost10 = "1#140054#1|1#140002#1|1#140052#10|1#140050#10|1#140001#10";
+    let (selected, _) = select_summon_cost(&pool, 30, multi_unitone_cost10, &no_discounts)
+        .await
+        .unwrap();
+    assert_eq!(selected.items, [(140052, 2), (140050, 4), (140001, 3)]);
+    assert_eq!(selected.currencies, [(2, 180)]);
+
+    // A 1-ticket Decatone still takes priority without mixing into the 10-ticket bucket.
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (30, 140137, 1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (selected, _) = select_summon_cost(&pool, 30, cost10, &no_discounts)
+        .await
+        .unwrap();
+    assert_eq!(selected.items, [(140137, 1)]);
+    assert!(selected.currencies.is_empty());
 }
 
 #[tokio::test]
