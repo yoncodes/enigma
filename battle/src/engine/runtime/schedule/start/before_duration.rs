@@ -42,6 +42,11 @@ pub(super) fn run_round_start_before_duration(
         })
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
+    let mut condition_timers = if split_settlement {
+        timer_grants(&result).collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     if Side::Attacker.is(team) && policy.version == crate::engine::fight::versions::FightVersion::V7
     {
@@ -69,7 +74,6 @@ pub(super) fn run_round_start_before_duration(
     } else {
         ROUND_START_BEFORE_DURATION_SETUP
     };
-    let mut condition_timers = Vec::new();
     for &(stage, priority) in setup {
         if stage == SetupStage::RoundStartCondition
             && effect_time::ROUND_START_CONDITION_DURATION_STAGES.contains(&priority)
@@ -132,7 +136,7 @@ pub(super) fn run_round_start_before_duration(
         };
         append(&mut result, entries);
         if let Some(before) = before_conditions {
-            condition_timers = granted_timers(managers, owner_uids, &before);
+            condition_timers.extend(granted_timers(managers, owner_uids, &before));
         }
     }
     append(

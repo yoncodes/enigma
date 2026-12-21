@@ -1116,3 +1116,131 @@ fn attacker_round_start_duration_settlement_expires_emitter_buffs() {
         "expected exactly one BUFFDEL for 31170007 on emitter::UID"
     );
 }
+
+#[test]
+fn attacker_round_start_field_upgrade_buff_grants_tick_in_settlement() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![990_200],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    let mut upgrade_slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(1, "AddBuff"), vec![31280114], Vec::new()),
+        TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        },
+    );
+    upgrade_slot.conditions =
+        crate::engine::skill::condition::parse_conditions(config::configs::get(), "711039#30003");
+    assert_eq!(upgrade_slot.conditions.len(), 1);
+    upgrade_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &upgrade_slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 990_200,
+        slots: vec![upgrade_slot],
+    });
+    let mut managers = BattleManagers::seeded(&fight);
+    let field_origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(50019, "AddMagicCircle"),
+    };
+    let thresholds =
+        crate::engine::skill::behavior::magic_circle::field_thresholds(30002, 1, &managers);
+    let lv3_progress = thresholds
+        .iter()
+        .find(|threshold| threshold.definition.field_id == 30003)
+        .expect("expected Pulsing Field Lv.3 threshold")
+        .progress;
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin: field_origin,
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 30002,
+                    duration: 3,
+                },
+                create_uid: 10,
+                initial_level: 2,
+                thresholds,
+            },
+        })
+        .unwrap();
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin: field_origin,
+            team: 1,
+            operation: FieldOperation::ChangeProgress {
+                delta: lv3_progress,
+            },
+        })
+        .unwrap();
+
+    let (attacker_start, _, _, _) = run_round_start_after_ai_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+        3,
+    )
+    .unwrap();
+
+    let consternation = managers
+        .buff
+        .duration_buff_uids(103, &[10])
+        .into_iter()
+        .filter_map(|uid| managers.buff.snapshot(10, uid))
+        .find(|buff| buff.buff_id == Some(31280114))
+        .expect("31280114 granted on RoundStart field upgrade");
+    assert_eq!(
+        consternation.duration,
+        Some(3),
+        "takeStage=103 buff granted during RoundStart field upgrade must tick in RoundStartSettlement"
+    );
+    let steps = crate::engine::packet::timeline::project_test(&attacker_start.frames).unwrap();
+    let has_tick = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .any(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
+                && effect.target_id == Some(10)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31280114)
+                && effect.buff.as_ref().and_then(|buff| buff.duration) == Some(3)
+        });
+    assert!(has_tick, "expected BUFFUPDATE duration=3 for 31280114");
+}
