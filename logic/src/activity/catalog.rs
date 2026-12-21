@@ -1,15 +1,24 @@
 use crate::types::{activity_id::ActivityId, copost_const_id::CopostConstId};
 use chrono::{NaiveDateTime, TimeZone, Utc};
+use common::time::ServerTime;
 use sonettobuf::ActivityInfo;
 
 const PERMANENT_END_MS: u64 = 2_145_934_800_000;
 const PERMANENT_RETRO_TYPE: i32 = 2;
 
+fn current_time_ms() -> u64 {
+    u64::try_from(ServerTime::now_ms()).unwrap_or_default()
+}
+
 pub(super) fn catalog_infos() -> Vec<ActivityInfo> {
+    catalog_infos_at(current_time_ms())
+}
+
+fn catalog_infos_at(now_ms: u64) -> Vec<ActivityInfo> {
     config::configs::get()
         .activity
         .iter()
-        .map(|activity| activity_info(activity.id))
+        .map(|activity| activity_info_at(activity.id, now_ms))
         .collect()
 }
 
@@ -29,35 +38,37 @@ pub(super) fn apply_bp_activity(infos: &mut Vec<ActivityInfo>) {
         return;
     }
 
+    let now_ms = current_time_ms();
     if let Some(info) = infos
         .iter_mut()
         .find(|info| info.id == Some(bp.activity_id as u32))
     {
-        *info = activity_info(bp.activity_id);
+        *info = activity_info_at(bp.activity_id, now_ms);
     } else {
-        infos.push(activity_info(bp.activity_id));
+        infos.push(activity_info_at(bp.activity_id, now_ms));
     }
 }
 
 pub(super) fn apply_act125_activity(infos: &mut Vec<ActivityInfo>) {
-    for activity_id in act125_activity_ids() {
+    let now_ms = current_time_ms();
+    for activity_id in act125_activity_ids_at(now_ms) {
         if infos.iter().all(|info| info.id != Some(activity_id as u32)) {
-            infos.push(activity_info(activity_id));
+            infos.push(activity_info_at(activity_id, now_ms));
         }
     }
 }
 
 pub(super) fn default_act125_activity_id() -> Option<i32> {
-    act125_activity_ids().into_iter().next()
+    act125_activity_ids_at(current_time_ms()).into_iter().next()
 }
 
-fn act125_activity_ids() -> Vec<i32> {
+fn act125_activity_ids_at(now_ms: u64) -> Vec<i32> {
     let tables = config::configs::get();
     let mut activity_ids = tables
         .activity125
         .iter()
         .map(|row| row.activity_id)
-        .filter(|activity_id| is_activity_online(*activity_id))
+        .filter(|activity_id| is_activity_online_at(*activity_id, now_ms))
         .collect::<Vec<_>>();
 
     activity_ids.sort_unstable_by(|left, right| right.cmp(left));
@@ -155,9 +166,9 @@ fn latest_config_activity_id(ids: impl Iterator<Item = i32>, fallback: ActivityI
         .unwrap_or_else(|| fallback.id())
 }
 
-fn activity_info(activity_id: i32) -> ActivityInfo {
+fn activity_info_at(activity_id: i32, now_ms: u64) -> ActivityInfo {
     let (start_time, end_time) = activity_time_range(activity_id);
-    let online = is_activity_online(activity_id);
+    let online = is_activity_online_at(activity_id, now_ms);
 
     ActivityInfo {
         id: Some(activity_id as u32),
@@ -171,14 +182,14 @@ fn activity_info(activity_id: i32) -> ActivityInfo {
     }
 }
 
-fn is_activity_online(activity_id: i32) -> bool {
-    let is_scheduled = super::schedule::get(activity_id).is_some();
-
-    is_scheduled
-        && config::configs::get()
-            .activity
-            .get(activity_id)
-            .is_none_or(|activity| is_open(activity.open_id))
+fn is_activity_online_at(activity_id: i32, now_ms: u64) -> bool {
+    super::schedule::get(activity_id).is_some_and(|schedule| {
+        (schedule.start_time..=schedule.end_time).contains(&now_ms)
+            && config::configs::get()
+                .activity
+                .get(activity_id)
+                .is_none_or(|activity| is_open(activity.open_id))
+    })
 }
 
 fn activity_time_range(activity_id: i32) -> (u64, u64) {
