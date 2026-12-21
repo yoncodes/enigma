@@ -12,6 +12,13 @@ Enigma is a Rust server emulator for the PC version of *Reverse: 1999*.
  
 The project is still under active development. Added support for certain game mechanics, but newer heroes, stages, and events may use things that have not been implemented yet.
 
+---
+ 
+> [!TIP]
+> Head to the **[Release](https://github.com/Everlasting-Arcade/enigma/releases)** section for pre-build versions, so you don't need to do anything manually.
+ 
+---
+
 ## Quick start
  
 1. Download the matching builds from the [Releases page](https://github.com/yoncodes/enigma/releases):
@@ -64,11 +71,6 @@ The executables are written to `target/release/`. Copy `common/Config.toml` besi
  
 8. launch each file 
 
----
- 
-> [!TIP]
-> Head to the **[Release](https://github.com/Everlasting-Arcade/enigma/releases)** section for pre-build versions, so you don't need to do anything manually.
- 
 ---
  
 ## How to login
