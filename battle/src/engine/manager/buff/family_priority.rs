@@ -1,5 +1,10 @@
-use super::{BuffDefinition, BuffManager, BuffPolicy, BuffRoute, BuffStatus, ExistingBuffMatch};
-use crate::engine::{entity::attr::AttrId, skill::buff_act::registry::BuffActKind};
+use super::{
+    ActiveBuff, BuffDefinition, BuffManager, BuffPolicy, BuffRoute, BuffStatus, ExistingBuffMatch,
+};
+use crate::engine::{
+    entity::attr::AttrId,
+    skill::buff_act::{modify_attr_by_buff_layer, registry::BuffActKind},
+};
 
 pub(super) fn retains_stronger(
     manager: &BuffManager,
@@ -7,10 +12,12 @@ pub(super) fn retains_stronger(
     incoming: &BuffDefinition,
     policy: &BuffPolicy,
 ) -> bool {
-    let Some((status, attribute, value)) = shared_static_attribute(incoming, policy) else {
+    let Some((status, attribute, value)) =
+        shared_family_attribute(manager, route.source_uid, incoming, policy)
+    else {
         return false;
     };
-    matching_static_family_residents(manager, route, policy, status, attribute)
+    matching_family_residents(manager, route, policy, status, attribute)
         .any(|(held_value, _)| held_value > value)
 }
 
@@ -23,16 +30,20 @@ pub(super) fn retained_equal_strength_duration(
     if incoming.duration <= 0 {
         return incoming.duration;
     }
-    let Some((status, attribute, value)) = shared_static_attribute(incoming, policy) else {
+    let Some((status, attribute, value)) =
+        shared_family_attribute(manager, route.source_uid, incoming, policy)
+    else {
         return incoming.duration;
     };
-    matching_static_family_residents(manager, route, policy, status, attribute)
+    matching_family_residents(manager, route, policy, status, attribute)
         .filter(|(held_value, _)| *held_value == value)
         .map(|(_, held_duration)| held_duration)
         .fold(incoming.duration, i32::max)
 }
 
-fn shared_static_attribute(
+fn shared_family_attribute(
+    manager: &BuffManager,
+    source_uid: i64,
     incoming: &BuffDefinition,
     policy: &BuffPolicy,
 ) -> Option<(BuffStatus, AttrId, i32)> {
@@ -40,11 +51,11 @@ fn shared_static_attribute(
         policy.match_existing,
         ExistingBuffMatch::SharedTypeFamily | ExistingBuffMatch::SameTimedType
     )
-    .then(|| static_attribute(incoming))
+    .then(|| incoming_attribute(manager, source_uid, incoming))
     .flatten()
 }
 
-fn matching_static_family_residents<'a>(
+fn matching_family_residents<'a>(
     manager: &'a BuffManager,
     route: BuffRoute,
     policy: &'a BuffPolicy,
@@ -55,18 +66,87 @@ fn matching_static_family_residents<'a>(
         if !active.effective || !policy.matches(active, route) {
             return None;
         }
-        let resident = active.definition.as_ref()?;
-        let (held_status, held_attribute, held_value) = static_attribute(resident)?;
+        let (held_status, held_attribute, held_value) = resident_attribute(active)?;
         (held_status == status && held_attribute == attribute)
             .then(|| (held_value, active.buff.duration.unwrap_or_default()))
     })
 }
 
-fn static_attribute(definition: &BuffDefinition) -> Option<(BuffStatus, AttrId, i32)> {
-    if !matches!(
+fn eligible_family_definition(definition: &BuffDefinition) -> bool {
+    matches!(
         definition.status,
         BuffStatus::StatsUp | BuffStatus::StatsDown
-    ) || !(definition.uses_shared_type_family() || definition.replaces_timed_rank())
+    ) && (definition.uses_shared_type_family() || definition.replaces_timed_rank())
+}
+
+fn incoming_attribute(
+    manager: &BuffManager,
+    source_uid: i64,
+    definition: &BuffDefinition,
+) -> Option<(BuffStatus, AttrId, i32)> {
+    if let Some(static_attr) = static_attribute(definition) {
+        return Some(static_attr);
+    }
+    if !eligible_family_definition(definition) {
+        return None;
+    }
+    let [feature] = definition.features() else {
+        return None;
+    };
+    if !feature.arguments_supported || feature.kind != Some(BuffActKind::ModifyAttrByBuffLayer) {
+        return None;
+    }
+    let [_act_id, args @ ..] = feature.values.as_slice() else {
+        return None;
+    };
+    let (attribute, value) =
+        modify_attr_by_buff_layer::evaluated_attribute_delta(args, source_uid, manager)?;
+    layer_scaled_magnitude(definition.status, attribute, args, value)
+}
+
+fn resident_attribute(active: &ActiveBuff) -> Option<(BuffStatus, AttrId, i32)> {
+    let definition = active.definition.as_ref()?;
+    if let Some(static_attr) = static_attribute(definition) {
+        return Some(static_attr);
+    }
+    if !eligible_family_definition(definition) {
+        return None;
+    }
+    let [feature] = definition.features() else {
+        return None;
+    };
+    if !feature.arguments_supported || feature.kind != Some(BuffActKind::ModifyAttrByBuffLayer) {
+        return None;
+    }
+    let [act_id, args @ ..] = feature.values.as_slice() else {
+        return None;
+    };
+    let params = active.buff.act_common_params.as_deref()?;
+    let (attribute, value) =
+        modify_attr_by_buff_layer::snapshotted_attribute_delta(*act_id, args, params)?;
+    layer_scaled_magnitude(definition.status, attribute, args, value)
+}
+
+fn layer_scaled_magnitude(
+    status: BuffStatus,
+    attribute: AttrId,
+    args: &[i32],
+    value: i32,
+) -> Option<(BuffStatus, AttrId, i32)> {
+    let per_layer = *args.get(3)?;
+    match status {
+        BuffStatus::StatsUp if per_layer > 0 && value >= 0 => {
+            Some((BuffStatus::StatsUp, attribute, value))
+        }
+        BuffStatus::StatsDown if per_layer < 0 && value <= 0 => {
+            Some((BuffStatus::StatsDown, attribute, value.saturating_neg()))
+        }
+        _ => None,
+    }
+}
+
+fn static_attribute(definition: &BuffDefinition) -> Option<(BuffStatus, AttrId, i32)> {
+    if !eligible_family_definition(definition)
         || !definition
             .features()
             .iter()

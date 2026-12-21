@@ -163,3 +163,76 @@ fn stronger_stats_down_is_retained_against_weaker_shared_family_debuff() {
     assert!(manager.has_buff_id(-5, 722503));
     assert!(!manager.has_buff_id(-5, 30262));
 }
+
+#[test]
+fn modify_attr_by_buff_layer_retains_stronger_and_upgrades_on_stronger_grant() {
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&sonettobuf::Fight {
+        version: Some(7),
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![
+                sonettobuf::FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(50),
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        layer: Some(6),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                sonettobuf::FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(51),
+                        buff_id: Some(4150001),
+                        from_uid: Some(20),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                sonettobuf::FightEntityInfo {
+                    uid: Some(30),
+                    team_type: Some(1),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(52),
+                        buff_id: Some(4150001),
+                        from_uid: Some(30),
+                        layer: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    // Source 10 holds 6 Burn stacks -> 30940004 snapshots 15.0% DMG Bonus.
+    let held = manager
+        .add_replacing_excluded(&hp, 10, 10, 30940004, 0)
+        .added
+        .unwrap();
+    assert_eq!(held.buff.act_common_params.as_deref(), Some("790#15.0"));
+    manager.advance_durations(103);
+    let before = manager.snapshot(10, held.buff.uid.unwrap()).unwrap();
+
+    // Source 20 holds only 2 Burn stacks (5.0% DMG Bonus) -> weaker grant is discarded.
+    let weaker = manager.add_replacing_excluded(&hp, 20, 10, 30940004, 0);
+    assert!(weaker.added.is_none());
+    assert!(weaker.removed.is_empty());
+    assert_eq!(manager.snapshot(10, held.buff.uid.unwrap()), Some(before));
+
+    // Source 30 holds 10 Burn stacks (25.0% DMG Bonus) -> stronger grant replaces held copy.
+    let stronger = manager.add_replacing_excluded(&hp, 30, 10, 30940004, 0);
+    assert_eq!(stronger.removed.len(), 1);
+    let upgraded = stronger.added.unwrap();
+    assert_eq!(upgraded.buff.act_common_params.as_deref(), Some("790#25.0"));
+}

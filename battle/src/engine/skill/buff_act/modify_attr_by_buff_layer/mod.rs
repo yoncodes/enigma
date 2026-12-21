@@ -14,18 +14,18 @@ pub fn supports(args: &[i32]) -> bool {
     )
 }
 
-pub(crate) fn grant_params(
-    act_id: i32,
+pub(crate) fn evaluated_attribute_delta(
     args: &[i32],
     source_uid: i64,
     buffs: &BuffManager,
-) -> Option<String> {
+) -> Option<(AttrId, i32)> {
     if !supports(args) {
         return None;
     }
-    let [tracked_buff_id, _, _, per_layer, max_layers] = args else {
+    let [tracked_buff_id, _, raw_attr, per_layer, max_layers] = args else {
         return None;
     };
+    let attr_id = AttrId::from_raw(*raw_attr)?;
     let layers = buffs
         .buff_id_or_type_amount(source_uid, *tracked_buff_id)
         .max(0);
@@ -34,7 +34,31 @@ pub(crate) fn grant_params(
     } else {
         layers
     };
-    let value = capped.saturating_mul(*per_layer);
+    Some((attr_id, capped.saturating_mul(*per_layer)))
+}
+
+pub(crate) fn snapshotted_attribute_delta(
+    act_id: i32,
+    args: &[i32],
+    params: &str,
+) -> Option<(AttrId, i32)> {
+    if !supports(args) {
+        return None;
+    }
+    let [_, _, raw_attr, _, _] = args else {
+        return None;
+    };
+    let attr_id = AttrId::from_raw(*raw_attr)?;
+    Some((attr_id, read_value(params, act_id)?))
+}
+
+pub(crate) fn grant_params(
+    act_id: i32,
+    args: &[i32],
+    source_uid: i64,
+    buffs: &BuffManager,
+) -> Option<String> {
+    let (_, value) = evaluated_attribute_delta(args, source_uid, buffs)?;
     let sign = if value < 0 { "-" } else { "" };
     let abs = value.unsigned_abs();
     Some(format!("{act_id}#{sign}{}.{}", abs / 10, abs % 10))
