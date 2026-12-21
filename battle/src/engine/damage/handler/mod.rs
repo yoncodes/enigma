@@ -105,6 +105,7 @@ pub(crate) fn leech(
     hit_amount: i32,
 ) -> crate::engine::manager::hp::HpLeech {
     let efficacy = 1000_i32
+        .saturating_add(heal::healing_taken_delta(source_uid, managers))
         .saturating_sub(
             managers
                 .buff

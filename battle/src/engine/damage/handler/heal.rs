@@ -151,6 +151,14 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
             source_uid,
             AttrId::HealingDone,
         );
+    let healing_taken = healing_taken_delta(target_uid, managers);
+    (
+        1000_i32.saturating_add(healing_done).max(0),
+        1000_i32.saturating_add(healing_taken).max(0),
+    )
+}
+
+pub(super) fn healing_taken_delta(target_uid: i64, managers: &BattleManagers) -> i32 {
     let target = managers.hp.get(target_uid);
     let missing_permille = if target.max > 0 {
         ((i64::from((target.max - target.current).max(0)) * 1000) / i64::from(target.max))
@@ -182,11 +190,7 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
             }
         }
     }
-    let healing_taken = sum.saturating_add(lowest.unwrap_or_default());
-    (
-        1000_i32.saturating_add(healing_done).max(0),
-        1000_i32.saturating_add(healing_taken).max(0),
-    )
+    sum.saturating_add(lowest.unwrap_or_default())
 }
 
 pub(super) fn amount(
