@@ -267,6 +267,7 @@ pub enum BehaviorKind {
     ReplaceQteSkill,
     SkillRateUpByQteActionCount,
     UltimateWeapon3,
+    AddAssistBossActiveSkill,
     Unknown,
 }
 

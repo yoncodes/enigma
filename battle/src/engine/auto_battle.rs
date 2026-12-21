@@ -509,7 +509,10 @@ fn assist_boss_operation(
 ) -> Option<BeginRoundOper> {
     let team = fight.attacker.as_ref()?;
     let source_uid = team.assist_boss.as_ref()?.uid?;
-    let info = team.assist_boss_info.as_ref()?;
+    let info = managers
+        .assist_cooldown
+        .info()
+        .or(team.assist_boss_info.as_ref())?;
     let used = prefix
         .iter()
         .filter_map(RoundCommand::from_oper)

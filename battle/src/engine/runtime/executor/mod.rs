@@ -336,10 +336,19 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::BloodPoolMoxie(settlement))
         }
-        RuleOp::Command(BattleCommand::AssistCooldown(command)) => Ok(managers
-            .assist_cooldown
-            .execute(command)
-            .map_or(RuleOutcome::StateChanged, RuleOutcome::AssistCooldown)),
+        RuleOp::Command(BattleCommand::AssistCooldown(command)) => {
+            Ok(match managers.assist_cooldown.execute(command) {
+                Some(crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(
+                    remaining,
+                )) => RuleOutcome::AssistCooldown(remaining),
+                Some(
+                    crate::engine::manager::assist_cooldown::AssistCooldownOutcome::SkillChange(
+                        change,
+                    ),
+                ) => RuleOutcome::AssistBossSkillChange(Box::new(change)),
+                None => RuleOutcome::StateChanged,
+            })
+        }
         RuleOp::Command(BattleCommand::Eureka(command)) => {
             let changes = managers.execute_eureka(command)?;
             for event in changes.events() {

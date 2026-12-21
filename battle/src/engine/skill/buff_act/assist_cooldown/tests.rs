@@ -82,20 +82,27 @@ fn reduces_cooldown_after_the_assist_and_its_chain_admits_extra_actions() {
             managers
                 .assist_cooldown
                 .execute(AssistCooldownCommand::Start { source_uid: assist }),
-            Some(3)
+            Some(crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(3))
         );
 
         let grants = [subscriber.buff_uid];
         let causal_grants: &[i64] = if buff_id == 127_200_321 { &grants } else { &[] };
         for (actor, index, paid_assist_grants, reduction) in [
-            (assist, paid.card_index, causal_grants, Some(2)),
+            (
+                assist,
+                paid.card_index,
+                causal_grants,
+                Some(crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(2)),
+            ),
             (ally, paid.card_index + 1, causal_grants, None),
             (ally, 0, &[] as &[i64], None),
             (
                 ally,
                 0,
                 causal_grants,
-                (buff_id == 127_200_321).then_some(1),
+                (buff_id == 127_200_321).then_some(
+                    crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(1),
+                ),
             ),
         ] {
             let event = phase(actor, index);
@@ -115,7 +122,7 @@ fn reduces_cooldown_after_the_assist_and_its_chain_admits_extra_actions() {
                         op: RuleOp::Command(BattleCommand::AssistCooldown(command)),
                         ..
                     },
-                ] => managers.assist_cooldown.execute(*command),
+                ] => managers.assist_cooldown.execute(command.clone()),
                 [] => None,
                 _ => panic!("unexpected cooldown output"),
             };
@@ -126,7 +133,11 @@ fn reduces_cooldown_after_the_assist_and_its_chain_admits_extra_actions() {
             managers
                 .assist_cooldown
                 .execute(AssistCooldownCommand::Tick),
-            Some(if buff_id == 127_200_321 { 0 } else { 1 })
+            Some(
+                crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(
+                    if buff_id == 127_200_321 { 0 } else { 1 }
+                )
+            )
         );
     }
 }

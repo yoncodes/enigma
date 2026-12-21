@@ -40,6 +40,7 @@ pub enum BattleChange {
     ExPoint(ExPointChanges),
     Eureka(EurekaChanges),
     AssistCooldown(i32),
+    AssistBossSkillChange(Box<crate::engine::manager::assist_cooldown::AssistBossSkillChange>),
     Gauge(GaugeChange),
     NuoDiKa(crate::engine::mechanic::nuo_di_ka::NuoDiKaChange),
     Emitter(EmitterChange),

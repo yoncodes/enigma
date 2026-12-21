@@ -114,9 +114,10 @@ pub(super) fn run_player_card_ops(
                 .as_ref()
                 .and_then(|boss| boss.uid)
                 .ok_or(DrainError::MissingAssistBoss)?;
-            let skill = team
-                .assist_boss_info
-                .as_ref()
+            let skill = managers
+                .assist_cooldown
+                .info()
+                .or(team.assist_boss_info.as_ref())
                 .and_then(|info| {
                     info.skills
                         .iter()
