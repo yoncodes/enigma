@@ -115,6 +115,83 @@ fn active_extra_action_predicate_kinds_626201_and_626203_parse_and_route() {
 }
 
 #[test]
+fn after_damage_skill_extra_type_403208_routes_as_after_damage_trigger() {
+    use crate::engine::skill::{
+        condition::parse_conditions,
+        rule::{
+            DefinitionKey,
+            route::{ConditionDriver, ConditionRoute, ConditionTrigger, RouteError},
+        },
+    };
+
+    assert_eq!(
+        parse(403208, "SkillExtraType", &["1".into()]),
+        Some(ParsedConditionKind::ExtraAction {
+            mode: super::super::super::extra::ExtraActionConditionMode::ActiveAction,
+            kinds: vec![1],
+        })
+    );
+    let definition = find_key(403208, "SkillExtraType").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert!(definition.strict_arguments);
+    assert_eq!(
+        find_key(403201, "SkillExtraType").map(|definition| definition.role),
+        Some(ConditionRole::Predicate)
+    );
+    for invalid in [
+        vec![],
+        vec!["".into()],
+        vec!["1".into(), "".into()],
+        vec!["1".into(), "2".into()],
+        vec!["1,".into()],
+        vec![",1".into()],
+        vec!["1,2".into()],
+        vec!["3".into()],
+    ] {
+        assert_eq!(parse(403208, "SkillExtraType", &invalid), None);
+    }
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    for (raw, args) in [
+        ("403208", vec![]),
+        ("403208#", vec![""]),
+        ("403208#1#", vec!["1", ""]),
+        ("403208#1#2", vec!["1", "2"]),
+        ("403208#1,", vec!["1,"]),
+        ("403208#1,2", vec!["1,2"]),
+        ("403208#3", vec!["3"]),
+    ] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MalformedConditionArguments {
+                condition: AFTER_DAMAGE_EXTRA_ACTION_KEY,
+                args: args.into_iter().map(str::to_owned).collect(),
+            }),
+            "{raw}"
+        );
+    }
+
+    let compound =
+        ConditionRoute::compile(&parse_conditions(db, "30208&403208#1"), Default::default())
+            .unwrap();
+    assert_eq!(
+        compound.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(30208, "AttackCrit"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }))
+    );
+}
+
+#[test]
 fn exact_life_less_uses_the_default_hp_lost_reaction_lane() {
     let definition = find_key(1, "LifeLess").unwrap();
 

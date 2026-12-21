@@ -449,3 +449,185 @@ fn healed_progress_change_grants_progress_up_to_round_limit() {
     managers.fight_progress.sync_fight(&mut fight);
     assert_eq!(fight.progress, Some(18));
 }
+
+#[test]
+fn extra_action_progress_change_grants_lucidness_after_ally_extra_action() {
+    use super::{BehaviorConfigError, BehaviorHandler, ChangeHandler};
+    use crate::engine::{
+        event::{kind::EventKind, subscription::SubscriptionKey},
+        skill::{
+            action::{SkillActionEvent, SkillPhase},
+            condition::{
+                ParsedCondition, ParsedConditionKind,
+                extra::{ExtraActionConditionMode, ExtraSkillKind},
+                registry::AFTER_DAMAGE_EXTRA_ACTION_KEY,
+            },
+            effect::{ParsedBehavior, SkillEffectSlot},
+            target::TargetRequest,
+        },
+    };
+
+    crate::test_support::init_config();
+    let progress_skill = 106320102;
+    let entity = |uid, team_type, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        passive_skill,
+        ..Default::default()
+    };
+    let mut fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, vec![progress_skill]),
+                entity(11, 1, vec![progress_skill]),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, Vec::new())],
+            ..Default::default()
+        }),
+        progress: Some(0),
+        progress_max: Some(100),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    assert!(catalog.issues(progress_skill).is_empty());
+    let slot = &catalog.get(progress_skill).unwrap().slots[0];
+    assert_eq!(
+        slot.compiled_subscriptions().unwrap(),
+        vec![SubscriptionKey::at_phase(
+            EventKind::SkillAction,
+            AFTER_DAMAGE_EXTRA_ACTION_KEY,
+            Some(SkillPhase::AfterDamage),
+        )]
+    );
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    for (source_uid, phase, extra_skill_kind, expected) in [
+        (
+            10,
+            SkillPhase::AfterDamage,
+            ExtraSkillKind::ExtraAction.id(),
+            &[8][..],
+        ),
+        (
+            10,
+            SkillPhase::AfterDamage,
+            ExtraSkillKind::FollowUp.id(),
+            &[8][..],
+        ),
+        (10, SkillPhase::AfterDamage, 0, &[][..]),
+        (
+            -1,
+            SkillPhase::AfterDamage,
+            ExtraSkillKind::ExtraAction.id(),
+            &[][..],
+        ),
+        (
+            11,
+            SkillPhase::AfterDamage,
+            ExtraSkillKind::Riposte.id(),
+            &[8][..],
+        ),
+        (
+            10,
+            SkillPhase::AfterHit,
+            ExtraSkillKind::ExtraAction.id(),
+            &[][..],
+        ),
+    ] {
+        let result = drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+            BattleEvent::SkillAction(SkillActionEvent {
+                attack_afflatus: Default::default(),
+                trigger: Default::default(),
+                source_uid,
+                card_index: 0,
+                skill_id: 30040151,
+                target_uid: -1,
+                target_uids: vec![-1],
+                attacked_target_uids: Vec::new(),
+                phase,
+                skill_slot: 1,
+                is_attack: true,
+                rank: 1,
+                skill_type: 1,
+                effect_tag: 1,
+                assassinate: false,
+                ignore_riposte: false,
+                damage_amount: 0,
+                kill_count: 0,
+                crit_count: 0,
+                guard_break_count: 0,
+                additional_moxie: 0,
+                extra_skill_kind,
+                mode: SkillExecutionMode::Active,
+                teammate_injury_count: 0,
+                teammate_injury_count_not_reset: 0,
+                team_injury_count_round: 0,
+                card_enchants: Vec::new(),
+                buff_additions: Box::default(),
+            }),
+        )
+        .unwrap();
+        let gains = result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                RuleOutcome::LegacyProgressDelta(change) => Some(change.delta),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gains, expected);
+        if !expected.is_empty() {
+            let mut owners = Vec::new();
+            for frame in &result.frames {
+                collect_progress_owners(frame, progress_skill, &mut owners);
+            }
+            assert_eq!(owners, [source_uid]);
+        }
+    }
+    managers.fight_progress.sync_fight(&mut fight);
+    assert_eq!(fight.progress, Some(24));
+
+    for (raw, args, kinds, behavior_args) in [
+        ("403208#3", vec!["3".into()], vec![3], vec![0, 8]),
+        ("403208#1,2", vec!["1,2".into()], vec![1, 2], vec![0, 8]),
+        (
+            "403208#1#2",
+            vec!["1".into(), "2".into()],
+            vec![1],
+            vec![0, 8],
+        ),
+        ("403208#1", vec!["1".into()], vec![1], vec![1, 0]),
+    ] {
+        let mut rejected = SkillEffectSlot::new(
+            ParsedBehavior::new(60107, "ProgressChange", behavior_args),
+            TargetRequest::self_only(),
+        );
+        rejected.conditions = vec![ParsedCondition {
+            opcode: AFTER_DAMAGE_EXTRA_ACTION_KEY.opcode,
+            type_name: AFTER_DAMAGE_EXTRA_ACTION_KEY.type_name.to_owned(),
+            kind: ParsedConditionKind::ExtraAction {
+                mode: ExtraActionConditionMode::ActiveAction,
+                kinds,
+            },
+            raw_args: args,
+        }];
+        assert_eq!(
+            ChangeHandler::validate_slot(&rejected, raw),
+            Err(BehaviorConfigError::Unsupported)
+        );
+    }
+}

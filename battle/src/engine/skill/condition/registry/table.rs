@@ -417,7 +417,8 @@ condition_definitions! {
     [662208] "ActiveUseSkillId" => active_skill::skill_id, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [662210] "ActiveUseSkillId" => active_skill::skill_id, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [662212] "ActiveUseSkillId" => active_skill::skill_id, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
-    [403201, 403208] "SkillExtraType" => extra::active_action, predicate(&[]);
+    [403201] "SkillExtraType" => extra::active_action, predicate(&[]);
+    [403208 as AFTER_DAMAGE_EXTRA_ACTION_KEY] "SkillExtraType" => extra::active_action_after_damage, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [403203] "SkillExtraType" => extra::active_action, event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate));
     [403210] "SkillExtraType" => extra::active_action, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [626201, 626203] "ActionSkillExtraType" => extra::active_action_kinds, predicate(&[]);

@@ -82,6 +82,19 @@ impl BehaviorHandler for ChangeHandler {
                                     crate::engine::skill::condition::none::NoneMode::Healed
                                 )
                     )
+                    || matches!(
+                        slot.conditions.as_slice(),
+                        [condition] if crate::engine::skill::condition::registry::AFTER_DAMAGE_EXTRA_ACTION_KEY
+                            .matches(condition.opcode, &condition.type_name)
+                            && condition.raw_args.as_slice() == ["1"]
+                            && matches!(
+                                &condition.kind,
+                                ParsedConditionKind::ExtraAction {
+                                    mode: crate::engine::skill::condition::extra::ExtraActionConditionMode::ActiveAction,
+                                    kinds,
+                                } if kinds.as_slice() == [1]
+                            )
+                    )
                     || progress::matches(slot)
             }
             Some(Change::Clear) => matches!(
