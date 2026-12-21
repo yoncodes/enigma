@@ -8,6 +8,7 @@ impl BattleManagers {
     ) -> Result<entity::EntityChanges, entity::EntityCommandError> {
         let catalog = self.catalog();
         let combat_capacity = self.combat_capacity(command.source_uid);
+        let previous_current_hp = self.hp.current(command.target_uid);
         let mut changes = self.entity.execute_command_with_capacity(
             catalog,
             command,
@@ -43,7 +44,25 @@ impl BattleManagers {
         ) {
             self.register_entity(&changes.entity);
         }
-        if matches!(changes.operation, entity::EntityOperation::Transform { .. }) {
+        if let entity::EntityOperation::Transform { parameters, .. } = changes.operation {
+            if !changes.operation.resets_state() {
+                let max_hp_delta = crate::engine::skill::buff_act::attr::preserved_max_hp_delta(
+                    self,
+                    changes.target_uid,
+                );
+                if max_hp_delta != 0 {
+                    self.hp
+                        .change_max_snapshot(changes.target_uid, max_hp_delta, 0);
+                    let max_hp = self.hp.max(changes.target_uid);
+                    let restored_hp = (i64::from(max_hp) * i64::from(parameters[0].max(0)) / 1_000)
+                        .clamp(0, i64::from(i32::MAX)) as i32;
+                    let current_hp = previous_current_hp
+                        .saturating_add(restored_hp)
+                        .clamp(0, max_hp);
+                    self.hp.resync_current(changes.target_uid, current_hp);
+                    self.hp.sync_entity(&mut changes.entity);
+                }
+            }
             self.project_primary_attributes(&mut changes.entity);
             self.entity.update(changes.entity.clone());
         }

@@ -357,7 +357,7 @@ impl HpManager {
         self.change_max_snapshot(uid, delta, delta.max(0))
     }
 
-    pub(super) fn change_max_snapshot(
+    pub(in crate::engine::manager) fn change_max_snapshot(
         &mut self,
         uid: i64,
         delta: i32,

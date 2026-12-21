@@ -120,6 +120,18 @@ pub(super) fn total_hp_permille(
         .sum()
 }
 
+pub(crate) fn preserved_max_hp_delta(managers: &BattleManagers, owner_uid: i64) -> i32 {
+    let permille = total_hp_permille(
+        &managers.buff.active_features(&managers.hp),
+        owner_uid,
+        None,
+    );
+    if permille == 0 {
+        return 0;
+    }
+    scaled_hp(mode_adjusted_base_hp(managers, owner_uid), permille)
+}
+
 fn mode_adjusted_base_hp(managers: &BattleManagers, owner_uid: i64) -> i32 {
     managers.hp.base_max(owner_uid).saturating_add(
         managers
