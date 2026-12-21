@@ -360,6 +360,20 @@ fn hero_upgrade_applies_configured_buffs_as_one_child_uid_sequence() {
             .iter()
             .any(|removed| removed.buff.buff_id == Some(30860131))
     }));
+    assert!(applied.removed_buffs.iter().all(|changes| {
+        changes
+            .change
+            .removed
+            .iter()
+            .all(|removed| removed.config_effect == 0)
+            && crate::engine::packet::effect::EffectPacket::recorded_buff_changes(changes)
+                .into_iter()
+                .filter(|effect| {
+                    effect.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                })
+                .all(|effect| effect.config_effect == Some(0))
+    }));
     assert!(
         identity
             .buffs

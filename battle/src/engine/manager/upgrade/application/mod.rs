@@ -71,7 +71,7 @@ impl BattleManagers {
         buff_ids
             .iter()
             .map(|&buff_id| {
-                self.execute_buff(BuffCommand::Remove(BuffRemove {
+                self.execute_buff(BuffCommand::RemoveAfterTrigger(BuffRemove {
                     origin,
                     target_uid: owner_uid,
                     selector: BuffRemoveSelector::ExactId(buff_id),
