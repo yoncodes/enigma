@@ -54,6 +54,7 @@ pub enum SkillExecutionMode {
     DirectBig,
     Device,
     DeviceCard,
+    Cloth,
 }
 
 impl SkillExecutionMode {

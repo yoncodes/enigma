@@ -104,6 +104,13 @@ impl BattleRuntime {
                     }
                 }
                 self.managers.begin_cloth_sequence();
+                let mut invocation = crate::engine::skill::action::SkillInvocation::from(
+                    crate::engine::skill::action::SkillRequest {
+                        source_uid,
+                        skill_id,
+                    },
+                );
+                invocation.mode = crate::engine::skill::action::SkillExecutionMode::Cloth;
                 let mut result = drain::run_skill(
                     &mut self.managers,
                     &pool,
@@ -115,11 +122,7 @@ impl BattleRuntime {
                         runtime_target_uid: target_uid,
                         ..Default::default()
                     },
-                    crate::engine::skill::action::SkillRequest {
-                        source_uid,
-                        skill_id,
-                    }
-                    .into(),
+                    invocation,
                     crate::engine::skill::action::SkillModifiers::default(),
                 )
                 .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
