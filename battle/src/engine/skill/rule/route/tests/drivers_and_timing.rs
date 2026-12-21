@@ -166,15 +166,22 @@ fn predicate_order_does_not_change_the_after_hit_route() {
 fn life_more_subscribes_after_damage_unless_an_explicit_trigger_owns_the_slot() {
     init_config();
     let db = config::configs::get();
-    for (skill, opcode, name, phase) in [
-        (3120004, 2210, "LifeMore", SkillPhase::AfterDamage),
-        (1221001, 25210, "UseExSkill", SkillPhase::AfterHit),
-        (9291013, 25210, "UseExSkill", SkillPhase::AfterHit),
+    for (skill, slot_condition, opcode, name, phase) in [
+        (3120004, 1, 2210, "LifeMore", SkillPhase::AfterDamage),
+        (3120002, 1, 1210, "LifeLess", SkillPhase::AfterDamage),
+        (3120003, 1, 1210, "LifeLess", SkillPhase::AfterDamage),
+        (1221001, 1, 25210, "UseExSkill", SkillPhase::AfterHit),
+        (9291013, 1, 25210, "UseExSkill", SkillPhase::AfterHit),
+        (9291013, 2, 25210, "UseExSkill", SkillPhase::AfterHit),
     ] {
         let row = db.skill_effect.get(skill).unwrap();
+        let raw = if slot_condition == 1 {
+            &row.condition1
+        } else {
+            &row.condition2
+        };
         let route =
-            ConditionRoute::compile(&parse_conditions(db, &row.condition1), Default::default())
-                .unwrap();
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
         assert_eq!(
             route.branches[0].subscriptions(),
             vec![ConditionTrigger {
@@ -182,6 +189,23 @@ fn life_more_subscribes_after_damage_unless_an_explicit_trigger_owns_the_slot() 
                 event: EventKind::SkillAction,
                 phase: Some(phase),
             }]
+        );
+    }
+
+    for (raw, args) in [
+        ("1210", vec![]),
+        ("1210#0", vec!["0"]),
+        ("1210#1000", vec!["1000"]),
+        ("1210#300#", vec!["300", ""]),
+        ("1210#300#1", vec!["300", "1"]),
+    ] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MalformedConditionArguments {
+                condition: DefinitionKey::new(1210, "LifeLess"),
+                args: args.into_iter().map(str::to_owned).collect(),
+            }),
+            "{raw}"
         );
     }
 }
