@@ -295,12 +295,53 @@ fn replace_buff_uses_the_configured_counter_threshold_and_manager_transaction() 
     )
     .unwrap();
 
-    assert!(ops.is_empty());
+    let [RuleOp::Command(BattleCommand::Buff(BuffCommand::ReserveChildUids(reservation)))] =
+        ops.as_slice()
+    else {
+        panic!("expected one child UID reservation when threshold is met without source buff");
+    };
+    assert_eq!((reservation.target_uid, reservation.count), (11, 1));
+    let reserved = managers
+        .execute_buff(BuffCommand::ReserveChildUids(*reservation))
+        .unwrap();
+    assert!(reserved.change.added.is_none());
+    assert!(reserved.change.removed.is_empty());
+
+    let below_threshold = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(50032, "ReplaceBuff"),
+        vec![30810108, 11, 30810101, 30810114],
+        vec![
+            "30810108".into(),
+            "11".into(),
+            "30810101".into(),
+            "30810114".into(),
+        ],
+    );
+    let below_ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 11,
+            source_team: 1,
+            target_uid: 11,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &TargetPool::default(),
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &below_threshold,
+    )
+    .unwrap();
+    assert!(below_ops.is_empty());
 }
 
 #[test]
 fn replacement_grant_applies_its_configured_type_exclusions() {
     crate::test_support::init_config();
+    let prelude_to_interlude =
+        ParsedBehavior::new(50032, "ReplaceBuff", vec![30810108, 15, 30810305, 30810312]);
     let behavior =
         ParsedBehavior::new(50032, "ReplaceBuff", vec![30810108, 40, 30810312, 30810321]);
     let fight = Fight {
@@ -337,6 +378,62 @@ fn replacement_grant_applies_its_configured_type_exclusions() {
     let mut determinism = RoundDeterminism::default();
     let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
     let mut target = crate::engine::skill::target::TargetContext::default();
+    // Standalone 30810321 replacement does not reserve extra UIDs for excluded Heat (30810108).
+    let mut standalone = managers.clone();
+    let standalone_ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 11,
+            source_team: 1,
+            target_uid: 11,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &standalone,
+            pool: &TargetPool::default(),
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(standalone_cmd @ BuffCommand::Replace(_)))] =
+        standalone_ops.as_slice()
+    else {
+        panic!("expected one buff replacement");
+    };
+    let standalone_changes = standalone.execute_buff(standalone_cmd.clone()).unwrap();
+    assert_eq!(
+        standalone_changes.change.added.unwrap().buff.uid,
+        Some(1001)
+    );
+
+    // When Seven Veils (30810311) runs first at Heat=40 while Prelude is absent, it reserves 1001
+    // and Seven Veils III (30810321) then allocates 1002 for Finale while excluding Heat.
+    let prelude_ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 11,
+            source_team: 1,
+            target_uid: 11,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &TargetPool::default(),
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &prelude_to_interlude,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(prelude_cmd @ BuffCommand::ReserveChildUids(_)))] =
+        prelude_ops.as_slice()
+    else {
+        panic!("expected child UID reservation from threshold-met ReplaceBuff without source");
+    };
+    managers.execute_buff(prelude_cmd.clone()).unwrap();
+
     let ops = super::super::super::rule_ops(
         BehaviorOpContext {
             source_uid: 11,

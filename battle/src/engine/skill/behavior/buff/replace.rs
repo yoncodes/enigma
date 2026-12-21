@@ -179,10 +179,6 @@ pub(super) fn replace_buff_ops(
     if *threshold <= 0
         || *source_buff_id <= 0
         || *replacement_buff_id <= 0
-        || !context
-            .managers
-            .buff
-            .has_buff_id_or_type(context.target_uid, *source_buff_id)
         || context
             .managers
             .buff
@@ -191,9 +187,23 @@ pub(super) fn replace_buff_ops(
     {
         return Some(Vec::new());
     }
+    let origin = super::command_origin(behavior)?;
+    if !context
+        .managers
+        .buff
+        .has_buff_id_or_type(context.target_uid, *source_buff_id)
+    {
+        return Some(vec![RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::ReserveChildUids(BuffChildUidReservation {
+                origin,
+                target_uid: context.target_uid,
+                count: 1,
+            }),
+        ))]);
+    }
     Some(vec![RuleOp::Command(BattleCommand::Buff(
         BuffCommand::Replace(BuffReplace {
-            origin: super::command_origin(behavior)?,
+            origin,
             source_uid: context.source_uid,
             target_uid: context.target_uid,
             sources: vec![BuffSelector::IdOrType(*source_buff_id)],
