@@ -39,7 +39,7 @@ buff_act_definitions! {
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1053, "AttrByHeatScale"), &[EffectType::None as i32]));
     (1054, "ConsumeBuffLayerCastChannel") => ConsumeBuffLayerCastChannel,
-        runtime: |context| buff_act::consume_buff_layer_cast_channel::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::consume_buff_layer_cast_channel::scoped_rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         supports: buff_act::consume_buff_layer_cast_channel::supports,
         parser: buff_act::consume_buff_layer_cast_channel::parse,
         references: references_for_feature,
