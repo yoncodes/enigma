@@ -332,7 +332,10 @@ pub(super) fn dispel_commands(
             origin: super::command_origin(behavior).expect("registered dispel behavior"),
             target_uid,
             statuses,
-            order: if behavior.spec.kind == BehaviorKind::OrderedStatusDispel {
+            order: if matches!(
+                behavior.spec.kind,
+                BehaviorKind::OrderedStatusDispel | BehaviorKind::Purify1
+            ) {
                 DispelOrder::ConfiguredStatus
             } else {
                 DispelOrder::Active

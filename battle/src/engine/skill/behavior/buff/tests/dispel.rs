@@ -142,7 +142,55 @@ fn purify_all_uses_every_argument_as_a_removable_status() {
             BuffStatus::NegativeStatus,
         ]
     );
+    assert_eq!(command.order, DispelOrder::ConfiguredStatus);
     assert!(command.origin.key.matches(20003, "Purify1"));
+}
+
+#[test]
+fn purify1_commits_removals_in_configured_status_order() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                buffs: [4150001, 31340001, 30810104, 300403, 300404]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, buff_id)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(index as i64 + 1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(20003, "Purify1"),
+        vec![2, 4, 6],
+        ["2", "4", "6"].map(str::to_owned).to_vec(),
+    );
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut commands = dispel_commands(-1, &behavior).unwrap();
+    assert_eq!(commands.len(), 1);
+    let changes = managers.execute_buff(commands.remove(0)).unwrap();
+    let removed_uids = changes
+        .change
+        .removed
+        .iter()
+        .filter_map(|change| change.buff.uid)
+        .collect::<Vec<_>>();
+    assert_eq!(removed_uids, vec![3, 4, 5, 1, 2]);
+    assert!(
+        changes
+            .change
+            .removed
+            .iter()
+            .all(|change| change.config_effect == 20003)
+    );
 }
 
 #[test]
