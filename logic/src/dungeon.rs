@@ -578,6 +578,36 @@ pub struct CompletionRewards {
     pub advanced_bonus: Vec<(u32, u32, i32)>,
 }
 
+pub fn double_drop_rewards(
+    episode: &config::episode::Episode,
+    runs: i32,
+    extra_bonus: &str,
+) -> (RewardSet, Vec<(u32, u32, i32)>) {
+    let tables = config::configs::get();
+    let cost = episode_cost_value(episode);
+    let sources = tables.episode_rewards(episode);
+    let mut rewards = RewardSet::default();
+    let mut rng = rand::rng();
+
+    for _ in 0..runs.max(0) {
+        roll_normal_run(
+            &mut rewards,
+            tables,
+            episode,
+            sources.bonus,
+            sources.reward,
+            cost,
+            &mut rng,
+        );
+        if !extra_bonus.is_empty() {
+            rewards.extend(reward::parse(extra_bonus));
+        }
+    }
+
+    let changes = rewards.material_changes();
+    (rewards, changes)
+}
+
 pub fn completion_rewards(
     episode: &config::episode::Episode,
     first_pass: bool,

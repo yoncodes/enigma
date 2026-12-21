@@ -28,6 +28,7 @@ pub struct DungeonSettlement {
     pub dungeon_update: DungeonUpdatePush,
     pub open_infos: Vec<sonettobuf::OpenInfo>,
     pub end_dungeon: EndDungeonPush,
+    pub act153_push: Option<sonettobuf::Act153CountChangePush>,
     pub compose_push: Option<sonettobuf::TowerComposeFightSettlePush>,
     pub tasks: Vec<logic::task::UserTask>,
 }
@@ -287,7 +288,7 @@ async fn settle_completion_in_transaction(
     } else {
         Vec::new()
     };
-    let completion_rewards = logic::dungeon::completion_rewards_with_free_runs(
+    let mut completion_rewards = logic::dungeon::completion_rewards_with_free_runs(
         episode,
         first_pass,
         previous_star,
@@ -295,6 +296,29 @@ async fn settle_completion_in_transaction(
         free_runs,
         paid_runs,
     );
+    let act153_bonus = logic::activity::consume_act153_in_transaction(
+        tx,
+        player_id,
+        episode_id,
+        paid_runs,
+        ServerTime::now_ms(),
+    )
+    .await?;
+    let mut drop_bonus = Vec::new();
+    let act153_push = if let Some(bonus) = act153_bonus {
+        let (extra_rewards, extra_changes) =
+            logic::dungeon::double_drop_rewards(episode, bonus.double_runs, &bonus.extra_bonus);
+        completion_rewards.rewards.extend(extra_rewards);
+        if !extra_changes.is_empty() {
+            drop_bonus.push(sonettobuf::DungeonBonusInfo {
+                r#type: Some(logic::activity::ACT153_DROP_TYPE),
+                bonus: material_data(extra_changes),
+            });
+        }
+        Some(bonus.push)
+    } else {
+        None
+    };
     let rewards = reward::RewardManager::new(player_id)
         .apply_dungeon_in_transaction(tx, completion_rewards.rewards)
         .await?;
@@ -328,11 +352,12 @@ async fn settle_completion_in_transaction(
             addition_bonus: Vec::new(),
             time_first_bonus: Vec::new(),
             extra_str: Some(String::new()),
-            drop_bonus: Vec::new(),
+            drop_bonus,
             assist_user_id: Some(0),
             assist_nickname: Some(String::new()),
             total_round: Some(total_round),
         },
+        act153_push,
         compose_push: None,
         tasks: Vec::new(),
     })

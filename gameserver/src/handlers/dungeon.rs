@@ -1203,6 +1203,10 @@ async fn send_dungeon_settlement(
     push::send_instruction_dungeon_progression(ctx, player_id).await?;
     ctx.notify(CmdId::DungeonUpdatePushCmd, settlement.dungeon_update)
         .await?;
+    if let Some(act153_push) = settlement.act153_push {
+        ctx.notify(CmdId::Act153CountChangePushCmd, act153_push)
+            .await?;
+    }
     ctx.notify(CmdId::DungeonEndDungeonPushCmd, settlement.end_dungeon)
         .await
 }

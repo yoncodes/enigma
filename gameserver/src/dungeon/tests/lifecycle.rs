@@ -388,6 +388,7 @@ async fn completed_tutorial_sends_tasks_before_room_unlock() {
             dungeon_update: DungeonUpdatePush::default(),
             open_infos: vec![OpenInfo::default()],
             end_dungeon: EndDungeonPush::default(),
+            act153_push: None,
             compose_push: None,
             tasks: Vec::new(),
         },

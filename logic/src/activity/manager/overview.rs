@@ -112,8 +112,18 @@ impl ActivityManager {
         act123_infos(activity_id)
     }
 
-    pub fn act153_infos(&self, activity_id: Option<i32>) -> Get153InfosReply {
-        act153_infos(activity_id)
+    pub async fn act153_infos(
+        &self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+    ) -> Result<Get153InfosReply, AppError> {
+        act153_infos(
+            db,
+            self.player_id,
+            activity_id,
+            common::time::ServerTime::now_ms(),
+        )
+        .await
     }
 
     pub async fn act217_infos(

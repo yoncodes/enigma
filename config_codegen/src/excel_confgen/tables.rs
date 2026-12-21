@@ -256,6 +256,7 @@ pub const FILTER_TABLES: &[&str] = &[
     "activity146",
     "activity152",
     "activity153",
+    "activity153_extra_bonus",
     "activity154",
     "activity154_options",
     "activity158_challenge",

@@ -45,6 +45,7 @@ fn empty_settlement() -> dungeon::DungeonSettlement {
         dungeon_update: sonettobuf::DungeonUpdatePush::default(),
         open_infos: Vec::new(),
         end_dungeon: sonettobuf::EndDungeonPush::default(),
+        act153_push: None,
         compose_push: None,
         tasks: Vec::new(),
     }

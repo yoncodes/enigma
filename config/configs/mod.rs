@@ -53,6 +53,7 @@ pub mod activity145_task_bonus;
 pub mod activity146;
 pub mod activity152;
 pub mod activity153;
+pub mod activity153_extra_bonus;
 pub mod activity154;
 pub mod activity154_options;
 pub mod activity158_challenge;
@@ -570,6 +571,7 @@ pub struct GameDB {
     pub activity146: activity146::Activity146Table,
     pub activity152: activity152::Activity152Table,
     pub activity153: activity153::Activity153Table,
+    pub activity153_extra_bonus: activity153_extra_bonus::Activity153ExtraBonusTable,
     pub activity154: activity154::Activity154Table,
     pub activity154_options: activity154_options::Activity154OptionsTable,
     pub activity158_challenge: activity158_challenge::Activity158ChallengeTable,
@@ -1195,6 +1197,9 @@ impl GameDB {
         let activity153 = activity153::Activity153Table::load(
             &format!("{}/activity153.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity153.json: {}", e))?;
+        let activity153_extra_bonus = activity153_extra_bonus::Activity153ExtraBonusTable::load(
+            &format!("{}/activity153_extra_bonus.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity153_extra_bonus.json: {}", e))?;
         let activity154 = activity154::Activity154Table::load(
             &format!("{}/activity154.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity154.json: {}", e))?;
@@ -2632,6 +2637,7 @@ impl GameDB {
             activity146,
             activity152,
             activity153,
+            activity153_extra_bonus,
             activity154,
             activity154_options,
             activity158_challenge,

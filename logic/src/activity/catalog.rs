@@ -182,7 +182,7 @@ fn activity_info_at(activity_id: i32, now_ms: u64) -> ActivityInfo {
     }
 }
 
-fn is_activity_online_at(activity_id: i32, now_ms: u64) -> bool {
+pub(super) fn is_activity_online_at(activity_id: i32, now_ms: u64) -> bool {
     super::schedule::get(activity_id).is_some_and(|schedule| {
         (schedule.start_time..=schedule.end_time).contains(&now_ms)
             && config::configs::get()
