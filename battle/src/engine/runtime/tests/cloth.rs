@@ -1777,3 +1777,101 @@ fn extra_round_add_use_card_precedes_action_queue_committed_expiry() {
         "expected ADDUSECARD ({add_use_card_step}) before BUFFDEL ({expiry_step})"
     );
 }
+
+#[test]
+fn cloth_skill_preserves_nonzero_request_to_id_on_fight_step() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            cloth_id: Some(1),
+            power: Some(99),
+            skill_infos: crate::engine::fight::team::Team::get_player_skills(Some(1)),
+            player_entity: Some(FightEntityInfo {
+                uid: Some(0),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3032),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                skill_group1: vec![30320111],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(900030302),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime.managers.player.set_power(99);
+    runtime.catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [30010201, 30010202], []);
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: vec![CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(30320111),
+                    hero_id: Some(3032),
+                    ..Default::default()
+                }],
+                draw_pile: vec![CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(30320111),
+                    hero_id: Some(3032),
+                    ..Default::default()
+                }],
+                deck_num: 16,
+            },
+        ))
+        .unwrap();
+
+    let targeted = runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(30010201),
+            from_id: Some(0),
+            to_id: Some(-2),
+            r#type: Some(ClothSkillType::ClothSkill as i32),
+        })
+        .unwrap()
+        .round
+        .unwrap();
+    assert_eq!(targeted.fight_step[0].act_id, Some(30010201));
+    assert_eq!(targeted.fight_step[0].to_id, Some(-2));
+
+    let untargeted = runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(30010202),
+            from_id: Some(0),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ClothSkill as i32),
+        })
+        .unwrap()
+        .round
+        .unwrap();
+    assert_eq!(untargeted.fight_step[0].act_id, Some(30010202));
+    assert_eq!(untargeted.fight_step[0].to_id, Some(0));
+}

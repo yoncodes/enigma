@@ -111,6 +111,7 @@ impl BattleRuntime {
                     },
                 );
                 invocation.mode = crate::engine::skill::action::SkillExecutionMode::Cloth;
+                invocation.frame_target = (target_uid != 0).then_some(target_uid);
                 let mut result = drain::run_skill(
                     &mut self.managers,
                     &pool,
