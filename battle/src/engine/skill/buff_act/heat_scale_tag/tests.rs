@@ -296,3 +296,75 @@ fn heat_scale_tag_enables_lingering_glow_without_crystal_unless_qte_is_active() 
         setup_rule_ops(&qte_managers, &catalog, &feature, SetupStage::BattleStart).unwrap();
     assert!(blocked.is_empty());
 }
+
+#[test]
+fn replaced_combatant_target_uses_the_current_alive_enemy_count() {
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::seeded(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(0),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            sub_entitys: vec![FightEntityInfo {
+                uid: Some(-9),
+                team_type: Some(2),
+                position: Some(4),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    managers
+        .execute_entity(crate::engine::manager::entity::EntityCommand {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -4,
+            target_uid: -4,
+            operation: crate::engine::manager::entity::EntityOperation::SummonCombatant {
+                model_id: 900022103,
+                position: 1,
+            },
+        })
+        .unwrap();
+
+    assert_eq!(
+        managers.entity.roster_lane(-2),
+        Some(crate::engine::manager::entity::RosterLane::Replaced)
+    );
+    assert_eq!(enemy_count_for_gain(&managers, 2, -2), Some(3));
+    assert_eq!(enemy_count_for_gain(&managers, 2, -9), None);
+}

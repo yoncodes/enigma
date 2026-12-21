@@ -177,7 +177,10 @@ fn enemy_count_for_gain(
     team_type: i32,
     target_uid: i64,
 ) -> Option<usize> {
-    if !managers.entity.is_main_combatant(target_uid) {
+    if !managers.entity.is_main_combatant(target_uid)
+        && managers.entity.roster_lane(target_uid)
+            != Some(crate::engine::manager::entity::RosterLane::Replaced)
+    {
         return None;
     }
     let count = managers
