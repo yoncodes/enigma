@@ -54,25 +54,36 @@ pub(in crate::gm) async fn send_snapshot_pushes(
     data: &GrantData,
 ) -> Result<()> {
     let mut changed_items = Vec::new();
+    let mut seen_items = HashSet::new();
     for item_id in &data.changed_item_ids {
+        if !seen_items.insert(*item_id) {
+            continue;
+        }
         if let Some(item) = items::get_item(state.db, data.user_id, *item_id as u32).await? {
             changed_items.push(item.into());
         }
     }
 
     let mut changed_power_items = Vec::new();
+    let mut seen_power_items = HashSet::new();
     for item_id in &data.changed_power_item_ids {
-        if let Some(item) = items::get_power_item(state.db, data.user_id, *item_id as u32).await? {
-            changed_power_items.push(item.into());
+        if !seen_power_items.insert(*item_id) {
+            continue;
         }
+        let power_items =
+            items::get_power_items_by_item_id(state.db, data.user_id, *item_id as u32).await?;
+        changed_power_items.extend(power_items.into_iter().map(sonettobuf::PowerItem::from));
     }
 
     let mut changed_insight_items = Vec::new();
+    let mut seen_insight_items = HashSet::new();
     for item_id in &data.changed_insight_item_ids {
-        if let Some(item) = items::get_insight_item(state.db, data.user_id, *item_id as u32).await?
-        {
-            changed_insight_items.push(item.into());
+        if !seen_insight_items.insert(*item_id) {
+            continue;
         }
+        let insight_items =
+            items::get_insight_items_by_item_id(state.db, data.user_id, *item_id as u32).await?;
+        changed_insight_items.extend(insight_items.into_iter().map(sonettobuf::InsightItem::from));
     }
 
     send_item_push(

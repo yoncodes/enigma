@@ -104,20 +104,36 @@ impl InventoryManager {
             power_items: Vec::new(),
             insight_items: Vec::new(),
         };
+        let mut seen_items = std::collections::BTreeSet::new();
         for item_id in item_ids {
+            if !seen_items.insert(item_id) {
+                continue;
+            }
             if let Some(item) = items::get_item(db, self.player_id, item_id).await? {
                 changes.items.push(item.into());
             }
         }
+        let mut seen_power = std::collections::BTreeSet::new();
         for item_id in power_item_ids {
-            if let Some(item) = items::get_power_item(db, self.player_id, item_id as u32).await? {
-                changes.power_items.push(item.into());
+            if !seen_power.insert(item_id) {
+                continue;
             }
+            let power_items =
+                items::get_power_items_by_item_id(db, self.player_id, item_id as u32).await?;
+            changes
+                .power_items
+                .extend(power_items.into_iter().map(PowerItem::from));
         }
+        let mut seen_insight = std::collections::BTreeSet::new();
         for item_id in insight_item_ids {
-            if let Some(item) = items::get_insight_item(db, self.player_id, item_id as u32).await? {
-                changes.insight_items.push(item.into());
+            if !seen_insight.insert(item_id) {
+                continue;
             }
+            let insight_items =
+                items::get_insight_items_by_item_id(db, self.player_id, item_id as u32).await?;
+            changes
+                .insight_items
+                .extend(insight_items.into_iter().map(InsightItem::from));
         }
         Ok(changes)
     }

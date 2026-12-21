@@ -322,7 +322,7 @@ impl ItemModel<InsightItem> for UserItemModel {
         let insight_config = game_data.insight_item.get(item_id);
         let expire_time = if let Some(config) = insight_config {
             let hours = config.expire_hours as i64;
-            ((now / 1000) + (hours * 60 * 60)) as i32
+            ((now / 1000) + (hours * 60 * 60)).min(i64::from(i32::MAX)) as i32
         } else {
             0
         };

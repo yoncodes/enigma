@@ -619,3 +619,49 @@ async fn insight_item_rejects_expired_empty_and_wrong_rarity_items() {
             .unwrap();
     assert_eq!(quantities, vec![1, 0, 1]);
 }
+
+#[tokio::test]
+async fn item_snapshots_return_all_power_and_insight_uids_with_active_newest_last() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (30, 'snapshot-multi-uid', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let items = super::UserItemModel::new(30, pool.clone());
+    // Seed a previously consumed Path of Precognition (quantity = 0) before granting two new ones.
+    sqlx::query(
+        "INSERT INTO insight_items (uid, user_id, item_id, quantity, expire_time)
+         VALUES (1, 30, 489094, 0, 2000000000)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    items.create_insight_items(vec![(489094, 2)]).await.unwrap();
+    items.create_power_items(vec![(1001, 2)]).await.unwrap();
+
+    let changes = super::InventoryManager::new(30)
+        .item_snapshots(&pool, Vec::new(), vec![1001, 1001], vec![489094, 489094])
+        .await
+        .unwrap();
+
+    assert_eq!(changes.insight_items.len(), 3);
+    assert_eq!(changes.insight_items[0].uid, Some(1));
+    assert_eq!(changes.insight_items[0].quantity, Some(0));
+    assert_eq!(changes.insight_items[1].quantity, Some(1));
+    assert_eq!(changes.insight_items[2].quantity, Some(1));
+    assert!(changes.insight_items[2].uid > changes.insight_items[1].uid);
+
+    assert_eq!(changes.power_items.len(), 2);
+    assert!(
+        changes
+            .power_items
+            .iter()
+            .all(|item| item.item_id == Some(1001) && item.quantity == Some(1))
+    );
+    assert!(changes.power_items[1].uid > changes.power_items[0].uid);
+}

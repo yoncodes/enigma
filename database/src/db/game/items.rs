@@ -349,6 +349,25 @@ pub async fn get_power_item(
         .await
 }
 
+pub async fn get_power_items_by_item_id(
+    pool: &SqlitePool,
+    user_id: i64,
+    item_id: u32,
+) -> sqlx::Result<Vec<PowerItem>> {
+    let now = ServerTime::now_sec_i32();
+    sqlx::query_as(
+        "SELECT uid, user_id, item_id, quantity, expire_time, created_at
+         FROM power_items
+         WHERE user_id = ? AND item_id = ? AND (expire_time = 0 OR expire_time > ?)
+         ORDER BY quantity ASC, expire_time ASC, uid ASC",
+    )
+    .bind(user_id)
+    .bind(item_id as i64)
+    .bind(now)
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn add_power_items(
     pool: &SqlitePool,
     user_id: i64,
@@ -529,7 +548,8 @@ pub async fn add_insight_items_in_transaction(
             .insight_item
             .get(*item_id)
             .map_or(0, |item| {
-                ((now / 1000) + i64::from(item.expire_hours) * 60 * 60) as i32
+                ((now / 1000) + i64::from(item.expire_hours) * 60 * 60).min(i64::from(i32::MAX))
+                    as i32
             });
         for _ in 0..*amount {
             sqlx::query(
@@ -559,6 +579,23 @@ pub async fn get_insight_item(
         .bind(item_id as i64)
         .fetch_optional(pool)
         .await
+}
+
+pub async fn get_insight_items_by_item_id(
+    pool: &SqlitePool,
+    user_id: i64,
+    item_id: u32,
+) -> sqlx::Result<Vec<InsightItem>> {
+    sqlx::query_as(
+        "SELECT uid, user_id, item_id, quantity, expire_time
+         FROM insight_items
+         WHERE user_id = ? AND item_id = ?
+         ORDER BY quantity ASC, expire_time ASC, uid ASC",
+    )
+    .bind(user_id)
+    .bind(item_id as i64)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn insert_insight_item(pool: &SqlitePool, item: &InsightItem) -> sqlx::Result<i64> {
