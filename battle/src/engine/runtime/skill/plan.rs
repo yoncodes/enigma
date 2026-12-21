@@ -57,6 +57,8 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) resume_slot: usize,
     // The next target in a slot whose prior target must settle first.
     pub(super) resume_target: usize,
+    // The resolved targets for a suspended EachSettled slot so prior-target deaths do not shift indices.
+    pub(super) resume_targets: Option<Vec<i64>>,
     // SkillEffectStarted subscribers settle before the skill's immediate slots.
     pub(super) effect_started: bool,
     // Action healing modifiers are collected once, after start subscribers settle.
@@ -161,6 +163,7 @@ impl SkillExecution {
             payment_critical_damage: 0,
             resume_slot: 0,
             resume_target: 0,
+            resume_targets: None,
             effect_started: false,
             healing_modifiers_collected: false,
             opening_effects_emitted: false,
@@ -206,6 +209,7 @@ impl SkillExecution {
             payment_critical_damage: 0,
             resume_slot: 0,
             resume_target: 0,
+            resume_targets: None,
             effect_started: false,
             healing_modifiers_collected: false,
             opening_effects_emitted: false,

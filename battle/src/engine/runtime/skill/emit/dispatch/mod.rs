@@ -57,6 +57,7 @@ struct Prepared<'a> {
     active_phase: Option<SkillPhase>,
     resume_slot: usize,
     resume_target: usize,
+    resume_targets: Option<Vec<i64>>,
     source_team: i32,
     has_row_damage: bool,
     executed_additional_damage: bool,
@@ -88,7 +89,7 @@ pub(in crate::engine::runtime) fn emit_ops(
         catalog,
         trigger,
     };
-    let (prepared, outputs) =
+    let (mut prepared, outputs) =
         match setup::prepare(&mut invocation, &context, determinism, execution)? {
             ControlFlow::Continue(prepared) => prepared,
             ControlFlow::Break(suspended) => return Ok(suspended),
@@ -96,7 +97,7 @@ pub(in crate::engine::runtime) fn emit_ops(
     let emitted = match slots::emit(
         &invocation,
         &context,
-        &prepared,
+        &mut prepared,
         determinism,
         execution,
         outputs,

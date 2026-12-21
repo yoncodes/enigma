@@ -8,7 +8,7 @@ use crate::engine::{
 pub(super) fn emit(
     invocation: &SkillInvocation,
     context: &EmissionContext<'_>,
-    prepared: &Prepared<'_>,
+    prepared: &mut Prepared<'_>,
     determinism: &mut RoundDeterminism,
     execution: &mut SkillExecution,
     mut outputs: Vec<SkillEmissionOp>,
@@ -28,6 +28,7 @@ pub(super) fn emit(
         has_row_damage,
         ..
     } = *prepared;
+    let mut resume_targets = prepared.resume_targets.take();
     let mut fired_rules = Vec::new();
     let action_start_managers = execution.action_start_managers.clone();
     for (slot_index, slot) in effect.slots.iter().enumerate().skip(resume_slot) {
@@ -464,8 +465,18 @@ pub(super) fn emit(
         let targets_are_hits = condition_uses_hit_targets
             && definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
             && (event_targets.is_some() || uses_committed_hits);
-        let mut targets =
-            if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Owner {
+        let uses_living_hits =
+            targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
+        let settles_each_target =
+            definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
+        let targets = if slot_index == resume_slot
+            && let Some(saved_targets) = resume_targets.take()
+        {
+            saved_targets
+        } else {
+            let mut targets = if definition.target_emission_mode
+                == behavior::registry::TargetEmissionMode::Owner
+            {
                 vec![invocation.plan.source_uid]
             } else if let Some(subject_uid) = event_subject {
                 vec![subject_uid]
@@ -519,36 +530,34 @@ pub(super) fn emit(
                     targets
                 })
             };
-        let uses_living_hits =
-            targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
-        let settles_each_target =
-            definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
-        if uses_living_hits && !settles_each_target {
-            targets.retain(|target_uid| managers.hp.current(*target_uid) > 0);
-        }
-        if let Some(target_order) = behavior_target_order {
-            TargetResolver::order_behavior_candidates(&mut targets, target_order, managers);
-            targets.retain(|target_uid| {
-                conditions.iter().all(|condition| {
-                    conditions_match(
-                        std::slice::from_ref(condition),
-                        invocation.plan.source_uid,
-                        std::slice::from_ref(target_uid),
-                        Some(managers),
-                        pool,
-                        execution.context,
-                    )
-                })
-            });
-        }
-        if let Some(repeat) = &ultimate_repeat
-            && let Some(event) = selected_event
-        {
-            targets = repeat.select_targets(invocation.plan, event, targets, determinism);
-        }
-        if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Once {
-            targets.truncate(1);
-        }
+            if uses_living_hits && !settles_each_target {
+                targets.retain(|target_uid| managers.hp.current(*target_uid) > 0);
+            }
+            if let Some(target_order) = behavior_target_order {
+                TargetResolver::order_behavior_candidates(&mut targets, target_order, managers);
+                targets.retain(|target_uid| {
+                    conditions.iter().all(|condition| {
+                        conditions_match(
+                            std::slice::from_ref(condition),
+                            invocation.plan.source_uid,
+                            std::slice::from_ref(target_uid),
+                            Some(managers),
+                            pool,
+                            execution.context,
+                        )
+                    })
+                });
+            }
+            if let Some(repeat) = &ultimate_repeat
+                && let Some(event) = selected_event
+            {
+                targets = repeat.select_targets(invocation.plan, event, targets, determinism);
+            }
+            if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Once {
+                targets.truncate(1);
+            }
+            targets
+        };
         super::super::trace::targets(
             invocation,
             slot,
@@ -577,8 +586,9 @@ pub(super) fn emit(
         } else {
             0
         };
-        for (target_index, target_uid) in targets.iter().copied().enumerate().skip(target_start) {
-            if uses_living_hits && settles_each_target && managers.hp.current(target_uid) <= 0 {
+        for target_index in target_start..target_count {
+            let target_uid = targets[target_index];
+            if settles_each_target && target_uid != 0 && managers.hp.current(target_uid) <= 0 {
                 continue;
             }
             let target_outputs_before = outputs.len();
@@ -706,6 +716,7 @@ pub(super) fn emit(
                 }
                 execution.resume_slot = slot_index;
                 execution.resume_target = target_index + 1;
+                execution.resume_targets = Some(targets);
                 let mut continuation = invocation.clone();
                 continuation.phase = active_phase.or(invocation.phase);
                 continuation.additional_moxie = execution.context.additional_moxie;

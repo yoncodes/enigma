@@ -191,6 +191,7 @@ pub(super) fn prepare<'a>(
     let mut outputs = Vec::new();
     let resume_slot = std::mem::take(&mut execution.resume_slot);
     let resume_target = std::mem::take(&mut execution.resume_target);
+    let resume_targets = execution.resume_targets.take();
     let active_phase = if matches!(trigger, SkillOpTrigger::Active) {
         let has_source_opening_subscriber = invocation.phase.is_none()
             && crate::engine::skill::subscriber::for_compiled_events(
@@ -542,6 +543,7 @@ pub(super) fn prepare<'a>(
             active_phase,
             resume_slot,
             resume_target,
+            resume_targets,
             source_team,
             has_row_damage,
             executed_additional_damage,

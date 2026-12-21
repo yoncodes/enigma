@@ -882,3 +882,97 @@ fn subscriber_group_does_not_settle_a_revived_target() {
         )
     )));
 }
+
+#[test]
+fn each_settled_origin_damage_does_not_skip_next_target_when_earlier_target_dies() {
+    let entity = |uid, team_type, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 50, 100),
+                entity(11, 1, 50, 100),
+                entity(12, 1, 200, 100),
+                entity(13, 1, 200, 100),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 100, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 5230173,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(
+                BehaviorSpec::new(30014, "OriginDamage"),
+                vec![0, AttrId::Attack as i32, 1000],
+                Vec::new(),
+            ),
+            TargetRequest {
+                code: 202,
+                raw: Vec::new(),
+            },
+        )],
+    });
+    let invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 5230173,
+    }
+    .into();
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Skill(invocation),
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: None,
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    let hit_targets: Vec<i64> = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            crate::engine::runtime::executor::RuleOutcome::Hp(execution) => {
+                Some(execution.changes.target_uid)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hit_targets, vec![10, 11, 12, 13]);
+    assert_eq!(managers.hp.current(10), 0);
+    assert_eq!(managers.hp.current(11), 0);
+    assert_eq!(managers.hp.current(12), 100);
+    assert_eq!(managers.hp.current(13), 100);
+}
