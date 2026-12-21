@@ -70,7 +70,7 @@ pub fn scoped_rule_ops(
                 target_uid: subscriber.owner_uid,
                 amount,
                 config_effect: 0,
-                hurt: Some(hurt(subscriber)),
+                hurt: Some(hurt(subscriber, amount)),
             }),
         ))),
         BuffActRuleOp::causing(RuleOp::BuffFeatureMarker(
@@ -118,7 +118,7 @@ fn scaled_source_threshold(source_attr: i32, attr_rate_permille: i32) -> i64 {
     i64::from(source_attr) * i64::from(attr_rate_permille) / 1000
 }
 
-fn hurt(subscriber: &BuffActSubscriber) -> HurtInfoData {
+fn hurt(subscriber: &BuffActSubscriber, display_amount: i32) -> HurtInfoData {
     HurtInfoData {
         from_uid: subscriber.source_uid,
         is_crit: false,
@@ -130,7 +130,7 @@ fn hurt(subscriber: &BuffActSubscriber) -> HurtInfoData {
         buff_act_id: subscriber.key.definition.opcode,
         buff_uid: subscriber.buff_uid,
         hurt_effect_type: EffectType::Origindamage as i32,
-        display_amount: Some(KILL_DAMAGE),
+        display_amount: Some(display_amount),
     }
 }
 

@@ -519,9 +519,10 @@ pub(super) fn drain_command(
     // Once pre-publication work is complete, record the authoritative
     // outcome and any buff fanout beneath their semantic owners.
     let settles_death_immediately = outcome.settles_death_immediately();
-    let settlement_action_scope = action_scope
-        .as_ref()
-        .filter(|path| matches!(trigger, SkillOpTrigger::Active) || state.action_in_progress(path));
+    let settlement_action_scope = action_scope.as_ref().filter(|path| {
+        matches!(trigger, SkillOpTrigger::Active)
+            || (state.action_in_progress(path) && !state.hit_passives_released(path))
+    });
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
@@ -570,6 +571,29 @@ pub(super) fn drain_command(
         &events,
         fanout,
     )?;
+    if !pending_deaths.is_empty()
+        && let Some(group) = frame_group.as_ref()
+        && queue.front().is_some_and(|queued| {
+            matches!(queued.op, RuleOp::BuffFeatureMarker(_))
+                && queued.frame_path.is_some()
+                && queued
+                    .frame_group
+                    .as_ref()
+                    .is_some_and(|next_group| std::rc::Rc::ptr_eq(group, next_group))
+        })
+        && let Some(QueuedOp {
+            op: RuleOp::BuffFeatureMarker(marker),
+            frame_path: Some(marker_path),
+            ..
+        }) = queue.pop_front()
+    {
+        result.outcomes.push(RuleOutcome::BuffFeatureMarker(marker));
+        push_change(
+            &mut result.frames,
+            &marker_path,
+            crate::engine::runtime::change::BattleChange::BuffFeatureMarker(marker),
+        );
+    }
     let terminal_owner_uids = managers
         .terminal_outcome()
         .and_then(|outcome| outcome.winning_team())

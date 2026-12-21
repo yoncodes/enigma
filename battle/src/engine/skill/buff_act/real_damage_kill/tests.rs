@@ -291,6 +291,10 @@ fn kill_amount_scales_above_display_constant_to_remain_lethal() {
             BuffActRuleOp {
                 op: RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
                     amount: 120_000,
+                    hurt: Some(HurtInfoData {
+                        display_amount: Some(120_000),
+                        ..
+                    }),
                     ..
                 }))),
                 ..

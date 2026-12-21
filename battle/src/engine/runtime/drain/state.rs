@@ -530,6 +530,12 @@ impl DrainState {
         self.open_actions.contains(action_path)
     }
 
+    pub(super) fn hit_passives_released(&self, action_path: &[usize]) -> bool {
+        self.action_reactions
+            .get(action_path)
+            .is_some_and(|reactions| reactions.hit_passives_released)
+    }
+
     pub(super) fn innermost_open_action(&self, path: &[usize]) -> Option<FramePath> {
         (1..=path.len())
             .rev()

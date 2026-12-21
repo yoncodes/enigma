@@ -976,3 +976,178 @@ fn each_settled_origin_damage_does_not_skip_next_target_when_earlier_target_dies
     assert_eq!(managers.hp.current(12), 100);
     assert_eq!(managers.hp.current(13), 100);
 }
+
+#[test]
+fn post_hit_observer_real_damage_kill_emits_marker_before_entity_died_and_wrapped_dead() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(500),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(2_200),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        defense: Some(0),
+                        mdefense: Some(0),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(500),
+                        buff_id: Some(31280111),
+                        from_uid: Some(10),
+                        layer: Some(1),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![990_001],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [109380001], [31280111]);
+    let mut death_slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+        TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        },
+    );
+    death_slot.conditions = vec![ParsedCondition {
+        opcode: 17,
+        type_name: "TeammateDead".into(),
+        kind: ParsedConditionKind::TeammateDead,
+        raw_args: Vec::new(),
+    }];
+    death_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &death_slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 990_001,
+        slots: vec![death_slot],
+    });
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 11,
+        skill_id: 109380001,
+    }
+    .into();
+    invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(-1), 0);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let skill_step = steps
+        .iter()
+        .find(|step| step.act_id == Some(109380001))
+        .expect("active skill step");
+    let mut sequence = Vec::new();
+    for effect in &skill_step.act_effect {
+        if effect.effect_type
+            == Some(sonettobuf::effect_type_enum::EffectType::Realdamagekill as i32)
+        {
+            assert_eq!(effect.target_id, Some(-1));
+            assert_eq!(effect.effect_num, Some(99_999));
+            sequence.push("real_damage_kill");
+        } else if effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
+        {
+            sequence.push("bare_dead");
+        } else if let Some(child) = effect.fight_step.as_ref() {
+            if child.act_id == Some(31280111) {
+                assert_eq!(child.from_id, Some(10));
+                assert_eq!(child.to_id, Some(-1));
+                let origin = child.act_effect.first().expect("origin damage");
+                assert_eq!(origin.effect_num, Some(99_999));
+                assert_eq!(
+                    origin.hurt_info.as_ref().and_then(|hurt| hurt.damage),
+                    Some(99_999)
+                );
+                assert!(
+                    origin
+                        .hurt_info
+                        .as_ref()
+                        .and_then(|hurt| hurt.reduce_hp)
+                        .is_some_and(|delta| (-2_000..0).contains(&delta))
+                );
+                sequence.push("origin_damage");
+            } else if child.act_id == Some(990_001) {
+                sequence.push("entity_died");
+            } else if child.act_id == Some(0)
+                && child.act_effect.iter().any(|nested| {
+                    nested.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
+                        && nested.target_id == Some(-1)
+                })
+            {
+                sequence.push("wrapped_dead");
+            }
+        }
+    }
+    assert_eq!(
+        sequence,
+        vec![
+            "origin_damage",
+            "real_damage_kill",
+            "entity_died",
+            "wrapped_dead"
+        ]
+    );
+}
