@@ -1027,3 +1027,92 @@ fn defender_damage_heal_settles_before_defender_action_phase_power_clear() {
     assert_eq!(managers.hp.current(10), 820);
     assert_eq!(managers.hp.current(-4), 730);
 }
+
+#[test]
+fn attacker_round_start_duration_settlement_expires_emitter_buffs() {
+    init_config();
+    let emitter_uid = crate::engine::manager::emitter::UID;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    assert!(
+        !pool
+            .attacker_main
+            .iter()
+            .any(|entity| entity.uid == emitter_uid),
+        "emitter::UID must remain a virtual entity outside attacker_main"
+    );
+    let catalog = SkillEffectCatalog::default();
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_buff(BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: emitter_uid,
+                buff_id: 31170007,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))
+        .unwrap();
+    assert!(managers.buff.has_buff_id(emitter_uid, 31170007));
+
+    let (attacker_start, _, _, _) = run_round_start_after_ai_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+        3,
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_buff_id(emitter_uid, 31170007));
+    let steps = crate::engine::packet::timeline::project_test(&attacker_start.frames).unwrap();
+    let removed_count = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+                && effect.target_id == Some(emitter_uid)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31170007)
+        })
+        .count();
+    assert_eq!(
+        removed_count, 1,
+        "expected exactly one BUFFDEL for 31170007 on emitter::UID"
+    );
+}

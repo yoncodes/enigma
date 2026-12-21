@@ -271,7 +271,9 @@ fn settle_round_start_with_cues(
         .collect::<Vec<_>>();
     owner_uids.extend(live_pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     let setup_owner_uids = round_start_setup_owner_uids(&owner_uids, 1);
-    let round_start_duration_snapshot = duration_snapshot(managers, &owner_uids);
+    let mut duration_owner_uids = owner_uids.clone();
+    duration_owner_uids.push(crate::engine::manager::emitter::UID);
+    let round_start_duration_snapshot = duration_snapshot(managers, &duration_owner_uids);
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut fight_steps = DrainResult::default();
     push_cues(&mut fight_steps.frames, round_cues);
@@ -354,7 +356,7 @@ fn settle_round_start_with_cues(
     if policy.track_granted_settlement_timers {
         let timers = settlement_timers(
             managers,
-            &owner_uids,
+            &duration_owner_uids,
             &round_start_duration_snapshot,
             &granted_timers,
         );
