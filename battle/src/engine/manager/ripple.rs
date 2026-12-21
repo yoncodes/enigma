@@ -30,7 +30,8 @@ pub(super) fn prepare(
                 && matches!(
                     hit.effect_kind,
                     hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
-                ) =>
+                )
+                || is_proven_skill_effect_genesis(&hit.origin, hit.hurt) =>
         {
             (
                 hit.target_uid,
@@ -94,6 +95,23 @@ pub(super) fn prepare(
     } else {
         Ok(Preparation::ConsumeSkill(balance))
     }
+}
+
+fn is_proven_skill_effect_genesis(
+    origin: &crate::engine::skill::rule::CommandOrigin,
+    hurt: hp::HurtInfoData,
+) -> bool {
+    origin.domain == crate::engine::skill::rule::RuleDomain::Behavior
+        && crate::engine::skill::behavior::classify::classify(
+            origin.key.opcode,
+            origin.key.type_name,
+        ) == crate::engine::skill::behavior::classify::BehaviorKind::OriginDamage
+        && hurt.damage_from == hp::HurtDamageFromType::SkillEffect
+        && matches!(
+            hurt.hurt_effect_type,
+            x if x == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
+                || x == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+        )
 }
 
 fn is_proven_buff_genesis_dot(

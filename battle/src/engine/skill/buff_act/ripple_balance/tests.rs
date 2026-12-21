@@ -1179,3 +1179,144 @@ fn leech_skips_ripple_immune_and_fully_shielded_hits_but_keeps_post_shield_and_o
     );
     assert_eq!(managers.hp.current(10), 2_300);
 }
+
+#[test]
+fn ripple_balance_mitigates_skill_effect_origin_damage_and_preserves_shield() {
+    crate::test_support::init_config();
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                shield_value: Some(2_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        buff_id: Some(30941121),
+                        uid: Some(1161),
+                        from_uid: Some(10),
+                        duration: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(31570001),
+                        uid: Some(100),
+                        from_uid: Some(20),
+                        act_info: vec![sonettobuf::BuffActInfo {
+                            act_id: Some(1153),
+                            param: vec![2_500],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-9),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let origin_damage = |amount| {
+        HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(30014, "OriginDamage"),
+            },
+            source_uid: -9,
+            target_uid: 10,
+            amount,
+            effect_kind: DamageEffectKind::Genesis,
+            config_effect: 30014,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -9,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 6302242,
+                skill_id: 40211111,
+                damage_from: HurtDamageFromType::SkillEffect,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Origindamage as i32,
+                display_amount: Some(amount),
+            },
+            leech: None,
+        })
+    };
+
+    // Below threshold (1_222 < 2_500): negated to 0 with Narcissus immunity, shield untouched (1161#0), Ripple kept.
+    let mut managers = BattleManagers::seeded(&fight);
+    let immune = managers.execute_rule_hp(origin_damage(1_222)).unwrap();
+    assert_eq!(immune.changes.applied_damage(), 0);
+    assert_eq!(
+        immune.changes.damage_immunity,
+        Some(DamageImmunity::RippleBalance)
+    );
+    assert_eq!(managers.hp.shield(10), 2_000);
+    assert_eq!(managers.hp.current(10), 10_000);
+    assert_eq!(
+        managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [2_500]
+    );
+    let mut frames = Vec::new();
+    let frame = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+    push_change(
+        &mut frames,
+        &frame,
+        BattleChange::Hp(Box::new(immune.changes.clone())),
+    );
+    let steps = timeline::project(
+        &frames,
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V3_9,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let hurt = steps[0].act_effect[0].hurt_info.as_ref().unwrap();
+    assert_eq!(hurt.damage, Some(0));
+    assert_eq!(hurt.reduce_hp, Some(0));
+    assert_eq!(
+        hurt.immunity_from_type,
+        Some(ImmunityFromType::Narcissus as i32)
+    );
+    assert_eq!(
+        hurt.absorb_hurt_param.as_deref(),
+        Some(
+            r#"{"consumeFakeHpBuffMap":"","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":"1161#0"}"#
+        )
+    );
+
+    // Break-through (>= 2_500): 3_000 reduced by 30% to 2_100 (2_000 shield + 100 HP), Ripple consumed.
+    let mut managers = BattleManagers::seeded(&fight);
+    let broken = managers.execute_rule_hp(origin_damage(3_000)).unwrap();
+    assert_eq!(broken.changes.applied_damage(), 2_100);
+    assert_eq!(managers.hp.shield(10), 0);
+    assert_eq!(managers.hp.current(10), 9_900);
+    assert!(managers.buff.snapshot(10, 100).is_none());
+}
