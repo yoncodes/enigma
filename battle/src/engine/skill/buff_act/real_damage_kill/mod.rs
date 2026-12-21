@@ -2,19 +2,21 @@ use sonettobuf::effect_type_enum::EffectType;
 
 use crate::engine::{
     entity::attr::AttrId,
-    event::kind::EventKind,
+    event::{kind::EventKind, payload::BattleEvent},
     manager::{
         BattleManagers,
         hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
     },
     skill::{
+        buff_act::BuffActRuleOp,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
         target::TargetPool,
     },
 };
 
-pub const EVENT: EventKind = EventKind::BeAttacked;
+pub const EVENT: EventKind = EventKind::TargetAttacked;
+const KILL_DAMAGE: i32 = 99_999;
 
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [_, raw_attr_id, _] if AttrId::from_raw(*raw_attr_id).is_some())
@@ -40,33 +42,44 @@ pub fn initial_source_attack_threshold(
     }
 }
 
-pub fn rule_ops(
+pub fn scoped_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
     subscriber: &BuffActSubscriber,
-) -> Option<Vec<RuleOp>> {
+    event: &BattleEvent,
+) -> Option<Vec<BuffActRuleOp>> {
     if !super::subscriber_is_kind(subscriber, super::registry::BuffActKind::RealDamageKill)
         || !supports(&subscriber.args)
     {
         return None;
     }
+    let BattleEvent::Hit(hit) = event else {
+        return None;
+    };
+    if hit.target_uid != subscriber.owner_uid {
+        return Some(Vec::new());
+    }
     let Some(amount) = kill_amount(managers, pool, subscriber) else {
         return Some(Vec::new());
     };
     Some(vec![
-        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-            origin: super::command_origin(subscriber)?,
-            source_uid: subscriber.source_uid,
-            target_uid: subscriber.owner_uid,
-            amount,
-            config_effect: 0,
-            hurt: Some(hurt(subscriber)),
-        }))),
-        RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
-            subscriber.owner_uid,
-            EffectType::Realdamagekill as i32,
-            9999,
-            0,
+        BuffActRuleOp::subscriber_from_applier(RuleOp::Command(BattleCommand::Hp(
+            HpCommand::Lose(HpLoss {
+                origin: super::command_origin(subscriber)?,
+                source_uid: subscriber.source_uid,
+                target_uid: subscriber.owner_uid,
+                amount,
+                config_effect: 0,
+                hurt: Some(hurt(subscriber)),
+            }),
+        ))),
+        BuffActRuleOp::causing(RuleOp::BuffFeatureMarker(
+            crate::engine::manager::buff::BuffMarkerResult::new(
+                subscriber.owner_uid,
+                EffectType::Realdamagekill as i32,
+                KILL_DAMAGE,
+                0,
+            ),
         )),
     ])
 }
@@ -97,7 +110,8 @@ fn kill_amount(
     let source_threshold = scaled_source_threshold(source_attr, *attr_rate_permille);
     let below_hp_threshold = target.max > 0
         && (target.current as i64 * 1000) <= target.max as i64 * *threshold_permille as i64;
-    (below_hp_threshold && i64::from(target.current) <= source_threshold).then_some(target.current)
+    (below_hp_threshold && i64::from(target.current) <= source_threshold)
+        .then_some(KILL_DAMAGE.max(target.current))
 }
 
 fn scaled_source_threshold(source_attr: i32, attr_rate_permille: i32) -> i64 {
@@ -116,7 +130,7 @@ fn hurt(subscriber: &BuffActSubscriber) -> HurtInfoData {
         buff_act_id: subscriber.key.definition.opcode,
         buff_uid: subscriber.buff_uid,
         hurt_effect_type: EffectType::Origindamage as i32,
-        display_amount: Some(9999),
+        display_amount: Some(KILL_DAMAGE),
     }
 }
 

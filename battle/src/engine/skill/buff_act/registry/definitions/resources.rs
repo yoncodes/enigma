@@ -94,7 +94,8 @@ buff_act_definitions! {
         runtime: |context| Some(buff_act::add_buff_by_charging_times::rule_ops(context.managers, context.pool, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1027, "AddBuffByChargingTimes"), &[EffectType::None as i32]));
     (1028, "RealDamageKill") => RealDamageKill, event: buff_act::real_damage_kill::EVENT,
-        runtime: |context| buff_act::real_damage_kill::rule_ops(context.managers, context.pool, context.subscriber),
+        timing: AfterHitObservers,
+        scoped_runtime: |context| buff_act::real_damage_kill::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: buff_act::real_damage_kill::supports, initial_state: SourceAttackThreshold,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1028, "RealDamageKill"), &[]));
     (1148, "HurtToProgress") => HurtToProgress,
