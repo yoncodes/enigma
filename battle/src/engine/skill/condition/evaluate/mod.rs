@@ -313,7 +313,7 @@ fn extra_action_kind_matches(actual: i32, expected: &[i32]) -> bool {
     expected.contains(&actual) || (matches!(actual, 2 | 3) && expected.contains(&1))
 }
 
-fn compare_value(value: i32, compare: ConditionCompare, expected: i32) -> bool {
+fn compare_value<T: Ord>(value: T, compare: ConditionCompare, expected: T) -> bool {
     match compare {
         ConditionCompare::Equal => value == expected,
         ConditionCompare::NotEqual => value != expected,

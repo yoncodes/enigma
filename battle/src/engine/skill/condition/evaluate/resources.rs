@@ -10,12 +10,12 @@ pub(super) fn hp_permille(
         return false;
     };
     condition_targets.iter().any(|uid| {
-        let max = managers.hp.max(*uid);
+        let max = i64::from(managers.hp.max(*uid));
         max > 0
             && compare_value(
-                ((managers.hp.current(*uid) as i64 * 1000) / max as i64) as i32,
+                i64::from(managers.hp.current(*uid)) * 1000,
                 *compare,
-                *threshold,
+                max * i64::from(*threshold),
             )
     })
 }
