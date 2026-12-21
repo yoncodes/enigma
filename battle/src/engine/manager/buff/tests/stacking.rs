@@ -1090,3 +1090,25 @@ fn permanent_uncapped_reapply_reserve_buff_reapplies_as_separate_copy() {
         DuplicateGrant::AddSeparateCopy
     );
 }
+
+#[test]
+fn pragmatist_state_replace_rank_rule_replaces_held_variant() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let first = manager
+        .add_replacing_excluded(&hp, 10, 10, 30860203, 0)
+        .added
+        .expect("initial 30860203 state");
+    assert_eq!(first.buff.buff_id, Some(30860203));
+
+    let upgraded = manager.add_replacing_excluded(&hp, 10, 10, 30860204, 0);
+    assert_eq!(upgraded.removed.len(), 1);
+    assert_eq!(upgraded.removed[0].buff.buff_id, Some(30860203));
+    assert_eq!(upgraded.removed[0].buff.uid, first.buff.uid);
+    let added = upgraded.added.expect("replacement 30860204 state");
+    assert_eq!(added.buff.buff_id, Some(30860204));
+    assert_eq!(manager.active_for(10).count(), 1);
+    assert!(!manager.has_buff_id(10, 30860203));
+    assert!(manager.has_buff_id(10, 30860204));
+}

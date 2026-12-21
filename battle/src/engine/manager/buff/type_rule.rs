@@ -50,6 +50,8 @@ buff_type_rules! {
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
     31460121 => BuffTypeRule::ReplaceRank;
+    /// Lucy Pragmatist state (buffs 30860201..30860204): 3-round state, one active variant across ranks.
+    30860201 => BuffTypeRule::ReplaceRank;
 }
 
 pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
