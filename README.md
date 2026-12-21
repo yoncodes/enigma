@@ -46,7 +46,7 @@
 The project is actively developed, and support for game systems and mechanics continues to expand. Some newer characters, stages, and events may rely on functionality that has not yet been implemented.
 
 > [!TIP]
-> Prefer a pre-built version? Visit the **[Releases](https://github.com/yoncodes/enigma/releases)** page to download the available builds without compiling the project yourself.
+> Prefer a pre-built version? Visit the **[Releases](https://github.com/Everlasting-Arcade/enigma/releases)** page to download the available builds without compiling the project yourself.
 
 ---
 
