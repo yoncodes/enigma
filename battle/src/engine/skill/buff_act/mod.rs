@@ -329,7 +329,12 @@ pub fn hit_observer_attack_consumption_rule_ops(
     collect_attack_consumption_rule_ops(managers, source_uid, |feature| {
         let applies = (feature_kind(feature)
             == Some(registry::BuffActKind::AttrOnlyCalDamageAttack)
-            && attr_only_cal_damage_attack::applies_to_skill(feature, is_big_skill))
+            && (attr_only_cal_damage_attack::applies_to_skill(feature, is_big_skill)
+                || managers.buff.buff_has_act(
+                    feature.owner_uid,
+                    feature.buff_uid,
+                    registry::BuffActKind::Bullet,
+                )))
             || (is_extra_action
                 && feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageInExtra));
         applies

@@ -545,3 +545,61 @@ fn counted_extra_action_bullet_defers_charge_consumption_to_bullet_settlement() 
         )]
     ));
 }
+
+#[test]
+fn bullet_incantation_and_ritual_might_consume_on_any_attack() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(31_020_112),
+                        from_uid: Some(2),
+                        count: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(31),
+                        buff_id: Some(31_020_113),
+                        from_uid: Some(2),
+                        count: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(32),
+                        buff_id: Some(303_901_111),
+                        from_uid: Some(1),
+                        count: Some(3),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    let consumed_uids = |is_big_skill| {
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, is_big_skill, false)
+            .into_iter()
+            .filter_map(|(_, op)| match op {
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
+                    BuffConsume {
+                        selector: BuffSelector::Uid(uid),
+                        ..
+                    },
+                ))) => Some(uid),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(consumed_uids(true), vec![30, 31]);
+    assert_eq!(consumed_uids(false), vec![30, 31, 32]);
+}
