@@ -581,3 +581,98 @@ fn qte_skills_use_pursuit_might_instead_of_incantation_might() {
         HpCommand::Damage(HpDamage { amount: 450, .. })
     ));
 }
+
+#[test]
+fn incantation_ultimate_might_conversion_preserves_fractional_remainder() {
+    crate::test_support::init_config();
+    let might = super::super::might::resolve(false, false, |attr| match attr {
+        AttrId::UltimateMight => 180,
+        AttrId::IncantationSkillUltMightMultiplier => 1_003,
+        _ => 0,
+    });
+    assert_eq!(might, (1_180, 540));
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                career: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                career: Some(1),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let command = resolve_attack_command(
+        &AttackPlan {
+            source_uid: 10,
+            target_uid: -1,
+            skill_id: 31320153,
+            rate: 10_000,
+            rate_terms: Vec::new(),
+            attack_bonus: 0,
+            attack_attributes: vec![
+                (AttrId::UltimateMight, 180),
+                (AttrId::IncantationSkillUltMightMultiplier, 1_003),
+            ],
+            career_ratio_bonus: 0,
+            attack_career: None,
+            additional_attack_career: None,
+            force_career_restraint: false,
+            critical_multiplier_remainder: 0,
+            is_conduit: false,
+            is_crit: false,
+            assassinate: false,
+            main_target: true,
+            extra_skill_kind: 1,
+            performs_extra_action: true,
+            additional_enabled: false,
+            additional_is_crit: None,
+        },
+        DamageRuntime {
+            fight_version: FightVersion::V7,
+            pool: &pool,
+            attributes: &managers.attribute,
+            buffs: &managers.buff,
+            target_buffs: &managers.buff,
+            hp: &managers.hp,
+            fields: None,
+            emitter: None,
+            team_inspiration: 0,
+        },
+        CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Skill,
+            key: crate::engine::skill::rule::DefinitionKey::new(31320153, "SkillDamage"),
+        },
+    )
+    .map(|resolved| resolved.command)
+    .unwrap();
+
+    assert!(matches!(
+        command,
+        HpCommand::Damage(HpDamage { amount: 11_805, .. })
+    ));
+}
