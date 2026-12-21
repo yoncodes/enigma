@@ -662,3 +662,58 @@ fn shared_damage_preserves_primary_career_restraint() {
             .all(|share| share.hurt.is_some_and(|hurt| !hurt.career_restraint))
     );
 }
+
+#[test]
+fn a_solo_holder_still_consumes_a_stack_without_emitting_shares() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut managers = managers(&[11, 12, 13], 2);
+
+    let first = managers
+        .execute_hp(HpCommand::Damage(hit(10, HurtDamageFromType::Skill)))
+        .unwrap();
+    assert_eq!(shares(&first), vec![]);
+    assert_eq!(managers.hp.current(10), 10_000 - 2_102);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090121), 1);
+    assert!(
+        !first
+            .events()
+            .iter()
+            .any(|event| matches!(event, BattleEvent::DamageShared { .. }))
+    );
+    let first_effects = crate::engine::packet::timeline::project_change_for_test(
+        &crate::engine::runtime::change::BattleChange::Hp(Box::new(first)),
+    )
+    .unwrap();
+    assert_eq!(
+        first_effects
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::Buffupdate as i32, EffectType::Damage as i32]
+    );
+
+    let second = managers
+        .execute_hp(HpCommand::Damage(hit(10, HurtDamageFromType::Skill)))
+        .unwrap();
+    assert_eq!(shares(&second), vec![]);
+    assert_eq!(managers.hp.current(10), 10_000 - 2_102 - 2_102);
+    assert!(!managers.buff.has_buff_id(10, 31090121));
+    assert_eq!(
+        second.shared_hurt.as_ref().unwrap().consumed.change.removed[0]
+            .buff
+            .layer,
+        Some(0)
+    );
+    let second_effects = crate::engine::packet::timeline::project_change_for_test(
+        &crate::engine::runtime::change::BattleChange::Hp(Box::new(second)),
+    )
+    .unwrap();
+    assert_eq!(
+        second_effects
+            .iter()
+            .filter_map(|effect| effect.effect_type)
+            .collect::<Vec<_>>(),
+        vec![EffectType::Buffdel as i32, EffectType::Damage as i32]
+    );
+}

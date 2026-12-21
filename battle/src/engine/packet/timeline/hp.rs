@@ -13,7 +13,10 @@ pub(crate) fn projected_hurt_display_amount(changes: &HpChanges) -> Option<i32> 
     let hurt = changes.hp?.hurt?;
     if changes.fake_hp_consumed.is_none()
         && !changes.team_shared_shield_present
-        && changes.shared_hurt.is_none()
+        && changes
+            .shared_hurt
+            .as_ref()
+            .is_none_or(|shared| shared.shares.is_empty())
         && changes.publishes_hit
         && let Some(damage) = changes.damage
         && damage.hurt.display_amount.is_none()

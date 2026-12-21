@@ -24,7 +24,12 @@ pub(super) fn direct_batch(
     let RuleOutcome::HpBatch(hits) = outcome else {
         return None;
     };
-    if hits.iter().any(|hit| hit.changes.shared_hurt.is_some()) {
+    if hits.iter().any(|hit| {
+        hit.changes
+            .shared_hurt
+            .as_ref()
+            .is_some_and(|shared| !shared.shares.is_empty())
+    }) {
         return None;
     }
     let deaths = hits
