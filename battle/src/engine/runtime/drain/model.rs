@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::fight::rules::Side;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrainError {
@@ -193,7 +192,7 @@ pub(super) fn queued_defeated_owner_card_cleanup(
     let team_type = pool
         .team_type(death.target_uid)
         .or_else(|| managers.buff.team_type(death.target_uid))?;
-    if !owner.queues_in_drain(team_type)
+    if !owner.queues_in_drain()
         || crate::engine::mechanic::reserve_cycle::has_pending_promotion(
             managers,
             death.target_uid,
@@ -538,7 +537,7 @@ pub(in crate::engine::runtime) enum DefenderCardCleanupOwner {
 }
 
 impl DefenderCardCleanupOwner {
-    pub(super) fn queues_in_drain(self, team_type: i32) -> bool {
-        Side::Attacker.is(team_type) || self == Self::DeathAction
+    pub(super) fn queues_in_drain(self) -> bool {
+        self == Self::DeathAction
     }
 }

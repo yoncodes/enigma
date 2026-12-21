@@ -448,14 +448,21 @@ impl BattleRuntime {
             fight_steps.extend(project_result(promotion, wire)?);
         }
         if !ended_after_attacker_settlement {
-            let defeated_defenders = pool
-                .defender_all
+            let defeated_owners = pool
+                .attacker_all
                 .iter()
                 .filter(|entity| self.managers.hp.current(entity.uid) <= 0)
-                .filter(|entity| {
-                    !defender_reserve_entry || !defeated_defender_slots.contains(&entity.uid)
-                })
                 .map(|entity| entity.uid)
+                .chain(
+                    pool.defender_all
+                        .iter()
+                        .filter(|entity| self.managers.hp.current(entity.uid) <= 0)
+                        .filter(|entity| {
+                            !defender_reserve_entry
+                                || !defeated_defender_slots.contains(&entity.uid)
+                        })
+                        .map(|entity| entity.uid),
+                )
                 .collect::<Vec<_>>();
             let card_cleanup = schedule::run_entity_card_cleanup(
                 &mut self.managers,
@@ -463,7 +470,7 @@ impl BattleRuntime {
                 catalog,
                 &mut self.determinism,
                 context,
-                defeated_defenders,
+                defeated_owners,
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&card_cleanup);

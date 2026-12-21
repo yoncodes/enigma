@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn scheduled_defender_cleanup_policy_keeps_player_cleanup_in_the_death_frame() {
+fn scheduled_round_phase_cleanup_policy_defers_player_cleanup_out_of_the_death_frame() {
     let entity = |uid, team_type| FightEntityInfo {
         uid: Some(uid),
         team_type: Some(team_type),
@@ -93,18 +93,90 @@ fn scheduled_defender_cleanup_policy_keeps_player_cleanup_in_the_death_frame() {
     }
     .into();
     invocation.target = SkillTarget::Explicit(10);
-    let mut queue = VecDeque::from([QueuedOp {
-        op: RuleOp::Skill(invocation),
-        trigger: SkillOpTrigger::Active,
-        skill_execution: None,
-        frame_path: None,
-        parent_path: None,
-        frame_group: None,
-        independent_parent_group: None,
-        frame_owner: None,
-        subscriber: None,
-        caster_frame: None,
-    }]);
+    let make_queue = || {
+        VecDeque::from([QueuedOp {
+            op: RuleOp::Skill(invocation.clone()),
+            trigger: SkillOpTrigger::Active,
+            skill_execution: None,
+            frame_path: None,
+            parent_path: None,
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: None,
+            subscriber: None,
+            caster_frame: None,
+        }])
+    };
+
+    // Under ScheduledRoundPhase, attacker cards stay intact in the death frame and are removed
+    // later by schedule::run_entity_card_cleanup.
+    let mut scheduled_managers = managers.clone();
+    let mut scheduled_queue = make_queue();
+    let scheduled = drain_queue(
+        BattleAccess::new(
+            &mut scheduled_managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut scheduled_queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::ScheduledRoundPhase,
+    )
+    .unwrap();
+    assert!(!scheduled_managers.card.hand().is_empty());
+    assert!(!scheduled_managers.card.draw_pile().is_empty());
+    assert!(!scheduled_managers.card.generated().is_empty());
+    assert!(!scheduled_managers.card.team_cards().is_empty());
+    let scheduled_steps = crate::engine::packet::timeline::project_test(&scheduled.frames).unwrap();
+    let has_in_frame_removal = scheduled_steps[0].act_effect.iter().any(|effect| {
+        effect.fight_step.as_ref().is_some_and(|nested| {
+            nested.act_effect.iter().any(|inner| {
+                inner.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32)
+            })
+        })
+    });
+    assert!(!has_in_frame_removal);
+
+    let phase_cleanup = crate::engine::runtime::schedule::run_entity_card_cleanup(
+        &mut scheduled_managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [10],
+    )
+    .unwrap();
+    assert!(scheduled_managers.card.hand().is_empty());
+    assert!(scheduled_managers.card.draw_pile().is_empty());
+    assert!(scheduled_managers.card.generated().is_empty());
+    assert!(scheduled_managers.card.team_cards().is_empty());
+    assert_eq!(scheduled_managers.card.ai_queue()[0].uid, Some(-1));
+    let phase_steps = crate::engine::packet::timeline::project_test(&phase_cleanup.frames).unwrap();
+    let phase_effects = phase_steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .flat_map(|effect| {
+            effect
+                .fight_step
+                .iter()
+                .flat_map(|nested| nested.act_effect.iter())
+        })
+        .map(|effect| (effect.effect_type, effect.target_id, effect.team_type))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        phase_effects,
+        vec![(
+            Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32),
+            Some(10),
+            Some(1),
+        )]
+    );
+
+    // Under DeathAction, attacker card removal stays inside the death frame.
+    let mut queue = make_queue();
     let result = drain_queue(
         BattleAccess::new(
             &mut managers,
@@ -115,7 +187,7 @@ fn scheduled_defender_cleanup_policy_keeps_player_cleanup_in_the_death_frame() {
         ),
         &mut queue,
         Vec::new(),
-        DefenderCardCleanupOwner::ScheduledRoundPhase,
+        DefenderCardCleanupOwner::DeathAction,
     )
     .unwrap();
 

@@ -496,20 +496,25 @@ fn settle_round_start_with_cues(
     } else {
         DrainResult::default()
     };
-    let mut defeated_defenders = pool
-        .defender_all
+    let mut defeated_owners = pool
+        .attacker_all
         .iter()
         .filter(|entity| managers.hp.current(entity.uid) <= 0)
         .map(|entity| entity.uid)
+        .chain(
+            pool.defender_all
+                .iter()
+                .filter(|entity| managers.hp.current(entity.uid) <= 0)
+                .map(|entity| entity.uid),
+        )
         .collect::<Vec<_>>();
     for uid in scheduled_card_cleanup {
-        if Side::Defender.is(managers.entity.team_type(uid))
-            && !defeated_defenders.contains(&uid)
+        if !defeated_owners.contains(&uid)
             && !managers
                 .entity
                 .has_pending_reserve_promotion(uid, &managers.hp)
         {
-            defeated_defenders.push(uid);
+            defeated_owners.push(uid);
         }
     }
     let card_cleanup = run_entity_card_cleanup(
@@ -518,7 +523,7 @@ fn settle_round_start_with_cues(
         catalog,
         determinism,
         context,
-        defeated_defenders,
+        defeated_owners,
     )?;
     append(&mut fight_steps, settlement);
     if policy.unified_round_sync_setup {
