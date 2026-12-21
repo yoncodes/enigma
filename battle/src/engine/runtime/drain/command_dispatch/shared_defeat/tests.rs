@@ -23,7 +23,7 @@ use crate::engine::{
 fn active_shared_defeats_follow_the_agreed_roster_order() {
     crate::test_support::init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
-    for (version, outer_positions, expected, restores_hp) in [
+    for (version, outer_positions, expected, has_negative_hp_array_buff) in [
         (7, [1, 3], [10, 30, 20], false),
         (7, [3, 1], [10, 20, 30], false),
         (6, [1, 3], [10, 20, 30], false),
@@ -33,8 +33,8 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
             uid: Some(uid),
             position: Some(position),
             team_type: Some(1),
-            current_hp: Some(if restores_hp { 100 } else { 9 }),
-            attr: restores_hp.then(|| HeroAttribute {
+            current_hp: Some(if has_negative_hp_array_buff { 100 } else { 9 }),
+            attr: has_negative_hp_array_buff.then(|| HeroAttribute {
                 hp: Some(1_000),
                 ..Default::default()
             }),
@@ -77,7 +77,7 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
                 deck_num: 0,
             }))
             .unwrap();
-        if restores_hp {
+        if has_negative_hp_array_buff {
             let origin = CommandOrigin {
                 domain: RuleDomain::Behavior,
                 key: DefinitionKey::new(50019, "AddMagicCircle"),
@@ -136,7 +136,7 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
             },
             source_uid,
             target_uid,
-            amount: if restores_hp { 300 } else { 30 },
+            amount: if has_negative_hp_array_buff { 300 } else { 30 },
             config_effect: -1,
             effect_kind: DamageEffectKind::Normal,
             typed_attack: None,
@@ -217,19 +217,11 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
                 FrameItem::Cue(_) => None,
             })
             .collect::<Vec<_>>();
-        if restores_hp {
-            assert_eq!(managers.hp.current(10), 50);
-            assert_eq!(
-                managers
-                    .card
-                    .hand()
-                    .iter()
-                    .map(|card| card.uid)
-                    .collect::<Vec<_>>(),
-                [Some(10)]
-            );
+        if has_negative_hp_array_buff {
+            assert_eq!(managers.hp.max_without_capacity(10), 1_000);
+            assert_eq!(managers.hp.current(10), 0);
         }
-        let mut expected = if version == 7 && outer_positions == [1, 3] {
+        let expected = if version == 7 && outer_positions == [1, 3] {
             expected
                 .into_iter()
                 .flat_map(|uid| [(false, uid), (true, uid)])
@@ -241,11 +233,7 @@ fn active_shared_defeats_follow_the_agreed_roster_order() {
                 .chain(expected.into_iter().map(|uid| (true, uid)))
                 .collect()
         };
-        if restores_hp {
-            expected.retain(|change| *change != (true, 10));
-        } else {
-            assert!(managers.card.hand().is_empty());
-        }
+        assert!(managers.card.hand().is_empty());
         assert_eq!(
             changes, expected,
             "version {version}, positions {outer_positions:?}"

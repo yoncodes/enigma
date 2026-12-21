@@ -169,6 +169,7 @@ impl HpManager {
                 let after = match command {
                     HpCommand::AdjustCapacity(_) => self.adjust_capacity(target_uid, value.delta),
                     HpCommand::RestoreMax(_)
+                    | HpCommand::RemoveReplacedMax(_)
                     | HpCommand::GrantBorrowedMax {
                         restore_current: true,
                         ..
@@ -297,12 +298,9 @@ impl HpManager {
                 value.target_uid,
                 value.delta != 0,
             ),
-            HpCommand::RemoveReplacedMax(value) => (
-                value.origin,
-                value.source_uid,
-                value.target_uid,
-                value.delta <= 0,
-            ),
+            HpCommand::RemoveReplacedMax(value) => {
+                (value.origin, value.source_uid, value.target_uid, true)
+            }
             HpCommand::RestoreMax(value)
             | HpCommand::GrantBorrowedMax {
                 adjustment: value, ..

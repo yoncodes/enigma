@@ -70,7 +70,7 @@ fn removed_max_hp_rule_op(
         && replacement_uid
             .and_then(|uid| managers.buff.snapshot(feature.owner_uid, uid))
             .is_some_and(|replacement| replacement.from_uid == Some(feature.source_uid));
-    let command = if self_replaced {
+    let command = if self_replaced || !positive_hp_permille(feature) {
         HpCommand::RemoveReplacedMax
     } else {
         HpCommand::AdjustMax
