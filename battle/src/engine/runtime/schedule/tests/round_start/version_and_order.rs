@@ -1331,3 +1331,160 @@ fn round_start_duration_updates_follow_shifted_entity_positions() {
         .collect::<Vec<_>>();
     assert_eq!(updated_targets, vec![20, 10]);
 }
+
+#[test]
+fn version_seven_unifies_stage_104_buff_acts_into_round_start_sync() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(1_000),
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(100),
+                            buff_id: Some(30530212),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(101),
+                            buff_id: Some(30530201),
+                            from_uid: Some(10),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    position: Some(2),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(1_000),
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![31170141, 31170143],
+                    buffs: vec![BuffInfo {
+                        uid: Some(102),
+                        buff_id: Some(31170006),
+                        from_uid: Some(20),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    power_infos: vec![sonettobuf::PowerInfo {
+                        power_id: Some(1),
+                        num: Some(2),
+                        max: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                crate::engine::manager::emitter::activation_entity(),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                key: crate::engine::skill::rule::DefinitionKey::new(0, "TestSetup"),
+            },
+            crate::engine::mechanic::impromptu::inspiration_key(
+                crate::engine::manager::emitter::UID,
+            ),
+            crate::engine::manager::gauge::GaugeOperation::Enable { max: None },
+        ))
+        .unwrap();
+    managers.execute_emitter(crate::engine::manager::emitter::EmitterCommand {
+        origin: crate::engine::skill::rule::CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+            key: crate::engine::skill::rule::DefinitionKey::new(0, "TestSetup"),
+        },
+        operation: crate::engine::manager::emitter::EmitterOperation::Enable(
+            crate::engine::mechanic::impromptu::ImpromptuDefinition::new(11, 22, 150),
+        ),
+    });
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+
+    let fantasy_root = started
+        .steps
+        .frames
+        .iter()
+        .position(|frame| frame_contains_buff_act(frame, 1086))
+        .expect("stage-104 ToothFairyFantasy buff act ran");
+    let threshold_root = started
+        .steps
+        .frames
+        .iter()
+        .position(|frame| frame_contains_skill(frame, 31170141))
+        .expect("stage-104 threshold skill 31170141 ran");
+    let post_sync_root = started
+        .steps
+        .frames
+        .iter()
+        .position(|frame| frame_contains_skill(frame, 31170143))
+        .expect("post-sync skill 31170143 ran");
+
+    assert_eq!(fantasy_root, threshold_root);
+    assert!(matches!(
+        started.steps.frames[fantasy_root].owner,
+        FrameOwner::RoundPhase(RoundPhase::RoundStartSync)
+    ));
+    assert!(threshold_root < post_sync_root);
+}
+
+fn frame_contains_buff_act(
+    frame: &crate::engine::runtime::record::SemanticFrame,
+    opcode: i32,
+) -> bool {
+    if matches!(
+        frame.owner,
+        FrameOwner::BuffAct { key, .. } if key.opcode == opcode
+    ) {
+        return true;
+    }
+    frame.items.iter().any(|item| match item {
+        FrameItem::Child(child) => frame_contains_buff_act(child, opcode),
+        FrameItem::Change(_) | FrameItem::Cue(_) => false,
+    })
+}

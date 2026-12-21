@@ -98,7 +98,6 @@ pub enum RoundPhase {
     RoundStartLossReactions,
     RoundStartSettlement,
     RoundStartCapacitySync,
-    RoundStartAfterReactionDuration,
     RoundStartSync,
     RoundEndFinalSettlement,
     RoundEndAfterFinalSettlement,

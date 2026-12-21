@@ -364,7 +364,7 @@ fn append_round_phase_frames(
                 && matches!(frame.trigger, FrameTrigger::Active))
             || (matches!(
                 root.owner,
-                FrameOwner::RoundPhase(RoundPhase::RoundStartAfterReactionDuration)
+                FrameOwner::RoundPhase(RoundPhase::RoundStartSync)
             ) && matches!(frame.owner, FrameOwner::EventRule)
                 && matches!(&frame.trigger, FrameTrigger::Event(BattleEvent::RoundStart)))
             || (matches!(

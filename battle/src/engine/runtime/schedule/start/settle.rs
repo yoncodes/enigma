@@ -392,14 +392,14 @@ fn settle_round_start_with_cues(
             )?,
         );
     }
-    let after_reaction_duration = if policy.defer_after_reaction_channel_to_stage_104 {
+    let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
+    if policy.defer_after_reaction_channel_to_stage_104 {
         append_round_phase(
             &mut settlement,
             run_action_phase_start(managers, pool, catalog, determinism, context, 1)?,
         );
-        let mut phase = begin_round_phase(RoundPhase::RoundStartAfterReactionDuration);
         append_round_phase(
-            &mut phase,
+            &mut sync_phase,
             drain::run_group_event(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 BattleEvent::RoundStart,
@@ -408,7 +408,7 @@ fn settle_round_start_with_cues(
             )?,
         );
         append_round_phase(
-            &mut phase,
+            &mut sync_phase,
             drain::run(
                 managers,
                 pool,
@@ -421,17 +421,7 @@ fn settle_round_start_with_cues(
                 ),
             )?,
         );
-        if phase
-            .frames
-            .first()
-            .is_some_and(|frame| frame.items.is_empty())
-        {
-            phase.frames.clear();
-        }
-        phase
-    } else {
-        DrainResult::default()
-    };
+    }
     let (sync_setup, late_setup) = if policy.unified_round_sync_setup {
         (
             drain::run_round_sync_setup_in_owner_order(
@@ -469,7 +459,6 @@ fn settle_round_start_with_cues(
     if policy.track_scheduled_death_card_cleanup {
         scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
     }
-    let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
     append_round_phase(&mut sync_phase, sync_setup);
     let deferred_settlement_setup = if policy.unified_round_sync_setup {
         append_round_phase(
@@ -515,9 +504,6 @@ fn settle_round_start_with_cues(
         defeated_defenders,
     )?;
     append(&mut fight_steps, settlement);
-    if policy.defer_after_reaction_channel_to_stage_104 {
-        append(&mut fight_steps, after_reaction_duration);
-    }
     if policy.unified_round_sync_setup {
         append_round_phase(&mut sync_phase, late_setup);
         append(&mut fight_steps, sync_phase);
