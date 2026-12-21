@@ -894,5 +894,4 @@ fn card_level_changes<'a>(
 }
 
 #[cfg(test)]
-#[path = "replay_rng/tests.rs"]
 mod tests;
