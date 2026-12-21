@@ -782,7 +782,7 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
 
     init_config();
     let battle_catalog = crate::catalog::BattleCatalog::new(config::configs::get());
-    let defender = |uid, position, skill_group1| FightEntityInfo {
+    let defender = |uid, position, skill_group1, has_cycle_to_sub| FightEntityInfo {
         uid: Some(uid),
         team_type: Some(2),
         position: Some(position),
@@ -790,13 +790,23 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
         ex_point: Some(0),
         ex_point_max: Some(5),
         skill_group1,
+        buffs: if has_cycle_to_sub {
+            vec![sonettobuf::BuffInfo {
+                buff_id: Some(9260001),
+                uid: Some(1_000 + uid.abs()),
+                from_uid: Some(uid),
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
+        },
         attr: Some(sonettobuf::HeroAttribute {
             hp: Some(100),
             ..Default::default()
         }),
         ..Default::default()
     };
-    let build = |version, reserves: Vec<FightEntityInfo>, kill_uids: &[i64]| {
+    let build = |version, reserves: Vec<FightEntityInfo>, kill_uids: &[i64], has_cycle_to_sub| {
         let fight = Fight {
             version: Some(version),
             battle_id: Some(120393600),
@@ -812,8 +822,8 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
             }),
             defender: Some(FightTeam {
                 entitys: vec![
-                    defender(-1, 1, vec![102, 103]),
-                    defender(-2, 2, vec![101, 104]),
+                    defender(-1, 1, vec![102, 103], false),
+                    defender(-2, 2, vec![101, 104], has_cycle_to_sub),
                 ],
                 sub_entitys: reserves,
                 ..Default::default()
@@ -876,7 +886,7 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
     let catalog = SkillEffectCatalog::default();
     let mut determinism = RoundDeterminism::default();
 
-    let (mut managers, pool) = build(7, Vec::new(), &[-1, -2]);
+    let (mut managers, pool) = build(7, Vec::new(), &[-1, -2], true);
     let first = run_cycles(
         &mut managers,
         &pool,
@@ -923,7 +933,12 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
     assert!(second.frames.is_empty());
 
     // Contrast 1: living non-CycleToSub defender reserve pending promotion (wave not wiped).
-    let (mut with_reserve, reserve_pool) = build(7, vec![defender(-5, 5, Vec::new())], &[-1, -2]);
+    let (mut with_reserve, reserve_pool) = build(
+        7,
+        vec![defender(-5, 5, Vec::new(), false)],
+        &[-1, -2],
+        false,
+    );
     let reserve_result = run_cycles(
         &mut with_reserve,
         &reserve_pool,
@@ -935,7 +950,7 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
     assert!(reserve_result.frames.is_empty());
 
     // Contrast 2: partial defender kill (wave not wiped).
-    let (mut partial, partial_pool) = build(7, Vec::new(), &[-1]);
+    let (mut partial, partial_pool) = build(7, Vec::new(), &[-1], true);
     let partial_result = run_cycles(
         &mut partial,
         &partial_pool,
@@ -947,7 +962,7 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
     assert!(partial_result.frames.is_empty());
 
     // Contrast 3: FightVersion::V6 does not run V7 wave-wipe ReserveCycle cleanup.
-    let (mut v6, v6_pool) = build(6, Vec::new(), &[-1, -2]);
+    let (mut v6, v6_pool) = build(6, Vec::new(), &[-1, -2], true);
     let v6_result = run_cycles(
         &mut v6,
         &v6_pool,
@@ -957,4 +972,16 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
     )
     .unwrap();
     assert!(v6_result.frames.is_empty());
+
+    // Contrast 4: V7 wave wipe without CycleToSub defers cleanup to normal EntityCardCleanup.
+    let (mut ordinary, ordinary_pool) = build(7, Vec::new(), &[-1, -2], false);
+    let ordinary_result = run_cycles(
+        &mut ordinary,
+        &ordinary_pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    assert!(ordinary_result.frames.is_empty());
 }

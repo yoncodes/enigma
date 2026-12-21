@@ -146,6 +146,16 @@ fn run_wave_wipe_card_cleanup(
         return Ok(DrainResult::default());
     }
     let team_type = Side::Defender.team_type();
+    let has_cycle_to_sub = managers.entity.ordered_uids().any(|uid| {
+        managers.entity.team_type(uid) == Some(team_type)
+            && managers.buff.has_buff_act_kind(
+                uid,
+                crate::engine::skill::buff_act::registry::BuffActKind::CycleToSub,
+            )
+    });
+    if !has_cycle_to_sub {
+        return Ok(DrainResult::default());
+    }
     let defeated_with_cards = managers
         .entity
         .ordered_uids()
