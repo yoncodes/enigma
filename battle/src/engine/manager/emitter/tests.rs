@@ -395,7 +395,8 @@ fn emitter_attack_rate_remainder_preserves_fractional_ally_average() {
         AttrId::Attack,
     );
     let (remainder, count) =
-        average_ally_attack_rate_remainder(&managers.emitter, &managers.buff).unwrap();
+        average_ally_attack_rate_remainder(&managers.emitter, &managers.buff, &managers.hp)
+            .unwrap();
     let base_attack = 1_791_i64;
     let truncated = base_attack * i64::from(1000 + avg) / 1000;
     let exact = base_attack * (i64::from(1000 + avg) * count + remainder) / (1000 * count);

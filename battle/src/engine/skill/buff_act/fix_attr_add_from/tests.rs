@@ -63,6 +63,7 @@ fn transfers_aggregate_base_attack_per_living_holder() {
             &managers.emitter,
             &managers.attribute,
             &managers.buff,
+            &managers.hp,
             &managers.buff.active_features(&managers.hp),
         ),
         331
