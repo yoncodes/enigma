@@ -549,7 +549,7 @@ impl BattleRuntime {
                 fight_steps.extend(project_result(entered, wire)?);
             }
             if let Some(choices) = ai_turn.into_choices() {
-                let ai = schedule::run_ai_actions(
+                let ai = schedule::run_ai_actions_for_round(
                     &self.fight,
                     BattleAccess::new(
                         &mut self.managers,
@@ -558,6 +558,7 @@ impl BattleRuntime {
                         &mut self.determinism,
                         context,
                     ),
+                    action_round,
                     choices,
                     promotions.promotions(),
                 )

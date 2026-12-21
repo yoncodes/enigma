@@ -422,8 +422,8 @@ impl AiTurnPlan {
                 "captured enemy actions in an allied extra round: {captured:?}"
             ));
         }
-        let choices = (round == ActionRound::Standard).then(|| {
-            captured.unwrap_or_else(|| {
+        let choices = match round {
+            ActionRound::Standard => Some(captured.unwrap_or_else(|| {
                 cards
                     .iter()
                     .filter_map(|card| {
@@ -434,8 +434,21 @@ impl AiTurnPlan {
                         })
                     })
                     .collect()
-            })
-        });
+            })),
+            ActionRound::AlliedExtra(_) => {
+                let choices: Vec<_> = cards
+                    .iter()
+                    .filter_map(|card| {
+                        Some(AiSkillChoice {
+                            source_uid: card.uid?,
+                            skill_id: card.skill_id?,
+                            target_uid: card.target_uid.unwrap_or_default(),
+                        })
+                    })
+                    .collect();
+                (!choices.is_empty()).then_some(choices)
+            }
+        };
         Ok(Self { choices })
     }
 
@@ -477,9 +490,20 @@ fn canceled_ai_owners(result: &DrainResult) -> Vec<i64> {
 }
 
 /// Executes registered AI choices through the same skill and manager pipeline.
+#[cfg(test)]
 pub fn run_ai_actions(
     fight: &sonettobuf::Fight,
     battle: BattleAccess<'_>,
+    choices: impl IntoIterator<Item = AiSkillChoice>,
+    promotions: &[crate::engine::fight::reserve::Promotion],
+) -> Result<DrainResult, DrainError> {
+    run_ai_actions_for_round(fight, battle, ActionRound::Standard, choices, promotions)
+}
+
+pub(crate) fn run_ai_actions_for_round(
+    fight: &sonettobuf::Fight,
+    battle: BattleAccess<'_>,
+    action_round: ActionRound,
     choices: impl IntoIterator<Item = AiSkillChoice>,
     promotions: &[crate::engine::fight::reserve::Promotion],
 ) -> Result<DrainResult, DrainError> {
@@ -572,6 +596,35 @@ pub fn run_ai_actions(
                         context,
                         CARD_PLAY_ORIGIN,
                         [(resource_owner_uid, delta)],
+                    )?,
+                );
+            }
+            continue;
+        }
+        if matches!(action_round, ActionRound::AlliedExtra(_)) {
+            let is_ultimate = pool.entity(choice.source_uid).is_some_and(|entity| {
+                crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
+                    managers,
+                    choice.skill_id,
+                    entity,
+                )
+            });
+            if let Some(delta) = card_play_resource_delta(
+                managers,
+                choice.source_uid,
+                catalog.grants_resource_on_card_play(choice.skill_id),
+                is_ultimate,
+            ) {
+                append(
+                    &mut result,
+                    run_card_composition_rewards(
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        context,
+                        CARD_PLAY_ORIGIN,
+                        [(choice.source_uid, delta)],
                     )?,
                 );
             }

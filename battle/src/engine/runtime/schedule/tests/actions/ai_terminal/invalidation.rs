@@ -274,3 +274,141 @@ fn run_ai_actions_keeps_remaining_ai_queue_for_mid_turn_40008_invalidation() {
         })
     }));
 }
+
+#[test]
+fn allied_extra_round_settles_defeated_invalidation_and_alive_moxie_without_casting() {
+    init_config();
+    let mut attacker =
+        crate::engine::fight::defender::Defender::test_monster(900043102, 10, 1, 1).unwrap();
+    attacker.passive_skill.clear();
+    let mut defeated =
+        crate::engine::fight::defender::Defender::test_monster(900043102, -6, 1, 2).unwrap();
+    defeated.passive_skill.clear();
+    defeated.current_hp = Some(0);
+    defeated.ex_point = Some(0);
+    let mut alive =
+        crate::engine::fight::defender::Defender::test_monster(900043101, -5, 2, 2).unwrap();
+    alive.passive_skill.clear();
+    alive.ex_point = Some(1);
+    let mut alive_ultimate =
+        crate::engine::fight::defender::Defender::test_monster(900043101, -7, 3, 2).unwrap();
+    alive_ultimate.passive_skill.clear();
+    alive_ultimate.ex_point = Some(5);
+    let ultimate_skill_id = alive_ultimate.ex_skill.unwrap();
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defeated, alive, alive_ultimate],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let cards = vec![
+        CardInfo {
+            uid: Some(-6),
+            skill_id: Some(40211111),
+            target_uid: Some(10),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-5),
+            skill_id: Some(6302111),
+            target_uid: Some(10),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-7),
+            skill_id: Some(ultimate_skill_id),
+            target_uid: Some(10),
+            ..Default::default()
+        },
+    ];
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "AlliedExtraAiQueue"),
+                },
+                cards: cards.clone(),
+            },
+        ))
+        .unwrap();
+
+    let round = ActionRound::AlliedExtra(
+        crate::engine::mechanic::extra_round::ExtraRoundGrant::for_skill(
+            crate::engine::skill::action::SkillRequest {
+                source_uid: 10,
+                skill_id: 31460181,
+            },
+        ),
+    );
+    let choices = AiTurnPlan::new(round, Some(Vec::new()), &cards)
+        .unwrap()
+        .into_choices()
+        .expect("allied extra round schedules queued defender cards for settlement");
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [40211111, 6302111, ultimate_skill_id],
+        [],
+    );
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_ai_actions_for_round(
+        &fight,
+        BattleAccess {
+            managers: &mut managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            context: TargetContext::default(),
+        },
+        round,
+        choices,
+        &[],
+    )
+    .unwrap();
+
+    assert!(managers.card.ai_queue().is_empty());
+    assert_eq!(managers.ex_point.get(-6), 1);
+    assert_eq!(managers.ex_point.get(-5), 2);
+    assert_eq!(managers.ex_point.get(-7), 5);
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert!(
+        !steps.iter().any(|step| step.act_type == Some(1)),
+        "allied extra round must not cast defender skills"
+    );
+    let card_invalids: Vec<(Option<i64>, Option<i32>, Option<i32>)> = steps
+        .iter()
+        .flat_map(|step| {
+            step.act_effect.iter().filter_map(move |effect| {
+                (effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32))
+                .then_some((step.from_id, effect.effect_num, effect.team_type))
+            })
+        })
+        .collect();
+    assert_eq!(card_invalids, vec![(Some(-6), Some(1), Some(2))]);
+    let moxie_changes: Vec<(Option<i64>, Option<i32>)> = steps
+        .iter()
+        .flat_map(|step| {
+            step.act_effect.iter().filter_map(|effect| {
+                (effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32))
+                .then_some((effect.target_id, effect.effect_num))
+            })
+        })
+        .collect();
+    assert_eq!(
+        moxie_changes,
+        vec![(Some(-6), Some(1)), (Some(-5), Some(1))]
+    );
+}
