@@ -168,13 +168,7 @@ pub(crate) fn raw_chance(
         source_uid, pool, managers,
     );
     let emitter_attribute = if source_uid == crate::engine::manager::emitter::UID {
-        crate::engine::manager::emitter::average_ally_attribute_delta(
-            &managers.emitter,
-            &managers.attribute,
-            &managers.buff,
-            &managers.hp,
-            AttrId::CriticalRate,
-        )
+        crate::engine::manager::emitter::average_ally_critical_rate_delta(managers)
     } else {
         0
     };

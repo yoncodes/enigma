@@ -404,3 +404,45 @@ fn emitter_attack_rate_remainder_preserves_fractional_ally_average() {
     assert_eq!(truncated, 2260);
     assert_eq!(exact, 2261);
 }
+
+#[test]
+fn emitter_critical_rate_averages_ally_equip_attr_bonus() {
+    crate::test_support::init_config();
+    let entity = |uid, equips, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        equips,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, Vec::new(), Vec::new()),
+                entity(
+                    11,
+                    vec![sonettobuf::EquipRecord {
+                        equip_id: Some(1507),
+                        equip_lv: Some(50),
+                        break_lv: Some(2),
+                        ..Default::default()
+                    }],
+                    vec![sonettobuf::BuffInfo {
+                        uid: Some(1001),
+                        buff_id: Some(30042),
+                        from_uid: Some(11),
+                        ..Default::default()
+                    }],
+                ),
+                entity(12, Vec::new(), Vec::new()),
+                entity(13, Vec::new(), Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+
+    assert_eq!(average_ally_critical_rate_delta(&managers), 35);
+}

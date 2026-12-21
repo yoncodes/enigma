@@ -297,6 +297,30 @@ pub fn average_ally_attribute_delta(
     hp: &HpManager,
     attr_id: AttrId,
 ) -> i32 {
+    average_ally_attribute_delta_with(emitter, attributes, buffs, hp, attr_id, |_| 0)
+}
+
+pub(crate) fn average_ally_critical_rate_delta(
+    managers: &crate::engine::manager::BattleManagers,
+) -> i32 {
+    average_ally_attribute_delta_with(
+        &managers.emitter,
+        &managers.attribute,
+        &managers.buff,
+        &managers.hp,
+        AttrId::CriticalRate,
+        |uid| crate::engine::skill::buff_act::equip_attr::critical_rate_delta(managers, uid),
+    )
+}
+
+fn average_ally_attribute_delta_with(
+    emitter: &EmitterManager,
+    attributes: &crate::engine::manager::attribute::AttributeManager,
+    buffs: &BuffManager,
+    hp: &HpManager,
+    attr_id: AttrId,
+    extra_for_ally: impl Fn(i64) -> i32,
+) -> i32 {
     if emitter.ally_uids.is_empty() {
         return 0;
     }
@@ -326,6 +350,7 @@ pub fn average_ally_attribute_delta(
                 .saturating_add(buffs.attribute_delta(*uid, attr_id))
                 .saturating_add(buffs.fixed_attribute_delta(*uid, attr_id))
                 .saturating_add(ally_derived_attribute(*uid, &features, buffs, hp, attr_id))
+                .saturating_add(extra_for_ally(*uid))
         })
         .map(i64::from)
         .sum::<i64>()
