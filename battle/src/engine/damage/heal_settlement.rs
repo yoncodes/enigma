@@ -25,7 +25,9 @@ pub fn take_settlement_rule_ops(managers: &mut BattleManagers, team: i32) -> Vec
             let rate = managers
                 .origin_attribute(target_uid, AttrId::DmgHeal)
                 .max(0);
-            let amount = damage.saturating_mul(rate) / 1000;
+            let base = damage.saturating_mul(rate) / 1000;
+            let amount =
+                super::handler::heal::modified(base, target_uid, target_uid, managers, &[]);
             (managers.hp.current(target_uid) > 0 && amount > 0).then_some(RuleOp::Command(
                 BattleCommand::Hp(HpCommand::Heal(HpHeal {
                     origin: ORIGIN,
@@ -149,5 +151,57 @@ mod tests {
             )))]
         ));
         assert!(take_settlement_rule_ops(&mut managers, 1).is_empty());
+    }
+
+    #[test]
+    fn damage_heal_settlement_applies_burn_healing_taken_modifier() {
+        crate::test_support::init_config();
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-4),
+                    current_hp: Some(257_463),
+                    attr: Some(HeroAttribute {
+                        hp: Some(257_463),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(1105),
+                        buff_id: Some(4_150_001),
+                        duration: Some(0),
+                        count: Some(1),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_sp(
+            -4,
+            &HeroSpAttribute {
+                revive: Some(100),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            managers.hp.lose(-4, 213_021, 0, None).unwrap().delta,
+            -213_021
+        );
+
+        let ops = take_settlement_rule_ops(&mut managers, 2);
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
+                HpHeal {
+                    target_uid: -4,
+                    amount: 18_106,
+                    ..
+                }
+            )))]
+        ));
     }
 }

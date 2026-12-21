@@ -25,7 +25,7 @@ use crate::engine::manager::buff::BuffManager;
 mod affinity;
 mod critical;
 pub(crate) mod fatal_heal;
-mod heal;
+pub(super) mod heal;
 pub(crate) mod loss;
 mod might;
 mod origin;
