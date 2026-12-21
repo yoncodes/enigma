@@ -1122,9 +1122,22 @@ fn removing_an_owner_composes_the_new_ai_queue_neighbors() {
 
     assert_eq!(composed, Some(vec![10]));
     assert_eq!(manager.remove_ai_owner_cards(11, &[]), None);
-    assert_eq!(manager.ai_queue()[0].skill_id, Some(101));
-    assert_eq!(manager.ai_queue()[0].temp_card, Some(false));
-    assert_eq!(manager.ai_queue()[0].energy, Some(0));
+    assert_eq!(manager.ai_hand()[0].skill_id, Some(101));
+    assert_eq!(manager.ai_hand()[0].temp_card, Some(false));
+    assert_eq!(manager.ai_hand()[0].energy, Some(0));
+    assert_eq!(
+        manager
+            .ai_queue()
+            .iter()
+            .map(|card| (card.uid, card.skill_id))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(10), Some(100)),
+            (Some(11), Some(200)),
+            (Some(10), Some(100))
+        ],
+        "committed ai_queue must remain intact after REMOVEENTITYCARDS cleanup"
+    );
 }
 
 #[test]

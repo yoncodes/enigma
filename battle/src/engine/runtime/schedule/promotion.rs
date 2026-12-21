@@ -162,11 +162,7 @@ fn run_wave_wipe_card_cleanup(
         .filter(|&uid| {
             managers.entity.team_type(uid) == Some(team_type)
                 && managers.hp.current(uid) <= 0
-                && managers
-                    .card
-                    .ai_queue()
-                    .iter()
-                    .any(|card| card.uid == Some(uid))
+                && managers.card.has_uncleaned_ai_cards(uid)
         })
         .collect::<Vec<_>>();
     if defeated_with_cards.is_empty() {

@@ -216,7 +216,7 @@ fn reserve_promotion_records_roster_change_and_removes_the_old_ai_cards() {
     .unwrap();
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
 
-    assert!(managers.card.ai_queue().is_empty());
+    assert!(!managers.card.has_uncleaned_ai_cards(-1));
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0]

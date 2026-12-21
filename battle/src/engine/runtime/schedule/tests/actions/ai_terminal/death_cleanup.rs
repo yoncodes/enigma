@@ -134,7 +134,8 @@ fn version_seven_card_cleanup_follows_deferred_round_start_settlement() {
         sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32,
         summon_uid,
     ));
-    assert!(managers.card.ai_queue().is_empty());
+    assert!(!managers.card.has_uncleaned_ai_cards(-1));
+    assert!(!managers.card.has_uncleaned_ai_cards(summon_uid));
     let deck_count = steps
         .iter()
         .position(|step| {
@@ -223,7 +224,7 @@ fn defender_round_start_death_cleans_its_cards_in_the_death_action() {
     .unwrap();
 
     assert_eq!(managers.hp.current(-1), 0);
-    assert!(managers.card.ai_queue().is_empty());
+    assert!(!managers.card.has_uncleaned_ai_cards(-1));
     let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
     assert!(steps.iter().any(|step| skill_contains_effect(
         step,

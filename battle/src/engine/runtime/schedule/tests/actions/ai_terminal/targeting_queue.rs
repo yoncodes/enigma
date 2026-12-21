@@ -583,7 +583,8 @@ fn entity_card_cleanup_groups_dead_owners_in_one_owned_phase() {
     )
     .unwrap();
 
-    assert!(managers.card.ai_queue().is_empty());
+    assert!(!managers.card.has_uncleaned_ai_cards(-1));
+    assert!(!managers.card.has_uncleaned_ai_cards(-2));
     assert!(matches!(
         result.frames[0].owner,
         FrameOwner::RoundPhase(RoundPhase::EntityCardCleanup)

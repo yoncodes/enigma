@@ -384,7 +384,7 @@ fn non_action_death_settles_after_its_reaction_and_card_cleanup() {
         collect(&step, &mut order);
     }
     assert_eq!(order, ["reaction", "cleanup", "death"]);
-    assert!(managers.card.ai_queue().is_empty());
+    assert!(!managers.card.has_uncleaned_ai_cards(-1));
 }
 
 #[test]

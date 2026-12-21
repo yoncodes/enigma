@@ -5,6 +5,15 @@ impl CardManager {
         &self.ai_queue
     }
 
+    pub(crate) fn has_uncleaned_ai_cards(&self, owner_uid: i64) -> bool {
+        self.ai_hand.iter().any(|card| card.uid == Some(owner_uid))
+    }
+
+    #[cfg(test)]
+    pub(super) fn ai_hand(&self) -> &[CardInfo] {
+        &self.ai_hand
+    }
+
     pub(crate) fn prepared_ai_skills(&self) -> &[PreparedAiSkill] {
         &self.prepared_ai_skills
     }
@@ -13,6 +22,7 @@ impl CardManager {
         for owner_uid in cards.iter().filter_map(|card| card.uid) {
             self.cleaned_owners.remove(&owner_uid);
         }
+        self.ai_hand = cards.clone();
         self.ai_queue = cards;
         self.prepared_ai_skills.clear();
     }
@@ -24,6 +34,13 @@ impl CardManager {
             .is_some_and(|card| card.uid == Some(owner_uid))
         {
             self.ai_queue.remove(0);
+        }
+        if self
+            .ai_hand
+            .first()
+            .is_some_and(|card| card.uid == Some(owner_uid))
+        {
+            self.ai_hand.remove(0);
         }
     }
 
@@ -43,6 +60,7 @@ impl CardManager {
     pub(super) fn invalidate_ai_owner(&mut self, owner_uid: i64) -> Vec<(i32, CardInfo)> {
         self.prepared_ai_skills
             .retain(|prepared| prepared.owner_uid != owner_uid);
+        self.ai_hand.retain(|card| card.uid != Some(owner_uid));
         let mut card_index = 0;
         let mut invalidated = Vec::new();
         self.ai_queue.retain(|card| {
@@ -67,15 +85,15 @@ impl CardManager {
         if !self.cleaned_owners.insert(owner_uid) {
             return None;
         }
-        self.ai_queue.retain(|card| card.uid != Some(owner_uid));
+        self.ai_hand.retain(|card| card.uid != Some(owner_uid));
         let catalog = self.deck.attached_catalog();
-        let mut deck = CardDeck::new(std::mem::take(&mut self.ai_queue));
+        let mut deck = CardDeck::new(std::mem::take(&mut self.ai_hand));
         if let Some(catalog) = catalog {
             deck = deck.with_catalog(catalog);
         }
         let composed_owners =
             deck.compose_adjacent_for(&self.rank_up, |uid| !defeated.contains(&uid));
-        self.ai_queue = deck.into_hand();
+        self.ai_hand = deck.into_hand();
         Some(composed_owners)
     }
 }
