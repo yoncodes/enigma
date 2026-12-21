@@ -327,6 +327,46 @@ pub(super) fn run_after_round_start_at(
     Ok(state.result)
 }
 
+pub(super) fn run_card_setup_at(
+    battle: BattleAccess<'_>,
+    result: DrainResult,
+    root: &FramePath,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let selection = SetupSelection {
+        stage: SetupStage::CardSetup,
+        priority: 0,
+        owner_uids: None,
+        excluded_owner_uids: &[],
+    };
+    let mut state = SetupStageState {
+        result,
+        side_paths: vec![(SetupSide::Attacker, root.clone())],
+    };
+    append_skill_setup_stage(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        selection,
+        false,
+        SetupSkillFilter::All,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut state,
+    )?;
+    append_buff_act_setup_stage(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        selection,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut state,
+    )?;
+    Ok(state.result)
+}
+
 fn in_round_start_card(subscriber: &SetupSubscriber, slot: &SkillEffectSlot) -> bool {
     crate::engine::skill::condition::registry::find_key(
         subscriber.key.opcode,

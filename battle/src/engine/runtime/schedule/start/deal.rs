@@ -106,7 +106,7 @@ pub(crate) fn deal_round_start(
     } else {
         DrainResult::default()
     };
-    let round_start_cards = drain::run_round_start_card_event(
+    let (round_start_cards, settled_card_duration) = drain::run_round_start_card_phase(
         managers,
         pool,
         catalog,
@@ -115,14 +115,9 @@ pub(crate) fn deal_round_start(
         &owner_uids,
     )?;
     let card_energy = run_card_energy_allocation(managers, pool, catalog, determinism, context, 1)?;
-    let card_setup = drain::run_setup_stage(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        SetupStage::CardSetup,
-        0,
+    let card_setup = drain::run_card_setup_with_settled_duration(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        settled_card_duration,
     )?;
     let finished = crate::engine::round::outcome::battle_ended_for_battle_id(
         context.battle_id,
