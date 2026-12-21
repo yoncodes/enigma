@@ -1,11 +1,14 @@
 use super::*;
 use sonettobuf::{
     BeforeStartWeekwalkBattleReply, BeforeStartWeekwalkBattleRequest,
-    ChangeWeekwalkHeroGroupSelectReply, ChangeWeekwalkHeroGroupSelectRequest, EndDungeonReply,
-    EndDungeonRequest, EndFightReply, EndFightRequest, Fight, FightEntityInfo, FightTeam,
-    GetWeekwalkInfoReply, GetWeekwalkInfoRequest, StartDungeonReply, StartDungeonRequest,
-    UpdateTaskPush, WeekwalkDialogHistoryReply, WeekwalkDialogHistoryRequest, WeekwalkDialogReply,
-    WeekwalkDialogRequest, WeekwalkInfoUpdatePush,
+    ChangeWeekwalkHeroGroupSelectReply, ChangeWeekwalkHeroGroupSelectRequest, EndDungeonPush,
+    EndDungeonReply, EndDungeonRequest, EndFightReply, EndFightRequest, Fight, FightEntityInfo,
+    FightTeam, GetWeekwalkInfoReply, GetWeekwalkInfoRequest, MarkPopDeepRuleReply,
+    MarkPopDeepRuleRequest, MarkShowBuffReply, MarkShowBuffRequest, ResetLayerReply,
+    ResetLayerRequest, SelectNotCdHeroReply, SelectNotCdHeroRequest, StartDungeonReply,
+    StartDungeonRequest, UpdateTaskPush, WeekwalkDialogHistoryReply, WeekwalkDialogHistoryRequest,
+    WeekwalkDialogReply, WeekwalkDialogRequest, WeekwalkGeneralReply, WeekwalkGeneralRequest,
+    WeekwalkHeroRecommendReply, WeekwalkHeroRecommendRequest, WeekwalkInfoUpdatePush,
 };
 
 fn victory_runtime(battle_id: i32) -> ::battle::Battle {
@@ -344,7 +347,7 @@ async fn fight_end_victory_advances_weekwalk() {
     .await
     .unwrap();
     let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
-    let (outbound, mut packets) = mpsc::channel(4);
+    let (outbound, mut packets) = mpsc::channel(8);
     let mut ctx = ConnectionContext::new(outbound, state);
     ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
     let info = ctx
@@ -464,6 +467,18 @@ async fn fight_end_victory_advances_weekwalk() {
         .unwrap();
     assert_eq!(threshold.progress, 2);
     assert!(threshold.has_finished);
+    let CommandPacket::Push {
+        cmd_id: CmdId::DungeonEndDungeonPushCmd,
+        body,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("Weekwalk victory did not push dungeon settlement summary");
+    };
+    let end_dungeon = EndDungeonPush::decode(&*body).unwrap();
+    assert_eq!(end_dungeon.chapter_id, Some(901));
+    assert_eq!(end_dungeon.episode_id, Some(90101));
+    assert_eq!(end_dungeon.star, Some(2));
     let CommandPacket::Push {
         cmd_id: CmdId::FightEndFightPushCmd,
         ..
@@ -591,7 +606,7 @@ async fn dungeon_end_victory_advances_weekwalk_without_dungeon_settlement() {
     .await
     .unwrap();
     let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
-    let (outbound, mut packets) = mpsc::channel(4);
+    let (outbound, mut packets) = mpsc::channel(8);
     let mut ctx = ConnectionContext::new(outbound, state);
     ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
 
@@ -853,4 +868,273 @@ async fn weekwalk_v2_acknowledgement_clears_the_saved_notice() {
         .unwrap();
     assert_eq!(previous.show, Some(false));
     assert_eq!(previous.max_battle_id, Some(42));
+}
+
+#[tokio::test]
+async fn weekwalk_reset_buff_deep_rule_revive_general_and_recommend_route_cleanly() {
+    let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("data/excel2json");
+    let _ = config::init(data_dir.to_str().unwrap());
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    let player_id = 924;
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (?, 'weekwalk-ops', 0, 0)",
+    )
+    .bind(player_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
+    let (outbound, mut packets) = mpsc::channel(16);
+    let mut ctx = ConnectionContext::new(outbound, state);
+    ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
+
+    // Initialize Weekwalk cycle and mark show_buff + deep_rule true
+    let info = ctx
+        .player()
+        .unwrap()
+        .weekwalk
+        .info(ctx.state.db)
+        .await
+        .unwrap()
+        .info
+        .unwrap();
+    let map_id = info.map_info[0].id.unwrap();
+    sqlx::query("UPDATE user_weekwalk_info SET is_pop_deep_rule = TRUE WHERE user_id = ?")
+        .bind(player_id)
+        .execute(ctx.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE user_weekwalk_maps SET is_show_buff = TRUE WHERE user_id = ? AND map_id = ?",
+    )
+    .bind(player_id)
+    .bind(map_id)
+    .execute(ctx.state.db)
+    .await
+    .unwrap();
+
+    // MarkShowBuffCmd
+    let mut data = Vec::new();
+    MarkShowBuffRequest {
+        layer_id: Some(map_id),
+    }
+    .encode(&mut data)
+    .unwrap();
+    dispatch_command(
+        &mut ctx,
+        ClientPacket {
+            sequence: 1,
+            cmd_id: CmdId::MarkShowBuffCmd as i16,
+            up_tag: 1,
+            data,
+        }
+        .encode(),
+    )
+    .await
+    .unwrap();
+    let CommandPacket::Reply {
+        cmd_id: CmdId::MarkShowBuffCmd,
+        body,
+        result_code: 0,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("MarkShowBuff did not reply");
+    };
+    assert_eq!(
+        MarkShowBuffReply::decode(&*body).unwrap().layer_id,
+        Some(map_id)
+    );
+
+    // MarkPopDeepRuleCmd
+    dispatch_command(
+        &mut ctx,
+        ClientPacket {
+            sequence: 2,
+            cmd_id: CmdId::MarkPopDeepRuleCmd as i16,
+            up_tag: 2,
+            data: MarkPopDeepRuleRequest {}.encode_to_vec(),
+        }
+        .encode(),
+    )
+    .await
+    .unwrap();
+    let CommandPacket::Reply {
+        cmd_id: CmdId::MarkPopDeepRuleCmd,
+        body,
+        result_code: 0,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("MarkPopDeepRule did not reply");
+    };
+    MarkPopDeepRuleReply::decode(&*body).unwrap();
+    let (stored_info, stored_maps) =
+        database::db::game::weekwalk::get_weekwalk_info(ctx.state.db, player_id)
+            .await
+            .unwrap();
+    assert!(!stored_info.is_pop_deep_rule);
+    assert_eq!(stored_maps[0].is_show_buff, Some(false));
+
+    // WeekwalkGeneralCmd (type=2 audio element 10134)
+    let mut data = Vec::new();
+    WeekwalkGeneralRequest {
+        element_id: Some(10134),
+        layer_id: Some(map_id),
+    }
+    .encode(&mut data)
+    .unwrap();
+    dispatch_command(
+        &mut ctx,
+        ClientPacket {
+            sequence: 3,
+            cmd_id: CmdId::WeekwalkGeneralCmd as i16,
+            up_tag: 3,
+            data,
+        }
+        .encode(),
+    )
+    .await
+    .unwrap();
+    let CommandPacket::Reply {
+        cmd_id: CmdId::WeekwalkGeneralCmd,
+        body,
+        result_code: 0,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("WeekwalkGeneral did not reply");
+    };
+    assert_eq!(
+        WeekwalkGeneralReply::decode(&*body).unwrap().element_id,
+        Some(10134)
+    );
+
+    // WeekwalkHeroRecommendCmd
+    let mut data = Vec::new();
+    WeekwalkHeroRecommendRequest {
+        element_id: info.map_info[0].element_infos[0].element_id,
+        layer_id: Some(map_id),
+    }
+    .encode(&mut data)
+    .unwrap();
+    dispatch_command(
+        &mut ctx,
+        ClientPacket {
+            sequence: 4,
+            cmd_id: CmdId::WeekwalkHeroRecommendCmd as i16,
+            up_tag: 4,
+            data,
+        }
+        .encode(),
+    )
+    .await
+    .unwrap();
+    let CommandPacket::Reply {
+        cmd_id: CmdId::WeekwalkHeroRecommendCmd,
+        body,
+        result_code: 0,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("WeekwalkHeroRecommend did not reply");
+    };
+    assert!(
+        WeekwalkHeroRecommendReply::decode(&*body)
+            .unwrap()
+            .racommends
+            .is_empty()
+    );
+
+    // ResetLayerCmd
+    let mut data = Vec::new();
+    ResetLayerRequest {
+        layer_id: Some(map_id),
+        battle_id: Some(0),
+    }
+    .encode(&mut data)
+    .unwrap();
+    dispatch_command(
+        &mut ctx,
+        ClientPacket {
+            sequence: 5,
+            cmd_id: CmdId::ResetLayerCmd as i16,
+            up_tag: 5,
+            data,
+        }
+        .encode(),
+    )
+    .await
+    .unwrap();
+    let CommandPacket::Reply {
+        cmd_id: CmdId::ResetLayerCmd,
+        body,
+        result_code: 0,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("ResetLayer did not reply");
+    };
+    assert!(ResetLayerReply::decode(&*body).unwrap().info.is_some());
+
+    // SelectNotCdHeroCmd on map 201 (not_cd_hero_count = 2)
+    sqlx::query(
+        "INSERT INTO user_weekwalk_maps (user_id, map_id, scene_id, is_show_select_cd)
+         VALUES (?, 201, 201, TRUE)",
+    )
+    .bind(player_id)
+    .execute(ctx.state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO user_weekwalk_heroes (user_id, map_id, hero_id, cd)
+         VALUES (?, 201, 3001, 1), (?, 201, 3002, 1)",
+    )
+    .bind(player_id)
+    .bind(player_id)
+    .execute(ctx.state.db)
+    .await
+    .unwrap();
+    let mut data = Vec::new();
+    SelectNotCdHeroRequest {
+        layer_id: Some(201),
+        hero_id: vec![3001],
+    }
+    .encode(&mut data)
+    .unwrap();
+    dispatch_command(
+        &mut ctx,
+        ClientPacket {
+            sequence: 6,
+            cmd_id: CmdId::SelectNotCdHeroCmd as i16,
+            up_tag: 6,
+            data,
+        }
+        .encode(),
+    )
+    .await
+    .unwrap();
+    let CommandPacket::Reply {
+        cmd_id: CmdId::SelectNotCdHeroCmd,
+        body,
+        result_code: 0,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("SelectNotCdHero did not reply");
+    };
+    let revive = SelectNotCdHeroReply::decode(&*body).unwrap();
+    assert_eq!(revive.layer_id, Some(201));
+    assert_eq!(revive.hero_id, vec![3001]);
+    assert_eq!(
+        database::db::game::weekwalk::hero_ids_in_cd(ctx.state.db, player_id, 201)
+            .await
+            .unwrap(),
+        vec![3002]
+    );
 }

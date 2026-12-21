@@ -428,6 +428,12 @@ pub async fn on_start_dungeon(
     reconcile_analysis_day(ctx, chapter_id).await?;
     let mut active =
         ActiveBattle::prepare(ctx.state.db, player_id, episode_id, battle_id, request).await?;
+    if let Some(context) = weekwalk_context {
+        ctx.player()?
+            .weekwalk
+            .validate_battle_heroes(ctx.state.db, context.map_id, &active.attacker_hero_ids())
+            .await?;
+    }
     active.weekwalk_context = weekwalk_context;
     let cost = active
         .activate_dungeon(ctx.state.db, player_id, episode_cfg)
@@ -675,9 +681,11 @@ pub async fn on_fight_end_fight(
     if let Some(finish) = act229_finish {
         ctx.notify(CmdId::Act229BattleFinishPushCmd, finish).await?;
     }
-    if let Some((update, tasks)) = weekwalk_update {
+    if let Some((update, tasks, end_dungeon)) = weekwalk_update {
         ctx.notify(CmdId::WeekwalkInfoUpdatePushCmd, update).await?;
         task_events::notify_tasks(ctx, tasks).await?;
+        ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
+            .await?;
     }
     if let Some(end) = end {
         push::send_end_fight_push(ctx, end).await?;
@@ -763,7 +771,7 @@ pub async fn on_dungeon_end_dungeon(
                 .await?;
             push::send_end_fight_push(ctx, dungeon::abort_end_fight(active)).await?;
         } else if active.is_victory() {
-            if let Some((update, tasks)) = settle_weekwalk_victory(ctx, active).await? {
+            if let Some((update, tasks, _)) = settle_weekwalk_victory(ctx, active).await? {
                 ctx.player_mut()?.battle.clear_active();
                 ctx.notify(CmdId::WeekwalkInfoUpdatePushCmd, update).await?;
                 task_events::notify_tasks(ctx, tasks).await?;
@@ -854,6 +862,7 @@ async fn settle_weekwalk_victory(
     Option<(
         sonettobuf::WeekwalkInfoUpdatePush,
         Vec<logic::task::UserTask>,
+        sonettobuf::EndDungeonPush,
     )>,
     AppError,
 > {
@@ -861,13 +870,30 @@ async fn settle_weekwalk_victory(
         return Ok(None);
     };
     let fight_id = active.fight_id.ok_or(AppError::InvalidRequest)?;
+    let star = active.star()?;
+    let used_heroes = active.attacker_hero_ids();
     let (update, tasks) = ctx
         .player()?
         .weekwalk
-        .complete_battle(ctx.state.db, context, active.star()?, fight_id)
+        .complete_battle(ctx.state.db, context, star, fight_id, &used_heroes)
         .await?;
     ctx.player_mut()?.tasks.record_updates(&tasks);
-    Ok(Some((update, tasks)))
+    let end_dungeon = sonettobuf::EndDungeonPush {
+        chapter_id: Some(active.chapter_id),
+        episode_id: Some(active.episode_id),
+        player_exp: Some(0),
+        star: Some(star),
+        update_dungeon_record: Some(false),
+        can_update_dungeon_record: Some(false),
+        old_record_round: Some(0),
+        new_record_round: Some(0),
+        first_pass: Some(false),
+        extra_str: Some(String::new()),
+        assist_user_id: Some(0),
+        total_round: Some(active.current_round()),
+        ..Default::default()
+    };
+    Ok(Some((update, tasks, end_dungeon)))
 }
 
 pub async fn on_cover_dungeon_record(

@@ -637,6 +637,37 @@ impl ActiveBattle {
         }
     }
 
+    pub fn attacker_hero_ids(&self) -> Vec<i32> {
+        let mut hero_ids = Vec::new();
+        if let Some(group) = self.fight_group.as_ref() {
+            for uid in group.hero_list.iter().chain(&group.sub_hero_list) {
+                if let Some(hero_id) = self
+                    .runtime
+                    .entity_info(*uid)
+                    .and_then(|entity| entity.model_id)
+                    .filter(|&id| id > 0)
+                    && !hero_ids.contains(&hero_id)
+                {
+                    hero_ids.push(hero_id);
+                }
+            }
+            if !hero_ids.is_empty() {
+                return hero_ids;
+            }
+        }
+        let (fight, _) = self.runtime.reconnect_state();
+        if let Some(team) = fight.attacker {
+            for entity in team.entitys.into_iter().chain(team.sub_entitys) {
+                if let Some(hero_id) = entity.model_id.filter(|&id| id > 0)
+                    && !hero_ids.contains(&hero_id)
+                {
+                    hero_ids.push(hero_id);
+                }
+            }
+        }
+        hero_ids
+    }
+
     pub fn act229_heroes(&self) -> Vec<Act229HeroNo> {
         let Some(group) = self.fight_group.as_ref() else {
             return Vec::new();

@@ -7,9 +7,10 @@ use sonettobuf::{
     BeforeStartWeekwalkBattleRequest, ChangeMapRequest, ChangeWeekwalkHeroGroupSelectRequest,
     CmdId, ExploreInteractReply, ExploreInteractRequest, ExploreItemChangePush, ExploreItemNo,
     ExploreMoveReply, ExploreMoveRequest, ExploreStep, ExploreStepPush, ExploreUseItemReply,
-    ExploreUseItemRequest, GetExploreInfoRequest, MarkPopDeepSettleRequest,
-    MarkPopShallowSettleRequest, MarkShowFinishedRequest, WeekwalkDialogHistoryRequest,
-    WeekwalkDialogRequest, WeekwalkVer2ChangeHeroGroupSelectRequest,
+    ExploreUseItemRequest, GetExploreInfoRequest, MarkPopDeepRuleRequest, MarkPopDeepSettleRequest,
+    MarkPopShallowSettleRequest, MarkShowBuffRequest, MarkShowFinishedRequest, ResetLayerRequest,
+    SelectNotCdHeroRequest, WeekwalkDialogHistoryRequest, WeekwalkDialogRequest,
+    WeekwalkGeneralRequest, WeekwalkHeroRecommendRequest, WeekwalkVer2ChangeHeroGroupSelectRequest,
     WeekwalkVer2ChooseSkillRequest, WeekwalkVer2MarkPreSettleReply,
     WeekwalkVer2MarkPreSettleRequest, WeekwalkVer2MarkShowFinishedRequest,
 };
@@ -331,6 +332,110 @@ pub async fn on_mark_pop_deep_settle(
         .mark_pop_deep_settle(ctx.state.db)
         .await?;
     ctx.send_reply(CmdId::MarkPopDeepSettleCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_mark_pop_deep_rule(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    MarkPopDeepRuleRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .weekwalk
+        .mark_pop_deep_rule(ctx.state.db)
+        .await?;
+    ctx.send_reply(CmdId::MarkPopDeepRuleCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_mark_show_buff(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = MarkShowBuffRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .weekwalk
+        .mark_show_buff(
+            ctx.state.db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+        )
+        .await?;
+    ctx.send_reply(CmdId::MarkShowBuffCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_reset_layer(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = ResetLayerRequest::decode(&req.data[..])?;
+    let db = ctx.state.db;
+    let reply = ctx
+        .player_mut()?
+        .weekwalk
+        .reset_layer(
+            db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+            request.battle_id,
+        )
+        .await?;
+    ctx.send_reply(CmdId::ResetLayerCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_select_not_cd_hero(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = SelectNotCdHeroRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .weekwalk
+        .select_not_cd_hero(
+            ctx.state.db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+            request.hero_id,
+        )
+        .await?;
+    ctx.send_reply(CmdId::SelectNotCdHeroCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_weekwalk_general(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = WeekwalkGeneralRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .weekwalk
+        .general(
+            ctx.state.db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+            request.element_id.ok_or(AppError::InvalidRequest)?,
+        )
+        .await?;
+    ctx.send_reply(CmdId::WeekwalkGeneralCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_weekwalk_hero_recommend(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = WeekwalkHeroRecommendRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .weekwalk
+        .hero_recommend(
+            ctx.state.db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+            request.element_id.unwrap_or_default(),
+        )
+        .await?;
+    ctx.send_reply(CmdId::WeekwalkHeroRecommendCmd, reply, 0, req.up_tag)
         .await
 }
 
