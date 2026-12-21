@@ -1536,3 +1536,139 @@ fn conduit_group_switch_cast_publishes_in_its_own_wrapped_frame() {
     let depths = steps.iter().filter_map(depth).collect::<Vec<_>>();
     assert_eq!(depths, vec![2], "{steps:#?}");
 }
+
+#[test]
+fn impromptu_kill_defers_defender_card_cleanup_out_of_emitter_action() {
+    init_config();
+    let fighter = |uid, team_type, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut owner = fighter(10, 1, 10_000);
+    owner.buffs.push(BuffInfo {
+        uid: Some(20),
+        buff_id: Some(2240000),
+        from_uid: Some(10),
+        ..Default::default()
+    });
+    let mut emitter = fighter(99998, 1, 10_000);
+    emitter.buffs.push(BuffInfo {
+        uid: Some(30),
+        buff_id: Some(31080151),
+        from_uid: Some(99998),
+        ..Default::default()
+    });
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![owner, emitter],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![fighter(-1, 2, 1), fighter(-2, 2, 100_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: vec![
+                    CardInfo {
+                        uid: Some(-1),
+                        skill_id: Some(500),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(501),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ))
+        .unwrap();
+    let features = managers.buff.active_features(&managers.hp);
+    let tag = features
+        .iter()
+        .find(|feature| buff_act::is_kind(feature, buff_act::registry::BuffActKind::EmitterTag))
+        .unwrap();
+    let enabled = enable_rule_ops(
+        crate::catalog::impromptu_definition(crate::test_support::game_data()),
+        &managers.gauge,
+        &features,
+        99998,
+    )
+    .pop()
+    .unwrap();
+    let RuleOp::Command(BattleCommand::Emitter(command)) = enabled.emitter else {
+        unreachable!()
+    };
+    managers.execute_emitter(command);
+    for op in [enabled.team_energy, enabled.inspiration] {
+        let RuleOp::Command(BattleCommand::Gauge(command)) = op else {
+            unreachable!()
+        };
+        managers.execute_gauge(command).unwrap();
+    }
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            buff_act::feature_command_origin(tag).unwrap(),
+            inspiration_key(99998),
+            crate::engine::manager::gauge::GaugeOperation::ChangeValue { delta: 6 },
+        ))
+        .unwrap();
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_impromptu(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        1,
+        99998,
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(-1), 0);
+    assert!(
+        managers
+            .card
+            .ai_queue()
+            .iter()
+            .any(|card| card.uid == Some(-1)),
+        "defeated defender card must remain in ai_queue until scheduled EntityCardCleanup"
+    );
+    fn has_remove_entity_cards(step: &sonettobuf::FightStep) -> bool {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32)
+                || effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(has_remove_entity_cards)
+        })
+    }
+    let steps = crate::engine::packet::timeline::project_test(&result.drain.frames).unwrap();
+    assert!(
+        !steps.iter().any(has_remove_entity_cards),
+        "run_impromptu must defer REMOVEENTITYCARDS to scheduled EntityCardCleanup"
+    );
+}

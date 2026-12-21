@@ -226,7 +226,7 @@ pub fn run_impromptu(
                 )
                 .map(crate::engine::skill::action::SkillLifecycle::EmitterAttackStarted)
                 .map(RuleOp::SkillLifecycle);
-            let attack = drain::run_action(
+            let attack = drain::run_round_action(
                 drain::BattleAccess::new(managers, pool, catalog, determinism, cast_context),
                 prelude,
                 None,

@@ -112,6 +112,7 @@ pub(crate) fn settle_fight_tasks(
     }
 }
 
+#[cfg(test)]
 pub fn run_action(
     battle: BattleAccess<'_>,
     prelude: impl IntoIterator<Item = RuleOp>,
