@@ -327,6 +327,8 @@ fn setup_entity_scope_path(frames: &[SemanticFrame], path: &[usize]) -> Option<F
         prefix.push(child);
         if matches!(frame.owner, FrameOwner::SetupEntity { .. }) {
             setup_entity = Some(prefix.clone());
+        } else if matches!(frame.trigger, FrameTrigger::Active) {
+            setup_entity = None;
         }
     }
     setup_entity
