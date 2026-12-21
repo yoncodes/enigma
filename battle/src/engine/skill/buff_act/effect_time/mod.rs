@@ -151,7 +151,8 @@ pub fn supports_duration_policy(take_stage: i32) -> bool {
     let Some(definition) = find(take_stage) else {
         return false;
     };
-    ROUND_START_CONDITION_DURATION_STAGES.contains(&take_stage)
+    definition.event == BuffActEvent::StaticRead
+        || ROUND_START_CONDITION_DURATION_STAGES.contains(&take_stage)
         || ROUND_START_DURATION_STAGES.contains(&take_stage)
         || take_stage == ROUND_END_ENTITY_SETTLEMENT
         || take_stage == ROUND_END_AFTER_SETTLEMENT

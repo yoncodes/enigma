@@ -64,6 +64,7 @@ fn before_ap_resolution_owns_action_queue_duration() {
 #[test]
 fn duration_support_accepts_non_advancing_and_scheduled_policies() {
     assert!(supports_duration_policy(-1));
+    assert!(supports_duration_policy(0));
     assert!(supports_duration_policy(ROUND_START_INITIAL_DURATION));
     assert!(supports_duration_policy(ROUND_START_ACTOR_DURATION));
     assert!(supports_duration_policy(
@@ -82,6 +83,17 @@ fn duration_support_accepts_non_advancing_and_scheduled_policies() {
     assert!(supports_duration_policy(ROUND_END_FINAL_SETTLEMENT));
     assert!(!supports_duration_policy(209));
     assert!(!supports_duration_policy(205));
+    assert_eq!(classify(0), BuffActEvent::StaticRead);
+    assert!(
+        duration_stages_for_event(EventKind::RoundStart).all(|stage| stage != 0)
+            && duration_stages_for_event(EventKind::RoundEnd).all(|stage| stage != 0)
+            && duration_stages_for_event(EventKind::RoundEndEntitySettlement)
+                .all(|stage| stage != 0)
+            && duration_stages_for_event(EventKind::RoundEndAfterSettlement)
+                .all(|stage| stage != 0)
+            && duration_stages_for_event(EventKind::RoundEndFinalSettlement)
+                .all(|stage| stage != 0)
+    );
 }
 
 #[test]
