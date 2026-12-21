@@ -1619,3 +1619,47 @@ fn round_start_settlement_setup_skill_publishes_reactions_as_siblings() {
         .collect::<Vec<_>>();
     assert_eq!(added_targets, vec![10, 20]);
 }
+
+#[test]
+fn round_start_life_less_1102_heals_below_threshold_only() {
+    crate::test_support::init_config();
+    let entity = |uid, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill: vec![2201],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 199), entity(-2, 200)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    assert!(catalog.issues(2201).is_empty());
+
+    run_setup_stage(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 1,
+            ..Default::default()
+        },
+        SetupStage::RoundStartCondition,
+        102,
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-1), 359);
+    assert_eq!(managers.hp.current(-2), 200);
+}

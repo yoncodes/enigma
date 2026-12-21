@@ -209,22 +209,32 @@ fn nested_no_action_teammate_death_keeps_its_exact_event_key() {
 
 #[test]
 fn hp_less_round_start_keys_keep_their_distinct_lanes() {
-    for threshold in [100, 250, 500, 750, 800] {
-        assert_eq!(
-            parse(1101, "LifeLess", &[threshold.to_string()]),
-            Some(ParsedConditionKind::HpPermille {
-                compare: ConditionCompare::LessThan,
-                threshold,
-            })
-        );
-    }
-    for args in [
-        vec![],
-        vec!["0".into()],
-        vec!["1000".into()],
-        vec!["500".into(), "extra".into()],
-    ] {
-        assert_eq!(parse(1101, "LifeLess", &args), None);
+    use crate::engine::skill::{
+        condition::parse_conditions,
+        rule::{
+            DefinitionKey,
+            route::{ConditionRoute, RouteError},
+        },
+    };
+
+    for opcode in [1101, 1102] {
+        for threshold in [100, 200, 250, 500, 750, 800] {
+            assert_eq!(
+                parse(opcode, "LifeLess", &[threshold.to_string()]),
+                Some(ParsedConditionKind::HpPermille {
+                    compare: ConditionCompare::LessThan,
+                    threshold,
+                })
+            );
+        }
+        for args in [
+            vec![],
+            vec!["0".into()],
+            vec!["1000".into()],
+            vec!["500".into(), "extra".into()],
+        ] {
+            assert_eq!(parse(opcode, "LifeLess", &args), None);
+        }
     }
     assert_eq!(
         find_key(1101, "LifeLess").map(|definition| definition.role),
@@ -233,6 +243,33 @@ fn hp_less_round_start_keys_keep_their_distinct_lanes() {
             priority: 101,
         })
     );
+    let round_start_102 = find_key(1102, "LifeLess").unwrap();
+    assert_eq!(
+        round_start_102.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        }
+    );
+    assert!(round_start_102.strict_arguments);
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    for (raw, args) in [
+        ("1102", vec![]),
+        ("1102#0", vec!["0"]),
+        ("1102#1000", vec!["1000"]),
+        ("1102#200#", vec!["200", ""]),
+        ("1102#200#1", vec!["200", "1"]),
+    ] {
+        assert_eq!(
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()),
+            Err(RouteError::MalformedConditionArguments {
+                condition: DefinitionKey::new(1102, "LifeLess"),
+                args: args.into_iter().map(str::to_owned).collect(),
+            }),
+            "{raw}"
+        );
+    }
     assert_eq!(
         find_key(1103, "LifeLess").map(|definition| definition.role),
         Some(ConditionRole::Setup {

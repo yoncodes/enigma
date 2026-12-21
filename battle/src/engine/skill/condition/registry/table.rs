@@ -502,6 +502,7 @@ condition_definitions! {
     [1] "LifeLess" => parse::hp_less, reaction_targets_owner(predicate(&[EventKind::HpLost]));
     [1201] "LifeLess" => parse::hp_less, predicate(&[]);
     [1101] "LifeLess" => parse::hp_less_permille, setup_route(SetupStage::RoundStartCondition, 101, &[]);
+    [1102] "LifeLess" => parse::hp_less_permille, strict_arguments(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [1103] "LifeLess" => parse::hp_less, setup_route(SetupStage::RoundStart, 1, &[]);
     [1104] "LifeLess" => parse::hp_less, defender_setup_after_power_clear(setup_route(SetupStage::RoundStartLate, 0, &[]));
     [1105] "LifeLess" => parse::hp_less, setup_route(SetupStage::AfterRoundStart, 0, &[]);
