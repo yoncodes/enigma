@@ -480,4 +480,32 @@ impl BuffManager {
     pub fn has_buff_type(&self, uid: i64, type_id: i32) -> bool {
         self.has_buff_id_or_type(uid, type_id)
     }
+
+    pub(crate) fn dispellable_type_ids(
+        &self,
+        target_uid: i64,
+        statuses: &[BuffStatus],
+        excluded_ids_or_types: &[i32],
+    ) -> Vec<i32> {
+        let mut type_ids = Vec::new();
+        for active in &self.buffs {
+            let Some(definition) = active.definition.as_ref() else {
+                continue;
+            };
+            if active.owner_uid != target_uid
+                || definition.cannot_remove
+                || excluded_ids_or_types
+                    .iter()
+                    .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
+                || !statuses.contains(&definition.status)
+                || active.buff.uid.is_none()
+            {
+                continue;
+            }
+            if !type_ids.contains(&active.type_id) {
+                type_ids.push(active.type_id);
+            }
+        }
+        type_ids
+    }
 }

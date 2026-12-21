@@ -593,3 +593,121 @@ fn excluded_dispel_preserves_matching_buff_ids_and_types() {
     assert_eq!(command.excluded_ids_or_types, vec![4150001]);
     assert!(command.origin.key.matches(60060, "DisperseExclude"));
 }
+
+#[test]
+fn purify_x_selects_observed_random_buff_types_over_earlier_active_buffs() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                buffs: [2130015, 22301643, 30470151]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, buff_id)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(index as i64 + 1),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31270121],
+        [],
+    );
+    let slot = catalog
+        .get(31270121)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::PurifyX)
+        .expect("31270121 PurifyX slot");
+    let definition = registry::find(&slot.behavior).unwrap();
+    let rule = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        slot.behavior.effect_id,
+        slot.behavior.slot,
+        definition.key,
+    );
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::with_seed(1);
+    determinism.replace_random_buff_pools([
+        crate::engine::runtime::determinism::RandomBuffChoice {
+            rule,
+            source_uid: 10,
+            target_uid: 10,
+            buff_ids: vec![22301643],
+        },
+    ]);
+    let mut modifiers = crate::engine::skill::behavior::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31270121,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot.behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(command))] = ops.as_slice() else {
+        panic!("expected one PurifyX command: {ops:?}");
+    };
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let removed_ids = changes
+        .change
+        .removed
+        .iter()
+        .filter_map(|change| change.buff.buff_id)
+        .collect::<Vec<_>>();
+    assert_eq!(removed_ids, vec![22301643]);
+    assert!(managers.buff.has_buff_id(10, 2130015));
+    assert!(managers.buff.has_buff_id(10, 30470151));
+
+    // Unseeded fallback still selects exactly one removable eligible debuff type and leaves shields untouched.
+    let mut unseeded_managers = BattleManagers::seeded(&fight);
+    let mut unseeded_determinism =
+        crate::engine::runtime::determinism::RoundDeterminism::with_seed(42);
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31270121,
+            transfer_count: 1,
+            event: None,
+            managers: &unseeded_managers,
+            pool: &pool,
+            determinism: &mut unseeded_determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot.behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(command))] = ops.as_slice() else {
+        panic!("expected one unseeded PurifyX command: {ops:?}");
+    };
+    let changes = unseeded_managers.execute_buff(command.clone()).unwrap();
+    assert_eq!(changes.change.removed.len(), 1);
+    let removed_id = changes.change.removed[0].buff.buff_id.unwrap();
+    assert!(matches!(removed_id, 2130015 | 22301643));
+    assert!(unseeded_managers.buff.has_buff_id(10, 30470151));
+}

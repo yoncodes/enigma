@@ -246,6 +246,66 @@ pub(in crate::engine::skill::behavior) fn supports_type_family_dispel(
     matches!(behavior.args.as_slice(), [type_id] if *type_id > 0)
 }
 
+pub(super) fn purify_x_commands(
+    context: &mut BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+) -> Option<Vec<BuffCommand>> {
+    let mut commands = dispel_commands(context.target_uid, behavior)?;
+    let [BuffCommand::Dispel(dispel)] = commands.as_mut_slice() else {
+        return Some(commands);
+    };
+    let Ok(limit) = usize::try_from(dispel.count) else {
+        return Some(commands);
+    };
+    if limit == 0 {
+        return Some(commands);
+    }
+    let eligible = context.managers.buff.dispellable_type_ids(
+        context.target_uid,
+        &dispel.statuses,
+        &dispel.excluded_ids_or_types,
+    );
+    let select_count = limit.min(eligible.len());
+    if select_count == 0 {
+        return Some(commands);
+    }
+    let rule = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        behavior.effect_id,
+        behavior.slot,
+        dispel.origin.key,
+    );
+    let observed = context.determinism.take_random_buff_pool(
+        rule,
+        context.source_uid,
+        context.target_uid,
+        select_count,
+        &eligible,
+    );
+    if eligible.len() <= limit {
+        return Some(commands);
+    }
+    let selected = if let Some(observed) = observed {
+        observed
+    } else {
+        let mut remaining = eligible.clone();
+        let mut chosen = Vec::with_capacity(select_count);
+        for _ in 0..select_count {
+            let index = context
+                .determinism
+                .lua_random_index(remaining.len())
+                .unwrap_or(0);
+            chosen.push(remaining.remove(index));
+        }
+        chosen
+    };
+    dispel.excluded_ids_or_types.extend(
+        eligible
+            .into_iter()
+            .filter(|type_id| !selected.contains(type_id)),
+    );
+    Some(commands)
+}
+
 pub(super) fn dispel_commands(
     target_uid: i64,
     behavior: &ParsedBehavior,

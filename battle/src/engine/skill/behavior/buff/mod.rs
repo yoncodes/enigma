@@ -52,7 +52,7 @@ use application::*;
 use copy::copy_status_ops;
 pub(super) use copy::supports_status_copy;
 use dispel::{
-    damage_window_remove_ops, dispel_commands, excluded_dispel_command,
+    damage_window_remove_ops, dispel_commands, excluded_dispel_command, purify_x_commands,
     remove_each_buff_family_ops, sort_buff_by_hp_ops, spread_buff_ops,
 };
 pub(super) use dispel::{
@@ -191,8 +191,7 @@ impl BehaviorHandler for Handler {
             BehaviorKind::Disperse1
             | BehaviorKind::Disperse2
             | BehaviorKind::OrderedStatusDispel
-            | BehaviorKind::Purify1
-            | BehaviorKind::PurifyX => {
+            | BehaviorKind::Purify1 => {
                 dispel_commands(context.target_uid, behavior).map(|commands| {
                     commands
                         .into_iter()
@@ -200,6 +199,12 @@ impl BehaviorHandler for Handler {
                         .collect()
                 })
             }
+            BehaviorKind::PurifyX => purify_x_commands(&mut context, behavior).map(|commands| {
+                commands
+                    .into_iter()
+                    .map(|command| RuleOp::Command(BattleCommand::Buff(command)))
+                    .collect()
+            }),
             BehaviorKind::ReplaceBuff2 => replace_buff2_ops(&context, behavior),
             BehaviorKind::ConsumePowerAddBuff => consume_power_add_buff_ops(&context, behavior),
             BehaviorKind::ReplaceBuff => replace_buff_ops(&context, behavior),

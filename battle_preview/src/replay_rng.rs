@@ -24,6 +24,7 @@ mod power_card_rank;
 mod previous_card_repeat;
 mod random_arsenal;
 mod random_buff;
+mod random_dispel;
 mod random_grant_target;
 mod refill_conversion;
 mod ritual_echo;
@@ -44,7 +45,8 @@ pub fn opening_determinism(
     determinism.replace_random_buff_pools(
         random_buff::choices(&catalog, round)
             .into_iter()
-            .chain(random_arsenal::choices(&catalog, round)),
+            .chain(random_arsenal::choices(&catalog, round))
+            .chain(random_dispel::choices(game_data, &catalog, round)),
     );
     determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
     let limit_fight = opening_buffs::before_deal(fight, round);
@@ -184,7 +186,12 @@ pub fn seed_action_determinism(
     runtime.seed_random_buff_pools(
         random_buff::choices(catalog, round)
             .into_iter()
-            .chain(random_arsenal::choices(catalog, round)),
+            .chain(random_arsenal::choices(catalog, round))
+            .chain(random_dispel::choices(
+                config::configs::get(),
+                catalog,
+                round,
+            )),
     );
     runtime.seed_hand_rank_choices(
         card_level_add_choices(round)
