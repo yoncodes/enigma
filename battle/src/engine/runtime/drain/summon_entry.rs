@@ -61,9 +61,16 @@ pub(super) fn hold(
     });
 }
 
-pub(super) fn release(queue: &mut VecDeque<QueuedOp>, cast: &[usize], entrants: Vec<i64>) {
+pub(super) fn release(
+    queue: &mut VecDeque<QueuedOp>,
+    cast: &[usize],
+    entrants: Vec<i64>,
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    state: &DrainState,
+) {
     let parent = &cast[..cast.len() - 1];
-    for target_uid in entrants.into_iter().rev() {
+    for target_uid in entrants.iter().copied().rev() {
         let event = BattleEvent::EntityEntered {
             target_uid,
             entry: EntityEntry::Summoned,
@@ -80,6 +87,40 @@ pub(super) fn release(queue: &mut VecDeque<QueuedOp>, cast: &[usize], entrants: 
             subscriber: None,
             caster_frame: None,
         });
+    }
+    if entrants.is_empty() {
+        return;
+    }
+    let entrant_teams: Vec<i32> = entrants
+        .iter()
+        .filter_map(|&uid| pool.team_type(uid).or_else(|| managers.buff.team_type(uid)))
+        .collect();
+    if entrant_teams.is_empty() {
+        return;
+    }
+    for death in state.defeats.current_pending_deaths().iter().copied().rev() {
+        if !managers.hp.is_current_death(death) {
+            continue;
+        }
+        let transition = death.transition();
+        let Some(team_type) = pool
+            .team_type(transition.target_uid)
+            .or_else(|| managers.buff.team_type(transition.target_uid))
+        else {
+            continue;
+        };
+        if !entrant_teams.contains(&team_type) {
+            continue;
+        }
+        if let Some(cleanup) = queued_defeated_owner_card_cleanup(
+            pool,
+            managers,
+            transition,
+            parent,
+            DefenderCardCleanupOwner::DeathAction,
+        ) {
+            queue.push_front(cleanup);
+        }
     }
 }
 

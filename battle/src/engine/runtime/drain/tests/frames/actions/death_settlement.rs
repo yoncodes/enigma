@@ -505,6 +505,208 @@ fn subscriber_group_finishes_before_death_settlement() {
 }
 
 #[test]
+fn death_triggered_summon_cleans_up_same_team_pending_death_cards_before_summon_entry() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type, model_id, hp, passives: Vec<i32>| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        model_id: Some(model_id),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(100),
+            ..Default::default()
+        }),
+        passive_skill: passives,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 3041, 1000, Vec::new())],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-2, 2, 900022101, 1, Vec::new()),
+                entity(-4, 2, 900022102, 1000, vec![523004501]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: vec![CardInfo {
+                    uid: Some(-2),
+                    skill_id: Some(500),
+                    ..Default::default()
+                }],
+            },
+        ))
+        .unwrap();
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(
+                BehaviorSpec::new(30005, "LostLife"),
+                vec![1, AttrId::CurrentHp as i32, 1000],
+                Vec::new(),
+            ),
+            TargetRequest::self_only(),
+        )],
+    });
+    let mut summon_slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(
+            BehaviorSpec::new(60008, "Summon"),
+            vec![900022103],
+            Vec::new(),
+        ),
+        TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        },
+    );
+    summon_slot.conditions = vec![ParsedCondition {
+        opcode: 17,
+        type_name: "TeammateDead".into(),
+        kind: ParsedConditionKind::TeammateDead,
+        raw_args: Vec::new(),
+    }];
+    summon_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &summon_slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 523004501,
+        slots: vec![summon_slot],
+    });
+    let mut entry_slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+        TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        },
+    );
+    entry_slot.conditions = vec![ParsedCondition {
+        opcode: 5,
+        type_name: "EnterFight".into(),
+        kind: ParsedConditionKind::Lifecycle(
+            crate::engine::skill::condition::lifecycle::LifecycleMode::EnterFight,
+        ),
+        raw_args: Vec::new(),
+    }];
+    entry_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &entry_slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 3120010,
+        slots: vec![entry_slot],
+    });
+    for skill_id in [3120009, 4120030] {
+        catalog.insert(ParsedSkillEffect {
+            skill_id,
+            slots: Vec::new(),
+        });
+    }
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-2);
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Skill(invocation),
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: None,
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        Vec::new(),
+        DefenderCardCleanupOwner::ScheduledRoundPhase,
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_test(&result.frames).expect("projects timeline");
+    let mut order = Vec::new();
+    fn collect_effects(step: &sonettobuf::FightStep, out: &mut Vec<(i32, i64)>) {
+        for effect in &step.act_effect {
+            if let Some(kind) = effect.effect_type
+                && (kind == sonettobuf::effect_type_enum::EffectType::Summon as i32
+                    || kind == sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32
+                    || kind == sonettobuf::effect_type_enum::EffectType::Expointchange as i32
+                    || kind == sonettobuf::effect_type_enum::EffectType::Dead as i32)
+            {
+                out.push((kind, effect.target_id.unwrap_or_default()));
+            }
+            if let Some(child) = effect.fight_step.as_ref() {
+                collect_effects(child, out);
+            }
+        }
+    }
+    for step in &steps {
+        collect_effects(step, &mut order);
+    }
+
+    let summon_pos = order
+        .iter()
+        .position(|(kind, _)| *kind == sonettobuf::effect_type_enum::EffectType::Summon as i32)
+        .expect("emits SUMMON");
+    let cleanup_positions: Vec<usize> = order
+        .iter()
+        .enumerate()
+        .filter(|(_, (kind, uid))| {
+            *kind == sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32
+                && *uid == -2
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let entry_pos = order
+        .iter()
+        .position(|(kind, _)| {
+            *kind == sonettobuf::effect_type_enum::EffectType::Expointchange as i32
+        })
+        .expect("emits summoned entity EnterFight passive");
+    let dead_pos = order
+        .iter()
+        .position(|(kind, uid)| {
+            *kind == sonettobuf::effect_type_enum::EffectType::Dead as i32 && *uid == -2
+        })
+        .expect("emits DEAD @-2");
+
+    assert_eq!(cleanup_positions.len(), 1, "no duplicate REMOVEENTITYCARDS");
+    assert!(summon_pos < cleanup_positions[0]);
+    assert!(cleanup_positions[0] < entry_pos);
+    assert!(entry_pos < dead_pos);
+}
+
+#[test]
 fn subscriber_group_does_not_settle_a_revived_target() {
     crate::test_support::init_config();
     let fight = Fight {

@@ -101,6 +101,13 @@ impl Settlements {
         !self.scopes.is_empty()
     }
 
+    pub(in crate::engine::runtime::drain) fn current_pending_deaths(&self) -> &[PendingDeath] {
+        self.scopes
+            .last()
+            .map(|scope| scope.pending.as_slice())
+            .unwrap_or(&[])
+    }
+
     pub(in crate::engine::runtime::drain) fn is_primary(&self, death: PendingDeath) -> bool {
         self.scopes
             .first()

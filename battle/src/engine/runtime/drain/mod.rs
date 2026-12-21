@@ -484,7 +484,7 @@ fn drain_state_queue(
             }
             RuleOp::CompleteCombatantSummons(entrants) => {
                 let cast = frame_path.expect("summon completion keeps its cast frame");
-                summon_entry::release(queue, &cast, entrants);
+                summon_entry::release(queue, &cast, entrants, pool, managers, state);
             }
             RuleOp::DeathEventGroupComplete(group) => {
                 let parent_path = parent_path
