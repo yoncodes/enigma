@@ -1050,7 +1050,10 @@ fn round_start_broken_checks_keep_their_exact_priorities() {
 
 #[test]
 fn round_end_teammate_count_keeps_its_exact_scope_and_route() {
-    for opcode in [73301, 73302] {
+    for (opcode, expected_event) in [
+        (73301, EventKind::SmallRoundEnd),
+        (73302, EventKind::RoundEnd),
+    ] {
         assert_eq!(
             parse(opcode, "TeammateAliveNum", &["0".into()]),
             Some(ParsedConditionKind::EntityCount {
@@ -1063,7 +1066,7 @@ fn round_end_teammate_count_keeps_its_exact_scope_and_route() {
         assert_eq!(
             definition.role,
             ConditionRole::Trigger {
-                event: EventKind::RoundEnd,
+                event: expected_event,
                 phase: None,
             }
         );

@@ -1696,3 +1696,87 @@ fn round_end_entity_settlement_runs_303_buff_acts_before_duration_expiry() {
         "303 buff-act grant must precede 303 duration expiry: add={add_index}, del={del_index}"
     );
 }
+
+#[test]
+fn v7_defender_small_round_end_teammate_count_summon_precedes_round_end_burn() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                model_id: Some(900043101),
+                entity_type: Some(2),
+                team_type: Some(2),
+                position: Some(4),
+                current_hp: Some(50000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![6302143],
+                buffs: vec![BuffInfo {
+                    uid: Some(1100),
+                    buff_id: Some(4150001),
+                    from_uid: Some(10),
+                    layer: Some(5),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let summon_step = steps
+        .iter()
+        .position(|step| contains_skill(step, 6302143))
+        .expect("6302143 summon step runs during defender round end");
+    let burn_step = steps
+        .iter()
+        .position(|step| {
+            contains_effect(
+                step,
+                sonettobuf::effect_type_enum::EffectType::Burn as i32,
+                -5,
+            )
+        })
+        .expect("stage-302 Burn DOT step runs during defender round end");
+    assert!(
+        summon_step < burn_step,
+        "73301 SmallRoundEnd summon (6302143) must precede stage-302 Burn DOT: summon={summon_step}, burn={burn_step}"
+    );
+}
