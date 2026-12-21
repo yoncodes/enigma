@@ -56,13 +56,21 @@ pub(super) fn noncritical_ops(
         );
     }
     let basis = context.managers.origin_attribute(basis_uid, attr);
-    let amount = modified(
-        scale_permille(basis, *rate),
-        source_uid,
-        target_uid,
-        context.managers,
-        &context.modifiers.attack_attributes,
-    );
+    let base = scale_permille(basis, *rate);
+    let amount = if matches!(
+        context.event,
+        Some(crate::engine::event::payload::BattleEvent::EntityDied(_))
+    ) {
+        base
+    } else {
+        modified(
+            base,
+            source_uid,
+            target_uid,
+            context.managers,
+            &context.modifiers.attack_attributes,
+        )
+    };
     if amount <= 0 {
         return Some(Vec::new());
     }

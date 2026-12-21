@@ -406,3 +406,57 @@ fn scorch_reduces_healing_taken_like_burn_without_stacking() {
         );
     }
 }
+
+#[test]
+fn noncritical_heal_on_entity_died_skips_healing_modifiers() {
+    use crate::engine::{
+        event::payload::{BattleEvent, EntityDiedEvent},
+        manager::hp::HpCommand,
+        runtime::determinism::RoundDeterminism,
+        skill::{
+            action::SkillModifiers,
+            rule::output::{BattleCommand, RuleOp},
+        },
+    };
+
+    crate::test_support::init_config();
+    let fight = healing_taken_fight(&[4150001]);
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let mut behavior = ParsedBehavior::new(20016, "HealCantCrit", vec![1, 101, 300]);
+    behavior.config_effect = 20016;
+
+    let emit_amount = |event: Option<&BattleEvent>| {
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: -1,
+                source_team: 2,
+                target_uid: -1,
+                active_skill_id: 22301843,
+                transfer_count: 1,
+                event,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+        match ops.as_slice() {
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal)))] => heal.amount,
+            other => panic!("expected one Heal command, got {other:?}"),
+        }
+    };
+
+    // Regular non-death HealCantCrit applies Burn (-15% healing taken).
+    assert_eq!(emit_amount(None), 255);
+
+    // EntityDied HealCantCrit bypasses healing modifiers.
+    let died = BattleEvent::EntityDied(EntityDiedEvent {
+        source_uid: 10,
+        target_uid: -1,
+    });
+    assert_eq!(emit_amount(Some(&died)), 300);
+}
