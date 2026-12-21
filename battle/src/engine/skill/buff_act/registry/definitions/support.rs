@@ -145,7 +145,7 @@ buff_act_definitions! {
         event: EventKind::SkillAction, phase: HitPassives, source: Applier, actor: OpposingTeam,
         scoped_runtime: |context| buff_act::emitter_extra_damage::rule_ops(context.subscriber, context.event?),
         supports: buff_act::emitter_extra_damage::supports,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1087, "EmitterExtraDamage"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1087, "EmitterExtraDamage"), &[EffectType::None as i32]));
     (1092, "EmitterChangeDmgType") => EmitterChangeDmgType,
         effect_time_subscription: false,
         supports: buff_act::emitter_damage_type::supports, state_consumer: true,
