@@ -454,6 +454,7 @@ pub mod task_season;
 pub mod task_type;
 pub mod task_weekly;
 pub mod task_weekwalk;
+pub mod task_weekwalk_ver2;
 pub mod teaching;
 pub mod teaching_card;
 pub mod teaching_episode;
@@ -970,6 +971,7 @@ pub struct GameDB {
     pub task_type: task_type::TaskTypeTable,
     pub task_weekly: task_weekly::TaskWeeklyTable,
     pub task_weekwalk: task_weekwalk::TaskWeekwalkTable,
+    pub task_weekwalk_ver2: task_weekwalk_ver2::TaskWeekwalkVer2Table,
     pub teaching: teaching::TeachingTable,
     pub teaching_card: teaching_card::TeachingCardTable,
     pub teaching_episode: teaching_episode::TeachingEpisodeTable,
@@ -2396,6 +2398,9 @@ impl GameDB {
         let task_weekwalk = task_weekwalk::TaskWeekwalkTable::load(
             &format!("{}/task_weekwalk.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load task_weekwalk.json: {}", e))?;
+        let task_weekwalk_ver2 = task_weekwalk_ver2::TaskWeekwalkVer2Table::load(
+            &format!("{}/task_weekwalk_ver2.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load task_weekwalk_ver2.json: {}", e))?;
         let teaching = teaching::TeachingTable::load(
             &format!("{}/teaching.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load teaching.json: {}", e))?;
@@ -3028,6 +3033,7 @@ impl GameDB {
             task_type,
             task_weekly,
             task_weekwalk,
+            task_weekwalk_ver2,
             teaching,
             teaching_card,
             teaching_episode,

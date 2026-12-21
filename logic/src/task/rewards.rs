@@ -80,6 +80,10 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .task_weekwalk
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::WeekWalkVer2) => tables
+            .task_weekwalk_ver2
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::Activity106) => tables
             .activity106_task
             .get(task_id)

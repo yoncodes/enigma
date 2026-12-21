@@ -150,6 +150,7 @@ pub const FILTER_TABLES: &[&str] = &[
     "task_type",
     "task_room",
     "task_weekwalk",
+    "task_weekwalk_ver2",
     "weekwalk",
     "weekwalk_dialog",
     "weekwalk_element",

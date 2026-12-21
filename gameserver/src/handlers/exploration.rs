@@ -11,8 +11,10 @@ use sonettobuf::{
     MarkPopShallowSettleRequest, MarkShowBuffRequest, MarkShowFinishedRequest, ResetLayerRequest,
     SelectNotCdHeroRequest, WeekwalkDialogHistoryRequest, WeekwalkDialogRequest,
     WeekwalkGeneralRequest, WeekwalkHeroRecommendRequest, WeekwalkVer2ChangeHeroGroupSelectRequest,
-    WeekwalkVer2ChooseSkillRequest, WeekwalkVer2MarkPreSettleReply,
-    WeekwalkVer2MarkPreSettleRequest, WeekwalkVer2MarkShowFinishedRequest,
+    WeekwalkVer2ChooseSkillRequest, WeekwalkVer2GetSettleInfoRequest,
+    WeekwalkVer2HeroRecommendRequest, WeekwalkVer2MarkPopRuleRequest,
+    WeekwalkVer2MarkPreSettleReply, WeekwalkVer2MarkPreSettleRequest,
+    WeekwalkVer2MarkShowFinishedRequest, WeekwalkVer2ResetLayerRequest,
 };
 
 pub async fn on_interact(ctx: &mut ConnectionContext, req: ClientPacket) -> Result<(), AppError> {
@@ -538,5 +540,68 @@ pub async fn on_weekwalk_ver2_choose_skill(
         )
         .await?;
     ctx.send_reply(CmdId::WeekwalkVer2ChooseSkillCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_weekwalk_ver2_mark_pop_rule(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    WeekwalkVer2MarkPopRuleRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .exploration
+        .mark_weekwalk_v2_pop_rule(ctx.state.db)
+        .await?;
+    ctx.send_reply(CmdId::WeekwalkVer2MarkPopRuleCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_weekwalk_ver2_reset_layer(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = WeekwalkVer2ResetLayerRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .exploration
+        .reset_weekwalk_v2_layer(
+            ctx.state.db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+            request.battle_id,
+        )
+        .await?;
+    ctx.send_reply(CmdId::WeekwalkVer2ResetLayerCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_weekwalk_ver2_get_settle_info(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    WeekwalkVer2GetSettleInfoRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .exploration
+        .weekwalk_v2_settle_info(ctx.state.db)
+        .await?;
+    ctx.send_reply(CmdId::WeekwalkVer2GetSettleInfoCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_weekwalk_ver2_hero_recommend(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let request = WeekwalkVer2HeroRecommendRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .exploration
+        .weekwalk_v2_hero_recommend(
+            ctx.state.db,
+            request.layer_id.ok_or(AppError::InvalidRequest)?,
+        )
+        .await?;
+    ctx.send_reply(CmdId::WeekwalkVer2HeroRecommendCmd, reply, 0, req.up_tag)
         .await
 }

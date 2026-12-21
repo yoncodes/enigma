@@ -383,9 +383,26 @@ pub async fn on_start_dungeon(
     } else {
         None
     };
-    let battle_id = match weekwalk_context {
-        Some(context) => context.battle_id,
-        None => dungeon::episode_battle_id(ctx.state.db, player_id, episode_cfg).await?,
+    let weekwalk_v2_context = if logic::exploration::is_weekwalk_v2_episode(episode_cfg) {
+        let params = parse_weekwalk_v2_start_params(request.params.as_deref())?;
+        Some(
+            ctx.player()?
+                .exploration
+                .prepare_weekwalk_v2_battle(
+                    ctx.state.db,
+                    params.layer_id,
+                    params.element_id,
+                    params.choose_skill_ids,
+                )
+                .await?,
+        )
+    } else {
+        None
+    };
+    let battle_id = match (weekwalk_context, weekwalk_v2_context.as_ref()) {
+        (Some(context), _) => context.battle_id,
+        (None, Some(context)) => context.battle_id,
+        (None, None) => dungeon::episode_battle_id(ctx.state.db, player_id, episode_cfg).await?,
     };
     if battle_id == 0 {
         let settlement = dungeon::settle_battleless(
@@ -426,15 +443,41 @@ pub async fn on_start_dungeon(
     }
 
     reconcile_analysis_day(ctx, chapter_id).await?;
-    let mut active =
-        ActiveBattle::prepare(ctx.state.db, player_id, episode_id, battle_id, request).await?;
-    if let Some(context) = weekwalk_context {
+    let mut active = if let Some(context) = weekwalk_v2_context {
+        let active = ActiveBattle::prepare_weekwalk_v2(
+            ctx.state.db,
+            player_id,
+            episode_id,
+            request,
+            context,
+        )
+        .await?;
+        let context = active
+            .weekwalk_v2_context
+            .as_ref()
+            .ok_or(AppError::InvalidRequest)?;
         ctx.player()?
-            .weekwalk
-            .validate_battle_heroes(ctx.state.db, context.map_id, &active.attacker_hero_ids())
+            .exploration
+            .validate_weekwalk_v2_heroes(
+                ctx.state.db,
+                context.layer_id,
+                context.battle_id,
+                &active.attacker_hero_ids(),
+            )
             .await?;
-    }
-    active.weekwalk_context = weekwalk_context;
+        active
+    } else {
+        let mut active =
+            ActiveBattle::prepare(ctx.state.db, player_id, episode_id, battle_id, request).await?;
+        if let Some(context) = weekwalk_context {
+            ctx.player()?
+                .weekwalk
+                .validate_battle_heroes(ctx.state.db, context.map_id, &active.attacker_hero_ids())
+                .await?;
+        }
+        active.weekwalk_context = weekwalk_context;
+        active
+    };
     let cost = active
         .activate_dungeon(ctx.state.db, player_id, episode_cfg)
         .await?;
@@ -612,6 +655,8 @@ pub async fn on_fight_end_fight(
     let mut act128_score_updates = None;
     let mut act229_finish = None;
     let mut weekwalk_update = None;
+    let mut weekwalk_v2_update = None;
+    let mut weekwalk_v2_fail_settle = None;
     if let Some(active) = active.as_ref() {
         let is_abort = msg.is_abort.unwrap_or(false);
         let compose_handled = tower_compose::matches_battle(active);
@@ -624,6 +669,8 @@ pub async fn on_fight_end_fight(
 
         if !is_abort && won && active.weekwalk_context.is_some() {
             weekwalk_update = settle_weekwalk_victory(ctx, active).await?;
+        } else if !is_abort && won && active.weekwalk_v2_context.is_some() {
+            weekwalk_v2_update = settle_weekwalk_v2_victory(ctx, active).await?;
         } else if !is_abort
             && won
             && (compose_handled || (active.tower_type.is_none() && active.act229_context.is_none()))
@@ -632,6 +679,14 @@ pub async fn on_fight_end_fight(
             compose_push = settlement.compose_push.take();
             dungeon_settlement = Some((settlement, active.chapter_id, active.episode_id));
         } else if is_abort || !won {
+            if !is_abort && let Some(context) = active.weekwalk_v2_context.as_ref() {
+                weekwalk_v2_fail_settle = Some(sonettobuf::WeekwalkVer2FightSettlePush {
+                    layer_id: Some(context.layer_id),
+                    battle_id: Some(context.battle_id),
+                    result: Some(0),
+                    cup_infos: Vec::new(),
+                });
+            }
             act128_score_updates =
                 dungeon::act128_score_dungeon_updates(ctx.state.db, player_id, active).await?;
             let mut settlement = if is_abort {
@@ -685,6 +740,13 @@ pub async fn on_fight_end_fight(
         ctx.notify(CmdId::WeekwalkInfoUpdatePushCmd, update).await?;
         task_events::notify_tasks(ctx, tasks).await?;
         ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
+            .await?;
+    }
+    if let Some((settlement, end_dungeon)) = weekwalk_v2_update {
+        send_weekwalk_v2_victory(ctx, settlement, Some(end_dungeon)).await?;
+    }
+    if let Some(fail_settle) = weekwalk_v2_fail_settle {
+        ctx.notify(CmdId::WeekwalkVer2FightSettlePushCmd, fail_settle)
             .await?;
     }
     if let Some(end) = end {
@@ -744,7 +806,9 @@ pub async fn on_dungeon_end_dungeon(
     let active = ctx.player()?.battle.active_snapshot();
 
     if let Some(active) = active.as_ref() {
-        if msg.is_abort.unwrap_or(false) && active.weekwalk_context.is_some() {
+        if msg.is_abort.unwrap_or(false)
+            && (active.weekwalk_context.is_some() || active.weekwalk_v2_context.is_some())
+        {
             let refund = dungeon::settle_refund(ctx.state.db, player_id, active, false).await?;
             ctx.player_mut()?.battle.clear_active();
             send_refund(ctx, player_id, refund).await?;
@@ -775,6 +839,9 @@ pub async fn on_dungeon_end_dungeon(
                 ctx.player_mut()?.battle.clear_active();
                 ctx.notify(CmdId::WeekwalkInfoUpdatePushCmd, update).await?;
                 task_events::notify_tasks(ctx, tasks).await?;
+            } else if let Some((settlement, _)) = settle_weekwalk_v2_victory(ctx, active).await? {
+                ctx.player_mut()?.battle.clear_active();
+                send_weekwalk_v2_victory(ctx, settlement, None).await?;
             } else {
                 let mut settlement = settle_dungeon_victory(ctx, player_id, active).await?;
                 if let Some(compose) = settlement.compose_push.take() {
@@ -894,6 +961,98 @@ async fn settle_weekwalk_victory(
         ..Default::default()
     };
     Ok(Some((update, tasks, end_dungeon)))
+}
+
+#[derive(serde::Deserialize)]
+struct WeekwalkV2StartParams {
+    #[serde(rename = "layerId")]
+    layer_id: i32,
+    #[serde(rename = "elementId")]
+    element_id: i32,
+    #[serde(rename = "chooseSkillIds", default)]
+    choose_skill_ids: Vec<i32>,
+}
+
+fn parse_weekwalk_v2_start_params(raw: Option<&str>) -> Result<WeekwalkV2StartParams, AppError> {
+    let raw = raw.ok_or(AppError::InvalidRequest)?;
+    serde_json::from_str(raw).map_err(|_| AppError::InvalidRequest)
+}
+
+async fn settle_weekwalk_v2_victory(
+    ctx: &mut ConnectionContext,
+    active: &ActiveBattle,
+) -> Result<
+    Option<(
+        logic::exploration::WeekwalkV2BattleSettlement,
+        sonettobuf::EndDungeonPush,
+    )>,
+    AppError,
+> {
+    let Some(context) = active.weekwalk_v2_context.as_ref() else {
+        return Ok(None);
+    };
+    let fight_id = active.fight_id.ok_or(AppError::InvalidRequest)?;
+    let used_heroes = active.attacker_hero_ids();
+    let finished_tasks = active.finished_fight_task_ids();
+    let hero_stats = active.weekwalk_v2_hero_stats();
+    let settlement = ctx
+        .player()?
+        .exploration
+        .complete_weekwalk_v2_battle(
+            ctx.state.db,
+            context,
+            fight_id,
+            &used_heroes,
+            &finished_tasks,
+            &hero_stats,
+        )
+        .await?;
+    ctx.player_mut()?
+        .tasks
+        .record_updates(&settlement.task_updates);
+    let end_dungeon = sonettobuf::EndDungeonPush {
+        chapter_id: Some(active.chapter_id),
+        episode_id: Some(active.episode_id),
+        player_exp: Some(0),
+        star: Some(0),
+        update_dungeon_record: Some(false),
+        can_update_dungeon_record: Some(false),
+        old_record_round: Some(0),
+        new_record_round: Some(0),
+        first_pass: Some(false),
+        extra_str: Some(String::new()),
+        assist_user_id: Some(0),
+        total_round: Some(active.current_round()),
+        ..Default::default()
+    };
+    Ok(Some((settlement, end_dungeon)))
+}
+
+async fn send_weekwalk_v2_victory(
+    ctx: &mut ConnectionContext,
+    settlement: logic::exploration::WeekwalkV2BattleSettlement,
+    end_dungeon: Option<sonettobuf::EndDungeonPush>,
+) -> Result<(), AppError> {
+    ctx.notify(
+        CmdId::WeekwalkVer2FightSettlePushCmd,
+        settlement.fight_settle,
+    )
+    .await?;
+    task_events::notify_tasks(ctx, settlement.task_updates).await?;
+    ctx.notify(CmdId::WeekwalkVer2InfoUpdatePushCmd, settlement.info_update)
+        .await?;
+    if let Some(settle_info_update) = settlement.settle_info_update {
+        ctx.notify(
+            CmdId::WeekwalkVer2SettleInfoUpdatePushCmd,
+            settle_info_update,
+        )
+        .await?;
+    }
+    if let Some(end_dungeon) = end_dungeon {
+        ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
+            .await?;
+    }
+    Ok(())
 }
 
 pub async fn on_cover_dungeon_record(

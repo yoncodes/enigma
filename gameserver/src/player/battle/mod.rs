@@ -158,6 +158,8 @@ struct BattleCheckpoint {
     #[serde(default)]
     weekwalk_context: Option<logic::weekwalk::WeekwalkBattleContext>,
     #[serde(default)]
+    weekwalk_v2_context: Option<logic::exploration::WeekwalkV2BattleContext>,
+    #[serde(default)]
     rounds: Vec<CommittedRound>,
     #[serde(default)]
     pending_cloth_skill_opers: Vec<UseClothSkillRequest>,
@@ -197,6 +199,7 @@ pub struct ActiveBattle {
     pub(crate) tower_context: Option<crate::logic::battle_setup::tower::BattleContext>,
     pub(crate) act229_context: Option<Act229BattleContext>,
     pub(crate) weekwalk_context: Option<logic::weekwalk::WeekwalkBattleContext>,
+    pub(crate) weekwalk_v2_context: Option<logic::exploration::WeekwalkV2BattleContext>,
     pub(crate) rounds: Vec<CommittedRound>,
     pub(crate) pending_cloth_skill_opers: Vec<UseClothSkillRequest>,
 }
@@ -228,6 +231,7 @@ impl Default for ActiveBattle {
             tower_context: None,
             act229_context: None,
             weekwalk_context: None,
+            weekwalk_v2_context: None,
             rounds: Vec::new(),
             pending_cloth_skill_opers: Vec::new(),
         }
@@ -311,6 +315,45 @@ impl ActiveBattle {
         .await?;
         let seed = initial_battle_seed(pool, player_id, episode_id, use_record).await?;
         Self::prepare_from_built(request, built, None, None, Some(seed))
+    }
+
+    pub async fn prepare_weekwalk_v2(
+        pool: &SqlitePool,
+        player_id: i64,
+        episode_id: i32,
+        request: StartDungeonRequest,
+        context: logic::exploration::WeekwalkV2BattleContext,
+    ) -> Result<Self, AppError> {
+        let use_record = request.use_record.unwrap_or(false);
+        let fight_group = request
+            .fight_group
+            .as_ref()
+            .ok_or(AppError::InvalidRequest)?;
+        let mut built = crate::logic::battle_setup::dungeon::build_fight(
+            pool,
+            player_id,
+            episode_id,
+            context.battle_id,
+            fight_group,
+            ::battle::dungeon::FightOptions {
+                is_balance: request.is_balance.unwrap_or(false),
+                use_record,
+            },
+            request.params.as_deref(),
+        )
+        .await?;
+        ::battle::dungeon::apply_weekwalk_v2(
+            ::battle::catalog::BattleCatalog::new(config::configs::get()),
+            &mut built,
+            context.layer_id,
+            context.fight_type,
+            &context.default_rules,
+            &context.choose_skill_rules,
+        )?;
+        let seed = initial_battle_seed(pool, player_id, episode_id, use_record).await?;
+        let mut active = Self::prepare_from_built(request, built, None, None, Some(seed))?;
+        active.weekwalk_v2_context = Some(context);
+        Ok(active)
     }
 
     pub async fn from_built(
@@ -520,6 +563,7 @@ impl ActiveBattle {
             tower_context,
             act229_context,
             weekwalk_context: None,
+            weekwalk_v2_context: None,
             rounds: Vec::new(),
             pending_cloth_skill_opers: Vec::new(),
         })
@@ -548,7 +592,7 @@ impl ActiveBattle {
                 AppError::InvalidBattleCheckpoint("start request has no fight group".into())
             })?;
         let use_record = checkpoint.start_request.use_record.unwrap_or(false);
-        let built = if let Some(context) = checkpoint.tower_context {
+        let mut built = if let Some(context) = checkpoint.tower_context {
             crate::logic::battle_setup::tower::build_fight(
                 pool,
                 player_id,
@@ -577,6 +621,16 @@ impl ActiveBattle {
             )
             .await?
         };
+        if let Some(ref context) = checkpoint.weekwalk_v2_context {
+            ::battle::dungeon::apply_weekwalk_v2(
+                ::battle::catalog::BattleCatalog::new(config::configs::get()),
+                &mut built,
+                context.layer_id,
+                context.fight_type,
+                &context.default_rules,
+                &context.choose_skill_rules,
+            )?;
+        }
         let mut active = Self::from_built_with_seed(
             episode_id,
             record.battle_id,
@@ -588,6 +642,7 @@ impl ActiveBattle {
         )?;
         active.fight_id = Some(record.id);
         active.weekwalk_context = checkpoint.weekwalk_context;
+        active.weekwalk_v2_context = checkpoint.weekwalk_v2_context;
         active
             .replay_committed_progress(&checkpoint.rounds, &checkpoint.pending_cloth_skill_opers)?;
         Ok(active)
@@ -601,6 +656,7 @@ impl ActiveBattle {
             tower_context: self.tower_context,
             act229_context: self.act229_context,
             weekwalk_context: self.weekwalk_context,
+            weekwalk_v2_context: self.weekwalk_v2_context.clone(),
             rounds: self.rounds.clone(),
             pending_cloth_skill_opers: self.pending_cloth_skill_opers.clone(),
         })?)
@@ -666,6 +722,71 @@ impl ActiveBattle {
             }
         }
         hero_ids
+    }
+
+    pub fn finished_fight_task_ids(&self) -> Vec<i32> {
+        let (fight, _) = self.runtime.reconnect_state();
+        fight
+            .fight_task_box
+            .map(|task_box| {
+                task_box
+                    .tasks
+                    .into_iter()
+                    .filter(|task| {
+                        task.status == Some(3)
+                            || (!task.values.is_empty()
+                                && task.values.iter().all(|value| value.finished == Some(true)))
+                    })
+                    .filter_map(|task| task.task_id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn weekwalk_v2_hero_stats(
+        &self,
+    ) -> Vec<database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat> {
+        let mut stats: Vec<database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat> = Vec::new();
+        for entry in self.runtime.attack_statistics() {
+            let Some(uid) = entry.hero_uid.filter(|&uid| uid > 0) else {
+                continue;
+            };
+            let Some(hero_id) = self
+                .runtime
+                .entity_info(uid)
+                .and_then(|entity| entity.model_id)
+                .filter(|&id| id > 0)
+            else {
+                continue;
+            };
+            let harm = entry.harm.unwrap_or_default().max(0);
+            let hurt = entry.hurt.unwrap_or_default().max(0);
+            let heal = entry.heal.unwrap_or_default().max(0);
+            if let Some(existing) = stats.iter_mut().find(|item| item.hero_id == hero_id) {
+                existing.harm += harm;
+                existing.single_high_harm = existing.single_high_harm.max(harm);
+                existing.hurt += hurt;
+                existing.heal += heal;
+            } else {
+                stats.push(database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat {
+                    hero_id,
+                    harm,
+                    single_high_harm: harm,
+                    hurt,
+                    heal,
+                    healed: 0,
+                });
+            }
+        }
+        if stats.is_empty() {
+            for hero_id in self.attacker_hero_ids() {
+                stats.push(database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat {
+                    hero_id,
+                    ..Default::default()
+                });
+            }
+        }
+        stats
     }
 
     pub fn act229_heroes(&self) -> Vec<Act229HeroNo> {

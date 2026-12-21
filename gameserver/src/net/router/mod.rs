@@ -505,6 +505,10 @@ fn dispatch_registered_command<'a>(
         CmdId::MarkShowFinishedCmd => exploration::on_mark_show_finished,
         CmdId::WeekwalkVer2GetInfoCmd => exploration::on_weekwalk_ver2_get_info,
         CmdId::WeekwalkVer2MarkPreSettleCmd => exploration::on_weekwalk_ver2_mark_pre_settle,
+        CmdId::WeekwalkVer2MarkPopRuleCmd => exploration::on_weekwalk_ver2_mark_pop_rule,
+        CmdId::WeekwalkVer2ResetLayerCmd => exploration::on_weekwalk_ver2_reset_layer,
+        CmdId::WeekwalkVer2GetSettleInfoCmd => exploration::on_weekwalk_ver2_get_settle_info,
+        CmdId::WeekwalkVer2HeroRecommendCmd => exploration::on_weekwalk_ver2_hero_recommend,
         CmdId::WeekwalkVer2MarkShowFinishedCmd => {
             exploration::on_weekwalk_ver2_mark_show_finished
         },

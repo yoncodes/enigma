@@ -8,6 +8,7 @@ pub mod act128;
 mod activity;
 mod event;
 mod weekwalk;
+mod weekwalk_v2;
 
 pub use activity::{
     add_activity, add_activity_in_transaction, claim_activity_bonus,
@@ -19,6 +20,10 @@ pub use event::{
 };
 pub use weekwalk::sync_weekwalk_tasks;
 pub(crate) use weekwalk::sync_weekwalk_tasks_in_transaction;
+pub use weekwalk_v2::sync_weekwalk_v2_tasks;
+pub(crate) use weekwalk_v2::{
+    reset_weekwalk_v2_tasks_in_transaction, sync_weekwalk_v2_tasks_in_transaction,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TaskType {
@@ -28,6 +33,7 @@ pub enum TaskType {
     Novice,
     Room,
     WeekWalk,
+    WeekWalkVer2,
     Activity106,
     Season,
     ActivityDungeon,
@@ -61,6 +67,7 @@ impl TaskType {
             Self::Novice => 4,
             Self::Room => 6,
             Self::WeekWalk => 7,
+            Self::WeekWalkVer2 => 54,
             Self::Activity106 => 8,
             Self::Season => 9,
             Self::ActivityDungeon => 11,
@@ -105,6 +112,7 @@ impl TaskType {
             44 => Some(Self::Activity180),
             45 => Some(Self::Activity125),
             53 => Some(Self::Activity189),
+            54 => Some(Self::WeekWalkVer2),
             58 => Some(Self::Activity194),
             59 => Some(Self::AssassinOutside),
             60 => Some(Self::Odyssey),
@@ -128,6 +136,7 @@ impl TaskType {
             Self::Novice,
             Self::Room,
             Self::WeekWalk,
+            Self::WeekWalkVer2,
             Self::Activity106,
             Self::Season,
             Self::ActivityDungeon,
@@ -296,6 +305,19 @@ pub(super) async fn ensure_tasks_for_type_in_transaction(
         }
         TaskType::WeekWalk => {
             for task in tables.task_weekwalk.iter() {
+                ensure_task(
+                    pool,
+                    NewTask::new(user_id, task_type.id(), task.id, 0, task.min_type_id),
+                )
+                .await?;
+            }
+        }
+        TaskType::WeekWalkVer2 => {
+            for task in tables
+                .task_weekwalk_ver2
+                .iter()
+                .filter(|task| task.is_online != 0)
+            {
                 ensure_task(
                     pool,
                     NewTask::new(user_id, task_type.id(), task.id, 0, task.min_type_id),
@@ -939,6 +961,11 @@ pub async fn finish_task_in_transaction(
     {
         return Ok(None);
     }
+    if task.type_id == TaskType::WeekWalkVer2.id()
+        && !weekwalk_v2::task_applies_in_transaction(tx, task.user_id, task.task_id).await?
+    {
+        return Ok(None);
+    }
     let now = ServerTime::now_ms();
     let result = sqlx::query(
         "UPDATE user_tasks SET finish_count = finish_count + 1, has_finished = 0, updated_at = ?
@@ -1538,6 +1565,11 @@ fn max_finish_count(type_id: i32, task_id: i32) -> i32 {
             .unwrap_or(1),
         Some(TaskType::WeekWalk) => tables
             .task_weekwalk
+            .get(task_id)
+            .map(|task| task.max_finish_count)
+            .unwrap_or(1),
+        Some(TaskType::WeekWalkVer2) => tables
+            .task_weekwalk_ver2
             .get(task_id)
             .map(|task| task.max_finish_count)
             .unwrap_or(1),

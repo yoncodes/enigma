@@ -13,6 +13,10 @@ mod weekwalk_v2;
 pub use interaction::{InteractAction, InteractOutcome};
 pub use items::UseItemOutcome;
 pub use movement::{MoveOutcome, RoleMove};
+pub use weekwalk_v2::{
+    WeekwalkV2BattleContext, WeekwalkV2BattleSettlement,
+    evaluate_cups as evaluate_weekwalk_v2_cups, is_weekwalk_v2_episode,
+};
 
 #[cfg(test)]
 mod tests;
@@ -71,6 +75,79 @@ impl ExplorationManager {
         skill_ids: Vec<i32>,
     ) -> Result<sonettobuf::WeekwalkVer2ChooseSkillReply, AppError> {
         weekwalk_v2::choose_skill(db, self.player_id, no, skill_ids).await
+    }
+
+    pub async fn mark_weekwalk_v2_pop_rule(
+        self,
+        db: &SqlitePool,
+    ) -> Result<sonettobuf::WeekwalkVer2MarkPopRuleReply, AppError> {
+        weekwalk_v2::mark_pop_rule(db, self.player_id).await
+    }
+
+    pub async fn reset_weekwalk_v2_layer(
+        self,
+        db: &SqlitePool,
+        layer_id: i32,
+        battle_id: Option<i32>,
+    ) -> Result<sonettobuf::WeekwalkVer2ResetLayerReply, AppError> {
+        weekwalk_v2::reset_layer(db, self.player_id, layer_id, battle_id).await
+    }
+
+    pub async fn weekwalk_v2_settle_info(
+        self,
+        db: &SqlitePool,
+    ) -> Result<sonettobuf::WeekwalkVer2GetSettleInfoReply, AppError> {
+        weekwalk_v2::settle_info(db, self.player_id).await
+    }
+
+    pub async fn weekwalk_v2_hero_recommend(
+        self,
+        db: &SqlitePool,
+        layer_id: i32,
+    ) -> Result<sonettobuf::WeekwalkVer2HeroRecommendReply, AppError> {
+        weekwalk_v2::hero_recommend(db, self.player_id, layer_id).await
+    }
+
+    pub async fn prepare_weekwalk_v2_battle(
+        self,
+        db: &SqlitePool,
+        layer_id: i32,
+        element_id: i32,
+        choose_skill_ids: Vec<i32>,
+    ) -> Result<WeekwalkV2BattleContext, AppError> {
+        weekwalk_v2::prepare_battle(db, self.player_id, layer_id, element_id, choose_skill_ids)
+            .await
+    }
+
+    pub async fn validate_weekwalk_v2_heroes(
+        self,
+        db: &SqlitePool,
+        layer_id: i32,
+        battle_id: i32,
+        hero_ids: &[i32],
+    ) -> Result<(), AppError> {
+        weekwalk_v2::validate_battle_heroes(db, self.player_id, layer_id, battle_id, hero_ids).await
+    }
+
+    pub async fn complete_weekwalk_v2_battle(
+        self,
+        db: &SqlitePool,
+        context: &WeekwalkV2BattleContext,
+        fight_id: i64,
+        used_hero_ids: &[i32],
+        finished_task_ids: &[i32],
+        hero_stats: &[database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat],
+    ) -> Result<WeekwalkV2BattleSettlement, AppError> {
+        weekwalk_v2::complete_battle(
+            db,
+            self.player_id,
+            context,
+            fight_id,
+            used_hero_ids,
+            finished_task_ids,
+            hero_stats,
+        )
+        .await
     }
 
     pub async fn move_to(

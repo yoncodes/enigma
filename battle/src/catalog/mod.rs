@@ -342,13 +342,24 @@ impl BattleCatalog {
         self,
         fight: &sonettobuf::Fight,
     ) -> Vec<crate::engine::fight::rules::ConfiguredBattleRule> {
-        let Some(battle) = self.configured_battle(fight) else {
-            return Vec::new();
-        };
-        battle
-            .addition_rule
-            .split('|')
-            .chain(battle.hidden_rule.split('|'))
+        let extra = weekwalk_v2_custom_rules(&fight.custom_data);
+        let battle = self.configured_battle(fight);
+        let base_entries = battle.into_iter().flat_map(|battle| {
+            battle
+                .addition_rule
+                .split('|')
+                .chain(battle.hidden_rule.split('|'))
+        });
+        let custom_entries = extra.iter().map(String::as_str);
+        self.parse_rule_entries(base_entries.chain(custom_entries))
+    }
+
+    pub(crate) fn parse_rule_entries<'a>(
+        self,
+        entries: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<crate::engine::fight::rules::ConfiguredBattleRule> {
+        entries
+            .into_iter()
             .filter_map(|entry| {
                 let (side, rule_id) = entry.split_once('#')?;
                 let side =
@@ -505,6 +516,36 @@ impl BattleCatalog {
             })
             .map(|row| row.clue_id)
     }
+}
+
+fn weekwalk_v2_custom_rules(custom_data: &[sonettobuf::CustomData]) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Payload {
+        #[serde(rename = "ruleMap", default)]
+        rule_map: RuleMap,
+    }
+    #[derive(Default, serde::Deserialize)]
+    struct RuleMap {
+        #[serde(rename = "defaultRule", default)]
+        default_rule: Vec<String>,
+        #[serde(rename = "chooseSkill", default)]
+        choose_skill: Vec<String>,
+    }
+    let mut rules = Vec::new();
+    for entry in custom_data {
+        if entry.r#type != Some(sonettobuf::custom_data::CustomDataType::WeekwalkVer2 as i32) {
+            continue;
+        }
+        let Some(raw) = entry.data.as_deref() else {
+            continue;
+        };
+        let Ok(payload) = serde_json::from_str::<Payload>(raw) else {
+            continue;
+        };
+        rules.extend(payload.rule_map.default_rule);
+        rules.extend(payload.rule_map.choose_skill);
+    }
+    rules
 }
 
 impl std::fmt::Debug for BattleCatalog {
