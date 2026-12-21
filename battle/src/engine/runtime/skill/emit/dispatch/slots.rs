@@ -502,11 +502,13 @@ pub(super) fn emit(
                     {
                         targets.retain(|uid| managers.hp.current(*uid) > 0);
                     }
-                    // Each slot's own random-ally draw uses one seeded choice, as the action draw does in setup.
+                    // Each slot's own random-target draw uses one seeded choice, as the action draw does in setup.
                     if slot.target.code != execution.context.logic_target
-                        && crate::engine::skill::target::resolve::is_random_ally_by_rng(
+                        && (crate::engine::skill::target::resolve::is_random_ally_by_rng(
                             slot.target.code,
-                        )
+                        ) || crate::engine::skill::target::resolve::is_random_enemy_by_rng(
+                            slot.target.code,
+                        ))
                     {
                         let _ = determinism.take_skill_target_choice(
                             invocation.plan.skill_id,

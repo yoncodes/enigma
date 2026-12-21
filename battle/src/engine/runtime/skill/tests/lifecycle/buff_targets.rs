@@ -688,3 +688,73 @@ fn each_random_ally_slot_uses_its_own_seeded_choice_in_order() {
             .is_none()
     );
 }
+
+#[test]
+fn each_random_enemy_slot_uses_its_own_seeded_choice_in_order() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(10_000),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2), entity(-2, 2), entity(-3, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    let slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(1, "AddBuff"), vec![101], Vec::new()),
+        TargetRequest {
+            code: 206,
+            raw: Vec::new(),
+        },
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 990001,
+        slots: vec![slot.clone(), slot],
+    });
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_skill_target_choices([-3, -2].map(|target| {
+        crate::engine::runtime::determinism::SkillTargetChoice {
+            skill_id: 990001,
+            source_uid: 10,
+            target_code: 206,
+            targets: vec![target],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }
+    }));
+
+    let invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 990001,
+    }
+    .into();
+    let ops = emit_all_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(buff_grant_targets(&ops, 101), vec![-3, -2]);
+    assert!(
+        determinism
+            .take_skill_target_choice(990001, 10, 206)
+            .is_none()
+    );
+}
