@@ -535,3 +535,148 @@ fn v7_defender_small_round_end_teammate_count_summon_precedes_round_end_burn() {
         "73301 SmallRoundEnd summon (6302143) must precede stage-302 Burn DOT: summon={summon_step}, burn={burn_step}"
     );
 }
+
+#[test]
+fn small_round_end_life_less_purifies_burn_before_dot_and_grants_shield_after_settlement() {
+    crate::test_support::init_config();
+    let run_with_hp = |current_hp: i32| {
+        let fight = Fight {
+            version: Some(7),
+            cur_round: Some(1),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3009),
+                    entity_type: Some(1),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(10000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10000),
+                        attack: Some(1000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-5),
+                    model_id: Some(402316),
+                    entity_type: Some(2),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(current_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10000),
+                        attack: Some(1000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![2340],
+                    buffs: vec![BuffInfo {
+                        uid: Some(1100),
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        layer: Some(5),
+                        count: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        assert!(
+            catalog.issues(2340).is_empty(),
+            "2340 should parse without unsupported issues: {:?}",
+            catalog.issues(2340)
+        );
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+
+        let result = run_after_ai_round_end(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        )
+        .unwrap();
+        let steps =
+            crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+                .unwrap();
+        (managers, steps)
+    };
+
+    let (below_managers, below_steps) = run_with_hp(3999);
+    assert!(
+        !below_managers.buff.has_active_buff_id(-5, 4150001),
+        "1301#400 must purify Burn at SmallRoundEnd when below 40% HP"
+    );
+    fn collect_skill_steps<'a>(
+        steps: &'a [sonettobuf::FightStep],
+        act_id: i32,
+        out: &mut Vec<&'a sonettobuf::FightStep>,
+    ) {
+        for step in steps {
+            if step.act_id == Some(act_id) {
+                out.push(step);
+            }
+            for effect in &step.act_effect {
+                if let Some(nested) = effect.fight_step.as_ref() {
+                    collect_skill_steps(std::slice::from_ref(nested), act_id, out);
+                }
+            }
+        }
+    }
+    let mut passive_steps = Vec::new();
+    collect_skill_steps(&below_steps, 2340, &mut passive_steps);
+    assert_eq!(
+        passive_steps.len(),
+        2,
+        "2340 must emit both SmallRoundEnd (1301) and RoundEndAfterSettlement (1304) steps: {below_steps:?}"
+    );
+    assert!(
+        passive_steps
+            .iter()
+            .all(|step| step.from_id == Some(-5) && step.to_id == Some(-5)),
+        "both 2340 round-end steps must target the owner (-5): {passive_steps:?}"
+    );
+    assert!(
+        !below_steps.iter().any(|step| contains_effect(
+            step,
+            sonettobuf::effect_type_enum::EffectType::Burn as i32,
+            -5,
+        )),
+        "purified Burn must not tick at stage-302 DOT"
+    );
+    assert!(
+        below_managers.buff.has_active_buff_id(-5, 23401),
+        "1304#400 must grant Immunity Shield at RoundEndAfterSettlement"
+    );
+
+    let (at_threshold_managers, at_threshold_steps) = run_with_hp(4000);
+    assert!(
+        at_threshold_steps.iter().any(|step| contains_effect(
+            step,
+            sonettobuf::effect_type_enum::EffectType::Burn as i32,
+            -5,
+        )),
+        "at exactly 40% HP, 1301#400 must not trigger and Burn still ticks"
+    );
+    assert!(
+        at_threshold_managers.hp.current(-5) < 4000
+            && at_threshold_managers.buff.has_active_buff_id(-5, 23401),
+        "after Burn lowers HP below 40%, 1304#400 still fires at RoundEndAfterSettlement"
+    );
+
+    let (above_managers, _) = run_with_hp(5000);
+    assert!(
+        above_managers.hp.current(-5) >= 4000 && !above_managers.buff.has_active_buff_id(-5, 23401),
+        "above 40% HP throughout round end, neither 1301 nor 1304 triggers"
+    );
+}

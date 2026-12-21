@@ -155,6 +155,31 @@ fn round_end_life_more_gate_uses_a_strict_threshold() {
 }
 
 #[test]
+fn small_round_end_life_less_gate_uses_strict_permille_threshold() {
+    assert_eq!(
+        parse(1301, "LifeLess", &["400".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 400,
+        })
+    );
+    assert_eq!(parse(1301, "LifeLess", &[]), None);
+    assert_eq!(parse(1301, "LifeLess", &["0".into()]), None);
+    assert_eq!(parse(1301, "LifeLess", &["1000".into()]), None);
+    assert_eq!(parse(1301, "LifeLess", &["400".into(), "1".into()]), None);
+    let definition = find_key(1301, "LifeLess").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SmallRoundEnd,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+    assert!(definition.strict_arguments);
+}
+
+#[test]
 fn round_start_hp_gates_keep_their_exact_setup_stages() {
     for (opcode, type_name, stage) in [
         (1104, "LifeLess", SetupStage::RoundStartLate),
