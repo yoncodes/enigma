@@ -14,6 +14,9 @@ The project is still under active development. Added support for certain game me
 
 ---
 
+> [!TIP]
+> Head to the **[Release](https://github.com/Everlasting-Arcade/enigma/releases)** section for pre-build versions, so you don't need to do anything manually.
+
 ## Quick start
 
 1. Download the matching builds from the [Releases page](https://github.com/yoncodes/enigma/releases):
