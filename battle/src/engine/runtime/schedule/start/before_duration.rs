@@ -377,7 +377,15 @@ pub(super) fn run_round_start_damage_heal_settlement(
     context: TargetContext,
     team: i32,
 ) -> Result<DrainResult, DrainError> {
-    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(managers, team);
+    let live_pool = pool.runtime_view(managers);
+    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(
+        managers,
+        &live_pool,
+        catalog,
+        determinism,
+        context,
+        team,
+    );
     drain::run(managers, pool, catalog, determinism, context, ops)
 }
 

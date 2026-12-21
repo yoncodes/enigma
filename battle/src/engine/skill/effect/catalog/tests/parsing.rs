@@ -960,6 +960,79 @@ fn per_status_type_count_stays_unsupported_outside_attribute_fixes() {
 }
 
 #[test]
+fn round_start_status_type_count_accepts_self_dmg_heal_and_rejects_other_shapes() {
+    let db = crate::test_support::game_data();
+    for effect_id in [2342, 9290617] {
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.extend_roots(db, [effect_id], []);
+        assert!(
+            catalog.issues(effect_id).is_empty(),
+            "{effect_id} should parse cleanly: {:?}",
+            catalog.issues(effect_id)
+        );
+        let slot = &catalog.get(effect_id).unwrap().slots[1];
+        assert!(
+            slot.compiled_setup_keys(
+                crate::engine::skill::rule::SetupStage::RoundStartCondition,
+                102
+            )
+            .unwrap()
+            .is_empty(),
+            "round-start DmgHeal modifier slot must not schedule a no-op setup subscriber"
+        );
+    }
+
+    let mut wrong_attr = db.skill_effect.get(2342).unwrap().clone();
+    wrong_attr.behavior2 = "10004#210#-150".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &wrong_attr);
+    assert!(
+        !catalog.issues(2342).is_empty(),
+        "85102 with non-DmgHeal AttrFix must stay unsupported"
+    );
+
+    let mut wrong_target = db.skill_effect.get(2342).unwrap().clone();
+    wrong_target.condition_target2 = "202".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &wrong_target);
+    assert!(
+        !catalog.issues(2342).is_empty(),
+        "85102 with non-self target must stay unsupported"
+    );
+
+    let mut wrong_behavior = db.skill_effect.get(2342).unwrap().clone();
+    wrong_behavior.behavior2 = "1#23421".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &wrong_behavior);
+    assert!(
+        catalog.issues(2342).iter().any(|issue| matches!(
+            issue.reason,
+            RuleIssueReason::UnsupportedConditionBehavior { condition, .. }
+                if condition == DefinitionKey::new(85102, "PerBuffTypeCountGroupByTypeId")
+        )),
+        "85102 outside AttrFix must report UnsupportedConditionBehavior"
+    );
+
+    let mut plain_round_start = db.skill_effect.get(2342).unwrap().clone();
+    plain_round_start.condition2 = "102".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &plain_round_start);
+    assert!(
+        !catalog.issues(2342).is_empty(),
+        "unproven 102 + AttrFix DmgHeal must stay unsupported"
+    );
+
+    let mut negated = db.skill_effect.get(2342).unwrap().clone();
+    negated.condition2 = "85102#2,4,6!".to_owned();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_configured_effect(db, &negated);
+    assert!(
+        !catalog.issues(2342).is_empty(),
+        "negated 85102 + AttrFix DmgHeal must stay unsupported"
+    );
+}
+
+#[test]
 fn direct_skill_target_code_for_child_includes_consume_power_direct_use_skill() {
     init_config();
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [306601941], []);

@@ -422,7 +422,8 @@ impl SkillEffectSlot {
                     .is_some_and(|matches| matches(&self.conditions))
                     || definition.round_modifier_only
             },
-        ) {
+        ) || crate::engine::skill::behavior::rate::is_round_start_attribute_slot(self)
+        {
             return Ok(Vec::new());
         }
         let mut keys = route

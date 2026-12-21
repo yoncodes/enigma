@@ -291,7 +291,21 @@ impl BehaviorHandler for Handler {
         true
     }
 
+    fn validate_slot(
+        slot: &SkillEffectSlot,
+        _: &str,
+    ) -> Result<(), crate::engine::skill::behavior::registry::BehaviorConfigError> {
+        if round_start::supports_slot(slot) {
+            Ok(())
+        } else {
+            Err(crate::engine::skill::behavior::registry::BehaviorConfigError::Unsupported)
+        }
+    }
+
     fn supports_slot(slot: &SkillEffectSlot) -> bool {
+        if !round_start::supports_slot(slot) {
+            return false;
+        }
         slot.behavior.spec.kind != BehaviorKind::ConsumeExPointAddAttr
             || (slot.target.code == crate::engine::skill::target::request::SOURCE_TARGET_CODE
                 && slot.condition_target.code
@@ -738,6 +752,7 @@ pub(crate) use injury_count::consume as consume_team_injury_count;
 mod conduit;
 mod ex_point;
 mod passive_hit;
+mod round_start;
 
 pub(crate) use attack_modifier::active_modifiers;
 use attack_modifier::collect_attack_modifier_slot;
@@ -750,3 +765,4 @@ pub(super) use conduit::supports_conduit_rate;
 use ex_point::consume_ex_point_ops;
 pub(super) use ex_point::supports_consume_ex_point_add_attr;
 pub(crate) use passive_hit::emit_passive_hit_attributes;
+pub(crate) use round_start::{damage_heal_attribute_delta, is_round_start_attribute_slot};
