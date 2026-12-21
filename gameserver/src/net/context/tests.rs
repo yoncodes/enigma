@@ -5,7 +5,7 @@ use crate::{
     player::battle::ActiveBattle,
 };
 use prost::Message;
-use sonettobuf::{CmdId, ReconnectFightReply, ReconnectFightRequest};
+use sonettobuf::{CardInfoPush, CmdId, ReconnectFightReply, ReconnectFightRequest};
 use sqlx::SqlitePool;
 
 #[tokio::test]
@@ -36,6 +36,7 @@ async fn replacement_login_waits_for_active_battle_handoff_before_reconnect() {
         ..Default::default()
     };
     let expected = active.reconnect_reply();
+    let expected_cards = active.reconnect_card_info_push();
     old.player_mut().unwrap().battle.restore_active(active);
     old.register_with_session_lock(session_lock);
 
@@ -43,7 +44,7 @@ async fn replacement_login_waits_for_active_battle_handoff_before_reconnect() {
     let replacement = tokio::spawn(async move {
         attempting_login.send(()).unwrap();
         let session_lock = app.lock_session(7).await;
-        let (outbound, packets) = mpsc::channel(1);
+        let (outbound, packets) = mpsc::channel(4);
         let mut ctx = ConnectionContext::new(outbound, app);
         ctx.load_player(7).await.unwrap();
         ctx.register_with_session_lock(session_lock);
@@ -97,4 +98,12 @@ async fn replacement_login_waits_for_active_battle_handoff_before_reconnect() {
         CommandPacket::Push { .. } => panic!("expected reconnect reply"),
     };
     assert_eq!(actual, expected);
+    let actual_cards = match packets.recv().await.unwrap() {
+        CommandPacket::Push { cmd_id, body, .. } => {
+            assert_eq!(cmd_id, CmdId::CardInfoPushCmd);
+            CardInfoPush::decode(body.as_slice()).unwrap()
+        }
+        CommandPacket::Reply { .. } => panic!("expected reconnect card info push"),
+    };
+    assert_eq!(actual_cards, expected_cards);
 }

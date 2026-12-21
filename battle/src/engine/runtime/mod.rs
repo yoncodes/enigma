@@ -235,9 +235,63 @@ impl BattleRuntime {
         Ok(())
     }
 
-    /// Returns the synchronized fight state and most recently committed round for reconnect.
     pub fn reconnect_state(&self) -> (Fight, Option<FightRound>) {
-        (self.fight.clone(), self.round.clone())
+        let mut fight = self.fight.clone();
+        self.managers.sync_reconnect_fight(&mut fight);
+        if self.round.is_some() {
+            fight.cur_round = Some(self.round_state.cur_round);
+            fight.is_finish = Some(self.round_state.is_finish);
+            if let Some(uid) = self.round_state.last_change_hero_uid {
+                fight.last_change_hero_uid = Some(uid);
+            }
+        }
+        let last_round = self.round.as_ref().map(|last| FightRound {
+            fight_step: Vec::new(),
+            act_point: Some(self.round_state.act_point),
+            is_finish: Some(self.round_state.is_finish),
+            move_num: Some(self.round_state.move_num),
+            ex_point_info: self.managers.ex_point_info(&fight),
+            ai_use_cards: self.managers.card.ai_queue().to_vec(),
+            power: Some(self.managers.player.power()),
+            skill_infos: fight
+                .attacker
+                .as_ref()
+                .map(|team| team.skill_infos.clone())
+                .unwrap_or_default(),
+            before_cards1: Vec::new(),
+            team_a_cards1: Vec::new(),
+            before_cards2: Vec::new(),
+            team_a_cards2: Vec::new(),
+            next_round_begin_step: Vec::new(),
+            use_card_list: Vec::new(),
+            cur_round: Some(self.round_state.cur_round),
+            hero_sp_attributes: self.managers.hero_sp_attributes(&fight),
+            last_change_hero_uid: self.round_state.last_change_hero_uid,
+            total_step: None,
+            fight_step_bytes: None,
+            qte_total_hurt: last.qte_total_hurt,
+        });
+        (fight, last_round)
+    }
+
+    pub fn reconnect_card_info_push(&self) -> sonettobuf::CardInfoPush {
+        let cards = self
+            .managers
+            .card
+            .hand()
+            .iter()
+            .chain(self.managers.card.team_cards())
+            .cloned()
+            .collect();
+        sonettobuf::CardInfoPush {
+            card_group: cards,
+            act_point: Some(self.round_state.act_point),
+            move_num: Some(self.round_state.move_num),
+            before_cards: Vec::new(),
+            deal_card_group: Vec::new(),
+            extra_move_act: Some(0),
+            is_gm: Some(false),
+        }
     }
 
     pub fn dead_attacker_count(&self) -> usize {

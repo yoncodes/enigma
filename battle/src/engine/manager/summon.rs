@@ -116,6 +116,29 @@ impl SummonManager {
         })
     }
 
+    pub fn sync_entity(&self, entity: &mut sonettobuf::FightEntityInfo) {
+        let Some(owner_uid) = entity.uid else {
+            return;
+        };
+        let mut summons: Vec<sonettobuf::SummonedInfo> = self
+            .active
+            .iter()
+            .filter(|&(&(uid, _), _)| uid == owner_uid)
+            .flat_map(|(&(_, summoned_id), instances)| {
+                instances
+                    .iter()
+                    .map(move |instance| sonettobuf::SummonedInfo {
+                        summoned_id: Some(summoned_id),
+                        level: Some(instance.level),
+                        uid: Some(instance.uid),
+                        from_uid: Some(owner_uid),
+                    })
+            })
+            .collect();
+        summons.sort_by_key(|info| info.uid.unwrap_or_default());
+        entity.summoned_list = summons;
+    }
+
     #[cfg(test)]
     pub(crate) fn execute_command(
         &mut self,

@@ -141,6 +141,12 @@ impl BattleState {
             .unwrap_or_default()
     }
 
+    pub fn reconnect_card_info_push(&self) -> Option<CardInfoPush> {
+        self.active
+            .as_ref()
+            .map(ActiveBattle::reconnect_card_info_push)
+    }
+
     pub fn replay_episode_id(&self) -> Result<i32, AppError> {
         self.active
             .as_ref()
@@ -157,10 +163,18 @@ pub struct PendingDungeonRecord {
     pub record: database::db::game::dungeons::PreparedDungeonRecord,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) enum PendingQteOper {
+    Enter,
+    UseSkill { from_id: i64, to_id: i64 },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct CommittedRound {
     request: BeginRoundRequest,
     cloth_skill_opers: Vec<UseClothSkillRequest>,
+    #[serde(default)]
+    qte_opers: Vec<PendingQteOper>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,6 +192,8 @@ struct BattleCheckpoint {
     rounds: Vec<CommittedRound>,
     #[serde(default)]
     pending_cloth_skill_opers: Vec<UseClothSkillRequest>,
+    #[serde(default)]
+    pending_qte_opers: Vec<PendingQteOper>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,6 +233,7 @@ pub struct ActiveBattle {
     pub(crate) weekwalk_v2_context: Option<logic::exploration::WeekwalkV2BattleContext>,
     pub(crate) rounds: Vec<CommittedRound>,
     pub(crate) pending_cloth_skill_opers: Vec<UseClothSkillRequest>,
+    pub(crate) pending_qte_opers: Vec<PendingQteOper>,
 }
 
 #[cfg(test)]
@@ -249,6 +266,7 @@ impl Default for ActiveBattle {
             weekwalk_v2_context: None,
             rounds: Vec::new(),
             pending_cloth_skill_opers: Vec::new(),
+            pending_qte_opers: Vec::new(),
         }
     }
 }
@@ -284,6 +302,7 @@ impl ActiveBattle {
     pub fn enter_qte_round(&mut self) -> Result<EnterQteRoundReply, AppError> {
         let mut next = self.clone();
         let round = next.runtime.enter_qte_round().map_err(AppError::Custom)?;
+        next.pending_qte_opers.push(PendingQteOper::Enter);
         *self = next;
         Ok(EnterQteRoundReply { round: Some(round) })
     }
@@ -299,6 +318,8 @@ impl ActiveBattle {
             .runtime
             .use_qte_skill(from_id, to_id)
             .map_err(AppError::Custom)?;
+        next.pending_qte_opers
+            .push(PendingQteOper::UseSkill { from_id, to_id });
         *self = next;
         Ok(UseQteSkillReply { round: Some(round) })
     }
@@ -604,6 +625,7 @@ impl ActiveBattle {
             weekwalk_v2_context: None,
             rounds: Vec::new(),
             pending_cloth_skill_opers: Vec::new(),
+            pending_qte_opers: Vec::new(),
         })
     }
 
@@ -681,8 +703,11 @@ impl ActiveBattle {
         active.fight_id = Some(record.id);
         active.weekwalk_context = checkpoint.weekwalk_context;
         active.weekwalk_v2_context = checkpoint.weekwalk_v2_context;
-        active
-            .replay_committed_progress(&checkpoint.rounds, &checkpoint.pending_cloth_skill_opers)?;
+        active.replay_committed_progress(
+            &checkpoint.rounds,
+            &checkpoint.pending_cloth_skill_opers,
+            &checkpoint.pending_qte_opers,
+        )?;
         Ok(active)
     }
 
@@ -697,6 +722,7 @@ impl ActiveBattle {
             weekwalk_v2_context: self.weekwalk_v2_context.clone(),
             rounds: self.rounds.clone(),
             pending_cloth_skill_opers: self.pending_cloth_skill_opers.clone(),
+            pending_qte_opers: self.pending_qte_opers.clone(),
         })?)
     }
 
@@ -878,6 +904,10 @@ impl ActiveBattle {
         self.runtime.card_info_push()
     }
 
+    pub fn reconnect_card_info_push(&self) -> CardInfoPush {
+        self.runtime.reconnect_card_info_push()
+    }
+
     pub fn begin_round(&mut self, request: BeginRoundRequest) -> Result<BeginRoundReply, AppError> {
         let (next, reply) = self.clone().advance_round_candidate(request)?;
         *self = next;
@@ -899,6 +929,7 @@ impl ActiveBattle {
         self.rounds.push(CommittedRound {
             request,
             cloth_skill_opers: std::mem::take(&mut self.pending_cloth_skill_opers),
+            qte_opers: std::mem::take(&mut self.pending_qte_opers),
         });
     }
 
@@ -906,6 +937,7 @@ impl ActiveBattle {
         &mut self,
         rounds: &[CommittedRound],
         pending_cloth_skill_opers: &[UseClothSkillRequest],
+        pending_qte_opers: &[PendingQteOper],
     ) -> Result<(), AppError> {
         let replay_cloth = |active: &mut Self, request: &UseClothSkillRequest| {
             active
@@ -917,9 +949,26 @@ impl ActiveBattle {
                     ))
                 })
         };
+        let replay_qte = |active: &mut Self, oper: &PendingQteOper| {
+            let result = match *oper {
+                PendingQteOper::Enter => active.enter_qte_round().map(|_| ()),
+                PendingQteOper::UseSkill { from_id, to_id } => active
+                    .use_qte_skill(UseQteSkillRequest {
+                        from_id: Some(from_id),
+                        to_id: Some(to_id),
+                    })
+                    .map(|_| ()),
+            };
+            result.map_err(|error| {
+                AppError::InvalidBattleCheckpoint(format!("committed qte replay failed: {error}"))
+            })
+        };
         for round in rounds {
             for request in &round.cloth_skill_opers {
                 replay_cloth(self, request)?;
+            }
+            for oper in &round.qte_opers {
+                replay_qte(self, oper)?;
             }
             self.begin_round(round.request.clone()).map_err(|error| {
                 AppError::InvalidBattleCheckpoint(format!(
@@ -929,6 +978,9 @@ impl ActiveBattle {
         }
         for request in pending_cloth_skill_opers {
             replay_cloth(self, request)?;
+        }
+        for oper in pending_qte_opers {
+            replay_qte(self, oper)?;
         }
         Ok(())
     }

@@ -522,8 +522,13 @@ pub async fn on_reconnect_fight(
         }
     }
     let reply = ctx.player()?.battle.reconnect_reply();
+    let cards = ctx.player()?.battle.reconnect_card_info_push();
     ctx.send_reply(CmdId::ReconnectFightCmd, reply, 0, req.up_tag)
-        .await
+        .await?;
+    if let Some(cards) = cards {
+        ctx.notify(CmdId::CardInfoPushCmd, cards).await?;
+    }
+    Ok(())
 }
 
 async fn send_active_battle_start(ctx: &mut ConnectionContext, up_tag: u8) -> Result<(), AppError> {

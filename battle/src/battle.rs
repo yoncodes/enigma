@@ -60,6 +60,10 @@ impl Battle {
         self.runtime.reconnect_state()
     }
 
+    pub fn reconnect_card_info_push(&self) -> CardInfoPush {
+        self.runtime.reconnect_card_info_push()
+    }
+
     pub fn defeated_defender_count(&self) -> usize {
         self.runtime.defeated_defender_count()
     }

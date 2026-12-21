@@ -212,7 +212,16 @@ fn active_fight_reconnects_from_its_committed_checkpoint() {
                     let expected = active.reconnect_reply();
                     let expected_start = active.start_reply();
                     let expected_cards = active.card_info_push();
+                    let expected_reconnect_cards = active.reconnect_card_info_push();
                     let expected_records = active.oper_records();
+                    let expected_round = expected.last_round.as_ref().unwrap();
+                    assert!(expected_round.fight_step.is_empty());
+                    assert!(expected_round.next_round_begin_step.is_empty());
+                    assert!(expected_round.fight_step_bytes.is_none());
+                    assert!(expected_round.before_cards1.is_empty());
+                    assert!(expected_round.team_a_cards1.is_empty());
+                    assert!(expected_reconnect_cards.deal_card_group.is_empty());
+                    assert!(!expected_reconnect_cards.card_group.is_empty());
                     assert!(matches!(
                         BattleState::default().ensure_can_start(&pool, 9).await,
                         Err(AppError::InvalidRequest)
@@ -240,6 +249,10 @@ fn active_fight_reconnects_from_its_committed_checkpoint() {
                     assert_eq!(restored.reconnect_reply(), expected);
                     assert_eq!(restored.start_reply(), expected_start);
                     assert_eq!(restored.card_info_push(), expected_cards);
+                    assert_eq!(
+                        restored.reconnect_card_info_push(),
+                        expected_reconnect_cards
+                    );
                     assert_eq!(restored.oper_records(), expected_records);
                     assert_eq!(restored.weekwalk_context, Some(weekwalk_context));
                     battle::finish_fight_instance(&pool, 9, fight_id)
@@ -365,4 +378,214 @@ async fn activation_rolls_back_cost_when_an_active_fight_already_exists() {
     let record = battle::load_active_fight(&pool, 9).await.unwrap().unwrap();
     let entry_cost: RewardSet = serde_json::from_str(&record.entry_cost).unwrap();
     assert_eq!(entry_cost.currencies, vec![(4, 3)]);
+}
+
+#[test]
+fn mane_bulletin_reconnect_preserves_score_buffs_cards_and_start_of_round_state() {
+    use crate::{
+        handlers::dungeon::on_reconnect_fight,
+        net::{
+            app::AppState, context::ConnectionContext, outbound::CommandPacket,
+            packet::ClientPacket,
+        },
+        player::{Player, PlayerState},
+    };
+    use sonettobuf::{
+        BeginRoundOper, CardInfoPush, CmdId, ReconnectFightReply, ReconnectFightRequest,
+    };
+    use tokio::sync::mpsc;
+
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async {
+                    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+                    let _ = config::init(&data_dir);
+                    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+                    database::run_migrations(&pool).await.unwrap();
+                    let player_id = 19;
+                    sqlx::query(
+                        "INSERT INTO users (id, username, created_at, updated_at)
+                         VALUES (?, 'mane-reconnect', 0, 0)",
+                    )
+                    .bind(player_id)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                    database::db::starter_data::load_all_starter_data(&pool, player_id)
+                        .await
+                        .unwrap();
+                    database::models::game::heros::UserHeroModel::new(player_id, pool.clone())
+                        .create_hero(3023)
+                        .await
+                        .unwrap();
+                    let hero_uid: i64 = sqlx::query_scalar(
+                        "SELECT uid FROM heroes WHERE user_id = ? ORDER BY uid LIMIT 1",
+                    )
+                    .bind(player_id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+                    sqlx::query("UPDATE heroes SET level = 60, rank = 4 WHERE uid = ?")
+                        .bind(hero_uid)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+
+                    let episode = config::configs::get().episode.get(13_500_420).unwrap();
+                    let mut active = ActiveBattle::prepare(
+                        &pool,
+                        player_id,
+                        episode.id,
+                        episode.battle_id,
+                        StartDungeonRequest {
+                            chapter_id: Some(episode.chapter_id),
+                            episode_id: Some(episode.id),
+                            fight_group: Some(sonettobuf::FightGroup {
+                                hero_list: vec![hero_uid],
+                                cloth_id: Some(1),
+                                ..Default::default()
+                            }),
+                            multiplication: Some(1),
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                    .unwrap();
+                    active
+                        .activate(&pool, player_id, &RewardSet::default())
+                        .await
+                        .unwrap();
+
+                    let mut state = BattleState::default();
+                    state.restore_active(active);
+
+                    let boss_uid = state
+                        .active_snapshot()
+                        .unwrap()
+                        .reconnect_reply()
+                        .fight
+                        .unwrap()
+                        .defender
+                        .unwrap()
+                        .entitys
+                        .iter()
+                        .find(|entity| entity.model_id == Some(118_353_111))
+                        .and_then(|entity| entity.uid)
+                        .unwrap();
+                    let opening_cards = state.active_snapshot().unwrap().reconnect_card_info_push();
+                    let play_index = opening_cards
+                        .card_group
+                        .iter()
+                        .position(|card| card.skill_id == Some(30_230_111))
+                        .unwrap() as i32
+                        + 1;
+                    let mut candidate = state.active_snapshot().unwrap();
+                    candidate
+                        .begin_round(BeginRoundRequest {
+                            opers: vec![BeginRoundOper {
+                                oper_type: Some(1),
+                                param1: Some(play_index),
+                                to_id: Some(boss_uid),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        })
+                        .unwrap();
+                    state
+                        .commit_active(&pool, player_id, candidate)
+                        .await
+                        .unwrap();
+
+                    let before = state.active_snapshot().unwrap();
+                    let expected_score = before.runtime.activity_score();
+                    assert!(
+                        expected_score > 0,
+                        "expected Mane's Bulletin damage score after round 1"
+                    );
+                    let expected_cards = before.reconnect_card_info_push();
+                    assert!(!expected_cards.card_group.is_empty());
+                    assert!(expected_cards.deal_card_group.is_empty());
+
+                    let app = Box::leak(Box::new(AppState::new(pool, config::configs::get())));
+                    let (outbound, mut packets) = mpsc::channel(8);
+                    let mut ctx = ConnectionContext::new(outbound, app);
+                    ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
+
+                    on_reconnect_fight(
+                        &mut ctx,
+                        ClientPacket {
+                            sequence: 1,
+                            cmd_id: CmdId::ReconnectFightCmd as i16,
+                            up_tag: 5,
+                            data: ReconnectFightRequest::default().encode_to_vec(),
+                        },
+                    )
+                    .await
+                    .unwrap();
+
+                    let reply = match packets.recv().await.unwrap() {
+                        CommandPacket::Reply { cmd_id, body, .. } => {
+                            assert_eq!(cmd_id, CmdId::ReconnectFightCmd);
+                            ReconnectFightReply::decode(body.as_slice()).unwrap()
+                        }
+                        CommandPacket::Push { .. } => panic!("expected ReconnectFightReply"),
+                    };
+                    let cards = match packets.recv().await.unwrap() {
+                        CommandPacket::Push { cmd_id, body, .. } => {
+                            assert_eq!(cmd_id, CmdId::CardInfoPushCmd);
+                            CardInfoPush::decode(body.as_slice()).unwrap()
+                        }
+                        CommandPacket::Reply { .. } => panic!("expected CardInfoPush"),
+                    };
+
+                    let fight = reply.fight.as_ref().unwrap();
+                    assert_eq!(fight.cur_round, Some(2));
+                    let attacker = fight.attacker.as_ref().unwrap();
+                    let score_indicator = attacker
+                        .indicators
+                        .iter()
+                        .find(|indicator| indicator.inticator_id == Some(4))
+                        .and_then(|indicator| indicator.num);
+                    assert_eq!(score_indicator, Some(expected_score));
+                    let defender = fight.defender.as_ref().unwrap();
+                    let boss = defender
+                        .entitys
+                        .iter()
+                        .find(|entity| entity.uid == Some(boss_uid))
+                        .unwrap();
+                    assert_eq!(
+                        boss.current_hp,
+                        before
+                            .runtime
+                            .entity_info(boss_uid)
+                            .and_then(|entity| entity.current_hp)
+                    );
+                    assert_eq!(
+                        boss.buffs,
+                        before
+                            .runtime
+                            .entity_info(boss_uid)
+                            .map(|entity| entity.buffs)
+                            .unwrap_or_default()
+                    );
+
+                    let round = reply.last_round.as_ref().unwrap();
+                    assert_eq!(round.cur_round, Some(2));
+                    assert!(round.fight_step.is_empty());
+                    assert!(round.next_round_begin_step.is_empty());
+                    assert!(round.fight_step_bytes.is_none());
+                    assert!(round.before_cards1.is_empty());
+                    assert!(round.team_a_cards1.is_empty());
+                    assert!(!round.ai_use_cards.is_empty());
+                    assert_eq!(cards, expected_cards);
+                });
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }

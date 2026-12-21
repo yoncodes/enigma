@@ -186,6 +186,21 @@ impl EmitterManager {
         self.energy
     }
 
+    pub fn sync_fight(&self, fight: &mut Fight, inspiration_energy: Option<i32>) {
+        if !self.is_enabled() {
+            return;
+        }
+        let Some(attacker) = fight.attacker.as_mut() else {
+            return;
+        };
+        if attacker.emitter.is_none() {
+            attacker.emitter = Some(activation_entity());
+        }
+        attacker.emitter_info = Some(sonettobuf::EmitterInfo {
+            energy: Some(inspiration_energy.unwrap_or(self.energy)),
+        });
+    }
+
     pub fn snapshot_ally_attributes(&mut self, buffs: &BuffManager, hp: &HpManager) {
         self.ally_attributes.clear();
         for attr_id in [

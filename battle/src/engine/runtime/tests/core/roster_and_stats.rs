@@ -386,3 +386,144 @@ fn v7_end_fight_statistics_include_attacker_side_buff_history() {
         }
     }
 }
+
+#[test]
+fn reconnect_state_projects_indicators_field_blood_pool_summons_and_clears_steps() {
+    use crate::engine::{
+        manager::{
+            field::{FieldCommand, FieldDefinition, FieldOperation},
+            gauge::{GaugeCommand, GaugeKey, GaugeKind, GaugeOperation, GaugeOwner},
+            indicator::{IndicatorCommand, IndicatorId},
+            summon::{SummonCommand, SummonOperation},
+        },
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        cur_round: Some(1),
+        cur_wave: Some(1),
+        version: Some(7),
+        ..Default::default()
+    };
+    let mut runtime = BattleRuntime::new(catalog, fight, Default::default()).unwrap();
+    runtime
+        .start_round(Some(RoundDeterminism::with_seed(99)))
+        .unwrap();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "ReconnectSnapshot"),
+    };
+    runtime.managers.indicator.add(IndicatorCommand {
+        indicator_id: IndicatorId::BossRushScore as i32,
+        amount: 123_456,
+        config_effect: 60016,
+    });
+    runtime.managers.indicator.add(IndicatorCommand {
+        indicator_id: IndicatorId::ZongMaoTechniqueScore as i32,
+        amount: 5_000,
+        config_effect: 60016,
+    });
+    runtime
+        .managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 100_051,
+                    duration: 3,
+                },
+                create_uid: 10,
+                initial_level: 2,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+    let blood_key = GaugeKey {
+        kind: GaugeKind::Bloodtithe,
+        owner: GaugeOwner::Team(1),
+    };
+    runtime
+        .managers
+        .gauge
+        .execute_command(GaugeCommand::new(
+            origin,
+            blood_key,
+            GaugeOperation::Enable { max: Some(32) },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .gauge
+        .execute_command(GaugeCommand::new(
+            origin,
+            blood_key,
+            GaugeOperation::ChangeValue { delta: 14 },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .summon
+        .execute_command(SummonCommand {
+            origin,
+            owner_uid: 10,
+            summoned_id: 101,
+            operation: SummonOperation::Add {
+                target_uid: 10,
+                count: 1,
+                level: 2,
+            },
+        })
+        .unwrap();
+
+    let (snapshot, last_round) = runtime.reconnect_state();
+    let attacker = snapshot.attacker.as_ref().unwrap();
+    assert_eq!(
+        attacker
+            .indicators
+            .iter()
+            .map(|item| (item.inticator_id.unwrap(), item.num.unwrap()))
+            .collect::<Vec<_>>(),
+        vec![(4, 123_456), (6, 5_000)]
+    );
+    let magic = snapshot.magic_circle.as_ref().unwrap();
+    assert_eq!(magic.magic_circle_id, Some(100_051));
+    assert_eq!(magic.round, Some(3));
+    assert_eq!(magic.electric_level, Some(2));
+    let blood = attacker.blood_pool.as_ref().unwrap();
+    assert_eq!((blood.value, blood.max), (Some(14), Some(32)));
+    assert_eq!(attacker.entitys[0].summoned_list.len(), 1);
+    assert_eq!(attacker.entitys[0].summoned_list[0].summoned_id, Some(101));
+
+    let round = last_round.unwrap();
+    assert!(round.fight_step.is_empty());
+    assert!(round.next_round_begin_step.is_empty());
+    assert!(round.fight_step_bytes.is_none());
+    assert!(round.before_cards1.is_empty());
+    assert!(round.team_a_cards1.is_empty());
+    assert!(round.before_cards2.is_empty());
+    assert!(round.team_a_cards2.is_empty());
+
+    let cards = runtime.reconnect_card_info_push();
+    assert!(cards.deal_card_group.is_empty());
+    assert_eq!(cards.act_point, round.act_point);
+    assert_eq!(cards.move_num, round.move_num);
+}

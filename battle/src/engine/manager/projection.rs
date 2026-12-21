@@ -109,6 +109,62 @@ impl BattleManagers {
         }
     }
 
+    pub fn sync_reconnect_fight(&self, fight: &mut Fight) {
+        self.sync_entities(fight);
+        for entity in entities_mut(fight) {
+            self.summon.sync_entity(entity);
+        }
+        self.indicator.sync_fight(fight);
+        self.field.sync_fight(fight);
+        let inspiration_energy = self
+            .gauge
+            .get(crate::engine::mechanic::impromptu::inspiration_key(
+                emitter::UID,
+            ))
+            .map(|state| state.current);
+        self.emitter.sync_fight(fight, inspiration_energy);
+        for (team_type, team) in [(1, fight.attacker.as_mut()), (2, fight.defender.as_mut())] {
+            let Some(team) = team else { continue };
+            for special in team
+                .player_entity
+                .iter_mut()
+                .chain(team.emitter.iter_mut())
+                .chain(team.vorpalith.iter_mut())
+                .chain(team.sp_fight_entities.iter_mut())
+            {
+                self.project_entity_state(special);
+                self.summon.sync_entity(special);
+                if let Some(uid) = special.uid {
+                    self.eureka.sync_entity(uid, special);
+                }
+            }
+            team.blood_pool = self
+                .gauge
+                .get(gauge::GaugeKey {
+                    kind: gauge::GaugeKind::Bloodtithe,
+                    owner: gauge::GaugeOwner::Team(team_type),
+                })
+                .map(|state| sonettobuf::FightBloodPool {
+                    value: Some(state.current),
+                    max: Some(state.max.unwrap_or_default()),
+                });
+            if let Some(energy) = self.gauge.get(gauge::GaugeKey {
+                kind: gauge::GaugeKind::TeamEnergy,
+                owner: gauge::GaugeOwner::Team(team_type),
+            }) {
+                team.energy = Some(energy.current);
+            }
+        }
+        if let Some(attacker) = fight.attacker.as_mut() {
+            attacker.power = Some(self.player.power());
+            self.cloth_skill.project(&mut attacker.skill_infos);
+            attacker.card_deck_size = Some(self.card.draw_pile().len() as i32);
+        }
+        if fight.cur_wave.is_some() || self.wave.current_wave() > 1 {
+            fight.cur_wave = Some(self.wave.current_wave());
+        }
+    }
+
     fn heat_scale_snapshot(
         &self,
         team_type: i32,

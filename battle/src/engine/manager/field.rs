@@ -155,6 +155,23 @@ impl FieldManager {
         self.states.values().copied()
     }
 
+    pub fn sync_fight(&self, fight: &mut sonettobuf::Fight) {
+        let active = self.get(1).or_else(|| {
+            self.states
+                .iter()
+                .min_by_key(|&(&team, _)| team)
+                .map(|(_, &state)| state)
+        });
+        fight.magic_circle = active.map(|state| sonettobuf::MagicCircleInfo {
+            magic_circle_id: Some(state.definition.field_id),
+            round: Some(state.definition.duration),
+            create_uid: Some(state.create_uid),
+            electric_level: Some(state.level),
+            electric_progress: Some(state.progress),
+            max_electric_progress: Some(state.next_upgrade_progress),
+        });
+    }
+
     pub(crate) fn record_transfer(&mut self, team: i32) {
         if team != 0 {
             *self.round_transfers.entry(team).or_default() += 1;

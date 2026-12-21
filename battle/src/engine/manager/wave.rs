@@ -100,6 +100,10 @@ impl WaveManager {
         self.current_index.saturating_add(1) < self.group_ids.len()
     }
 
+    pub fn current_wave(&self) -> i32 {
+        self.current_index as i32 + 1
+    }
+
     pub(crate) fn combat_capacity(&self) -> Option<i32> {
         (!self.group_ids.is_empty()).then_some(self.monster_max.min(4) as i32)
     }
