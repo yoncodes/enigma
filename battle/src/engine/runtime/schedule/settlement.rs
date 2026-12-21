@@ -229,6 +229,7 @@ pub fn run_finished_attacker_settlement(
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
+    owners.extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     let version = managers.fight_version();
     let access = BattleAccess::new(managers, pool, catalog, determinism, context);
     let small_round_end = BattleEvent::Kind(EventKind::SmallRoundEnd);

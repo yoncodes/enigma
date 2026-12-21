@@ -260,3 +260,80 @@ fn terminal_winner_settles_round_end_dot_before_duration_tick() {
         Some(1)
     );
 }
+
+#[test]
+fn finished_attacker_settlement_runs_assist_boss_round_end_skills() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(1),
+                position: Some(-1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                passive_skill: vec![12310014],
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(4),
+                    num: Some(40),
+                    max: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(0),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    assert!(managers.commit_terminal(BattleOutcome::Victory));
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let result = run_finished_attacker_settlement(
+        &mut managers,
+        &TargetPool::from_fight(&fight),
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    assert_eq!(managers.eureka.get(-1, 4).current, 60);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert!(
+        steps
+            .iter()
+            .any(|step| crate::test_support::find_step(step, 12310014).is_some())
+    );
+}
