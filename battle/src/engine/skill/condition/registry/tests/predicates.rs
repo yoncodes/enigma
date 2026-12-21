@@ -363,6 +363,79 @@ fn conduit_switch_enemy_counts_run_after_the_skill_hits() {
 }
 
 #[test]
+fn round_end_enemy_count_at_most_routes_to_owner_and_evaluates_assist_boss_counts() {
+    crate::test_support::init_config();
+    assert_eq!(
+        parse(
+            547302,
+            "EnemyNumIncludeSpLessThan",
+            &["1".into(), "2".into()]
+        ),
+        Some(ParsedConditionKind::EntityCount {
+            scope: super::super::super::parse::EntityCountScope::AliveEnemiesIncludeSp,
+            compare: ConditionCompare::LessThanOrEqual,
+            count: 1,
+        })
+    );
+    let definition = find_key(547302, "EnemyNumIncludeSpLessThan").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEnd,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+    assert!(find_key(547302, "EnemyNumIncludeSpMoreThan").is_none());
+
+    let conditions =
+        crate::engine::skill::condition::parse_conditions(config::configs::get(), "547302#1#2");
+    let make_entity = |uid, hp| sonettobuf::FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    for (defender_hps, expected) in [(&[][..], 1), (&[100][..], 1), (&[100, 100][..], 0)] {
+        let fight = sonettobuf::Fight {
+            attacker: Some(sonettobuf::FightTeam {
+                entitys: vec![make_entity(10, 100)],
+                assist_boss: Some(sonettobuf::FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(3),
+                    entity_type: Some(5),
+                    current_hp: Some(999_999),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            defender: Some(sonettobuf::FightTeam {
+                entitys: defender_hps
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, &hp)| make_entity(-2 - idx as i64, hp))
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+        let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+        assert_eq!(
+            crate::engine::skill::condition::conditions_fire_count(
+                &conditions,
+                -1,
+                &[-1],
+                Some(&managers),
+                &pool,
+                Default::default(),
+            ),
+            expected,
+            "defender_hps={defender_hps:?}"
+        );
+    }
+}
+
+#[test]
 fn after_damage_status_threshold_checks_the_actor() {
     let definition = find_key(42208, "HasTypeBuffMoreThan").unwrap();
     assert_eq!(
