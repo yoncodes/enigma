@@ -289,5 +289,5 @@ Join the **[Enigma Discord server](https://discord.gg/CQCT2jVHZP)**.
 ---
 
 <p align="center">
-  <img src="/images/GachaMemes-logo.png" alt="GachaMemes logo" width="300">
+  <img src="/images/logo.png" alt="GachaMemes logo" width="300">
 </p>
