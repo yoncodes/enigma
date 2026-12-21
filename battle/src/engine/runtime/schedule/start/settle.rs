@@ -93,6 +93,15 @@ pub fn run_before_ai_round_start(
     debug_assert!(pending_settlement.capacity_groups.is_empty());
     debug_assert!(split_losses.frames.is_empty());
     if let Some(team) = action_phase_team {
+        let damage_heal_settlement = run_round_start_damage_heal_settlement(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            team,
+        )?;
+        append(&mut result, damage_heal_settlement);
         let duration = run_round_start_durations(
             managers,
             pool,
@@ -310,8 +319,14 @@ fn settle_round_start_with_cues(
     }
     append(&mut fight_steps, conditions.result);
     append(&mut fight_steps, split_losses);
-    let damage_heal_settlement =
-        run_round_start_damage_heal_settlement(managers, pool, catalog, determinism, context)?;
+    let damage_heal_settlement = run_round_start_damage_heal_settlement(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        Side::Attacker.team_type(),
+    )?;
     append(&mut fight_steps, damage_heal_settlement);
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
     let buff_setup = drain::run_buff_act_setup_stage_for_owners(

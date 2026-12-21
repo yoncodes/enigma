@@ -371,8 +371,9 @@ pub(super) fn run_round_start_damage_heal_settlement(
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     context: TargetContext,
+    team: i32,
 ) -> Result<DrainResult, DrainError> {
-    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(managers);
+    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(managers, team);
     drain::run(managers, pool, catalog, determinism, context, ops)
 }
 

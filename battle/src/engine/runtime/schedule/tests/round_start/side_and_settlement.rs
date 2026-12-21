@@ -918,3 +918,112 @@ fn version_seven_next_round_start_runs_attacker_passives_before_defender_passive
     );
     assert_eq!(order, [40, 50]);
 }
+
+#[test]
+fn defender_damage_heal_settles_before_defender_action_phase_power_clear() {
+    init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1_000),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-4)],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut managers = BattleManagers::seeded(&fight);
+    for uid in [10, -4] {
+        managers.attribute.override_sp(
+            uid,
+            &sonettobuf::HeroSpAttribute {
+                revive: Some(100),
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(managers.hp.lose(10, 200, 0, None).unwrap().delta, -200);
+    assert_eq!(managers.hp.lose(-4, 300, 0, None).unwrap().delta, -300);
+
+    let defender_start = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        1,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+    let defender_steps =
+        crate::engine::packet::timeline::project_test(&defender_start.frames).unwrap();
+    let effects = defender_steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter_map(|effect| Some((effect.effect_type?, effect.target_id, effect.effect_num)))
+        .collect::<Vec<_>>();
+    let heal_index = effects
+        .iter()
+        .position(|&(effect_type, target_id, effect_num)| {
+            effect_type == sonettobuf::effect_type_enum::EffectType::Heal as i32
+                && target_id == Some(-4)
+                && effect_num == Some(30)
+        })
+        .expect("defender DmgHeal must emit at defender round start");
+    let power_clear_index = effects
+        .iter()
+        .position(|&(effect_type, _, _)| {
+            effect_type == sonettobuf::effect_type_enum::EffectType::Devicepowerclear as i32
+        })
+        .expect("defender action phase must emit DevicePowerClear");
+    assert!(heal_index < power_clear_index);
+    assert_eq!(managers.hp.current(-4), 730);
+    assert_eq!(managers.hp.current(10), 800);
+
+    let (attacker_start, _, _, _) = run_round_start_after_ai_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+        3,
+    )
+    .unwrap();
+    let attacker_steps =
+        crate::engine::packet::timeline::project_test(&attacker_start.frames).unwrap();
+    let attacker_heals = attacker_steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Heal as i32)
+        })
+        .map(|effect| (effect.target_id, effect.effect_num))
+        .collect::<Vec<_>>();
+    assert_eq!(attacker_heals, vec![(Some(10), Some(20))]);
+    assert_eq!(managers.hp.current(10), 820);
+    assert_eq!(managers.hp.current(-4), 730);
+}

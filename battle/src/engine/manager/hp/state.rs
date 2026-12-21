@@ -287,10 +287,18 @@ impl HpManager {
     }
 
     pub fn take_damage_taken(&mut self) -> Vec<(i64, i32)> {
-        let mut damage = std::mem::take(&mut self.damage_taken);
+        self.take_damage_taken_for(|_| true)
+    }
+
+    pub fn take_damage_taken_for(
+        &mut self,
+        mut include: impl FnMut(i64) -> bool,
+    ) -> Vec<(i64, i32)> {
         self.order
             .iter()
-            .filter_map(|uid| damage.remove(uid).map(|amount| (*uid, amount)))
+            .copied()
+            .filter(|&uid| include(uid))
+            .filter_map(|uid| self.damage_taken.remove(&uid).map(|amount| (uid, amount)))
             .collect()
     }
 

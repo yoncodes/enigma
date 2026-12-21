@@ -15,10 +15,11 @@ const ORIGIN: CommandOrigin = CommandOrigin {
     key: DefinitionKey::new(1, "DamageHealSettlement"),
 };
 
-pub fn take_settlement_rule_ops(managers: &mut BattleManagers) -> Vec<RuleOp> {
-    managers
+pub fn take_settlement_rule_ops(managers: &mut BattleManagers, team: i32) -> Vec<RuleOp> {
+    let damage_taken = managers
         .hp
-        .take_damage_taken()
+        .take_damage_taken_for(|uid| managers.entity.team_type(uid) == Some(team));
+    damage_taken
         .into_iter()
         .filter_map(|(target_uid, damage)| {
             let rate = managers
@@ -74,7 +75,7 @@ mod tests {
         assert_eq!(managers.hp.absorb_shield(10, 600).unwrap().absorbed, 600);
         assert_eq!(managers.hp.lose(10, 50, 0, None).unwrap().delta, -50);
 
-        let ops = take_settlement_rule_ops(&mut managers);
+        let ops = take_settlement_rule_ops(&mut managers, 1);
         assert!(matches!(
             ops.as_slice(),
             [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
@@ -85,6 +86,68 @@ mod tests {
                 }
             )))]
         ));
-        assert!(take_settlement_rule_ops(&mut managers).is_empty());
+        assert!(take_settlement_rule_ops(&mut managers, 1).is_empty());
+    }
+
+    #[test]
+    fn damage_heal_settlement_drains_only_the_starting_side() {
+        let entity = |uid| FightEntityInfo {
+            uid: Some(uid),
+            current_hp: Some(500),
+            attr: Some(HeroAttribute {
+                hp: Some(1_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![entity(10)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-4)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        for uid in [10, -4] {
+            managers.attribute.override_sp(
+                uid,
+                &HeroSpAttribute {
+                    revive: Some(100),
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(managers.hp.lose(10, 200, 0, None).unwrap().delta, -200);
+        assert_eq!(managers.hp.lose(-4, 300, 0, None).unwrap().delta, -300);
+
+        let defender_ops = take_settlement_rule_ops(&mut managers, 2);
+        assert!(matches!(
+            defender_ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
+                HpHeal {
+                    target_uid: -4,
+                    amount: 30,
+                    ..
+                }
+            )))]
+        ));
+        assert!(take_settlement_rule_ops(&mut managers, 2).is_empty());
+
+        let attacker_ops = take_settlement_rule_ops(&mut managers, 1);
+        assert!(matches!(
+            attacker_ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
+                HpHeal {
+                    target_uid: 10,
+                    amount: 20,
+                    ..
+                }
+            )))]
+        ));
+        assert!(take_settlement_rule_ops(&mut managers, 1).is_empty());
     }
 }
