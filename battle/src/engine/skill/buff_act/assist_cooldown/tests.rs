@@ -163,3 +163,17 @@ fn phase(source_uid: i64, card_index: i32) -> BattleEvent {
         buff_additions: Default::default(),
     })
 }
+
+#[test]
+fn change_assist_boss_skill_cd_emits_none_marker_only_on_add() {
+    use crate::engine::skill::buff_act::wire::{WirePhase, find as find_wire};
+
+    let wire = find_wire(867, "ChangeAssistBossSkillCd")
+        .expect("registered wire definition for ChangeAssistBossSkillCd");
+    assert_eq!(
+        wire.markers(WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(wire.markers(WirePhase::Static).is_empty());
+    assert!(wire.markers(WirePhase::Refresh).is_empty());
+}
