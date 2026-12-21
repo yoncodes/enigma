@@ -356,6 +356,13 @@ async fn weekwalk_v2_start_settle_reset_pop_rule_and_recommend_route_end_to_end(
         panic!("Lucidscape victory did not push EndDungeon");
     };
     let CommandPacket::Push {
+        cmd_id: CmdId::UpdateAchievementPushCmd,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("Lucidscape victory did not push achievement progress");
+    };
+    let CommandPacket::Push {
         cmd_id: CmdId::FightEndFightPushCmd,
         ..
     } = packets.recv().await.unwrap()

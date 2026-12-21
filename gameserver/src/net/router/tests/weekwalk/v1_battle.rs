@@ -156,6 +156,13 @@ async fn fight_end_victory_advances_weekwalk() {
     assert_eq!(end_dungeon.episode_id, Some(90101));
     assert_eq!(end_dungeon.star, Some(2));
     let CommandPacket::Push {
+        cmd_id: CmdId::UpdateAchievementPushCmd,
+        ..
+    } = packets.recv().await.unwrap()
+    else {
+        panic!("Weekwalk victory did not push achievement progress");
+    };
+    let CommandPacket::Push {
         cmd_id: CmdId::FightEndFightPushCmd,
         ..
     } = packets.recv().await.unwrap()

@@ -274,6 +274,52 @@ async fn achievement_red_dot_uses_remaining_new_categories() {
 }
 
 #[tokio::test]
+async fn achievement_red_dot_ignores_hidden_game_center_category() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (2, 'red-dot-hidden', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let hidden_task_id = config::configs::get()
+        .achievement_task
+        .iter()
+        .find(|task| database::db::game::achievements::is_hidden_achievement_task(task.id))
+        .unwrap()
+        .id;
+    sqlx::query(
+        "INSERT INTO user_achievements
+         (user_id, achievement_id, progress, has_finish, is_new, finish_time, created_at, updated_at)
+         VALUES (2, ?, 1, 1, 1, 1, 1, 1)",
+    )
+    .bind(hidden_task_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let manager = super::RedDotManager::new(2);
+    let reply = manager
+        .infos(&pool, vec![RedDotId::AchievementFinish.id()])
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            reply.red_dot_infos[0].infos[0].id,
+            reply.red_dot_infos[0].infos[0].value
+        ),
+        (0, 0)
+    );
+}
+
+#[tokio::test]
 async fn act233_red_dots_follow_claimable_tasks_and_bonus_state() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);

@@ -3,6 +3,7 @@ use crate::{
     net::{context::ConnectionContext, packet::ClientPacket},
     util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use prost::Message;
 use sonettobuf::{
     CmdId, FinishNecrologistStoryModeReply, FinishNecrologistStoryModeRequest, GetHeroStoryRequest,
@@ -120,6 +121,8 @@ pub async fn on_finish_hero_story_plot(
         )
         .await?;
     task_events::notify(ctx, player_id, event).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroStory)
+        .await?;
     ctx.send_reply(CmdId::HeroStoryPlotFinishCmd, reply, 0, req.up_tag)
         .await
 }

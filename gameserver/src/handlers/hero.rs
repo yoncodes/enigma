@@ -3,6 +3,7 @@ use crate::{
     net::{context::ConnectionContext, packet::ClientPacket},
     util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use logic::task::TaskEvent;
 use prost::Message;
 use sonettobuf::{
@@ -363,6 +364,8 @@ pub async fn on_hero_level_up(
         },
     )
     .await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroProgress)
+        .await?;
     ctx.send_reply(CmdId::HeroLevelUpCmd, reply, 0, req.up_tag)
         .await
 }
@@ -380,6 +383,8 @@ pub async fn on_hero_rank_up(
 
     push::send_cost_pushes(ctx, player_id, consumed.item_ids, consumed.currency_ids).await?;
     push::send_hero_updates(ctx, player_id, vec![hero_info]).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroProgress)
+        .await?;
     ctx.send_reply(CmdId::HeroRankUpCmd, reply, 0, req.up_tag)
         .await
 }

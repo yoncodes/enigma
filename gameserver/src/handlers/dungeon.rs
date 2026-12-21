@@ -8,6 +8,7 @@ use crate::{
     util::{push, task_events},
 };
 use config::configs;
+use database::db::game::achievements::AchievementSnapshotScope;
 use logic::{task::TaskEvent, types::material_get_approach::MaterialGetApproach};
 use prost::Message;
 use sonettobuf::{
@@ -195,7 +196,9 @@ pub async fn on_map_element(
     }
     ctx.send_reply(CmdId::MapElementCmd, completion.reply, 0, req.up_tag)
         .await?;
-    push::send_dungeon_map_progression(ctx, player_id).await
+    push::send_dungeon_map_progression(ctx, player_id).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::MapElement)
+        .await
 }
 
 pub async fn on_get_map_element_record(
@@ -676,10 +679,12 @@ pub async fn on_fight_end_fight(
     let mut weekwalk_update = None;
     let mut weekwalk_v2_update = None;
     let mut weekwalk_v2_fail_settle = None;
+    let mut tower_victory = false;
     if let Some(active) = active.as_ref() {
         let is_abort = msg.is_abort.unwrap_or(false);
         let compose_handled = tower_compose::matches_battle(active);
         let won = active.is_victory();
+        tower_victory = !is_abort && won && active.tower_type.is_some();
         let act229_star = if !is_abort && won && active.act229_context.is_some() {
             Some(active.star()?)
         } else {
@@ -751,18 +756,34 @@ pub async fn on_fight_end_fight(
             .await?;
         ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
             .await?;
+        task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Act128)
+            .await?;
     }
     if let Some(finish) = act229_finish {
         ctx.notify(CmdId::Act229BattleFinishPushCmd, finish).await?;
+        task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Act229)
+            .await?;
     }
     if let Some((update, tasks, end_dungeon)) = weekwalk_update {
         ctx.notify(CmdId::WeekwalkInfoUpdatePushCmd, update).await?;
         task_events::notify_tasks(ctx, tasks).await?;
         ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
             .await?;
+        task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Weekwalk)
+            .await?;
     }
     if let Some((settlement, end_dungeon)) = weekwalk_v2_update {
         send_weekwalk_v2_victory(ctx, settlement, Some(end_dungeon)).await?;
+        task_events::sync_snapshot_achievements(
+            ctx,
+            player_id,
+            AchievementSnapshotScope::WeekwalkV2,
+        )
+        .await?;
+    }
+    if tower_victory {
+        task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Tower)
+            .await?;
     }
     if let Some(fail_settle) = weekwalk_v2_fail_settle {
         ctx.notify(CmdId::WeekwalkVer2FightSettlePushCmd, fail_settle)
@@ -891,6 +912,12 @@ pub async fn on_dungeon_end_dungeon(
                     .await?;
                 ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
                     .await?;
+                task_events::sync_snapshot_achievements(
+                    ctx,
+                    player_id,
+                    AchievementSnapshotScope::Act128,
+                )
+                .await?;
             }
             push::send_end_fight_push(ctx, dungeon::completed_end_fight(active)).await?;
         }
@@ -1209,7 +1236,8 @@ pub(crate) async fn send_completed_dungeon(
     )
     .await?;
     send_dungeon_settlement(ctx, player_id, settlement).await?;
-    task_events::notify(ctx, player_id, TaskEvent::EpisodeFinish { episode_id }).await
+    task_events::notify(ctx, player_id, TaskEvent::EpisodeFinish { episode_id }).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Dungeon).await
 }
 
 async fn notify_dungeon_pass_tasks(

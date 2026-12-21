@@ -436,10 +436,9 @@ async fn apply_achievement_finish_red_dot(
                 .achievement_task
                 .get(achievement.achievement_id)?
                 .achievement_id;
-            tables
-                .achievement
-                .get(achievement_id)
-                .map(|achievement| achievement.category)
+            let config = tables.achievement.get(achievement_id)?;
+            (config.category != achievements::HIDDEN_ACHIEVEMENT_CATEGORY)
+                .then_some(config.category)
         })
         .collect::<BTreeSet<_>>();
     let group = get_or_add_group(reply, RedDotId::AchievementFinish.id(), true);

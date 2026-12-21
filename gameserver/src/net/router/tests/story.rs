@@ -35,7 +35,7 @@ async fn hero_story_unlock_routes_cost_push_before_reply() {
     .unwrap();
 
     let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
-    let (outbound, mut packets) = mpsc::channel(4);
+    let (outbound, mut packets) = mpsc::channel(16);
     let mut ctx = ConnectionContext::new(outbound, state);
     ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
 
@@ -131,7 +131,7 @@ async fn hero_story_plot_finish_routes_task_update_before_reply() {
     .unwrap();
 
     let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
-    let (outbound, mut packets) = mpsc::channel(4);
+    let (outbound, mut packets) = mpsc::channel(16);
     let mut ctx = ConnectionContext::new(outbound, state);
     ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
 
@@ -169,6 +169,26 @@ async fn hero_story_plot_finish_routes_task_update_before_reply() {
     let achievement = UpdateAchievementPush::decode(&*body).unwrap();
     assert_eq!(achievement.infos[0].id, Some(41250701));
     assert_eq!(achievement.infos[0].progress, Some(1));
+    assert_eq!(achievement.infos[0].has_finish, Some(true));
+
+    let CommandPacket::Push { cmd_id, body, .. } = packets.try_recv().unwrap() else {
+        panic!("Hero story plot finish did not emit a player card push");
+    };
+    assert_eq!(cmd_id, CmdId::PlayerCardInfoPushCmd);
+    let card_push = sonettobuf::PlayerCardInfoPush::decode(&*body).unwrap();
+    assert_eq!(
+        card_push.player_card_info.unwrap().achievement_count,
+        Some(1)
+    );
+
+    let CommandPacket::Push { cmd_id, body, .. } = packets.try_recv().unwrap() else {
+        panic!("Hero story plot finish did not emit an achievement red dot push");
+    };
+    assert_eq!(cmd_id, CmdId::UpdateRedDotPushCmd);
+    let red_dot = sonettobuf::UpdateRedDotPush::decode(&*body).unwrap();
+    assert!(red_dot.red_dot_infos.iter().any(|group| {
+        group.define_id == crate::types::red_dot_id::RedDotId::AchievementFinish.id()
+    }));
 
     let CommandPacket::Reply {
         cmd_id,

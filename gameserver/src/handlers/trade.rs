@@ -2,8 +2,9 @@ use crate::{
     error::AppError,
     net::{context::ConnectionContext, packet::ClientPacket},
     types::material_get_approach::MaterialGetApproach,
-    util::push,
+    util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use prost::Message;
 use sonettobuf::{
     CmdId, GetOrderInfoRequest, GetTradeSupportBonusRequest, GetTradeTaskExtraBonusRequest,
@@ -105,5 +106,6 @@ pub async fn on_trade_level_up(
         claim.material_changes,
         Some(MaterialGetApproach::Task),
     )
-    .await
+    .await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Trade).await
 }
