@@ -20,6 +20,12 @@ use std::collections::BTreeMap;
 
 #[repr(i32)]
 enum ItemSubType {
+    InsightMaterial = 11,
+    ResonanceMaterial = 12,
+    SpecifiedGift = 48,
+    RandomGift = 49,
+    CommonGift = 50,
+    OptionalGift = 53,
     DestinyStone = 64,
     EquipmentLevelUp = 84,
     NewDestinyStone = 86,
@@ -52,8 +58,8 @@ use currency::*;
 use item::item_rewards;
 use item::*;
 use item_effect::{
-    convert_maxed_destiny_stone_item, target_item_rewards, use_destiny_stone_item,
-    use_equipment_level_item,
+    convert_maxed_destiny_stone_item, optional_gift_rewards, random_gift_rewards,
+    target_item_rewards, use_destiny_stone_item, use_equipment_level_item,
 };
 use power::*;
 

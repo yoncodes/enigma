@@ -51,6 +51,129 @@ fn raw_hero_selector_uses_target_id_as_hero() {
 }
 
 #[test]
+fn insight_packages_roll_configured_materials_for_each_tier() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let tables = config::configs::get();
+
+    for (package_id, expected_rare) in [
+        (491003, 1),
+        (491004, 2),
+        (491007, 3),
+        (491010, 4),
+        (491011, 5),
+    ] {
+        let rewards = item_rewards(package_id, 12, Some(0)).unwrap();
+        let total: i32 = rewards.items.iter().map(|(_, count)| *count).sum();
+        assert_eq!(total, 12, "package {package_id}");
+        for &(item_id, count) in &rewards.items {
+            assert!(count > 0);
+            let item = tables.item.get(item_id as i32).unwrap();
+            assert_eq!(item.sub_type, 11);
+            assert_eq!(item.rare, expected_rare);
+            assert!(!(115_000..116_000).contains(&item.id));
+        }
+    }
+
+    let crystal = item_rewards(491005, 5, Some(0)).unwrap();
+    assert_eq!(crystal.items.iter().map(|(_, c)| *c).sum::<i32>(), 5);
+    for &(item_id, _) in &crystal.items {
+        let item = tables.item.get(item_id as i32).unwrap();
+        assert_eq!(item.sub_type, 12);
+        assert_eq!(item.rare, 5);
+    }
+
+    assert_eq!(
+        item_rewards(501016, 2, Some(0)).unwrap().currencies,
+        vec![(3, 200_000)]
+    );
+    assert_eq!(
+        item_rewards(501013, 2, Some(0)).unwrap().currencies,
+        vec![(3, 1_000_000)]
+    );
+    assert_eq!(
+        item_rewards(501014, 3, Some(0)).unwrap().currencies,
+        vec![(5, 300_000)]
+    );
+    assert_eq!(
+        item_rewards(501015, 2, Some(0)).unwrap().currencies,
+        vec![(5, 1_000_000)]
+    );
+    assert!(item_rewards(491008, 1, Some(0)).is_err());
+}
+
+#[test]
+fn common_and_optional_gifts_grant_all_or_validated_choices() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+
+    let common = item_rewards(501001, 2, Some(0)).unwrap();
+    assert_eq!(common.items.len(), 5);
+    assert!(common.items.iter().all(|(_, count)| *count == 2));
+
+    let exquisite = item_rewards(510010, 3, Some(111104)).unwrap();
+    assert_eq!(exquisite.items, vec![(111104, 3)]);
+    assert!(item_rewards(510010, 1, Some(115013)).is_err());
+    assert!(item_rewards(510010, 1, Some(140001)).is_err());
+    assert!(item_rewards(510010, 1, Some(0)).is_err());
+
+    let mystical = item_rewards(530001, 2, Some(111006)).unwrap();
+    assert_eq!(mystical.items, vec![(111006, 2)]);
+    assert!(item_rewards(530001, 1, Some(111104)).is_err());
+}
+
+#[tokio::test]
+async fn use_insight_package_consumes_package_and_persists_rolled_materials() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (33, 'insight-pkg', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (33, 491010, 4)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (_, changed, consumed, material_changes) = use_items(
+        &pool,
+        33,
+        vec![M2qEntry {
+            material_id: Some(491010),
+            quantity: Some(3),
+            ..Default::default()
+        }],
+        Some(0),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(consumed, vec![491010]);
+    assert!(!changed.item_ids.is_empty());
+    assert!(!changed.item_ids.contains(&0));
+    let total_gained: i32 = material_changes.iter().map(|(_, _, qty)| *qty).sum();
+    assert_eq!(total_gained, 3);
+
+    let remaining: i32 =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = 33 AND item_id = 491010")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(remaining, 1);
+
+    let zero_rows: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE user_id = 33 AND item_id = 0")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(zero_rows, 0);
+}
+
+#[test]
 fn item_expiry_uses_server_local_time_and_preserves_unknown_values() {
     let expiry = 1_786_615_199_000;
 

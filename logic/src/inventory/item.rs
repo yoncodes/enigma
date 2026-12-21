@@ -228,46 +228,32 @@ pub(super) fn item_rewards(
         .get(item_id)
         .ok_or(AppError::InvalidRequest)?;
 
-    let mut rewards =
-        if item.sub_type == ItemSubType::EquipmentLevelUp as i32 && target_id == Some(0) {
-            reward::parse(&item.effect)
-        } else if let Some(target_id) = target_id {
-            target_item_rewards(&item.effect, target_id as i32).unwrap_or_else(|| {
-                let mut selected = reward::RewardSet::default();
-                selected.items.push((target_id as u32, 1));
-                selected
-            })
-        } else {
-            reward::parse(&item.effect)
-        };
+    if item.sub_type == ItemSubType::RandomGift as i32 {
+        return random_gift_rewards(item, quantity);
+    }
 
-    for (_, amount) in rewards.items.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.currencies.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.block_packages.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.heroes.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.equips.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.power_items.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.room_buildings.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.special_blocks.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.insight_items.iter_mut() {
-        *amount *= quantity;
-    }
+    let mut rewards = if item.sub_type == ItemSubType::CommonGift as i32
+        || (item.sub_type == ItemSubType::EquipmentLevelUp as i32 && target_id == Some(0))
+    {
+        reward::parse(&item.effect)
+    } else if item.sub_type == ItemSubType::OptionalGift as i32 {
+        optional_gift_rewards(item, target_id)?
+    } else if item.sub_type == ItemSubType::SpecifiedGift as i32 {
+        let target_id = target_id.ok_or(AppError::InvalidRequest)?;
+        target_item_rewards(&item.effect, target_id as i32).ok_or(AppError::InvalidRequest)?
+    } else if let Some(target_id) = target_id {
+        if let Some(selected) = target_item_rewards(&item.effect, target_id as i32) {
+            selected
+        } else if target_id == 0 {
+            reward::parse(&item.effect)
+        } else {
+            return Err(AppError::InvalidRequest);
+        }
+    } else {
+        reward::parse(&item.effect)
+    };
+
+    item_effect::scale_reward_set(&mut rewards, quantity);
 
     if rewards.is_empty() {
         Err(AppError::InvalidRequest)

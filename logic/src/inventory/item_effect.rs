@@ -1,4 +1,6 @@
 use super::*;
+use rand::Rng;
+use std::collections::BTreeMap;
 
 struct DestinyStoneItemEffect {
     target_rank: i32,
@@ -226,6 +228,173 @@ fn equipment_level_item_allows(effect: &str, equip: &config::equip::Equip) -> bo
             parts.any(|part| part.parse::<i32>().ok() == Some(equip.id))
         }
         _ => false,
+    }
+}
+
+pub(super) fn random_gift_rewards(
+    item: &config::item::Item,
+    quantity: i32,
+) -> Result<reward::RewardSet, AppError> {
+    if quantity <= 0 {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let bonus_id = item
+        .effect
+        .trim()
+        .parse::<i32>()
+        .map_err(|_| AppError::InvalidRequest)?;
+
+    match bonus_id {
+        1_001_003 | 1_001_004 | 1_001_006 | 1_001_007 | 1_001_008 => {
+            let mut pool: Vec<u32> = config::configs::get()
+                .item
+                .iter()
+                .filter(|row| {
+                    row.sub_type == ItemSubType::InsightMaterial as i32
+                        && row.rare == item.rare
+                        && !(115_000..116_000).contains(&row.id)
+                })
+                .map(|row| row.id as u32)
+                .collect();
+            pool.sort_unstable();
+            roll_random_items(&pool, quantity)
+        }
+        1_001_005 => {
+            let mut pool: Vec<u32> = config::configs::get()
+                .item
+                .iter()
+                .filter(|row| {
+                    row.sub_type == ItemSubType::ResonanceMaterial as i32 && row.rare == item.rare
+                })
+                .map(|row| row.id as u32)
+                .collect();
+            pool.sort_unstable();
+            roll_random_items(&pool, quantity)
+        }
+        1_001_009 => fixed_currency_reward(3, 100_000, quantity),
+        1_001_010 => fixed_currency_reward(3, 500_000, quantity),
+        1_001_011 => fixed_currency_reward(5, 100_000, quantity),
+        1_001_012 => fixed_currency_reward(5, 500_000, quantity),
+        _ => {
+            let bonus = config::configs::get()
+                .bonus
+                .get(bonus_id)
+                .ok_or(AppError::InvalidRequest)?;
+            let mut rewards = reward::parse(&bonus.fix_bonus);
+            if rewards.is_empty() {
+                return Err(AppError::InvalidRequest);
+            }
+            scale_reward_set(&mut rewards, quantity);
+            Ok(rewards)
+        }
+    }
+}
+
+fn roll_random_items(pool: &[u32], quantity: i32) -> Result<reward::RewardSet, AppError> {
+    if pool.is_empty() || quantity <= 0 {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let mut rng = rand::rng();
+    let mut counts = BTreeMap::<u32, i32>::new();
+    for _ in 0..quantity {
+        let picked = pool[rng.random_range(0..pool.len())];
+        *counts.entry(picked).or_default() += 1;
+    }
+
+    Ok(reward::RewardSet {
+        items: counts.into_iter().collect(),
+        ..Default::default()
+    })
+}
+
+fn fixed_currency_reward(
+    currency_id: i32,
+    unit_amount: i32,
+    quantity: i32,
+) -> Result<reward::RewardSet, AppError> {
+    let total = unit_amount
+        .checked_mul(quantity)
+        .ok_or(AppError::InvalidRequest)?;
+    Ok(reward::RewardSet {
+        currencies: vec![(currency_id, total)],
+        ..Default::default()
+    })
+}
+
+pub(super) fn optional_gift_rewards(
+    item: &config::item::Item,
+    target_id: Option<u64>,
+) -> Result<reward::RewardSet, AppError> {
+    let target_id = target_id
+        .filter(|id| *id != 0)
+        .and_then(|id| i32::try_from(id).ok())
+        .ok_or(AppError::InvalidRequest)?;
+
+    let mut segments = item.effect.trim().split('|');
+    let spec = segments.next().ok_or(AppError::InvalidRequest)?.trim();
+    let mut spec_parts = spec.split('#');
+    let material_sub_type = spec_parts
+        .next()
+        .and_then(|part| part.trim().parse::<i32>().ok())
+        .ok_or(AppError::InvalidRequest)?;
+    let target_rare = spec_parts
+        .next()
+        .and_then(|part| part.trim().parse::<i32>().ok())
+        .unwrap_or(item.rare);
+    let ignored: Vec<i32> = segments
+        .next()
+        .unwrap_or_default()
+        .split('#')
+        .filter_map(|part| part.trim().parse::<i32>().ok())
+        .collect();
+
+    if ignored.contains(&target_id) {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let target = config::configs::get()
+        .item
+        .get(target_id)
+        .ok_or(AppError::InvalidRequest)?;
+    if target.sub_type != material_sub_type || target.rare != target_rare {
+        return Err(AppError::InvalidRequest);
+    }
+
+    Ok(reward::RewardSet {
+        items: vec![(target_id as u32, 1)],
+        ..Default::default()
+    })
+}
+
+pub(super) fn scale_reward_set(rewards: &mut reward::RewardSet, quantity: i32) {
+    for (_, amount) in rewards.items.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.currencies.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.block_packages.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.heroes.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.equips.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.power_items.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.room_buildings.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.special_blocks.iter_mut() {
+        *amount *= quantity;
+    }
+    for (_, amount) in rewards.insight_items.iter_mut() {
+        *amount *= quantity;
     }
 }
 
