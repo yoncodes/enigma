@@ -71,6 +71,14 @@ pub fn opening_determinism(
     determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));
     determinism.replace_card_energy_allocations(card_energy_allocations(round));
     determinism.replace_clue_positions(clue_positions(round));
+    let (hidden, additional, indirect_heals) = crit_choices(game_data, round);
+    for ((skill_id, source_uid), crit) in hidden {
+        determinism.enqueue_hidden_crits(skill_id, source_uid, [crit]);
+    }
+    for ((skill_id, source_uid, target_uid), crit) in additional {
+        determinism.enqueue_additional_crits(skill_id, source_uid, target_uid, [crit]);
+    }
+    determinism.enqueue_indirect_heal_crits(indirect_heals);
     let draws = round
         .team_a_cards1
         .iter()

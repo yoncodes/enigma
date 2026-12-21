@@ -16,6 +16,21 @@ fn normalizes_target_counts() {
 }
 
 #[test]
+fn resolves_assist_boss_ex_attributes_from_tower_assist_attribute() {
+    crate::test_support::init_config();
+    let catalog = BattleCatalog::new(crate::test_support::game_data());
+
+    let ex = catalog
+        .assist_boss_ex_attributes(3, Some(5), 180)
+        .expect("configured tower assist boss row");
+    assert_eq!(ex.crit_rate, 289);
+    assert_eq!(ex.crit_dmg, 1300);
+
+    assert_eq!(catalog.assist_boss_ex_attributes(3, Some(5), 0), None);
+    assert_eq!(catalog.assist_boss_ex_attributes(3, Some(2), 180), None);
+}
+
+#[test]
 fn normalizes_summoned_unique_skills() {
     crate::test_support::init_config();
     let catalog = BattleCatalog::new(crate::test_support::game_data());

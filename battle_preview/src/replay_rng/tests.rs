@@ -1017,3 +1017,40 @@ fn damage_real_lost_life_crit_rolls_are_collected_as_hidden_crits() {
     assert!(additional.is_empty());
     assert!(indirect_heals.is_empty());
 }
+
+#[test]
+fn opening_determinism_seeds_opening_round_crit_outcomes() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let _ = config::configs::init("data");
+    let fight = Fight {
+        battle_id: Some(9000431),
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(123100161),
+            from_id: Some(-1),
+            act_effect: vec![
+                sonettobuf::ActEffect {
+                    effect_type: Some(EffectType::Crit as i32),
+                    target_id: Some(-2),
+                    config_effect: Some(-1),
+                    ..Default::default()
+                },
+                sonettobuf::ActEffect {
+                    effect_type: Some(EffectType::Damage as i32),
+                    target_id: Some(-3),
+                    config_effect: Some(-1),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut determinism = opening_determinism(config::configs::get(), &fight, &round).unwrap();
+    assert!(determinism.roll_hidden_crit(123100161, -1, -2, 0));
+    assert!(!determinism.roll_hidden_crit(123100161, -1, -3, 1000));
+}

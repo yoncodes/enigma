@@ -245,7 +245,7 @@ impl TargetPool {
                 ));
                 pool.virtual_entities
                     .extend(team.assist_boss.as_ref().and_then(|entity| {
-                        TargetEntity::from_fight_entity_with_catalog(catalog, entity)
+                        TargetEntity::from_assist_boss_with_catalog(catalog, entity, team)
                     }));
             }
             pool.attacker_all = alive_uids(
@@ -276,7 +276,7 @@ impl TargetPool {
                 ));
                 pool.virtual_entities
                     .extend(team.assist_boss.as_ref().and_then(|entity| {
-                        TargetEntity::from_fight_entity_with_catalog(catalog, entity)
+                        TargetEntity::from_assist_boss_with_catalog(catalog, entity, team)
                     }));
             }
             pool.defender_all = alive_uids(
@@ -797,6 +797,22 @@ impl TargetEntity {
         })
     }
 
+    pub(crate) fn from_assist_boss_with_catalog(
+        catalog: crate::catalog::BattleCatalog,
+        entity: &FightEntityInfo,
+        team: &FightTeam,
+    ) -> Option<Self> {
+        let mut target = Self::from_fight_entity_with_catalog(catalog, entity)?;
+        let team_level = assist_boss_team_level(team);
+        if let Some(ex) =
+            catalog.assist_boss_ex_attributes(target.model_id, entity.entity_type, team_level)
+        {
+            target.crit_rate = ex.crit_rate;
+            target.crit_dmg = ex.crit_dmg;
+        }
+        Some(target)
+    }
+
     pub(super) fn is_combatant_sp_supporter(&self) -> bool {
         !self.skill_group1.is_empty() || !self.skill_group2.is_empty()
     }
@@ -853,6 +869,17 @@ impl TargetEntity {
             .iter()
             .any(|career| other.careers.contains(career))
     }
+}
+
+fn assist_boss_team_level(team: &FightTeam) -> i32 {
+    if team.entitys.is_empty() {
+        return 0;
+    }
+    team.entitys
+        .iter()
+        .filter_map(|entity| entity.level)
+        .sum::<i32>()
+        / team.entitys.len() as i32
 }
 
 #[cfg(test)]

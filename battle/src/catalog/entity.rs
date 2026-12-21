@@ -257,6 +257,26 @@ impl BattleCatalog {
             .unwrap_or(fallback)
     }
 
+    pub(crate) fn assist_boss_ex_attributes(
+        self,
+        model_id: i32,
+        entity_type: Option<i32>,
+        team_level: i32,
+    ) -> Option<EntityExAttributes> {
+        if entity_type != Some(5) || team_level <= 0 {
+            return None;
+        }
+        self.game_data
+            .tower_assist_attribute
+            .iter()
+            .find(|row| row.boss_id == model_id && row.team_level == team_level)
+            .map(|row| EntityExAttributes {
+                crit_rate: row.cri,
+                crit_dmg: row.cri_dmg,
+                ..EntityExAttributes::default()
+            })
+    }
+
     pub(crate) fn entity_ex_attributes(
         self,
         model_id: i32,
