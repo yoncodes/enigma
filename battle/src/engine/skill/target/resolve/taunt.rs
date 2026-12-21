@@ -100,6 +100,9 @@ pub(crate) fn preserves_selected_frame_target(
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
+    if pool.entity(selected_uid).is_none() {
+        return false;
+    }
     matches!(
         target_rule(code),
         Some(
