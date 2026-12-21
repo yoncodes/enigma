@@ -86,14 +86,17 @@ fn read_value(params: &str, act_id: i32) -> Option<i32> {
         Some(rest) => (true, rest),
         None => (false, percent),
     };
-    let (whole, tenth) = unsigned.split_once('.')?;
-    let [digit @ b'0'..=b'9'] = tenth.as_bytes() else {
+    let (whole, frac) = unsigned.split_once('.')?;
+    if frac.is_empty() || !frac.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
-    };
+    }
     let whole = whole.parse::<i32>().ok().filter(|n| *n >= 0)?;
+    let tenths = i32::from(frac.as_bytes()[0] - b'0');
+    let round_up = i32::from(frac.as_bytes().get(1).is_some_and(|&digit| digit >= b'5'));
     let magnitude = whole
         .checked_mul(10)?
-        .checked_add(i32::from(*digit - b'0'))?;
+        .checked_add(tenths)?
+        .checked_add(round_up)?;
     Some(if negative { -magnitude } else { magnitude })
 }
 

@@ -139,7 +139,7 @@ fn layer_scaled_magnitude(
             Some((BuffStatus::StatsUp, attribute, value))
         }
         BuffStatus::StatsDown if per_layer < 0 && value <= 0 => {
-            Some((BuffStatus::StatsDown, attribute, value.saturating_neg()))
+            Some((BuffStatus::StatsDown, attribute, value))
         }
         _ => None,
     }

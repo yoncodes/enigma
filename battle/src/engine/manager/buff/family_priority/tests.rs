@@ -236,3 +236,92 @@ fn modify_attr_by_buff_layer_retains_stronger_and_upgrades_on_stronger_grant() {
     let upgraded = stronger.added.unwrap();
     assert_eq!(upgraded.buff.act_common_params.as_deref(), Some("790#25.0"));
 }
+
+#[test]
+fn static_stats_down_outranks_layer_scaled_stats_down_in_both_directions() {
+    crate::test_support::init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.seed(&sonettobuf::Fight {
+        version: Some(7),
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(4150001),
+                    from_uid: Some(10),
+                    layer: Some(24),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(-3),
+                team_type: Some(2),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(60),
+                    buff_id: Some(304121314),
+                    from_uid: Some(10),
+                    layer: Some(14),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    // Boss holds 14 stacks -> 304131314 snapshots -22.4% Mental DEF.
+    let held_dynamic = manager
+        .add_replacing_excluded(&hp, -3, -3, 304131314, 0)
+        .added
+        .unwrap();
+    assert_eq!(
+        held_dynamic.buff.act_common_params.as_deref(),
+        Some("790#-22.4")
+    );
+
+    // Static 300404 (-20.0% Mental DEF) replaces held 304131314 (-22.4%).
+    let static_grant = manager.add_replacing_excluded(&hp, 10, -3, 300404, 0);
+    assert_eq!(static_grant.removed.len(), 1);
+    assert_eq!(static_grant.removed[0].buff.buff_id, Some(304131314));
+    assert_eq!(
+        static_grant.added.as_ref().and_then(|b| b.buff.buff_id),
+        Some(300404)
+    );
+    assert!(manager.has_buff_id(-3, 300404));
+    assert!(!manager.has_buff_id(-3, 304131314));
+
+    // Held static 300404 (-20.0%) rejects incoming 304131314 (-20.8% at 13 stacks).
+    manager.update(-3, 60, Some(13), None, None).unwrap();
+    let rejected = manager.add_replacing_excluded(&hp, -3, -3, 304131314, 0);
+    assert!(rejected.added.is_none());
+    assert!(rejected.removed.is_empty());
+    assert!(manager.has_buff_id(-3, 300404));
+    assert!(!manager.has_buff_id(-3, 304131314));
+
+    // StatsUp remains unchanged: 30940004 (+60.0%) replaces static 303201411 (+20.0%).
+    assert!(
+        manager
+            .add_replacing_excluded(&hp, 10, 10, 303201411, 0)
+            .added
+            .is_some()
+    );
+    let stats_up_upgrade = manager.add_replacing_excluded(&hp, 10, 10, 30940004, 0);
+    assert_eq!(stats_up_upgrade.removed.len(), 1);
+    assert_eq!(stats_up_upgrade.removed[0].buff.buff_id, Some(303201411));
+    assert_eq!(
+        stats_up_upgrade
+            .added
+            .as_ref()
+            .and_then(|b| b.buff.act_common_params.as_deref()),
+        Some("790#60.0")
+    );
+}

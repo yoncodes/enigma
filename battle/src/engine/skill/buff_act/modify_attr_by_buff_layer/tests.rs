@@ -160,3 +160,13 @@ fn supports_negative_per_layer_and_uncapped_max_layers() {
         -240
     );
 }
+
+#[test]
+fn read_value_parses_multi_digit_wire_decimals() {
+    assert_eq!(read_value("790#-22.400000000000002", 790), Some(-224));
+    assert_eq!(read_value("790#-22.399999999999999", 790), Some(-224));
+    assert_eq!(read_value("790#60.0", 790), Some(600));
+    assert_eq!(read_value("790#87.5", 790), Some(875));
+    assert_eq!(read_value("790#-22.", 790), None);
+    assert_eq!(read_value("790#-22.4a", 790), None);
+}
