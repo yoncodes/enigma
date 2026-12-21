@@ -221,6 +221,30 @@ pub(super) fn record(
             );
         }
     }
+    if let RuleOutcome::Revive(changes) = outcome
+        && let Some(buff_frame) = changes.buff_frame
+        && !changes.buffs.is_empty()
+    {
+        let child = push_child(
+            &mut result.frames,
+            frame_path,
+            FrameOwner::BuffAct {
+                owner_uid: buff_frame.owner_uid,
+                source_uid: buff_frame.source_uid,
+                buff_uid: buff_frame.buff_uid,
+                buff_id: buff_frame.buff_id,
+                key: buff_frame.key,
+            },
+            frame_trigger(trigger),
+        );
+        for buff in &changes.buffs {
+            push_change(
+                &mut result.frames,
+                &child,
+                crate::engine::runtime::change::BattleChange::Buff(Box::new(buff.clone())),
+            );
+        }
+    }
     for (owner, change) in outcome.owned_changes() {
         let nested_owner = match owner {
             crate::engine::skill::behavior::registry::OutputOwner::NestedLifecycleMechanic => {

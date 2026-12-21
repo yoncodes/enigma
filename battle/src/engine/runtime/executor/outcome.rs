@@ -304,18 +304,34 @@ impl RuleOutcome {
             Self::Hp(execution) => hp_changes::committed(execution).collect(),
             Self::HpBatch(changes) => changes.iter().flat_map(hp_changes::committed).collect(),
             Self::Injury(change) => vec![BattleChange::Injury(change.clone())],
-            Self::Revive(changes) => changes
-                .hp
-                .iter()
-                .map(|change| BattleChange::Hp(change.clone()))
-                .chain(
+            Self::Revive(changes) => {
+                if changes.buff_frame.is_some() {
                     changes
-                        .buffs
+                        .activation
+                        .into_iter()
+                        .map(BattleChange::BuffFeatureMarker)
+                        .chain(
+                            changes
+                                .hp
+                                .iter()
+                                .map(|change| BattleChange::Hp(change.clone())),
+                        )
+                        .collect()
+                } else {
+                    changes
+                        .hp
                         .iter()
-                        .cloned()
-                        .map(|change| BattleChange::Buff(Box::new(change))),
-                )
-                .collect(),
+                        .map(|change| BattleChange::Hp(change.clone()))
+                        .chain(
+                            changes
+                                .buffs
+                                .iter()
+                                .cloned()
+                                .map(|change| BattleChange::Buff(Box::new(change))),
+                        )
+                        .collect()
+                }
+            }
             Self::Shield(changes) => vec![BattleChange::Shield(changes.clone())],
             Self::ExPoint(change) => vec![BattleChange::ExPoint(*change)],
             Self::HitMoxieAward(settlement) => settlement

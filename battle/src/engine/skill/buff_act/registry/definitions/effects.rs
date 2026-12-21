@@ -73,7 +73,7 @@ buff_act_definitions! {
         runtime: |context| Some(buff_act::damage_over_time::layered_damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_dot, wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(213, "Dot"), &[], &[EffectType::Dot as i32], &[]));
     (512, "Cure") => Cure,
-        runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::revive::cure_rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(512, "Cure"), &[EffectType::Cure as i32]));
     (849, "AdvancedCure") => AdvancedCure, events: [EventKind::BeAttacked],
         owns_duration: |_| true,
