@@ -663,3 +663,206 @@ fn active_child_skill_enters_the_phase_required_by_an_owner_passive() {
         Some(SkillPhase::AfterDamage)
     );
 }
+
+#[test]
+fn after_damage_use_skill_star_6208_grants_moxie_on_rank_two_and_three() {
+    use crate::engine::{
+        event::payload::BattleEvent,
+        skill::action::{SkillActionEvent, SkillPhase},
+    };
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(1_000),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        passive_skill: vec![61048],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1), entity(11, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    assert!(catalog.issues(61048).is_empty());
+
+    for (source_uid, phase, rank, expected_10, expected_11) in [
+        (10, SkillPhase::AfterDamage, 1, 0, 0),
+        (10, SkillPhase::AfterDamage, 0, 0, 0),
+        (10, SkillPhase::AfterHit, 2, 0, 0),
+        (10, SkillPhase::AfterDamage, 2, 1, 0),
+        (10, SkillPhase::AfterDamage, 3, 2, 0),
+        (11, SkillPhase::AfterDamage, 2, 2, 1),
+    ] {
+        crate::engine::runtime::drain::run_event(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+            BattleEvent::SkillAction(SkillActionEvent {
+                attack_afflatus: Default::default(),
+                trigger: Default::default(),
+                source_uid,
+                card_index: 1,
+                skill_id: 31460113,
+                target_uid: -1,
+                target_uids: vec![-1],
+                attacked_target_uids: vec![-1],
+                phase,
+                skill_slot: 1,
+                is_attack: true,
+                rank,
+                skill_type: 1,
+                effect_tag: 1,
+                assassinate: false,
+                ignore_riposte: false,
+                damage_amount: 100,
+                kill_count: 0,
+                crit_count: 0,
+                guard_break_count: 0,
+                additional_moxie: 0,
+                extra_skill_kind: 0,
+                mode: SkillExecutionMode::Active,
+                teammate_injury_count: 0,
+                teammate_injury_count_not_reset: 0,
+                team_injury_count_round: 0,
+                card_enchants: Vec::new(),
+                buff_additions: Box::default(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(managers.ex_point.get(10), expected_10);
+        assert_eq!(managers.ex_point.get(11), expected_11);
+    }
+}
+
+#[test]
+fn after_damage_use_skill_star_6208_inherits_multi_targets_and_supports_rank_one() {
+    use crate::engine::{
+        event::payload::BattleEvent,
+        skill::action::{SkillActionEvent, SkillPhase},
+    };
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(1_000),
+        ex_point: Some(3),
+        ex_point_max: Some(5),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, vec![1053202037]), entity(11, 1, vec![62010])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, Vec::new()),
+                entity(-2, 2, Vec::new()),
+                entity(-3, 2, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    assert!(catalog.issues(1053202037).is_empty());
+    assert!(catalog.issues(62010).is_empty());
+
+    let dispatch =
+        |managers: &mut BattleManagers, source_uid, target_uids: Vec<i64>, rank, effect_tag| {
+            let target_uid = target_uids[0];
+            crate::engine::runtime::drain::run_event(
+                managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    current_round: 1,
+                    ..Default::default()
+                },
+                BattleEvent::SkillAction(SkillActionEvent {
+                    attack_afflatus: Default::default(),
+                    trigger: Default::default(),
+                    source_uid,
+                    card_index: 1,
+                    skill_id: 31460113,
+                    target_uid,
+                    target_uids,
+                    attacked_target_uids: Vec::new(),
+                    phase: SkillPhase::AfterDamage,
+                    skill_slot: 1,
+                    is_attack: effect_tag == 1,
+                    rank,
+                    skill_type: 1,
+                    effect_tag,
+                    assassinate: false,
+                    ignore_riposte: false,
+                    damage_amount: 0,
+                    kill_count: 0,
+                    crit_count: 0,
+                    guard_break_count: 0,
+                    additional_moxie: 0,
+                    extra_skill_kind: 0,
+                    mode: SkillExecutionMode::Active,
+                    teammate_injury_count: 0,
+                    teammate_injury_count_not_reset: 0,
+                    team_injury_count_round: 0,
+                    card_enchants: Vec::new(),
+                    buff_additions: Box::default(),
+                }),
+            )
+            .unwrap();
+        };
+
+    // Non-matching rank/effect_tag do not inflict Flinch (90101).
+    dispatch(&mut managers, 10, vec![-1, -2, -3], 1, 1);
+    dispatch(&mut managers, 10, vec![-1, -2, -3], 0, 1);
+    dispatch(&mut managers, 10, vec![-1, -2, -3], 3, 4);
+    for uid in [-1, -2, -3] {
+        assert_eq!(managers.buff.buff_id_amount(uid, 90101), 0);
+    }
+
+    // Rank 2 and rank 3 casts with matching effect_tag inflict Flinch on every target_uid.
+    dispatch(&mut managers, 10, vec![-1, -2, -3], 2, 1);
+    for uid in [-1, -2, -3] {
+        assert_eq!(managers.buff.buff_id_amount(uid, 90101), 2);
+    }
+    dispatch(&mut managers, 10, vec![-1, -2, -3], 3, 2);
+    for uid in [-1, -2, -3] {
+        assert_eq!(managers.buff.buff_id_amount(uid, 90101), 5);
+    }
+
+    // Positive rank-1 firing on 62010 (Moxie -1 on 1-star incantation, ignored on rank 2).
+    dispatch(&mut managers, 11, vec![-1], 2, 1);
+    assert_eq!(managers.ex_point.get(11), 3);
+    dispatch(&mut managers, 11, vec![-1], 1, 1);
+    assert_eq!(managers.ex_point.get(11), 2);
+}
