@@ -8,6 +8,7 @@ pub(in super::super) fn run_action_queue_committed(
     submitted_actions: &[QueuedPlayerAction],
 ) -> Result<DrainResult, DrainError> {
     run_action_queue_committed_with_extra_round(battle, queue, selections, submitted_actions, None)
+        .map(|(result, _)| result)
 }
 
 pub(super) fn run_action_queue_committed_with_extra_round(
@@ -16,7 +17,7 @@ pub(super) fn run_action_queue_committed_with_extra_round(
     selections: &selection::Selection,
     submitted_actions: &[QueuedPlayerAction],
     extra_grant: Option<crate::engine::mechanic::extra_round::ExtraRoundGrant>,
-) -> Result<DrainResult, DrainError> {
+) -> Result<(DrainResult, Option<i32>), DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -118,12 +119,12 @@ pub(super) fn run_action_queue_committed_with_extra_round(
         .map(|queued| queued.card_index)
         .fold(reserved_slots, i32::max)
         .saturating_add(1);
-    super::card_ops::push_extra_round_use_card(
+    let extra_round_card_index = super::card_ops::push_extra_round_use_card(
         managers,
         pool,
         extra_grant,
         extra_card_index,
-        &mut result.frames,
+        &mut result,
     );
     append(
         &mut result,
@@ -139,7 +140,7 @@ pub(super) fn run_action_queue_committed_with_extra_round(
             drain::run_command_group(managers, pool, catalog, determinism, context, [op])?,
         );
     }
-    Ok(result)
+    Ok((result, extra_round_card_index))
 }
 
 /// Decodes and executes the player's authoritative queued card actions.

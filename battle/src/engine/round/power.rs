@@ -89,9 +89,9 @@ impl ClothPower {
         composed: usize,
     ) -> i32 {
         match kind {
-            CardChangeKind::Played | CardChangeKind::AssistActionQueued => {
-                self.card_used(current, device)
-            }
+            CardChangeKind::Played
+            | CardChangeKind::AssistActionQueued
+            | CardChangeKind::UseCardQueued => self.card_used(current, device),
             CardChangeKind::Moved => self.card_moved(current),
             CardChangeKind::Refilled | CardChangeKind::Composed if composed > 0 => {
                 self.cards_composed(current, composed)
@@ -160,6 +160,14 @@ mod tests {
         assert_eq!(
             power.after_card_change(20, CardChangeKind::AssistActionQueued, false, 0),
             24
+        );
+        assert_eq!(
+            power.after_card_change(20, CardChangeKind::UseCardQueued, false, 0),
+            24
+        );
+        assert_eq!(
+            power.after_card_change(20, CardChangeKind::UseCardQueued, true, 0),
+            29
         );
     }
 }

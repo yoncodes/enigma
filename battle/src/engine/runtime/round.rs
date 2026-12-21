@@ -183,6 +183,7 @@ impl BattleRuntime {
             drain: player,
             refill_slots,
             next_action_index,
+            extra_round_card_index,
             canceled_plays,
         } = match action_round {
             crate::engine::round::state::ActionRound::AlliedExtra(grant) => {
@@ -220,11 +221,6 @@ impl BattleRuntime {
         .map_err(|error| format!("{error:?}"))?;
         schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &player);
         let ended_by_player = battle_ended(&self.fight, &pool, &self.managers);
-        let canceled_plays = match fight_version {
-            FightVersion::V7 => canceled_plays.as_slice(),
-            FightVersion::V6 => &[],
-        };
-        apply_cloth_power(&mut self.managers, &player, canceled_plays);
         let conduit_context = selected_enemy_target(&commands, &pool)
             .map(
                 |runtime_target_uid| crate::engine::skill::target::TargetContext {
@@ -265,7 +261,6 @@ impl BattleRuntime {
         let card_energy_finalized = impromptu.card_energy_finalized;
         let impromptu = impromptu.drain;
         schedule::sync_cycle_roster(&mut self.fight, &mut self.managers, &mut pool, &impromptu);
-        apply_cloth_power(&mut self.managers, &impromptu, &[]);
         let ended_by_impromptu =
             !ended_before_impromptu && battle_ended(&self.fight, &pool, &self.managers);
         let extra_round_skill = schedule::run_extra_round_skill(
@@ -281,6 +276,18 @@ impl BattleRuntime {
             next_action_index,
         )
         .map_err(|error| format!("{error:?}"))?;
+        let mut player_canceled = match fight_version {
+            FightVersion::V7 => canceled_plays,
+            FightVersion::V6 => Vec::new(),
+        };
+        if fight_version == FightVersion::V7
+            && let Some(card_index) = extra_round_card_index
+            && extra_round_skill.outcomes.is_empty()
+        {
+            player_canceled.push(card_index);
+        }
+        apply_cloth_power(&mut self.managers, &player, &player_canceled);
+        apply_cloth_power(&mut self.managers, &impromptu, &[]);
         let ended_by_extra_action = !extra_round_skill.outcomes.is_empty()
             && battle_ended(&self.fight, &pool, &self.managers);
         self.objectives.record_player_round(
@@ -1038,11 +1045,25 @@ pub(super) fn apply_cloth_power(
             {
                 continue;
             }
+            if changes.kind == crate::engine::manager::card::CardChangeKind::UseCardQueued {
+                let Some(queued) = &changes.queued_use_card else {
+                    continue;
+                };
+                if !Side::Attacker.is(queued.team_type)
+                    || queued.card.uid == Some(crate::engine::manager::emitter::UID)
+                    || canceled_plays.contains(&queued.card_index)
+                {
+                    continue;
+                }
+            }
             let device = match &changes.played {
                 Some(played) if canceled_plays.contains(&played.card_index) => continue,
                 Some(played) => crate::engine::mechanic::card::CardMechanic
                     .is_device_card(managers, &played.card),
-                None => false,
+                None => changes.queued_use_card.as_ref().is_some_and(|queued| {
+                    crate::engine::mechanic::card::CardMechanic
+                        .is_device_card(managers, &queued.card)
+                }),
             };
             let composed = eligible_composition_count(managers, &changes.composed_owners);
             managers

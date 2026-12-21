@@ -7,6 +7,7 @@ pub struct PlayerPhaseResult {
     pub drain: DrainResult,
     pub(crate) refill_slots: RefillSlots,
     pub(crate) next_action_index: i32,
+    pub(crate) extra_round_card_index: Option<i32>,
     pub(crate) canceled_plays: Vec<i32>,
 }
 
