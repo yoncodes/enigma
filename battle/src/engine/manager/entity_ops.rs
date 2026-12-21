@@ -75,9 +75,12 @@ impl BattleManagers {
     pub(crate) fn execute_move_front(
         &mut self,
         command: entity::position::MoveFrontCommand,
-    ) -> Result<entity::position::MoveFrontChanges, entity::position::MoveFrontError> {
+    ) -> Result<Option<entity::position::MoveFrontChanges>, entity::position::MoveFrontError> {
         let changes = self.entity.execute_move_front(command)?;
-        if !changes.displaced.is_empty() {
+        if changes
+            .as_ref()
+            .is_some_and(|changes| !changes.displaced.is_empty())
+        {
             let order = self.entity.ordered_uids().collect::<Vec<_>>();
             self.buff.sync_entity_order(&order);
         }

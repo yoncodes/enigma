@@ -106,6 +106,7 @@ fn move_front_reorders_only_the_target_team() {
             target_uid: 12,
             distance: 99,
         })
+        .unwrap()
         .unwrap();
 
     assert_eq!(

@@ -189,3 +189,53 @@ fn move_back_swaps_living_neighbors_across_an_empty_position() {
     assert_eq!(effects[0].reserve_str.as_deref(), Some("-4#2"));
     assert!(execute(&mut managers).is_empty());
 }
+
+#[test]
+fn move_front_skips_emission_when_target_is_already_at_front_position() {
+    use crate::engine::{
+        manager::entity::position::MoveFrontCommand,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    crate::test_support::init_config();
+    let combatant = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        position: Some(position),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![combatant(10, 1), combatant(11, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut events = EventBus::default();
+    let mut determinism = RoundDeterminism::default();
+    let outcome = execute_rule_op(
+        &mut managers,
+        &mut events,
+        &mut determinism,
+        RuleOp::Command(BattleCommand::MoveFront(MoveFrontCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60061, "MoveFront"),
+            },
+            target_uid: 10,
+            distance: 1,
+        })),
+    )
+    .unwrap();
+
+    assert!(outcome.changes().is_empty());
+    assert!(events.is_empty());
+    assert_eq!(managers.entity.snapshot(10).unwrap().position, Some(1));
+    assert_eq!(managers.entity.snapshot(11).unwrap().position, Some(2));
+}

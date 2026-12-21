@@ -428,7 +428,9 @@ pub(crate) fn execute_rule_op(
             Ok(RuleOutcome::Entity(Box::new(changes)))
         }
         RuleOp::Command(BattleCommand::MoveFront(command)) => {
-            let changes = managers.execute_move_front(command)?;
+            let Some(changes) = managers.execute_move_front(command)? else {
+                return Ok(RuleOutcome::StateChanged);
+            };
             for moved in std::iter::once(&changes.target).chain(&changes.displaced) {
                 if moved.before != moved.after {
                     events.push(BattleEvent::PositionChanged(

@@ -97,7 +97,7 @@ impl EntityManager {
     pub(crate) fn execute_move_front(
         &mut self,
         command: MoveFrontCommand,
-    ) -> Result<MoveFrontChanges, MoveFrontError> {
+    ) -> Result<Option<MoveFrontChanges>, MoveFrontError> {
         if command.distance <= 0 {
             return Err(MoveFrontError::InvalidCommand);
         }
@@ -118,6 +118,9 @@ impl EntityManager {
         }
 
         let after = before.saturating_sub(command.distance).max(1);
+        if after == before {
+            return Ok(None);
+        }
         let mut displaced = self
             .identities
             .iter()
@@ -153,7 +156,7 @@ impl EntityManager {
             self.sync_order_by_position(&moved_uids);
         }
 
-        Ok(MoveFrontChanges {
+        Ok(Some(MoveFrontChanges {
             origin: command.origin,
             target: PositionChange {
                 uid: command.target_uid,
@@ -161,7 +164,7 @@ impl EntityManager {
                 after,
             },
             displaced,
-        })
+        }))
     }
 
     fn sync_order_by_position(&mut self, moved_uids: &[i64]) {
