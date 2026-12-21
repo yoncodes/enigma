@@ -14,10 +14,7 @@ pub(super) async fn use_items(
     ),
     AppError,
 > {
-    if let Some(target_uid) = target_id.filter(|target_id| *target_id != 0) {
-        if entries.len() != 1 {
-            return Err(AppError::InvalidRequest);
-        }
+    if entries.len() == 1 {
         let entry = &entries[0];
         let item_id = entry.material_id.ok_or(AppError::InvalidRequest)?;
         let quantity = entry.quantity.unwrap_or(1);
@@ -25,7 +22,51 @@ pub(super) async fn use_items(
             .item
             .get(item_id as i32)
             .ok_or(AppError::InvalidRequest)?;
-        if item.sub_type == ItemSubType::EquipmentLevelUp as i32 {
+        if matches!(
+            item.sub_type,
+            sub_type
+                if sub_type == ItemSubType::DestinyStone as i32
+                    || sub_type == ItemSubType::NewDestinyStone as i32
+        ) {
+            if quantity != 1 {
+                return Err(AppError::InvalidRequest);
+            }
+            if let Some(target_stone_id) = target_id.filter(|target_id| *target_id != 0) {
+                let hero_id =
+                    use_destiny_stone_item(db, player_id, item_id, target_stone_id, &item.effect)
+                        .await?;
+                let changed = reward::AppliedRewards {
+                    hero_ids: vec![hero_id],
+                    ..Default::default()
+                };
+                return Ok((
+                    UseItemReply {
+                        entry: entries,
+                        target_id,
+                    },
+                    changed,
+                    vec![item_id],
+                    Vec::new(),
+                ));
+            }
+            if item.sub_type == ItemSubType::NewDestinyStone as i32 {
+                let (changed, consumed_items, material_changes) =
+                    convert_maxed_destiny_stone_item(db, player_id, item_id, &item.effect).await?;
+                return Ok((
+                    UseItemReply {
+                        entry: entries,
+                        target_id,
+                    },
+                    changed,
+                    consumed_items,
+                    material_changes,
+                ));
+            }
+            return Err(AppError::InvalidRequest);
+        }
+        if let Some(target_uid) = target_id.filter(|target_id| *target_id != 0)
+            && item.sub_type == ItemSubType::EquipmentLevelUp as i32
+        {
             if quantity != 1 {
                 return Err(AppError::InvalidRequest);
             }
@@ -44,6 +85,23 @@ pub(super) async fn use_items(
                 vec![item_id],
                 Vec::new(),
             ));
+        }
+    } else if target_id.is_some_and(|target_id| target_id != 0) {
+        for entry in &entries {
+            let item_id = entry.material_id.ok_or(AppError::InvalidRequest)?;
+            let item = config::configs::get()
+                .item
+                .get(item_id as i32)
+                .ok_or(AppError::InvalidRequest)?;
+            if matches!(
+                item.sub_type,
+                sub_type
+                    if sub_type == ItemSubType::EquipmentLevelUp as i32
+                        || sub_type == ItemSubType::DestinyStone as i32
+                        || sub_type == ItemSubType::NewDestinyStone as i32
+            ) {
+                return Err(AppError::InvalidRequest);
+            }
         }
     }
 

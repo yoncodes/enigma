@@ -665,3 +665,103 @@ async fn item_snapshots_return_all_power_and_insight_uids_with_active_newest_las
     );
     assert!(changes.power_items[1].uid > changes.power_items[0].uid);
 }
+
+#[tokio::test]
+async fn cocoon_of_myths_37_unlocks_and_maxes_euphoria_and_converts_when_maxed() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (31, 'cocoon-37', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let heroes = UserHeroModel::new(31, pool.clone());
+    heroes.create_hero(3066).await.unwrap();
+    heroes.set_rank_and_level(3066, 4, 150).await.unwrap();
+    heroes.create_hero(3052).await.unwrap();
+    heroes.set_rank_and_level(3052, 4, 150).await.unwrap();
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (31, 644001, 2)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let manager = super::InventoryManager::new(31);
+    let entry = || {
+        vec![sonettobuf::M2qEntry {
+            material_id: Some(644001),
+            quantity: Some(1),
+            time: None,
+        }]
+    };
+
+    // Cannot use Cocoon of Myths - 37 on another hero's stone (e.g. 305201).
+    assert!(
+        manager
+            .use_items(&pool, entry(), Some(305201))
+            .await
+            .is_err()
+    );
+    // Cannot convert before 37 is maxed.
+    assert!(manager.use_items(&pool, entry(), Some(0)).await.is_err());
+
+    // Using 644001 on 306601 consumes 1 item, maxes Euphoria to rank 4 level 10, unlocks and equips 306601.
+    let (reply, changed, consumed, material_changes) = manager
+        .use_items(&pool, entry(), Some(306601))
+        .await
+        .unwrap();
+    assert_eq!(reply.target_id, Some(306601));
+    assert_eq!(changed.hero_ids, vec![3066]);
+    assert_eq!(consumed, vec![644001]);
+    assert!(material_changes.is_empty());
+
+    let updated = heroes.get_hero(3066).await.unwrap();
+    assert_eq!(updated.record.destiny_rank, 4);
+    assert_eq!(updated.record.destiny_level, 10);
+    assert_eq!(updated.record.destiny_stone, 306601);
+    assert!(updated.destiny_stone_unlocks.contains(&306601));
+    assert_eq!(
+        super::UserItemModel::new(31, pool.clone())
+            .get_item(644001)
+            .await
+            .unwrap()
+            .unwrap()
+            .quantity,
+        1
+    );
+
+    // Once 37 is maxed and unlocked, using 644001 with target_id=0 converts it into Cocoon of Myths (642801).
+    let (convert_reply, convert_changed, convert_consumed, convert_materials) =
+        manager.use_items(&pool, entry(), Some(0)).await.unwrap();
+    assert_eq!(convert_reply.target_id, Some(0));
+    assert_eq!(convert_changed.item_ids, vec![642801]);
+    assert_eq!(convert_consumed, vec![644001]);
+    assert_eq!(convert_materials, vec![(1, 642801, 1)]);
+
+    let items = super::UserItemModel::new(31, pool.clone());
+    assert_eq!(items.get_item(644001).await.unwrap().unwrap().quantity, 0);
+    assert_eq!(items.get_item(642801).await.unwrap().unwrap().quantity, 1);
+
+    // Generic Cocoon of Myths (642801) works on any eligible non-ignored stone (e.g. 305201).
+    let (_, generic_changed, generic_consumed, _) = manager
+        .use_items(
+            &pool,
+            vec![sonettobuf::M2qEntry {
+                material_id: Some(642801),
+                quantity: Some(1),
+                time: None,
+            }],
+            Some(305201),
+        )
+        .await
+        .unwrap();
+    assert_eq!(generic_changed.hero_ids, vec![3052]);
+    assert_eq!(generic_consumed, vec![642801]);
+    let hero_3052 = heroes.get_hero(3052).await.unwrap();
+    assert_eq!(hero_3052.record.destiny_rank, 4);
+    assert_eq!(hero_3052.record.destiny_level, 10);
+    assert_eq!(hero_3052.record.destiny_stone, 305201);
+    assert!(hero_3052.destiny_stone_unlocks.contains(&305201));
+}

@@ -1,5 +1,173 @@
 use super::*;
 
+struct DestinyStoneItemEffect {
+    target_rank: i32,
+    target_level: i32,
+    ignored_stones: Vec<i32>,
+    allowed_heroes: Vec<i32>,
+}
+
+impl DestinyStoneItemEffect {
+    fn parse(effect: &str) -> Result<Self, AppError> {
+        let mut segments = effect.split('|');
+        let rank_level = segments.next().ok_or(AppError::InvalidRequest)?;
+        let (rank, level) = rank_level.split_once('#').ok_or(AppError::InvalidRequest)?;
+        let target_rank = rank.parse::<i32>().map_err(|_| AppError::InvalidRequest)?;
+        let target_level = level.parse::<i32>().map_err(|_| AppError::InvalidRequest)?;
+        if target_rank <= 0 || target_level <= 0 {
+            return Err(AppError::InvalidRequest);
+        }
+        let parse_ids = |segment: Option<&str>| {
+            segment
+                .unwrap_or_default()
+                .split('#')
+                .filter(|part| !part.is_empty())
+                .filter_map(|part| part.parse::<i32>().ok())
+                .collect::<Vec<_>>()
+        };
+        let ignored_stones = parse_ids(segments.next());
+        let allowed_heroes = parse_ids(segments.next());
+        Ok(Self {
+            target_rank,
+            target_level,
+            ignored_stones,
+            allowed_heroes,
+        })
+    }
+}
+
+pub(super) async fn use_destiny_stone_item(
+    db: &SqlitePool,
+    player_id: i64,
+    item_id: u32,
+    target_stone_id: u64,
+    effect: &str,
+) -> Result<i32, AppError> {
+    let parsed = DestinyStoneItemEffect::parse(effect)?;
+    let stone_id = i32::try_from(target_stone_id).map_err(|_| AppError::InvalidRequest)?;
+    if stone_id <= 0 || parsed.ignored_stones.contains(&stone_id) {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let tables = config::configs::get();
+    let destiny = tables
+        .character_destiny
+        .iter()
+        .find(|row| crate::hero::destiny_stones(row.hero_id).contains(&stone_id))
+        .ok_or(AppError::InvalidRequest)?;
+    let hero_id = destiny.hero_id;
+    if !parsed.allowed_heroes.is_empty() && !parsed.allowed_heroes.contains(&hero_id) {
+        return Err(AppError::InvalidRequest);
+    }
+    if tables
+        .character_destiny_slot(destiny.slots_id, parsed.target_rank, parsed.target_level)
+        .is_none()
+    {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let heroes = UserHeroModel::new(player_id, db.clone());
+    let current = heroes.get(hero_id).await?;
+    if !crate::hero::destiny_available(hero_id, current.record.rank, current.record.level) {
+        return Err(AppError::InvalidRequest);
+    }
+    let already_maxed = (current.record.destiny_rank, current.record.destiny_level)
+        >= (parsed.target_rank, parsed.target_level);
+    let stone_unlocked = current.destiny_stone_unlocks.contains(&stone_id);
+    if already_maxed && stone_unlocked {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let mut tx = db.begin().await?;
+    let cost = reward::RewardSet {
+        items: vec![(item_id, 1)],
+        ..Default::default()
+    };
+    reward::consume(&mut tx, player_id, &cost).await?;
+    if !already_maxed
+        && !heroes
+            .update_destiny_progress_in_transaction(
+                &mut tx,
+                hero_id,
+                current.record.destiny_rank,
+                current.record.destiny_level,
+                parsed.target_rank,
+                parsed.target_level,
+            )
+            .await?
+    {
+        return Err(AppError::InvalidRequest);
+    }
+    if !stone_unlocked {
+        heroes
+            .unlock_destiny_stone_in_transaction(&mut tx, hero_id, stone_id)
+            .await?;
+    }
+    if current.record.destiny_stone == 0 {
+        heroes
+            .set_destiny_stone_in_transaction(&mut tx, hero_id, stone_id)
+            .await?;
+    }
+    tx.commit().await?;
+
+    Ok(hero_id)
+}
+
+pub(super) async fn convert_maxed_destiny_stone_item(
+    db: &SqlitePool,
+    player_id: i64,
+    item_id: u32,
+    effect: &str,
+) -> Result<(reward::AppliedRewards, Vec<u32>, Vec<(u32, u32, i32)>), AppError> {
+    let parsed = DestinyStoneItemEffect::parse(effect)?;
+    if parsed.allowed_heroes.is_empty() {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let tables = config::configs::get();
+    let replacement_item_id = tables
+        .item
+        .iter()
+        .find(|row| {
+            row.sub_type == ItemSubType::DestinyStone as i32 && row.expire_time.trim().is_empty()
+        })
+        .map(|row| row.id as u32)
+        .ok_or(AppError::InvalidRequest)?;
+
+    let heroes = UserHeroModel::new(player_id, db.clone());
+    for &hero_id in &parsed.allowed_heroes {
+        let current = heroes.get(hero_id).await?;
+        let slot_maxed = (current.record.destiny_rank, current.record.destiny_level)
+            >= (parsed.target_rank, parsed.target_level);
+        if !slot_maxed {
+            return Err(AppError::InvalidRequest);
+        }
+        let all_stones_unlocked = crate::hero::destiny_stones(hero_id)
+            .into_iter()
+            .filter(|stone_id| !parsed.ignored_stones.contains(stone_id))
+            .all(|stone_id| current.destiny_stone_unlocks.contains(&stone_id));
+        if !all_stones_unlocked {
+            return Err(AppError::InvalidRequest);
+        }
+    }
+
+    let cost = reward::RewardSet {
+        items: vec![(item_id, 1)],
+        ..Default::default()
+    };
+    let rewards = reward::RewardSet {
+        items: vec![(replacement_item_id, 1)],
+        ..Default::default()
+    };
+    let material_changes = rewards.material_changes();
+    let mut tx = db.begin().await?;
+    let consumed = reward::consume(&mut tx, player_id, &cost).await?;
+    let changed = reward::apply_in_transaction(&mut tx, db, player_id, rewards).await?;
+    tx.commit().await?;
+
+    Ok((changed, consumed.item_ids, material_changes))
+}
+
 pub(super) async fn use_equipment_level_item(
     db: &SqlitePool,
     player_id: i64,
