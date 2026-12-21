@@ -1,7 +1,8 @@
 # Enigma
 
 <p align="center">
-  <strong>A Rust-based server emulator for the PC version of Reverse: 1999.</strong>
+  <strong>A Rust-based server emulator for the PC version of Reverse: 1999.</strong><br>
+  Community-developed, source-available, and free for non-commercial use.
 </p>
 
 <p align="center">
@@ -20,15 +21,21 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [Requirements](#requirements)
 - [Quick Start](#quick-start)
 - [Building from Source](#building-from-source)
 - [Logging In](#logging-in)
+- [Configuration](#configuration)
+- [Troubleshooting](#troubleshooting)
+- [Project Structure](#project-structure)
 - [Features](#features)
 - [Known Limitations](#known-limitations)
 - [MUIP Panel](#muip-panel)
 - [Contributing](#contributing)
 - [Acknowledgements](#acknowledgements)
 - [Community](#community)
+- [Disclaimer](#disclaimer)
+- [License](#license)
 
 ---
 
@@ -39,7 +46,18 @@
 The project is actively developed, and support for game systems and mechanics continues to expand. Some newer characters, stages, and events may rely on functionality that has not yet been implemented.
 
 > [!TIP]
-> Prefer a pre-built version? Visit the **[Releases](https://github.com/Everlasting-Arcade/enigma/releases)** page to download the available builds without compiling the project yourself.
+> Prefer a pre-built version? Visit the **[Releases](https://github.com/yoncodes/enigma/releases)** page to download the available builds without compiling the project yourself.
+
+---
+
+## Requirements
+
+| Requirement | Details |
+|---|---|
+| Game client | PC version of *Reverse: 1999* 4.0.0 (Steam or Global) |
+| Game data | `excel2json` from [sonetto-data](https://gitlab.com/yoncodes/sonetto-data), including `explore_map.json` |
+| Client patch | [sonetto-patch](https://github.com/yoncodes/sonetto-patch) |
+| Build tools (source builds only) | Git and a Rust toolchain with Rust 2024 edition support (1.85 or newer) |
 
 ---
 
@@ -152,15 +170,15 @@ The compiled executables will be placed in:
 target/release/
 ```
 
-Copy `common/Config.toml` beside the executables and rename the copy to `config.toml`.
+A release build also copies `common/Config.toml` to `target/release/config.toml`.
 
 **7. Move the required files.**
 
-Copy the compiled files and the required configuration and data folders into the server directory you created earlier.
+Copy the executables, `config.toml`, and the `data` folder into the server directory you created earlier. Rebuilding overwrites `target/release/config.toml`, so keep your customized copy in the server directory.
 
 **8. Start the servers.**
 
-Launch the server executables to start Enigma.
+Start `sdkserver`, then `gameserver`, then (optionally) `muipserver`.
 
 ---
 
@@ -174,6 +192,57 @@ Open the game client and log in using an email address.
 > If the account does not already exist, it will be created automatically when you log in.
 
 ![Enigma login screen](/images/r99-email.png)
+
+---
+
+## Configuration
+
+Server settings are stored in `config.toml`. The server uses the file named by the `ENIGMA_CONFIG` environment variable if set; otherwise it looks in the current directory, then beside the executable.
+
+| Section | Key | Default | Purpose |
+|---|---|---|---|
+| `[server]` | `host` | `127.0.0.1` | Server bind address |
+| `[server]` | `http_port` | `21000` | HTTP port |
+| `[server]` | `game_port` | `23301` | Game port |
+| `[server]` | `skip_tutorial` | `false` | Skip the tutorial |
+| `[muip]` | `host` | `0.0.0.0` | GM panel bind address |
+| `[muip]` | `port` | `21100` | GM panel port |
+| `[muip]` | `token` | `1999` | GM panel access token |
+| `[muip_gm]` | `port` | `21101` | Internal GM command port |
+| `[paths]` | `excel_data` | `./data/excel2json` | Game data location |
+| `[database]` | `path` | `./db/sonetto.db` | SQLite database location |
+
+> [!CAUTION]
+> By default the GM panel listens on **all network interfaces** (`0.0.0.0`). If you only use it on this computer, set `[muip] host` to `127.0.0.1`. Always change the default token before exposing it to a network.
+
+---
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| Server cannot find game data | `data/excel2json/` exists and `[paths] excel_data` points to it. |
+| Errors about missing tables | Your data snapshot includes `explore_map.json` and matches the supported version. |
+| Client does not connect | `sdkserver` and `gameserver` are running, the patch files are in the game directory, and you launched with `launcher.exe`. |
+| GM panel does not work | `gameserver` was started first and `[muip_gm] enabled` is `true`. |
+
+When reporting a problem, include your operating system, client version, steps to reproduce, and relevant server logs. Remove tokens and personal information first.
+
+---
+
+## Project Structure
+
+| Crate | Area |
+|---|---|
+| `gameserver` | Main game server |
+| `sdkserver` | SDK server |
+| `muipserver` | GM panel server |
+| `battle`, `battle_check`, `battle_preview` | Battle engine and related tools |
+| `logic` | Game logic |
+| `protocol` | Network protocol |
+| `database` | Persistence |
+| `config`, `config_codegen` | Game data configuration and code generation |
+| `common` | Shared code and server configuration |
 
 ---
 
@@ -294,89 +363,20 @@ Join the **[Enigma Discord server](https://discord.gg/CQCT2jVHZP)**.
 
 ---
 
-## License
+## Disclaimer
 
-## Gacha Memes Community Non-Commercial License
-
-**Copyright (c) 2026 Gacha Memes contributors**
-
-All rights reserved, subject to the permissions below.
-
-## 1. Purpose
-
-Gacha Memes is intended to be a free community project. This license allows people to use, study, modify, and share covered project materials for non-commercial purposes.
-
-## 2. Permissions
-
-For project materials owned by the Gacha Memes copyright holders and covered by this license, you are permitted to:
-
-- Download and use the project free of charge.
-- View, study, and modify the source code.
-- Share original or modified copies for non-commercial purposes.
-- Create and operate free community servers.
-- Submit modifications and improvements through GitHub pull requests.
-- Fork the project for personal, educational, or community use.
-
-## 3. Restrictions
-
-You may not use covered materials for commercial purposes without prior written permission from the relevant copyright holder.
-
-Commercial purposes include:
-
-- Selling the software or copies of it.
-- Charging users for access to a server running the covered software.
-- Offering paid subscriptions, memberships, or premium access based on the covered software.
-- Operating a paid hosting service using the covered software.
-- Redistributing the covered software as part of a paid product or service.
-
-Receiving permission to use the software for non-commercial purposes does not grant permission to use Gacha Memes branding or trademarks.
-
-## 4. Modifications and Distribution
-
-You may modify and redistribute covered materials for non-commercial purposes, provided that you:
-
-- Include this license with redistributed copies.
-- Preserve applicable copyright and attribution notices.
-- Clearly identify significant modifications.
-- Do not claim that your modified version is the official Gacha Memes project.
-- Do not remove notices identifying material that is subject to a different license.
-
-## 5. Contributions
-
-Contributions submitted through pull requests are welcome.
-
-Unless a separate written agreement says otherwise, contributors retain copyright in their own contributions. By submitting a contribution, you grant the project maintainers permission to review, incorporate, modify, and distribute that contribution as part of the project, subject to the applicable licensing terms.
-
-Contributors must have the right to submit the material they contribute.
-
-## 6. Third-Party and Inherited Code
-
-This license applies only to materials for which the Gacha Memes copyright holders have the necessary rights to grant these permissions and restrictions.
-
-Code, assets, or other materials inherited from the original Enigma project or other third parties may be subject to separate copyright ownership or licensing conditions.
-
-Nothing in this license overrides or removes rights granted by another applicable license or permission.
-
-Where no permission to relicense inherited material has been obtained, this license does not grant additional rights to that material.
-
-## 7. No Warranty
-
-The software is provided "AS IS", without warranties or conditions of any kind, express or implied, to the extent permitted by applicable law.
-
-The copyright holders and contributors are not liable for claims, damages, or other liabilities arising from the use or distribution of the software, except where liability cannot legally be excluded.
-
-## 8. Permission for Commercial Use
-
-Requests for commercial use of materials covered by this license must be submitted to the relevant copyright holder and approved in writing before such use.
-
-## 9. Termination
-
-If you violate the terms of this license, the permissions granted to you for the affected materials terminate to the extent permitted by applicable law.
-
-## 10. Governing Law
-
-This license is subject to applicable copyright laws and other applicable laws.
+Enigma is an unofficial, fan-made project. It is not affiliated with, endorsed by, or sponsored by the developers or publishers of *Reverse: 1999*. All game names, trademarks, characters, and assets belong to their respective owners, and no rights to them are granted by this project. You are responsible for complying with the game's terms of service and the laws that apply to you.
 
 ---
 
-**Gacha Memes is a community project. Keep it free, share improvements, and help the community grow.**
+## License
+
+Materials owned by the Gacha Memes contributors are **source-available** under the [Gacha Memes Community Non-Commercial License](LICENSE.md).
+
+| You may | You may not |
+|---|---|
+| Use, study, and modify the code | Sell the software or access to it |
+| Share copies under the same license, with notices | Offer paid memberships, perks, or hosting |
+| Run free community servers | Use project branding to imply official status |
+
+This table is only a summary; [LICENSE.md](LICENSE.md) contains the governing terms. Third-party and inherited code remains under its owners' terms.
