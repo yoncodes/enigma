@@ -75,7 +75,12 @@ The executables are written to `target/release/`. Copy `common/Config.toml` besi
  
 ## How to login
  
-Login using an email address in the game client (**DO NOT USE THE REGISTER BUTTON**, if the account doesn't exist it will be created automatically).
+Login using an email address in the game client.
+
+> [!WARNING]
+> **DO NOT USE THE REGISTER BUTTON**
+>
+> If an account doesn't exist it will be created automatically.
  
 ![login image](/images/r99-email.png)
  
