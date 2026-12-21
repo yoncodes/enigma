@@ -762,3 +762,137 @@ fn move_back_splits_into_sibling_effect_step_and_cluedel_keeps_removed_clues() {
     assert_eq!(clues[0].entity_uid, Some(10));
     assert_eq!(clues[0].clue_id, Some(303201));
 }
+
+#[test]
+fn move_front_splits_into_source_effect_step_with_zero_config_effect() {
+    let clue = crate::engine::manager::clue::ClueEntry {
+        uid: 1,
+        entity_uid: 10,
+        clue_id: 303201,
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-4),
+            skill_id: 303201122,
+            card_index: 3,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60346, "AddClue"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Added {
+                        team_type: 1,
+                        position: 1,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::MoveFront(
+                crate::engine::manager::entity::position::MoveFrontChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60061, "MoveFront"),
+                    },
+                    target: crate::engine::manager::entity::position::PositionChange {
+                        uid: 10,
+                        before: 3,
+                        after: 2,
+                    },
+                    displaced: vec![crate::engine::manager::entity::position::PositionChange {
+                        uid: 20,
+                        before: 2,
+                        after: 3,
+                    }],
+                },
+            ))),
+        ],
+    };
+
+    let steps = project_test(&[frame]).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].act_id, Some(303201122));
+    assert_eq!(steps[0].act_effect.len(), 1);
+    assert_eq!(steps[1].act_id, Some(0));
+    assert_eq!(steps[1].from_id, Some(10));
+    assert_eq!(steps[1].act_effect.len(), 1);
+    let move_front = &steps[1].act_effect[0];
+    assert_eq!(move_front.effect_type, Some(EffectType::Movefront as i32));
+    assert_eq!(move_front.target_id, Some(10));
+    assert_eq!(move_front.effect_num, Some(2));
+    assert_eq!(move_front.config_effect, Some(0));
+    assert_eq!(move_front.reserve_str.as_deref(), Some("20#3"));
+}
+
+#[test]
+fn enemy_target_move_front_stays_inline_in_skill_step_with_zero_config_effect() {
+    let clue = crate::engine::manager::clue::ClueEntry {
+        uid: 1,
+        entity_uid: -1,
+        clue_id: 1,
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: -1,
+            target_uid: Some(11),
+            skill_id: 119_391_046,
+            card_index: 1,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60346, "AddClue"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Added {
+                        team_type: 2,
+                        position: 1,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::MoveFront(
+                crate::engine::manager::entity::position::MoveFrontChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60061, "MoveFront"),
+                    },
+                    target: crate::engine::manager::entity::position::PositionChange {
+                        uid: 13,
+                        before: 4,
+                        after: 2,
+                    },
+                    displaced: vec![
+                        crate::engine::manager::entity::position::PositionChange {
+                            uid: 12,
+                            before: 3,
+                            after: 4,
+                        },
+                        crate::engine::manager::entity::position::PositionChange {
+                            uid: 11,
+                            before: 2,
+                            after: 3,
+                        },
+                    ],
+                },
+            ))),
+        ],
+    };
+
+    let steps = project_test(&[frame]).unwrap();
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].act_id, Some(119_391_046));
+    assert_eq!(steps[0].act_effect.len(), 2);
+    let move_front = &steps[0].act_effect[1];
+    assert_eq!(move_front.effect_type, Some(EffectType::Movefront as i32));
+    assert_eq!(move_front.target_id, Some(13));
+    assert_eq!(move_front.effect_num, Some(2));
+    assert_eq!(move_front.config_effect, Some(0));
+    assert_eq!(move_front.reserve_str.as_deref(), Some("12#4|11#3"));
+}

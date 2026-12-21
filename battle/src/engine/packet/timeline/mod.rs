@@ -77,10 +77,15 @@ fn project_frames(
                 steps.push(step.clone());
             }
             if let FrameOwner::Skill { source_uid, .. } = frame.owner
-                && let Some(split_at) = step
-                    .act_effect
-                    .iter()
-                    .position(|effect| effect.effect_type == Some(EffectType::Moveback as i32))
+                && let Some(split_at) = step.act_effect.iter().position(|effect| {
+                    effect.target_id == Some(source_uid)
+                        && matches!(
+                            effect.effect_type,
+                            Some(effect_type)
+                                if effect_type == EffectType::Moveback as i32
+                                    || effect_type == EffectType::Movefront as i32
+                        )
+                })
                 && split_at > 0
             {
                 let trailing = step.act_effect.split_off(split_at);

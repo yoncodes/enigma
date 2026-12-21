@@ -115,7 +115,7 @@ fn scylla_ultimate_moves_its_configured_random_target_after_hit() {
     assert_eq!(effects[0].target_id, Some(13));
     assert_eq!(effects[0].effect_type, Some(EffectType::Movefront as i32));
     assert_eq!(effects[0].effect_num, Some(2));
-    assert_eq!(effects[0].config_effect, Some(60061));
+    assert_eq!(effects[0].config_effect, Some(0));
     assert_eq!(effects[0].reserve_str.as_deref(), Some("12#4|11#3"));
     assert_eq!(changes.target.before, 4);
 }

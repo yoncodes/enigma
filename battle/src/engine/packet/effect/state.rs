@@ -8,7 +8,9 @@ impl EffectPacket {
             target_id: Some(changes.target.uid),
             effect_type: Some(EffectType::Movefront as i32),
             effect_num: Some(changes.target.after),
-            config_effect: Some(changes.origin.key.opcode),
+            config_effect: Some(0),
+            buff_act_id: Some(0),
+            reserve_id: Some(0),
             reserve_str: Some(
                 changes
                     .displaced
@@ -17,6 +19,8 @@ impl EffectPacket {
                     .collect::<Vec<_>>()
                     .join("|"),
             ),
+            team_type: Some(0),
+            effect_num1: Some(0),
             ..Default::default()
         }
     }
