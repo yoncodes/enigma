@@ -377,12 +377,13 @@ pub(super) fn run_active_action(
             assist_payment.map(crate::engine::skill::action::ActionPayment::AssistPower),
         )
     };
-    let pre_action_delta = composition_delta.saturating_add(
-        resource_delta
-            .filter(|_| !grant_after_action)
-            .unwrap_or_default(),
-    );
-    if pre_action_delta > 0 {
+    for delta in [
+        (composition_delta > 0).then_some(composition_delta),
+        resource_delta.filter(|&delta| !grant_after_action && delta > 0),
+    ]
+    .into_iter()
+    .flatten()
+    {
         append(
             &mut result,
             drain::run(
@@ -396,7 +397,7 @@ pub(super) fn run_active_action(
                         origin: CARD_PLAY_ORIGIN,
                         source_uid,
                         target_uid: source_uid,
-                        delta: pre_action_delta,
+                        delta,
                         config_effect: 0,
                         effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
                     }),
