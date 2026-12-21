@@ -360,6 +360,9 @@ async fn completed_tutorial_sends_tasks_before_room_unlock() {
         episode.id,
         DungeonSettlement {
             kill_count: 0,
+            multiplier: 1,
+            cost: ConsumedRewards::default(),
+            reward_point: None,
             hero_ids: Vec::new(),
             rewards: AppliedRewards {
                 block_packages: vec![BlockPackage {
@@ -686,7 +689,7 @@ async fn dungeon_unlocks_apply_prerequisites_rewards_and_tutorials_once() {
             .iter()
             .all(|element_id| finished_elements.contains(element_id))
     );
-    let expected_reward_points = unlocked
+    let element_reward_points = unlocked
         .trails
         .finished_element_ids
         .iter()
@@ -698,6 +701,24 @@ async fn dungeon_unlocks_apply_prerequisites_rewards_and_tutorials_once() {
                 .reward_point
         })
         .sum::<i32>();
+    let episode_reward_points = unlocked
+        .episodes
+        .iter()
+        .filter_map(|episode| episode.dungeon.as_ref())
+        .map(|dungeon| {
+            let previous_star = if dungeon.episode_id == 10215 { 1 } else { 0 };
+            dungeons::episode_star_reward_point_delta(
+                dungeon.chapter_id,
+                previous_star,
+                dungeon.star,
+            )
+        })
+        .sum::<i32>();
+    let expected_reward_points = element_reward_points + episode_reward_points;
+    assert_eq!(
+        unlocked.trails.reward_points.get(&0).copied(),
+        Some(expected_reward_points)
+    );
     assert_eq!(
         dungeons::get_reward_points(&pool, 20)
             .await

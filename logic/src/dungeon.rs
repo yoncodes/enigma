@@ -265,8 +265,13 @@ impl DungeonManager {
                 &mut trail_material_changes,
             )
             .await?;
-            let completion =
-                complete_episode_in_transaction(&mut tx, self.player_id, episode_id).await?;
+            let completion = complete_episode_in_transaction(
+                &mut tx,
+                self.player_id,
+                episode_id,
+                &mut reward_points,
+            )
+            .await?;
             if completion.changed {
                 completed.push(completion);
             }
@@ -434,7 +439,9 @@ pub(crate) async fn complete_episode(
     episode_id: i32,
 ) -> Result<EpisodeCompletion, AppError> {
     let mut tx = db.begin().await?;
-    let completion = complete_episode_in_transaction(&mut tx, player_id, episode_id).await?;
+    let mut reward_points = BTreeMap::new();
+    let completion =
+        complete_episode_in_transaction(&mut tx, player_id, episode_id, &mut reward_points).await?;
     tx.commit().await?;
     Ok(completion)
 }
@@ -443,6 +450,7 @@ async fn complete_episode_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     player_id: i64,
     episode_id: i32,
+    reward_points: &mut BTreeMap<i32, i32>,
 ) -> Result<EpisodeCompletion, AppError> {
     let episode = config::configs::get()
         .episode
@@ -458,8 +466,10 @@ async fn complete_episode_in_transaction(
     let mut finished_story_ids = Vec::new();
     let mut changed_open_infos = Vec::new();
     let mut changed = repair_star.is_some() || previous_star < star;
+    let mut target_star = previous_star;
     if let Some(repair_star) = repair_star {
         let repaired_star = repair_star.max(star);
+        target_star = repaired_star.max(previous_star);
         if previous_star < repaired_star {
             dungeon = Some(
                 dungeons::update_dungeon_progress_in_transaction(
@@ -480,6 +490,7 @@ async fn complete_episode_in_transaction(
             .apply_dungeon_in_transaction(tx, completion.rewards)
             .await?;
     } else if previous_star < star {
+        target_star = star;
         dungeon = Some(
             dungeons::update_dungeon_progress_in_transaction(
                 tx,
@@ -504,6 +515,18 @@ async fn complete_episode_in_transaction(
         rewards = RewardManager::new(player_id)
             .apply_dungeon_in_transaction(tx, completion.rewards)
             .await?;
+    }
+    let star_reward_points =
+        dungeons::episode_star_reward_point_delta(episode.chapter_id, previous_star, target_star);
+    if star_reward_points > 0 {
+        let total = dungeons::add_reward_points_in_transaction(
+            tx,
+            player_id,
+            SHARED_REWARD_POINT_CHAPTER_ID,
+            star_reward_points,
+        )
+        .await?;
+        reward_points.insert(SHARED_REWARD_POINT_CHAPTER_ID, total);
     }
     if dungeon.is_some() || rewards.player_info_changed {
         changed_open_infos =
@@ -530,17 +553,20 @@ async fn complete_episode_in_transaction(
 }
 
 fn configured_clear_star(episode: &config::episode::Episode) -> i32 {
-    let advanced = config::configs::get()
-        .battle
-        .get(episode.battle_id)
-        .map(|battle| {
-            battle
-                .advanced_condition
-                .split('|')
-                .filter(|condition| !condition.is_empty())
-                .count() as i32
-        })
-        .unwrap_or_default();
+    if episode.battle_id == 0 {
+        return 1;
+    }
+    let Some(battle) = config::configs::get().battle.get(episode.battle_id) else {
+        return 1;
+    };
+    if battle.advanced_condition.is_empty() {
+        return 2;
+    }
+    let advanced = battle
+        .advanced_condition
+        .split('|')
+        .filter(|condition| !condition.is_empty())
+        .count() as i32;
     1 + advanced
 }
 

@@ -112,6 +112,25 @@ pub async fn purchase_power(
     Ok(LimitedExchangeResult::Applied)
 }
 
+pub async fn has_currency_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    currency_id: i32,
+    amount: i32,
+    now: i64,
+) -> sqlx::Result<bool> {
+    if currency_id == POWER_CURRENCY_ID {
+        settle_power_recovery_in_transaction(tx, user_id, now).await?;
+    }
+    let current: Option<i32> =
+        sqlx::query_scalar("SELECT quantity FROM currencies WHERE user_id = ? AND currency_id = ?")
+            .bind(user_id)
+            .bind(currency_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(current.unwrap_or_default() >= amount)
+}
+
 pub async fn consume_currency_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: i64,

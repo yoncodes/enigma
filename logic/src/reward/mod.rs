@@ -311,6 +311,42 @@ pub struct ConsumedRewards {
     pub material_changes: Vec<(u32, u32, i32)>,
 }
 
+pub(crate) async fn check_affordable(
+    tx: &mut Transaction<'_, Sqlite>,
+    player_id: i64,
+    costs: &RewardSet,
+) -> Result<(), AppError> {
+    let item_costs = costs.items.iter().filter(|(_, amount)| *amount > 0).fold(
+        BTreeMap::<u32, i32>::new(),
+        |mut total, (id, amount)| {
+            *total.entry(*id).or_default() += amount;
+            total
+        },
+    );
+    let currency_costs = costs
+        .currencies
+        .iter()
+        .filter(|(_, amount)| *amount > 0)
+        .fold(BTreeMap::<i32, i32>::new(), |mut total, (id, amount)| {
+            *total.entry(*id).or_default() += amount;
+            total
+        });
+
+    let now = common::time::ServerTime::now_ms();
+    for (item_id, amount) in item_costs {
+        if !items::has_item_in_transaction(tx, player_id, item_id, amount).await? {
+            return Err(AppError::InsufficientItems);
+        }
+    }
+    for (currency_id, amount) in currency_costs {
+        if !currencies::has_currency_in_transaction(tx, player_id, currency_id, amount, now).await?
+        {
+            return Err(AppError::InsufficientCurrency);
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn consume(
     tx: &mut Transaction<'_, Sqlite>,
     player_id: i64,
@@ -381,6 +417,14 @@ pub struct RewardManager {
 impl RewardManager {
     pub fn new(player_id: i64) -> Self {
         Self { player_id }
+    }
+
+    pub async fn check_affordable(
+        self,
+        tx: &mut Transaction<'_, Sqlite>,
+        costs: &RewardSet,
+    ) -> Result<(), AppError> {
+        check_affordable(tx, self.player_id, costs).await
     }
 
     pub async fn consume(

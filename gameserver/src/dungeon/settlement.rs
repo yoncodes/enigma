@@ -16,8 +16,13 @@ pub struct DungeonCompletion<'a> {
     pub fight_group: Option<&'a sonettobuf::FightGroup>,
 }
 
+const SHARED_REWARD_POINT_CHAPTER_ID: i32 = 0;
+
 pub struct DungeonSettlement {
     pub kill_count: i32,
+    pub multiplier: i32,
+    pub cost: ConsumedRewards,
+    pub reward_point: Option<i32>,
     pub hero_ids: Vec<i32>,
     pub rewards: AppliedRewards,
     pub dungeon_update: DungeonUpdatePush,
@@ -38,6 +43,85 @@ pub struct RefundSettlement {
     pub tasks: Vec<logic::task::UserTask>,
 }
 
+pub async fn ensure_started_dungeon_push(
+    db: &SqlitePool,
+    player_id: i64,
+    chapter_id: i32,
+    episode_id: i32,
+) -> Result<Option<DungeonUpdatePush>, AppError> {
+    let Some((dungeon_info, chapter_type_nums)) =
+        dungeons::ensure_started_dungeon(db, player_id, chapter_id, episode_id).await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(DungeonUpdatePush {
+        dungeon_info: Some(dungeon_info.into()),
+        chapter_type_nums: chapter_type_nums.into_iter().map(Into::into).collect(),
+    }))
+}
+
+pub async fn start_battleless(
+    db: &SqlitePool,
+    player_id: i64,
+    chapter_id: i32,
+    episode_id: i32,
+    multiplier: i32,
+) -> Result<Option<DungeonUpdatePush>, AppError> {
+    let episode = configs::get()
+        .episode
+        .get(episode_id)
+        .ok_or(AppError::InvalidRequest)?;
+    if episode.battle_id != 0 {
+        return Err(AppError::InvalidRequest);
+    }
+    let mut tx = db.begin().await?;
+    if dungeons::episode_star_in_transaction(&mut tx, player_id, episode_id).await? == 0 {
+        let cost = episode_cost(episode, multiplier.max(1))?;
+        reward::RewardManager::new(player_id)
+            .check_affordable(&mut tx, &cost)
+            .await?;
+    }
+    let started =
+        dungeons::ensure_started_dungeon_in_transaction(&mut tx, player_id, chapter_id, episode_id)
+            .await?;
+    tx.commit().await?;
+    Ok(
+        started.map(|(dungeon_info, chapter_type_nums)| DungeonUpdatePush {
+            dungeon_info: Some(dungeon_info.into()),
+            chapter_type_nums: chapter_type_nums.into_iter().map(Into::into).collect(),
+        }),
+    )
+}
+
+pub async fn battleless_abort_updates(
+    db: &SqlitePool,
+    player_id: i64,
+    chapter_id: i32,
+    episode_id: i32,
+) -> Result<(DungeonUpdatePush, EndDungeonPush), AppError> {
+    let dungeon = dungeons::get_user_dungeon_state(db, player_id, chapter_id, episode_id).await?;
+    let chapter_type_nums = dungeons::get_chapter_type_nums(db, player_id).await?;
+
+    Ok((
+        DungeonUpdatePush {
+            dungeon_info: Some(dungeon.into()),
+            chapter_type_nums: chapter_type_nums.into_iter().map(Into::into).collect(),
+        },
+        EndDungeonPush {
+            chapter_id: Some(chapter_id),
+            episode_id: Some(episode_id),
+            star: Some(0),
+            total_round: Some(0),
+            extra_str: Some(String::new()),
+            assist_user_id: Some(0),
+            update_dungeon_record: Some(false),
+            can_update_dungeon_record: Some(false),
+            first_pass: Some(false),
+            ..Default::default()
+        },
+    ))
+}
+
 pub async fn finish_fight_instance(
     db: &SqlitePool,
     player_id: i64,
@@ -55,6 +139,12 @@ pub async fn settle_active(
     record: &DungeonRecordStatus,
 ) -> Result<DungeonSettlement, AppError> {
     let fight_id = active.fight_id.ok_or(AppError::InvalidRequest)?;
+    let consume_entry_cost = active.tower_context.is_none()
+        && active.act229_context.is_none()
+        && battle_db::load_active_fight(db, player_id)
+            .await?
+            .filter(|record| record.id == fight_id)
+            .is_some_and(|record| record.entry_cost == "{}");
     let mut tx = db.begin().await?;
     let mut settlement = settle_completion_in_transaction(
         &mut tx,
@@ -63,6 +153,7 @@ pub async fn settle_active(
         active.episode_id,
         completion,
         record,
+        consume_entry_cost,
     )
     .await?;
     settlement.kill_count =
@@ -101,17 +192,20 @@ pub async fn settle_battleless(
         return Err(AppError::InvalidRequest);
     }
     let mut tx = db.begin().await?;
-    if dungeons::episode_star_in_transaction(&mut tx, player_id, episode_id).await? > 0 {
-        return Err(AppError::InvalidRequest);
-    }
-    let cost = reward::RewardManager::new(player_id)
-        .consume(
-            &mut tx,
-            &episode_cost(episode, completion.multiplier.max(1))?,
-        )
-        .await?;
+    let previous_star =
+        dungeons::episode_star_in_transaction(&mut tx, player_id, episode_id).await?;
+    let cost = if previous_star == 0 {
+        reward::RewardManager::new(player_id)
+            .consume(
+                &mut tx,
+                &episode_cost(episode, completion.multiplier.max(1))?,
+            )
+            .await?
+    } else {
+        ConsumedRewards::default()
+    };
     let dungeon = settle_completion_in_transaction(
-        &mut tx, player_id, chapter_id, episode_id, completion, record,
+        &mut tx, player_id, chapter_id, episode_id, completion, record, false,
     )
     .await?;
     tx.commit().await?;
@@ -125,6 +219,7 @@ async fn settle_completion_in_transaction(
     episode_id: i32,
     completion: DungeonCompletion<'_>,
     record: &DungeonRecordStatus,
+    consume_entry_cost: bool,
 ) -> Result<DungeonSettlement, AppError> {
     let DungeonCompletion {
         star,
@@ -132,6 +227,7 @@ async fn settle_completion_in_transaction(
         multiplier,
         fight_group,
     } = completion;
+    let multiplier = multiplier.max(1);
     let episode = configs::get()
         .episode
         .get(episode_id)
@@ -150,10 +246,33 @@ async fn settle_completion_in_transaction(
         } else {
             (0, multiplier)
         };
+    let consumed_cost = if consume_entry_cost && paid_runs > 0 {
+        let entry_cost = episode_cost(episode, paid_runs)?;
+        reward::RewardManager::new(player_id)
+            .consume(tx, &entry_cost)
+            .await?
+    } else {
+        ConsumedRewards::default()
+    };
     let (mut dungeon_info, chapter_type_nums) = dungeons::update_dungeon_progress_in_transaction(
         tx, player_id, chapter_id, episode_id, star, multiplier,
     )
     .await?;
+    let reward_point_delta =
+        dungeons::episode_star_reward_point_delta(chapter_id, previous_star, star);
+    let reward_point = if reward_point_delta > 0 {
+        Some(
+            dungeons::add_reward_points_in_transaction(
+                tx,
+                player_id,
+                SHARED_REWARD_POINT_CHAPTER_ID,
+                reward_point_delta,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
     let record_updated = if let Some(record) = &record.auto_save {
         let updated = save_dungeon_record_if_faster_in_transaction(tx, player_id, record).await?;
         dungeon_info.has_record = true;
@@ -183,6 +302,9 @@ async fn settle_completion_in_transaction(
 
     Ok(DungeonSettlement {
         kill_count: 0,
+        multiplier,
+        cost: consumed_cost,
+        reward_point,
         hero_ids,
         rewards,
         dungeon_update: DungeonUpdatePush {

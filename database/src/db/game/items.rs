@@ -2,6 +2,21 @@ use crate::models::game::items::{InsightItem, Item, PowerItem};
 use common::time::ServerTime;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
+pub async fn has_item_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    item_id: u32,
+    amount: i32,
+) -> sqlx::Result<bool> {
+    let current: Option<i32> =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = ? AND item_id = ?")
+            .bind(user_id)
+            .bind(item_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(current.unwrap_or_default() >= amount)
+}
+
 pub async fn consume_item_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: i64,

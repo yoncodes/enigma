@@ -528,3 +528,16 @@ fn permanent_clears_use_their_guaranteed_reward_source() {
     }
     assert!(reward::parse_fixed_reward(2130202, 25).is_empty());
 }
+
+#[test]
+fn configured_clear_star_matches_battle_star_for_empty_advanced_conditions() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let episodes = &config::configs::get().episode;
+    assert_eq!(configured_clear_star(episodes.get(10102).unwrap()), 1);
+    assert_eq!(configured_clear_star(episodes.get(10001).unwrap()), 2);
+    assert_eq!(configured_clear_star(episodes.get(40106).unwrap()), 2);
+    assert_eq!(configured_clear_star(episodes.get(60107).unwrap()), 2);
+    assert_eq!(configured_clear_star(episodes.get(70406).unwrap()), 2);
+    assert_eq!(configured_clear_star(episodes.get(10101).unwrap()), 2);
+}

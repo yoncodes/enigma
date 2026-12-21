@@ -248,10 +248,10 @@ fn episode_exp_uses_cost_and_player_level_thresholds() {
 }
 
 #[test]
-fn dungeon_record_auto_saves_only_new_or_faster_runs() {
+fn dungeon_record_auto_saves_only_when_missing() {
     assert!(should_save_record(None, 3));
-    assert!(should_save_record(Some(4), 3));
-    assert!(should_save_record(Some(3), 3));
+    assert!(!should_save_record(Some(4), 3));
+    assert!(!should_save_record(Some(3), 3));
     assert!(!should_save_record(Some(2), 3));
 }
 
@@ -442,7 +442,9 @@ async fn settlement_commits_all_or_rolls_back_with_the_active_fight() {
         seed: u64::MAX - 7,
         ..Default::default()
     };
-    let record = prepare_dungeon_record(&pool, 23, &active, 3).await.unwrap();
+    let record = prepare_dungeon_record(&pool, 23, &active, 2, 3)
+        .await
+        .unwrap();
     assert_eq!(
         dungeons::dungeon_record_round(&pool, 23, episode.id)
             .await

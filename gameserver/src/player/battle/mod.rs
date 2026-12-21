@@ -14,10 +14,18 @@ use sonettobuf::{
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::io::Read;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PendingBattlelessDungeon {
+    pub chapter_id: i32,
+    pub episode_id: i32,
+    pub multiplier: i32,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct BattleState {
     active: Option<ActiveBattle>,
     pending_record: Option<PendingDungeonRecord>,
+    pending_battleless: Option<PendingBattlelessDungeon>,
 }
 
 impl BattleState {
@@ -41,6 +49,7 @@ impl BattleState {
     }
 
     pub fn restore_active(&mut self, active: ActiveBattle) {
+        self.pending_battleless = None;
         self.active = Some(active);
     }
 
@@ -59,7 +68,17 @@ impl BattleState {
 
     pub fn start_active(&mut self, active: ActiveBattle) {
         self.pending_record = None;
+        self.pending_battleless = None;
         self.active = Some(active);
+    }
+
+    pub fn start_battleless(&mut self, pending: PendingBattlelessDungeon) {
+        self.pending_record = None;
+        self.pending_battleless = Some(pending);
+    }
+
+    pub fn take_battleless(&mut self) -> Option<PendingBattlelessDungeon> {
+        self.pending_battleless.take()
     }
 
     pub fn clear_active(&mut self) {
@@ -69,10 +88,6 @@ impl BattleState {
     pub fn complete_active(&mut self, pending_record: Option<PendingDungeonRecord>) {
         self.pending_record = pending_record;
         self.active = None;
-    }
-
-    pub fn clear_pending_record(&mut self) {
-        self.pending_record = None;
     }
 
     pub fn take_pending_record(&mut self) -> Option<PendingDungeonRecord> {
@@ -461,7 +476,11 @@ impl ActiveBattle {
         pool: &SqlitePool,
         player_id: i64,
         episode: &config::episode::Episode,
-    ) -> Result<ConsumedRewards, AppError> {
+    ) -> Result<(), AppError> {
+        if self.fight_id.is_some() {
+            return Err(AppError::InvalidRequest);
+        }
+
         let mut tx = pool.begin().await?;
         let cost = crate::dungeon::entry::cost(
             &mut tx,
@@ -470,7 +489,26 @@ impl ActiveBattle {
             self.multiplication.unwrap_or(1).max(1),
         )
         .await?;
-        self.commit_activation(tx, player_id, &cost).await
+        reward::RewardManager::new(player_id)
+            .check_affordable(&mut tx, &cost)
+            .await?;
+        let checkpoint = self.checkpoint_json()?;
+        let fight_id = battle::create_fight_instance_in_transaction(
+            &mut tx,
+            battle::NewFightInstance {
+                user_id: player_id,
+                episode_id: self.episode_id,
+                battle_id: self.battle_id,
+                multiplication: self.multiplication.unwrap_or(1).max(1),
+                entry_cost: "{}",
+                checkpoint: &checkpoint,
+                created_at: ServerTime::now_ms(),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        self.fight_id = Some(fight_id);
+        Ok(())
     }
 
     async fn commit_activation(

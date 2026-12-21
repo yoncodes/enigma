@@ -292,6 +292,7 @@ pub async fn on_get_dungeon(
     req: ClientPacket,
 ) -> Result<(), AppError> {
     let player_id = ctx.player()?.id;
+    crate::session::reconcile_periodic_resets(ctx, common::time::ServerTime::now_ms()).await?;
     let (reply, dungeons) = dungeon::dungeon_info(ctx.state.db, player_id).await?;
 
     ctx.send_reply(CmdId::GetDungeonCmd, reply, 0, req.up_tag)
@@ -337,12 +338,18 @@ pub async fn on_start_dungeon(
 ) -> Result<(), AppError> {
     let player_id = ctx.player()?.id;
     let request = StartDungeonRequest::decode(&req.data[..])?;
+    let is_restart = request.is_restart.unwrap_or(false);
     if let Some(matches) = ctx.player()?.battle.saved_start_matches(&request) {
         if !matches {
             return Err(AppError::InvalidRequest);
         }
-        if !request.is_restart.unwrap_or(false) {
+        if !is_restart {
             return send_active_battle_start(ctx, req.up_tag).await;
+        }
+        if let Some(active) = ctx.player()?.battle.active_snapshot() {
+            let refund = dungeon::settle_refund(ctx.state.db, player_id, &active, false).await?;
+            ctx.player_mut()?.battle.clear_active();
+            send_refund(ctx, player_id, refund).await?;
         }
     }
 
@@ -356,8 +363,15 @@ pub async fn on_start_dungeon(
             if !dungeon::matches_saved_dungeon_start(&active, &request) {
                 return Err(AppError::InvalidRequest);
             }
-            ctx.player_mut()?.battle.restore_active(*active);
-            return send_active_battle_start(ctx, req.up_tag).await;
+            if is_restart {
+                let refund =
+                    dungeon::settle_refund(ctx.state.db, player_id, &active, false).await?;
+                ctx.player_mut()?.battle.clear_active();
+                send_refund(ctx, player_id, refund).await?;
+            } else {
+                ctx.player_mut()?.battle.restore_active(*active);
+                return send_active_battle_start(ctx, req.up_tag).await;
+            }
         }
         dungeon::ActiveFightRestore::Refunded(refund) => {
             ctx.player_mut()?.battle.clear_active();
@@ -405,29 +419,20 @@ pub async fn on_start_dungeon(
         (None, None) => dungeon::episode_battle_id(ctx.state.db, player_id, episode_cfg).await?,
     };
     if battle_id == 0 {
-        let settlement = dungeon::settle_battleless(
-            ctx.state.db,
-            player_id,
-            chapter_id,
-            episode_id,
-            dungeon::DungeonCompletion {
-                star: 1,
-                total_round: 0,
+        if let Some(started_update) =
+            dungeon::start_battleless(ctx.state.db, player_id, chapter_id, episode_id, multiplier)
+                .await?
+        {
+            ctx.notify(CmdId::DungeonUpdatePushCmd, started_update)
+                .await?;
+        }
+        ctx.player_mut()?.battle.start_battleless(
+            crate::player::battle::PendingBattlelessDungeon {
+                chapter_id,
+                episode_id,
                 multiplier,
-                fight_group: None,
             },
-            &Default::default(),
-        )
-        .await?;
-        push::send_cost_pushes(
-            ctx,
-            player_id,
-            settlement.cost.item_ids,
-            settlement.cost.currency_ids,
-        )
-        .await?;
-        ctx.player_mut()?.battle.clear_pending_record();
-        send_completed_dungeon(ctx, player_id, chapter_id, episode_id, settlement.dungeon).await?;
+        );
 
         return ctx
             .send_reply(
@@ -478,7 +483,9 @@ pub async fn on_start_dungeon(
         active.weekwalk_context = weekwalk_context;
         active
     };
-    let cost = active
+    let is_regular_dungeon =
+        active.weekwalk_context.is_none() && active.weekwalk_v2_context.is_none();
+    active
         .activate_dungeon(ctx.state.db, player_id, episode_cfg)
         .await?;
     ctx.player_mut()?.battle.start_active(active);
@@ -486,7 +493,14 @@ pub async fn on_start_dungeon(
         ctx.player_mut()?.weekwalk.clear_selection();
     }
 
-    push::send_cost_pushes(ctx, player_id, cost.item_ids, cost.currency_ids).await?;
+    if is_regular_dungeon
+        && let Some(started_update) =
+            dungeon::ensure_started_dungeon_push(ctx.state.db, player_id, chapter_id, episode_id)
+                .await?
+    {
+        ctx.notify(CmdId::DungeonUpdatePushCmd, started_update)
+            .await?;
+    }
     send_active_battle_start(ctx, req.up_tag).await
 }
 
@@ -875,6 +889,50 @@ pub async fn on_dungeon_end_dungeon(
             }
             push::send_end_fight_push(ctx, dungeon::completed_end_fight(active)).await?;
         }
+    } else if let Some(battleless) = ctx.player_mut()?.battle.take_battleless() {
+        if msg.is_abort.unwrap_or(false) {
+            let (dungeon_update, end_dungeon) = dungeon::battleless_abort_updates(
+                ctx.state.db,
+                player_id,
+                battleless.chapter_id,
+                battleless.episode_id,
+            )
+            .await?;
+            ctx.notify(CmdId::DungeonUpdatePushCmd, dungeon_update)
+                .await?;
+            ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
+                .await?;
+        } else {
+            let settlement = dungeon::settle_battleless(
+                ctx.state.db,
+                player_id,
+                battleless.chapter_id,
+                battleless.episode_id,
+                dungeon::DungeonCompletion {
+                    star: 1,
+                    total_round: 0,
+                    multiplier: battleless.multiplier,
+                    fight_group: None,
+                },
+                &Default::default(),
+            )
+            .await?;
+            push::send_cost_pushes(
+                ctx,
+                player_id,
+                settlement.cost.item_ids,
+                settlement.cost.currency_ids,
+            )
+            .await?;
+            send_completed_dungeon(
+                ctx,
+                player_id,
+                battleless.chapter_id,
+                battleless.episode_id,
+                settlement.dungeon,
+            )
+            .await?;
+        }
     }
 
     ctx.send_reply(
@@ -904,7 +962,8 @@ async fn settle_dungeon_victory(
     let star = active.star()?;
     let round = active.current_round();
     reconcile_analysis_day(ctx, active.chapter_id).await?;
-    let record = dungeon::prepare_dungeon_record(ctx.state.db, player_id, active, round).await?;
+    let record =
+        dungeon::prepare_dungeon_record(ctx.state.db, player_id, active, star, round).await?;
     let settlement = dungeon::settle_active(
         ctx.state.db,
         player_id,
@@ -1098,6 +1157,16 @@ async fn send_dungeon_settlement(
         .await?;
     }
     push::send_dungeon_completion_reward_pushes(ctx, player_id, settlement.rewards).await?;
+    if let Some(value) = settlement.reward_point {
+        ctx.notify(
+            CmdId::RewardPointUpdatePushCmd,
+            RewardPointUpdatePush {
+                chapter_id: Some(0),
+                value: Some(value),
+            },
+        )
+        .await?;
+    }
     push::send_dungeon_map_progression(ctx, player_id).await?;
     push::send_instruction_dungeon_progression(ctx, player_id).await?;
     ctx.notify(CmdId::DungeonUpdatePushCmd, settlement.dungeon_update)
@@ -1111,8 +1180,10 @@ pub(crate) async fn send_completed_dungeon(
     player_id: i64,
     chapter_id: i32,
     episode_id: i32,
-    settlement: dungeon::DungeonSettlement,
+    mut settlement: dungeon::DungeonSettlement,
 ) -> Result<(), AppError> {
+    let cost = std::mem::take(&mut settlement.cost);
+    push::send_cost_pushes(ctx, player_id, cost.item_ids, cost.currency_ids).await?;
     if logic::teaching::is_teaching_episode(episode_id) {
         let info = logic::teaching::snapshot(ctx.state.db, player_id).await?;
         ctx.notify(
@@ -1123,7 +1194,15 @@ pub(crate) async fn send_completed_dungeon(
         )
         .await?;
     }
-    notify_dungeon_pass_tasks(ctx, player_id, chapter_id, settlement.kill_count).await?;
+    let multiplier = settlement.multiplier.max(1);
+    notify_dungeon_pass_tasks(
+        ctx,
+        player_id,
+        chapter_id,
+        settlement.kill_count,
+        multiplier,
+    )
+    .await?;
     send_dungeon_settlement(ctx, player_id, settlement).await?;
     task_events::notify(ctx, player_id, TaskEvent::EpisodeFinish { episode_id }).await
 }
@@ -1133,6 +1212,7 @@ async fn notify_dungeon_pass_tasks(
     player_id: i64,
     chapter_id: i32,
     kill_count: i32,
+    multiplier: i32,
 ) -> Result<(), AppError> {
     for chapter_type in dungeon::dungeon_pass_types(chapter_id) {
         task_events::notify(
@@ -1140,7 +1220,7 @@ async fn notify_dungeon_pass_tasks(
             player_id,
             TaskEvent::DungeonPass {
                 chapter_type,
-                count: 1,
+                count: multiplier,
             },
         )
         .await?;
@@ -1150,17 +1230,18 @@ async fn notify_dungeon_pass_tasks(
         player_id,
         TaskEvent::DoneCount {
             name: "DungeonPass",
-            count: 1,
+            count: multiplier,
         },
     )
     .await?;
-    if kill_count > 0 {
+    let total_kills = kill_count.saturating_mul(multiplier);
+    if total_kills > 0 {
         task_events::notify(
             ctx,
             player_id,
             TaskEvent::DoneCount {
                 name: "KillEnemy",
-                count: kill_count,
+                count: total_kills,
             },
         )
         .await?;

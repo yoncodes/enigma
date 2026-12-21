@@ -24,6 +24,90 @@ pub async fn get_user_dungeons(pool: &SqlitePool, user_id: i64) -> Result<Vec<Us
     Ok(dungeons)
 }
 
+pub async fn ensure_started_dungeon(
+    pool: &SqlitePool,
+    user_id: i64,
+    chapter_id: i32,
+    episode_id: i32,
+) -> Result<Option<(UserDungeon, Vec<UserChapterTypeNum>)>> {
+    let mut tx = pool.begin().await?;
+    let created =
+        ensure_started_dungeon_in_transaction(&mut tx, user_id, chapter_id, episode_id).await?;
+    tx.commit().await?;
+    Ok(created)
+}
+
+pub async fn ensure_started_dungeon_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    chapter_id: i32,
+    episode_id: i32,
+) -> Result<Option<(UserDungeon, Vec<UserChapterTypeNum>)>> {
+    let episode = configs::get()
+        .episode
+        .get(episode_id)
+        .with_context(|| format!("missing episode config {episode_id}"))?;
+    ensure!(
+        episode.chapter_id == chapter_id,
+        "episode {episode_id} does not belong to chapter {chapter_id}"
+    );
+    let now = ServerTime::now_ms();
+    let inserted = sqlx::query(
+        r#"
+        INSERT INTO user_dungeons
+        (user_id, chapter_id, episode_id, star, challenge_count, has_record,
+         left_return_all_num, today_pass_num, today_total_num, created_at, updated_at)
+        VALUES (?, ?, ?, 0, 0, 0, 1, 0, ?, ?, ?)
+        ON CONFLICT(user_id, chapter_id, episode_id) DO NOTHING
+        "#,
+    )
+    .bind(user_id)
+    .bind(chapter_id)
+    .bind(episode_id)
+    .bind(episode.day_num)
+    .bind(now)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+
+    if inserted.rows_affected() == 0 {
+        return Ok(None);
+    }
+
+    let dungeon = sqlx::query_as::<_, UserDungeon>(
+        "SELECT * FROM user_dungeons
+         WHERE user_id = ? AND chapter_id = ? AND episode_id = ?",
+    )
+    .bind(user_id)
+    .bind(chapter_id)
+    .bind(episode_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let chapter_type_nums = sqlx::query_as::<_, UserChapterTypeNum>(
+        "SELECT chapter_type, today_pass_num, today_total_num
+         FROM user_chapter_type_nums WHERE user_id = ? ORDER BY chapter_type",
+    )
+    .bind(user_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(Some((dungeon, chapter_type_nums)))
+}
+
+pub fn episode_star_reward_point_delta(chapter_id: i32, previous_star: i32, new_star: i32) -> i32 {
+    let gained = new_star.saturating_sub(previous_star).max(0);
+    if gained == 0 {
+        return 0;
+    }
+    let Some(chapter) = configs::get().chapter.get(chapter_id) else {
+        return 0;
+    };
+    match chapter.r#type {
+        1 | 28 => gained,
+        2 => gained.saturating_mul(2),
+        _ => 0,
+    }
+}
+
 pub async fn get_user_dungeon_state(
     pool: &SqlitePool,
     user_id: i64,
@@ -611,13 +695,34 @@ pub async fn can_start_episode(
         .open
         .iter()
         .find(|open| open.show_in_episode != 0 && open.name == chapter.name)
-    {
-        return Ok(super::open_infos::get_open_info(pool, user_id, gate.id)
+        && !super::open_infos::get_open_info(pool, user_id, gate.id)
             .await?
-            .is_open);
+            .is_open
+    {
+        return Ok(false);
+    }
+
+    if episode.day_num > 0 || !chapter.challenge_count_limit.is_empty() {
+        let state = get_user_dungeon_state(pool, user_id, chapter_id, episode_id).await?;
+        if episode.day_num > 0 && state.today_pass_num >= episode.day_num {
+            return Ok(false);
+        }
+        if let Some(limit) = parse_challenge_count_limit(&chapter.challenge_count_limit)
+            && state.challenge_count >= limit
+        {
+            return Ok(false);
+        }
     }
 
     Ok(true)
+}
+
+fn parse_challenge_count_limit(raw: &str) -> Option<i32> {
+    if raw.is_empty() {
+        return None;
+    }
+    let (_, count) = raw.split_once('#')?;
+    count.parse::<i32>().ok().filter(|limit| *limit > 0)
 }
 
 fn episode_element_ids(episode: &config::episode::Episode) -> impl Iterator<Item = i32> + '_ {
@@ -815,8 +920,16 @@ pub async fn update_dungeon_progress_in_transaction(
     } else {
         1
     };
-    let challenge_increment = i32::from(!chapter.challenge_count_limit.is_empty());
-    let daily_increment = i32::from(episode_daily_limit > 0);
+    let challenge_increment = if !chapter.challenge_count_limit.is_empty() {
+        completed_runs
+    } else {
+        0
+    };
+    let daily_increment = if episode_daily_limit > 0 {
+        completed_runs
+    } else {
+        0
+    };
     let now = common::time::ServerTime::now_ms();
 
     sqlx::query(
@@ -934,7 +1047,11 @@ fn chapter_type_daily_limit(value: &str, chapter_type: i32) -> Result<Option<i32
 
 #[cfg(test)]
 mod chapter_daily_limit_tests {
-    use super::chapter_type_daily_limit;
+    use super::{
+        can_start_episode, chapter_type_daily_limit, episode_star_reward_point_delta,
+        update_dungeon_progress_in_transaction,
+    };
+    use sqlx::SqlitePool;
 
     #[test]
     fn distinguishes_absent_and_malformed_chapter_limits() {
@@ -944,6 +1061,38 @@ mod chapter_daily_limit_tests {
         for malformed in ["6", "bad#2", "6#bad", "6#2#3", "6#-1"] {
             assert!(chapter_type_daily_limit(malformed, 6).is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn episode_star_reward_point_delta_and_daily_limits_match_live_rules() {
+        let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+        let _ = config::init(&data_dir);
+
+        assert_eq!(episode_star_reward_point_delta(101, 0, 2), 2);
+        assert_eq!(episode_star_reward_point_delta(101, 1, 2), 1);
+        assert_eq!(episode_star_reward_point_delta(101, 2, 2), 0);
+        assert_eq!(episode_star_reward_point_delta(201, 0, 2), 4);
+        assert_eq!(episode_star_reward_point_delta(4, 0, 1), 1);
+        assert_eq!(episode_star_reward_point_delta(601, 0, 2), 0);
+
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::run_migrations(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO users (id, username, created_at, updated_at) VALUES (55, 'daily', 0, 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        assert!(can_start_episode(&pool, 55, 13501, 1350101).await.unwrap());
+        let mut tx = pool.begin().await.unwrap();
+        let (row, _) = update_dungeon_progress_in_transaction(&mut tx, 55, 13501, 1350101, 2, 1)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(row.today_pass_num, 1);
+        assert_eq!(row.today_total_num, 1);
+        assert!(!can_start_episode(&pool, 55, 13501, 1350101).await.unwrap());
     }
 }
 
