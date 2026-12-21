@@ -367,6 +367,155 @@ fn committed_cards_grant_cloth_power_without_waiting_for_execution() {
         &[],
     );
     assert_eq!(device_managers.player.power(), 20);
+
+    let assist = |card_index, skill_id| {
+        RuleOutcome::Card(Box::new(CardChanges {
+            origin: None,
+            kind: CardChangeKind::AssistActionQueued,
+            before: Vec::new(),
+            after: Vec::new(),
+            added: None,
+            played: None,
+            drawn: Vec::new(),
+            composed_owners: Vec::new(),
+            operation: None,
+            queued_use_card: None,
+            assist_action: Some(crate::engine::manager::card::QueuedAssistAction {
+                card_index,
+                card: CardInfo {
+                    uid: Some(-1),
+                    skill_id: Some(skill_id),
+                    ..Default::default()
+                },
+            }),
+            rank_results: Vec::new(),
+            consumed_indices: Vec::new(),
+            expired_indices: Vec::new(),
+            consumed_owner_uid: None,
+            consumption_kind: None,
+            entity: None,
+            hand_limit: None,
+            owner_removal: None,
+            sovereign_boost: None,
+            ai_invalidations: Vec::new(),
+            ai_queue: None,
+            team_cards: None,
+        }))
+    };
+
+    managers.player.set_power(20);
+    round::apply_cloth_power(
+        &mut managers,
+        &DrainResult {
+            outcomes: vec![assist(1, 12310012)],
+            ..Default::default()
+        },
+        &[],
+    );
+    assert_eq!(managers.player.power(), 24);
+
+    managers.player.set_power(20);
+    round::apply_cloth_power(
+        &mut managers,
+        &DrainResult {
+            outcomes: vec![assist(1, 12310012)],
+            ..Default::default()
+        },
+        &[1],
+    );
+    assert_eq!(managers.player.power(), 20);
+}
+
+#[test]
+fn canceled_assist_action_is_reported_and_grants_no_cloth_power() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            cloth_id: Some(1),
+            power: Some(20),
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(90001),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(crate::engine::manager::eureka::PowerType::AssistBoss.id()),
+                    num: Some(10),
+                    max: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            assist_boss_info: Some(sonettobuf::AssistBossInfo {
+                skills: vec![sonettobuf::AssistBossSkillInfo {
+                    skill_id: Some(12310012),
+                    need_power: Some(0),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(0),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let phase = schedule::run_player_phase(
+        &fight,
+        crate::engine::runtime::drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            crate::engine::skill::target::TargetContext::default(),
+        ),
+        [crate::engine::round::command::RoundCommand::UseAssistBoss {
+            skill_id: 12310012,
+            target_uid: Some(-2),
+        }],
+        &[],
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(phase.canceled_plays, vec![1]);
+
+    managers.player.set_power(20);
+    round::apply_cloth_power(&mut managers, &phase.drain, &phase.canceled_plays);
+    assert_eq!(managers.player.power(), 20);
 }
 
 #[test]

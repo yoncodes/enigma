@@ -1031,6 +1031,13 @@ pub(super) fn apply_cloth_power(
 ) {
     for outcome in &result.outcomes {
         if let executor::RuleOutcome::Card(changes) = outcome {
+            if changes
+                .assist_action
+                .as_ref()
+                .is_some_and(|assist| canceled_plays.contains(&assist.card_index))
+            {
+                continue;
+            }
             let device = match &changes.played {
                 Some(played) if canceled_plays.contains(&played.card_index) => continue,
                 Some(played) => crate::engine::mechanic::card::CardMechanic

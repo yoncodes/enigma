@@ -533,7 +533,12 @@ pub(super) fn run_player_card_ops(
                 next_action_index,
                 canceled_plays: std::iter::once(queued)
                     .chain(skills)
-                    .filter(|action| action.source == PlayerActionSource::Card)
+                    .filter(|action| {
+                        matches!(
+                            action.source,
+                            PlayerActionSource::Card | PlayerActionSource::AssistBoss
+                        )
+                    })
                     .map(|action| action.skill.card_index)
                     .collect(),
             });
