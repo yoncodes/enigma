@@ -83,6 +83,10 @@ buff_act_definitions! {
     (605, "ExPointDel") => ExPointDel,
         runtime: |context| buff_act::ex_point_del::rule_ops(context.subscriber),
         supports: buff_act::ex_point_del::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(605, "ExPointDel"), &[]));
+    (508, "ExPointAdd") => ExPointAdd, source: Owner,
+        runtime: |context| buff_act::round_start_ex_point::round_start_rule_ops(context.subscriber, context.event?),
+        supports: buff_act::round_start_ex_point::supports_round_start,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(508, "ExPointAdd"), &[EffectType::Expointadd as i32]));
     (823, "ExPointAdd") => ExPointAdd, event: EventKind::RoundStartCard, source: Owner,
         runtime_marker: BeforeChanges(Owner),
         runtime: |context| buff_act::round_start_ex_point::rule_ops(context.subscriber, context.event?),
