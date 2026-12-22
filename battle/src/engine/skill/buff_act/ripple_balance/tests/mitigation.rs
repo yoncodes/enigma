@@ -766,3 +766,184 @@ fn ripple_balance_mitigates_dot_no_limit_origin_damage_tick() {
     assert_eq!(hurt.damage, Some(1312));
     assert_eq!(hurt.reduce_hp, Some(-1312));
 }
+
+#[test]
+fn active_lock_hp_suppresses_ripple_balance_on_skill_and_skill_effect_genesis_hits() {
+    crate::test_support::init_config();
+    use crate::engine::manager::hp::{DamageEffectKind, HpDamage};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_407),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_407),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(100),
+                        buff_id: Some(31570001),
+                        from_uid: Some(10),
+                        act_info: vec![BuffActInfo {
+                            act_id: Some(1153),
+                            param: vec![2907],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(101),
+                        buff_id: Some(104331124),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut managers = BattleManagers::seeded(&fight);
+
+    // Hit 1: Skill damage below Ripple cap (1561 < 2907) and above LockHp 2% floor -> takes full 1561.
+    let hit1 = managers
+        .execute_rule_hp(HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(0, "SkillDamage"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            amount: 1561,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Damage as i32,
+                display_amount: None,
+            },
+            leech: None,
+        }))
+        .unwrap();
+    assert_eq!(hit1.changes.applied_damage(), 1561);
+    assert!(hit1.changes.damage_immunity.is_none());
+    assert_eq!(managers.hp.current(10), 10_407 - 1561);
+    assert_eq!(
+        managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [2907]
+    );
+
+    // Hit 2: SkillEffect OriginDamage above Ripple cap (10302 > 2907) -> clamped directly by LockHp to 2% floor (208 HP left, 8638 dmg), no -30% Ripple reduction and Ripple stays intact.
+    let hit2 = managers
+        .execute_rule_hp(HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(30014, "OriginDamage"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            amount: 10_302,
+            config_effect: 30014,
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 104332132,
+                skill_id: 104332132,
+                damage_from: HurtDamageFromType::SkillEffect,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Origindamage as i32,
+                display_amount: None,
+            },
+            leech: None,
+        }))
+        .unwrap();
+    assert_eq!(hit2.changes.applied_damage(), 8638);
+    assert!(hit2.changes.damage_immunity.is_none());
+    assert_eq!(managers.hp.current(10), 208);
+    assert_eq!(
+        managers.buff.snapshot(10, 100).unwrap().act_info[0].param,
+        [2907]
+    );
+
+    // Exhausted effectCount LockHp (117361049, count == 0) is inactive and must NOT suppress Ripple.
+    let mut exhausted_fight = fight;
+    exhausted_fight.attacker.as_mut().unwrap().entitys[0].buffs[1] = BuffInfo {
+        uid: Some(101),
+        buff_id: Some(117361049),
+        from_uid: Some(-1),
+        count: Some(0),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&exhausted_fight);
+    let negated = managers
+        .execute_rule_hp(HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(0, "SkillDamage"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            amount: 1561,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Damage as i32,
+                display_amount: None,
+            },
+            leech: None,
+        }))
+        .unwrap();
+    assert_eq!(negated.changes.applied_damage(), 0);
+    assert_eq!(
+        negated.changes.damage_immunity,
+        Some(DamageImmunity::RippleBalance)
+    );
+    assert_eq!(managers.hp.current(10), 10_407);
+}

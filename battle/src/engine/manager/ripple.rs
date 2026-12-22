@@ -54,6 +54,16 @@ pub(super) fn prepare(
         ),
         _ => return Ok(Preparation::Unchanged),
     };
+    // Active LockHp (796) suppresses RippleBalance (1153) on Skill and SkillEffect Genesis hits
+    // even when incoming damage stays above the LockHp floor.
+    if !is_buff_loss
+        && managers
+            .buff
+            .has_buff_act_kind(target_uid, BuffActKind::LockHp)
+        && buff_act::lock_hp::max_loss(&managers.buff, hp, target_uid).is_some()
+    {
+        return Ok(Preparation::Unchanged);
+    }
     let Some(mitigation) = buff_act::ripple_balance::mitigate(managers, target_uid, amount)
         .map_err(|_| hp::HpCommandError::InvalidRippleBalance)?
     else {
