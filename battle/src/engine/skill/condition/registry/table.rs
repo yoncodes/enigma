@@ -157,6 +157,7 @@ condition_definitions! {
     [51307] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, reaction_targets_owner(event_trigger(EventKind::RoundEndFinalSettlement, None));
     [535] "TypeIdBuffCountMoreThan" => buff::positive_buff_type_at_least, requires_event_driver(strict_arguments(predicate(&[])), EventKind::EntityDied);
     [535208] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [535209] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, attacked_skills(event_target_observes(event_trigger(EventKind::TargetAttacked, None)));
     [535201] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [535210] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [535212] "TypeIdBuffCountMoreThan" => buff::any_target_buff_type_at_least, event_trigger(EventKind::AllyAction, None);

@@ -265,6 +265,38 @@ fn buff_type_equality_504102_and_504301_keep_exact_round_routes() {
 }
 
 #[test]
+fn type_id_buff_count_535209_routes_to_attacked_skills_on_target_attacked() {
+    assert_eq!(
+        parse(
+            535209,
+            "TypeIdBuffCountMoreThan",
+            &["119401141".into(), "4".into()],
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![119401141],
+            compare: super::super::super::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 4,
+        })
+    );
+    let definition = find_key(535209, "TypeIdBuffCountMoreThan").expect("535209 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::TargetAttacked,
+            phase: None,
+        }
+    );
+    assert_eq!(
+        definition.reaction_observer_scope,
+        ReactionObserverScope::EventTarget
+    );
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills)
+    );
+}
+
+#[test]
 fn incoming_life_less_gate_keeps_its_exact_modifier_route() {
     assert_eq!(
         parse(1204, "LifeLess", &["500".into()]),
