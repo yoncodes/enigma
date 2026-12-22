@@ -270,6 +270,7 @@ pub mod copost_bonus;
 pub mod copost_const;
 pub mod copost_event;
 pub mod copost_password_paper;
+pub mod copost_catch_task;
 pub mod copost_version_task;
 pub mod critter;
 pub mod currency;
@@ -788,6 +789,7 @@ pub struct GameDB {
     pub copost_const: copost_const::CopostConstTable,
     pub copost_event: copost_event::CopostEventTable,
     pub copost_password_paper: copost_password_paper::CopostPasswordPaperTable,
+    pub copost_catch_task: copost_catch_task::CopostCatchTaskTable,
     pub copost_version_task: copost_version_task::CopostVersionTaskTable,
     pub critter: critter::CritterTable,
     pub currency: currency::CurrencyTable,
@@ -1848,6 +1850,9 @@ impl GameDB {
         let copost_password_paper = copost_password_paper::CopostPasswordPaperTable::load(
             &format!("{}/copost_password_paper.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load copost_password_paper.json: {}", e))?;
+        let copost_catch_task = copost_catch_task::CopostCatchTaskTable::load(
+            &format!("{}/copost_catch_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load copost_catch_task.json: {}", e))?;
         let copost_version_task = copost_version_task::CopostVersionTaskTable::load(
             &format!("{}/copost_version_task.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load copost_version_task.json: {}", e))?;
@@ -2854,6 +2859,7 @@ impl GameDB {
             copost_const,
             copost_event,
             copost_password_paper,
+            copost_catch_task,
             copost_version_task,
             critter,
             currency,

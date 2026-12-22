@@ -59,7 +59,9 @@ pub enum TaskType {
     MiniParty,
     ObserverBox,
     Turnback,
+    CopostCatch,
     NecrologistStory,
+    Sonnet,
 }
 
 impl TaskType {
@@ -94,7 +96,9 @@ impl TaskType {
             Self::MiniParty => 73,
             Self::ObserverBox => 74,
             Self::Turnback => 18,
+            Self::CopostCatch => 64,
             Self::NecrologistStory => 65,
+            Self::Sonnet => 81,
         }
     }
 
@@ -122,6 +126,7 @@ impl TaskType {
             59 => Some(Self::AssassinOutside),
             60 => Some(Self::Odyssey),
             62 => Some(Self::VersionActivity),
+            64 => Some(Self::CopostCatch),
             65 => Some(Self::NecrologistStory),
             67 => Some(Self::Activity210),
             70 => Some(Self::BpOperAct),
@@ -130,6 +135,7 @@ impl TaskType {
             73 => Some(Self::MiniParty),
             74 => Some(Self::ObserverBox),
             76 => Some(Self::Activity229),
+            81 => Some(Self::Sonnet),
             _ => None,
         }
     }
@@ -164,7 +170,9 @@ impl TaskType {
             Self::Activity229,
             Self::MiniParty,
             Self::ObserverBox,
+            Self::CopostCatch,
             Self::NecrologistStory,
+            Self::Sonnet,
         ]
     }
 }
@@ -602,6 +610,20 @@ pub(super) async fn ensure_tasks_for_type_in_transaction(
             .await?;
         }
         TaskType::Turnback => {}
+        TaskType::CopostCatch => {
+            for task in tables
+                .copost_catch_task
+                .iter()
+                .filter(|task| task.is_online != 0)
+            {
+                ensure_task(pool, NewTask::new(user_id, task_type.id(), task.id, 0, 0)).await?;
+            }
+        }
+        TaskType::Sonnet => {
+            for task in tables.sonnet_task.iter().filter(|task| task.is_online != 0) {
+                ensure_task(pool, NewTask::new(user_id, task_type.id(), task.id, 0, 0)).await?;
+            }
+        }
         TaskType::NecrologistStory => {
             for task in tables
                 .hero_story_task
@@ -1654,7 +1676,13 @@ fn max_finish_count(type_id: i32, task_id: i32) -> i32 {
         Some(TaskType::MiniParty) => 1,
         Some(TaskType::ObserverBox) => 1,
         Some(TaskType::Turnback) => 1,
+        Some(TaskType::CopostCatch) => tables
+            .copost_catch_task
+            .get(task_id)
+            .map(|task| task.finish_num.max(1))
+            .unwrap_or(1),
         Some(TaskType::NecrologistStory) => 1,
+        Some(TaskType::Sonnet) => 1,
         None => 1,
     }
 }

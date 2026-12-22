@@ -475,3 +475,79 @@ async fn act233_task_claims_settle_exact_score_and_keep_read_unsupported() {
     assert_eq!(unread.finish_count, 0);
     assert_eq!(unread.updated_at, 123);
 }
+
+#[tokio::test]
+async fn copost_catch_and_sonnet_tasks_progress_and_resolve_rewards() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (1, 'copost-sonnet-tasks', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    task_db::ensure_tasks_for_type(&pool, 1, TaskType::CopostCatch)
+        .await
+        .unwrap();
+    task_db::ensure_tasks_for_type(&pool, 1, TaskType::Sonnet)
+        .await
+        .unwrap();
+
+    let updated = task_db::sync_event_tasks(
+        &pool,
+        1,
+        task_db::TaskEvent::CurrencyDec {
+            currency_id: 4,
+            amount: 800,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        updated
+            .iter()
+            .any(|task| task.task_id == 620005 && task.has_finished)
+    );
+
+    let ep_updated = task_db::sync_event_tasks(
+        &pool,
+        1,
+        task_db::TaskEvent::EpisodeFinish { episode_id: 31301 },
+    )
+    .await
+    .unwrap();
+    assert!(
+        ep_updated
+            .iter()
+            .any(|task| task.task_id == 810001 && task.has_finished)
+    );
+
+    let meta_updated =
+        task_db::sync_event_tasks(&pool, 1, task_db::TaskEvent::TaskFinish { task_id: 810001 })
+            .await
+            .unwrap();
+    assert!(
+        meta_updated
+            .iter()
+            .any(|task| task.task_id == 810007 && task.progress == 1)
+    );
+
+    assert!(
+        !super::rewards::task_rewards(TaskType::CopostCatch.id(), 620005)
+            .material_changes()
+            .is_empty()
+    );
+    assert!(
+        !super::rewards::task_rewards(TaskType::Sonnet.id(), 810001)
+            .material_changes()
+            .is_empty()
+    );
+}

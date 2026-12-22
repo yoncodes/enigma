@@ -160,8 +160,16 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .turnback_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::CopostCatch) => tables
+            .copost_catch_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::NecrologistStory) => tables
             .hero_story_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Sonnet) => tables
+            .sonnet_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::BattlePass)
