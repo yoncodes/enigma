@@ -44,15 +44,16 @@ impl BehaviorHandler for Handler {
                 }
             }
             BehaviorKind::ShellRecycle if behavior.args.is_empty() => {
-                let stock_buff_id = crate::engine::skill::buff_act::shell::caster_shell_spec(
+                let Some(spec) = crate::engine::skill::buff_act::shell::caster_shell_spec(
                     context.managers,
                     context.source_uid,
-                )?
-                .stock_buff_id;
+                ) else {
+                    return Some(Vec::new());
+                };
                 ShellCommand::RetrieveAll {
                     origin,
                     source_uid: context.source_uid,
-                    stock_buff_id,
+                    stock_buff_id: spec.stock_buff_id,
                 }
             }
             BehaviorKind::ShellUseSkill => {

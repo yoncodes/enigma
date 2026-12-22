@@ -128,3 +128,92 @@ fn shell_use_skill_counts_one_deployment_or_retrieval_per_change() {
         ))]
     ));
 }
+
+#[test]
+fn shell_recycle_retrieves_caster_shells_and_noops_without_active_shell_buffs() {
+    crate::test_support::init_config();
+    let behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60134, "ShellRecycle"),
+        Vec::new(),
+        Vec::new(),
+    );
+
+    let emit = |fight: &Fight| {
+        let managers = BattleManagers::seeded(fight);
+        let pool = TargetPool::from_fight(fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = SkillModifiers::default();
+        let mut target = TargetContext::default();
+        behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 31090121,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+    };
+
+    let empty_fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(emit(&empty_fight), Some(Vec::new()));
+
+    let deployed_only_fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                buffs: vec![BuffInfo {
+                    uid: Some(53),
+                    buff_id: Some(31090112),
+                    from_uid: Some(10),
+                    layer: Some(3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let ops = emit(&deployed_only_fight).unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [RuleOp::Command(BattleCommand::Shell(
+            ShellCommand::RetrieveAll {
+                source_uid: 10,
+                stock_buff_id: 31090111,
+                ..
+            }
+        ))]
+    ));
+}
