@@ -76,6 +76,58 @@ fn hero_round_interval_keeps_its_exact_round_transition_lane() {
 }
 
 #[test]
+fn progress_value_1010101_and_1010307_keep_exact_round_routes() {
+    assert_eq!(
+        parse(
+            1010101,
+            "ProgressValue",
+            &["1".into(), "1".into(), "8".into()]
+        ),
+        Some(ParsedConditionKind::FightProgressValue {
+            progress_id: 1,
+            compare_code: 1,
+            threshold: 8,
+        })
+    );
+    assert_eq!(
+        find_key(1010101, "ProgressValue").map(|definition| definition.role),
+        Some(ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 101,
+        })
+    );
+    assert_eq!(
+        parse(
+            1010307,
+            "ProgressValue",
+            &["12".into(), "2".into(), "99".into()],
+        ),
+        Some(ParsedConditionKind::FightProgressValue {
+            progress_id: 12,
+            compare_code: 2,
+            threshold: 99,
+        })
+    );
+    let settlement = find_key(1010307, "ProgressValue").expect("1010307 is registered");
+    assert_eq!(
+        settlement.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndFinalSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(settlement.reaction_frame_target, ReactionFrameTarget::Owner);
+    assert_eq!(
+        parse(
+            1010307,
+            "ProgressValue",
+            &["12".into(), "4".into(), "99".into()],
+        ),
+        None
+    );
+}
+
+#[test]
 fn progress_full_678102_routes_to_round_start_condition_102() {
     assert_eq!(
         parse(678102, "ProgressFull", &[]),

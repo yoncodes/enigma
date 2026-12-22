@@ -269,8 +269,10 @@ condition_definitions! {
     [749209] "PowerRatio" => resource::power_ratio, attacked_skills(predicate(&[EventKind::TargetAttacked]));
     [678100] "ProgressFull" => resource::legacy_progress_full, predicate(&[]);
     [678102] "ProgressFull" => resource::legacy_progress_full, setup_route(SetupStage::RoundStartCondition, 102, &[]);
+    [1010101] "ProgressValue" => resource::fight_progress_value, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [1010301] "ProgressValue" => resource::fight_progress_value, reaction_targets_owner(event_trigger(EventKind::DefenderActionPhaseStart, None));
     [1010302] "ProgressValue" => resource::fight_progress_value, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
+    [1010307] "ProgressValue" => resource::fight_progress_value, reaction_targets_owner(event_trigger(EventKind::RoundEndFinalSettlement, None));
     [1010012] "ProgressValue" => resource::fight_progress_value, event_target_observes(reaction_targets_owner(event_trigger(EventKind::EntityDied, None)));
     [793002] "Level" => player::level, setup_route(SetupStage::EnterFight, 0, &[]);
     [1010003] "ProgressValue" => resource::progress_complete, predicate(&[]);
