@@ -297,6 +297,31 @@ fn type_id_buff_count_535209_routes_to_attacked_skills_on_target_attacked() {
 }
 
 #[test]
+fn type_id_buff_count_535307_routes_to_round_end_final_settlement() {
+    assert_eq!(
+        parse(
+            535307,
+            "TypeIdBuffCountMoreThan",
+            &["119401204".into(), "3".into()],
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![119401204],
+            compare: super::super::super::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 3,
+        })
+    );
+    let definition = find_key(535307, "TypeIdBuffCountMoreThan").expect("535307 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndFinalSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+}
+
+#[test]
 fn incoming_life_less_gate_keeps_its_exact_modifier_route() {
     assert_eq!(
         parse(1204, "LifeLess", &["500".into()]),

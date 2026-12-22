@@ -169,6 +169,7 @@ condition_definitions! {
     [535215] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, after_action(event_trigger(EventKind::AllyAction, None));
     [535303] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::RoundEndEntitySettlement, None);
     [535304] "TypeIdBuffCountMoreThan" => buff::buff_type_pair_at_least, predicate(&[]);
+    [535307] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, reaction_targets_owner(event_trigger(EventKind::RoundEndFinalSettlement, None));
     [537103] "HasTypeIdBuffTotalCountMoreThan" => buff::positive_buff_type_at_least, setup_route(SetupStage::RoundStart, 1, &[]);
     [537104] "HasTypeIdBuffTotalCountMoreThan" => buff::positive_buff_type_at_least, defender_setup_after_power_clear(setup_route(SetupStage::RoundStartLate, 0, &[]));
     [537201] "HasTypeIdBuffTotalCountMoreThan" => buff::positive_buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
