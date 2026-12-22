@@ -134,6 +134,12 @@ fn monster_change_classifies_unwitnessed_arities_as_unsupported_not_malformed() 
         (
             vec![117371020, 1000, 1, 1000],
             vec!["117371020", "1000", "1", "1000"],
+            true,
+            false,
+        ),
+        (
+            vec![117371020, 1000, 1, 500],
+            vec!["117371020", "1000", "1", "500"],
             false,
             true,
         ),
@@ -227,4 +233,54 @@ fn monster_change_classifies_unwitnessed_arities_as_unsupported_not_malformed() 
             "{behavior:?}"
         );
     }
+}
+
+#[test]
+fn monster_change_four_arg_full_reset_emits_transform_command() {
+    let managers = BattleManagers::default();
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(40006, "MonsterChange"),
+        vec![117371020, 1000, 1, 1000],
+        vec!["117371020".into(), "1000".into(), "1".into(), "1000".into()],
+    );
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: -5,
+            source_team: 2,
+            target_uid: -5,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [RuleOp::Command(BattleCommand::MonsterChange(
+            MonsterChangeCommand {
+                cleanup: TransformCleanup::OnStateReset,
+                entity: EntityCommand {
+                    source_uid: -5,
+                    target_uid: -5,
+                    operation: EntityOperation::Transform {
+                        model_id: 117371020,
+                        parameters: [1000, 1],
+                    },
+                    ..
+                },
+            }
+        ))]
+    ));
 }

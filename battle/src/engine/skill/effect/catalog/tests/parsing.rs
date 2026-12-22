@@ -841,16 +841,22 @@ fn immediately_monster_and_transform_keep_exact_argument_cells() {
     }
 
     let catalog = SkillEffectCatalog::from_roots(db, [117371054], []);
-    let issues = catalog.issues(117371054);
+    assert!(catalog.issues(117371054).is_empty());
+    let compiled = catalog.get(117371054).unwrap();
+    assert_eq!(compiled.slots.len(), 2);
+    assert_eq!(compiled.slots[0].behavior.slot, 1);
+    assert_eq!(compiled.slots[0].behavior.spec.key.opcode, 40006);
+    assert_eq!(compiled.slots[0].behavior.raw_arity, 4);
+    assert_eq!(compiled.slots[1].behavior.slot, 2);
+    assert_eq!(compiled.slots[1].behavior.spec.key.opcode, 60268);
+
+    let catalog = SkillEffectCatalog::from_roots(db, [117372011], []);
+    let issues = catalog.issues(117372011);
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0].slot, 1);
     assert_eq!(issues[0].opcode, Some(40006));
     assert_eq!(issues[0].reason, RuleIssueReason::UnsupportedBehavior);
     assert!(!issues[0].reason.is_blocking());
-    let compiled = catalog.get(117371054).unwrap();
-    assert_eq!(compiled.slots.len(), 1);
-    assert_eq!(compiled.slots[0].behavior.slot, 2);
-    assert_eq!(compiled.slots[0].behavior.spec.key.opcode, 60268);
 
     let row = db.skill_effect.get(30830111).unwrap();
     assert!(
