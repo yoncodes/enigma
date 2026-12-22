@@ -76,6 +76,22 @@ fn hero_round_interval_keeps_its_exact_round_transition_lane() {
 }
 
 #[test]
+fn progress_full_678102_routes_to_round_start_condition_102() {
+    assert_eq!(
+        parse(678102, "ProgressFull", &[]),
+        Some(ParsedConditionKind::LegacyProgressFull)
+    );
+    assert_eq!(parse(678102, "ProgressFull", &["1".into()]), None);
+    assert_eq!(
+        find_key(678102, "ProgressFull").map(|definition| definition.role),
+        Some(ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        })
+    );
+}
+
+#[test]
 fn after_round_start_interval_keeps_its_exact_lane() {
     assert_eq!(
         parse(45105, "HeroRoundInterval", &["2".into(), "2".into()]),
