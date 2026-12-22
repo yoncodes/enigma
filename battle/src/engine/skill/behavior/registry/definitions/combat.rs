@@ -67,6 +67,7 @@ behavior_definitions! {
     [30018] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
     [60288] "LostLife" => crate::engine::damage::handler::loss::Handler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
     [60310] "LostLife" => crate::engine::damage::handler::loss::OverflowHandler, ToughnessOverflowDamage, Immediate, destination, crate::engine::damage::handler::loss::supports;
+    [60345] "LostLife" => crate::engine::damage::handler::loss::GuardHandler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
     [60212 as LOST_ALL_LIFE_BY_ATTR_KEY] "LostAllLifeByAttr" => crate::engine::damage::handler::Handler, LostAllLifeByAttr, Immediate, destination, crate::engine::damage::handler::supports_lost_all_life_by_attr;
     [60216 as DAMAGE_REAL_LOST_LIFE_KEY] "DamageRealLostLife" => crate::engine::damage::handler::Handler, DamageRealLostLife, Immediate, destination, crate::engine::damage::handler::supports_damage_real_lost_life;
     [60038] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination;
