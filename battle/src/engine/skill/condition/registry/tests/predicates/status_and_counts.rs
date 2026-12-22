@@ -572,3 +572,35 @@ fn has_buff_id_19_predicate_parses_single_and_multi_id_checks() {
     assert_eq!(definition.role, ConditionRole::Predicate);
     assert!(definition.filters_behavior_targets);
 }
+
+#[test]
+fn no_buff_56102_supports_status_and_buff_id_forms_at_round_start_102() {
+    assert_eq!(
+        parse(56102, "NoBuff", &["4".into()]),
+        Some(ParsedConditionKind::PrimaryStatusAbsent(vec![
+            crate::engine::manager::buff::BuffStatus::Control,
+        ]))
+    );
+    assert_eq!(
+        parse(56102, "NoBuff", &["117371041".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Absent,
+            buff_ids: vec![117371041],
+        })
+    );
+    assert_eq!(
+        parse(56102, "NoBuff", &["4".into(), "117371041".into()]),
+        None
+    );
+    assert_eq!(parse(56102, "NoBuff", &["0".into()]), None);
+    assert_eq!(parse(56102, "NoBuff", &["-1".into()]), None);
+    let definition = find_key(56102, "NoBuff").expect("56102 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        }
+    );
+    assert!(definition.filters_behavior_targets);
+}
