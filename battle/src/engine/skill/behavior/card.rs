@@ -126,12 +126,11 @@ impl BehaviorHandler for Handler {
             };
             let reserve_id = match context.pool.entity(context.source_uid) {
                 Some(source) => i64::from(source.model_id),
-                None if behavior.spec.kind == BehaviorKind::AddSpTempCard2
-                    && matches!(
-                        context.source_uid,
-                        crate::engine::fight::rules::ATTACKER_SIDE_UID
-                            | crate::engine::fight::rules::DEFENDER_SIDE_UID
-                    ) =>
+                None if matches!(
+                    context.source_uid,
+                    crate::engine::fight::rules::ATTACKER_SIDE_UID
+                        | crate::engine::fight::rules::DEFENDER_SIDE_UID
+                ) =>
                 {
                     0
                 }

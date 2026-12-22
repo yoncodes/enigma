@@ -213,34 +213,45 @@ fn generic_temporary_card_keeps_target_metadata_but_is_unowned() {
     let mut target = crate::engine::skill::target::TargetContext::default();
     let behavior = ParsedBehavior::new(50031, "AddSpTempCard", vec![31446013]);
 
-    let ops = Handler::emit_ops(
-        BehaviorOpContext {
-            source_uid: 10,
-            source_team: 1,
-            target_uid: 10,
-            active_skill_id: 0,
-            transfer_count: 1,
-            event: None,
-            managers: &managers,
-            pool: &pool,
-            determinism: &mut determinism,
-            modifiers: &mut modifiers,
-            target: &mut target,
-        },
-        &behavior,
-    )
-    .unwrap();
+    for (source_uid, reserve_id) in [
+        (10, Some(3149)),
+        (crate::engine::fight::rules::ATTACKER_SIDE_UID, Some(0)),
+        (999, None),
+    ] {
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 0,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        );
 
-    assert!(matches!(
-        ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Card(CardCommand::AddTemporary(add)))]
-            if add.target_uid == 10
-                && add.skill_id == 31446013
-                && add.reserve_id == 3149
-                && add.team_type == 1
-                && add.kind
-                    == crate::engine::manager::card::TemporaryCardKind::GenericSkill
-    ));
+        let Some(reserve_id) = reserve_id else {
+            assert!(ops.is_none());
+            continue;
+        };
+        let ops = ops.unwrap();
+
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Card(CardCommand::AddTemporary(add)))]
+                if add.target_uid == 10
+                    && add.skill_id == 31446013
+                    && add.reserve_id == reserve_id
+                    && add.team_type == 1
+                    && add.kind
+                        == crate::engine::manager::card::TemporaryCardKind::GenericSkill
+        ));
+    }
     assert_eq!(Handler::references(&behavior).skills, vec![31446013]);
 }
 
