@@ -457,7 +457,7 @@ pub(crate) fn execute_rule_op(
             let Some(changes) = managers.execute_move_back(command)? else {
                 return Ok(RuleOutcome::StateChanged);
             };
-            for moved in [&changes.target, &changes.displaced] {
+            for moved in std::iter::once(&changes.target).chain(changes.displaced.iter()) {
                 if moved.before != moved.after {
                     events.push(BattleEvent::PositionChanged(
                         crate::engine::event::payload::PositionChangeEvent {

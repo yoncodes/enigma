@@ -556,6 +556,7 @@ fn move_back_and_move_front_keep_entity_order_synced_with_positions() {
             super::position::MoveBackCommand {
                 origin,
                 target_uid: 10,
+                distance: 1,
             },
             &hp,
         )

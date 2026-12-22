@@ -33,17 +33,19 @@ pub enum MoveFrontError {
 pub struct MoveBackCommand {
     pub origin: CommandOrigin,
     pub target_uid: i64,
+    pub distance: i32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveBackChanges {
     pub origin: CommandOrigin,
     pub target: PositionChange,
-    pub displaced: PositionChange,
+    pub displaced: Vec<PositionChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveBackError {
+    InvalidCommand,
     MissingTarget,
     InvalidTarget,
 }
@@ -54,6 +56,9 @@ impl EntityManager {
         command: MoveBackCommand,
         hp: &HpManager,
     ) -> Result<Option<MoveBackChanges>, MoveBackError> {
+        if command.distance <= 0 {
+            return Err(MoveBackError::InvalidCommand);
+        }
         let uid = command.target_uid;
         let team = self.team_type(uid).ok_or(MoveBackError::MissingTarget)?;
         if !self.is_main_combatant(uid) || hp.current(uid) <= 0 {
@@ -62,35 +67,51 @@ impl EntityManager {
         let before = self.identities[&uid]
             .position
             .expect("main combatant has a position");
-        let next = self
+        let mut behind = self
             .alive_combatants(team, hp)
             .into_iter()
             .filter_map(|ally| {
                 let position = self.identities[&ally].position?;
                 (position > before).then_some((position, ally))
             })
-            .min();
-        let Some((after, ally)) = next else {
+            .collect::<Vec<_>>();
+        behind.sort_unstable();
+        let take = (command.distance as usize).min(behind.len());
+        if take == 0 {
             return Ok(None);
-        };
+        }
 
+        let shifted = &behind[..take];
+        let after = shifted[take - 1].0;
+        let mut displaced = Vec::with_capacity(take);
+        let mut prev_pos = before;
+        for &(pos, ally) in shifted {
+            displaced.push(PositionChange {
+                uid: ally,
+                before: pos,
+                after: prev_pos,
+            });
+            prev_pos = pos;
+        }
+
+        for change in &displaced {
+            self.identities
+                .get_mut(&change.uid)
+                .expect("living ally exists")
+                .position = Some(change.after);
+        }
         self.identities
             .get_mut(&uid)
             .expect("main combatant exists")
             .position = Some(after);
-        self.identities
-            .get_mut(&ally)
-            .expect("living ally exists")
-            .position = Some(before);
-        self.sync_order_by_position(&[uid, ally]);
+        let mut moved_uids = Vec::with_capacity(displaced.len() + 1);
+        moved_uids.push(uid);
+        moved_uids.extend(displaced.iter().map(|change| change.uid));
+        self.sync_order_by_position(&moved_uids);
         Ok(Some(MoveBackChanges {
             origin: command.origin,
             target: PositionChange { uid, before, after },
-            displaced: PositionChange {
-                uid: ally,
-                before: after,
-                after: before,
-            },
+            displaced,
         }))
     }
 

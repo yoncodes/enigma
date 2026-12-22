@@ -28,7 +28,6 @@ impl EffectPacket {
     pub fn move_back(
         changes: &crate::engine::manager::entity::position::MoveBackChanges,
     ) -> ActEffect {
-        let displaced = changes.displaced;
         ActEffect {
             target_id: Some(changes.target.uid),
             effect_type: Some(EffectType::Moveback as i32),
@@ -36,7 +35,14 @@ impl EffectPacket {
             config_effect: Some(0),
             buff_act_id: Some(0),
             reserve_id: Some(0),
-            reserve_str: Some(format!("{}#{}", displaced.uid, displaced.after)),
+            reserve_str: Some(
+                changes
+                    .displaced
+                    .iter()
+                    .map(|change| format!("{}#{}", change.uid, change.after))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+            ),
             team_type: Some(0),
             effect_num1: Some(0),
             ..Default::default()

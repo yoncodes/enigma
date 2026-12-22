@@ -40,20 +40,21 @@ impl BehaviorHandler for MoveBackHandler {
     fn supports(behavior: &ParsedBehavior) -> bool {
         behavior.spec.kind == BehaviorKind::MoveBack
             && behavior.raw_arity == 1
-            && behavior.arg(0) == Some(1)
+            && matches!(behavior.arg(0), Some(1 | 2))
     }
 
     fn unsupported_args(behavior: &ParsedBehavior) -> bool {
-        behavior.raw_arity == 1 && matches!(behavior.arg(0), Some(2 | 3))
+        behavior.raw_arity == 1 && behavior.arg(0) == Some(3)
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        Some(vec![RuleOp::Command(BattleCommand::MoveBack(
-            MoveBackCommand {
-                origin: super::command_origin(behavior)?,
+        Self::supports(behavior).then(|| {
+            vec![RuleOp::Command(BattleCommand::MoveBack(MoveBackCommand {
+                origin: super::command_origin(behavior).expect("registered behavior"),
                 target_uid: context.target_uid,
-            },
-        ))])
+                distance: behavior.args[0],
+            }))]
+        })
     }
 }
 

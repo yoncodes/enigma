@@ -719,11 +719,11 @@ fn move_back_splits_into_sibling_effect_step_and_cluedel_keeps_removed_clues() {
                         before: 1,
                         after: 2,
                     },
-                    displaced: crate::engine::manager::entity::position::PositionChange {
+                    displaced: vec![crate::engine::manager::entity::position::PositionChange {
                         uid: 20,
                         before: 2,
                         after: 1,
-                    },
+                    }],
                 },
             ))),
             FrameItem::Change(Box::new(BattleChange::Clue(

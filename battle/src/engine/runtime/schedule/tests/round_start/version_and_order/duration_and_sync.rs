@@ -232,6 +232,7 @@ fn round_start_duration_updates_follow_shifted_entity_positions() {
                 key: crate::engine::skill::rule::DefinitionKey::new(1000, "MoveBack"),
             },
             target_uid: 10,
+            distance: 1,
         })
         .unwrap();
 

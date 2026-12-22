@@ -158,6 +158,7 @@ fn move_back_swaps_living_neighbors_across_an_empty_position() {
             key: DefinitionKey::new(60062, "MoveBack"),
         },
         target_uid: -5,
+        distance: 1,
     };
     let mut events = EventBus::default();
     let mut determinism = RoundDeterminism::default();
@@ -238,4 +239,98 @@ fn move_front_skips_emission_when_target_is_already_at_front_position() {
     assert!(events.is_empty());
     assert_eq!(managers.entity.snapshot(10).unwrap().position, Some(1));
     assert_eq!(managers.entity.snapshot(11).unwrap().position, Some(2));
+}
+
+#[test]
+fn move_back_distance_two_shifts_two_positions_and_clamps_at_back() {
+    use crate::engine::{
+        manager::entity::position::MoveBackCommand,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let combatant = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        position: Some(position),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                combatant(10, 1),
+                combatant(20, 2),
+                combatant(30, 3),
+                combatant(40, 4),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut events = EventBus::default();
+    let mut determinism = RoundDeterminism::default();
+    let command = |target_uid| MoveBackCommand {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60062, "MoveBack"),
+        },
+        target_uid,
+        distance: 2,
+    };
+
+    // Full 2-position shift (1 -> 3): 20 moves 2->1 and 30 moves 3->2.
+    let changes = execute_rule_op(
+        &mut managers,
+        &mut events,
+        &mut determinism,
+        RuleOp::Command(BattleCommand::MoveBack(command(10))),
+    )
+    .unwrap()
+    .changes();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(managers.entity.snapshot(20).unwrap().position, Some(1));
+    assert_eq!(managers.entity.snapshot(30).unwrap().position, Some(2));
+    assert_eq!(managers.entity.snapshot(10).unwrap().position, Some(3));
+    assert_eq!(managers.entity.snapshot(40).unwrap().position, Some(4));
+    let effects = project_change_for_test(&changes[0]).unwrap();
+    assert_eq!(effects[0].target_id, Some(10));
+    assert_eq!(effects[0].effect_type, Some(EffectType::Moveback as i32));
+    assert_eq!(effects[0].effect_num, Some(3));
+    assert_eq!(effects[0].reserve_str.as_deref(), Some("20#1|30#2"));
+
+    // Clamped 2-position shift from pos 3 -> pos 4: 40 moves 4->3.
+    let clamped = execute_rule_op(
+        &mut managers,
+        &mut events,
+        &mut determinism,
+        RuleOp::Command(BattleCommand::MoveBack(command(10))),
+    )
+    .unwrap()
+    .changes();
+    assert_eq!(clamped.len(), 1);
+    assert_eq!(managers.entity.snapshot(40).unwrap().position, Some(3));
+    assert_eq!(managers.entity.snapshot(10).unwrap().position, Some(4));
+    let effects = project_change_for_test(&clamped[0]).unwrap();
+    assert_eq!(effects[0].effect_num, Some(4));
+    assert_eq!(effects[0].reserve_str.as_deref(), Some("40#3"));
+
+    // Already at back (pos 4): clean no-op.
+    assert!(
+        execute_rule_op(
+            &mut managers,
+            &mut events,
+            &mut determinism,
+            RuleOp::Command(BattleCommand::MoveBack(command(10))),
+        )
+        .unwrap()
+        .changes()
+        .is_empty()
+    );
 }

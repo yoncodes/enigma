@@ -361,7 +361,7 @@ impl RuleOutcome {
             Self::ReservesCleared(change) => vec![BattleChange::ReservesCleared(change.clone())],
             Self::Entity(change) => vec![BattleChange::Entity(change.clone())],
             Self::MoveFront(change) => vec![BattleChange::MoveFront(change.clone())],
-            Self::MoveBack(change) => vec![BattleChange::MoveBack(*change)],
+            Self::MoveBack(change) => vec![BattleChange::MoveBack(change.clone())],
             Self::MonsterChange(changes) => {
                 vec![BattleChange::Entity(Box::new(changes.entity.clone()))]
             }
