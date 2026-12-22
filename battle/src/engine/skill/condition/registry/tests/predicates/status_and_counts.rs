@@ -604,3 +604,22 @@ fn no_buff_56102_supports_status_and_buff_id_forms_at_round_start_102() {
     );
     assert!(definition.filters_behavior_targets);
 }
+
+#[test]
+fn no_buff_56209_checks_primary_status_absence_on_target_attacked() {
+    assert_eq!(
+        parse(56209, "NoBuff", &["14".into()]),
+        Some(ParsedConditionKind::PrimaryStatusAbsent(vec![
+            crate::engine::manager::buff::BuffStatus::Channel,
+        ]))
+    );
+    assert_eq!(parse(56209, "NoBuff", &["999".into()]), None);
+    let definition = find_key(56209, "NoBuff").expect("56209 is registered");
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::TargetAttacked]);
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills)
+    );
+    assert!(definition.filters_behavior_targets);
+}

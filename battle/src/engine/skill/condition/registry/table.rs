@@ -112,6 +112,7 @@ condition_definitions! {
     [64208] "HasRejectBuffId" => buff::rejected_buff_id_or_type, filters_behavior_targets(event_trigger(EventKind::BuffRejected, None));
     [56102] "NoBuff" => buff::status_or_buff_absent, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [56208] "NoBuff" => buff::status_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
+    [56209] "NoBuff" => buff::status_absent, attacked_skills(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [56210] "NoBuff" => buff::status_absent, filters_behavior_targets(predicate(&[EventKind::SkillAction]));
     [56301] "NoBuff" => buff::first_status_absent, filters_behavior_targets(event_trigger(EventKind::SmallRoundEnd, None));
     [750101] "PlayerHasBuff" => buff::player_buff_presence, setup_route(SetupStage::RoundStartCondition, 101, &[]);
