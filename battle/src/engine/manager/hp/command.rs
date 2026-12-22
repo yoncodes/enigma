@@ -226,6 +226,7 @@ impl HpManager {
         let applied_damage = i64::from(changes.applied_damage());
         if applied_damage > 0 {
             *self.total_damage_taken.entry(target_uid).or_default() += applied_damage;
+            *self.round_damage_taken.entry(target_uid).or_default() += applied_damage;
             if source_uid != target_uid
                 && (changes.damage.is_some() || changes.hp.and_then(|change| change.hurt).is_some())
             {

@@ -9,6 +9,7 @@ impl HpManager {
         self.shields.clear();
         self.segments.clear();
         self.damage_taken.clear();
+        self.round_damage_taken.clear();
         self.skill_damage_taken.clear();
         self.total_damage_dealt.clear();
         self.total_damage_taken.clear();
@@ -303,7 +304,15 @@ impl HpManager {
     }
 
     pub fn begin_round(&mut self) {
+        self.round_damage_taken.clear();
         self.skill_damage_taken.clear();
+    }
+
+    pub fn round_damage_taken(&self, uid: i64) -> i64 {
+        self.round_damage_taken
+            .get(&uid)
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn skill_damage_from_sources(&self, target_uid: i64, source_uids: &[i64]) -> i32 {

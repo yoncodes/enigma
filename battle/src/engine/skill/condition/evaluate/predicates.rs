@@ -559,6 +559,14 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::ReceivedSkillRank(ranks) => {
             actions::received_skill_rank(ranks, context)
         }
+        ParsedConditionKind::ZeroHurt => {
+            !condition_targets.is_empty()
+                && managers.is_some_and(|managers| {
+                    condition_targets
+                        .iter()
+                        .all(|uid| managers.hp.round_damage_taken(*uid) == 0)
+                })
+        }
         ParsedConditionKind::UseHurtSkill => match context.hit_skill_is_attack {
             Some(is_attack) => {
                 is_attack

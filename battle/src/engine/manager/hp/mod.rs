@@ -627,6 +627,7 @@ pub struct HpManager {
     shields: HashMap<i64, PersonalShield>,
     segments: HashMap<i64, (i32, i32)>,
     damage_taken: HashMap<i64, i32>,
+    round_damage_taken: HashMap<i64, i64>,
     skill_damage_taken: HashMap<(i64, i64), i32>,
     total_damage_dealt: HashMap<i64, i64>,
     total_damage_taken: HashMap<i64, i64>,

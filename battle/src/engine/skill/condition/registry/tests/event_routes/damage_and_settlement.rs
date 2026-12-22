@@ -192,6 +192,121 @@ fn after_damage_skill_extra_type_403208_routes_as_after_damage_trigger() {
 }
 
 #[test]
+fn zero_hurt_54304_tracks_round_damage_at_round_end_after_settlement() {
+    use crate::engine::{
+        manager::{
+            BattleManagers,
+            hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
+        },
+        skill::{
+            condition::{conditions_match, parse_conditions},
+            rule::{CommandOrigin, DefinitionKey, RuleDomain},
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+
+    assert_eq!(
+        parse(54304, "ZeroHurt", &[]),
+        Some(ParsedConditionKind::ZeroHurt)
+    );
+    assert_eq!(parse(54304, "ZeroHurt", &["1".into()]), None);
+    let definition = find_key(54304, "ZeroHurt").expect("54304 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let conditions = parse_conditions(config::configs::get(), "54304");
+
+    assert!(conditions_match(
+        &conditions,
+        -1,
+        &[-1],
+        Some(&managers),
+        &pool,
+        TargetContext::default(),
+    ));
+
+    managers
+        .execute_hp(HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(10001, "Damage"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            amount: 120,
+            config_effect: 0,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 0,
+                display_amount: None,
+            },
+            leech: None,
+        }))
+        .unwrap();
+    assert!(!conditions_match(
+        &conditions,
+        -1,
+        &[-1],
+        Some(&managers),
+        &pool,
+        TargetContext::default(),
+    ));
+
+    managers.hp.begin_round();
+    assert!(conditions_match(
+        &conditions,
+        -1,
+        &[-1],
+        Some(&managers),
+        &pool,
+        TargetContext::default(),
+    ));
+}
+
+#[test]
 fn received_incantation_rank_6209_predicates_target_attacked_rank() {
     use crate::engine::skill::{
         condition::{conditions_match, parse_conditions},
