@@ -261,6 +261,7 @@ pub enum BuffActKind {
     Rebound,
     ReboundBasedOnDamage,
     Revive,
+    SelectLast,
     Shield,
     ShieldByBuffLayer,
     ShareHurt,

@@ -350,6 +350,10 @@ pub(super) fn random_enemy(entities: &[TargetEntity], context: TargetContext) ->
         .unwrap_or_default()
 }
 
+fn is_select_last(entity: &TargetEntity) -> bool {
+    entity.has_buff_act_kind(crate::engine::skill::buff_act::registry::BuffActKind::SelectLast)
+}
+
 pub(super) fn random_enemy_by_rng(
     entities: &[TargetEntity],
     context: TargetContext,
@@ -361,18 +365,36 @@ pub(super) fn random_enemy_by_rng(
     {
         return vec![target.uid];
     }
+    let preferred = entities
+        .iter()
+        .filter(|entity| !is_select_last(entity))
+        .collect::<Vec<_>>();
+    let candidates: Vec<&TargetEntity> = if preferred.is_empty() {
+        entities.iter().collect()
+    } else {
+        preferred
+    };
     determinism
-        .lua_random_index(entities.len())
-        .map(|index| vec![entities[index].uid])
+        .lua_random_index(candidates.len())
+        .map(|index| vec![candidates[index].uid])
         .unwrap_or_default()
 }
 
 pub(super) fn secondary_targets(entities: &[TargetEntity], context: TargetContext) -> Vec<i64> {
-    entities
+    let mut preferred = Vec::new();
+    let mut deferred = Vec::new();
+    for entity in entities
         .iter()
         .filter(|entity| entity.uid != context.runtime_target_uid)
-        .map(|entity| entity.uid)
-        .collect()
+    {
+        if is_select_last(entity) {
+            deferred.push(entity.uid);
+        } else {
+            preferred.push(entity.uid);
+        }
+    }
+    preferred.extend(deferred);
+    preferred
 }
 
 fn select_runtime_or_first_enemy(
@@ -382,6 +404,7 @@ fn select_runtime_or_first_enemy(
     entities
         .iter()
         .find(|entity| entity.uid == context.runtime_target_uid)
+        .or_else(|| entities.iter().find(|entity| !is_select_last(entity)))
         .or_else(|| entities.first())
 }
 

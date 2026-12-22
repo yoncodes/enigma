@@ -272,3 +272,109 @@ fn runtime_view_uses_the_committed_transformed_identity() {
 
     assert_eq!(transformed.entity(-1).unwrap().model_id, 30111005);
 }
+
+#[test]
+fn select_last_705_deprioritizes_secondary_and_default_targets_and_emits_wire_cue() {
+    init_config();
+    let def = crate::engine::skill::buff_act::registry::find(705, "SelectLast")
+        .expect("705 SelectLast is registered");
+    let supports = def.supports.expect("705 SelectLast supports validator");
+    assert!(supports(&[]));
+    assert!(!supports(&[1]));
+    let wire = def.wire.expect("705 SelectLast wire definition");
+    assert_eq!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Selectlast as i32]
+    );
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(104331122),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                entity_at(-2, 2),
+                entity_at(-3, 3),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    // Secondary targets (TargetRule::SecondaryEnemies = 216) put SelectLast (-1) last.
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 216,
+                raw: Vec::new(),
+            },
+            1,
+            10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            TargetContext {
+                runtime_target_uid: -2,
+                active_skill_is_attack: true,
+                ..Default::default()
+            },
+        ),
+        vec![-3, -1]
+    );
+
+    // Unselected random enemy (TargetRule::RandomEnemy = 236) skips SelectLast (-1) when non-SelectLast enemies exist.
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 236,
+                raw: Vec::new(),
+            },
+            1,
+            10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            TargetContext {
+                runtime_target_uid: 0,
+                active_skill_is_attack: true,
+                ..Default::default()
+            },
+        ),
+        vec![-2]
+    );
+
+    // Explicit selection still targets the SelectLast entity (-1).
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 236,
+                raw: Vec::new(),
+            },
+            1,
+            10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            None,
+            TargetContext {
+                runtime_target_uid: -1,
+                active_skill_is_attack: true,
+                ..Default::default()
+            },
+        ),
+        vec![-1]
+    );
+}
