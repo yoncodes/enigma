@@ -49,7 +49,7 @@ pub use enchant::EnchantedType;
 pub use op::CardOpType;
 pub use prepared::{CardPrepareAiSkill, PreparedAiSkill};
 pub use start::hand_size;
-pub use temp::{precast_card, selected_precast_card, temp_card};
+pub use temp::{battle_selection_card, precast_card, selected_precast_card, temp_card};
 pub use types::{CardPlayChoice, PlayedCard, QueuedAssistAction, UniversalCardSkill};
 
 use sonettobuf::CardInfo;

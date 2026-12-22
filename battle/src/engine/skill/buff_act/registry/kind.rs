@@ -101,6 +101,7 @@ pub enum BuffActKind {
     ControlTeamInjuryCountRound,
     CountContinueChannel,
     ConduitCardSelection,
+    BattleSelection,
     CycleToSub,
     CreateAdditionalDamage,
     CreateHeroTempCards,

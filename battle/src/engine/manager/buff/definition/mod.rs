@@ -518,6 +518,17 @@ impl BuffDefinition {
                         String::new(),
                         team_type,
                     ),
+                    BuffActInitialStateRule::BattleSelection => (
+                        feature
+                            .values
+                            .get(1..)?
+                            .iter()
+                            .copied()
+                            .chain(std::iter::once(0))
+                            .collect(),
+                        String::new(),
+                        0,
+                    ),
                     BuffActInitialStateRule::ButterflyAllowedSkillKinds => (
                         feature.values.get(3..)?.to_vec(),
                         format!("{},0,0", feature.values.get(1)?),

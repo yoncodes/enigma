@@ -397,6 +397,7 @@ pub enum BuffActInitialStateRule {
     RippleCapacity,
     CrystalSelection,
     ConduitCardSelection,
+    BattleSelection,
     ButterflyAllowedSkillKinds,
     ZeroInteger,
     HeatScale,

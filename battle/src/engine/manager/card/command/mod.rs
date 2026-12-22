@@ -530,6 +530,7 @@ pub enum CardCommand {
         team_type: i32,
     },
     AddSelectedPrecast(CardAddPrecast),
+    AddBattleSelectionCard(CardAddPrecast),
     AddMissingPrecast(CardAddMissingPrecast),
     ChangeToTemporary(CardChangeToTemporary),
     EnchantHand(CardEnchantHand),

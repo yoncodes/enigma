@@ -14,6 +14,9 @@ buff_act_definitions! {
     (10030, "TwinsNotifySelect") => ConduitCardSelection, effect_time_subscription: false,
         supports: buff_act::conduit_select::supports, state_consumer: true, initial_state: ConduitCardSelection,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10030, "TwinsNotifySelect"), &[EffectType::None as i32]));
+    (1073, "BattleSelection") => BattleSelection, effect_time_subscription: false,
+        supports: |args| !args.is_empty() && args.iter().all(|id| *id > 0), state_consumer: true, initial_state: BattleSelection,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1073, "BattleSelection"), &[EffectType::None as i32]));
     (1050, "HeatScaleUseSkill") => HeatScaleUseSkill,
         scoped_runtime: |context| Some(buff_act::heat_scale_use_skill::rule_ops(context.managers, context.pool, context.catalog, context.subscriber)),
         supports: |_| true, references: references_for_feature, initial_state: HeatScale,

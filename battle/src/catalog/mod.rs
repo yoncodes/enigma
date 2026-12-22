@@ -190,6 +190,10 @@ impl BattleCatalog {
         contract_binding_buffs(self.game_data, ex_skill_level, career)
     }
 
+    pub(crate) fn battle_selection_skill_id(self, selection_id: i32) -> Option<i32> {
+        self.game_data.battle_selection_skill_id(selection_id)
+    }
+
     pub(crate) fn summoned_unique_skills(self, summoned_id: i32) -> Vec<i32> {
         summoned_unique_skills(self.game_data, summoned_id)
     }

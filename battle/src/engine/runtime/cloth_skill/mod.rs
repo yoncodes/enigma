@@ -252,6 +252,131 @@ impl BattleRuntime {
                 .ok()?
             }
             ClothSkillType::SelectCrystal => self.select_crystal(&request)?,
+            ClothSkillType::BattleSelection => {
+                let selection_id = request.skill_id.filter(|id| *id > 0)?;
+                let owner_uid = request.from_id?;
+                let feature = self
+                    .managers
+                    .buff
+                    .active_features(&self.managers.hp)
+                    .into_iter()
+                    .find(|feature| {
+                        feature.owner_uid == owner_uid
+                            && crate::engine::skill::buff_act::is_kind(
+                                feature,
+                                crate::engine::skill::buff_act::registry::BuffActKind::BattleSelection,
+                            )
+                            && feature
+                                .values
+                                .get(1..)
+                                .is_some_and(|options| options.contains(&selection_id))
+                    })?;
+                let act_id = feature.act_id()?;
+                let mut buff = self.managers.buff.snapshot(owner_uid, feature.buff_uid)?;
+                if buff
+                    .act_info
+                    .iter()
+                    .any(|info| info.act_id == Some(act_id) && info.param.last() == Some(&1))
+                {
+                    return None;
+                }
+                let skill_id = self
+                    .managers
+                    .catalog()
+                    .battle_selection_skill_id(selection_id)?;
+                let origin = crate::engine::skill::buff_act::feature_command_origin(&feature)?;
+                let card = self
+                    .managers
+                    .execute_card(
+                        crate::engine::manager::card::CardCommand::AddBattleSelectionCard(
+                            crate::engine::manager::card::CardAddPrecast {
+                                origin,
+                                card: crate::engine::manager::card::battle_selection_card(skill_id),
+                            },
+                        ),
+                    )
+                    .ok()?;
+                let params = vec![selection_id, 1];
+                if let Some(info) = buff
+                    .act_info
+                    .iter_mut()
+                    .find(|info| info.act_id == Some(act_id))
+                {
+                    info.param = params.clone();
+                    info.str_param = Some(String::new());
+                } else {
+                    buff.act_info.push(sonettobuf::BuffActInfo {
+                        act_id: Some(act_id),
+                        param: params.clone(),
+                        str_param: Some(String::new()),
+                    });
+                }
+                let state = self
+                    .managers
+                    .execute_buff(crate::engine::manager::buff::BuffCommand::SetInternalState(
+                        crate::engine::manager::buff::BuffSetState {
+                            origin,
+                            target_uid: owner_uid,
+                            buff_uid: feature.buff_uid,
+                            ex_info: None,
+                            params: None,
+                            act_info: Some(buff.act_info),
+                        },
+                    ))
+                    .ok()?;
+                let deck_team_type = if feature.team_type != 0 {
+                    feature.team_type
+                } else {
+                    1
+                };
+                let frames = [
+                    record::SemanticFrame {
+                        owner: record::FrameOwner::EventEffect {
+                            source_uid: owner_uid,
+                            target_uid: 0,
+                        },
+                        trigger: record::FrameTrigger::Active,
+                        items: vec![
+                            record::FrameItem::Change(Box::new(change::BattleChange::Card(
+                                Box::new(card),
+                            ))),
+                            record::FrameItem::Change(Box::new(change::BattleChange::Buff(
+                                Box::new(state),
+                            ))),
+                            record::FrameItem::Change(Box::new(
+                                change::BattleChange::BuffActInfoMarker(
+                                    crate::engine::manager::buff::BuffActInfoMarkerResult {
+                                        target_uid: owner_uid,
+                                        buff_uid: feature.buff_uid,
+                                        act_id,
+                                        params,
+                                        str_param: Some(String::new()),
+                                        team_type: 0,
+                                    },
+                                ),
+                            )),
+                        ],
+                    },
+                    record::SemanticFrame {
+                        owner: record::FrameOwner::Command,
+                        trigger: record::FrameTrigger::Active,
+                        items: vec![
+                            record::FrameItem::Cue(record::RoundCue::RedealHandSync {
+                                cards: self.managers.card.hand().to_vec(),
+                            }),
+                            record::FrameItem::Cue(record::RoundCue::DeckCount {
+                                count: self.managers.card.deck_num(),
+                                team_type: deck_team_type,
+                            }),
+                        ],
+                    },
+                ];
+                crate::engine::packet::timeline::project(&frames, wire)
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "battle selection projection failed")
+                    })
+                    .ok()?
+            }
             ClothSkillType::TwinsSelect => {
                 if request.skill_id.unwrap_or_default() != 0 {
                     return None;

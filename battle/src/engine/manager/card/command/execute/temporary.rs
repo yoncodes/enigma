@@ -139,6 +139,26 @@ pub(super) fn add_selected_precast(
     })
 }
 
+pub(super) fn add_battle_selection_card(
+    manager: &mut CardManager,
+    add: CardAddPrecast,
+) -> Result<CardChanges, CardCommandError> {
+    if add.card.skill_id.unwrap_or_default() <= 0 || add.card.temp_card.unwrap_or(true) {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    let target_uid = add.card.uid.unwrap_or_default();
+    let card = manager.add_to_hand(add.card);
+    let operation = Some(CardChange::AddHand {
+        target_uid,
+        card: card.clone(),
+    });
+    Ok(CardChanges {
+        operation,
+        added: Some(card),
+        ..CardChanges::new(Some(add.origin), CardChangeKind::GeneratedAdded)
+    })
+}
+
 pub(super) fn add_missing_precast(
     manager: &mut CardManager,
     add: CardAddMissingPrecast,

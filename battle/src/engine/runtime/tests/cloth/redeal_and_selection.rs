@@ -885,3 +885,126 @@ fn cloth_skill_preserves_nonzero_request_to_id_on_fight_step() {
     assert_eq!(untargeted.fight_step[0].act_id, Some(30010202));
     assert_eq!(untargeted.fight_step[0].to_id, Some(0));
 }
+
+#[test]
+fn battle_selection_initializes_options_adds_card_and_commits_choice() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3025),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    let granted = runtime
+        .managers
+        .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 0,
+                target_uid: 0,
+                buff_id: 104331120,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))
+        .unwrap();
+    let added = granted.change.added.unwrap();
+    let buff = added.buff;
+    let buff_uid = buff.uid.unwrap();
+    assert_eq!(buff.act_info.len(), 1);
+    assert_eq!(buff.act_info[0].act_id, Some(1073));
+    assert_eq!(buff.act_info[0].param, vec![3303014, 3303015, 0]);
+    assert_eq!(added.pre_markers.len(), 1);
+    assert_eq!(added.pre_markers[0].team_type, 0);
+
+    // Unconfigured option on buff 104331120 is rejected.
+    assert!(
+        runtime
+            .use_cloth_skill(UseClothSkillRequest {
+                skill_id: Some(3303016),
+                from_id: Some(0),
+                to_id: Some(0),
+                r#type: Some(ClothSkillType::BattleSelection as i32),
+            })
+            .is_none()
+    );
+
+    let reply = runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(3303014),
+            from_id: Some(0),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::BattleSelection as i32),
+        })
+        .unwrap()
+        .round
+        .unwrap();
+
+    let card = runtime.card_hand().last().unwrap();
+    assert_eq!(card.uid, Some(0));
+    assert_eq!(card.hero_id, Some(0));
+    assert_eq!(card.skill_id, Some(104331009));
+    assert_eq!(card.temp_card, Some(false));
+    assert_eq!(reply.fight_step.len(), 2);
+    assert_eq!(reply.fight_step[0].from_id, Some(0));
+    assert_eq!(reply.fight_step[0].to_id, Some(0));
+    assert_eq!(
+        reply.fight_step[0]
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type.unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            sonettobuf::effect_type_enum::EffectType::Addhandcard as i32,
+            sonettobuf::effect_type_enum::EffectType::Buffactinfoupdate as i32,
+        ]
+    );
+    assert_eq!(reply.fight_step[0].act_effect[0].team_type, Some(1));
+    assert_eq!(reply.fight_step[0].act_effect[1].reserve_id, Some(buff_uid));
+    assert_eq!(reply.fight_step[0].act_effect[1].team_type, Some(0));
+    assert_eq!(
+        reply.fight_step[0].act_effect[1]
+            .buff_act_info
+            .as_ref()
+            .unwrap()
+            .param,
+        vec![3303014, 1]
+    );
+    assert_eq!(
+        reply.fight_step[1]
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type.unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            sonettobuf::effect_type_enum::EffectType::Cardspush as i32,
+            sonettobuf::effect_type_enum::EffectType::Carddecknum as i32,
+        ]
+    );
+    assert_eq!(reply.fight_step[1].act_effect[1].team_type, Some(1));
+    // Buff stays active with updated act_info, and duplicate selection is rejected.
+    let updated = runtime.managers.buff.snapshot(0, buff_uid).unwrap();
+    assert_eq!(updated.act_info[0].param, vec![3303014, 1]);
+    assert!(
+        runtime
+            .use_cloth_skill(UseClothSkillRequest {
+                skill_id: Some(3303015),
+                from_id: Some(0),
+                to_id: Some(0),
+                r#type: Some(ClothSkillType::BattleSelection as i32),
+            })
+            .is_none()
+    );
+}

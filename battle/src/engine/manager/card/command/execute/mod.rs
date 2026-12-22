@@ -82,6 +82,9 @@ pub(in crate::engine::manager::card) fn execute(
             team_type,
         } => temporary::add_tuning_precast(manager, origin, card, team_type)?,
         CardCommand::AddSelectedPrecast(add) => temporary::add_selected_precast(manager, add)?,
+        CardCommand::AddBattleSelectionCard(add) => {
+            temporary::add_battle_selection_card(manager, add)?
+        }
         CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,
         CardCommand::EnchantHand(change) => hand::enchant_hand(manager, change)?,
