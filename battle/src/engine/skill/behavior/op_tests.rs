@@ -41,12 +41,46 @@ fn exact_definition_owns_its_destination_op_emitter() {
 }
 
 #[test]
-fn legacy_progress_initializer_requires_three_raw_arguments() {
+fn legacy_progress_initializer_supports_two_and_three_raw_arguments() {
     let mut behavior = ParsedBehavior::new(60106, "ProgressInit", vec![0, 100, 2]);
     assert!(is_supported(&behavior));
 
     behavior.raw_arity = 4;
     assert!(!is_supported(&behavior));
+
+    let two_arg = ParsedBehavior::new(60106, "ProgressInit", vec![5, 10]);
+    assert!(is_supported(&two_arg));
+    let managers = BattleManagers::default();
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    assert!(matches!(
+        rule_ops(
+            BehaviorOpContext {
+                source_uid: -1,
+                source_team: 2,
+                target_uid: -1,
+                active_skill_id: 104332241,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &two_arg,
+        ),
+        Some(ops) if matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::LegacyProgressInit(command))]
+                if command.initial == 5
+                    && command.max == 10
+                    && command.show_id == 0
+                    && command.skill_id == 104332241
+        )
+    ));
 }
 
 #[test]

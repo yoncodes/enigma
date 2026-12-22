@@ -160,6 +160,20 @@ fn on_completed_action(conditions: &[ParsedCondition]) -> bool {
     }
 }
 
+fn init_params(behavior: &ParsedBehavior) -> Option<(i32, i32, i32)> {
+    match (behavior.raw_arity, behavior.args.as_slice()) {
+        (3, [initial, max, show_id])
+            if *max > 0 && (0..=*max).contains(initial) && *show_id > 0 =>
+        {
+            Some((*initial, *max, *show_id))
+        }
+        (2, [initial, max]) if *max > 0 && (0..=*max).contains(initial) => {
+            Some((*initial, *max, 0))
+        }
+        _ => None,
+    }
+}
+
 pub(super) struct InitializeHandler;
 
 impl BehaviorHandler for InitializeHandler {
@@ -167,21 +181,11 @@ impl BehaviorHandler for InitializeHandler {
     const SETUP_ONLY: bool = true;
 
     fn supports(behavior: &ParsedBehavior) -> bool {
-        behavior.raw_arity == 3
-            && matches!(
-                behavior.args.as_slice(),
-                [initial, max, show_id] if *max > 0
-                    && (0..=*max).contains(initial)
-                    && *show_id > 0
-            )
+        init_params(behavior).is_some()
     }
 
-    fn unsupported_args(behavior: &ParsedBehavior) -> bool {
-        behavior.raw_arity == 2
-            && matches!(
-                behavior.args.as_slice(),
-                [initial, max] if *max > 0 && (0..=*max).contains(initial)
-            )
+    fn unsupported_args(_behavior: &ParsedBehavior) -> bool {
+        false
     }
 
     fn validate_slot(slot: &SkillEffectSlot, raw: &str) -> Result<(), BehaviorConfigError> {
@@ -206,9 +210,7 @@ impl BehaviorHandler for InitializeHandler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        let [initial, max, show_id] = *behavior.args.as_slice() else {
-            return None;
-        };
+        let (initial, max, show_id) = init_params(behavior)?;
         Some(vec![RuleOp::Command(BattleCommand::LegacyProgressInit(
             LegacyProgressInit {
                 origin: super::command_origin(behavior)?,

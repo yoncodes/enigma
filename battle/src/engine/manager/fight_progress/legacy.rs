@@ -49,7 +49,7 @@ impl LegacyProgress {
     ) -> Result<FightProgressChange, FightProgressError> {
         if command.max <= 0
             || !(0..=command.max).contains(&command.initial)
-            || command.show_id <= 0
+            || command.show_id < 0
             || command.skill_id <= 0
         {
             return Err(FightProgressError::InvalidDefinition);

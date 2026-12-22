@@ -750,22 +750,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn two_argument_legacy_progress_initializers_remain_nonblocking() {
+    fn two_argument_legacy_progress_initializers_are_supported_and_malformed_blocks() {
         crate::test_support::init_config();
         let db = crate::test_support::game_data();
         let mut catalog = SkillEffectCatalog::default();
 
-        for effect_id in [823000201, 823500201, 104332241] {
+        for effect_id in [823000201, 104332241] {
             catalog.insert_configured_effect(db, db.skill_effect.get(effect_id).unwrap());
-            let issue = catalog
-                .issues(effect_id)
-                .iter()
-                .find(|issue| issue.slot == 1)
-                .unwrap();
-            assert_eq!(issue.opcode, Some(60106));
-            assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
-            assert!(!issue.reason.is_blocking());
+            assert!(
+                catalog
+                    .issues(effect_id)
+                    .iter()
+                    .all(|issue| issue.slot != 1),
+                "expected 2-arg ProgressInit slot 1 on {effect_id} to be supported"
+            );
         }
+
+        catalog.insert_configured_effect(db, db.skill_effect.get(823500201).unwrap());
+        let issue = catalog
+            .issues(823500201)
+            .iter()
+            .find(|issue| issue.slot == 1)
+            .unwrap();
+        assert_eq!(issue.opcode, Some(60106));
+        assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+        assert!(!issue.reason.is_blocking());
 
         let mut malformed = db.skill_effect.get(823500201).unwrap().clone();
         malformed.behavior1.push('#');
