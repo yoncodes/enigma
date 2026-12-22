@@ -382,6 +382,7 @@ pub const FILTER_TABLES: &[&str] = &[
     "autochess_task",
     "challenge_task",
     "copost_bonus",
+    "copost_catch_task",
     "copost_const",
     "copost_event",
     "copost_password_paper",
