@@ -551,3 +551,24 @@ fn psychube_status_threshold_keeps_its_pre_attack_lane() {
         SkillActionTriggerPolicy::AttackOnly
     );
 }
+
+#[test]
+fn has_buff_id_19_predicate_parses_single_and_multi_id_checks() {
+    assert_eq!(
+        parse(19, "HasBuffId", &["117371041".into(), "117371042".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Present,
+            buff_ids: vec![117371041, 117371042],
+        })
+    );
+    assert_eq!(
+        parse(19, "HasBuffId", &["117371067".into()]),
+        Some(ParsedConditionKind::BuffId {
+            mode: BuffConditionMode::Present,
+            buff_ids: vec![117371067],
+        })
+    );
+    let definition = find_key(19, "HasBuffId").expect("19 is registered");
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert!(definition.filters_behavior_targets);
+}
