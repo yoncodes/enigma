@@ -37,9 +37,9 @@ pub mod replay {
             determinism::{
                 BulletCharge, BulletConditionRoll, CatapultChoice, ConditionOutcomes,
                 ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
-                CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
-                HandRankChoice, MoxieReductionResistanceChoice, PaidCardRankChoice,
-                PreviousCardRepeatRoll, QteAllyBuffChoice, RandomBuffChoice,
+                ConfusedTargetChoice, CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard,
+                HandEnchantChoice, HandRankChoice, MoxieReductionResistanceChoice,
+                PaidCardRankChoice, PreviousCardRepeatRoll, QteAllyBuffChoice, RandomBuffChoice,
                 RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
                 StatusGrantObservation, UltimateRepeatTargets,
             },

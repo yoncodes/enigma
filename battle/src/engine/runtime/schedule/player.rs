@@ -278,11 +278,23 @@ pub(super) fn run_active_action(
         skill.mode = crate::engine::skill::action::SkillExecutionMode::Active;
     }
     let source_uid = skill.plan.source_uid;
+    let live_pool = pool.runtime_view(managers);
     if let Some(target_uid) = crate::engine::skill::target::resolve::provoke_target(
         source_uid,
-        pool,
+        &live_pool,
         catalog.is_attack(skill.plan.skill_id),
     ) {
+        skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+    } else if skill.card_index > 0
+        && let Some(target_uid) = crate::engine::skill::target::resolve::confused_target(
+            source_uid,
+            skill.plan.skill_id,
+            skill.card_index,
+            &live_pool,
+            catalog,
+            determinism,
+        )
+    {
         skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
     }
     let is_ultimate = pool.entity(source_uid).is_some_and(|entity| {

@@ -1,8 +1,8 @@
 use battle::tooling::{
     moxie_down_resistance_attribute_id, opening_hand_size,
     replay::{
-        CrystalReuseChoice, HandRankChoice, MoxieReductionResistanceChoice, ReplayBattle,
-        RoundDeterminism, SkillTargetChoice,
+        ConfusedTargetChoice, CrystalReuseChoice, HandRankChoice, MoxieReductionResistanceChoice,
+        ReplayBattle, RoundDeterminism, SkillTargetChoice,
     },
     scan::SkillEffectCatalog,
     ultimate_ignores_limit,
@@ -203,6 +203,7 @@ pub fn seed_action_determinism(
         &round.next_round_begin_step,
     ));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
+    runtime.seed_confused_targets(confused_target_choices(round));
     runtime.seed_ultimate_repeat_targets(ritual_echo::choices(runtime, catalog, round));
     runtime.seed_status_grants(status_grant::choices(config::configs::get(), round));
     if runtime.uses_current_round_setup() {
@@ -220,6 +221,22 @@ pub fn seed_action_determinism(
     runtime.seed_crits(hidden, additional, indirect_heals);
     runtime
         .seed_periodic_origin_crits(periodic_origin_crit::choices(config::configs::get(), round));
+}
+
+fn confused_target_choices(round: &FightRound) -> Vec<ConfusedTargetChoice> {
+    round
+        .fight_step
+        .iter()
+        .filter(|step| step.act_type == Some(1) && step.card_index.unwrap_or_default() > 0)
+        .filter_map(|step| {
+            Some(ConfusedTargetChoice {
+                source_uid: step.from_id?,
+                skill_id: step.act_id?,
+                card_index: step.card_index?,
+                target_uid: step.to_id?,
+            })
+        })
+        .collect()
 }
 
 fn card_energy_allocations(round: &FightRound) -> Vec<Vec<CardInfo>> {

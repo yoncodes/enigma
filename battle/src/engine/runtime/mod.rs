@@ -374,6 +374,13 @@ impl BattleRuntime {
         self.determinism.replace_skill_target_choices(choices);
     }
 
+    pub fn seed_confused_targets(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::ConfusedTargetChoice>,
+    ) {
+        self.determinism.replace_confused_targets(choices);
+    }
+
     pub fn seed_conduit_aims(
         &mut self,
         choices: impl IntoIterator<Item = determinism::ConduitAimChoice>,

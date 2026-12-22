@@ -378,3 +378,150 @@ fn select_last_705_deprioritizes_secondary_and_default_targets_and_emits_wire_cu
         vec![-1]
     );
 }
+
+#[test]
+fn confusion_redirects_cards_to_matching_target_limit_side() {
+    init_config();
+    let mut confused_actor = entity_at(10, 1);
+    confused_actor.skill_group1 = vec![31270121];
+    confused_actor.skill_group2 = vec![31460214];
+    confused_actor.buffs.push(sonettobuf::BuffInfo {
+        buff_id: Some(22301871),
+        uid: Some(1001),
+        ..Default::default()
+    });
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![confused_actor, entity_at(11, 2), entity_at(12, 3)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1), entity_at(-2, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_fight(
+        crate::test_support::game_data(),
+        &fight,
+    );
+    let mut determinism = RoundDeterminism::with_seed(7);
+
+    // Unconfused ally is not redirected.
+    assert_eq!(
+        crate::engine::skill::target::resolve::confused_target(
+            11,
+            31270121,
+            1,
+            &pool,
+            &catalog,
+            &mut determinism,
+        ),
+        None
+    );
+
+    // Confused actor with ally-side skill (targetLimit = 2) picks a living ally and honors valid seeds.
+    determinism.replace_confused_targets([
+        crate::engine::runtime::determinism::ConfusedTargetChoice {
+            source_uid: 10,
+            skill_id: 31270121,
+            card_index: 2,
+            target_uid: 12,
+        },
+        crate::engine::runtime::determinism::ConfusedTargetChoice {
+            source_uid: 10,
+            skill_id: 31270121,
+            card_index: 3,
+            target_uid: -1, // invalid for ally-side skill; ignored
+        },
+        crate::engine::runtime::determinism::ConfusedTargetChoice {
+            source_uid: 10,
+            skill_id: 31460214,
+            card_index: 4,
+            target_uid: -2,
+        },
+    ]);
+    assert_eq!(
+        crate::engine::skill::target::resolve::confused_target(
+            10,
+            31270121,
+            2,
+            &pool,
+            &catalog,
+            &mut determinism,
+        ),
+        Some(12)
+    );
+    let fallback_ally = crate::engine::skill::target::resolve::confused_target(
+        10,
+        31270121,
+        3,
+        &pool,
+        &catalog,
+        &mut determinism,
+    )
+    .expect("ally-side confused cast should choose a living ally");
+    assert!([10, 11, 12].contains(&fallback_ally));
+
+    // Confused actor with enemy-side skill (targetLimit = 1) honors valid enemy seed.
+    assert_eq!(
+        crate::engine::skill::target::resolve::confused_target(
+            10,
+            31460214,
+            4,
+            &pool,
+            &catalog,
+            &mut determinism,
+        ),
+        Some(-2)
+    );
+
+    // Mid-round runtime_view reflects both defeated candidates and dispelled Chaos.
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.hp.lose(12, 100, 0, None);
+    let after_death_pool = pool.runtime_view(&managers);
+    determinism.replace_confused_targets([
+        crate::engine::runtime::determinism::ConfusedTargetChoice {
+            source_uid: 10,
+            skill_id: 31270121,
+            card_index: 5,
+            target_uid: 12, // defeated mid-round; must not be picked
+        },
+    ]);
+    let living_ally = crate::engine::skill::target::resolve::confused_target(
+        10,
+        31270121,
+        5,
+        &after_death_pool,
+        &catalog,
+        &mut determinism,
+    )
+    .expect("ally-side confused cast should choose a living ally");
+    assert!([10, 11].contains(&living_ally));
+
+    managers
+        .execute_buff(crate::engine::manager::buff::BuffCommand::Remove(
+            crate::engine::manager::buff::BuffRemove {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                target_uid: 10,
+                selector: crate::engine::manager::buff::BuffRemoveSelector::Uid(1001),
+            },
+        ))
+        .unwrap();
+    let after_dispel_pool = pool.runtime_view(&managers);
+    assert_eq!(
+        crate::engine::skill::target::resolve::confused_target(
+            10,
+            31270121,
+            6,
+            &after_dispel_pool,
+            &catalog,
+            &mut determinism,
+        ),
+        None
+    );
+}

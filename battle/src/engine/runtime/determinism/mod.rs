@@ -111,9 +111,18 @@ pub struct HandCardChoice {
     pub hand_index: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfusedTargetChoice {
+    pub source_uid: i64,
+    pub skill_id: i32,
+    pub card_index: i32,
+    pub target_uid: i64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct RoundDeterminism {
     pub skill_targets: Vec<SkillTargetChoice>,
+    confused_targets: Vec<ConfusedTargetChoice>,
     conduit_aims: VecDeque<ConduitAimChoice>,
     start_decks: VecDeque<StartDeckSeed>,
     card_draws: VecDeque<CardInfo>,
@@ -748,6 +757,35 @@ impl RoundDeterminism {
                     || (choice.target_code == -1 && target_code != 0))
         })?;
         Some(self.skill_targets.remove(index))
+    }
+
+    pub fn replace_confused_targets(
+        &mut self,
+        choices: impl IntoIterator<Item = ConfusedTargetChoice>,
+    ) {
+        self.confused_targets = choices.into_iter().collect();
+    }
+
+    pub(crate) fn choose_confused_target(
+        &mut self,
+        source_uid: i64,
+        skill_id: i32,
+        card_index: i32,
+        candidates: &[i64],
+    ) -> Option<i64> {
+        if candidates.is_empty() {
+            return None;
+        }
+        if let Some(index) = self.confused_targets.iter().position(|choice| {
+            choice.source_uid == source_uid
+                && choice.skill_id == skill_id
+                && choice.card_index == card_index
+                && candidates.contains(&choice.target_uid)
+        }) {
+            return Some(self.confused_targets.remove(index).target_uid);
+        }
+        self.card_random_index(candidates.len())
+            .map(|index| candidates[index])
     }
 
     pub fn roll_crit(

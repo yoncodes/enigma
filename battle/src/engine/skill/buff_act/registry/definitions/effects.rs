@@ -127,6 +127,9 @@ buff_act_definitions! {
         runtime: |context| buff_act::riposte::holder_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(302, "BeatBack"), &[EffectType::Beatback as i32]));
     (301, "Taunt") => Taunt, effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(301, "Taunt"), &[EffectType::Taunt as i32]));
+    (848, "Confusion") => Confusion, effect_time_subscription: false,
+        supports: |args| matches!(args, [0]), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(848, "Confusion"), &[EffectType::Confusion as i32]));
     (303, "Rebound") => Rebound, source: Applier,
         timing_override: buff_act::rebound::timing,
         multiplicity: OncePerActionTarget,
