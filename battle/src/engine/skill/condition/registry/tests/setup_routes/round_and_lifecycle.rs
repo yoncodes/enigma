@@ -572,3 +572,53 @@ fn multi_hp_segment_is_a_predicate_not_a_second_trigger() {
         Some(ConditionRole::Predicate)
     );
 }
+
+#[test]
+fn round_start_has_buff_18101_routes_at_priority_101_and_compiles_119401131() {
+    use crate::engine::manager::buff::BuffStatus;
+
+    assert_eq!(
+        parse(18101, "HasBuff", &["7".into()]),
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            BuffStatus::Shield
+        ]))
+    );
+    assert_eq!(
+        parse(18101, "HasBuff", &["1".into(), "5".into()]),
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            BuffStatus::StatsUp,
+            BuffStatus::PositiveStatus,
+        ]))
+    );
+    assert_eq!(
+        parse(18101, "HasBuff", &["1,3,5".into()]),
+        Some(ParsedConditionKind::PrimaryStatusPresent(vec![
+            BuffStatus::StatsUp,
+            BuffStatus::Counter,
+            BuffStatus::PositiveStatus,
+        ]))
+    );
+    assert_eq!(parse(18101, "HasBuff", &[]), None);
+    assert_eq!(parse(18101, "HasBuff", &["0".into()]), None);
+    assert_eq!(parse(18101, "HasBuff", &["99".into()]), None);
+
+    let definition = find_key(18101, "HasBuff").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 101,
+        }
+    );
+    assert!(definition.strict_arguments);
+    assert!(find_key(18101, "HasBuffId").is_none());
+
+    crate::test_support::init_config();
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [119401131],
+        std::iter::empty(),
+    );
+    assert!(catalog.issues(119401131).is_empty());
+    assert_eq!(catalog.get(119401131).unwrap().slots.len(), 1);
+}
