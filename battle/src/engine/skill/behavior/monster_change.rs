@@ -11,12 +11,12 @@ use crate::engine::{
 pub(super) struct Handler;
 
 fn is_supported_transform(behavior: &ParsedBehavior) -> bool {
-    let valid_trailing_cell = !behavior
-        .raw_args
-        .last()
-        .is_some_and(|cell| cell.trim().is_empty())
-        || behavior.raw_args.len() == 4;
-    valid_trailing_cell && matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
+    let valid_arity = match behavior.raw_args.as_slice() {
+        [_, _, _] => true,
+        [_, _, _, trailing] => trailing.trim().is_empty(),
+        _ => false,
+    };
+    valid_arity && matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
 }
 
 pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
@@ -30,14 +30,25 @@ pub(super) fn supports_clear_self_card(behavior: &ParsedBehavior) -> bool {
 
 impl BehaviorHandler for Handler {
     fn unsupported_args(behavior: &ParsedBehavior) -> bool {
-        if behavior.spec.kind != BehaviorKind::MonsterChangeClearSelfCard {
+        if behavior.raw_args.iter().any(|cell| cell.trim().is_empty()) {
             return false;
         }
-        match (behavior.raw_arity, behavior.args.as_slice()) {
-            (3, [model_id, 0..=1000, 0 | 1]) => {
-                *model_id > 0 && !supports_clear_self_card(behavior)
+        match behavior.spec.kind {
+            BehaviorKind::MonsterChange => match (behavior.raw_arity, behavior.args.as_slice()) {
+                (2, [model_id, 0..=1000]) => *model_id > 0,
+                (4, [model_id, 0..=1000, 0 | 1, 0..=1000]) => *model_id > 0,
+                (5, [model_id, 0..=1000, 0 | 1, 0..=1000, 0..=1000]) => *model_id > 0,
+                _ => false,
+            },
+            BehaviorKind::MonsterChangeClearSelfCard => {
+                match (behavior.raw_arity, behavior.args.as_slice()) {
+                    (3, [model_id, 0..=1000, 0 | 1]) => {
+                        *model_id > 0 && !supports_clear_self_card(behavior)
+                    }
+                    (5, [model_id, 0..=1000, 0 | 1, 0..=1000, 0..=1000]) => *model_id > 0,
+                    _ => false,
+                }
             }
-            (5, [model_id, 0..=1000, 0 | 1, _, _]) => *model_id > 0,
             _ => false,
         }
     }

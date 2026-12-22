@@ -835,9 +835,22 @@ fn immediately_monster_and_transform_keep_exact_argument_cells() {
         "#40006#119381111#1000#1",
         "40006#119381111#1000#1##",
         "40006#119381111##1#",
+        "40006#117371020#1000#1#bad",
     ] {
         assert_eq!(parse(raw), Err(SlotParseError::Behavior), "{raw}");
     }
+
+    let catalog = SkillEffectCatalog::from_roots(db, [117371054], []);
+    let issues = catalog.issues(117371054);
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].slot, 1);
+    assert_eq!(issues[0].opcode, Some(40006));
+    assert_eq!(issues[0].reason, RuleIssueReason::UnsupportedBehavior);
+    assert!(!issues[0].reason.is_blocking());
+    let compiled = catalog.get(117371054).unwrap();
+    assert_eq!(compiled.slots.len(), 1);
+    assert_eq!(compiled.slots[0].behavior.slot, 2);
+    assert_eq!(compiled.slots[0].behavior.spec.key.opcode, 60268);
 
     let row = db.skill_effect.get(30830111).unwrap();
     assert!(

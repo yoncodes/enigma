@@ -67,6 +67,11 @@ fn clear_self_card_route_accepts_only_witnessed_argument_forms() {
         (vec![900025201, 200, 0], false, true),
         (vec![900025201, 1000, 1], false, true),
         (vec![117372022, 1000, 1, 0, 500], false, true),
+        (vec![117372023, 1000, 1, 0, 0], false, true),
+        (vec![117372022, 1000, 1, -1, 500], false, false),
+        (vec![117372022, 1000, 1, 1001, 500], false, false),
+        (vec![117372022, 1000, 1, 0, -1], false, false),
+        (vec![117372022, 1000, 1, 0, 1001], false, false),
         (vec![0, 1000, 0], false, false),
     ] {
         let behavior = ParsedBehavior::new(40008, "MonsterChangeClearSelfCard", args);
@@ -102,5 +107,124 @@ fn clear_self_card_route_accepts_only_witnessed_argument_forms() {
                 ))]
             ));
         }
+    }
+}
+
+#[test]
+fn monster_change_classifies_unwitnessed_arities_as_unsupported_not_malformed() {
+    for (args, raw_args, supported, unsupported) in [
+        (
+            vec![119381111, 1000, 1],
+            vec!["119381111", "1000", "1"],
+            true,
+            false,
+        ),
+        (
+            vec![119381111, 1000, 1],
+            vec!["119381111", "1000", "1", ""],
+            true,
+            false,
+        ),
+        (
+            vec![104341111, 1000],
+            vec!["104341111", "1000"],
+            false,
+            true,
+        ),
+        (
+            vec![117371020, 1000, 1, 1000],
+            vec!["117371020", "1000", "1", "1000"],
+            false,
+            true,
+        ),
+        (
+            vec![117372012, 1000, 1, 0, 500],
+            vec!["117372012", "1000", "1", "0", "500"],
+            false,
+            true,
+        ),
+        (vec![104341111, -1], vec!["104341111", "-1"], false, false),
+        (
+            vec![104341111, 1001],
+            vec!["104341111", "1001"],
+            false,
+            false,
+        ),
+        (
+            vec![0, 1000, 1, 1000],
+            vec!["0", "1000", "1", "1000"],
+            false,
+            false,
+        ),
+        (
+            vec![117371020, 1000, 2, 1000],
+            vec!["117371020", "1000", "2", "1000"],
+            false,
+            false,
+        ),
+        (
+            vec![117371020, 1000, 1, -1],
+            vec!["117371020", "1000", "1", "-1"],
+            false,
+            false,
+        ),
+        (
+            vec![117371020, 1000, 1, 1001],
+            vec!["117371020", "1000", "1", "1001"],
+            false,
+            false,
+        ),
+        (
+            vec![117372012, 1000, 1, -1, 500],
+            vec!["117372012", "1000", "1", "-1", "500"],
+            false,
+            false,
+        ),
+        (
+            vec![117372012, 1000, 1, 1001, 500],
+            vec!["117372012", "1000", "1", "1001", "500"],
+            false,
+            false,
+        ),
+        (
+            vec![117372012, 1000, 1, 0, -1],
+            vec!["117372012", "1000", "1", "0", "-1"],
+            false,
+            false,
+        ),
+        (
+            vec![117372012, 1000, 1, 0, 1001],
+            vec!["117372012", "1000", "1", "0", "1001"],
+            false,
+            false,
+        ),
+        (
+            vec![117371020, 1000, 1, 1000],
+            vec!["117371020", "1000", "1", "1000", ""],
+            false,
+            false,
+        ),
+        (
+            vec![117371020, 1000, 1],
+            vec!["117371020", "1000", "1", "bad"],
+            false,
+            false,
+        ),
+    ] {
+        let behavior = ParsedBehavior::from_spec(
+            BehaviorSpec::new(40006, "MonsterChange"),
+            args,
+            raw_args.into_iter().map(str::to_owned).collect(),
+        );
+        assert_eq!(
+            super::super::is_supported(&behavior),
+            supported,
+            "{behavior:?}"
+        );
+        assert_eq!(
+            Handler::unsupported_args(&behavior),
+            unsupported,
+            "{behavior:?}"
+        );
     }
 }
