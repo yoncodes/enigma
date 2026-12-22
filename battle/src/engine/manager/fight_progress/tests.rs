@@ -72,6 +72,53 @@ fn legacy_progress_gain_publishes_only_the_amount_that_fits() {
 }
 
 #[test]
+fn legacy_progress_add_supports_negative_delta_and_clamps_at_zero() {
+    let mut manager = FightProgressManager::default();
+    let mut fight = Fight::default();
+    manager
+        .initialize_legacy(LegacyProgressInit {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60106, "ProgressInit"),
+            },
+            initial: 5,
+            max: 10,
+            show_id: 0,
+            skill_id: 104332241,
+        })
+        .unwrap();
+
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60107, "ProgressChange"),
+    };
+    assert_eq!(
+        manager
+            .add_legacy(LegacyProgressAdd { origin, amount: -3 })
+            .unwrap(),
+        Some(LegacyProgressDelta { max: 10, delta: -3 })
+    );
+    assert_eq!(
+        manager
+            .add_legacy(LegacyProgressAdd { origin, amount: -3 })
+            .unwrap(),
+        Some(LegacyProgressDelta { max: 10, delta: -2 })
+    );
+    assert_eq!(
+        manager
+            .add_legacy(LegacyProgressAdd { origin, amount: -1 })
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        manager.add_legacy(LegacyProgressAdd { origin, amount: 0 }),
+        Err(FightProgressError::InvalidDefinition)
+    );
+    manager.sync_fight(&mut fight);
+    assert_eq!(fight.progress, Some(0));
+}
+
+#[test]
 fn initialization_owns_the_complete_progress_record() {
     let origin = CommandOrigin {
         domain: RuleDomain::Behavior,

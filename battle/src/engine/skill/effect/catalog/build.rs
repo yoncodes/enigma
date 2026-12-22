@@ -821,7 +821,20 @@ mod tests {
             );
         }
 
-        for (effect_id, slot) in [(823500202, 1), (104331023, 1)] {
+        for (effect_id, slot) in [(104331023, 1), (104332231, 1), (104332431, 1)] {
+            let row = db.skill_effect.get(effect_id).unwrap();
+            catalog.insert_configured_effect(db, row);
+            let effect = catalog.get(effect_id).unwrap();
+            assert!(effect.slots.iter().any(|rule| rule.behavior.slot == slot));
+            assert!(
+                !catalog
+                    .issues(effect_id)
+                    .iter()
+                    .any(|issue| issue.slot == slot)
+            );
+        }
+
+        for (effect_id, slot) in [(823500202, 1)] {
             let row = db.skill_effect.get(effect_id).unwrap();
             catalog.insert_configured_effect(db, row);
             let issue = catalog

@@ -22,7 +22,7 @@ enum Change {
 
 fn change(behavior: &ParsedBehavior) -> Option<Change> {
     match (behavior.raw_arity, behavior.args.as_slice()) {
-        (2, [0, amount]) if *amount > 0 => Some(Change::Add(*amount)),
+        (2, [0, amount]) if *amount != 0 => Some(Change::Add(*amount)),
         (2, [1, 0]) => Some(Change::Clear),
         _ => None,
     }
@@ -37,7 +37,7 @@ impl BehaviorHandler for ChangeHandler {
     }
 
     fn unsupported_args(behavior: &ParsedBehavior) -> bool {
-        behavior.raw_arity == 2 && matches!(behavior.args.as_slice(), [0, i32::MIN..=0])
+        behavior.raw_arity == 2 && matches!(behavior.args.as_slice(), [0, 0])
     }
 
     fn validate_slot(slot: &SkillEffectSlot, condition: &str) -> Result<(), BehaviorConfigError> {
@@ -94,6 +94,15 @@ impl BehaviorHandler for ChangeHandler {
                                     kinds,
                                 } if kinds.as_slice() == [1]
                             )
+                    )
+                    || matches!(
+                        slot.conditions.as_slice(),
+                        [condition] if crate::engine::skill::condition::registry::AFTER_HIT_KEY
+                            .matches(condition.opcode, &condition.type_name)
+                            && condition.kind
+                                == ParsedConditionKind::None(
+                                    crate::engine::skill::condition::none::NoneMode::SkillActionAfterHit
+                                )
                     )
                     || progress::matches(slot)
             }
