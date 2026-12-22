@@ -5,10 +5,13 @@ use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use super::battle_pass;
 
 pub mod act128;
+mod act229;
 mod activity;
 mod event;
 mod weekwalk;
 mod weekwalk_v2;
+
+pub use act229::sync_act229_tasks;
 
 pub use activity::{
     add_activity, add_activity_in_transaction, claim_activity_bonus,
@@ -52,6 +55,7 @@ pub enum TaskType {
     BpOperAct,
     ActBp,
     Activity220,
+    Activity229,
     MiniParty,
     ObserverBox,
     Turnback,
@@ -86,6 +90,7 @@ impl TaskType {
             Self::BpOperAct => 70,
             Self::ActBp => 79,
             Self::Activity220 => 71,
+            Self::Activity229 => 76,
             Self::MiniParty => 73,
             Self::ObserverBox => 74,
             Self::Turnback => 18,
@@ -124,6 +129,7 @@ impl TaskType {
             71 => Some(Self::Activity220),
             73 => Some(Self::MiniParty),
             74 => Some(Self::ObserverBox),
+            76 => Some(Self::Activity229),
             _ => None,
         }
     }
@@ -155,6 +161,7 @@ impl TaskType {
             Self::BpOperAct,
             Self::ActBp,
             Self::Activity220,
+            Self::Activity229,
             Self::MiniParty,
             Self::ObserverBox,
             Self::NecrologistStory,
@@ -555,6 +562,18 @@ pub(super) async fn ensure_tasks_for_type_in_transaction(
                 task_type.id(),
                 tables
                     .activity220_task
+                    .iter()
+                    .map(|task| ConfigTask::online(task.id, task.is_online, task.activity_id)),
+            )
+            .await?;
+        }
+        TaskType::Activity229 => {
+            ensure_config_tasks(
+                pool,
+                user_id,
+                task_type.id(),
+                tables
+                    .activity229_task
                     .iter()
                     .map(|task| ConfigTask::online(task.id, task.is_online, task.activity_id)),
             )
@@ -1252,6 +1271,18 @@ pub async fn claimable_expiry(
     )
 }
 
+pub async fn has_claimable_type(
+    pool: &SqlitePool,
+    user_id: i64,
+    task_type: TaskType,
+) -> sqlx::Result<bool> {
+    Ok(
+        !claimable_tasks(pool, user_id, task_type.id(), None, None, Vec::new())
+            .await?
+            .is_empty(),
+    )
+}
+
 pub async fn has_claimable_activity(
     pool: &SqlitePool,
     user_id: i64,
@@ -1615,6 +1646,11 @@ fn max_finish_count(type_id: i32, task_id: i32) -> i32 {
         Some(TaskType::BpOperAct) => 1,
         Some(TaskType::ActBp) => 1,
         Some(TaskType::Activity220) => 1,
+        Some(TaskType::Activity229) => tables
+            .activity229_task
+            .get(task_id)
+            .map(|task| task.max_finish_count)
+            .unwrap_or(1),
         Some(TaskType::MiniParty) => 1,
         Some(TaskType::ObserverBox) => 1,
         Some(TaskType::Turnback) => 1,

@@ -41,6 +41,7 @@ pub async fn notify_tasks(
 enum TaskPushFamily {
     ActBp(i32),
     Activity220(i32),
+    Activity229,
     VersionActivity,
     BattlePass,
     Other,
@@ -52,6 +53,7 @@ fn task_push_groups(tasks: Vec<UserTask>) -> Vec<(TaskPushFamily, Vec<UserTask>)
         let family = match TaskType::from_id(task.type_id) {
             Some(TaskType::ActBp) => TaskPushFamily::ActBp(task.activity_id),
             Some(TaskType::Activity220) => TaskPushFamily::Activity220(task.activity_id),
+            Some(TaskType::Activity229) => TaskPushFamily::Activity229,
             Some(TaskType::VersionActivity) => TaskPushFamily::VersionActivity,
             Some(TaskType::BattlePass) => TaskPushFamily::BattlePass,
             _ => TaskPushFamily::Other,
@@ -80,6 +82,9 @@ fn notify_task_family_red_dots<'a>(
                     .act220_group(ctx.state.db, activity_id)
                     .await?,
             ],
+            TaskPushFamily::Activity229 => {
+                vec![ctx.player()?.red_dot.act229_group(ctx.state.db).await?]
+            }
             TaskPushFamily::VersionActivity => {
                 let red_dot = ctx
                     .player()?

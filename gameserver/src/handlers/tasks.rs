@@ -57,6 +57,7 @@ pub async fn on_finish_task(
     notify_task_finish_events(ctx, player_id, &finished_task_ids).await?;
     send_task_update(ctx, claim.task_info, claim.activity_info).await?;
     send_act220_task_red_dot_update(ctx, &finished_tasks).await?;
+    send_act229_task_red_dot_update(ctx, &finished_tasks).await?;
     send_act233_bp_score_updates(ctx, &act233_bp_scores).await?;
 
     ctx.send_reply(CmdId::FinishTaskCmd, claim.reply, 0, req.up_tag)
@@ -98,6 +99,7 @@ pub async fn on_finish_all_task(
     notify_task_finish_events(ctx, player_id, &finished_task_ids).await?;
     send_task_update(ctx, claim.task_info, claim.activity_info).await?;
     send_act220_task_red_dot_update(ctx, &finished_tasks).await?;
+    send_act229_task_red_dot_update(ctx, &finished_tasks).await?;
     send_act233_bp_score_updates(ctx, &act233_bp_scores).await?;
 
     ctx.send_reply(CmdId::FinishAllTaskCmd, claim.reply, 0, req.up_tag)
@@ -295,4 +297,18 @@ async fn send_act220_task_red_dot_update(
         push::send_red_dot_groups(ctx, vec![group]).await?;
     }
     Ok(())
+}
+
+async fn send_act229_task_red_dot_update(
+    ctx: &mut ConnectionContext,
+    tasks: &[sonettobuf::Task],
+) -> Result<(), AppError> {
+    if !tasks
+        .iter()
+        .any(|task| task.r#type == Some(TaskType::Activity229.id()))
+    {
+        return Ok(());
+    }
+    let group = ctx.player()?.red_dot.act229_group(ctx.state.db).await?;
+    push::send_red_dot_groups(ctx, vec![group]).await
 }

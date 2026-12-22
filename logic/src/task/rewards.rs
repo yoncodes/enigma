@@ -144,6 +144,10 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .activity220_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Activity229) => tables
+            .activity229_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::MiniParty) => tables
             .activity223_task
             .get(task_id)

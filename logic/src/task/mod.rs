@@ -52,6 +52,16 @@ impl TaskManager {
         Ok(tasks)
     }
 
+    pub async fn sync_act229(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<Vec<UserTask>, AppError> {
+        let tasks = task_db::sync_act229_tasks(db, self.player_id, Some(activity_id)).await?;
+        self.cache_tasks(&tasks);
+        Ok(tasks)
+    }
+
     pub async fn activity_info(&self, db: &SqlitePool) -> Result<Vec<TaskActivityInfo>, AppError> {
         Ok(task_db::list_activity(db, self.player_id, Vec::new())
             .await?
@@ -83,6 +93,9 @@ impl TaskManager {
         }
         if db_type_ids.is_empty() || db_type_ids.contains(&task_db::TaskType::WeekWalkVer2.id()) {
             task_db::sync_weekwalk_v2_tasks(db, self.player_id).await?;
+        }
+        if db_type_ids.is_empty() || db_type_ids.contains(&task_db::TaskType::Activity229.id()) {
+            task_db::sync_act229_tasks(db, self.player_id, None).await?;
         }
         let tasks = task_db::list_by_types(db, self.player_id, db_type_ids.clone()).await?;
         self.cache_tasks(&tasks);

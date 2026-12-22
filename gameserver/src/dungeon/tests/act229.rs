@@ -31,6 +31,10 @@ async fn act229_victory_emits_dungeon_and_act229_settlement() {
     database::db::starter_data::load_all_starter_data(&pool, 35)
         .await
         .unwrap();
+    database::models::game::heros::UserHeroModel::new(35, pool.clone())
+        .create_hero(3023)
+        .await
+        .unwrap();
 
     let episode_id = configs::get()
         .activity229_episode
@@ -39,6 +43,15 @@ async fn act229_victory_emits_dungeon_and_act229_settlement() {
         .unwrap()
         .episode_id;
     let episode = configs::get().episode.get(episode_id).unwrap();
+    let hero_uid: i64 = sqlx::query_scalar("SELECT uid FROM heroes WHERE user_id = 35 LIMIT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let hero_id: i32 = sqlx::query_scalar("SELECT hero_id FROM heroes WHERE uid = ?")
+        .bind(hero_uid)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     let fight_id = battle_db::create_fight_instance(
         &pool,
         battle_db::NewFightInstance {
@@ -57,7 +70,8 @@ async fn act229_victory_emits_dungeon_and_act229_settlement() {
         cur_round: Some(2),
         attacker: Some(FightTeam {
             entitys: vec![FightEntityInfo {
-                uid: Some(1),
+                uid: Some(hero_uid),
+                model_id: Some(hero_id),
                 current_hp: Some(100),
                 ..Default::default()
             }],
@@ -78,6 +92,10 @@ async fn act229_victory_emits_dungeon_and_act229_settlement() {
         chapter_id: episode.chapter_id,
         episode_id,
         battle_id: episode.battle_id,
+        fight_group: Some(sonettobuf::FightGroup {
+            hero_list: vec![hero_uid],
+            ..Default::default()
+        }),
         runtime,
         act229_context: Some(Act229BattleContext {
             activity_id: 14010,
@@ -117,6 +135,9 @@ async fn act229_victory_emits_dungeon_and_act229_settlement() {
         .collect::<Vec<_>>();
     assert!(commands.contains(&CmdId::DungeonUpdatePushCmd));
     assert!(commands.contains(&CmdId::DungeonEndDungeonPushCmd));
+    assert!(commands.contains(&CmdId::UpdateTaskPushCmd));
+    assert!(commands.contains(&CmdId::UpdateRedDotPushCmd));
+    assert!(commands.contains(&CmdId::RoleBadgeUpdatePushCmd));
     assert!(commands.contains(&CmdId::Act229BattleFinishPushCmd));
     assert!(commands.contains(&CmdId::FightEndFightPushCmd));
     assert_eq!(commands.last(), Some(&CmdId::FightEndFightCmd));

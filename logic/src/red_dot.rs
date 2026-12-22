@@ -68,6 +68,10 @@ impl RedDotManager {
         act220_red_dot_group(db, self.player_id, activity_id).await
     }
 
+    pub async fn act229_group(&self, db: &SqlitePool) -> Result<RedDotGroup, AppError> {
+        act229_red_dot_group(db, self.player_id).await
+    }
+
     pub async fn hide_infos(
         &self,
         db: &SqlitePool,
@@ -243,6 +247,10 @@ async fn apply_dynamic_red_dots(
                     replace_group(reply, group.define_id, group.infos);
                 }
             }
+            RedDotId::Activity229Task => {
+                let group = act229_red_dot_group(db, player_id).await?;
+                replace_group(reply, group.define_id, group.infos);
+            }
             RedDotId::Activity239Bonus => {
                 for group in act239_red_dot_groups(db, player_id).await? {
                     replace_group(reply, group.define_id, group.infos);
@@ -332,6 +340,25 @@ async fn act220_red_dot_group(
         define_id: RedDotId::Activity220Task.id(),
         infos: vec![RedDotInfo {
             id: i64::from(activity_id),
+            value: i32::from(value),
+            time: Some(0),
+            ext: None,
+        }],
+        replace_all: Some(true),
+    })
+}
+
+async fn act229_red_dot_group(db: &SqlitePool, player_id: i64) -> Result<RedDotGroup, AppError> {
+    let value = database::db::game::tasks::has_claimable_type(
+        db,
+        player_id,
+        task_db::TaskType::Activity229,
+    )
+    .await?;
+    Ok(RedDotGroup {
+        define_id: RedDotId::Activity229Task.id(),
+        infos: vec![RedDotInfo {
+            id: 0,
             value: i32::from(value),
             time: Some(0),
             ext: None,

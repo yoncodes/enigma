@@ -722,19 +722,30 @@ pub async fn on_fight_end_fight(
         }
 
         if let (Some(context), Some(star)) = (active.act229_context, act229_star) {
-            act229_finish = Some(
-                ctx.player()?
-                    .activity
-                    .finish_act229_battle(
-                        ctx.state.db,
-                        context.activity_id,
-                        context.stage_id,
-                        active.current_round(),
-                        star,
-                        &active.act229_heroes(),
-                    )
-                    .await?,
-            );
+            let db = ctx.state.db;
+            let finish = ctx
+                .player()?
+                .activity
+                .finish_act229_battle(
+                    db,
+                    context.activity_id,
+                    context.stage_id,
+                    active.current_round(),
+                    star,
+                    &active.act229_heroes(),
+                )
+                .await?;
+            let tasks = ctx
+                .player_mut()?
+                .tasks
+                .sync_act229(db, context.activity_id)
+                .await?;
+            let role_badges = ctx
+                .player()?
+                .profile
+                .sync_act229_dungeon_badges(db, context.activity_id)
+                .await?;
+            act229_finish = Some((finish, tasks, role_badges));
         }
         ctx.player_mut()?.battle.clear_active();
     }
@@ -756,7 +767,12 @@ pub async fn on_fight_end_fight(
         task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Act128)
             .await?;
     }
-    if let Some(finish) = act229_finish {
+    if let Some((finish, tasks, role_badges)) = act229_finish {
+        task_events::notify_tasks(ctx, tasks).await?;
+        if let Some(role_badges) = role_badges {
+            ctx.notify(CmdId::RoleBadgeUpdatePushCmd, role_badges)
+                .await?;
+        }
         ctx.notify(CmdId::Act229BattleFinishPushCmd, finish).await?;
         task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Act229)
             .await?;
