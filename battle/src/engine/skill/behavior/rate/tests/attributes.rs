@@ -1097,3 +1097,73 @@ fn an_action_start_extra_action_gate_still_modifies_that_action() {
     );
     assert!(collect(0).is_empty());
 }
+
+#[test]
+fn incoming_target_count_modifier_matches_attack_kind_and_rejects_non_attr_fix() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let effects = SkillEffectCatalog::from_roots(db, [116400100, 2225, 109330232], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    passive_skill: vec![116400100],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(100),
+                    passive_skill: vec![2225],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let collect = |target_uid, damage_target_count_kind| {
+        incoming_target_attack_modifiers(
+            10,
+            target_uid,
+            31550131,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    damage_target_count_kind,
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+        )
+        .attack_attributes
+    };
+
+    assert_eq!(collect(-1, 2), vec![(AttrId::DmgBonus, -500)]);
+    assert!(collect(-1, 1).is_empty());
+    assert_eq!(collect(-2, 2), vec![(AttrId::DmgBonus, -250)]);
+    assert_eq!(collect(-2, 1), vec![(AttrId::DmgBonus, 250)]);
+    assert!(effects.issues(109330232).iter().any(|issue| {
+        matches!(
+            issue.reason,
+            crate::engine::skill::effect::catalog::RuleIssueReason::UnsupportedConditionBehavior {
+                condition,
+                ..
+            } if condition == crate::engine::skill::rule::DefinitionKey::new(53204, "HurtNumType")
+        )
+    }));
+}

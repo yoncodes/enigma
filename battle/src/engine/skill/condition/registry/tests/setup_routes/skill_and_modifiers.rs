@@ -250,6 +250,7 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
         (25204, "UseExSkill"),
         (33204, "HurtRestraint"),
         (47204, "HurtNotRestraint"),
+        (53204, "HurtNumType"),
         (1204, "LifeLess"),
     ] {
         assert_eq!(
