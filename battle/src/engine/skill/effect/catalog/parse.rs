@@ -341,6 +341,7 @@ pub(super) fn monster_model_skills(db: &GameDB, model_id: i32) -> Vec<i32> {
     skills.extend(crate::engine::entity::skill::split_ids(
         &monster.passive_skills_ex,
     ));
+    skills.extend(db.toughness_passive_skills(monster.toughness_skill));
     skills.extend(
         template
             .unique_skill
