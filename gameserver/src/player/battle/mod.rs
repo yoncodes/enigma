@@ -421,9 +421,15 @@ impl ActiveBattle {
 
     pub fn prepare_act229(
         request: StartDungeonRequest,
-        built: ::battle::dungeon::BuiltFight,
+        mut built: ::battle::dungeon::BuiltFight,
         context: Act229BattleContext,
     ) -> Result<Self, AppError> {
+        let select_skill_ids = parse_act229_choose_skill_ids(request.params.as_deref());
+        ::battle::dungeon::apply_act229(
+            ::battle::catalog::BattleCatalog::new(config::configs::get()),
+            &mut built,
+            &select_skill_ids,
+        )?;
         Self::prepare_from_built(request, built, None, Some(context), None)
     }
 
@@ -689,6 +695,15 @@ impl ActiveBattle {
                 context.fight_type,
                 &context.default_rules,
                 &context.choose_skill_rules,
+            )?;
+        }
+        if checkpoint.act229_context.is_some() {
+            let select_skill_ids =
+                parse_act229_choose_skill_ids(checkpoint.start_request.params.as_deref());
+            ::battle::dungeon::apply_act229(
+                ::battle::catalog::BattleCatalog::new(config::configs::get()),
+                &mut built,
+                &select_skill_ids,
             )?;
         }
         let mut active = Self::from_built_with_seed(
@@ -1043,6 +1058,18 @@ fn compress_round_steps(mut reply: BeginRoundReply) -> Result<BeginRoundReply, A
     round.fight_step_bytes = Some(compressed);
     round.fight_step.clear();
     Ok(reply)
+}
+
+fn parse_act229_choose_skill_ids(params: Option<&str>) -> Vec<i32> {
+    #[derive(serde::Deserialize)]
+    struct Act229Params {
+        #[serde(rename = "chooseSkillIds", default)]
+        choose_skill_ids: Vec<i32>,
+    }
+    params
+        .and_then(|raw| serde_json::from_str::<Act229Params>(raw).ok())
+        .map(|parsed| parsed.choose_skill_ids)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -189,6 +189,32 @@ pub fn apply_weekwalk_v2(
     Ok(())
 }
 
+pub fn apply_act229(
+    catalog: crate::catalog::BattleCatalog,
+    built: &mut BuiltFight,
+    select_skill_ids: &[i32],
+) -> Result<()> {
+    let custom_payload = serde_json::json!({
+        "selectSkillIds": select_skill_ids,
+        "ruleMap": {}
+    })
+    .to_string();
+    built.fight.custom_data.push(sonettobuf::CustomData {
+        r#type: Some(sonettobuf::custom_data::CustomDataType::Act229 as i32),
+        data: Some(custom_payload),
+    });
+
+    let extra_rules =
+        crate::catalog::act229_custom_rules(catalog.game_data(), &built.fight.custom_data);
+    if !extra_rules.is_empty()
+        && let (Some(attacker), Some(defender)) =
+            (built.fight.attacker.as_mut(), built.fight.defender.as_mut())
+    {
+        apply_rule_passives(&extra_rules, attacker, defender);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::apply_battle_rules;

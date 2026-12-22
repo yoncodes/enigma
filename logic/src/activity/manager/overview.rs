@@ -363,7 +363,7 @@ impl ActivityManager {
         db: &SqlitePool,
         activity_id: i32,
         stage_id: i32,
-    ) -> Result<Act229ResetStageReply, AppError> {
+    ) -> Result<(Act229ResetStageReply, sonettobuf::Act229StageTeamSubIdPush), AppError> {
         reset_act229_stage(db, self.player_id, activity_id, stage_id).await
     }
 

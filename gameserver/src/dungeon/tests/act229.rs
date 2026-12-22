@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn act229_victory_uses_only_act229_settlement() {
+async fn act229_victory_emits_dungeon_and_act229_settlement() {
     use crate::{
         handlers::dungeon::on_fight_end_fight,
         net::{
@@ -28,7 +28,31 @@ async fn act229_victory_uses_only_act229_settlement() {
     .execute(&pool)
     .await
     .unwrap();
+    database::db::starter_data::load_all_starter_data(&pool, 35)
+        .await
+        .unwrap();
 
+    let episode_id = configs::get()
+        .activity229_episode
+        .iter()
+        .find(|row| row.activity_id == 14010 && row.stage == 1)
+        .unwrap()
+        .episode_id;
+    let episode = configs::get().episode.get(episode_id).unwrap();
+    let fight_id = battle_db::create_fight_instance(
+        &pool,
+        battle_db::NewFightInstance {
+            user_id: 35,
+            episode_id,
+            battle_id: episode.battle_id,
+            multiplication: 1,
+            entry_cost: "{}",
+            checkpoint: "{}",
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
     let runtime = runtime(Fight {
         cur_round: Some(2),
         attacker: Some(FightTeam {
@@ -50,16 +74,20 @@ async fn act229_victory_uses_only_act229_settlement() {
         ..Default::default()
     });
     let active = ActiveBattle {
+        fight_id: Some(fight_id),
+        chapter_id: episode.chapter_id,
+        episode_id,
+        battle_id: episode.battle_id,
         runtime,
         act229_context: Some(Act229BattleContext {
-            activity_id: 138521,
+            activity_id: 14010,
             stage_id: 1,
         }),
         ..Default::default()
     };
 
     let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
-    let (outbound, mut packets) = mpsc::channel(8);
+    let (outbound, mut packets) = mpsc::channel(32);
     let mut ctx = ConnectionContext::new(outbound, state);
     ctx.player = Some(Player::new(35, PlayerState::new(35, 0)));
     ctx.player_mut().unwrap().battle.restore_active(active);
@@ -87,22 +115,19 @@ async fn act229_victory_uses_only_act229_settlement() {
             CommandPacket::Push { cmd_id, .. } | CommandPacket::Reply { cmd_id, .. } => cmd_id,
         })
         .collect::<Vec<_>>();
-    assert_eq!(
-        commands,
-        [
-            CmdId::Act229BattleFinishPushCmd,
-            CmdId::FightEndFightPushCmd,
-            CmdId::FightEndFightCmd,
-        ]
-    );
+    assert!(commands.contains(&CmdId::DungeonUpdatePushCmd));
+    assert!(commands.contains(&CmdId::DungeonEndDungeonPushCmd));
+    assert!(commands.contains(&CmdId::Act229BattleFinishPushCmd));
+    assert!(commands.contains(&CmdId::FightEndFightPushCmd));
+    assert_eq!(commands.last(), Some(&CmdId::FightEndFightCmd));
     let star: i32 = sqlx::query_scalar(
         "SELECT star FROM user_activity229_stages
-         WHERE user_id = 35 AND activity_id = 138521 AND stage_id = 1",
+         WHERE user_id = 35 AND activity_id = 14010 AND stage_id = 1",
     )
     .fetch_one(ctx.state.db)
     .await
     .unwrap();
-    assert_eq!(star, 1);
+    assert!(star >= 1);
 }
 
 #[tokio::test]

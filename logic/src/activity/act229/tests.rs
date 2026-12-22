@@ -58,19 +58,39 @@ async fn finish_preserves_best_result_and_reset_only_unlocks_the_team() {
             .is_err()
     );
 
-    reset_act229_stage(&db, 7, 138521, 1).await.unwrap();
-    let stage = act229_info(&db, 7, Some(138521))
-        .await
-        .unwrap()
+    let (_, reset_push) = reset_act229_stage(&db, 7, 138521, 1).await.unwrap();
+    assert_eq!(reset_push.activity_id, Some(138521));
+    assert_eq!(reset_push.stage_sub_ids.len(), 1);
+    assert_eq!(reset_push.stage_sub_ids[0].stage_id, Some(1));
+    assert_eq!(reset_push.stage_sub_ids[0].hero_group_sub_id, Some(0));
+    assert!(
+        reset_push.stage_sub_ids[0]
+            .last_update_team_time
+            .is_some_and(|time| time > 0)
+    );
+    let info = act229_info(&db, 7, Some(138521)).await.unwrap();
+    let stage = info
         .stages
-        .into_iter()
+        .iter()
         .find(|stage| stage.stage_id == Some(1))
         .unwrap();
     assert_eq!(stage.star, Some(0));
     assert_eq!(stage.max_star, Some(3));
     assert_eq!(stage.round, Some(0));
     assert_eq!(stage.min_round, Some(10));
+    assert_eq!(stage.hero_group_sub_id, Some(0));
+    assert_eq!(
+        stage.last_update_team_time,
+        reset_push.stage_sub_ids[0].last_update_team_time
+    );
     assert!(stage.heros.is_empty());
+    let untouched = info
+        .stages
+        .iter()
+        .find(|stage| stage.stage_id == Some(2))
+        .unwrap();
+    assert_eq!(untouched.hero_group_sub_id, Some(0));
+    assert_eq!(untouched.last_update_team_time, Some(0));
     act229_heroes_available(&db, 7, 138521, 2, &heroes)
         .await
         .unwrap();
