@@ -228,6 +228,43 @@ fn buff_type_equality_keeps_the_exact_after_damage_route() {
 }
 
 #[test]
+fn buff_type_equality_504102_and_504301_keep_exact_round_routes() {
+    let name = "HasTypeIdBuffEqual";
+    assert_eq!(
+        parse(504102, name, &["104331113".into(), "1".into()]),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![104331113],
+            compare: super::super::super::parse::ConditionCompare::Equal,
+            threshold: 1,
+        })
+    );
+    assert_eq!(
+        find_key(504102, name).map(|definition| definition.role),
+        Some(ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        })
+    );
+    assert_eq!(
+        parse(504301, name, &["104331113".into(), "4".into()]),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![104331113],
+            compare: super::super::super::parse::ConditionCompare::Equal,
+            threshold: 4,
+        })
+    );
+    assert_eq!(
+        find_key(504301, name).map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::SmallRoundEnd,
+            phase: None,
+        })
+    );
+    assert!(parse(504102, name, &["104331113".into(), "0".into()]).is_none());
+    assert!(parse(504301, name, &["104331113".into()]).is_none());
+}
+
+#[test]
 fn incoming_life_less_gate_keeps_its_exact_modifier_route() {
     assert_eq!(
         parse(1204, "LifeLess", &["500".into()]),
