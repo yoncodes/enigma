@@ -315,7 +315,7 @@ impl BuffManager {
             .filter_map(|active| {
                 let definition = active.definition.as_ref()?;
                 if active.owner_uid != dispel.target_uid
-                    || definition.cannot_remove
+                    || (!dispel.force && definition.cannot_remove)
                     || dispel
                         .excluded_ids_or_types
                         .iter()

@@ -136,6 +136,7 @@ pub enum BehaviorKind {
     Disperse2,
     DisperseTypeId,
     DisperseExclude,
+    DisperseForce1,
     DisperseForce2,
     DisperseForce3,
     Purify1,

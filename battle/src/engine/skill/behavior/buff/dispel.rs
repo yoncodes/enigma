@@ -334,7 +334,9 @@ pub(super) fn dispel_commands(
             statuses,
             order: if matches!(
                 behavior.spec.kind,
-                BehaviorKind::OrderedStatusDispel | BehaviorKind::Purify1
+                BehaviorKind::OrderedStatusDispel
+                    | BehaviorKind::Purify1
+                    | BehaviorKind::DisperseForce1
             ) {
                 DispelOrder::ConfiguredStatus
             } else {
@@ -342,6 +344,7 @@ pub(super) fn dispel_commands(
             },
             excluded_ids_or_types: Vec::new(),
             count,
+            force: behavior.spec.kind == BehaviorKind::DisperseForce1,
         })]);
     }
     if matches!(
@@ -391,6 +394,7 @@ pub(super) fn excluded_dispel_command(
         order: DispelOrder::Active,
         excluded_ids_or_types,
         count: 0,
+        force: false,
     }))
 }
 

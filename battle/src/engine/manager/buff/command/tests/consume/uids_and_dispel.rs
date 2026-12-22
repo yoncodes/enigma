@@ -628,6 +628,7 @@ fn dispel_plans_matching_statuses_and_preserves_behavior_provenance() {
                 order: DispelOrder::Active,
                 excluded_ids_or_types: Vec::new(),
                 count: 0,
+                force: false,
             }),
         )
         .unwrap();
@@ -686,6 +687,7 @@ fn dispel_exclusions_preserve_matching_ids_or_types() {
                 order: DispelOrder::Active,
                 excluded_ids_or_types: vec![4150001],
                 count: 0,
+                force: false,
             }),
         )
         .unwrap();
@@ -741,6 +743,7 @@ fn limited_dispel_counts_distinct_buff_types_and_clears_all_copies() {
         order: DispelOrder::Active,
         excluded_ids_or_types: Vec::new(),
         count: 1,
+        force: false,
     });
 
     let first = manager

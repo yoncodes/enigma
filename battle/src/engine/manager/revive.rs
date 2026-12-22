@@ -80,6 +80,7 @@ pub fn execute(
                     order: DispelOrder::Active,
                     excluded_ids_or_types: Vec::new(),
                     count: 0,
+                    force: false,
                 }))
                 .map_err(ReviveError::Buff)?,
         );

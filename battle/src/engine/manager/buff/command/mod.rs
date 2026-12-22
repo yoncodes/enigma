@@ -196,6 +196,7 @@ pub struct BuffDispel {
     pub order: DispelOrder,
     pub excluded_ids_or_types: Vec<i32>,
     pub count: i32,
+    pub force: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

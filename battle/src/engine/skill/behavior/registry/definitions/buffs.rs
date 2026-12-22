@@ -44,6 +44,7 @@ behavior_definitions! {
     [30009 as DIRECT_DISPEL_KEY] "Disperse2" => crate::engine::skill::behavior::buff::Handler, Disperse2, Immediate, destination, crate::engine::skill::behavior::buff::supports_exact_buff_dispel;
     [90002] "Disperse2" => crate::engine::skill::behavior::buff::Handler, DisperseTypeId, Immediate, destination, crate::engine::skill::behavior::buff::supports_type_family_dispel;
     [60060] "DisperseExclude" => crate::engine::skill::behavior::buff::Handler, DisperseExclude, Immediate, destination, crate::engine::skill::behavior::buff::supports_excluded_dispel;
+    [60011] "DisperseForce1" => crate::engine::skill::behavior::buff::Handler, DisperseForce1, Immediate, destination, crate::engine::skill::behavior::buff::supports_status_dispel;
     [60010 as FORCE_DISPEL_KEY] "DisperseForce2" => crate::engine::skill::behavior::buff::Handler, DisperseForce2, Immediate, destination, @route(ConditionRouteOverride::ActiveCompletion(DefinitionKey::new(212, "None"))), @flags[AfterHitCastCleanup], crate::engine::skill::behavior::buff::supports_disperse_force;
     [60252] "DisperseForce3" => crate::engine::skill::behavior::buff::Handler, DisperseForce3, Immediate, destination, crate::engine::skill::behavior::buff::supports_disperse_force3;
     [20003] "Purify1" => crate::engine::skill::behavior::buff::Handler, Purify1, Immediate, destination, crate::engine::skill::behavior::buff::supports_dispel;

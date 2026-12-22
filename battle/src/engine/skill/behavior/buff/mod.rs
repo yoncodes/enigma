@@ -190,6 +190,7 @@ impl BehaviorHandler for Handler {
                 .map(|command| vec![RuleOp::Command(BattleCommand::Buff(command))]),
             BehaviorKind::Disperse1
             | BehaviorKind::Disperse2
+            | BehaviorKind::DisperseForce1
             | BehaviorKind::OrderedStatusDispel
             | BehaviorKind::Purify1 => {
                 dispel_commands(context.target_uid, behavior).map(|commands| {
