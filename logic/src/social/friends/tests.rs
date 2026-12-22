@@ -80,3 +80,43 @@ async fn search_carries_the_friend_profile_and_show_heroes() {
     assert_eq!(reply.info.len(), 1);
     assert_friend(reply.info[0].friend_info.as_ref().unwrap(), uid);
 }
+
+#[tokio::test]
+async fn apply_and_handle_apply_manage_friend_requests() {
+    let (pool, _) = pool_with_friend().await;
+    SocialManager::new(31)
+        .remove_friend(&pool, 32)
+        .await
+        .unwrap();
+
+    let applied = SocialManager::new(31).apply(&pool, 32).await.unwrap();
+    assert_eq!(applied.friend_id, Some(32));
+
+    let applies = SocialManager::new(32).get_apply_list(&pool).await.unwrap();
+    assert_eq!(applies.info.len(), 1);
+    assert_eq!(
+        applies.info[0].friend_info.as_ref().unwrap().user_id,
+        Some(31)
+    );
+
+    let handled = SocialManager::new(32)
+        .handle_apply(&pool, 31, true)
+        .await
+        .unwrap();
+    assert_eq!(handled.friend_id, Some(31));
+    assert_eq!(handled.is_agree, Some(true));
+
+    assert!(
+        SocialManager::new(32)
+            .get_apply_list(&pool)
+            .await
+            .unwrap()
+            .info
+            .is_empty()
+    );
+    let friends = SocialManager::new(31)
+        .load_friend_infos(&pool)
+        .await
+        .unwrap();
+    assert_eq!(friends.friend_ids, vec![32]);
+}

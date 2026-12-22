@@ -126,3 +126,39 @@ pub async fn remove_from_blacklist(pool: &SqlitePool, user_id: i64, blocked_id: 
 
     Ok(())
 }
+
+pub async fn get_apply_ids(pool: &SqlitePool, user_id: i64) -> Result<Vec<u64>> {
+    let applicants = sqlx::query_scalar(
+        "SELECT applicant_id FROM user_friend_applies WHERE user_id = ? ORDER BY created_at",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(applicants.into_iter().map(|id: i64| id as u64).collect())
+}
+
+pub async fn add_apply(pool: &SqlitePool, user_id: i64, applicant_id: i64) -> Result<()> {
+    let now = chrono::Utc::now().timestamp();
+
+    sqlx::query(
+        "INSERT INTO user_friend_applies (user_id, applicant_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(applicant_id)
+    .bind(now)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+pub async fn remove_apply(pool: &SqlitePool, user_id: i64, applicant_id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM user_friend_applies WHERE user_id = ? AND applicant_id = ?")
+        .bind(user_id)
+        .bind(applicant_id)
+        .execute(pool)
+        .await?;
+
+    Ok(())
+}

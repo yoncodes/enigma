@@ -4,9 +4,9 @@ use crate::{
 };
 use prost::Message;
 use sonettobuf::{
-    AddBlacklistRequest, CmdId, GetApplyListRequest, GetBlacklistRequest, GetFriendInfoListRequest,
-    GetRecommendedFriendsRequest, LoadFriendInfosRequest, RemoveBlacklistRequest,
-    RemoveFriendRequest, SearchRequest,
+    AddBlacklistRequest, ApplyRequest, CmdId, GetApplyListRequest, GetBlacklistRequest,
+    GetFriendInfoListRequest, GetRecommendedFriendsRequest, HandleApplyRequest,
+    LoadFriendInfosRequest, RemoveBlacklistRequest, RemoveFriendRequest, SearchRequest,
 };
 
 pub async fn on_load_friend_infos(
@@ -51,9 +51,34 @@ pub async fn on_get_apply_list(
 ) -> Result<(), AppError> {
     let social = ctx.player()?.social;
     GetApplyListRequest::decode(&req.data[..])?;
-    let reply = social.get_apply_list();
+    let reply = social.get_apply_list(ctx.state.db).await?;
 
     ctx.send_reply(CmdId::GetApplyListCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_apply(ctx: &mut ConnectionContext, req: ClientPacket) -> Result<(), AppError> {
+    let social = ctx.player()?.social;
+    let msg = ApplyRequest::decode(&req.data[..])?;
+    let friend_id = msg.friend_id.ok_or(AppError::InvalidRequest)?;
+    let reply = social.apply(ctx.state.db, friend_id).await?;
+
+    ctx.send_reply(CmdId::ApplyCmd, reply, 0, req.up_tag).await
+}
+
+pub async fn on_handle_apply(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let social = ctx.player()?.social;
+    let msg = HandleApplyRequest::decode(&req.data[..])?;
+    let friend_id = msg.friend_id.ok_or(AppError::InvalidRequest)?;
+    let is_agree = msg.is_agree.unwrap_or(false);
+    let reply = social
+        .handle_apply(ctx.state.db, friend_id, is_agree)
+        .await?;
+
+    ctx.send_reply(CmdId::HandleApplyCmd, reply, 0, req.up_tag)
         .await
 }
 

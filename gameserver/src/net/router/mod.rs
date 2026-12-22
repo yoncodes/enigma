@@ -460,6 +460,8 @@ fn dispatch_registered_command<'a>(
         CmdId::GetFriendInfoListCmd => friends::on_get_friend_info_list,
         CmdId::GetRecommendedFriendsCmd => friends::on_get_recommended_friends,
         CmdId::GetApplyListCmd => friends::on_get_apply_list,
+        CmdId::ApplyCmd => friends::on_apply,
+        CmdId::HandleApplyCmd => friends::on_handle_apply,
         CmdId::GetBlacklistCmd => friends::on_get_blacklist,
         CmdId::RemoveFriendCmd => friends::on_remove_friend,
         CmdId::AddBlacklistCmd => friends::on_add_blacklist,
