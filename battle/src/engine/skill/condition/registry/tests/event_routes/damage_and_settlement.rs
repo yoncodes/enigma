@@ -192,6 +192,26 @@ fn after_damage_skill_extra_type_403208_routes_as_after_damage_trigger() {
 }
 
 #[test]
+fn expoint_more_than_89301_routes_to_small_round_end_targeting_owner() {
+    assert_eq!(
+        parse(89301, "ExpointMoreThan", &["5".into()]),
+        Some(ParsedConditionKind::ExPoint {
+            compare: super::super::super::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 5,
+        })
+    );
+    let definition = find_key(89301, "ExpointMoreThan").expect("89301 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SmallRoundEnd,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+}
+
+#[test]
 fn life_less_1208_routes_to_after_damage_with_strict_permille_args() {
     assert_eq!(
         parse(1208, "LifeLess", &["500".into()]),
