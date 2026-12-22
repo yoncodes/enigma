@@ -7,9 +7,10 @@ use prost::Message;
 use serde::{Deserialize, Serialize};
 use sonettobuf::{
     Act229HeroNo, BeginRoundReply, BeginRoundRequest, CardInfo, CardInfoPush, EnterQteRoundReply,
-    FightEntityInfo, FightReason, FightRoundOperRecord, ReconnectFightReply, RedealCardInfoPush,
-    ResetRoundReply, StartDungeonReply, StartDungeonRequest, UseClothSkillOperRecord,
-    UseClothSkillReply, UseClothSkillRequest, UseQteSkillReply, UseQteSkillRequest, fight_reason,
+    FightEntityInfo, FightReason, FightRoundOperRecord, FightWavePush, ReconnectFightReply,
+    RedealCardInfoPush, ResetRoundReply, StartDungeonReply, StartDungeonRequest,
+    UseClothSkillOperRecord, UseClothSkillReply, UseClothSkillRequest, UseQteSkillReply,
+    UseQteSkillRequest, fight_reason,
 };
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::io::Read;
@@ -924,7 +925,7 @@ impl ActiveBattle {
     }
 
     pub fn begin_round(&mut self, request: BeginRoundRequest) -> Result<BeginRoundReply, AppError> {
-        let (next, reply) = self.clone().advance_round_candidate(request)?;
+        let (next, reply, _) = self.clone().advance_round_candidate(request)?;
         *self = next;
         Ok(reply)
     }
@@ -932,12 +933,18 @@ impl ActiveBattle {
     pub fn advance_round_candidate(
         mut self,
         request: BeginRoundRequest,
-    ) -> Result<(Self, BeginRoundReply), AppError> {
+    ) -> Result<(Self, BeginRoundReply, Option<FightWavePush>), AppError> {
+        let prev_wave = self.runtime.current_wave();
         let reply = ::battle::dungeon::begin_round_candidate(&mut self.runtime, request.clone())
             .map_err(AppError::Custom)?;
+        let wave_push = (self.runtime.current_wave() > prev_wave).then(|| {
+            let (mut fight, _) = self.runtime.reconnect_state();
+            fight.is_record = self.is_replay;
+            FightWavePush { fight: Some(fight) }
+        });
         self.record_round(request);
         let reply = compress_round_steps(reply)?;
-        Ok((self, reply))
+        Ok((self, reply, wave_push))
     }
 
     fn record_round(&mut self, request: BeginRoundRequest) {

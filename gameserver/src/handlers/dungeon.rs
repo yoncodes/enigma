@@ -630,12 +630,16 @@ pub async fn on_begin_round(
         .battle
         .active_snapshot()
         .ok_or(AppError::InvalidRequest)?;
-    let (active, reply) = active.advance_round_candidate(request)?;
+    let (active, reply, wave_push) = active.advance_round_candidate(request)?;
     let pool = ctx.state.db;
     ctx.player_mut()?
         .battle
         .commit_active(pool, player_id, active)
         .await?;
+
+    if let Some(wave_push) = wave_push {
+        ctx.notify(CmdId::FightWavePushCmd, wave_push).await?;
+    }
 
     ctx.send_reply(CmdId::BeginRoundCmd, reply, 0, req.up_tag)
         .await

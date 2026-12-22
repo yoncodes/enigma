@@ -215,6 +215,10 @@ impl BattleRuntime {
         self.round_state.cur_round
     }
 
+    pub fn current_wave(&self) -> i32 {
+        self.managers.wave.current_wave()
+    }
+
     pub(crate) fn fight_version(&self) -> FightVersion {
         self.wire.version
     }

@@ -52,6 +52,10 @@ impl Battle {
         self.runtime.current_round()
     }
 
+    pub fn current_wave(&self) -> i32 {
+        self.runtime.current_wave()
+    }
+
     pub fn fight_version(&self) -> i32 {
         self.runtime.fight_version().as_i32()
     }
