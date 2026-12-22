@@ -93,6 +93,11 @@ impl SkillEffectCatalog {
                 }
             }
         }
+        skills.extend(
+            crate::catalog::act229_custom_rules(db, &fight.custom_data)
+                .into_iter()
+                .map(|rule| rule.skill_id),
+        );
         skills.extend(crate::catalog::tuning_passive(db, fight));
         skills.extend(
             crate::catalog::rouge2_entry_rule_skills(db, fight)

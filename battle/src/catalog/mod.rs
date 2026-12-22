@@ -351,7 +351,9 @@ impl BattleCatalog {
                 .chain(battle.hidden_rule.split('|'))
         });
         let custom_entries = extra.iter().map(String::as_str);
-        self.parse_rule_entries(base_entries.chain(custom_entries))
+        let mut rules = self.parse_rule_entries(base_entries.chain(custom_entries));
+        rules.extend(act229_custom_rules(self.game_data, &fight.custom_data));
+        rules
     }
 
     pub(crate) fn parse_rule_entries<'a>(
@@ -544,6 +546,64 @@ fn weekwalk_v2_custom_rules(custom_data: &[sonettobuf::CustomData]) -> Vec<Strin
         };
         rules.extend(payload.rule_map.default_rule);
         rules.extend(payload.rule_map.choose_skill);
+    }
+    rules
+}
+
+pub(crate) fn act229_custom_rules(
+    game_data: &config::GameDB,
+    custom_data: &[sonettobuf::CustomData],
+) -> Vec<crate::engine::fight::rules::ConfiguredBattleRule> {
+    #[derive(serde::Deserialize)]
+    struct Payload {
+        #[serde(rename = "selectSkillIds", default)]
+        select_skill_ids: Vec<i32>,
+    }
+    let mut rules = Vec::new();
+    for entry in custom_data {
+        if entry.r#type != Some(sonettobuf::custom_data::CustomDataType::Act229 as i32) {
+            continue;
+        }
+        let Some(raw) = entry.data.as_deref() else {
+            continue;
+        };
+        let Ok(payload) = serde_json::from_str::<Payload>(raw) else {
+            continue;
+        };
+        for skill_entry_id in payload.select_skill_ids {
+            let Some(row) = game_data.activity229_skill.get(skill_entry_id) else {
+                continue;
+            };
+            let Some(side) = crate::engine::fight::rules::BattleRuleSide::from_id(row.rules_target)
+            else {
+                continue;
+            };
+            for spec in row.rules.split('|') {
+                let Some((raw_type, raw_skill_id)) = spec.split_once('#') else {
+                    continue;
+                };
+                let Some(rule_type) = raw_type
+                    .parse()
+                    .ok()
+                    .and_then(crate::engine::fight::rules::AdditionRuleType::from_id)
+                else {
+                    continue;
+                };
+                let Some(skill_id) = raw_skill_id
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|id| game_data.skill.get(*id).is_some())
+                else {
+                    continue;
+                };
+                rules.push(crate::engine::fight::rules::ConfiguredBattleRule {
+                    rule_id: row.id,
+                    skill_id,
+                    side,
+                    rule_type,
+                });
+            }
+        }
     }
     rules
 }
