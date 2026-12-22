@@ -111,6 +111,10 @@ pub(super) fn use_skill_rank(ranks: &[i32], source_uid: i64, context: TargetCont
     }
 }
 
+pub(super) fn received_skill_rank(ranks: &[i32], context: TargetContext) -> bool {
+    context.active_skill_rank != 0 && ranks.contains(&context.active_skill_rank)
+}
+
 pub(super) fn device_cast(source_uid: i64, context: TargetContext) -> bool {
     context.active_skill_source_uid == source_uid
         && context.active_skill_mode == crate::engine::skill::action::SkillExecutionMode::Device

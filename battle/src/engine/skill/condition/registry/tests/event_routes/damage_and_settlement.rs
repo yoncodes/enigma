@@ -192,6 +192,92 @@ fn after_damage_skill_extra_type_403208_routes_as_after_damage_trigger() {
 }
 
 #[test]
+fn received_incantation_rank_6209_predicates_target_attacked_rank() {
+    use crate::engine::skill::{
+        condition::{conditions_match, parse_conditions},
+        target::{TargetContext, TargetPool},
+    };
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+
+    for rank in 1..=3 {
+        assert_eq!(
+            parse(6209, "UseSkillStar", &[rank.to_string()]),
+            Some(ParsedConditionKind::ReceivedSkillRank(vec![rank]))
+        );
+    }
+    for invalid in [
+        vec![],
+        vec!["0".into()],
+        vec!["4".into()],
+        vec!["2,3".into()],
+        vec!["2".into(), "3".into()],
+    ] {
+        assert_eq!(parse(6209, "UseSkillStar", &invalid), None);
+    }
+
+    let definition = find_key(6209, "UseSkillStar").expect("6209 is registered");
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::TargetAttacked]);
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills)
+    );
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let conditions = parse_conditions(config::configs::get(), "22209&6209#2");
+    let rank2_hit = TargetContext {
+        active_skill_source_uid: 10,
+        active_skill_rank: 2,
+        hit_target_uid: -1,
+        runtime_target_uid: -1,
+        ..Default::default()
+    };
+    assert!(conditions_match(
+        &conditions,
+        -1,
+        &[-1],
+        None,
+        &pool,
+        rank2_hit
+    ));
+    let rank1_hit = TargetContext {
+        active_skill_rank: 1,
+        ..rank2_hit
+    };
+    assert!(!conditions_match(
+        &conditions,
+        -1,
+        &[-1],
+        None,
+        &pool,
+        rank1_hit
+    ));
+}
+
+#[test]
 fn after_damage_incantation_rank_6208_routes_as_after_damage_trigger() {
     use crate::engine::skill::{
         condition::parse_conditions,

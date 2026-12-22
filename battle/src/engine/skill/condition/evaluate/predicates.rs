@@ -556,6 +556,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::UseSkillRank(ranks) => {
             actions::use_skill_rank(ranks, source_uid, context)
         }
+        ParsedConditionKind::ReceivedSkillRank(ranks) => {
+            actions::received_skill_rank(ranks, context)
+        }
         ParsedConditionKind::UseHurtSkill => match context.hit_skill_is_attack {
             Some(is_attack) => {
                 is_attack
