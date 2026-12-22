@@ -47,6 +47,7 @@ condition_definitions! {
     [2092] "None" => trigger::parse_guard_broken, reaction_targets_event_source(event_trigger(EventKind::ToughnessBroken, None));
     [783101] "IsBroken" => trigger::parse_entity_broken, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [783102] "IsBroken" => trigger::parse_entity_broken, setup_route(SetupStage::RoundStartCondition, 102, &[]);
+    [783301] "IsBroken" => trigger::parse_entity_broken, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [1061] "None" => none::action_queue_committed, in_independent_frame(event_trigger(EventKind::ActionQueueCommitted, None));
     [2081] "None" => none::skill_cast, uses_active_skill_targets(event_trigger(EventKind::SkillCast, None));
     [209, 211] "None" => none::attacked, attacked_skills(event_target_observes(event_trigger(EventKind::TargetAttacked, None)));

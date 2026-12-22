@@ -192,6 +192,34 @@ fn after_damage_skill_extra_type_403208_routes_as_after_damage_trigger() {
 }
 
 #[test]
+fn is_broken_783301_routes_to_small_round_end_and_supports_negation() {
+    use crate::engine::skill::condition::parse_conditions;
+
+    crate::test_support::init_config();
+
+    assert_eq!(
+        parse(783301, "IsBroken", &[]),
+        Some(ParsedConditionKind::EntityBroken)
+    );
+    assert_eq!(parse(783301, "IsBroken", &["1".into()]), None);
+    let definition = find_key(783301, "IsBroken").expect("783301 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SmallRoundEnd,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+    let negated = parse_conditions(config::configs::get(), "783301!");
+    assert_eq!(negated.len(), 1);
+    assert_eq!(
+        negated[0].kind,
+        ParsedConditionKind::Not(Box::new(ParsedConditionKind::EntityBroken))
+    );
+}
+
+#[test]
 fn zero_hurt_54304_tracks_round_damage_at_round_end_after_settlement() {
     use crate::engine::{
         manager::{
