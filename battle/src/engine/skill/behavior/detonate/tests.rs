@@ -228,3 +228,34 @@ fn detonate_resolves_selected_cure_then_consumes_its_instance() {
     assert_eq!(removed.buff.duration, Some(0));
     assert_eq!(removed.config_effect, 0);
 }
+
+#[test]
+fn detonate2_validator_accepts_four_arg_rows_and_rejects_unwitnessed_shapes() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        db,
+        [117371035, 118350160],
+        [],
+    );
+    assert!(catalog.issues(117371035).is_empty());
+    assert!(
+        catalog
+            .issues(118350160)
+            .iter()
+            .any(|issue| issue.opcode == Some(20009))
+    );
+
+    let extra_arg = ParsedBehavior::from_spec(
+        BehaviorSpec::new(20009, "Detonate2"),
+        vec![6003, 1, 1, 1000, 1],
+        vec![
+            "6003".into(),
+            "1".into(),
+            "1".into(),
+            "1000".into(),
+            "1".into(),
+        ],
+    );
+    assert!(!crate::engine::skill::behavior::is_supported(&extra_arg));
+}

@@ -17,6 +17,20 @@ use crate::engine::{
 
 pub(super) struct Handler;
 
+pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
+    if behavior.arg(4).is_some() || behavior.raw_args.get(4).is_some() {
+        return false;
+    }
+    let Some(selectors) = behavior.arg_list(0) else {
+        return false;
+    };
+    !selectors.is_empty()
+        && selectors.iter().all(|id| *id >= 0)
+        && matches!(behavior.arg(1), Some(0 | 1))
+        && matches!(behavior.arg(2), Some(0 | 1))
+        && behavior.arg(3).is_some_and(|rate| rate >= 0)
+}
+
 impl BehaviorHandler for Handler {
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         let selectors = behavior.arg_list(0)?;

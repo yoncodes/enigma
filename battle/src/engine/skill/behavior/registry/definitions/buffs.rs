@@ -67,7 +67,7 @@ behavior_definitions! {
     [60110] "PoisonConvertToTargetBuff" => crate::engine::skill::behavior::poison::Handler, PoisonConvertToTargetBuff, AfterDamage, destination;
     [60284] "PoisonConvertToPowerfulPoisonBuff" => crate::engine::skill::behavior::poison::Handler, PoisonConvertToPowerfulPoisonBuff, AfterDamage, destination, crate::engine::skill::behavior::poison::supports_conversion;
     [60111] "ConsumePoisonSettleDeadlyPoison" => crate::engine::skill::behavior::poison::Handler, ConsumePoisonSettleDeadlyPoison, AfterDamage, destination;
-    [20009] "Detonate2" => crate::engine::skill::behavior::detonate::Handler, Detonate2, AfterDamage, destination;
+    [20009] "Detonate2" => crate::engine::skill::behavior::detonate::Handler, Detonate2, AfterDamage, destination, crate::engine::skill::behavior::detonate::supports;
     [60073] "SettleDotAndCostDotDuration" => crate::engine::skill::behavior::periodic::ScheduledHandler, SettleDotAndCostDotDuration, AfterDamage, destination, crate::engine::skill::behavior::periodic::supports_scheduled;
     [60083] "SettleDotAndCostDotDuration" => crate::engine::skill::behavior::periodic::Handler, SettleDotAndCostDotDuration, AfterDamage, destination, crate::engine::skill::behavior::periodic::supports;
     [60263] "FocusAllEntityBuff" => crate::engine::skill::behavior::focus_all_entity_buff::Handler, FocusAllEntityBuff, Immediate, destination, crate::engine::skill::behavior::focus_all_entity_buff::supports_arguments;
