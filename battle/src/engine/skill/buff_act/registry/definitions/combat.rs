@@ -215,7 +215,12 @@ buff_act_definitions! {
         supports: buff_act::probability_status_grant::supports,
         parser: buff_act::probability_status_grant::parse_args,
         references: buff_act::probability_status_grant::references,
-        effect_route: (212, 0), description_required: true;
+        effect_route: (212, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(809, "ProbabilityAddBuff"),
+            &[EffectType::None as i32],
+        )
+        .with_untagged_grant_marker());
     (812, "PoisonSettleCanCrit") => PoisonSettleCanCrit,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(812, "PoisonSettleCanCrit"), &[EffectType::Poisonsettlecancrit as i32]));
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,
