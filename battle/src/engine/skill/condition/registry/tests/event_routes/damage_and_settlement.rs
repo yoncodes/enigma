@@ -192,6 +192,41 @@ fn after_damage_skill_extra_type_403208_routes_as_after_damage_trigger() {
 }
 
 #[test]
+fn life_less_1208_routes_to_after_damage_with_strict_permille_args() {
+    assert_eq!(
+        parse(1208, "LifeLess", &["500".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 500,
+        })
+    );
+    assert_eq!(
+        parse(1208, "LifeLess", &["300".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 300,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["-1".into()],
+        vec!["1001".into()],
+        vec!["500".into(), "300".into()],
+    ] {
+        assert_eq!(parse(1208, "LifeLess", &invalid), None);
+    }
+    let definition = find_key(1208, "LifeLess").expect("1208 is registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert!(definition.strict_arguments);
+}
+
+#[test]
 fn is_broken_783301_routes_to_small_round_end_and_supports_negation() {
     use crate::engine::skill::condition::parse_conditions;
 
