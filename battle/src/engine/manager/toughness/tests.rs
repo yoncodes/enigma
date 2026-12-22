@@ -317,3 +317,110 @@ fn segment_overflow_cannot_disable_recovery_for_a_surviving_target() {
         }
     }
 }
+
+#[test]
+fn toughness_point_limit_1112_clamps_single_hit_to_one_point_and_allows_final_break() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                model_id: Some(117371020),
+                team_type: Some(2),
+                current_hp: Some(1_296_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_296_000),
+                    ..Default::default()
+                }),
+                toughness_point: Some(2),
+                toughness_value: Some(3_415),
+                is_broken: Some(false),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(117371059),
+                    uid: Some(1164),
+                    from_uid: Some(-5),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = super::super::BattleManagers::seeded_with_catalog(
+        crate::catalog::BattleCatalog::new(db),
+        &fight,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+
+    // Battle72 R2 [8.0]: 36,840 stronger-afflatus hit at (point=2, value=3415) clamps at (1, 8000).
+    let hit = |amount, career_restraint| {
+        HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(1, "SkillDamage"),
+            },
+            source_uid: -3,
+            target_uid: -5,
+            amount,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -3,
+                is_crit: true,
+                career_restraint,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 0,
+                display_amount: None,
+            },
+            leech: None,
+        })
+    };
+
+    let first = managers
+        .execute_hp(hit(36_840, true))
+        .unwrap()
+        .toughness
+        .unwrap();
+    assert_eq!(
+        (first.value_delta, first.point_delta, first.broke),
+        (-4_585, 1, false)
+    );
+    assert_eq!(first.after.point, 1);
+    assert_eq!(first.after.value, 8_000);
+
+    // Battle72 R3 [1.1]: 35,853 non-restraint hit reduces 7,170 -> (point=1, value=830).
+    let second = managers
+        .execute_hp(hit(35_853, false))
+        .unwrap()
+        .toughness
+        .unwrap();
+    assert_eq!(
+        (second.value_delta, second.point_delta, second.broke),
+        (7_170, 0, false)
+    );
+    assert_eq!(second.after.point, 1);
+    assert_eq!(second.after.value, 830);
+
+    // Battle72 R3 [3.0]: 5,656 non-restraint hit breaks the final point -> (point=0, value=0, broken=true).
+    let third = managers
+        .execute_hp(hit(5_656, false))
+        .unwrap()
+        .toughness
+        .unwrap();
+    assert_eq!(
+        (third.value_delta, third.point_delta, third.broke),
+        (830, 1, true)
+    );
+    assert!(third.after.broken);
+}

@@ -282,6 +282,7 @@ pub enum BuffActKind {
     TeammateInjuryCount,
     ToothFairyFantasy,
     ToughnessOverflowRecord,
+    ToughnessPointLimit,
     ToughnessRecover,
     TransferAddExPoint,
     TransferEnergyBuff,

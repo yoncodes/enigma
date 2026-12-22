@@ -526,10 +526,14 @@ impl BattleManagers {
                 if damage.effect_kind != hp::DamageEffectKind::Avoided
                     && damage.hurt.damage_from == hp::HurtDamageFromType::Skill =>
             {
-                self.toughness.reduce(
+                self.toughness.reduce_with_limit(
                     damage.target_uid,
                     damage.amount,
                     damage.hurt.career_restraint || self.conduit.is_running(damage.source_uid),
+                    crate::engine::skill::buff_act::toughness::limits_point_loss(
+                        &self.buff,
+                        damage.target_uid,
+                    ),
                 )
             }
             _ => None,

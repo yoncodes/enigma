@@ -319,6 +319,10 @@ buff_act_definitions! {
         transaction: buff_act::toughness::transaction_rule_ops,
         supports: |args| args.is_empty(),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1111, "ToughnessOverflowRecord"), &[EffectType::None as i32]));
+    (1112, "ToughnessPointLimit") => ToughnessPointLimit,
+        effect_time_subscription: false,
+        supports: |args| args.is_empty(), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1112, "ToughnessPointLimit"), &[]));
     (806, "ExPointOverflowBank") => ExPointOverflowBank,
         events: [EventKind::ExPointChanged, EventKind::PostActionRefill],
         scoped_runtime: |context| buff_act::ex_point_overflow_bank::rule_ops(context.managers, context.subscriber, context.event?),

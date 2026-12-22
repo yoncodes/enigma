@@ -171,6 +171,16 @@ impl ToughnessManager {
         damage: i32,
         stronger_afflatus: bool,
     ) -> Option<ToughnessChange> {
+        self.reduce_with_limit(target_uid, damage, stronger_afflatus, false)
+    }
+
+    pub fn reduce_with_limit(
+        &mut self,
+        target_uid: i64,
+        damage: i32,
+        stronger_afflatus: bool,
+        point_limit: bool,
+    ) -> Option<ToughnessChange> {
         let state = self.states.get_mut(&target_uid)?;
         if state.broken || state.point <= 0 || damage <= 0 {
             return None;
@@ -187,7 +197,12 @@ impl ToughnessManager {
         let before = *state;
         let total =
             i64::from(before.point - 1) * i64::from(before.segment_value) + i64::from(before.value);
-        let after_total = (total - i64::from(reduction)).max(0);
+        let floor_total = if point_limit {
+            i64::from(before.point - 1) * i64::from(before.segment_value)
+        } else {
+            0
+        };
+        let after_total = (total - i64::from(reduction)).max(floor_total);
         if after_total == 0 {
             state.value = 0;
             state.point = 0;
