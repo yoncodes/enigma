@@ -25,7 +25,9 @@ impl BehaviorHandler for Handler {
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
         let origin = super::command_origin(behavior)?;
         match behavior.spec.kind {
-            BehaviorKind::OriginDamageFromInjuryBankBuff => damage(context, behavior, origin),
+            BehaviorKind::OriginDamageFromInjuryBankBuff => {
+                damage_with_truncated_base_genesis(context, behavior, origin)
+            }
             BehaviorKind::RealDamageSelfAndAddBuffToTarget => {
                 let (loss_permille, buff_id) = self_loss_args(behavior)?;
                 let amount = context.managers.hp.max(context.source_uid) * loss_permille / 1000;
@@ -179,7 +181,7 @@ pub(super) fn supports_clear_damage(behavior: &ParsedBehavior) -> bool {
         && matches!(behavior.args.as_slice(), [permille, 1, 0] if *permille >= 0)
 }
 
-fn damage(
+fn damage_with_truncated_base_genesis(
     context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
     origin: CommandOrigin,
@@ -190,10 +192,28 @@ fn damage(
     if *permille <= 0 {
         return None;
     }
-    let amount =
+    let stored =
         crate::engine::skill::buff_act::injury_bank::state(context.managers, context.source_uid)
-            .map(|state| state.current * *permille / 1000)
+            .map(|state| state.current)
             .unwrap_or_default();
+    if stored <= 0 {
+        return Some(Vec::new());
+    }
+    let base_amount =
+        (i64::from(stored) * i64::from(*permille) / 1000).clamp(0, i64::from(i32::MAX)) as i32;
+    if base_amount <= 0 {
+        return Some(Vec::new());
+    }
+    let genesis = crate::engine::damage::modifiers::genesis_multiplier(
+        context.managers,
+        context.source_uid,
+        context.target_uid,
+        crate::engine::damage::modifiers::GenesisSource::Direct,
+    );
+    let amount = crate::engine::damage::calculate_genesis(
+        crate::engine::damage::DamageFormulaInput::genesis(base_amount, 1000, genesis),
+    )
+    .amount;
     if amount <= 0 {
         return Some(Vec::new());
     }
