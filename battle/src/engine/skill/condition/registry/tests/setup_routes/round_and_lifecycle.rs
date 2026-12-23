@@ -161,13 +161,20 @@ fn after_round_start_interval_keeps_its_exact_lane() {
         })
     );
     assert_eq!(parse(45105, "HeroRoundInterval", &["2".into()]), None);
+    let definition = find_key(45105, "HeroRoundInterval").unwrap();
     assert_eq!(
-        find_key(45105, "HeroRoundInterval").map(|definition| definition.role),
-        Some(ConditionRole::Setup {
+        definition.role,
+        ConditionRole::Setup {
             stage: SetupStage::AfterRoundStart,
             priority: 0,
-        })
+        }
     );
+    assert!(definition.runs_after_card_reactions(
+        &crate::engine::skill::behavior::classify::BehaviorKey::new(50031, "AddSpTempCard")
+    ));
+    assert!(!definition.runs_after_card_reactions(
+        &crate::engine::skill::behavior::classify::BehaviorKey::new(1, "AddBuff")
+    ));
 }
 
 #[test]
