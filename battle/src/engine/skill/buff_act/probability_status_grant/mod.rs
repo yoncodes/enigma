@@ -162,21 +162,38 @@ pub(crate) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
                 .map(|application| application.target_uid)
                 .collect()
         });
+    let mut grouped: Vec<(i64, usize)> = Vec::new();
+    for target_uid in recipients {
+        if let Some((_, count)) = grouped.iter_mut().find(|(uid, _)| *uid == target_uid) {
+            *count += 1;
+        } else {
+            grouped.push((target_uid, 1));
+        }
+    }
+    let child_copies = crate::engine::manager::buff::grants_stacks_as_copies(buff_id);
     Some(
-        recipients
+        grouped
             .into_iter()
-            .map(|target_uid| {
-                BuffActRuleOp::subscriber_from_applier(RuleOp::Command(BattleCommand::Buff(
-                    BuffCommand::Grant(BuffGrant {
-                        origin,
-                        source_uid: action.source_uid,
-                        target_uid,
-                        buff_id,
-                        amount: None,
-                        occurrences: 1,
-                        child_uid_reservations: 0,
-                    }),
-                )))
+            .flat_map(|(target_uid, count)| {
+                let single = BuffGrant {
+                    origin,
+                    source_uid: action.source_uid,
+                    target_uid,
+                    buff_id,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                };
+                (0..count).map(move |index| {
+                    let command = if index > 0 && child_copies {
+                        BuffCommand::GrantUsingChildUid(single)
+                    } else {
+                        BuffCommand::Grant(single)
+                    };
+                    BuffActRuleOp::subscriber_from_applier(RuleOp::Command(BattleCommand::Buff(
+                        command,
+                    )))
+                })
             })
             .collect(),
     )
