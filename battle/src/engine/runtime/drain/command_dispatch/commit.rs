@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone, Copy)]
 pub(super) struct Scope<'a> {
     pub(super) base_pool: &'a TargetPool,
     pub(super) frame_path: &'a FramePath,
@@ -7,11 +8,17 @@ pub(super) struct Scope<'a> {
     pub(super) trigger: &'a SkillOpTrigger,
 }
 
+pub(super) enum OutcomeRecording {
+    Deferred,
+    InlineInjuryBank,
+}
+
 pub(super) struct Committed {
     pub(super) outcome: RuleOutcome,
     pub(super) followups: Vec<(RuleOp, OutputOwner)>,
     pub(super) claimed_counters: Vec<QueuedOp>,
     pub(super) entry_halo_fanout: bool,
+    pub(super) recording: OutcomeRecording,
 }
 
 pub(super) fn apply(
@@ -24,10 +31,10 @@ pub(super) fn apply(
     let DrainAccess {
         managers,
         pool,
+        catalog,
         determinism,
         result,
         state,
-        ..
     } = access;
     let Scope {
         base_pool,
@@ -53,22 +60,40 @@ pub(super) fn apply(
 
     // This is the single durable commit point for non-skill RuleOps.
     // The returned outcome describes committed changes and follow-ups.
-    let mut outcome = match command {
-        RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)) => {
-            let count = active_skill_scope_path(&result.frames, frame_path)
-                .and_then(|path| state.action_injury_count(&path, accrual.source_uid, pool))
-                .unwrap_or_default();
-            match accrual.settlement(count) {
-                Some(command) => execute_rule_op(
-                    managers,
-                    bus,
-                    determinism,
-                    RuleOp::Command(BattleCommand::Buff(command)),
-                )?,
-                None => RuleOutcome::StateChanged,
-            }
+    let (mut outcome, recording) = match super::injury_bank::try_commit(
+        DrainAccess {
+            managers: &mut *managers,
+            pool,
+            catalog,
+            determinism: &mut *determinism,
+            result: &mut *result,
+            state: &mut *state,
+        },
+        scope,
+        bus,
+        command,
+    )? {
+        Ok(outcome) => (outcome, OutcomeRecording::InlineInjuryBank),
+        Err(command) => {
+            let outcome = match command {
+                RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)) => {
+                    let count = active_skill_scope_path(&result.frames, frame_path)
+                        .and_then(|path| state.action_injury_count(&path, accrual.source_uid, pool))
+                        .unwrap_or_default();
+                    match accrual.settlement(count) {
+                        Some(command) => execute_rule_op(
+                            managers,
+                            bus,
+                            determinism,
+                            RuleOp::Command(BattleCommand::Buff(command)),
+                        )?,
+                        None => RuleOutcome::StateChanged,
+                    }
+                }
+                command => execute_rule_op(managers, bus, determinism, command)?,
+            };
+            (outcome, OutcomeRecording::Deferred)
         }
-        command => execute_rule_op(managers, bus, determinism, command)?,
     };
     if let Some(recovery) = recovery {
         state.defeats.record_recovery(recovery, &outcome);
@@ -177,5 +202,6 @@ pub(super) fn apply(
         followups,
         claimed_counters,
         entry_halo_fanout,
+        recording,
     })
 }

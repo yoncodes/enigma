@@ -4,6 +4,12 @@ pub(super) fn committed(execution: &HpExecution) -> impl Iterator<Item = BattleC
     execution.parts().flat_map(part)
 }
 
+pub(crate) fn committed_without_injury_bank(
+    execution: &HpExecution,
+) -> impl Iterator<Item = BattleChange> + '_ {
+    execution.parts().flat_map(damage_part)
+}
+
 fn part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
     execution
         .injury_bank
@@ -16,13 +22,15 @@ fn part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
                     .map(|(changes, _)| BattleChange::Hp(Box::new(changes.clone()))),
             )
         })
-        .chain(
-            execution
-                .before_hp_markers
-                .iter()
-                .cloned()
-                .map(BattleChange::BuffActInfoMarker),
-        )
+        .chain(damage_part(execution))
+}
+
+fn damage_part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
+    execution
+        .before_hp_markers
+        .iter()
+        .cloned()
+        .map(BattleChange::BuffActInfoMarker)
         .chain(std::iter::once(BattleChange::Hp(Box::new(
             execution.changes.clone(),
         ))))

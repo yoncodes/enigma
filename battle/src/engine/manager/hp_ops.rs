@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) mod injury_bank;
+pub(crate) mod injury_bank;
 
 pub(super) struct HpPlan {
     command: hp::HpCommand,
@@ -13,7 +13,7 @@ pub(super) struct HpPlan {
     foundation_counter: Option<FoundationCounterPlan>,
     ripple: ripple::Preparation,
     hp_loss_state: Vec<HpLossStatePlan>,
-    injury_bank: Vec<injury_bank::Plan>,
+    pub(super) injury_bank: Vec<injury_bank::Plan>,
     shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
 }
 

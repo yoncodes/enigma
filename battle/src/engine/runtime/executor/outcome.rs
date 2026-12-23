@@ -1,6 +1,6 @@
 use super::*;
 
-mod hp_changes;
+pub(crate) mod hp_changes;
 
 pub(crate) enum RuleOutcome {
     PublishedEvent,

@@ -245,6 +245,33 @@ pub(super) fn record(
             );
         }
     }
+    record_owned_changes(result, frame_path, trigger, outcome);
+    let fanout_parent = output_frame_path(fanout_output_owner, event_scope);
+    for fanout in fanout {
+        let fanout_path = allocate_fanout_frame(
+            &mut result.frames,
+            &fanout_parent,
+            &fanout,
+            frame_trigger(trigger),
+            entry_halo_fanout,
+            &mut adopted_event_rule,
+        );
+        push_change(
+            &mut result.frames,
+            &fanout_path,
+            crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
+        );
+    }
+
+    Ok(())
+}
+
+pub(super) fn record_owned_changes(
+    result: &mut DrainResult,
+    frame_path: &FramePath,
+    trigger: &SkillOpTrigger,
+    outcome: &RuleOutcome,
+) {
     for (owner, change) in outcome.owned_changes() {
         let nested_owner = match owner {
             crate::engine::skill::behavior::registry::OutputOwner::NestedLifecycleMechanic => {
@@ -271,24 +298,6 @@ pub(super) fn record(
             );
         }
     }
-    let fanout_parent = output_frame_path(fanout_output_owner, event_scope);
-    for fanout in fanout {
-        let fanout_path = allocate_fanout_frame(
-            &mut result.frames,
-            &fanout_parent,
-            &fanout,
-            frame_trigger(trigger),
-            entry_halo_fanout,
-            &mut adopted_event_rule,
-        );
-        push_change(
-            &mut result.frames,
-            &fanout_path,
-            crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
-        );
-    }
-
-    Ok(())
 }
 
 fn allocate_fanout_frame(

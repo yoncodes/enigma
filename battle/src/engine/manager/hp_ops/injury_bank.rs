@@ -61,7 +61,7 @@ pub(super) fn settle(
     }
 }
 
-pub(super) struct Plan {
+pub(crate) struct Plan {
     update: BuffPlan,
     heals: Vec<hp::HpHeal>,
 }
@@ -84,10 +84,21 @@ impl Plan {
         })
     }
 
+    pub(crate) fn has_heals(&self) -> bool {
+        !self.heals.is_empty()
+    }
+
     pub(super) fn project_heals(&self, hp: &mut HpManager) {
         for &heal in &self.heals {
             apply_heal(hp, heal);
         }
+    }
+
+    pub(crate) fn commit_update(
+        self,
+        managers: &mut BattleManagers,
+    ) -> (buff::BuffChanges, Vec<hp::HpHeal>) {
+        (managers.commit_buff(self.update), self.heals)
     }
 
     pub(super) fn commit(self, managers: &mut BattleManagers) -> Settlement {
@@ -96,10 +107,28 @@ impl Plan {
             heals: self
                 .heals
                 .into_iter()
-                .map(|heal| (apply_heal(&mut managers.hp, heal), heal.amount))
+                .map(|heal| commit_heal(managers, heal))
                 .collect(),
         }
     }
+}
+
+pub(crate) fn commit_heal(managers: &mut BattleManagers, heal: hp::HpHeal) -> (hp::HpChanges, i32) {
+    (apply_heal(&mut managers.hp, heal), heal.amount)
+}
+
+pub(crate) fn heal_events(changes: &hp::HpChanges, amount: i32) -> Vec<BattleEvent> {
+    changes
+        .events()
+        .into_iter()
+        .chain([BattleEvent::HealResolved(HealResolvedEvent {
+            source_uid: changes.source_uid,
+            target_uid: changes.target_uid,
+            amount,
+            cast: Some(HealCast::Passive),
+            from_buff: false,
+        })])
+        .collect()
 }
 
 fn bank_loss(changes: &hp::HpChanges) -> Option<(i64, i32)> {
@@ -130,20 +159,14 @@ pub(crate) struct Settlement {
 
 impl Settlement {
     pub(crate) fn events(&self) -> impl Iterator<Item = BattleEvent> + '_ {
-        self.update
-            .events()
-            .into_iter()
-            .chain(self.heals.iter().flat_map(|(changes, amount)| {
-                changes
-                    .events()
-                    .into_iter()
-                    .chain([BattleEvent::HealResolved(HealResolvedEvent {
-                        source_uid: changes.source_uid,
-                        target_uid: changes.target_uid,
-                        amount: *amount,
-                        cast: Some(HealCast::Passive),
-                        from_buff: false,
-                    })])
-            }))
+        self.update.events().into_iter().chain(
+            self.heals
+                .iter()
+                .flat_map(|(changes, amount)| heal_events(changes, *amount)),
+        )
+    }
+
+    pub(crate) fn update_events(&self) -> impl Iterator<Item = BattleEvent> + '_ {
+        self.update.events().into_iter()
     }
 }

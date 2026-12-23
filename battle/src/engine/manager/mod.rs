@@ -20,7 +20,7 @@ pub mod fight_task;
 pub mod gauge;
 pub mod hedone_counter;
 pub mod hp;
-mod hp_batch;
+pub(crate) mod hp_batch;
 pub mod indicator;
 pub mod injury;
 pub mod player;
@@ -546,7 +546,7 @@ mod tests;
 mod buff_ops;
 mod entity_ops;
 mod ex_point_ops;
-mod hp_ops;
+pub(crate) mod hp_ops;
 mod projection;
 pub(crate) mod rule_fire;
 

@@ -962,7 +962,7 @@ pub(crate) fn execute_rule_op(
 mod tests;
 
 mod error;
-mod outcome;
+pub(crate) mod outcome;
 
 pub(crate) use error::RuleExecutionError;
 pub(crate) use outcome::RuleOutcome;

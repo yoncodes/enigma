@@ -53,6 +53,35 @@ impl HpExecution {
                     .flat_map(|settlement| settlement.events()),
             )
             .collect();
+        self.extend_post_bank_events(&mut events);
+        events
+    }
+
+    pub(crate) fn post_injury_bank_events(&self) -> Vec<BattleEvent> {
+        let mut events: Vec<_> = self
+            .redirected
+            .iter()
+            .flat_map(|hit| hit.post_injury_bank_events())
+            .chain(
+                self.injury_bank
+                    .iter()
+                    .flat_map(|settlement| settlement.update_events()),
+            )
+            .collect();
+        self.extend_post_bank_events(&mut events);
+        events
+    }
+
+    // The hit's leech heal settles after the hit, as its own event group.
+    pub(crate) fn event_groups(&self) -> Vec<Vec<BattleEvent>> {
+        self.split_leech_group(self.events())
+    }
+
+    pub(crate) fn post_injury_bank_event_groups(&self) -> Vec<Vec<BattleEvent>> {
+        self.split_leech_group(self.post_injury_bank_events())
+    }
+
+    fn extend_post_bank_events(&self, events: &mut Vec<BattleEvent>) {
         events.extend(self.changes.events());
         if let Some(heal) = &self.resolved_heal {
             events.push(BattleEvent::HealResolved(HealResolvedEvent {
@@ -65,12 +94,9 @@ impl HpExecution {
             }));
         }
         events.extend(self.leech_events());
-        events
     }
 
-    // The hit's leech heal settles after the hit, as its own event group.
-    pub(crate) fn event_groups(&self) -> Vec<Vec<BattleEvent>> {
-        let mut events = self.events();
+    fn split_leech_group(&self, mut events: Vec<BattleEvent>) -> Vec<Vec<BattleEvent>> {
         let leech = events.split_off(events.len() - self.leech_events().len());
         [events, leech]
             .into_iter()

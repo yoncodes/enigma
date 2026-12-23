@@ -15,6 +15,7 @@ mod death;
 mod defeat_order;
 mod delegated_payment;
 mod heal_attribution;
+mod injury_bank;
 mod payment_critical;
 mod publication;
 mod shared_defeat;
@@ -192,6 +193,7 @@ pub(super) fn drain_command(
         followups,
         claimed_counters,
         entry_halo_fanout,
+        recording,
     } = commit::apply(
         DrainAccess {
             managers: &mut *managers,
@@ -276,7 +278,12 @@ pub(super) fn drain_command(
             &events,
             batch
                 .iter()
-                .flat_map(|execution| execution.event_groups())
+                .flat_map(|execution| match recording {
+                    commit::OutcomeRecording::Deferred => execution.event_groups(),
+                    commit::OutcomeRecording::InlineInjuryBank => {
+                        execution.post_injury_bank_event_groups()
+                    }
+                })
                 .collect(),
         ),
         _ => vec![events.clone()],
@@ -562,21 +569,28 @@ pub(super) fn drain_command(
             .collect::<Vec<_>>()
     });
     let original_pending_deaths = pending_deaths.clone();
-    publication::record(
-        DrainAccess {
-            managers: &mut *managers,
-            pool,
-            catalog,
-            determinism: &mut *determinism,
-            result: &mut *result,
-            state: &mut *state,
-        },
-        publication_scope,
-        &outcome,
-        replacement.as_ref(),
-        &events,
-        fanout,
-    )?;
+    match recording {
+        commit::OutcomeRecording::Deferred => {
+            publication::record(
+                DrainAccess {
+                    managers: &mut *managers,
+                    pool,
+                    catalog,
+                    determinism: &mut *determinism,
+                    result: &mut *result,
+                    state: &mut *state,
+                },
+                publication_scope,
+                &outcome,
+                replacement.as_ref(),
+                &events,
+                fanout,
+            )?;
+        }
+        commit::OutcomeRecording::InlineInjuryBank => {
+            publication::record_owned_changes(result, &frame_path, &trigger, &outcome);
+        }
+    }
     if !pending_deaths.is_empty()
         && let Some(group) = frame_group.as_ref()
         && queue.front().is_some_and(|queued| {
