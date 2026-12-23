@@ -276,8 +276,14 @@ fn trigger_families_reject_unconfigured_ids_and_wrong_types() {
         })
     );
     assert_eq!(
-        find_key(22213, "BeAttacked").map(|definition| definition.skill_action_observer),
-        Some(SkillActionObserver::AllyOfAttackedTarget)
+        find_key(22213, "BeAttacked").map(|definition| (
+            definition.skill_action_observer,
+            definition.skill_action_trigger,
+        )),
+        Some((
+            SkillActionObserver::OpposingTeam,
+            SkillActionTriggerPolicy::AttackOnly,
+        ))
     );
     assert_eq!(
         find_key(22213, "BeAttacked").map(|definition| definition.publication),

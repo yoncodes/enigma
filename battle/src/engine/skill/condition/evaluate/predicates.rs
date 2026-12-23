@@ -442,11 +442,12 @@ pub(super) fn condition_kind_matches(
             )
         }
         ParsedConditionKind::AllyAttacked => {
-            context.hit_target_uid != 0
+            context.active_skill_is_attack
+                && context.active_skill_source_uid != 0
                 && pool.entity(source_uid).is_some()
-                && pool.entity(context.hit_target_uid).is_some()
+                && pool.entity(context.active_skill_source_uid).is_some()
                 && pool.source_is_attacker(source_uid)
-                    == pool.source_is_attacker(context.hit_target_uid)
+                    != pool.source_is_attacker(context.active_skill_source_uid)
         }
         ParsedConditionKind::ShareDamage => {
             context.hit_damage_from == Some(crate::engine::manager::hp::HurtDamageFromType::Skill)

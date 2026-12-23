@@ -863,14 +863,6 @@ fn skill_subscriber_observes_action(
             pool.source_is_attacker(subscriber.owner_uid)
                 != pool.source_is_attacker(action.source_uid)
         }
-        crate::engine::skill::condition::registry::SkillActionObserver::AllyOfAttackedTarget => {
-            action.is_attack
-                && action.attacked_target_uids.iter().any(|target_uid| {
-                    pool.entity(*target_uid).is_some()
-                        && pool.source_is_attacker(*target_uid)
-                            == pool.source_is_attacker(subscriber.owner_uid)
-                })
-        }
     }
 }
 

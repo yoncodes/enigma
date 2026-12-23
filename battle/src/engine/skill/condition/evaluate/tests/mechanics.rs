@@ -223,7 +223,7 @@ fn ally_attacked_matches_owner_and_teammate_but_not_opponent() {
         kind: ParsedConditionKind::AllyAttacked,
         raw_args: Vec::new(),
     };
-    let matches = |hit_target_uid| {
+    let matches = |active_skill_source_uid, active_skill_is_attack| {
         conditions_match(
             std::slice::from_ref(&condition),
             10,
@@ -231,15 +231,17 @@ fn ally_attacked_matches_owner_and_teammate_but_not_opponent() {
             None,
             &pool,
             TargetContext {
-                hit_target_uid,
+                active_skill_source_uid,
+                active_skill_is_attack,
                 ..Default::default()
             },
         )
     };
 
-    assert!(matches(11));
-    assert!(matches(10));
-    assert!(!matches(-1));
+    assert!(matches(-1, true));
+    assert!(!matches(-1, false));
+    assert!(!matches(10, true));
+    assert!(!matches(11, true));
 }
 
 #[test]

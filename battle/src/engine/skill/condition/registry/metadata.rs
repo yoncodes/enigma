@@ -572,13 +572,6 @@ pub const fn in_event_sibling_frame(mut metadata: ConditionMetadata) -> Conditio
     metadata
 }
 
-pub const fn ally_of_attacked_target_observes(
-    mut metadata: ConditionMetadata,
-) -> ConditionMetadata {
-    metadata.skill_action_observer = SkillActionObserver::AllyOfAttackedTarget;
-    metadata
-}
-
 pub const fn attack_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.skill_action_observer = SkillActionObserver::AttackTarget;
     metadata

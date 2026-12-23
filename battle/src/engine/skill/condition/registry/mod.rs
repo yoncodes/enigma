@@ -38,9 +38,9 @@ use metadata::{
 
 pub use metadata::{
     actions_only, after_action, after_field_level_skill, after_shared_hit, after_skill,
-    ally_action_buff_grant, ally_of_attacked_target_observes, attack_only, attack_target_observes,
-    attacked_skills, battle_rule_after_shared_hit, before_publish, child_targets_event,
-    companion_setup, condition_target_observes, definition, event_target_observes, event_trigger,
+    ally_action_buff_grant, attack_only, attack_target_observes, attacked_skills,
+    battle_rule_after_shared_hit, before_publish, child_targets_event, companion_setup,
+    condition_target_observes, definition, event_target_observes, event_trigger,
     filters_behavior_targets, hp_thresholds, in_causing_frame, in_event_sibling_frame,
     in_independent_frame, in_shared_independent_frame, incoming_attack_modifier,
     initial_critical_follow_up, late_ally_action, latest_holder_grant,
@@ -273,7 +273,6 @@ pub enum SkillActionObserver {
     AttackTarget,
     Team,
     OpposingTeam,
-    AllyOfAttackedTarget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
