@@ -15,7 +15,7 @@ Security fixes are made against the latest code. Older builds do not receive sep
 
 | Version | Supported |
 |---|---|
-| Latest release and current development code | Yes |
+| Latest release and latest source code | Yes |
 | Older builds | No |
 | Modified forks | No, contact the fork's maintainer |
 
@@ -47,7 +47,7 @@ These are targets for a volunteer project, not guarantees.
 | Initial assessment | Within 14 days |
 | Progress updates | At least every 14 days while open |
 
-Please allow time for a fix before disclosing publicly. We will credit reporters who want to be named.
+Please give us time to fix the problem before you disclose it publicly. We will credit reporters who want to be named.
 
 ## Scope
 
@@ -60,9 +60,9 @@ Test only on servers you own or have permission to test.
 ## Secure Server Setup
 
 > [!WARNING]
-> The GM panel (`muipserver`) listens on all network interfaces (`0.0.0.0`) by default, with the token `1999`. Change both before running it on any shared network.
+> By default, the GM panel (`muipserver`) listens on all network interfaces (`0.0.0.0`) and uses the token `1999`. Change both before running it on any shared network.
 
-In `config.toml`:
+In `config.toml`, change only the lines below and keep the other settings in each section. The `[muip_gm]` host is already `127.0.0.1` by default, so make sure it stays that way.
 
 ```toml
 [muip]
@@ -80,7 +80,7 @@ host = "127.0.0.1"
 - Use a VPN for remote access.
 - Back up the database (`./db/sonetto.db` by default) and restrict who can read it.
 - Keep your build up to date.
-- Use a password for this server that you do not use anywhere else.
+- Ask players to use a password they do not use anywhere else.
 
 > [!TIP]
 > Generate a strong token with `openssl rand -hex 32`.
