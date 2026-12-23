@@ -63,58 +63,28 @@ The project is actively developed, and support for game systems and mechanics co
 
 ## Quick Start
 
-Follow these steps to set up Enigma using the pre-built server files.
+Follow these steps to set up Enigma using the pre-built server files. You don't need to compile anything.
 
-### 1. Download the server builds
+### 1. Download and extract
 
-Download the matching builds from the [Enigma Releases page](https://github.com/yoncodes/enigma/releases):
+Download the latest `ENIGMA_v4.0.0.zip` from the [Releases page](https://github.com/Everlasting-Arcade/enigma/releases) and extract it. You will use the `server` and `launcher` folders.
 
-| File | Description |
-|---|---|
-| `gameserver` | Main game server |
-| `sdkserver` | SDK server |
-| `muipserver` | Optional GM panel server |
+### 2. Add the game data
 
-### 2. Extract the files
-
-Extract the downloaded archives into the **same directory**.
-
-### 3. Install the game data
-
-Download [sonetto-data](https://gitlab.com/yoncodes/sonetto-data), then copy its `excel2json` folder into the `data` directory alongside the server files.
-
-The resulting directory should include:
-
-```text
-data/
-└── excel2json/
-```
+Download [sonetto-data](https://gitlab.com/yoncodes/sonetto-data) and copy its `excel2json` folder to `server/data/excel2json`.
 
 > [!IMPORTANT]
-> Use a matching data snapshot that includes the exported `explore_map.json` table.
+> Use a matching data snapshot that includes `explore_map.json`.
 
-### 4. Install the client patch
+### 3. Install the client patch
 
-Download [sonetto-patch](https://github.com/yoncodes/sonetto-patch).
+Copy `launcher.exe` and `sonetto.dll` from the `launcher` folder into the folder that contains `reverse1999.exe`.
 
-Place the following files in the game directory:
+### 4. Start the servers
 
-- `launcher.exe`
-- `sonetto.dll`
+In the `server` folder, start `sdkserver`, then `gameserver`. Start `muipserver` only if you want the GM panel.
 
-### 5. Start the servers
-
-Start the server executables in the following order:
-
-```bash
-sdkserver
-gameserver
-muipserver
-```
-
-`muipserver` is optional and is only needed if you intend to use the GM panel.
-
-### 6. Launch the game
+### 5. Launch the game
 
 Run the game using `launcher.exe`.
 
@@ -208,7 +178,9 @@ Server settings are stored in `config.toml`. The server uses the file named by t
 | `[muip]` | `host` | `0.0.0.0` | GM panel bind address |
 | `[muip]` | `port` | `21100` | GM panel port |
 | `[muip]` | `token` | `1999` | GM panel access token |
+| `[muip_gm]` | `host` | `127.0.0.1` | Internal GM command bind address |
 | `[muip_gm]` | `port` | `21101` | Internal GM command port |
+| `[muip_gm]` | `enabled` | `true` | Enable GM commands |
 | `[paths]` | `excel_data` | `./data/excel2json` | Game data location |
 | `[database]` | `path` | `./db/sonetto.db` | SQLite database location |
 
