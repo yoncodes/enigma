@@ -39,12 +39,33 @@ pub(super) fn run_round_start_side_clock(
     settle_reaction_cycles: bool,
 ) -> Result<DrainResult, DrainError> {
     const SETUP: &[(SetupStage, i32)] = &[(SetupStage::RoundStart, -1)];
-    let mut result = drain::run_skill_setup_schedule(
-        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-        SETUP,
-        Some(owner_uids),
-        drain::SetupFrameContainer::Standalone,
-    )?;
+    let (side_owners, entity_owners): (Vec<i64>, Vec<i64>) = owner_uids
+        .iter()
+        .copied()
+        .partition(|&uid| crate::engine::fight::rules::is_side_uid(uid));
+    let mut result = DrainResult::default();
+    if !side_owners.is_empty() {
+        append(
+            &mut result,
+            drain::run_skill_setup_schedule(
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+                SETUP,
+                Some(&side_owners),
+                drain::SetupFrameContainer::Standalone,
+            )?,
+        );
+    }
+    if !entity_owners.is_empty() {
+        append(
+            &mut result,
+            drain::run_skill_setup_schedule(
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+                SETUP,
+                Some(&entity_owners),
+                drain::SetupFrameContainer::Standalone,
+            )?,
+        );
+    }
     let mut pre_clock = drain::run_buff_act_setup_stage_for_owners(
         drain::BattleAccess::new(managers, pool, catalog, determinism, context),
         SetupStage::RoundStart,

@@ -580,6 +580,7 @@ fn skill_target_choices(
         visit(catalog, step, &mut choices);
     }
     choices.extend(random_grant_target::choices(catalog, round));
+    choices.extend(random_grant_target::round_start_choices(catalog, round));
     choices
 }
 

@@ -316,3 +316,42 @@ fn opening_stage_cast_imports_each_random_ally_slot_in_order() {
     ]);
     assert!(opening_choices(&catalog, &repeated).is_empty());
 }
+
+#[test]
+fn round_start_grant_imports_recurring_random_enemy_rule_grant() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [119401201], []);
+    let source = -99999;
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(119401201),
+            from_id: Some(source),
+            to_id: Some(source),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Buffadd as i32),
+                target_id: Some(209497709),
+                buff: Some(BuffInfo {
+                    buff_id: Some(119401201),
+                    from_uid: Some(source),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let picked = skill_target_choices(&catalog, &round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected one round-start random target choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (119401201, source, 206)
+    );
+    assert_eq!(choice.targets, [209497709]);
+}

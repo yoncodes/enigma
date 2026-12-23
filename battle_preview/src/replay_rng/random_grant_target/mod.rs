@@ -11,6 +11,7 @@ use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType, fight_step
 
 type CastKey = (i32, i64, i32);
 type Grant = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, i32)>;
+type StageCast = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<Vec<i64>>)>;
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
     collect(catalog, round, grant)
@@ -20,9 +21,24 @@ pub(super) fn opening_choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
 ) -> Vec<SkillTargetChoice> {
+    collect_stage_choices(catalog, round, opening_cast)
+}
+
+pub(super) fn round_start_choices(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+) -> Vec<SkillTargetChoice> {
+    collect_stage_choices(catalog, round, round_start_cast)
+}
+
+fn collect_stage_choices(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    select: StageCast,
+) -> Vec<SkillTargetChoice> {
     let mut observations = BTreeMap::new();
     for step in &round.fight_step {
-        visit_opening(catalog, step, &mut observations);
+        visit_stage(catalog, step, select, &mut observations);
     }
     observations
         .into_iter()
@@ -88,12 +104,13 @@ fn visit(
     }
 }
 
-fn visit_opening(
+fn visit_stage(
     catalog: &SkillEffectCatalog,
     step: &FightStep,
+    select: StageCast,
     observations: &mut BTreeMap<CastKey, Option<Vec<i64>>>,
 ) {
-    if let Some((key, targets)) = opening_cast(catalog, step) {
+    if let Some((key, targets)) = select(catalog, step) {
         observations
             .entry(key)
             .and_modify(|prior| *prior = None)
@@ -104,7 +121,7 @@ fn visit_opening(
         .iter()
         .filter_map(|effect| effect.fight_step.as_ref())
     {
-        visit_opening(catalog, child, observations);
+        visit_stage(catalog, child, select, observations);
     }
 }
 
@@ -170,6 +187,16 @@ fn stage_opening_cast(
         .map(|buff_id| direct_target(step, source_uid, *buff_id))
         .collect();
     Some(((skill_id, source_uid, target_code), targets))
+}
+
+fn round_start_cast(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<Vec<i64>>)> {
+    if grant(catalog, step).is_some() {
+        return None;
+    }
+    stage_opening_cast(catalog, step, SetupStage::RoundStart)
 }
 
 fn opening_cast(

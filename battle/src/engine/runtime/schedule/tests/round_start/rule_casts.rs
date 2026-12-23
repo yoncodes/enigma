@@ -103,3 +103,107 @@ fn battle_rule_cast_belongs_directly_to_round_start_settlement() {
     assert!(managers.buff.has_buff_id(10, 40140201));
     assert_eq!(managers.ex_point.get(10), 1);
 }
+
+#[test]
+fn early_round_start_side_battle_rule_runs_before_entity_passives_in_own_frame() {
+    use crate::engine::fight::rules::DEFENDER_SIDE_UID;
+
+    init_config();
+    let duel_bar = 119401201;
+    let duel_monster = 119401200;
+    let hags_steps = 31040141;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![hags_steps],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![duel_monster],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        progress_list: vec![sonettobuf::FightProgressInfo {
+            id: Some(12),
+            value: Some(40),
+            max: Some(200),
+            show_id: Some(12),
+            skill_id: Some(duel_bar),
+        }],
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.battle_rule.extend_owned_skills([OwnedBattleSkill {
+        owner_uid: DEFENDER_SIDE_UID,
+        skill_id: duel_bar,
+    }]);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [duel_bar, duel_monster, hags_steps],
+        [],
+    );
+
+    let round = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 4,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+
+    fn top_level_skills(frame: &SemanticFrame) -> Vec<(i64, i32)> {
+        let mut out = Vec::new();
+        if let FrameOwner::Skill {
+            source_uid,
+            skill_id,
+            ..
+        } = frame.owner
+        {
+            out.push((source_uid, skill_id));
+        }
+        for item in &frame.items {
+            if let FrameItem::Child(child) = item {
+                out.extend(top_level_skills(child));
+            }
+        }
+        out
+    }
+
+    let skill_groups = round
+        .steps
+        .frames
+        .iter()
+        .map(top_level_skills)
+        .filter(|skills| !skills.is_empty())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        skill_groups[..3],
+        [
+            vec![(DEFENDER_SIDE_UID, duel_bar)],
+            vec![(10, hags_steps)],
+            vec![(-1, duel_monster)],
+        ],
+    );
+    assert!(managers.buff.has_buff_id(10, 119401201));
+    assert!(managers.buff.has_buff_id(10, 119401204));
+    assert!(managers.buff.has_buff_id(-1, 119401200));
+}
