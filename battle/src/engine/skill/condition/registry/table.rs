@@ -266,7 +266,7 @@ condition_definitions! {
     [713203] "AssistBossLostPowerDifference" => resource::assist_boss_lost_power_difference, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
     [726203] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [726103] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::RoundEnd, None);
-    [726210] "BloodPoolValue" => resource::blood_pool_value, predicate(&[]);
+    [726210] "BloodPoolValue" => resource::blood_pool_value, qualifies_driver(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)), DefinitionKey::new(25210, "UseExSkill"));
     [589] "PowerIncrChange" => resource::power_increase, reaction_targets_owner(event_trigger(EventKind::EurekaChanged, None));
     [749301] "PowerRatio" => resource::power_ratio, event_trigger(EventKind::SmallRoundEnd, None);
     [749209] "PowerRatio" => resource::power_ratio, attacked_skills(predicate(&[EventKind::TargetAttacked]));

@@ -604,9 +604,19 @@ fn ally_incantation_rank_uses_the_exact_ally_action_lane() {
 }
 
 #[test]
-fn ultimate_blood_pool_threshold_is_an_exact_static_predicate() {
+fn blood_pool_after_hit_trigger_qualifies_use_ex_skill_driver() {
     let definition = find_key(726210, "BloodPoolValue").unwrap();
-    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
     assert!(definition.dependencies.is_empty());
+    assert_eq!(
+        definition.qualifies_driver,
+        Some(DefinitionKey::new(25210, "UseExSkill"))
+    );
     assert!(find_key(726211, "BloodPoolValue").is_none());
 }

@@ -623,3 +623,37 @@ fn consume_buff_into_charge_and_rewards_routes_before_attack_buff_gate_to_source
     let default_route = ConditionRoute::compile(&conditions, Default::default()).unwrap();
     assert_eq!(default_route.branches[0].driver, None);
 }
+
+#[test]
+fn blood_pool_value_triggers_after_hit_standalone_and_qualifies_use_ex_skill() {
+    init_config();
+    let db = config::configs::get();
+
+    let standalone = ConditionRoute::compile(
+        &parse_conditions(db, "726210#300000#599999#1"),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        standalone.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(726210, "BloodPoolValue"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }))
+    );
+
+    let compound = ConditionRoute::compile(
+        &parse_conditions(db, "25210&726210#120000#1000000#1"),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        compound.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(25210, "UseExSkill"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }))
+    );
+}
