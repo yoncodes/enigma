@@ -39,14 +39,12 @@ pub(super) fn collect_attack_modifier_slot(
         .branches
         .iter()
         .filter_map(|branch| match branch.driver {
-            // An action-start trigger drives the same action's modifiers.
+            // An action-start trigger drives the same action's modifiers. Active-skill
+            // `SourceOpening` (201) slots delegated via `target_from_condition` collect here;
+            // passive `SourceOpening` slots execute via drain/opening_might and stay excluded.
             Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(trigger))
                 if (trigger.event == crate::engine::event::kind::EventKind::SkillAction
-                    && matches!(
-                        trigger.phase,
-                        None | Some(crate::engine::skill::action::SkillPhase::Immediate)
-                            | Some(crate::engine::skill::action::SkillPhase::Damage)
-                    ))
+                    && accepts_skill_action_phase(route, trigger.phase))
                     || (matches!(
                         trigger.event,
                         crate::engine::event::kind::EventKind::SkillEffectStarted
@@ -79,7 +77,9 @@ pub(super) fn collect_attack_modifier_slot(
     let injury_at_opening = super::injury_count::uses_opening(slot);
     match route {
         ModifierRoute::InjuryOpening if !injury_at_opening => return None,
-        ModifierRoute::SourceHit if injury_at_opening => return None,
+        ModifierRoute::SourceHit | ModifierRoute::ActiveSourceHit if injury_at_opening => {
+            return None;
+        }
         _ => {}
     }
     for conditions in condition_sets {
@@ -290,8 +290,29 @@ pub fn emit_active_target_attack_attributes(
             slot,
             runtime,
             determinism,
-            ModifierRoute::SourceHit,
+            ModifierRoute::ActiveSourceHit,
         );
+    }
+}
+
+fn accepts_skill_action_phase(
+    route: ModifierRoute,
+    phase: Option<crate::engine::skill::action::SkillPhase>,
+) -> bool {
+    match route {
+        ModifierRoute::ActiveSourceHit => matches!(
+            phase,
+            None | Some(crate::engine::skill::action::SkillPhase::SourceOpening)
+                | Some(crate::engine::skill::action::SkillPhase::Immediate)
+                | Some(crate::engine::skill::action::SkillPhase::Damage)
+        ),
+        ModifierRoute::SourceHit | ModifierRoute::IncomingTarget | ModifierRoute::InjuryOpening => {
+            matches!(
+                phase,
+                None | Some(crate::engine::skill::action::SkillPhase::Immediate)
+                    | Some(crate::engine::skill::action::SkillPhase::Damage)
+            )
+        }
     }
 }
 
@@ -323,7 +344,7 @@ pub(crate) fn active_modifiers(
             slot,
             RateRuntime { context, ..runtime },
             &mut determinism,
-            ModifierRoute::SourceHit,
+            ModifierRoute::ActiveSourceHit,
         );
     }
     modifiers

@@ -385,6 +385,7 @@ pub struct RateRuntime<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModifierRoute {
     SourceHit,
+    ActiveSourceHit,
     IncomingTarget,
     InjuryOpening,
 }
