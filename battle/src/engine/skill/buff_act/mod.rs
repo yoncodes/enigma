@@ -770,6 +770,24 @@ pub fn attack_replacement(
     attack_replacement_rule(feature, hp).map(|replacement| replacement.amount)
 }
 
+pub fn direct_attack_replacement_rule_with_life_attack_rate(
+    feature: &ActiveBuffFeature,
+    hp: &crate::engine::manager::hp::HpManager,
+    life_attack_rate_bonus: i32,
+) -> Option<AttackReplacement> {
+    if is_kind(
+        feature,
+        registry::BuffActKind::AttrOnlyCalDamageHpReplaceAttackCalSkillDamage,
+    ) {
+        return attr_only_cal_damage_hp_replace_attack::skill_attack_replacement_with_rate_bonus(
+            feature,
+            hp,
+            life_attack_rate_bonus,
+        );
+    }
+    direct_attack_replacement_rule(feature, hp)
+}
+
 pub fn direct_attack_replacement_rule(
     feature: &ActiveBuffFeature,
     hp: &crate::engine::manager::hp::HpManager,

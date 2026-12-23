@@ -14,39 +14,118 @@ fn critical_technique_uses_the_targets_level_without_an_extra_scale() {
 }
 
 #[test]
-fn retribution_uses_one_baseline_and_sums_its_configured_bonuses() {
+fn life_attack_rate_terms_do_not_modify_skill_damage_rate() {
     let bonus = DamageRateTerm {
-        opcode: 1,
+        opcode: 1025,
         rate: 100,
         career_scaled: true,
-        composition: crate::engine::damage::DamageRateComposition::RetributionLane,
+        composition: crate::engine::damage::DamageRateComposition::LifeAttackRate,
     };
     let per_stack = DamageRateTerm {
         opcode: 1025,
         rate: 20,
         career_scaled: true,
-        composition: crate::engine::damage::DamageRateComposition::RetributionLane,
+        composition: crate::engine::damage::DamageRateComposition::LifeAttackRate,
     };
 
-    assert_eq!(composed_damage_rates(1300, &[bonus]), (2400, 0));
-    assert_eq!(composed_damage_rates(1300, &[bonus, per_stack]), (2420, 0));
+    assert_eq!(composed_damage_rates(1300, &[bonus]), (1300, 0));
+    assert_eq!(composed_damage_rates(1300, &[bonus, per_stack]), (1300, 0));
     assert_eq!(
         composed_damage_rates(750, &[per_stack, per_stack]),
-        (1790, 0)
+        (750, 0)
     );
 }
 
 #[test]
-fn linked_retribution_modifier_scales_the_existing_damage_producer() {
-    let linked = DamageRateTerm {
+fn life_attack_rate_scales_hp_attack_replacement_without_changing_skill_rate() {
+    use crate::engine::fight::versions::FightVersion;
+
+    init_config();
+    let resolve_damage = |source_buffs: Vec<BuffInfo>, rate_terms: Vec<DamageRateTerm>| {
+        let mut source = entity(10, 1, 1, 1_000, 0);
+        source.current_hp = Some(30_000);
+        source.attr.as_mut().unwrap().hp = Some(30_000);
+        source.buffs = source_buffs;
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![source],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2, 1, 0, 0)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        let command = resolve_attack_command(
+            &AttackPlan {
+                source_uid: 10,
+                target_uid: -1,
+                skill_id: 31260171,
+                rate: 1_300,
+                rate_terms,
+                attack_bonus: 0,
+                attack_attributes: Vec::new(),
+                career_ratio_bonus: 0,
+                attack_career: None,
+                additional_attack_career: None,
+                force_career_restraint: false,
+                critical_multiplier_remainder: 0,
+                is_conduit: false,
+                is_crit: false,
+                assassinate: false,
+                main_target: true,
+                extra_skill_kind: 0,
+                performs_extra_action: false,
+                additional_enabled: false,
+                additional_is_crit: None,
+            },
+            DamageRuntime {
+                fight_version: FightVersion::V7,
+                pool: &pool,
+                attributes: &managers.attribute,
+                buffs: &managers.buff,
+                target_buffs: &managers.buff,
+                hp: &managers.hp,
+                fields: None,
+                emitter: None,
+                team_inspiration: 0,
+            },
+            CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Skill,
+                key: crate::engine::skill::rule::DefinitionKey::new(31260171, "SkillDamage"),
+            },
+        )
+        .unwrap()
+        .command;
+        let crate::engine::manager::hp::HpCommand::Damage(hit) = command else {
+            panic!("expected direct damage command");
+        };
+        hit.amount
+    };
+
+    let retribution = vec![BuffInfo {
+        uid: Some(1),
+        buff_id: Some(31260111),
+        from_uid: Some(10),
+        count: Some(1),
+        ..Default::default()
+    }];
+    let bonus = vec![DamageRateTerm {
         opcode: 1025,
         rate: 100,
         career_scaled: true,
-        composition: crate::engine::damage::DamageRateComposition::ProducerMultiplier,
-    };
+        composition: crate::engine::damage::DamageRateComposition::LifeAttackRate,
+    }];
 
-    assert_eq!(composed_damage_rates(1200, &[linked]), (1320, 0));
-    assert_eq!(composed_damage_rates(750, &[linked]), (825, 0));
+    // 1022#200#0 alone: 20% of 30_000 = 6_000 ATK * 1300/1000 = 7_800.
+    assert_eq!(resolve_damage(retribution.clone(), Vec::new()), 7_800);
+    // 1022#200#0 + 1025#100: 30% of 30_000 = 9_000 ATK * 1300/1000 = 11_700.
+    assert_eq!(resolve_damage(retribution, bonus.clone()), 11_700);
+    // Without 1022, LifeAttackRate leaves StandardSkill (1_000 ATK * 1300/1000 = 1_300) unchanged.
+    assert_eq!(resolve_damage(Vec::new(), bonus), 1_300);
 }
 
 #[test]

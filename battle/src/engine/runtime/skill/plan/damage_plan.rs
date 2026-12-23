@@ -356,22 +356,6 @@ pub(in super::super) fn damage_ops(
             .chain(active_rate_terms.iter().copied())
             .chain(rend.as_ref().and_then(|rend| rend.rate_term(target_uid)))
             .collect::<Vec<_>>();
-        let linked_rate_terms = linked_modifiers
-            .rates
-            .iter()
-            .filter(|modifier| modifier.target_uid == 0 || modifier.target_uid == target_uid)
-            .map(|modifier| DamageRateTerm {
-                opcode: modifier.opcode,
-                rate: modifier.amount.resolve(&managers.gauge),
-                career_scaled: modifier.career_scaled,
-                composition: modifier.composition,
-            })
-            .chain(active_rate_terms.iter().copied())
-            .chain(rend.as_ref().and_then(|rend| rend.rate_term(target_uid)))
-            .filter(|term| {
-                term.composition == crate::engine::damage::DamageRateComposition::ProducerMultiplier
-            })
-            .collect::<Vec<_>>();
         let is_crit = execution
             .planned_crits
             .as_ref()
@@ -623,7 +607,7 @@ pub(in super::super) fn damage_ops(
                         target_uid,
                         skill_id,
                         rate,
-                        rate_terms: &linked_rate_terms,
+                        rate_terms: &[],
                         // The credited source owns base ATK/crit and persistent buffs. The linked
                         // hit inherits the triggering attack's regular damage lane, but not its
                         // incantation/ultimate-specific might lane.

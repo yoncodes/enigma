@@ -36,7 +36,7 @@ fn channel_can_read_its_transient_rate_buff_without_activating_it() {
 }
 
 #[test]
-fn configured_additional_damage_source_supplies_its_rate_multiplier() {
+fn linked_additional_damage_carrier_does_not_inherit_producer_rate_bonus() {
     crate::test_support::init_config();
     let managers = crate::engine::manager::BattleManagers::seeded(&Fight {
         attacker: Some(FightTeam {
@@ -79,11 +79,15 @@ fn configured_additional_damage_source_supplies_its_rate_multiplier() {
 
     assert_eq!(
         active_damage_rate_terms(1, &managers.buff, &managers.hp, None),
+        Vec::new()
+    );
+    assert_eq!(
+        active_damage_rate_terms(2, &managers.buff, &managers.hp, None),
         vec![DamageRateTerm {
             opcode: 1025,
             rate: 100,
             career_scaled: true,
-            composition: DamageRateComposition::ProducerMultiplier,
+            composition: DamageRateComposition::LifeAttackRate,
         }]
     );
 }
@@ -111,7 +115,11 @@ fn channel_uses_one_retribution_term_across_the_reward_grant() {
     let before = read(held(Vec::new()));
     assert!(matches!(
         before.as_slice(),
-        [DamageRateTerm { rate: 100, .. }]
+        [DamageRateTerm {
+            rate: 100,
+            composition: DamageRateComposition::LifeAttackRate,
+            ..
+        }]
     ));
     assert_eq!(
         read(held(vec![BuffInfo {

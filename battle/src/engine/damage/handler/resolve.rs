@@ -266,12 +266,23 @@ fn resolve_row_damage_result(
     let source = pool.entity(source_uid)?;
     let target = pool.entity(target_uid)?;
     let active_features = buffs.active_features(hp);
+    let life_attack_rate_bonus = rate_terms
+        .iter()
+        .filter(|term| {
+            term.composition == crate::engine::damage::DamageRateComposition::LifeAttackRate
+        })
+        .map(|term| term.rate)
+        .sum::<i32>();
     let attack_replacement = active_features
         .iter()
         .filter(|feature| feature.owner_uid == source_uid)
         .find_map(|feature| {
-            crate::engine::skill::buff_act::direct_attack_replacement_rule(feature, hp)
-                .map(|replacement| (feature.buff_id, replacement))
+            crate::engine::skill::buff_act::direct_attack_replacement_rule_with_life_attack_rate(
+                feature,
+                hp,
+                life_attack_rate_bonus,
+            )
+            .map(|replacement| (feature.buff_id, replacement))
         });
     if diagnostics::enabled(TraceArea::Damage)
         && let Some((buff_id, replacement)) = attack_replacement
@@ -341,26 +352,6 @@ fn resolve_row_damage_result(
 pub(super) fn composed_damage_rates(base_rate: i32, terms: &[DamageRateTerm]) -> (i32, i32) {
     use crate::engine::damage::DamageRateComposition;
 
-    let retribution_bonus = terms
-        .iter()
-        .filter(|term| term.composition == DamageRateComposition::RetributionLane)
-        .map(|term| term.rate)
-        .sum::<i32>();
-    let mut base_rate = if retribution_bonus != 0 {
-        base_rate
-            .saturating_add(1000)
-            .saturating_add(retribution_bonus)
-    } else {
-        base_rate
-    };
-    let producer_multiplier = terms
-        .iter()
-        .filter(|term| term.composition == DamageRateComposition::ProducerMultiplier)
-        .map(|term| term.rate)
-        .sum::<i32>();
-    if producer_multiplier != 0 {
-        base_rate = base_rate.saturating_mul(1000 + producer_multiplier) / 1000;
-    }
     let term_rate = |career_scaled| {
         terms
             .iter()
