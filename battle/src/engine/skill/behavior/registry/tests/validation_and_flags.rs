@@ -437,3 +437,239 @@ fn only_add_ex_point_defers_its_self_overflow_storage() {
         .collect::<Vec<_>>();
     assert_eq!(deferring, [DefinitionKey::new(20002, "AddExPoint")]);
 }
+
+#[test]
+fn hero_and_cloth_behavior_argument_validators_accept_witnessed_shapes_and_reject_invalid() {
+    let supports = |opcode, name| {
+        find_key(opcode, name)
+            .and_then(|definition| definition.supports)
+            .expect("validator registered")
+    };
+    let with_raw = |opcode, name, args: Vec<i32>, raw: &[&str]| {
+        ParsedBehavior::from_spec(
+            BehaviorSpec::new(opcode, name),
+            args,
+            raw.iter().map(|s| (*s).to_string()).collect(),
+        )
+    };
+
+    // 60002 AddUniversalCard: [rank=1, count>0]; rank 2 fails loud.
+    let universal = supports(60002, "AddUniversalCard");
+    assert!(universal(&with_raw(
+        60002,
+        "AddUniversalCard",
+        vec![1, 1],
+        &["1", "1"]
+    )));
+    assert!(universal(&with_raw(
+        60002,
+        "AddUniversalCard",
+        vec![1, 2],
+        &["1", "2"]
+    )));
+    assert!(!universal(&with_raw(
+        60002,
+        "AddUniversalCard",
+        vec![2, 1],
+        &["2", "1"]
+    )));
+    assert!(!universal(&with_raw(
+        60002,
+        "AddUniversalCard",
+        vec![1, 0],
+        &["1", "0"]
+    )));
+    assert!(!universal(&with_raw(
+        60002,
+        "AddUniversalCard",
+        vec![1, 1],
+        &["1", "1", "extra"]
+    )));
+
+    // 60244 CrystalAddCardRank: [all_rate>0, focus_rate>0, crystal_type in 1..=3]
+    let crystal = supports(60244, "CrystalAddCardRank");
+    assert!(crystal(&with_raw(
+        60244,
+        "CrystalAddCardRank",
+        vec![1200, 1200, 1],
+        &["1200", "1200", "1"]
+    )));
+    assert!(crystal(&with_raw(
+        60244,
+        "CrystalAddCardRank",
+        vec![1500, 1500, 3],
+        &["1500", "1500", "3"]
+    )));
+    assert!(!crystal(&with_raw(
+        60244,
+        "CrystalAddCardRank",
+        vec![1500, 1500, 9],
+        &["1500", "1500", "9"]
+    )));
+    assert!(!crystal(&with_raw(
+        60244,
+        "CrystalAddCardRank",
+        vec![0, 1500, 1],
+        &["0", "1500", "1"]
+    )));
+    assert!(!crystal(&with_raw(
+        60244,
+        "CrystalAddCardRank",
+        vec![1500, 1500, 1],
+        &["1500", "1500", "1", "0"]
+    )));
+
+    // 60074 CatapultBuff: 6 positive args (hop_count >= 0)
+    let catapult = supports(60074, "CatapultBuff");
+    assert!(catapult(&with_raw(
+        60074,
+        "CatapultBuff",
+        vec![1, 2, 3, 30980111, 1, 2],
+        &["1", "2", "3", "30980111", "1", "2"]
+    )));
+    assert!(!catapult(&with_raw(
+        60074,
+        "CatapultBuff",
+        vec![1, 2, -1, 30980111, 1, 2],
+        &["1", "2", "-1", "30980111", "1", "2"]
+    )));
+    assert!(!catapult(&with_raw(
+        60074,
+        "CatapultBuff",
+        vec![1, 2, 3, 30980111, 1, 2],
+        &["1", "2", "3", "30980111", "1", "2", "0"]
+    )));
+
+    // 60110 PoisonConvertToTargetBuff & 60111 ConsumePoisonSettleDeadlyPoison
+    let convert = supports(60110, "PoisonConvertToTargetBuff");
+    assert!(convert(&with_raw(
+        60110,
+        "PoisonConvertToTargetBuff",
+        vec![4, 31040001],
+        &["4", "31040001"]
+    )));
+    assert!(!convert(&with_raw(
+        60110,
+        "PoisonConvertToTargetBuff",
+        vec![0, 31040001],
+        &["0", "31040001"]
+    )));
+    assert!(!convert(&with_raw(
+        60110,
+        "PoisonConvertToTargetBuff",
+        vec![4, 31040001],
+        &["4", "31040001", "1"]
+    )));
+
+    let consume_poison = supports(60111, "ConsumePoisonSettleDeadlyPoison");
+    assert!(consume_poison(&with_raw(
+        60111,
+        "ConsumePoisonSettleDeadlyPoison",
+        vec![3],
+        &["3"]
+    )));
+    assert!(!consume_poison(&with_raw(
+        60111,
+        "ConsumePoisonSettleDeadlyPoison",
+        vec![0],
+        &["0"]
+    )));
+    assert!(!consume_poison(&with_raw(
+        60111,
+        "ConsumePoisonSettleDeadlyPoison",
+        vec![3],
+        &["3", "1"]
+    )));
+
+    // 60035 ConsumeBuffAttrFix: supports amount=0/delta>0, amount>0/delta=0, and both>0; rejects (0,0) and unknown attr.
+    let attr_fix = supports(60035, "ConsumeBuffAttrFix");
+    assert!(attr_fix(&with_raw(
+        60035,
+        "ConsumeBuffAttrFix",
+        vec![90071, 10, 213, 500],
+        &["90071", "10", "213", "500"]
+    )));
+    assert!(attr_fix(&with_raw(
+        60035,
+        "ConsumeBuffAttrFix",
+        vec![90071, 0, 213, 500],
+        &["90071", "0", "213", "500"]
+    )));
+    assert!(attr_fix(&with_raw(
+        60035,
+        "ConsumeBuffAttrFix",
+        vec![90071, 10, 213, 0],
+        &["90071", "10", "213", "0"]
+    )));
+    assert!(!attr_fix(&with_raw(
+        60035,
+        "ConsumeBuffAttrFix",
+        vec![90071, 0, 213, 0],
+        &["90071", "0", "213", "0"]
+    )));
+    assert!(!attr_fix(&with_raw(
+        60035,
+        "ConsumeBuffAttrFix",
+        vec![90071, 10, 99999, 500],
+        &["90071", "10", "99999", "500"]
+    )));
+    assert!(!attr_fix(&with_raw(
+        60035,
+        "ConsumeBuffAttrFix",
+        vec![90071, 10, 213, 500],
+        &["90071", "10", "213", "500", "1"]
+    )));
+
+    // 60038 OriginDamageFromInjuryBankBuff & 60040 ClearInjuryBankBuffOriginDamage
+    let bank_dmg = supports(60038, "OriginDamageFromInjuryBankBuff");
+    assert!(bank_dmg(&with_raw(
+        60038,
+        "OriginDamageFromInjuryBankBuff",
+        vec![1800],
+        &["1800"]
+    )));
+    assert!(!bank_dmg(&with_raw(
+        60038,
+        "OriginDamageFromInjuryBankBuff",
+        vec![0],
+        &["0"]
+    )));
+    assert!(!bank_dmg(&with_raw(
+        60038,
+        "OriginDamageFromInjuryBankBuff",
+        vec![1800],
+        &["1800", "0"]
+    )));
+
+    let clear_bank = supports(60040, "ClearInjuryBankBuffOriginDamage");
+    assert!(clear_bank(&with_raw(
+        60040,
+        "ClearInjuryBankBuffOriginDamage",
+        vec![10000, 1, 0],
+        &["10000", "1", "0"]
+    )));
+    assert!(clear_bank(&with_raw(
+        60040,
+        "ClearInjuryBankBuffOriginDamage",
+        vec![0, 1, 0],
+        &["0", "1", "0"]
+    )));
+    assert!(!clear_bank(&with_raw(
+        60040,
+        "ClearInjuryBankBuffOriginDamage",
+        vec![10000, 0, 0],
+        &["10000", "0", "0"]
+    )));
+    assert!(!clear_bank(&with_raw(
+        60040,
+        "ClearInjuryBankBuffOriginDamage",
+        vec![10000, 1, 1],
+        &["10000", "1", "1"]
+    )));
+    assert!(!clear_bank(&with_raw(
+        60040,
+        "ClearInjuryBankBuffOriginDamage",
+        vec![-1, 1, 0],
+        &["-1", "1", "0"]
+    )));
+}

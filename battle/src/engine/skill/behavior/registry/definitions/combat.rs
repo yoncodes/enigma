@@ -20,7 +20,7 @@ behavior_definitions! {
     [60036] "ConsumeBuffChangeTargets" => crate::engine::skill::behavior::skill_modifier::Handler, ConsumeBuffChangeTargets, SourceOpening, destination, crate::engine::skill::behavior::skill_modifier::supports_consume;
     [60034] "ConsumeBuffUpSkillDamageRate" => crate::engine::skill::behavior::skill_modifier::Handler, ConsumeBuffUpSkillDamageRate, Immediate, destination, crate::engine::skill::behavior::skill_modifier::supports_consume;
     [60307] "FoundationCounterClear" => crate::engine::skill::behavior::foundation_counter::Handler, FoundationCounterClear, Immediate, destination;
-    [60035] "ConsumeBuffAttrFix" => crate::engine::skill::behavior::skill_modifier::Handler, ConsumeBuffAttrFix, Immediate, destination;
+    [60035] "ConsumeBuffAttrFix" => crate::engine::skill::behavior::skill_modifier::Handler, ConsumeBuffAttrFix, Immediate, destination, crate::engine::skill::behavior::skill_modifier::supports_consume_attr_fix;
     [100019] "ConsumeBuffFixMixedRate" => crate::engine::skill::behavior::skill_modifier::Handler, ConsumeBuffFixMixedRate, Immediate, destination, crate::engine::skill::behavior::skill_modifier::supports_mixed_rate;
     [60206] "CreateAdditionalDamageAddBuff" => crate::engine::skill::behavior::additional_damage::Handler, CreateAdditionalDamageAddBuff, Immediate, destination;
     [60209] "NuoDiKaDamage" => crate::engine::skill::behavior::nuo_di_ka::Handler, NuoDiKaDamage, Immediate, destination, @flags[Heals];
@@ -38,7 +38,7 @@ behavior_definitions! {
     [100030] "TwinsUpByCounter" => crate::engine::skill::behavior::rate::Handler, ConduitRateByConsumedPower, Immediate, modifier, crate::engine::skill::behavior::rate::supports_conduit_rate;
     [100031] "TwinsPowerUp" => crate::engine::skill::behavior::rate::Handler, ConduitPowerUp, Immediate, modifier, crate::engine::skill::behavior::rate::supports_conduit_power_up;
     [60243] "CrystalAddSkillRate" => crate::engine::skill::behavior::rate::Handler, CrystalAddSkillRate, Immediate, destination, crate::engine::skill::behavior::rate::supports_crystal_skill_rate;
-    [60244] "CrystalAddCardRank" => crate::engine::skill::behavior::rate::Handler, CrystalAddCardRank, Immediate, destination;
+    [60244] "CrystalAddCardRank" => crate::engine::skill::behavior::rate::Handler, CrystalAddCardRank, Immediate, destination, crate::engine::skill::behavior::rate::supports_crystal_card_rank;
     [60086] "BulletCritRateAlter" => crate::engine::skill::behavior::rate::Handler, BulletCritRateAlter, Immediate, context_modifier, crate::engine::skill::behavior::rate::supports_bullet_crit_rate;
     [40001 as CRIT_RATE_ALTER_KEY] "CritRateAlter" => crate::engine::skill::behavior::rate::Handler, CritRateAlter, Immediate, modifier, crate::engine::skill::behavior::rate::supports_crit_rate_alter;
     [100023] "CritRateAlter2" => crate::engine::skill::behavior::rate::Handler, CritRateAlter2, Immediate, modifier, crate::engine::skill::behavior::rate::supports_crit_rate_alter;
@@ -70,10 +70,10 @@ behavior_definitions! {
     [60345] "LostLife" => crate::engine::damage::handler::loss::GuardHandler, LostLife, Immediate, destination, crate::engine::damage::handler::loss::supports;
     [60212 as LOST_ALL_LIFE_BY_ATTR_KEY] "LostAllLifeByAttr" => crate::engine::damage::handler::Handler, LostAllLifeByAttr, Immediate, destination, crate::engine::damage::handler::supports_lost_all_life_by_attr;
     [60216 as DAMAGE_REAL_LOST_LIFE_KEY] "DamageRealLostLife" => crate::engine::damage::handler::Handler, DamageRealLostLife, Immediate, destination, crate::engine::damage::handler::supports_damage_real_lost_life;
-    [60038] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination;
+    [60038] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination, crate::engine::skill::behavior::injury_bank::supports_damage;
     [60052] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::ReceivedHealDamage, OriginDamageFromInjuryBankBuff, AfterDamage, destination, crate::engine::skill::behavior::injury_bank::supports_damage;
     [60039] "RealDamageSelfAndAddBuffToTarget" => crate::engine::skill::behavior::injury_bank::Handler, RealDamageSelfAndAddBuffToTarget, Immediate, destination, crate::engine::skill::behavior::injury_bank::supports_self_loss;
-    [60040] "ClearInjuryBankBuffOriginDamage" => crate::engine::skill::behavior::injury_bank::Handler, ClearInjuryBankBuffOriginDamage, AfterDamage, destination;
+    [60040] "ClearInjuryBankBuffOriginDamage" => crate::engine::skill::behavior::injury_bank::Handler, ClearInjuryBankBuffOriginDamage, AfterDamage, destination, crate::engine::skill::behavior::injury_bank::supports_clear_damage;
     [60118] "SupplyShield" => crate::engine::skill::behavior::shield::supply::Handler, SupplyShield, Immediate, destination;
     [60183] "SupplyShield2" => crate::engine::skill::behavior::shield::ChildUidHandler, SupplyShield2, Immediate, destination;
     [60259] "SupplyShield2" => crate::engine::skill::behavior::shield::ScaledHandler, SupplyShield2, Immediate, destination;

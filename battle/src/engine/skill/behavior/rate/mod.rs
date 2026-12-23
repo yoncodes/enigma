@@ -660,6 +660,18 @@ pub(super) fn supports_crystal_skill_rate(behavior: &ParsedBehavior) -> bool {
             && *buff_layer > 0)
 }
 
+pub(super) fn supports_crystal_card_rank(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 3)
+        && matches!(
+            behavior.args.as_slice(),
+            [all_rate, focus_rate, crystal_type]
+                if *all_rate > 0
+                    && *focus_rate > 0
+                    && crate::engine::manager::emanation::EmanationKind::from_id(*crystal_type)
+                        .is_some()
+        )
+}
+
 fn heat_scale_skill_rate(current: i32, args: &[i32]) -> i32 {
     let [divisor, rate, limit] = args else {
         return 0;

@@ -38,6 +38,11 @@ pub(super) fn supports_basic_card_energy(behavior: &ParsedBehavior) -> bool {
     matches!(behavior.args.as_slice(), [1, -1, amount] if *amount > 0)
 }
 
+pub(super) fn supports_universal_card(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 2)
+        && matches!(behavior.args.as_slice(), [1, count] if *count > 0)
+}
+
 pub(super) fn supports_redeal(behavior: &ParsedBehavior) -> bool {
     behavior.raw_arity == 0 && super::registry::arguments::none(behavior)
 }
@@ -93,7 +98,10 @@ impl BehaviorHandler for Handler {
             return power_card_upgrade_ops(context, behavior);
         }
         if behavior.spec.kind == BehaviorKind::AddUniversalCard {
-            let [count, rank] = behavior.args.as_slice() else {
+            if !supports_universal_card(behavior) {
+                return None;
+            }
+            let [rank, count] = behavior.args.as_slice() else {
                 return None;
             };
             return Some(vec![RuleOp::Command(BattleCommand::Card(

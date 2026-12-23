@@ -63,10 +63,10 @@ behavior_definitions! {
     [60068] "AddBuffByBuffLayer" => crate::engine::skill::behavior::buff::Handler, AddBuffByBuffLayer, Immediate, destination, arguments::exactly_three;
     [60124] "AddBuffByBuffLayerRange" => crate::engine::skill::behavior::buff::Handler, AddBuffByBuffLayerRange, Immediate, destination, crate::engine::skill::behavior::buff::supports_layer_range;
     [60261] "PerBuffTypeIdAddRateBuffId" => crate::engine::skill::behavior::buff::Handler, PerBuffTypeIdAddRateBuffId, Immediate, destination, crate::engine::skill::behavior::buff::supports_team_layer;
-    [60074] "CatapultBuff" => crate::engine::skill::behavior::poison::Handler, CatapultBuff, AfterDamage, destination;
-    [60110] "PoisonConvertToTargetBuff" => crate::engine::skill::behavior::poison::Handler, PoisonConvertToTargetBuff, AfterDamage, destination;
+    [60074] "CatapultBuff" => crate::engine::skill::behavior::poison::Handler, CatapultBuff, AfterDamage, destination, crate::engine::skill::behavior::poison::supports_catapult;
+    [60110] "PoisonConvertToTargetBuff" => crate::engine::skill::behavior::poison::Handler, PoisonConvertToTargetBuff, AfterDamage, destination, crate::engine::skill::behavior::poison::supports_conversion;
     [60284] "PoisonConvertToPowerfulPoisonBuff" => crate::engine::skill::behavior::poison::Handler, PoisonConvertToPowerfulPoisonBuff, AfterDamage, destination, crate::engine::skill::behavior::poison::supports_conversion;
-    [60111] "ConsumePoisonSettleDeadlyPoison" => crate::engine::skill::behavior::poison::Handler, ConsumePoisonSettleDeadlyPoison, AfterDamage, destination;
+    [60111] "ConsumePoisonSettleDeadlyPoison" => crate::engine::skill::behavior::poison::Handler, ConsumePoisonSettleDeadlyPoison, AfterDamage, destination, crate::engine::skill::behavior::poison::supports_consume_poison;
     [20009] "Detonate2" => crate::engine::skill::behavior::detonate::Handler, Detonate2, AfterDamage, destination, crate::engine::skill::behavior::detonate::supports;
     [60073] "SettleDotAndCostDotDuration" => crate::engine::skill::behavior::periodic::ScheduledHandler, SettleDotAndCostDotDuration, AfterDamage, destination, crate::engine::skill::behavior::periodic::supports_scheduled;
     [60083] "SettleDotAndCostDotDuration" => crate::engine::skill::behavior::periodic::Handler, SettleDotAndCostDotDuration, AfterDamage, destination, crate::engine::skill::behavior::periodic::supports;

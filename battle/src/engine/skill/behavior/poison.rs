@@ -16,8 +16,18 @@ pub(crate) mod catapult;
 
 pub(super) struct Handler;
 
+pub(super) fn supports_catapult(behavior: &ParsedBehavior) -> bool {
+    catapult::CatapultSpec::parse(behavior).is_some()
+}
+
 pub(super) fn supports_conversion(behavior: &ParsedBehavior) -> bool {
-    matches!(behavior.args.as_slice(), [limit, output_buff_id] if *limit > 0 && *output_buff_id > 0)
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 2)
+        && matches!(behavior.args.as_slice(), [limit, output_buff_id] if *limit > 0 && *output_buff_id > 0)
+}
+
+pub(super) fn supports_consume_poison(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 1)
+        && matches!(behavior.args.as_slice(), [limit] if *limit > 0)
 }
 
 impl BehaviorHandler for Handler {

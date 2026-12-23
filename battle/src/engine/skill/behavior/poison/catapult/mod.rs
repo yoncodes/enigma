@@ -25,6 +25,9 @@ impl CatapultSpec {
         if definition.kind != BehaviorKind::CatapultBuff {
             return None;
         }
+        if !behavior.raw_args.is_empty() && behavior.raw_args.len() != 6 {
+            return None;
+        }
         let &[
             reserved_children,
             duration,

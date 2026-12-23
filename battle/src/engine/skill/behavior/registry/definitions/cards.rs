@@ -16,7 +16,7 @@ behavior_definitions! {
     [60116] "CardDeckTopRankCorrect" => crate::engine::skill::behavior::card::Handler, CardDeckTopRankCorrect, Immediate, destination, crate::engine::skill::behavior::card::supports_deck_top_rank_correct;
     [50034] "ConsumePowerUpgradeSkillCard" => crate::engine::skill::behavior::card::Handler, ConsumePowerUpgradeSkillCard, Immediate, destination, crate::engine::skill::behavior::card::supports_power_card_upgrade;
     [60265] "ConsumePowerUpdateActorCard" => crate::engine::skill::behavior::power_queue_rank::Handler, ConsumePowerUpdateActorCard, Immediate, parent_destination, crate::engine::skill::behavior::power_queue_rank::supports_arguments;
-    [60002] "AddUniversalCard" => crate::engine::skill::behavior::card::Handler, AddUniversalCard, Immediate, destination;
+    [60002] "AddUniversalCard" => crate::engine::skill::behavior::card::Handler, AddUniversalCard, Immediate, destination, crate::engine::skill::behavior::card::supports_universal_card;
     [60026] "MasterAddPower" => crate::engine::skill::behavior::tuning_power::Handler, MasterAddPower, Immediate, destination;
     [100032] "MasterAddMaxPower" => crate::engine::skill::behavior::tuning_power_cap::Handler, MasterAddMaxPower, Immediate, destination;
     [60031] "RemoveRightCard" => crate::engine::skill::behavior::tuning_remove::Handler, RemoveRightCard, Immediate, once_destination;

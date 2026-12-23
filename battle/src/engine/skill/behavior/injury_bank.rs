@@ -168,7 +168,13 @@ pub(super) fn supports_self_loss(behavior: &ParsedBehavior) -> bool {
 }
 
 pub(super) fn supports_damage(behavior: &ParsedBehavior) -> bool {
-    matches!(behavior.args.as_slice(), [rate] if *rate > 0)
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 1)
+        && matches!(behavior.args.as_slice(), [rate] if *rate > 0)
+}
+
+pub(super) fn supports_clear_damage(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 3)
+        && matches!(behavior.args.as_slice(), [permille, 1, 0] if *permille >= 0)
 }
 
 fn damage(
