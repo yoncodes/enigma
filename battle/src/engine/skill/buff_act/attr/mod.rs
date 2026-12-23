@@ -106,7 +106,7 @@ fn max_hp_adjustment(
     }))))
 }
 
-pub(super) fn total_hp_permille(
+fn total_hp_permille(
     features: &[ActiveBuffFeature],
     owner_uid: i64,
     excluded_buff_uid: Option<i64>,

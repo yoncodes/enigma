@@ -1,5 +1,4 @@
 use crate::engine::{
-    damage::scale_permille,
     entity::attr::AttrId,
     manager::{
         BattleManagers,
@@ -16,7 +15,6 @@ fn delta_from_values(
     attributes: &AttributeManager,
     buffs: &BuffManager,
     hp: &HpManager,
-    features: &[ActiveBuffFeature],
 ) -> Option<(AttrId, i32)> {
     let [act_id, source_attr, target_attr, rate] = values else {
         return None;
@@ -29,12 +27,7 @@ fn delta_from_values(
     let source_attr = AttrId::from_raw(*source_attr)?;
     let target_attr = AttrId::from_raw(*target_attr)?;
     let source = match source_attr {
-        // Live Healing Done heals match percentage-scaled Max HP; DMG Bonus controls match base Max HP.
-        AttrId::Hp if target_attr == AttrId::HealingDone => scale_permille(
-            hp.base_max(owner_uid),
-            1000_i32.saturating_add(super::attr::total_hp_permille(features, owner_uid, None)),
-        ),
-        AttrId::Hp => hp.base_max(owner_uid),
+        AttrId::Hp => hp.max(owner_uid),
         AttrId::CurrentHp => hp.current(owner_uid),
         AttrId::Attack | AttrId::RealityDef | AttrId::MentalDef | AttrId::CriticalTechnique => {
             let rate = 1000
@@ -58,7 +51,6 @@ pub fn configured_delta(
     managers: &BattleManagers,
 ) -> Option<(AttrId, i32)> {
     let catalog = managers.catalog();
-    let features = managers.buff.active_features(&managers.hp);
     catalog.buff_feature_rows(buff_id).iter().find_map(|raw| {
         let values = raw
             .split('#')
@@ -73,7 +65,6 @@ pub fn configured_delta(
             &managers.attribute,
             &managers.buff,
             &managers.hp,
-            &features,
         )
     })
 }
@@ -108,7 +99,6 @@ pub fn active_feature_delta(
                 attributes,
                 buffs,
                 hp,
-                features,
             )
         })
         .filter_map(|(actual, delta)| (actual == attr_id).then_some(delta))
@@ -122,7 +112,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn derives_damage_bonus_from_the_entity_hp_attribute() {
+    fn derives_attributes_from_live_entity_hp_and_attack() {
         crate::test_support::init_config();
         let mut managers = BattleManagers::seeded(&Fight {
             attacker: Some(FightTeam {
@@ -156,14 +146,14 @@ mod tests {
 
         assert_eq!(
             configured_delta(31260211, 1, &managers),
-            Some((AttrId::DmgBonus, 334))
+            Some((AttrId::DmgBonus, 423))
         );
         assert_eq!(active_delta(&managers, 1, AttrId::PoisonDmgBonus), 369);
-        assert_eq!(active_delta(&managers, 1, AttrId::HealingDone), 935);
+        assert_eq!(active_delta(&managers, 1, AttrId::HealingDone), 1184);
     }
 
     #[test]
-    fn healing_done_uses_percentage_hp() {
+    fn hp_derivations_use_live_max_hp_uniformly() {
         crate::test_support::init_config();
         let mut managers = BattleManagers::seeded(&Fight {
             attacker: Some(FightTeam {
@@ -174,11 +164,6 @@ mod tests {
                         hp: Some(12_605),
                         ..Default::default()
                     }),
-                    buffs: vec![BuffInfo {
-                        uid: Some(2),
-                        buff_id: Some(2140002),
-                        ..Default::default()
-                    }],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -189,15 +174,15 @@ mod tests {
 
         assert_eq!(
             configured_delta(30091118, 1, &managers),
-            Some((AttrId::HealingDone, 1058))
+            Some((AttrId::HealingDone, 1092))
         );
         assert_eq!(
             configured_delta(31260211, 1, &managers),
-            Some((AttrId::DmgBonus, 315))
+            Some((AttrId::DmgBonus, 390))
         );
         assert_eq!(
             configured_delta(30510212, 1, &managers),
-            Some((AttrId::Attack, 630))
+            Some((AttrId::Attack, 780))
         );
     }
 }
