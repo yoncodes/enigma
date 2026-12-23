@@ -107,6 +107,33 @@ fn passive_attribute_copies_preserve_marker_regrant() {
     );
     assert_eq!(manager.attribute_delta(10, AttrId::DmgTakenReduction), -100);
 
+    let first = manager.execute(&hp, grant(70020)).unwrap().change;
+    let second = manager.execute(&hp, grant(70020)).unwrap().change;
+    assert!(second.removed.is_empty());
+    assert_ne!(
+        first.added.unwrap().buff.uid,
+        second.added.unwrap().buff.uid
+    );
+    assert_eq!(manager.attribute_delta(10, AttrId::UltimateMight), -80);
+
+    let first = manager.execute(&hp, grant(70021)).unwrap().change;
+    let second = manager.execute(&hp, grant(70021)).unwrap().change;
+    assert_eq!(
+        second
+            .removed
+            .iter()
+            .filter_map(|change| change.buff.uid)
+            .collect::<Vec<_>>(),
+        vec![first.added.unwrap().buff.uid.unwrap()]
+    );
+    assert_eq!(
+        manager
+            .active_for(10)
+            .filter(|buff| buff.buff_id == Some(70021))
+            .count(),
+        1
+    );
+
     let first = manager.execute(&hp, grant(109330262)).unwrap().change;
     let second = manager.execute(&hp, grant(109330262)).unwrap().change;
     assert!(second.added.is_none());

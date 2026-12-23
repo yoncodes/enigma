@@ -34,6 +34,8 @@ macro_rules! buff_type_rules {
 }
 
 buff_type_rules! {
+    /// Rule 2006 / skill 70020 (Overload): "After the caster casts an Ultimate, Ultimate Might -10%."
+    998 => BuffTypeRule::SeparateAttributeGrants;
     /// Tower talent nodes each grant skill 1259001: "Allies gain Ultimate Might +6%."
     1000 => BuffTypeRule::SeparateAttributeGrants;
     /// Skill 2339: "Whenever taking DMG, DMG Taken Reduction -5%, stacking up to 10 times."
