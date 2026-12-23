@@ -62,6 +62,7 @@ pub enum SetupStage {
 
 pub mod setup_priority {
     pub const DEFAULT: i32 = 0;
+    pub const ROUND_START_CHANNEL_CLOCK: i32 = -3;
     pub const OPENING_TUNING: i32 = -2;
     pub const EARLY_ROUND_START: i32 = -1;
     pub const ROUND_START_SKILL: i32 = 1;

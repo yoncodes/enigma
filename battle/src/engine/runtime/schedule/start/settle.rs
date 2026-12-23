@@ -283,6 +283,15 @@ fn settle_round_start_with_cues(
             run_wave_entry_setup(managers, pool, catalog, determinism, context, entering_uids)?,
         );
     }
+    append(
+        &mut fight_steps,
+        drain::run_setup_stage_for_owners(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_CHANNEL_CLOCK,
+            &owner_uids,
+        )?,
+    );
     let defender_round_start_owner_uids = if policy.include_defender_round_start_owners {
         let mut defender_owner_uids = live_pool
             .defender_main

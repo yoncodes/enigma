@@ -224,8 +224,10 @@ buff_act_definitions! {
     (812, "PoisonSettleCanCrit") => PoisonSettleCanCrit,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(812, "PoisonSettleCanCrit"), &[EffectType::Poisonsettlecancrit as i32]));
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,
-        runtime_marker: BeforeChanges(Owner),
+        setup: [RoundStart(-3)],
+        root_mechanic_setup: [RoundStart(-3)],
         runtime: |context| buff_act::dudu_bone_continue_channel::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        setup_handler: |context| buff_act::dudu_bone_continue_channel::setup_rule_ops(context.managers, &context.subscriber.feature),
         supports: buff_act::dudu_bone_continue_channel::supports,
         references: buff_act::dudu_bone_continue_channel::references,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(846, "DuduBoneContinueChannel"), &[EffectType::Dudubonecontinuechannel as i32]));

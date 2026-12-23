@@ -244,6 +244,6 @@ fn existing_channel_runs_at_small_round_end() {
         TargetContext::default(),
     )
     .unwrap();
-    assert_eq!(managers.buff.snapshot(10, 20).unwrap().ex_info, Some(1));
+    assert_eq!(managers.buff.snapshot(10, 20).unwrap().ex_info, Some(0));
     assert_eq!(managers.buff.buff_id_amount(-1, 31040001), 1);
 }
