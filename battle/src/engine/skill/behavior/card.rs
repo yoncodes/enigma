@@ -159,6 +159,8 @@ impl BehaviorHandler for Handler {
                     target_uid: context.target_uid,
                     skill_id: *skill_id,
                     hero_id: None,
+                    source_skill_id: (behavior.spec.kind == BehaviorKind::AddSpTempCard2)
+                        .then_some(context.active_skill_id),
                     reserve_id,
                     team_type: context.source_team,
                     kind,

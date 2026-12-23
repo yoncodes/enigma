@@ -1148,10 +1148,15 @@ fn twins_round_start_passive_adds_the_captured_precast_card() {
         card.skill_id == Some(31446013) && card.uid == Some(0) && card.temp_card == Some(true)
     }));
     fn has_precast(effect: &sonettobuf::ActEffect) -> bool {
-        (effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Spcardadd as i32)
+        (effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Addsphandcard as i32)
             && effect.target_id == Some(10)
             && effect.effect_num == Some(31446013)
-            && effect.reserve_id == Some(3149))
+            && effect.config_effect == Some(60300)
+            && effect.effect_num1 == Some(116385685)
+            && effect.reserve_id == Some(3149)
+            && effect.card_info.as_ref().is_some_and(|card| {
+                card.skill_id == Some(31446013) && card.temp_card == Some(true)
+            }))
             || effect
                 .fight_step
                 .as_ref()

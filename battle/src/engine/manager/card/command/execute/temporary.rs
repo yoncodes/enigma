@@ -27,11 +27,22 @@ pub(super) fn add_temporary(
         ),
     };
     manager.record_opening_temporary(add.kind, &card);
-    let operation = Some(CardChange::SpCardAdd {
-        target_uid: add.target_uid,
-        skill_id: add.skill_id,
-        reserve_id: add.reserve_id,
-        team_type: add.team_type,
+    let operation = Some(match add.kind {
+        TemporaryCardKind::PrecastSkill => CardChange::SpHandCardAdd {
+            target_uid: add.target_uid,
+            skill_id: add.skill_id,
+            config_effect: add.origin.key.opcode,
+            source_skill_id: add.source_skill_id.unwrap_or(0),
+            reserve_id: add.reserve_id,
+            card: card.clone(),
+            team_type: add.team_type,
+        },
+        _ => CardChange::SpCardAdd {
+            target_uid: add.target_uid,
+            skill_id: add.skill_id,
+            reserve_id: add.reserve_id,
+            team_type: add.team_type,
+        },
     });
     Ok(CardChanges {
         operation,
@@ -40,9 +51,8 @@ pub(super) fn add_temporary(
             Some(add.origin),
             match add.kind {
                 TemporaryCardKind::GenericSkill => CardChangeKind::GenericTemporaryAdded,
-                TemporaryCardKind::ConfiguredSkill | TemporaryCardKind::PrecastSkill => {
-                    CardChangeKind::TemporaryAdded
-                }
+                TemporaryCardKind::ConfiguredSkill => CardChangeKind::TemporaryAdded,
+                TemporaryCardKind::PrecastSkill => CardChangeKind::PrecastTemporaryAdded,
                 TemporaryCardKind::ConfiguredSkill3 | TemporaryCardKind::RoundStartSkill3 => {
                     CardChangeKind::ConfiguredSkill3Added
                 }

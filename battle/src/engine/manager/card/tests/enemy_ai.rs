@@ -22,6 +22,7 @@ fn opening_deal_uses_the_layout_for_round_start_temporary_grants() {
         target_uid: 10,
         skill_id: 101,
         hero_id: Some(1),
+        source_skill_id: None,
         reserve_id: 0,
         team_type: 1,
         kind: TemporaryCardKind::RoundStartSkill3,

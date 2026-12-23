@@ -81,6 +81,15 @@ pub enum CardChange {
         reserve_id: i64,
         team_type: i32,
     },
+    SpHandCardAdd {
+        target_uid: i64,
+        skill_id: i32,
+        config_effect: i32,
+        source_skill_id: i32,
+        reserve_id: i64,
+        card: CardInfo,
+        team_type: i32,
+    },
     ChangeToTemp {
         target_uid: i64,
         reserve_str: String,

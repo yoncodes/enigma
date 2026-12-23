@@ -156,7 +156,7 @@ fn special_temporary_card_uses_the_source_identity_as_reserve_id() {
                 source_uid,
                 source_team: 1,
                 target_uid: 10,
-                active_skill_id: 0,
+                active_skill_id: 888,
                 transfer_count: 1,
                 event: None,
                 managers: &managers,
@@ -179,6 +179,7 @@ fn special_temporary_card_uses_the_source_identity_as_reserve_id() {
             [RuleOp::Command(BattleCommand::Card(CardCommand::AddTemporary(add)))]
                 if add.target_uid == 10
                     && add.skill_id == 31446013
+                    && add.source_skill_id == Some(888)
                     && add.reserve_id == reserve_id
                     && add.team_type == 1
                     && add.kind
@@ -223,7 +224,7 @@ fn generic_temporary_card_keeps_target_metadata_but_is_unowned() {
                 source_uid,
                 source_team: 1,
                 target_uid: 10,
-                active_skill_id: 0,
+                active_skill_id: 888,
                 transfer_count: 1,
                 event: None,
                 managers: &managers,
@@ -246,6 +247,7 @@ fn generic_temporary_card_keeps_target_metadata_but_is_unowned() {
             [RuleOp::Command(BattleCommand::Card(CardCommand::AddTemporary(add)))]
                 if add.target_uid == 10
                     && add.skill_id == 31446013
+                    && add.source_skill_id.is_none()
                     && add.reserve_id == reserve_id
                     && add.team_type == 1
                     && add.kind

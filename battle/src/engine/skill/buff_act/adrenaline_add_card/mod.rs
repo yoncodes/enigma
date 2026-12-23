@@ -79,6 +79,7 @@ pub fn rule_ops(
                 target_uid: subscriber.owner_uid,
                 skill_id,
                 hero_id: Some(hero_id),
+                source_skill_id: None,
                 reserve_id: 0,
                 team_type: subscriber.team_type,
                 kind: TemporaryCardKind::RoundStartSkill3,

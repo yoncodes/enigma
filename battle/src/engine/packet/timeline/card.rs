@@ -357,6 +357,12 @@ pub(super) fn project_card(
             temporary.config_effect = Some(config_effect);
             vec![added, temporary]
         }
+        CardChangeKind::PrecastTemporaryAdded => changes
+            .operation
+            .clone()
+            .map(CardPacket::from_change)
+            .into_iter()
+            .collect(),
         CardChangeKind::TemporaryAdded | CardChangeKind::TemporaryChanged => {
             let operation = changes
                 .operation
