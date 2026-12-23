@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yoncodes/enigma/actions/workflows/rust.yml">
-    <img src="https://github.com/yoncodes/enigma/actions/workflows/rust.yml/badge.svg" alt="Build and Release">
+  <a href="https://github.com/Everlasting-Arcade/enigma/actions/workflows/rust.yml">
+    <img src="https://github.com/Everlasting-Arcade/enigma/actions/workflows/rust.yml/badge.svg" alt="Build and Release">
   </a>
 </p>
 
@@ -105,7 +105,7 @@ Use this section if you want to compile Enigma yourself instead of downloading p
 **1. Clone the Enigma repository.**
 
 ```bash
-git clone https://github.com/yoncodes/enigma.git
+git clone https://github.com/Everlasting-Arcade/enigma.git
 ```
 
 **2. Install Rust.**
@@ -316,6 +316,7 @@ Before submitting a pull request:
 
 Special thanks to the following contributors and projects:
 
+- [yoncodes/enigma](https://github.com/yoncodes/enigma) — The original project this repository is based on.
 - [Luotianyi-0712](https://github.com/Luotianyi-0712) — For the original script used to automate builds for new updates.
 - [Yoshk4e](https://github.com/Yoshk4e) — For helping investigate the custom protocol required to log in to the original server.
 
