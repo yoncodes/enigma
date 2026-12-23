@@ -1,4 +1,4 @@
-# Gacha Memes Community Non-Commercial License, Version 1.1
+# Gacha Memes Community Non-Commercial License, Version 1.2
 
 Copyright (c) 2026 Gacha Memes contributors. All rights reserved except as granted below.
 
@@ -7,7 +7,7 @@ This is a source-available license. Because it forbids commercial use, it is not
 ## 1. Definitions
 
 - **Covered Materials:** source code, documentation, and other project materials that the Licensors have the right to license and that are distributed under this license.
-- **Licensors:** the copyright holders of the Covered Materials.
+- **Licensors:** the copyright holders of the Covered Materials. Contributors are listed in `CONTRIBUTORS.md` and the Git history; being left off the list does not remove anyone's rights.
 - **You:** the person or organization exercising rights under this license.
 - **Modified Version:** any work based on or adapted from the Covered Materials.
 - **Commercial Use:** any use primarily intended for, or directed toward, commercial advantage or monetary compensation.
@@ -52,13 +52,13 @@ Contributors keep copyright in their contributions. By submitting a contribution
 
 ## 6. Third-Party and Inherited Material
 
-This license applies only where the Licensors have the necessary rights. Code, assets, and data from the original Enigma project or other third parties remain subject to their owners' rights and terms. This license grants no additional rights to them and does not override any other license.
+This license applies only where the Licensors have the necessary rights. Code, assets, and data from the original Enigma project or other third parties remain subject to their owners' rights and terms. This license grants no additional rights to them and does not override any other license. Inherited and third-party material known to the maintainers is listed in `THIRD_PARTY.md`. Material is not covered by this license merely because it is missing from that list.
 
 No rights are granted in the game *Reverse: 1999*, including its client, assets, data, names, or trademarks.
 
 ## 7. Names and Trademarks
 
-This license does not permit use of Gacha Memes names, logos, or branding, except to describe the origin of the Covered Materials accurately.
+This license does not permit use of the Gacha Memes or Enigma names, logos, or branding, to the extent the Licensors hold rights in them, except to describe the origin of the Covered Materials accurately.
 
 ## 8. Commercial Permission
 
@@ -66,7 +66,7 @@ Permission for Commercial Use must be given in writing by every Licensor whose r
 
 ## 9. Termination
 
-Your rights end automatically if You violate this license. They are restored if this is Your first violation and You fix it within 30 days of learning of it. Licenses held by others who received materials from You, and who comply, are not affected. Sections 6, 10, and 11 survive termination.
+Your rights end automatically if You violate this license. They are restored if this is Your first violation and You fix it within 30 days of learning of it, except that a violation of Section 3 (Commercial Use) is restored only with written permission given as described in Section 8. Licenses held by others who received materials from You, and who comply, are not affected. Sections 6, 10, and 11 survive termination.
 
 ## 10. No Warranty
 
