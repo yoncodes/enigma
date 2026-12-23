@@ -642,7 +642,9 @@ impl BattleRuntime {
         if skill_type == ClothSkillType::ClothSkill {
             round.ex_point_info = self.managers.ex_point_info(&self.fight);
         }
-        let hero_sp_attributes = self.managers.hero_sp_attributes(&self.fight);
+        let hero_sp_attributes = self
+            .managers
+            .hero_sp_attributes(&self.fight, self.wire.schema);
         let tuning_snapshot =
             skill_type == ClothSkillType::ClothSkill && fight_version == FightVersion::V7;
         if tuning_snapshot {

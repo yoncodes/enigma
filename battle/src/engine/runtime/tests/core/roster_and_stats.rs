@@ -72,7 +72,9 @@ fn hero_special_attributes_do_not_depend_on_record_mode() {
     runtime.fight.is_record = Some(false);
 
     assert_eq!(
-        runtime.managers.hero_sp_attributes(&runtime.fight)[0]
+        runtime
+            .managers
+            .hero_sp_attributes(&runtime.fight, runtime.wire.schema)[0]
             .attribute
             .as_ref()
             .and_then(|attribute| attribute.device_skill_rate),

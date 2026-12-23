@@ -267,7 +267,11 @@ impl BattleManagers {
             )
     }
 
-    pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {
+    pub(crate) fn hero_sp_attributes(
+        &self,
+        fight: &Fight,
+        wire_schema: crate::engine::fight::versions::FightWireSchema,
+    ) -> Vec<FightHeroSpAttributeInfo> {
         use crate::engine::entity::attr::AttrId;
 
         let fight_version = self.fight_version;
@@ -310,11 +314,11 @@ impl BattleManagers {
                 attribute.device_skill_rate = (fight_version == FightVersion::V7)
                     .then(|| field_adjusted(AttrId::ConduitMight));
                 let qte_skill_dmg_add = field_adjusted(AttrId::PursuitDmgBonus);
-                if qte_skill_dmg_add != 0 {
+                if wire_schema.includes_qte_skill_dmg() || qte_skill_dmg_add != 0 {
                     attribute.qte_skill_dmg_add = Some(qte_skill_dmg_add);
                 }
                 let qte_skill_dmg_reduce = field_adjusted(AttrId::PursuitDmgReduction);
-                if qte_skill_dmg_reduce != 0 {
+                if wire_schema.includes_qte_skill_dmg() || qte_skill_dmg_reduce != 0 {
                     attribute.qte_skill_dmg_reduce = Some(qte_skill_dmg_reduce);
                 }
                 Some(FightHeroSpAttributeInfo {

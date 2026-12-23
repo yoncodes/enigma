@@ -91,7 +91,9 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
             },
         ))
         .unwrap();
-    let defender_snapshot = runtime.managers.hero_sp_attributes(&runtime.fight);
+    let defender_snapshot = runtime
+        .managers
+        .hero_sp_attributes(&runtime.fight, runtime.wire.schema);
     assert_eq!(defender_snapshot.len(), 1);
     runtime.round_state.hero_sp_attributes = defender_snapshot.clone();
     let universal = runtime
@@ -155,7 +157,9 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
         runtime.card_hand().to_vec(),
         runtime.managers.card.draw_pile().to_vec(),
     );
-    runtime.round_state.hero_sp_attributes = runtime.managers.hero_sp_attributes(&runtime.fight);
+    runtime.round_state.hero_sp_attributes = runtime
+        .managers
+        .hero_sp_attributes(&runtime.fight, runtime.wire.schema);
     runtime.determinism.enqueue_card_draws(vec![card(201)]);
     let redeal = runtime
         .use_cloth_skill(UseClothSkillRequest {

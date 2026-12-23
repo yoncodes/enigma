@@ -243,7 +243,9 @@ impl BattleRuntime {
             &mut self.determinism,
             context,
         );
-        self.round_state.hero_sp_attributes = self.managers.hero_sp_attributes(&self.fight);
+        self.round_state.hero_sp_attributes = self
+            .managers
+            .hero_sp_attributes(&self.fight, self.wire.schema);
         self.round_state.last_change_hero_uid = self.fight.last_change_hero_uid.or(Some(0));
         self.extend_current_card_skill_roots();
         let attacker = self.fight.attacker.as_ref();

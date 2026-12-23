@@ -269,7 +269,7 @@ impl BattleRuntime {
             next_round_begin_step: Vec::new(),
             use_card_list: Vec::new(),
             cur_round: Some(self.round_state.cur_round),
-            hero_sp_attributes: self.managers.hero_sp_attributes(&fight),
+            hero_sp_attributes: self.managers.hero_sp_attributes(&fight, self.wire.schema),
             last_change_hero_uid: self.round_state.last_change_hero_uid,
             total_step: None,
             fight_step_bytes: None,

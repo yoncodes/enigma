@@ -419,7 +419,9 @@ impl BattleRuntime {
             self.managers.player.power(),
         );
         round.ex_point_info = self.managers.ex_point_info(&self.fight);
-        let hero_sp_attributes = self.managers.hero_sp_attributes(&self.fight);
+        let hero_sp_attributes = self
+            .managers
+            .hero_sp_attributes(&self.fight, self.wire.schema);
         if hero_sp_attributes != self.round_state.hero_sp_attributes {
             self.round_state.hero_sp_attributes = hero_sp_attributes.clone();
             round.hero_sp_attributes = hero_sp_attributes;

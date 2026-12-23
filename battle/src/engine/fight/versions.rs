@@ -88,6 +88,10 @@ impl FightWireSchema {
     pub(crate) const fn includes_buff_act_heal_id(self) -> bool {
         matches!(self, Self::V4_0)
     }
+
+    pub(crate) const fn includes_qte_skill_dmg(self) -> bool {
+        matches!(self, Self::V4_0)
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

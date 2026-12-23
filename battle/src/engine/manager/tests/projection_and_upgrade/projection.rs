@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::fight::versions::FightVersion;
+use crate::engine::fight::versions::{FightVersion, FightWireSchema};
 
 #[test]
 fn hero_sp_attribute_wire_fields_follow_the_fight_version() {
@@ -37,7 +37,7 @@ fn hero_sp_attributes_only_include_living_defenders() {
 
     assert_eq!(
         managers
-            .hero_sp_attributes(&fight)
+            .hero_sp_attributes(&fight, FightWireSchema::Legacy)
             .into_iter()
             .filter_map(|attribute| attribute.uid)
             .collect::<Vec<_>>(),
@@ -88,7 +88,7 @@ fn special_attributes_include_the_active_field() {
         },
     };
     let read = |managers: &BattleManagers| {
-        let attributes = managers.hero_sp_attributes(&fight);
+        let attributes = managers.hero_sp_attributes(&fight, FightWireSchema::Legacy);
         let attribute = attributes[0].attribute.as_ref().unwrap();
         (attribute.revive, attribute.defense_ignore, attribute.clutch)
     };
@@ -131,7 +131,7 @@ fn hero_sp_attributes_follow_the_fight_version_not_record_mode() {
     let managers = BattleManagers::seeded(&fight);
 
     assert_eq!(
-        managers.hero_sp_attributes(&fight)[0]
+        managers.hero_sp_attributes(&fight, FightWireSchema::Legacy)[0]
             .attribute
             .as_ref()
             .and_then(|attribute| attribute.device_skill_rate),
@@ -139,7 +139,7 @@ fn hero_sp_attributes_follow_the_fight_version_not_record_mode() {
     );
     fight.is_record = Some(false);
     assert_eq!(
-        managers.hero_sp_attributes(&fight)[0]
+        managers.hero_sp_attributes(&fight, FightWireSchema::Legacy)[0]
             .attribute
             .as_ref()
             .and_then(|attribute| attribute.device_skill_rate),
@@ -241,7 +241,7 @@ fn hero_sp_attributes_project_active_playmode_immunity_until_removed() {
 
     let projected_attribute = |managers: &BattleManagers| {
         managers
-            .hero_sp_attributes(&fight)
+            .hero_sp_attributes(&fight, FightWireSchema::Legacy)
             .into_iter()
             .find(|attribute| attribute.uid == Some(-1))
             .and_then(|attribute| attribute.attribute)
@@ -267,4 +267,39 @@ fn hero_sp_attributes_project_active_playmode_immunity_until_removed() {
         projected_attribute(&managers).and_then(|attribute| attribute.play_drop_rate),
         Some(0)
     );
+}
+
+#[test]
+fn hero_sp_attributes_emit_zero_qte_skill_dmg_fields_on_v4_0() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    for schema in [FightWireSchema::Legacy, FightWireSchema::V3_9] {
+        let attr = managers.hero_sp_attributes(&fight, schema)[0]
+            .attribute
+            .clone()
+            .unwrap();
+        assert_eq!(attr.qte_skill_dmg_add, None);
+        assert_eq!(attr.qte_skill_dmg_reduce, None);
+    }
+    let v4 = managers.hero_sp_attributes(&fight, FightWireSchema::V4_0)[0]
+        .attribute
+        .clone()
+        .unwrap();
+    assert_eq!(v4.qte_skill_dmg_add, Some(0));
+    assert_eq!(v4.qte_skill_dmg_reduce, Some(0));
 }
