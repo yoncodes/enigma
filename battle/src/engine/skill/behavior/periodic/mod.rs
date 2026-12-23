@@ -110,6 +110,8 @@ fn poison_damage(
 
 mod scheduled;
 
+pub use scheduled::ScheduledDotOp;
+pub(in crate::engine) use scheduled::expand_scheduled_dot;
 pub(in crate::engine::skill::behavior) use scheduled::{ScheduledHandler, supports_scheduled};
 
 #[cfg(test)]

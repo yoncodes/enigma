@@ -166,22 +166,29 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
         )
         .unwrap();
 
-        assert_eq!(ops.len(), 7);
-        let hits = ops
+        assert_eq!(ops.len(), 3);
+        let result = crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            &crate::engine::skill::effect::SkillEffectCatalog::default(),
+            &mut determinism,
+            TargetContext::default(),
+            ops,
+        )
+        .unwrap();
+        let hits = result
+            .outcomes
             .iter()
-            .filter_map(|op| match op {
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) => Some((
-                    loss.amount,
-                    loss.source_uid,
-                    loss.config_effect,
-                    loss.hurt.unwrap(),
-                )),
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) => Some((
-                    damage.amount,
-                    damage.source_uid,
-                    damage.config_effect,
-                    damage.hurt,
-                )),
+            .filter_map(|outcome| match outcome {
+                crate::engine::runtime::executor::RuleOutcome::Hp(execution) => {
+                    let change = execution.changes.hp?;
+                    Some((
+                        change.delta.saturating_abs(),
+                        execution.changes.source_uid,
+                        change.config_effect,
+                        change.hurt?,
+                    ))
+                }
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -199,15 +206,6 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
                 && hurt.buff_uid == 0
                 && hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::SkillEffect
         }));
-        crate::engine::runtime::drain::run(
-            &mut managers,
-            &pool,
-            &crate::engine::skill::effect::SkillEffectCatalog::default(),
-            &mut determinism,
-            TargetContext::default(),
-            ops,
-        )
-        .unwrap();
         for buff_uid in buff_uids {
             assert_eq!(
                 managers.buff.snapshot(-1, buff_uid).unwrap().duration,
@@ -215,4 +213,194 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
             );
         }
     }
+}
+
+#[test]
+fn scheduled_poison_settles_death_immediately_and_skips_remaining_dots() {
+    use crate::engine::{
+        runtime::{
+            change::BattleChange,
+            record::{FrameItem, FrameOwner, SemanticFrame},
+        },
+        skill::rule::SetupStage,
+    };
+
+    crate::test_support::init_config();
+    let definition =
+        crate::engine::skill::behavior::registry::find_key(60073, "SettleDotAndCostDotDuration")
+            .unwrap();
+    assert_eq!(
+        definition.death_settlement,
+        crate::engine::skill::behavior::registry::DeathSettlement::Immediate
+    );
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(500),
+                attr: Some(HeroAttribute {
+                    hp: Some(500),
+                    ..Default::default()
+                }),
+                passive_skill: vec![30980151],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 106315012,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let buff_uids =
+        [(31420000, None), (31040001, Some(3)), (31040005, None)].map(|(buff_id, amount)| {
+            managers
+                .execute_buff(BuffCommand::Grant(BuffGrant {
+                    origin,
+                    source_uid: 10,
+                    target_uid: -1,
+                    buff_id,
+                    amount,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                }))
+                .unwrap()
+                .change
+                .added
+                .unwrap()
+                .buff
+                .uid
+                .unwrap()
+        });
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30980151], []);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hidden_crits(31420000, 10, [false]);
+    determinism.enqueue_hidden_crits(31040001, 10, [false]);
+    determinism.enqueue_hidden_crits(31040005, 10, [true]);
+
+    let result = crate::engine::runtime::drain::run_setup_stage(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        SetupStage::RoundStartCondition,
+        101,
+    )
+    .unwrap();
+
+    let hits = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            crate::engine::runtime::executor::RuleOutcome::Hp(execution) => execution
+                .changes
+                .hp
+                .map(|change| change.delta.saturating_abs()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    // Dot 0 (400) leaves 100 HP; Dot 1 (600) kills at -100 HP; Dot 2 (200) must not run.
+    assert_eq!(hits, [400, 100]);
+    assert_eq!(managers.hp.current(-1), 0);
+    // Dot 0 decremented duration while target was alive; killing Dot 1 and skipped Dot 2 did not.
+    assert_eq!(
+        managers.buff.snapshot(-1, buff_uids[0]).unwrap().duration,
+        Some(1)
+    );
+    assert_eq!(
+        managers.buff.snapshot(-1, buff_uids[1]).unwrap().duration,
+        Some(2)
+    );
+    assert_eq!(
+        managers.buff.snapshot(-1, buff_uids[2]).unwrap().duration,
+        Some(2)
+    );
+    // Skipped Dot 2 must not consume its queued crit roll.
+    assert!(determinism.roll_hidden_crit(31040005, 10, -1, 0));
+
+    fn find_skill_frame<'a>(
+        frames: &'a [SemanticFrame],
+        skill_id: i32,
+    ) -> Option<&'a SemanticFrame> {
+        for frame in frames {
+            if matches!(frame.owner, FrameOwner::Skill { skill_id: id, .. } if id == skill_id) {
+                return Some(frame);
+            }
+            for item in &frame.items {
+                if let FrameItem::Child(child) = item
+                    && let Some(found) = find_skill_frame(std::slice::from_ref(child), skill_id)
+                {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+    fn count_deaths(frames: &[SemanticFrame], uid: i64) -> usize {
+        frames
+            .iter()
+            .flat_map(|frame| &frame.items)
+            .map(|item| match item {
+                FrameItem::Change(change) => usize::from(matches!(
+                    change.as_ref(),
+                    BattleChange::Death(death) if death.target_uid == uid
+                )),
+                FrameItem::Child(child) => count_deaths(std::slice::from_ref(child), uid),
+                FrameItem::Cue(_) => 0,
+            })
+            .sum()
+    }
+
+    // Death settles once, inside the 30980151 skill frame right after the killing hit.
+    assert_eq!(count_deaths(&result.frames, -1), 1);
+    let skill_frame = find_skill_frame(&result.frames, 30980151).expect("30980151 skill frame");
+    let labels = skill_frame
+        .items
+        .iter()
+        .map(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Hp(changes) => {
+                    format!("HP({})", changes.hp.unwrap().delta)
+                }
+                BattleChange::Buff(_) => "BUFF".to_string(),
+                BattleChange::Death(death) => format!("DEAD@{}", death.target_uid),
+                _ => "OTHER".to_string(),
+            },
+            FrameItem::Child(_) => "CHILD".to_string(),
+            FrameItem::Cue(_) => "CUE".to_string(),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["HP(-400)", "BUFF", "HP(-100)", "DEAD@-1"]);
 }

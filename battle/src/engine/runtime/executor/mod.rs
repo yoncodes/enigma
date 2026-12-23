@@ -954,6 +954,7 @@ pub(crate) fn execute_rule_op(
         RuleOp::FreezeActiveSkillRates => unreachable!("rate freezing is owned by the skill drain"),
         RuleOp::ApplyOpeningMight { .. }
         | RuleOp::ConvertAndUse { .. }
+        | RuleOp::ScheduledDot(_)
         | RuleOp::HeatScaleUseSkill(_) => Err(RuleExecutionError::UnexpectedSkill),
     }
 }

@@ -207,6 +207,7 @@ pub enum RuleOp {
     ConvertAndUse {
         owner_uid: i64,
     },
+    ScheduledDot(Box<crate::engine::skill::behavior::periodic::ScheduledDotOp>),
     HeatScaleUseSkill(Box<crate::engine::skill::subscriber::BuffActSubscriber>),
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {
