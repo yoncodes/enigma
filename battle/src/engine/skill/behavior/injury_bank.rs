@@ -150,7 +150,7 @@ impl BehaviorHandler for ReceivedHealDamage {
         ) {
             return Some(Vec::new());
         }
-        damage(context, behavior, super::command_origin(behavior)?)
+        damage_with_genesis(context, behavior, super::command_origin(behavior)?)
     }
 }
 
@@ -195,6 +195,49 @@ fn damage(
     if amount <= 0 {
         return Some(Vec::new());
     }
+    origin_damage_op(context, behavior, origin, amount)
+}
+
+fn damage_with_genesis(
+    context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+    origin: CommandOrigin,
+) -> Option<Vec<RuleOp>> {
+    let [permille] = behavior.args.as_slice() else {
+        return None;
+    };
+    if *permille <= 0 {
+        return None;
+    }
+    let stored =
+        crate::engine::skill::buff_act::injury_bank::state(context.managers, context.source_uid)
+            .map(|state| state.current)
+            .unwrap_or_default();
+    if stored <= 0 {
+        return Some(Vec::new());
+    }
+    let genesis = crate::engine::damage::modifiers::genesis_multiplier(
+        context.managers,
+        context.source_uid,
+        context.target_uid,
+        crate::engine::damage::modifiers::GenesisSource::Direct,
+    );
+    let amount = crate::engine::damage::calculate_genesis(
+        crate::engine::damage::DamageFormulaInput::genesis(stored, *permille, genesis),
+    )
+    .amount;
+    if amount <= 0 {
+        return Some(Vec::new());
+    }
+    origin_damage_op(context, behavior, origin, amount)
+}
+
+fn origin_damage_op(
+    context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+    origin: CommandOrigin,
+    amount: i32,
+) -> Option<Vec<RuleOp>> {
     Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
         HpLoss {
             origin,

@@ -125,3 +125,122 @@ fn association_pays_its_hp_cost_before_granting_solace() {
     );
     assert!(!behavior::is_supported(&extra_group));
 }
+
+#[test]
+fn origin_damage_from_injury_bank_applies_genesis_modifiers() {
+    use crate::engine::manager::hp::HpCommand;
+    use crate::engine::skill::behavior::BehaviorOpContext;
+    use crate::engine::skill::behavior::registry::BehaviorHandler;
+    use crate::engine::skill::rule::output::{BattleCommand, RuleOp};
+
+    crate::test_support::init_config();
+    for (stored, source_buff, genesis_taken_up_buff, expected) in [
+        (625, None, None, 625),
+        (625, None, Some(30980121), 718), // +15% RealHurtFix alone
+        (625, Some(432821), Some(30980121), 762), // episode=21410 / battle=119403100 (+7% + +15%)
+        (752, Some(432821), Some(30980122), 992), // episode=3920105 / battle=119392040 (+7% + +25%)
+    ] {
+        let mut attacker_buffs = vec![BuffInfo {
+            uid: Some(1),
+            buff_id: Some(30800141),
+            from_uid: Some(10),
+            act_common_params: Some(format!("770#{stored}#3489")),
+            ..Default::default()
+        }];
+        if let Some(buff_id) = source_buff {
+            attacker_buffs.push(BuffInfo {
+                uid: Some(3),
+                buff_id: Some(buff_id),
+                from_uid: Some(10),
+                ..Default::default()
+            });
+        }
+        let mut defender_buffs = Vec::new();
+        if let Some(buff_id) = genesis_taken_up_buff {
+            defender_buffs.push(BuffInfo {
+                uid: Some(2),
+                buff_id: Some(buff_id),
+                from_uid: Some(11),
+                duration: Some(2),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(17_449),
+                        ..Default::default()
+                    }),
+                    buffs: attacker_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    buffs: defender_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = TargetContext::default();
+        let mut parsed = ParsedBehavior::new(60052, "OriginDamageFromInjuryBankBuff", vec![1000]);
+        parsed.config_effect = 60052;
+        let ops = super::ReceivedHealDamage::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 30800161,
+                transfer_count: 1,
+                event: Some(&BattleEvent::HpHealed {
+                    origin: crate::engine::skill::rule::CommandOrigin {
+                        domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+                        key: crate::engine::skill::rule::DefinitionKey::new(770, "InjuryBank"),
+                    },
+                    source_uid: 10,
+                    target_uid: 10,
+                    amount: 500,
+                }),
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &parsed,
+        )
+        .unwrap();
+
+        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))] = ops.as_slice() else {
+            panic!("expected single HpCommand::Lose for stored={stored}, got {ops:?}");
+        };
+        assert_eq!(loss.source_uid, 10);
+        assert_eq!(loss.target_uid, -1);
+        assert_eq!(loss.config_effect, 60052);
+        assert_eq!(
+            loss.amount, expected,
+            "stored={stored} source_buff={source_buff:?} target_buff={genesis_taken_up_buff:?}"
+        );
+    }
+}
