@@ -260,15 +260,33 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
     };
 
     for (attack_attributes, expected) in [
-        (vec![(AttrId::PlaymodeDmgIncrease, -150)], 765),
-        (vec![(AttrId::PlaymodeDmgImmunity, 150)], 765),
+        (vec![(AttrId::PlaymodeDmgIncrease, -150)], Some(765)),
+        (vec![(AttrId::PlaymodeDmgImmunity, 150)], Some(765)),
         (
             vec![
                 (AttrId::FinalDmgBonus, 330),
                 (AttrId::PlaymodeDmgImmunity, 200),
             ],
-            957,
+            Some(957),
         ),
+        (vec![(AttrId::PlaymodeDmgImmunity, 900)], Some(90)),
+        (
+            vec![
+                (AttrId::FinalDmgBonus, 500),
+                (AttrId::PlaymodeDmgImmunity, 900),
+            ],
+            Some(135),
+        ),
+        // 300-permille floor applies before PlaymodeDmgImmunity: max(1000 - 800, 300) = 300 -> 30.
+        (
+            vec![
+                (AttrId::FinalDmgBonus, -800),
+                (AttrId::PlaymodeDmgImmunity, 900),
+            ],
+            Some(27),
+        ),
+        (vec![(AttrId::PlaymodeDmgImmunity, -500)], Some(1_350)),
+        (vec![(AttrId::PlaymodeDmgImmunity, 1_000)], None),
     ] {
         let command = resolve_attack_command(
             &AttackPlan {
@@ -294,7 +312,7 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: FightVersion::V6,
+                fight_version: FightVersion::V7,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -306,13 +324,15 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
             },
             origin,
         )
-        .map(|resolved| resolved.command)
-        .unwrap();
+        .map(|resolved| resolved.command);
 
-        assert!(matches!(
-            command,
-            HpCommand::Damage(HpDamage { amount, .. }) if amount == expected
-        ));
+        match expected {
+            Some(expected) => assert!(matches!(
+                command,
+                Some(HpCommand::Damage(HpDamage { amount, .. })) if amount == expected
+            )),
+            None => assert!(command.is_none()),
+        }
     }
 }
 

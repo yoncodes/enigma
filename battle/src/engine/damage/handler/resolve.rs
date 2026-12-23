@@ -867,11 +867,6 @@ pub(super) fn direct_damage(
         + attack_attribute_delta(AttrId::FinalDmgBonus)
         - attribute_delta(target, AttrId::FinalDmgReduction)
         + playmode_increase;
-    let final_delta = (((1_000_i64 + i64::from(final_delta))
-        * (1_000_i64 - i64::from(playmode_immunity))
-        / 1_000)
-        - 1_000)
-        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
     let (regular_final_delta, separate_final_delta) = formula.split_final_damage(final_delta);
     let regular = regular_multiplier(
         source_regular + if action_joins_might { 0 } else { action_bonus } + regular_final_delta,
@@ -881,6 +876,9 @@ pub(super) fn direct_damage(
     let action = 1000 + if action_joins_might { action_bonus } else { 0 };
     let (might, action) = formula.compose_might_and_action(might, action);
     let final_rate = (1000 + separate_final_delta).max(300);
+    let final_rate = ((i64::from(final_rate) * (1_000_i64 - i64::from(playmode_immunity)).max(0))
+        / 1_000)
+        .clamp(0, i64::from(i32::MAX)) as i32;
 
     let source_crit = attributes.get(source.uid, AttrId::CriticalDmg)
         + buffs.fixed_attribute_delta(source.uid, AttrId::CriticalDmg);
