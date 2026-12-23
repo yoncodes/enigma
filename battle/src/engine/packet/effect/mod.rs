@@ -31,6 +31,7 @@ pub struct EffectPacket;
 
 pub(crate) enum CardRemoval {
     Standard,
+    DeviceRemove,
     Hedone,
 }
 
@@ -99,8 +100,17 @@ impl EffectPacket {
     }
 
     pub(crate) fn card_remove(indices: &[usize], removal: CardRemoval) -> ActEffect {
+        Self::card_remove_for_team(indices, removal, 1)
+    }
+
+    pub(crate) fn card_remove_for_team(
+        indices: &[usize],
+        removal: CardRemoval,
+        team_type: i32,
+    ) -> ActEffect {
         let remove_type = match removal {
             CardRemoval::Standard => 0,
+            CardRemoval::DeviceRemove => 1,
             CardRemoval::Hedone => 2,
         };
         ActEffect {
@@ -117,7 +127,7 @@ impl EffectPacket {
                     .collect::<Vec<_>>()
                     .join("#"),
             ),
-            team_type: Some(1),
+            team_type: Some(team_type),
             effect_num1: Some(0),
             ..Default::default()
         }

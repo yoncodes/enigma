@@ -1060,6 +1060,13 @@ fn replay_cloth_input(
             seed_action_determinism(runtime, effect_catalog::global(), captured);
             if let Some(cards) = captured_cloth_redeal(captured) {
                 seed_observed_redeal(runtime, &cards).map_err(io::Error::other)?;
+            } else if request.r#type == Some(ClothSkillType::ClothSkill as i32)
+                && let Some(skill_id) = request.skill_id.filter(|id| *id > 0)
+            {
+                let draws = captured_cloth_draws(captured, skill_id);
+                if !draws.is_empty() {
+                    runtime.seed_card_draws(draws);
+                }
             }
         }
         let generated = DamageExport::phase(
@@ -1125,6 +1132,20 @@ fn captured_cloth_redeal(round: &FightRound) -> Option<Vec<sonettobuf::CardInfo>
             })
             .map(|effect| effect.card_info_list.clone())
     })
+}
+
+fn captured_cloth_draws(round: &FightRound, skill_id: i32) -> Vec<sonettobuf::CardInfo> {
+    if skill_id <= 0 {
+        return Vec::new();
+    }
+    nested_steps(round)
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32)
+                && effect.effect_num == Some(skill_id)
+        })
+        .filter_map(|effect| effect.card_info.clone())
+        .collect()
 }
 
 fn cloth_input_paths(parent: &Path, round_index: i32) -> io::Result<Vec<PathBuf>> {

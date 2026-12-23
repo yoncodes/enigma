@@ -203,3 +203,149 @@ fn v7_cloth_skill_emits_trailing_layer_halo_sync() {
     assert!(run_for_version(7));
     assert!(!run_for_version(6));
 }
+
+#[test]
+fn conduit_tuning_device_discard_removes_energy_card_and_draws_replacement() {
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            cloth_id: Some(7),
+            power: Some(20),
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3149),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            skill_infos: vec![sonettobuf::PlayerSkillInfo {
+                skill_id: Some(30010701),
+                need_power: Some(0),
+                cd: Some(0),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    assert!(catalog.is_device_discard_cloth_skill(Some(7), 30010701));
+    assert!(!catalog.is_device_discard_cloth_skill(Some(7), 30010702));
+    assert!(!catalog.is_device_discard_cloth_skill(Some(10), 116385100));
+
+    let mut runtime = BattleRuntime::new(catalog, fight, Default::default()).unwrap();
+    let discarded = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31446011),
+        hero_id: Some(3149),
+        temp_card: Some(false),
+        ..Default::default()
+    };
+    let kept = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31446022),
+        hero_id: Some(3149),
+        temp_card: Some(false),
+        ..Default::default()
+    };
+    let drawn = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31446012),
+        hero_id: Some(3149),
+        temp_card: Some(false),
+        ..Default::default()
+    };
+    let non_device = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31490111),
+        hero_id: Some(3149),
+        temp_card: Some(false),
+        ..Default::default()
+    };
+    runtime
+        .managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![kept.clone(), discarded.clone(), non_device.clone()],
+            draw_pile: vec![drawn.clone(), non_device.clone()],
+            deck_num: 0,
+        }))
+        .unwrap();
+    runtime.seed_card_draws(vec![drawn.clone()]);
+
+    // Non-device target card and non-zero from_id are rejected without mutating state.
+    assert!(
+        runtime
+            .use_cloth_skill(UseClothSkillRequest {
+                r#type: Some(ClothSkillType::ClothSkill as i32),
+                skill_id: Some(30010701),
+                from_id: Some(0),
+                to_id: Some(3),
+            })
+            .is_none()
+    );
+    assert!(
+        runtime
+            .use_cloth_skill(UseClothSkillRequest {
+                r#type: Some(ClothSkillType::ClothSkill as i32),
+                skill_id: Some(30010701),
+                from_id: Some(10),
+                to_id: Some(2),
+            })
+            .is_none()
+    );
+
+    let reply = runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            r#type: Some(ClothSkillType::ClothSkill as i32),
+            skill_id: Some(30010701),
+            from_id: Some(0),
+            to_id: Some(2),
+        })
+        .expect("valid energy card discard succeeds");
+    let round = reply.round.unwrap();
+    assert_eq!(round.fight_step.len(), 2);
+
+    let step0 = &round.fight_step[0];
+    assert_eq!(step0.act_effect.len(), 2);
+    assert_eq!(
+        step0.act_effect[0].effect_type,
+        Some(EffectType::Cardremove as i32)
+    );
+    assert_eq!(step0.act_effect[0].effect_num, Some(1));
+    assert_eq!(step0.act_effect[0].reserve_str.as_deref(), Some("2"));
+    assert_eq!(step0.act_effect[0].team_type, Some(1));
+
+    assert_eq!(
+        step0.act_effect[1].effect_type,
+        Some(EffectType::Addhandcard as i32)
+    );
+    assert_eq!(step0.act_effect[1].effect_num, Some(30010701));
+    assert_eq!(
+        step0.act_effect[1]
+            .card_info
+            .as_ref()
+            .and_then(|card| card.skill_id),
+        Some(31446012)
+    );
+    assert_eq!(step0.act_effect[1].team_type, Some(1));
+
+    let step1 = &round.fight_step[1];
+    assert_eq!(step1.act_effect.len(), 2);
+    assert_eq!(
+        step1.act_effect[0].effect_type,
+        Some(EffectType::Cardspush as i32)
+    );
+    assert_eq!(
+        step1.act_effect[0]
+            .card_info_list
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![31446022, 31490111, 31446012]
+    );
+    assert_eq!(
+        step1.act_effect[1].effect_type,
+        Some(EffectType::Carddecknum as i32)
+    );
+    assert_eq!(step1.act_effect[1].effect_num, Some(0));
+}

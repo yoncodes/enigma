@@ -63,6 +63,17 @@ pub(in crate::engine::manager::card) fn execute(
             index,
             team_type,
         } => hand::remove_by_tuning(manager, origin, index, team_type)?,
+        CardCommand::DiscardDeviceCard {
+            origin,
+            index,
+            team_type,
+        } => hand::discard_device_card(manager, origin, index, team_type)?,
+        CardCommand::AddDeviceDiscardCard {
+            origin,
+            card,
+            skill_id,
+            team_type,
+        } => hand::add_device_discard_card(manager, origin, card, skill_id, team_type)?,
         CardCommand::RemoveUnreadyUltimate {
             origin,
             owner_uid,

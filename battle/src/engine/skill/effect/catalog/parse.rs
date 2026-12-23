@@ -353,6 +353,12 @@ pub(super) fn monster_model_skills(db: &GameDB, model_id: i32) -> Vec<i32> {
     skills
 }
 
+pub(crate) fn has_configured_behaviors(row: &config::skill_effect::SkillEffect) -> bool {
+    row_slots(row)
+        .iter()
+        .any(|(behavior, ..)| !behavior.trim().is_empty())
+}
+
 pub(super) fn row_slots(
     row: &config::skill_effect::SkillEffect,
 ) -> [(&str, &str, &str, &str, i32, i32); 20] {

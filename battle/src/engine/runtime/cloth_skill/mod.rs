@@ -10,6 +10,7 @@ use crate::engine::{
 use super::{BattleRuntime, change, drain, executor, project_result, record};
 
 mod crystal;
+mod device_discard;
 mod upgrade;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,45 +90,55 @@ impl BattleRuntime {
                 )
                 .runtime_view(&self.managers);
                 let target_uid = request.to_id.unwrap_or_default();
-                use crate::engine::skill::behavior::{classify::BehaviorKind, tuning_precast};
-                if let Some(effect) = self.catalog.get(skill_id) {
-                    for slot in &effect.slots {
-                        match slot.behavior.spec.kind {
-                            BehaviorKind::MasterAddPower if source_uid != ATTACKER_SIDE_UID => {
-                                return None;
+                let catalog_data = self
+                    .catalog_data
+                    .expect("battle runtime was not constructed with a catalog");
+                let is_device_discard =
+                    catalog_data.is_device_discard_cloth_skill(cloth_id, skill_id);
+                let mut result = if is_device_discard {
+                    self.managers.begin_cloth_sequence();
+                    device_discard::run(self, &pool, source_uid, target_uid, skill_id)?
+                } else {
+                    use crate::engine::skill::behavior::{classify::BehaviorKind, tuning_precast};
+                    if let Some(effect) = self.catalog.get(skill_id) {
+                        for slot in &effect.slots {
+                            match slot.behavior.spec.kind {
+                                BehaviorKind::MasterAddPower if source_uid != ATTACKER_SIDE_UID => {
+                                    return None;
+                                }
+                                BehaviorKind::AddSkillCard => {
+                                    tuning_precast::eligible_ally(&pool, source_uid, target_uid)?;
+                                }
+                                _ => {}
                             }
-                            BehaviorKind::AddSkillCard => {
-                                tuning_precast::eligible_ally(&pool, source_uid, target_uid)?;
-                            }
-                            _ => {}
                         }
                     }
-                }
-                self.managers.begin_cloth_sequence();
-                let mut invocation = crate::engine::skill::action::SkillInvocation::from(
-                    crate::engine::skill::action::SkillRequest {
-                        source_uid,
-                        skill_id,
-                    },
-                );
-                invocation.mode = crate::engine::skill::action::SkillExecutionMode::Cloth;
-                invocation.frame_target = (target_uid != 0).then_some(target_uid);
-                let mut result = drain::run_skill(
-                    &mut self.managers,
-                    &pool,
-                    &self.catalog,
-                    &mut self.determinism,
-                    crate::engine::skill::target::TargetContext {
-                        battle_id: self.fight.battle_id.unwrap_or_default(),
-                        current_round: self.round_state.cur_round,
-                        runtime_target_uid: target_uid,
-                        ..Default::default()
-                    },
-                    invocation,
-                    crate::engine::skill::action::SkillModifiers::default(),
-                )
-                .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
-                .ok()?;
+                    self.managers.begin_cloth_sequence();
+                    let mut invocation = crate::engine::skill::action::SkillInvocation::from(
+                        crate::engine::skill::action::SkillRequest {
+                            source_uid,
+                            skill_id,
+                        },
+                    );
+                    invocation.mode = crate::engine::skill::action::SkillExecutionMode::Cloth;
+                    invocation.frame_target = (target_uid != 0).then_some(target_uid);
+                    drain::run_skill(
+                        &mut self.managers,
+                        &pool,
+                        &self.catalog,
+                        &mut self.determinism,
+                        crate::engine::skill::target::TargetContext {
+                            battle_id: self.fight.battle_id.unwrap_or_default(),
+                            current_round: self.round_state.cur_round,
+                            runtime_target_uid: target_uid,
+                            ..Default::default()
+                        },
+                        invocation,
+                        crate::engine::skill::action::SkillModifiers::default(),
+                    )
+                    .inspect_err(|error| tracing::warn!(?error, "cloth skill execution failed"))
+                    .ok()?
+                };
                 self.managers.player.pay(cost)?;
                 self.managers
                     .cloth_skill
@@ -155,7 +166,7 @@ impl BattleRuntime {
                         if redeal.is_some()
                             || result.outcomes.iter().any(|outcome| {
                                 matches!(outcome, executor::RuleOutcome::Card(changes)
-                                    if matches!(changes.kind, CardChangeKind::UniversalAdded | CardChangeKind::TuningRemoved | CardChangeKind::TuningPrecastAdded))
+                                    if matches!(changes.kind, CardChangeKind::UniversalAdded | CardChangeKind::TuningRemoved | CardChangeKind::TuningPrecastAdded | CardChangeKind::DeviceCardDiscarded | CardChangeKind::DeviceDiscardCardAdded))
                             })
                         {
                             let snapshot = self.managers.card.visible_state_snapshot(1);

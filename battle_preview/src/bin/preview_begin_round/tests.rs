@@ -177,6 +177,45 @@ fn captured_cloth_redeal_reads_the_observed_post_rank_hand() {
 }
 
 #[test]
+fn captured_cloth_draws_matches_positive_skill_id_only() {
+    let drawn = sonettobuf::CardInfo {
+        uid: Some(10),
+        skill_id: Some(31446012),
+        hero_id: Some(3149),
+        ..Default::default()
+    };
+    let unrelated = sonettobuf::CardInfo {
+        uid: Some(10),
+        skill_id: Some(31490201),
+        hero_id: Some(3149),
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_effect: vec![
+                sonettobuf::ActEffect {
+                    effect_type: Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32),
+                    effect_num: Some(0),
+                    card_info: Some(unrelated),
+                    ..Default::default()
+                },
+                sonettobuf::ActEffect {
+                    effect_type: Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32),
+                    effect_num: Some(30010701),
+                    card_info: Some(drawn.clone()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    assert!(captured_cloth_draws(&round, 0).is_empty());
+    assert_eq!(captured_cloth_draws(&round, 30010701), vec![drawn]);
+}
+
+#[test]
 fn cloth_report_writes_the_generated_reply() {
     let directory = std::env::temp_dir().join(format!(
         "enigma-cloth-report-{}-{}",

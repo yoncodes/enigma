@@ -753,6 +753,7 @@ impl SkillEffectCatalog {
 mod build;
 mod parse;
 
+pub(crate) use parse::has_configured_behaviors;
 pub use parse::{configured_extra_kind, configured_is_attack, configured_is_big_skill, global};
 #[cfg(test)]
 use parse::{parse_i32_list, parse_target};

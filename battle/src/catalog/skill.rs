@@ -199,6 +199,21 @@ impl BattleCatalog {
         Some((cost, next_cost, cooldown))
     }
 
+    pub(crate) fn is_device_discard_cloth_skill(
+        self,
+        cloth_id: Option<i32>,
+        skill_id: i32,
+    ) -> bool {
+        let Some(cloth) = self.cloth(cloth_id) else {
+            return false;
+        };
+        cloth.use_device_card > 0
+            && cloth.skill1 == skill_id
+            && self.skill_effect(skill_id).is_some_and(|effect| {
+                !crate::engine::skill::effect::catalog::has_configured_behaviors(effect)
+            })
+    }
+
     pub(crate) fn card_enchant_excluded_ids(self, enchant_id: i32) -> Vec<i32> {
         self.card_enchant_ids(enchant_id, |row| &row.exclude_types)
     }

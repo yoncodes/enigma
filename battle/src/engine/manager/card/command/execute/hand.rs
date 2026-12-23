@@ -141,6 +141,44 @@ pub(super) fn remove_by_tuning(
     })
 }
 
+pub(super) fn discard_device_card(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    index: usize,
+    team_type: i32,
+) -> Result<CardChanges, CardCommandError> {
+    manager
+        .deck
+        .take_for_play(index)
+        .ok_or(CardCommandError::InvalidCommand)?;
+    Ok(CardChanges {
+        operation: Some(CardChange::DeviceCardRemove { index, team_type }),
+        ..CardChanges::new(Some(origin), CardChangeKind::DeviceCardDiscarded)
+    })
+}
+
+pub(super) fn add_device_discard_card(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    card: CardInfo,
+    skill_id: i32,
+    team_type: i32,
+) -> Result<CardChanges, CardCommandError> {
+    if card.uid.unwrap_or_default() == 0 || card.skill_id.unwrap_or_default() <= 0 {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    let card = manager.add_to_hand(card);
+    Ok(CardChanges {
+        operation: Some(CardChange::DeviceDiscardAddHand {
+            card: card.clone(),
+            skill_id,
+            team_type,
+        }),
+        added: Some(card),
+        ..CardChanges::new(Some(origin), CardChangeKind::DeviceDiscardCardAdded)
+    })
+}
+
 pub(super) fn remove_unready_ultimate(
     manager: &mut CardManager,
     origin: CommandOrigin,

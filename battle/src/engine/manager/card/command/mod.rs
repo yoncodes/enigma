@@ -511,6 +511,17 @@ pub enum CardCommand {
         index: usize,
         team_type: i32,
     },
+    DiscardDeviceCard {
+        origin: CommandOrigin,
+        index: usize,
+        team_type: i32,
+    },
+    AddDeviceDiscardCard {
+        origin: CommandOrigin,
+        card: CardInfo,
+        skill_id: i32,
+        team_type: i32,
+    },
     RemoveUnreadyUltimate {
         origin: CommandOrigin,
         owner_uid: i64,
@@ -647,6 +658,8 @@ pub enum CardChangeKind {
     HedoneAdded,
     UniversalAdded,
     TuningRemoved,
+    DeviceCardDiscarded,
+    DeviceDiscardCardAdded,
     UnreadyUltimateRemoved,
     TuningPrecastAdded,
     RedealtKeepRanks,

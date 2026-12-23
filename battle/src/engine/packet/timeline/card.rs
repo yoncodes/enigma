@@ -280,6 +280,8 @@ pub(super) fn project_card(
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
         | CardChangeKind::TuningRemoved
+        | CardChangeKind::DeviceCardDiscarded
+        | CardChangeKind::DeviceDiscardCardAdded
         | CardChangeKind::UnreadyUltimateRemoved
         | CardChangeKind::TuningPrecastAdded
         | CardChangeKind::SovereignInserted => changes

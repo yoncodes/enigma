@@ -112,6 +112,29 @@ impl CardPacket {
                 team_type: Some(team_type),
                 ..Default::default()
             },
+            CardChange::DeviceCardRemove { index, team_type } => {
+                crate::engine::packet::effect::EffectPacket::card_remove_for_team(
+                    &[index],
+                    crate::engine::packet::effect::CardRemoval::DeviceRemove,
+                    team_type,
+                )
+            }
+            CardChange::DeviceDiscardAddHand {
+                card,
+                skill_id,
+                team_type,
+            } => ActEffect {
+                target_id: Some(0),
+                effect_type: Some(EffectType::Addhandcard as i32),
+                effect_num: Some(skill_id),
+                config_effect: Some(0),
+                buff_act_id: Some(0),
+                reserve_id: Some(0),
+                card_info: Some(wire_card(card)),
+                team_type: Some(team_type),
+                effect_num1: Some(0),
+                ..Default::default()
+            },
             CardChange::UnreadyUltimateRemove {
                 owner_uid,
                 index,

@@ -48,6 +48,15 @@ pub enum CardChange {
         index: usize,
         team_type: i32,
     },
+    DeviceCardRemove {
+        index: usize,
+        team_type: i32,
+    },
+    DeviceDiscardAddHand {
+        card: CardInfo,
+        skill_id: i32,
+        team_type: i32,
+    },
     UnreadyUltimateRemove {
         owner_uid: i64,
         index: usize,
