@@ -365,11 +365,13 @@ Join the **[Enigma Discord server](https://discord.gg/CQCT2jVHZP)**.
 
 ## Disclaimer
 
-Enigma is an unofficial, fan-made project. It is not affiliated with, endorsed by, or sponsored by the developers or publishers of *Reverse: 1999*. All game names, trademarks, characters, and assets belong to their respective owners, and no rights to them are granted by this project. You are responsible for complying with the game's terms of service and the laws that apply to you.
+Enigma is an unofficial, fan-made project. It is not affiliated with, endorsed by, or sponsored by the developers or publishers of *Reverse: 1999*. All game names, trademarks, characters, and assets belong to their respective owners, and no rights to them are granted by this project. This repository does not include the game client or its data tables; users obtain those separately. It does contain some material from the game, including a login screenshot and in-game announcement text, which remains the property of its owners. You are responsible for complying with the game's terms of service and the laws that apply to you.
 
 ---
 
 ## License
+
+Copyright © 2026 Gacha Memes contributors. This notice covers only material owned by the contributors, not *Reverse: 1999* material or third-party and inherited code.
 
 Materials owned by the Gacha Memes contributors are **source-available** under the [Gacha Memes Community Non-Commercial License](LICENSE.md).
 
