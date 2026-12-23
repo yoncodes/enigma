@@ -129,6 +129,16 @@ fn monster_hidden_stats_truncate_after_normalized_terms_are_combined() {
 }
 
 #[test]
+fn monster_hidden_stats_avoid_float_truncation_drift() {
+    crate::test_support::init_config();
+
+    let stats = test_monster_ex_stats(104332081, 180).unwrap();
+
+    assert_eq!(stats.drop_dmg, 330);
+    assert_eq!(stats.cri_def, 402);
+}
+
+#[test]
 fn destiny_poison_rate_uses_unlocked_config_slots() {
     crate::test_support::init_config();
 
