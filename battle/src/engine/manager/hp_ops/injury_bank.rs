@@ -61,7 +61,6 @@ pub(super) fn settle(
 
 pub(super) struct Plan {
     update: BuffPlan,
-    marker: buff::BuffMarkerResult,
     heals: Vec<hp::HpHeal>,
 }
 
@@ -79,7 +78,6 @@ impl Plan {
         managers.commit_buff(update.clone());
         Ok(Self {
             update,
-            marker: gain.marker,
             heals: gain.heals,
         })
     }
@@ -93,7 +91,6 @@ impl Plan {
     pub(super) fn commit(self, managers: &mut BattleManagers) -> Settlement {
         Settlement {
             update: managers.commit_buff(self.update),
-            marker: self.marker,
             heals: self
                 .heals
                 .into_iter()
@@ -109,7 +106,6 @@ fn apply_heal(hp: &mut HpManager, heal: hp::HpHeal) -> hp::HpChanges {
 
 pub(crate) struct Settlement {
     pub(crate) update: buff::BuffChanges,
-    pub(crate) marker: buff::BuffMarkerResult,
     pub(crate) heals: Vec<(hp::HpChanges, i32)>,
 }
 
@@ -127,7 +123,7 @@ impl Settlement {
                         target_uid: changes.target_uid,
                         amount: *amount,
                         cast: Some(HealCast::Passive),
-                        from_buff: true,
+                        from_buff: false,
                     })])
             }))
     }

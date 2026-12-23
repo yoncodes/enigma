@@ -173,6 +173,7 @@ pub enum HpHealKind {
     Critical,
     Bloodlust,
     Revive,
+    InjuryBank,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -422,23 +422,34 @@ impl BuffDefinition {
         before_params: Option<&str>,
         after_params: Option<&str>,
     ) -> i32 {
-        if effect_type != sonettobuf::effect_type_enum::EffectType::Expointoverflowbank as i32
-            || !self.features.iter().any(|feature| {
-                feature.kind
-                    == Some(
-                        crate::engine::skill::buff_act::registry::BuffActKind::ExPointOverflowBank,
-                    )
-            })
+        use crate::engine::skill::buff_act::registry::BuffActKind;
+
+        if effect_type == sonettobuf::effect_type_enum::EffectType::Expointoverflowbank as i32
+            && self
+                .features
+                .iter()
+                .any(|feature| feature.kind == Some(BuffActKind::ExPointOverflowBank))
         {
-            return 0;
+            let state = |params: Option<&str>| {
+                params
+                    .and_then(|raw| raw.rsplit('#').next())
+                    .and_then(|value| value.parse::<i32>().ok())
+                    .unwrap_or_default()
+            };
+            return state(after_params) - state(before_params);
         }
-        let state = |params: Option<&str>| {
-            params
-                .and_then(|raw| raw.rsplit('#').next())
+        if effect_type == sonettobuf::effect_type_enum::EffectType::Storageinjury as i32
+            && self
+                .features
+                .iter()
+                .any(|feature| feature.kind == Some(BuffActKind::InjuryBank))
+        {
+            return after_params
+                .and_then(|raw| raw.split('#').nth(1))
                 .and_then(|value| value.parse::<i32>().ok())
-                .unwrap_or_default()
-        };
-        state(after_params) - state(before_params)
+                .unwrap_or_default();
+        }
+        0
     }
 
     pub(super) fn fanout_wire_markers(

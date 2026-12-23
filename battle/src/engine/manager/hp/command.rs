@@ -137,6 +137,9 @@ impl HpManager {
                             sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
                         }
                         HpHealKind::Revive => sonettobuf::effect_type_enum::EffectType::Cure as i32,
+                        HpHealKind::InjuryBank => {
+                            sonettobuf::effect_type_enum::EffectType::Injurybankheal as i32
+                        }
                     };
                 }
             }

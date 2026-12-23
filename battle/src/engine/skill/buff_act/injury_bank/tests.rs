@@ -234,17 +234,202 @@ fn stored_injury_crossing_a_threshold_heals_each_living_ally() {
     let gain = damage::plan(&managers, 10, 100).unwrap().unwrap();
     assert!(matches!(
         gain.update,
-        BuffCommand::SetState(BuffSetState { params: Some(params), .. })
+        BuffCommand::SetStateSnapshot(BuffSetState { params: Some(params), .. })
             if params == "770#30#200"
     ));
-    assert_eq!(gain.marker.effect_num, 10);
     assert_eq!(
         gain.heals
             .iter()
-            .map(|heal| (heal.target_uid, heal.amount))
+            .map(|heal| (heal.target_uid, heal.amount, heal.config_effect, heal.kind))
             .collect::<Vec<_>>(),
-        [(10, 100), (11, 100)]
+        [
+            (
+                10,
+                100,
+                0,
+                crate::engine::manager::hp::HpHealKind::InjuryBank
+            ),
+            (
+                11,
+                100,
+                0,
+                crate::engine::manager::hp::HpHealKind::InjuryBank
+            ),
+        ]
     );
+}
+
+#[test]
+fn stored_injury_snapshot_projects_single_storage_effect_modified_heal_and_triggers_healed_passive()
+{
+    use crate::engine::{
+        fight::versions::{FightVersion, FightWireSchema, WireProfile},
+        manager::hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
+        runtime::{determinism::RoundDeterminism, drain},
+        skill::{effect::SkillEffectCatalog, target::TargetContext},
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type, current_hp, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    1,
+                    800,
+                    vec![30800161],
+                    vec![
+                        BuffInfo {
+                            uid: Some(20),
+                            buff_id: Some(30800141),
+                            from_uid: Some(10),
+                            act_common_params: Some("770#20#200".to_owned()),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(21),
+                            buff_id: Some(70021),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                    ],
+                ),
+                entity(
+                    11,
+                    1,
+                    500,
+                    Vec::new(),
+                    vec![BuffInfo {
+                        uid: Some(22),
+                        buff_id: Some(70021),
+                        from_uid: Some(11),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1_000, Vec::new(), Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    let result = drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+            HpDamage {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Skill,
+                    key: DefinitionKey::new(1, "SkillDamage"),
+                },
+                source_uid: -1,
+                target_uid: 10,
+                amount: 100,
+                config_effect: -1,
+                effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt: HurtInfoData {
+                    from_uid: -1,
+                    is_crit: false,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 1,
+                    damage_from: HurtDamageFromType::Skill,
+                    buff_act_id: 0,
+                    buff_uid: 0,
+                    hurt_effect_type: EffectType::Damage as i32,
+                    display_amount: None,
+                },
+                leech: None,
+            },
+        )))],
+    )
+    .unwrap();
+
+    for (schema, expected_buff_act_id) in [
+        (FightWireSchema::V4_0, Some(770)),
+        (FightWireSchema::V3_9, Some(0)),
+    ] {
+        let steps = crate::engine::packet::timeline::project(
+            &result.frames,
+            WireProfile {
+                version: FightVersion::V7,
+                absorb: FightVersion::V7.default_absorb_layout(),
+                schema,
+            },
+        )
+        .unwrap();
+        let mut effects = Vec::new();
+        crate::test_support::effects(&steps, &mut effects);
+
+        assert!(!effects.iter().any(|effect| {
+            effect.target_id == Some(10)
+                && effect.effect_type == Some(EffectType::Buffupdate as i32)
+        }));
+        let storage: Vec<_> = effects
+            .iter()
+            .filter(|effect| effect.effect_type == Some(EffectType::Storageinjury as i32))
+            .collect();
+        assert_eq!(storage.len(), 1);
+        assert_eq!(storage[0].effect_num, Some(30));
+        assert_eq!(
+            storage[0]
+                .buff
+                .as_ref()
+                .and_then(|buff| buff.act_common_params.as_deref()),
+            Some("770#30#200")
+        );
+
+        let bank_heals: Vec<_> = effects
+            .iter()
+            .filter(|effect| effect.effect_type == Some(EffectType::Injurybankheal as i32))
+            .map(|effect| {
+                (
+                    effect.target_id,
+                    effect.effect_num,
+                    effect.config_effect,
+                    effect.buff_act_id,
+                )
+            })
+            .collect();
+        // Base 10% of 1000 = 100; Nasty Wound (70021, 601#500) halves healing taken to 50.
+        assert_eq!(
+            bank_heals,
+            [
+                (Some(10), Some(50), Some(0), expected_buff_act_id),
+                (Some(11), Some(50), Some(0), expected_buff_act_id),
+            ]
+        );
+    }
+
+    // Condition 591 (NoneMode::Healed) on 30800161 must trigger from INJURYBANKHEAL and deal
+    // Genesis DMG (behavior 60052) to defender -1.
+    assert!(managers.hp.current(-1) < 1_000);
 }
 
 #[test]

@@ -9,12 +9,7 @@ fn part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
         .injury_bank
         .iter()
         .flat_map(|settlement| {
-            [
-                BattleChange::Buff(Box::new(settlement.update.clone())),
-                BattleChange::BuffFeatureMarker(settlement.marker),
-            ]
-            .into_iter()
-            .chain(
+            std::iter::once(BattleChange::Buff(Box::new(settlement.update.clone()))).chain(
                 settlement
                     .heals
                     .iter()
