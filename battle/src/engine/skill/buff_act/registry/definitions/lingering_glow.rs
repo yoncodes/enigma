@@ -5,7 +5,7 @@ use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
     (1048, "Radiance") => Radiance, stat_read: OnTrigger,
-        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1048, "Radiance"), &[EffectType::Radiance as i32]));
     (1049, "CrystalNotifySelect") => CrystalNotifySelect, effect_time_subscription: false,
         supports: |args| matches!(args, [total, per_crystal, ..]

@@ -31,6 +31,7 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
                 damage_rule_op(
                     context.managers,
                     context.pool,
+                    context.catalog,
                     context.determinism,
                     poison,
                     false,

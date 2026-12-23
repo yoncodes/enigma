@@ -11,13 +11,15 @@ use crate::engine::{
     },
     runtime::determinism::RoundDeterminism,
     skill::{
+        behavior::{magic_circle, rate::RateRuntime},
         buff_act::{
             self,
             registry::{self, BuffActKind},
         },
+        effect::SkillEffectCatalog,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
-        target::TargetPool,
+        target::{TargetContext, TargetPool},
     },
 };
 
@@ -91,10 +93,12 @@ pub fn matches(subscriber: &BuffActSubscriber) -> bool {
 pub fn damage_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Vec<RuleOp> {
-    let Some(damage) = damage_rule_op(managers, pool, determinism, subscriber, false) else {
+    let Some(damage) = damage_rule_op(managers, pool, catalog, determinism, subscriber, false)
+    else {
         return Vec::new();
     };
     let mut ops = Vec::new();
@@ -121,19 +125,21 @@ pub fn damage_rule_ops(
 pub fn layered_damage_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Vec<RuleOp> {
     let mut layer = subscriber.clone();
     layer.amount = 1;
     (0..subscriber.amount.max(1))
-        .flat_map(|_| damage_rule_ops(managers, pool, determinism, &layer))
+        .flat_map(|_| damage_rule_ops(managers, pool, catalog, determinism, &layer))
         .collect()
 }
 
 pub(crate) fn damage_rule_op(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
     remaining_duration: bool,
@@ -234,6 +240,9 @@ pub(crate) fn damage_rule_op(
     if matches!(kind, DamageOverTimeKind::Poison) {
         formula.poison_multiplier = Some(poison_damage_multiplier(
             managers,
+            pool,
+            catalog,
+            determinism,
             source_uid,
             subscriber.owner_uid,
         ));
@@ -289,16 +298,41 @@ pub(crate) fn damage_rule_op(
 
 pub(super) fn poison_damage_multiplier(
     managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
     source_uid: i64,
     target_uid: i64,
 ) -> i32 {
-    let value = |uid, attr_id| {
+    let mut value = |uid, other_uid, attr_id| {
+        let mut field_attributes = Vec::new();
+        magic_circle::emit_attributes(
+            &mut field_attributes,
+            uid,
+            0,
+            RateRuntime {
+                effects: catalog,
+                managers,
+                pool,
+                context: TargetContext {
+                    runtime_target_uid: other_uid,
+                    ..Default::default()
+                },
+            },
+            determinism,
+            Some(attr_id),
+        );
+        let field_passive: i32 = field_attributes.into_iter().map(|(_, delta)| delta).sum();
         managers.attribute.get(uid, attr_id)
             + managers.buff.attribute_delta(uid, attr_id)
             + super::attr_from_entity::active_delta(managers, uid, attr_id)
+            + managers
+                .field
+                .attribute_delta(managers.catalog(), uid, attr_id, pool)
+            + field_passive
     };
-    (1_000 + value(source_uid, AttrId::PoisonDmgBonus)
-        - value(target_uid, AttrId::PoisonDmgTakenReduction))
+    (1_000 + value(source_uid, target_uid, AttrId::PoisonDmgBonus)
+        - value(target_uid, source_uid, AttrId::PoisonDmgTakenReduction))
     .max(0)
 }
 

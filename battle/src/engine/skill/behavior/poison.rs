@@ -4,7 +4,7 @@ use crate::engine::{
     },
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
-        effect::ParsedBehavior,
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::{
             RuleReferences,
             output::{BattleCommand, RuleOp},
@@ -31,23 +31,16 @@ pub(super) fn supports_consume_poison(behavior: &ParsedBehavior) -> bool {
 }
 
 impl BehaviorHandler for Handler {
-    fn emit_ops(
-        mut context: BehaviorOpContext<'_>,
-        behavior: &ParsedBehavior,
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        emit_with_catalog(context, behavior, &SkillEffectCatalog::default())
+    }
+
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        catalog: &SkillEffectCatalog,
     ) -> Option<Vec<RuleOp>> {
-        match behavior.spec.kind {
-            BehaviorKind::CatapultBuff => catapult::emit(&mut context, behavior),
-            BehaviorKind::PoisonConvertToTargetBuff => {
-                convert_poison_to_target_ops(&context, behavior)
-            }
-            BehaviorKind::PoisonConvertToPowerfulPoisonBuff => {
-                convert_poison_ops(&context, behavior)
-            }
-            BehaviorKind::ConsumePoisonSettleDeadlyPoison => {
-                consume_poison_ops(&mut context, behavior)
-            }
-            _ => None,
-        }
+        emit_with_catalog(context, &slot.behavior, catalog)
     }
 
     fn references(behavior: &ParsedBehavior) -> RuleReferences {
@@ -64,6 +57,22 @@ impl BehaviorHandler for Handler {
             models: Vec::new(),
             summons: Vec::new(),
         }
+    }
+}
+
+fn emit_with_catalog(
+    mut context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+    catalog: &SkillEffectCatalog,
+) -> Option<Vec<RuleOp>> {
+    match behavior.spec.kind {
+        BehaviorKind::CatapultBuff => catapult::emit(&mut context, behavior),
+        BehaviorKind::PoisonConvertToTargetBuff => convert_poison_to_target_ops(&context, behavior),
+        BehaviorKind::PoisonConvertToPowerfulPoisonBuff => convert_poison_ops(&context, behavior),
+        BehaviorKind::ConsumePoisonSettleDeadlyPoison => {
+            consume_poison_ops(&mut context, catalog, behavior)
+        }
+        _ => None,
     }
 }
 
@@ -203,6 +212,7 @@ fn convert_poison_ops(
 
 fn consume_poison_ops(
     context: &mut BehaviorOpContext<'_>,
+    catalog: &SkillEffectCatalog,
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
     let [limit] = behavior.args.as_slice() else {
@@ -258,6 +268,7 @@ fn consume_poison_ops(
         crate::engine::skill::buff_act::deadly_poison::settlement_ops(
             context.managers,
             context.pool,
+            catalog,
             context.determinism,
             deadly,
             origin,

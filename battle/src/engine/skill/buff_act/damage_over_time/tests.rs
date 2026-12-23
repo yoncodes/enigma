@@ -79,6 +79,7 @@ fn periodic_genesis_damage_emits_its_registered_marker_with_the_transaction() {
         damage_rule_ops(
             &managers,
             &pool,
+            &SkillEffectCatalog::default(),
             &mut RoundDeterminism::default(),
             &subscriber,
         )
@@ -112,6 +113,7 @@ fn periodic_genesis_damage_emits_its_registered_marker_with_the_transaction() {
         damage_rule_ops(
             &managers,
             &pool,
+            &SkillEffectCatalog::default(),
             &mut RoundDeterminism::default(),
             &subscriber,
         )
@@ -199,6 +201,7 @@ fn poison_tick_emits_its_registered_marker_before_the_damage() {
     let ops = damage_rule_ops(
         &managers,
         &pool,
+        &SkillEffectCatalog::default(),
         &mut RoundDeterminism::default(),
         &subscriber,
     );
@@ -260,6 +263,7 @@ fn layered_dot_emits_one_current_hp_settlement_per_stack() {
     let ops = layered_damage_rule_ops(
         &managers,
         &pool,
+        &SkillEffectCatalog::default(),
         &mut RoundDeterminism::default(),
         &subscriber,
     );
@@ -337,6 +341,7 @@ fn corrode_uses_current_hp_damage_capped_by_the_casters_max_hp() {
         damage_rule_op(
             &managers,
             &pool,
+            &SkillEffectCatalog::default(),
             &mut RoundDeterminism::default(),
             &subscriber,
             false
@@ -350,6 +355,7 @@ fn corrode_uses_current_hp_damage_capped_by_the_casters_max_hp() {
     let op = damage_rule_op(
         &shielded_managers,
         &pool,
+        &SkillEffectCatalog::default(),
         &mut RoundDeterminism::default(),
         &subscriber,
         false,
@@ -440,16 +446,44 @@ fn a_burn_immune_holder_takes_no_burn_damage_and_keeps_locked_stacks() {
         args: vec![150, 102, 40],
         raw: "726#150#102#40".to_owned(),
     };
+    let catalog = SkillEffectCatalog::default();
     let mut determinism = RoundDeterminism::default();
 
-    assert!(damage_rule_ops(&managers, &pool, &mut determinism, &subscriber(10, 20)).is_empty());
+    assert!(
+        damage_rule_ops(
+            &managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            &subscriber(10, 20)
+        )
+        .is_empty()
+    );
     assert!(settlement_rule_op(&managers, &subscriber(10, 20)).is_none());
 
     // A holder with only the stack lock still takes Burn damage.
-    assert!(!damage_rule_ops(&managers, &pool, &mut determinism, &subscriber(12, 23)).is_empty());
+    assert!(
+        !damage_rule_ops(
+            &managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            &subscriber(12, 23)
+        )
+        .is_empty()
+    );
     assert!(settlement_rule_op(&managers, &subscriber(12, 23)).is_none());
 
-    assert!(!damage_rule_ops(&managers, &pool, &mut determinism, &subscriber(11, 22)).is_empty());
+    assert!(
+        !damage_rule_ops(
+            &managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            &subscriber(11, 22)
+        )
+        .is_empty()
+    );
     assert!(matches!(
         settlement_rule_op(&managers, &subscriber(11, 22)),
         Some(RuleOp::Command(BattleCommand::Buff(
@@ -462,7 +496,16 @@ fn a_burn_immune_holder_takes_no_burn_damage_and_keeps_locked_stacks() {
 
     let mut dead_subscriber = subscriber(11, 22);
     dead_subscriber.owner_alive = false;
-    assert!(damage_rule_ops(&managers, &pool, &mut determinism, &dead_subscriber).is_empty());
+    assert!(
+        damage_rule_ops(
+            &managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            &dead_subscriber
+        )
+        .is_empty()
+    );
     assert!(settlement_rule_op(&managers, &dead_subscriber).is_none());
 }
 
@@ -599,7 +642,15 @@ fn dot_applies_source_and_target_genesis_modifiers_without_a_hit_event() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut determinism = RoundDeterminism::default();
-    let output = damage_rule_op(&managers, &pool, &mut determinism, &subscriber, false).unwrap();
+    let output = damage_rule_op(
+        &managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        &subscriber,
+        false,
+    )
+    .unwrap();
     let mut events = EventBus::default();
 
     assert_eq!(managers.hp.current(-1), 1_000);
@@ -707,6 +758,7 @@ fn caster_scaled_dot_keeps_its_grant_snapshot_and_commits_hp_loss() {
     let output = damage_rule_op(
         &managers,
         &pool,
+        &SkillEffectCatalog::default(),
         &mut RoundDeterminism::default(),
         &subscriber,
         false,
@@ -803,6 +855,7 @@ fn holder_scaled_dot_reads_current_hp_when_the_action_triggers() {
     let output = damage_rule_op(
         &managers,
         &TargetPool::from_fight(&fight),
+        &SkillEffectCatalog::default(),
         &mut RoundDeterminism::default(),
         &subscriber,
         false,
@@ -878,4 +931,88 @@ fn critical_genesis_damage_preserves_is_crit_on_hp_execution() {
     assert!(changes.critical_origin_damage());
     assert!(changes.critical_damage());
     assert_eq!(managers.hp.current(-1), 4_750);
+}
+
+#[test]
+fn poison_damage_multiplier_applies_active_magic_circle_attr_for_owner_and_allies() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    passive_skill: vec![433311],
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [433311], []);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    assert_eq!(
+        poison_damage_multiplier(&managers, &pool, &catalog, &mut determinism, 10, -1),
+        1_000
+    );
+    assert_eq!(
+        poison_damage_multiplier(&managers, &pool, &catalog, &mut determinism, 11, -1),
+        1_000
+    );
+
+    managers
+        .field
+        .execute_command(crate::engine::manager::field::FieldCommand {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(50019, "AddMagicCircle"),
+            },
+            team: 1,
+            operation: crate::engine::manager::field::FieldOperation::DeployIfAbsent {
+                definition: crate::engine::manager::field::FieldDefinition {
+                    field_id: 22100003,
+                    duration: 3,
+                },
+                create_uid: 10,
+                initial_level: 1,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    // 433311: 60076#1#301#40#2#301#40 (+40 to allies, +40 additional to carrier).
+    assert_eq!(
+        poison_damage_multiplier(&managers, &pool, &catalog, &mut determinism, 10, -1),
+        1_080
+    );
+    assert_eq!(
+        poison_damage_multiplier(&managers, &pool, &catalog, &mut determinism, 11, -1),
+        1_040
+    );
 }

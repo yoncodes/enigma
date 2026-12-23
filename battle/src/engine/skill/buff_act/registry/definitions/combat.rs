@@ -159,7 +159,7 @@ buff_act_definitions! {
             DefinitionKey::new(1074, "UseSkillByTarget"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
     (726, "Burn") => Burn, stat_read: OnTrigger,
-        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: |_| true, healing_taken: buff_act::registry::HealingTaken::Lowest(buff_act::damage_over_time::burn_healing_taken), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(726, "Burn"), &[EffectType::Burn as i32]));
     (728, "ChangeRemoveBuffUseSkillParam") => ChangeRemoveBuffUseSkillParam,
         effect_time_subscription: false,
@@ -195,7 +195,7 @@ buff_act_definitions! {
         shield_hit: buff_act::effect_time::RIPOSTE => (buff_act::shield_counter::earn, buff_act::shield_counter::admits_cast),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(802, "BeatBackByCounter"), &[EffectType::None as i32]));
     (803 as POISON_KEY, "Poison") => Poison, stat_read: OnGrant,
-        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(POISON_KEY, &[EffectType::Poison as i32]));
     (1110, "SettleDotAndCostDotDuration") => RepeatPoison, event: EventKind::RoundEnd,
         scoped_runtime: buff_act::repeat_poison::rule_ops,

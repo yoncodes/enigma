@@ -117,12 +117,20 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
         return Some(Vec::new());
     }
     let critical = periodic_crit(context);
-    periodic_settlement(context.managers, subscriber, critical)
+    periodic_settlement(
+        context.managers,
+        context.pool,
+        context.catalog,
+        context.determinism,
+        subscriber,
+        critical,
+    )
 }
 
 pub(in crate::engine::skill) fn triggered_settlement(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Option<Vec<RuleOp>> {
@@ -136,11 +144,14 @@ pub(in crate::engine::skill) fn triggered_settlement(
             crit_chance(source, target, pool, managers, &[]),
         ))
     .then(|| crit_damage_multiplier(source, target, pool, managers));
-    periodic_settlement(managers, subscriber, critical)
+    periodic_settlement(managers, pool, catalog, determinism, subscriber, critical)
 }
 
 fn periodic_settlement(
     managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
     critical: Option<i32>,
 ) -> Option<Vec<RuleOp>> {
@@ -148,7 +159,7 @@ fn periodic_settlement(
     let target = subscriber.owner_uid;
     let damage = PeriodicDamage {
         genesis: genesis_multiplier(managers, source, target, GenesisSource::Periodic),
-        poison: poison_damage_multiplier(managers, source, target),
+        poison: poison_damage_multiplier(managers, pool, catalog, determinism, source, target),
         critical,
     };
     settle(
@@ -209,6 +220,7 @@ fn periodic_crit(context: &mut RuntimeContext<'_>) -> Option<i32> {
 pub fn settlement_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     feature: &ActiveBuffFeature,
     origin: CommandOrigin,
@@ -220,7 +232,7 @@ pub fn settlement_ops(
     let source = feature.source_uid;
     let target = feature.owner_uid;
     let genesis = genesis_multiplier(managers, source, target, GenesisSource::Periodic);
-    let poison = poison_damage_multiplier(managers, source, target);
+    let poison = poison_damage_multiplier(managers, pool, catalog, determinism, source, target);
     let can_crit = poison_can_crit(managers, pool, source);
     let act_id = feature.values.first().copied()?;
     let mut ops = Vec::new();

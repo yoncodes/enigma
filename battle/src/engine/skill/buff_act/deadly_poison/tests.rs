@@ -64,7 +64,16 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
         key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
     };
 
-    let ops = settlement_ops(&managers, &pool, &mut determinism, &feature, origin, 2).unwrap();
+    let ops = settlement_ops(
+        &managers,
+        &pool,
+        &crate::engine::skill::effect::SkillEffectCatalog::default(),
+        &mut determinism,
+        &feature,
+        origin,
+        2,
+    )
+    .unwrap();
 
     assert!(matches!(
         ops.as_slice(),
@@ -101,7 +110,16 @@ fn hag_compounding_restarts_without_removing_the_buff() {
         key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
     };
     let mut settlement = |managers: &BattleManagers| {
-        let ops = settlement_ops(managers, &pool, &mut determinism, &feature, origin, 1).unwrap();
+        let ops = settlement_ops(
+            managers,
+            &pool,
+            &crate::engine::skill::effect::SkillEffectCatalog::default(),
+            &mut determinism,
+            &feature,
+            origin,
+            1,
+        )
+        .unwrap();
         let [
             RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
             RuleOp::Command(BattleCommand::Buff(compound)),
@@ -172,7 +190,16 @@ fn consumed_poison_settlement_applies_periodic_genesis_poison_and_crit_modifiers
         key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
     };
 
-    let ops = settlement_ops(&managers, &pool, &mut determinism, &feature, origin, 2).unwrap();
+    let ops = settlement_ops(
+        &managers,
+        &pool,
+        &crate::engine::skill::effect::SkillEffectCatalog::default(),
+        &mut determinism,
+        &feature,
+        origin,
+        2,
+    )
+    .unwrap();
 
     // Base 200 * 1.15 (Genesis) * 1.5 (Crit) = 345 on offset 0 (crit);
     // Base 200 * 1.15 (Genesis) = 230, compounded 1.4x = 322 on offset 1 (non-crit).
@@ -313,4 +340,80 @@ fn round_end_hags_bane_rounds_each_layer_after_damage_modifiers() {
 fn compounding_keeps_the_integer_result_at_large_counts() {
     assert_eq!(compound(267, 25, 400), 1201467);
     assert_eq!(compound(1, i32::MAX as u32, 1), i32::MAX);
+}
+
+#[test]
+fn deadly_poison_settlement_applies_active_magic_circle_poison_bonus() {
+    crate::test_support::init_config();
+    let mut fight = fight();
+    fight
+        .attacker
+        .as_mut()
+        .unwrap()
+        .entitys
+        .push(FightEntityInfo {
+            uid: Some(11),
+            team_type: Some(1),
+            passive_skill: vec![433311],
+            ..Default::default()
+        });
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [433311],
+        [],
+    );
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .field
+        .execute_command(crate::engine::manager::field::FieldCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(50019, "AddMagicCircle"),
+            },
+            team: 1,
+            operation: crate::engine::manager::field::FieldOperation::DeployIfAbsent {
+                definition: crate::engine::manager::field::FieldDefinition {
+                    field_id: 22100003,
+                    duration: 3,
+                },
+                create_uid: 11,
+                initial_level: 1,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+    let mut determinism = RoundDeterminism::default();
+    let feature = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .find(|feature| buff_act::is_kind(feature, BuffActKind::DeadlyPoison))
+        .unwrap();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
+    };
+
+    // Base 200 * 1.04 (ally scope 2 from 433311) = 208.
+    let ops = settlement_ops(
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        &feature,
+        origin,
+        1,
+    )
+    .unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
+                amount: 208,
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
+        ]
+    ));
 }

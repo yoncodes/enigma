@@ -4,7 +4,7 @@ use crate::engine::{
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         buff_act::{self, registry::BuffActKind},
-        effect::ParsedBehavior,
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::output::{BattleCommand, RuleOp},
         subscriber,
     },
@@ -21,19 +21,35 @@ pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
 
 impl BehaviorHandler for Handler {
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        if behavior.spec.kind != BehaviorKind::SettleDotAndCostDotDuration || !supports(behavior) {
-            return None;
-        }
-        let [rounds, _, rate] = behavior.args.as_slice() else {
-            return None;
-        };
-        Some(
-            poison_damages(context, behavior, *rounds, *rate)?
-                .into_iter()
-                .map(damage_op)
-                .collect(),
-        )
+        emit_with_catalog(context, behavior, &SkillEffectCatalog::default())
     }
+
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        catalog: &SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        emit_with_catalog(context, &slot.behavior, catalog)
+    }
+}
+
+fn emit_with_catalog(
+    context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+    catalog: &SkillEffectCatalog,
+) -> Option<Vec<RuleOp>> {
+    if behavior.spec.kind != BehaviorKind::SettleDotAndCostDotDuration || !supports(behavior) {
+        return None;
+    }
+    let [rounds, _, rate] = behavior.args.as_slice() else {
+        return None;
+    };
+    Some(
+        poison_damages(context, catalog, behavior, *rounds, *rate)?
+            .into_iter()
+            .map(damage_op)
+            .collect(),
+    )
 }
 
 fn damage_op(damage: HpDamage) -> RuleOp {
@@ -42,6 +58,7 @@ fn damage_op(damage: HpDamage) -> RuleOp {
 
 fn poison_damages(
     mut context: BehaviorOpContext<'_>,
+    catalog: &SkillEffectCatalog,
     behavior: &ParsedBehavior,
     rounds: i32,
     rate: i32,
@@ -58,7 +75,7 @@ fn poison_damages(
     .collect::<Vec<_>>();
     for _ in 0..rounds {
         for dot in &dots {
-            let Some(mut damage) = poison_damage(&mut context, dot, rate) else {
+            let Some(mut damage) = poison_damage(&mut context, catalog, dot, rate) else {
                 continue;
             };
             damage.origin = origin;
@@ -71,6 +88,7 @@ fn poison_damages(
 
 fn poison_damage(
     context: &mut BehaviorOpContext<'_>,
+    catalog: &SkillEffectCatalog,
     dot: &subscriber::BuffActSubscriber,
     rate: i32,
 ) -> Option<HpDamage> {
@@ -78,6 +96,7 @@ fn poison_damage(
         buff_act::damage_over_time::damage_rule_op(
             context.managers,
             context.pool,
+            catalog,
             context.determinism,
             dot,
             false,
