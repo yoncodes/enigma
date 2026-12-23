@@ -221,10 +221,12 @@ impl TargetResolver {
             {
                 return targets;
             }
-            eprintln!(
-                "invalid captured target: code={} skill={} source={} captured={targets:?}",
-                request.code, skill_id, source_uid,
-            );
+            if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Target) {
+                eprintln!(
+                    "invalid captured target: code={} skill={} source={} captured={targets:?}",
+                    request.code, skill_id, source_uid,
+                );
+            }
         }
 
         let mut targets = match rule {
