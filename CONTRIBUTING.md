@@ -105,4 +105,3 @@ Before opening a pull request:
 
 - Keep existing copyright, license, and attribution notices.
 - If you add code or assets written by someone else, confirm their terms allow it and state the source and its license in the pull request, including for AI-assisted code that you know copies an outside source.
-- On your first contribution, you may add your name or GitHub handle to [CONTRIBUTORS.md](CONTRIBUTORS.md).
