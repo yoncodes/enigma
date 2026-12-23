@@ -7,7 +7,7 @@ This is a source-available license. Because it forbids commercial use, it is not
 ## 1. Definitions
 
 - **Covered Materials:** source code, documentation, and other project materials that the Licensors have the right to license and that are distributed under this license.
-- **Licensors:** the copyright holders of the Covered Materials. Contributors are listed in `CONTRIBUTORS.md` and the Git history; being left off the list does not remove anyone's rights.
+- **Licensors:** the copyright holders of the Covered Materials. Contributors are recorded in the Git history.
 - **You:** the person or organization exercising rights under this license.
 - **Modified Version:** any work based on or adapted from the Covered Materials.
 - **Commercial Use:** any use primarily intended for, or directed toward, commercial advantage or monetary compensation.
