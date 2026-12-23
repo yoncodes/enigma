@@ -52,7 +52,7 @@ Contributors keep copyright in their contributions. By submitting a contribution
 
 ## 6. Third-Party and Inherited Material
 
-This license applies only where the Licensors have the necessary rights. Code, assets, and data from the original Enigma project or other third parties remain subject to their owners' rights and terms. This license grants no additional rights to them and does not override any other license. Inherited and third-party material known to the maintainers is listed in `THIRD_PARTY.md`. Material is not covered by this license merely because it is missing from that list.
+This license applies only where the Licensors have the necessary rights. Code, assets, and data from the original Enigma project or other third parties remain subject to their owners' rights and terms. This license grants no additional rights to them and does not override any other license. This includes source code and other files inherited from [yoncodes/enigma](https://github.com/yoncodes/enigma). Material is not covered by this license merely because it is not named here.
 
 No rights are granted in the game *Reverse: 1999*, including its client, assets, data, names, or trademarks.
 
