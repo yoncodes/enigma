@@ -320,18 +320,6 @@ impl BattleRuntime {
             &pool,
         );
         let ended_during_attacker_actions = battle_ended(&self.fight, &pool, &self.managers);
-        let expiration = (!ended_during_attacker_actions)
-            .then(|| {
-                schedule::run_temporary_card_expiration(
-                    &mut self.managers,
-                    &pool,
-                    catalog,
-                    &mut self.determinism,
-                    context,
-                )
-            })
-            .transpose()
-            .map_err(|error| format!("{error:?}"))?;
         ai_turn.observe(&player);
         let mut fight_steps = project_result(player, wire)?;
         ai_turn.observe(&conduit);
@@ -342,9 +330,6 @@ impl BattleRuntime {
         fight_steps.extend(project_result(action_phase_end, wire)?);
         ai_turn.observe(&card_energy_clear);
         fight_steps.extend(project_result(card_energy_clear, wire)?);
-        if let Some(expiration) = expiration {
-            fight_steps.extend(project_result(expiration, wire)?);
-        }
         let attacker_settlement = if ended_during_attacker_actions {
             schedule::run_finished_attacker_settlement(
                 &mut self.managers,
@@ -365,6 +350,16 @@ impl BattleRuntime {
         .map_err(|error| format!("{error:?}"))?;
         ai_turn.observe(&attacker_settlement);
         fight_steps.extend(project_result(attacker_settlement, wire)?);
+        let expiration = schedule::run_temporary_card_expiration(
+            &mut self.managers,
+            &pool,
+            catalog,
+            &mut self.determinism,
+            context,
+        )
+        .map_err(|error| format!("{error:?}"))?;
+        ai_turn.observe(&expiration);
+        fight_steps.extend(project_result(expiration, wire)?);
         let ended_after_attacker_settlement = battle_ended(&self.fight, &pool, &self.managers);
         if ended_after_attacker_settlement {
             let transition = schedule::run_terminal_attacker_transition(

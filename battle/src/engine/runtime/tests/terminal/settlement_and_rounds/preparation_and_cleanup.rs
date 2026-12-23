@@ -440,3 +440,149 @@ fn after_ai_round_end_kill_promotes_waiting_defender_reserve() {
     assert_eq!(round.is_finish, Some(false));
     assert_eq!(round.cur_round, Some(2));
 }
+
+#[test]
+fn temporary_card_expiration_runs_after_attacker_settlement_including_terminal_rounds() {
+    use crate::engine::manager::card::{
+        CardAddTemporary, CardCommand, CardSetup, TemporaryCardKind,
+    };
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+
+    for (defender_hp, expect_finish) in [(1_000_000, false), (1, true)] {
+        let fight = Fight {
+            version: Some(7),
+            cur_round: Some(1),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    model_id: Some(3023),
+                    current_hp: Some(1000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1000),
+                        attack: Some(1000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        buff_id: Some(4062),
+                        duration: Some(2),
+                        uid: Some(500),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    model_id: Some(1001),
+                    current_hp: Some(defender_hp),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(defender_hp),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+        let mut runtime = BattleRuntime::new(catalog, fight, Default::default()).unwrap();
+        let kept = player_card(30230111);
+        runtime
+            .managers
+            .execute_card(CardCommand::Setup(CardSetup {
+                hand: vec![kept.clone(), kept.clone()],
+                draw_pile: vec![kept.clone(), kept.clone(), kept.clone(), kept.clone()],
+                deck_num: 4,
+            }))
+            .unwrap();
+        runtime
+            .managers
+            .execute_card(CardCommand::AddTemporary(CardAddTemporary {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60300, "AddSpTempCard2"),
+                },
+                target_uid: 0,
+                skill_id: 31446062,
+                hero_id: None,
+                source_skill_id: Some(30010702),
+                reserve_id: 0,
+                team_type: 1,
+                kind: TemporaryCardKind::PrecastSkill,
+            }))
+            .unwrap();
+        runtime.determinism.enqueue_card_draws(vec![
+            kept.clone(),
+            kept.clone(),
+            kept.clone(),
+            kept,
+        ]);
+
+        let request = BeginRoundRequest {
+            opers: vec![sonettobuf::BeginRoundOper {
+                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
+                param1: Some(1),
+                to_id: Some(-1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let round = runtime.build_begin_round_from_schedule(&request).unwrap();
+        assert_eq!(round.is_finish, Some(expect_finish));
+
+        let step_kinds = round
+            .fight_step
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .collect::<Vec<_>>();
+        let buff_update_pos = step_kinds
+            .iter()
+            .position(|effect| {
+                effect.effect_type == Some(EffectType::Buffupdate as i32)
+                    && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(4062)
+            })
+            .expect("attacker SmallRoundEnd ticks Silence buff duration");
+        let card_remove_pos = step_kinds
+            .iter()
+            .position(|effect| {
+                effect.effect_type == Some(EffectType::Cardremove as i32)
+                    && effect.reserve_str.as_deref() == Some("2")
+            })
+            .expect("temporary card expires via CARDREMOVE");
+        assert!(
+            buff_update_pos < card_remove_pos,
+            "temporary card expiration must run after attacker settlement"
+        );
+        if !expect_finish {
+            let round_end_pos = step_kinds
+                .iter()
+                .position(|effect| effect.effect_type == Some(EffectType::Roundend as i32))
+                .expect("non-terminal round emits ROUNDEND");
+            assert!(card_remove_pos < round_end_pos);
+        } else {
+            let next_cards = round
+                .next_round_begin_step
+                .iter()
+                .flat_map(|step| &step.act_effect)
+                .find(|effect| effect.effect_type == Some(EffectType::Cardspush as i32))
+                .expect("terminal round emits CARDSPUSH");
+            assert!(
+                next_cards
+                    .card_info_list
+                    .iter()
+                    .all(|card| card.skill_id != Some(31446062)),
+                "expired temporary card must be absent from terminal CARDSPUSH"
+            );
+        }
+    }
+}
