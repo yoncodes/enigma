@@ -1,6 +1,6 @@
 # Code of Conduct
 
-Enigma is a community-developed project. This code sets out how we work together, so that everyone can take part safely and respectfully.
+Enigma is a community-developed project. This code explains how we work together so everyone can take part safely and respectfully.
 
 ## Contents
 
@@ -15,11 +15,11 @@ Enigma is a community-developed project. This code sets out how we work together
 
 ## Scope
 
-This code applies to all project spaces, including issues, pull requests, commit messages, code review, releases, and the [Enigma Discord server](https://discord.gg/CQCT2jVHZP). It also applies when someone is representing the project elsewhere.
+This code applies to all project spaces, including issues, pull requests, commit messages, code review, releases, and the [Enigma Discord server](https://discord.gg/CQCT2jVHZP). It also applies to anyone representing the project elsewhere.
 
 ## Our Commitment
 
-We want participation to be free from harassment for everyone, regardless of age, body size, disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, religion, or sexual identity and orientation.
+Everyone should be able to take part without harassment, regardless of age, body size, disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, religion, or sexual identity and orientation.
 
 ## Expected Behavior
 
@@ -44,12 +44,12 @@ We want participation to be free from harassment for everyone, regardless of age
 ## Project-Specific Rules
 
 > [!CAUTION]
-> The [license](LICENSE.md) prohibits commercial use without prior written permission. Do not sell the software, charge for server access, or offer paid perks or hosting.
+> For material it covers, the [license](LICENSE.md) prohibits commercial use without prior written permission. This includes selling the software, charging for server access, and offering paid perks or hosting.
 
 - Do not present a fork or server as the official project.
 - Do not submit code, assets, or data that you have no right to share.
 - Do not use project spaces to attack, cheat on, or gain unauthorized access to official game services or other people's servers.
-- AI assistance is allowed. Verify the result and disclose it in the pull request template.
+- AI assistance is allowed. Verify the result and check the AI usage box in the pull request template.
 
 > [!WARNING]
 > Remove passwords, tokens, account details, and other personal data from logs, screenshots, and packet captures before sharing them.
@@ -58,7 +58,7 @@ We want participation to be free from harassment for everyone, regardless of age
 
 Report incidents privately to a project maintainer through the [Discord server](https://discord.gg/CQCT2jVHZP). Include what happened, where, when, and any links or screenshots. If a report concerns a maintainer, send it to a different maintainer.
 
-Maintainers will keep reporter details private as far as possible and share them only with those handling the case. Retaliation against anyone who reports in good faith is a violation of this code.
+Maintainers will keep your details private as far as possible and share them only with the people handling the case. Retaliation against anyone who reports in good faith is a violation of this code.
 
 Security vulnerabilities are handled separately under the [Security Policy](SECURITY.md).
 
