@@ -578,6 +578,34 @@ impl BattleRuntime {
         .collect()
     }
 
+    pub fn active_status_grant_carriers(&self, actor_uid: i64) -> Vec<(i64, i32, Vec<i32>)> {
+        crate::engine::skill::subscriber::active_buffs_for_owners(
+            &self.managers,
+            crate::engine::event::kind::EventKind::AllyAction,
+            &[actor_uid],
+        )
+        .into_iter()
+        .filter(|subscriber| {
+            crate::engine::skill::buff_act::subscriber_is_kind(
+                subscriber,
+                crate::engine::skill::buff_act::registry::BuffActKind::ProbabilityStatusGrant,
+            )
+        })
+        .filter_map(|subscriber| {
+            let [_, _, categories @ ..] = subscriber.args.as_slice() else {
+                return None;
+            };
+            (!categories.is_empty()).then(|| {
+                (
+                    subscriber.source_uid,
+                    subscriber.buff_id,
+                    categories.to_vec(),
+                )
+            })
+        })
+        .collect()
+    }
+
     pub fn buff_at_layer_limit(&self, owner_uid: i64, buff_id: i32) -> bool {
         let limit = self
             .managers

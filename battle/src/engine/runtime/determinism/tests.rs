@@ -93,6 +93,26 @@ fn captured_random_skill_only_consumes_a_matching_choice() {
 }
 
 #[test]
+fn status_grant_accepts_observed_zero_hit_rolls_when_applications_match() {
+    use std::collections::BTreeMap;
+
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_status_grants(vec![super::StatusGrantObservation {
+        actor: 10,
+        skill: 30980121,
+        applier: 10,
+        carrier: 30980142,
+        applications: BTreeMap::from([((-1, 2), 2)]),
+        recipients: Vec::new(),
+    }]);
+
+    assert_eq!(
+        determinism.take_status_grants(10, 30980121, 10, 30980142, [(-1, 2), (-1, 2)].into_iter()),
+        Some(Vec::new())
+    );
+}
+
+#[test]
 fn captured_random_buff_only_consumes_a_matching_choice() {
     let mut determinism = RoundDeterminism::default();
     determinism.enqueue_random_buffs([20]);

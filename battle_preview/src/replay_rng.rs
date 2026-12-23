@@ -205,7 +205,11 @@ pub fn seed_action_determinism(
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
     runtime.seed_confused_targets(confused_target_choices(round));
     runtime.seed_ultimate_repeat_targets(ritual_echo::choices(runtime, catalog, round));
-    runtime.seed_status_grants(status_grant::choices(config::configs::get(), round));
+    runtime.seed_status_grants(status_grant::choices(
+        runtime,
+        config::configs::get(),
+        round,
+    ));
     if runtime.uses_current_round_setup() {
         runtime.seed_conduit_aims(conduit_aim::choices(round));
         runtime.seed_conduit_condition_rolls(conduit_chance::choices(catalog, round));
