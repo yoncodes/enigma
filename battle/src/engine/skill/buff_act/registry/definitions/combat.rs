@@ -244,7 +244,7 @@ buff_act_definitions! {
     (844 as DEADLY_POISON_KEY, "DeadlyPoison") => DeadlyPoison, stat_read: OnTrigger,
         runtime: buff_act::deadly_poison::runtime_rule_ops,
         supports: |args| matches!(args, [base, compound, cap]
-            if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add(DEADLY_POISON_KEY, &[EffectType::Deadlypoison as i32]));
+            if *base > 0 && *compound >= 0 && *cap >= 0), wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DEADLY_POISON_KEY, &[EffectType::Deadlypoison as i32]));
     (759, "UseSkillToEnemy") => UseSkillToEnemy, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(759, "UseSkillToEnemy"), &[EffectType::None as i32]));
     (760, "ControlTeamInjuryCountRound") => ControlTeamInjuryCountRound,
         event: EventKind::HpLost, transactions: [EventKind::BuffAdded],

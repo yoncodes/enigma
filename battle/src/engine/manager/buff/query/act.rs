@@ -420,6 +420,14 @@ impl BuffManager {
             .map(|definition| definition.take_stage)
     }
 
+    pub fn remaining_duration(&self, owner_uid: i64, buff_uid: i64) -> Option<i32> {
+        self.buffs
+            .iter()
+            .find(|active| active.owner_uid == owner_uid && active.buff.uid == Some(buff_uid))?
+            .buff
+            .duration
+    }
+
     pub fn lost_life_floor_permille(&self, owner_uid: i64) -> i32 {
         self.buffs
             .iter()

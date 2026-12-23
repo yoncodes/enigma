@@ -19,7 +19,7 @@ impl BuffManager {
             _ => None,
         };
         let (origin, action) = match command {
-            BuffCommand::Grant(grant) => (
+            BuffCommand::Grant(grant) | BuffCommand::GrantConverted(grant) => (
                 grant.origin,
                 BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
                     hp,
@@ -338,7 +338,9 @@ impl BuffManager {
                     RemoveSnapshot::Preserve,
                 )?),
             ),
-            BuffCommand::RemoveDetonated(remove) | BuffCommand::RemoveConsumedRiposte(remove) => (
+            BuffCommand::RemoveDetonated(remove)
+            | BuffCommand::RemoveConsumedRiposte(remove)
+            | BuffCommand::RemoveConsumedPoison(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(
                     remove,

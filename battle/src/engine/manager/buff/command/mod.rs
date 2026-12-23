@@ -459,6 +459,7 @@ impl BuffDurationAdvance {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuffCommand {
     Grant(BuffGrant),
+    GrantConverted(BuffGrant),
     GrantOnDeath(BuffGrant),
     GrantRelated(RelatedBuffGrant),
     GrantIndependent(BuffGrant),
@@ -487,6 +488,7 @@ pub enum BuffCommand {
     Remove(BuffRemove),
     RemoveDetonated(BuffRemove),
     RemoveConsumedRiposte(BuffRemove),
+    RemoveConsumedPoison(BuffRemove),
     ForceExpire(BuffRemove),
     BreakShield(BuffRemove),
     RemoveAfterTrigger(BuffRemove),

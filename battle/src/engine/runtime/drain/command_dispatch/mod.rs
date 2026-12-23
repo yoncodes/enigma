@@ -183,6 +183,10 @@ pub(super) fn drain_command(
     let paying_attack = payment_critical::payer(&command, catalog);
     let direct_attack_batch = defeat_order::is_direct_attack_batch(&command);
     let delegated_payment = delegated_payment::Payment::from_op(&command);
+    let converted_buff = matches!(
+        command,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConverted(_)))
+    );
     let commit::Committed {
         mut outcome,
         followups,
@@ -330,12 +334,14 @@ pub(super) fn drain_command(
         }));
     }
 
-    if events.iter().any(|event| {
-        matches!(
-            event,
-            BattleEvent::BuffAdded(_) | BattleEvent::BuffChanged(_)
-        )
-    }) && let Some(path) = state.innermost_open_action(&frame_path)
+    if !converted_buff
+        && events.iter().any(|event| {
+            matches!(
+                event,
+                BattleEvent::BuffAdded(_) | BattleEvent::BuffChanged(_)
+            )
+        })
+        && let Some(path) = state.innermost_open_action(&frame_path)
     {
         state
             .status_grants

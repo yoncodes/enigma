@@ -37,8 +37,10 @@ impl BehaviorHandler for Handler {
     ) -> Option<Vec<RuleOp>> {
         match behavior.spec.kind {
             BehaviorKind::CatapultBuff => catapult::emit(&mut context, behavior),
-            BehaviorKind::PoisonConvertToTargetBuff
-            | BehaviorKind::PoisonConvertToPowerfulPoisonBuff => {
+            BehaviorKind::PoisonConvertToTargetBuff => {
+                convert_poison_to_target_ops(&context, behavior)
+            }
+            BehaviorKind::PoisonConvertToPowerfulPoisonBuff => {
                 convert_poison_ops(&context, behavior)
             }
             BehaviorKind::ConsumePoisonSettleDeadlyPoison => {
@@ -63,6 +65,80 @@ impl BehaviorHandler for Handler {
             summons: Vec::new(),
         }
     }
+}
+
+fn poison_priority_key(
+    managers: &crate::engine::manager::BattleManagers,
+    target_uid: i64,
+    feature: &crate::engine::manager::buff::ActiveBuffFeature,
+) -> (i32, i32, i64) {
+    (
+        managers
+            .buff
+            .remaining_duration(target_uid, feature.buff_uid)
+            .filter(|&duration| duration > 0)
+            .unwrap_or(i32::MAX),
+        feature.values.get(1).copied().unwrap_or(i32::MAX),
+        feature.buff_uid,
+    )
+}
+
+fn convert_poison_to_target_ops(
+    context: &BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+) -> Option<Vec<RuleOp>> {
+    let [limit, output_buff_id] = behavior.args.as_slice() else {
+        return None;
+    };
+    if *limit <= 0 || *output_buff_id <= 0 {
+        return None;
+    }
+    let mut poison = context
+        .managers
+        .buff
+        .active_features(&context.managers.hp)
+        .into_iter()
+        .filter(|feature| {
+            feature.owner_uid == context.target_uid
+                && crate::engine::skill::buff_act::is_kind(
+                    feature,
+                    crate::engine::skill::buff_act::registry::BuffActKind::Poison,
+                )
+        })
+        .collect::<Vec<_>>();
+    poison
+        .sort_by_key(|feature| poison_priority_key(context.managers, context.target_uid, feature));
+    poison.dedup_by_key(|feature| feature.buff_uid);
+
+    let origin = super::command_origin(behavior)?;
+    let mut remaining = *limit;
+    let mut ops = Vec::new();
+    for feature in poison {
+        let consumed = remaining.min(feature.amount.max(1));
+        ops.push(consume_consumed_poison_op(
+            origin,
+            context.target_uid,
+            feature.buff_uid,
+            feature.amount,
+            consumed,
+        ));
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantConverted(BuffGrant {
+                origin,
+                source_uid: context.source_uid,
+                target_uid: context.target_uid,
+                buff_id: *output_buff_id,
+                amount: Some(consumed),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )));
+        remaining -= consumed;
+        if remaining == 0 {
+            break;
+        }
+    }
+    Some(ops)
 }
 
 fn convert_poison_ops(
@@ -153,14 +229,16 @@ fn consume_poison_ops(
                 )
         })
         .collect::<Vec<_>>();
-    poison.sort_by_key(|feature| feature.buff_uid);
+    poison
+        .sort_by_key(|feature| poison_priority_key(context.managers, context.target_uid, feature));
+    poison.dedup_by_key(|feature| feature.buff_uid);
 
     let origin = super::command_origin(behavior)?;
     let mut remaining = *limit;
     let mut ops = Vec::new();
     for feature in poison {
         let consumed = remaining.min(feature.amount.max(1));
-        ops.push(consume_poison_op(
+        ops.push(consume_consumed_poison_op(
             origin,
             context.target_uid,
             feature.buff_uid,
@@ -187,6 +265,31 @@ fn consume_poison_ops(
         )?,
     );
     Some(ops)
+}
+
+fn consume_consumed_poison_op(
+    origin: crate::engine::manager::buff::CommandOrigin,
+    target_uid: i64,
+    buff_uid: i64,
+    available: i32,
+    consumed: i32,
+) -> RuleOp {
+    if consumed >= available.max(1) {
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedPoison(
+            BuffRemove {
+                origin,
+                target_uid,
+                selector: BuffRemoveSelector::Uid(buff_uid),
+            },
+        )))
+    } else {
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::SetAmount(BuffSetAmount {
+            origin,
+            target_uid,
+            buff_uid,
+            amount: BuffAmount::Layer(available - consumed),
+        })))
+    }
 }
 
 fn consume_poison_op(

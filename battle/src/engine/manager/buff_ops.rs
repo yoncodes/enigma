@@ -17,6 +17,7 @@ impl BattleManagers {
     ) -> Result<BuffChanges, BuffCommandError> {
         let resist_roll = match &command {
             BuffCommand::Grant(grant)
+            | BuffCommand::GrantConverted(grant)
             | BuffCommand::GrantOnDeath(grant)
             | BuffCommand::GrantRelated(buff::RelatedBuffGrant { grant, .. })
             | BuffCommand::GrantSharedAttribute(buff::SharedAttributeGrant { grant, .. })
@@ -65,6 +66,7 @@ impl BattleManagers {
         let has_attribute_snapshot = matches!(&command, BuffCommand::GrantSharedAttribute(_));
         let source_uid = match &command {
             BuffCommand::Grant(grant)
+            | BuffCommand::GrantConverted(grant)
             | BuffCommand::GrantOnDeath(grant)
             | BuffCommand::GrantRelated(buff::RelatedBuffGrant { grant, .. })
             | BuffCommand::GrantSharedAttribute(buff::SharedAttributeGrant { grant, .. })
