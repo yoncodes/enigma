@@ -239,6 +239,32 @@ fn bank_stores_the_loss_applied_after_the_threshold_heal() {
 }
 
 #[test]
+fn lethal_hit_stores_pre_clamp_damage_and_triggers_threshold_heal() {
+    // 1_000 Max HP, threshold = 30 (3%), heal = 100 (10%), store = 10%.
+    // Remaining HP = 40, stored = 20 (next crossing at 30).
+    // A lethal hit of 200 stores 20 -> 40 (crossing 30), heals 100 (HP 40 -> 140),
+    // and then the lethal 200 hit deals reduce_hp = -140 (HP -> 0).
+    let mut managers = BattleManagers::seeded(&bank_fight(40, 20));
+    let mut events = EventBus::default();
+    let outcome = execute_test_rule_op(
+        &mut managers,
+        &mut events,
+        RuleOp::Command(BattleCommand::Hp(hit(11, 200))),
+    )
+    .unwrap();
+    let RuleOutcome::Hp(hit) = outcome else {
+        panic!("expected one hit without a redirect");
+    };
+    assert_eq!(hit.injury_bank.len(), 1);
+    assert_eq!(hit.injury_bank[0].heals.len(), 3);
+    assert_eq!(super::super::state(&managers, 11).unwrap().current, 40);
+    assert_eq!(managers.hp.current(11), 0);
+    assert_eq!(hit.changes.hp.unwrap().delta, -140);
+    assert_eq!(hit.changes.hp.unwrap().hurt.unwrap().reduce_hp, -140);
+    assert!(hit.changes.caused_death());
+}
+
+#[test]
 fn a_raw_hp_commit_cannot_discard_the_injury_bank_result() {
     let mut managers = BattleManagers::seeded(&bank_fight(100, 25));
     assert_eq!(

@@ -22,15 +22,17 @@ pub(super) fn settle(
             apply_heal(&mut hp, heal);
         }
         let mut shares = Vec::new();
+        let mut bank_losses = Vec::new();
         for &command in plan.share.iter().flat_map(|share| &share.shares) {
             let changes = hp.commit_validated_command(command, hp::DamageSettlement::default());
             hp.validate_segment_loss(&changes)?;
             shares.extend(hp_loss(&changes));
+            bank_losses.extend(bank_loss(&changes));
         }
         let changes = plan.commit_damage(&mut hp);
         hp.validate_segment_loss(&changes)?;
         let mut next = Vec::new();
-        for (uid, amount) in shares.iter().copied().chain(hp_loss(&changes)) {
+        for (uid, amount) in bank_losses.into_iter().chain(bank_loss(&changes)) {
             next.extend(damage::plan(managers, uid, amount)?);
         }
         // A threshold heal can expose more HP to the hit that triggered it.
@@ -98,6 +100,23 @@ impl Plan {
                 .collect(),
         }
     }
+}
+
+fn bank_loss(changes: &hp::HpChanges) -> Option<(i64, i32)> {
+    if changes.kill.is_some() {
+        return None;
+    }
+    let change = changes.hp.filter(hp::HpChange::is_loss)?;
+    let amount = if changes.damage.is_some() {
+        change
+            .display_amount
+            .unwrap_or_else(|| change.delta.saturating_abs())
+    } else if let Some(requested) = changes.requested_loss {
+        requested
+    } else {
+        change.delta.saturating_abs()
+    };
+    Some((change.target_uid, amount))
 }
 
 fn apply_heal(hp: &mut HpManager, heal: hp::HpHeal) -> hp::HpChanges {
