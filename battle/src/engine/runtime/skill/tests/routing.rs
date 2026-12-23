@@ -839,10 +839,13 @@ fn cast_local_modifier_flows_into_later_origin_damage() {
         ),
         Ok(ops) if matches!(
             ops.as_slice(),
-            [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-                amount: 150,
-                ..
-            })))]
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+                crate::engine::manager::hp::HpDamage {
+                    amount: 150,
+                    effect_kind: crate::engine::manager::hp::DamageEffectKind::Genesis,
+                    ..
+                }
+            )))]
         )
     ));
 }

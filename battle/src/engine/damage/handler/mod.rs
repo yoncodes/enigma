@@ -319,30 +319,19 @@ impl Handler {
                     },
                     display_amount: None,
                 };
-                let command = match behavior.spec.kind {
-                    BehaviorKind::OriginDamage => HpCommand::Damage(HpDamage {
-                        origin,
-                        source_uid,
-                        target_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        effect_kind: DamageEffectKind::Genesis,
-                        typed_attack: None,
-                        assassinate: false,
-                        ignore_riposte: false,
-                        hurt,
-                        leech: None,
-                    }),
-                    BehaviorKind::OriginDamageCanCrit => HpCommand::Lose(HpLoss {
-                        origin,
-                        source_uid,
-                        target_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        hurt: Some(hurt),
-                    }),
-                    _ => unreachable!("exact origin-damage registry branch"),
-                };
+                let command = HpCommand::Damage(HpDamage {
+                    origin,
+                    source_uid,
+                    target_uid,
+                    amount,
+                    config_effect: behavior.config_effect,
+                    effect_kind: DamageEffectKind::Genesis,
+                    typed_attack: None,
+                    assassinate: false,
+                    ignore_riposte: false,
+                    hurt,
+                    leech: None,
+                });
                 return Some(vec![RuleOp::Command(BattleCommand::Hp(command))]);
             }
             BehaviorKind::OriginDamageByAttrAndBuffGroupSize

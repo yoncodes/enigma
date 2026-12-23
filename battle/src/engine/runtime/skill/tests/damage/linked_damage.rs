@@ -690,11 +690,14 @@ fn unpaid_force_field_keeps_its_immediate_origin_damage_bonus() {
 
     assert!(ops.iter().any(|op| matches!(
         op,
-        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-            amount: 2_275,
-            hurt: Some(hurt),
-            ..
-        }))) if hurt.is_crit
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+            crate::engine::manager::hp::HpDamage {
+                amount: 2_275,
+                effect_kind: crate::engine::manager::hp::DamageEffectKind::Genesis,
+                hurt,
+                ..
+            }
+        ))) if hurt.is_crit
     )));
     assert!(
         !ops.iter()

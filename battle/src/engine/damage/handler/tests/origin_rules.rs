@@ -303,16 +303,107 @@ fn extra_action_origin_damage_uses_its_exact_critical_formula() {
     assert!(
         matches!(
             ops.as_slice(),
-            [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                HpLoss {
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+                HpDamage {
                     amount: 2275,
-                    hurt: Some(HurtInfoData { is_crit: true, .. }),
+                    effect_kind: DamageEffectKind::Genesis,
+                    hurt: HurtInfoData { is_crit: true, .. },
                     ..
                 }
             )))]
         ),
         "{ops:#?}"
     );
+}
+
+#[test]
+fn origin_damage_can_crit_absorbs_target_shield_before_reducing_hp() {
+    init_config();
+    let mut source = entity(10, 1, 1, 1_000, 10_000);
+    source.attr.as_mut().unwrap().attack = Some(1_000);
+    let mut target_entity = entity(-1, 2, 1, 1_000, 100);
+    target_entity.current_hp = Some(10_000);
+    target_entity.attr.as_mut().unwrap().hp = Some(10_000);
+    target_entity.shield_value = Some(1_600);
+    target_entity.buffs = vec![BuffInfo {
+        uid: Some(1114),
+        buff_id: Some(119401112),
+        from_uid: Some(-1),
+        duration: Some(2),
+        ..Default::default()
+    }];
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![source],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![target_entity],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.attribute.override_ex(
+        10,
+        &HeroExAttribute {
+            cri: Some(10_000),
+            cri_dmg: Some(1_500),
+            ..Default::default()
+        },
+    );
+    managers.attribute.override_ex(
+        -1,
+        &HeroExAttribute {
+            cri_def: Some(0),
+            ..Default::default()
+        },
+    );
+    let behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(30015, "OriginDamageCanCrit"),
+        vec![0, AttrId::Attack.id(), 2_000],
+        Vec::new(),
+    );
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = TargetContext {
+        active_skill_id: 306601211,
+        ..Default::default()
+    };
+
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 306601211,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Hp(command))] = ops.as_slice() else {
+        panic!("expected one HpCommand, got {ops:#?}");
+    };
+    let execution = managers.execute_hp(*command).unwrap();
+    let hp_change = execution.hp.expect("expected HP change");
+    let shield_absorbed = execution
+        .shield_absorbed
+        .expect("expected shield absorption");
+    assert_eq!(shield_absorbed.before - shield_absorbed.after, 1_600);
+    assert_eq!(hp_change.delta, -1_400);
+    assert_eq!(hp_change.after, 8_600);
+    assert!(execution.shield_broken.is_some());
+    assert_eq!(managers.hp.shield(-1), 0);
+    assert!(!managers.buff.has_buff_id(-1, 119401112));
 }
 
 #[test]
@@ -757,10 +848,11 @@ fn v7_origin_damage_can_crit_floors_scaled_base_before_genesis_and_crit() {
             &behavior,
         )
         .unwrap();
-        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))] = ops.as_slice() else {
-            panic!("expected one HpLoss command, got {ops:#?}");
+        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))] = ops.as_slice() else {
+            panic!("expected one HpDamage command, got {ops:#?}");
         };
-        loss.amount
+        assert_eq!(damage.effect_kind, DamageEffectKind::Genesis);
+        damage.amount
     };
 
     assert_eq!(run(7), 17_747);
@@ -833,10 +925,11 @@ fn origin_damage_can_crit_applies_target_attack_attributes_critical_damage() {
             &behavior,
         )
         .unwrap();
-        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))] = ops.as_slice() else {
-            panic!("expected one HpLoss command, got {ops:#?}");
+        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))] = ops.as_slice() else {
+            panic!("expected one HpDamage command, got {ops:#?}");
         };
-        loss.amount
+        assert_eq!(damage.effect_kind, DamageEffectKind::Genesis);
+        damage.amount
     };
 
     assert_eq!(run(-1, &mut modifiers) - run(-2, &mut modifiers), 50);
