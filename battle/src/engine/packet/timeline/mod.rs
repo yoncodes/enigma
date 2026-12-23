@@ -830,6 +830,7 @@ fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
                 FightVersion::V7 => *round,
             })]
         }
+        RoundCue::EntityDead { target_uid } => vec![EffectPacket::dead(*target_uid)],
         RoundCue::ReserveSplitStart { team_type } => {
             vec![EffectPacket::reserve_split(
                 *team_type,

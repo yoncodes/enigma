@@ -10,6 +10,7 @@ use crate::engine::{
         outcome::{
             BattleOutcome, battle_ended, battle_outcome, finish_if_battle_ended,
             round_limit_reached, round_limit_reached_at, should_advance_wave,
+            survival_round_reached, survival_round_reached_at,
         },
         state::{
             RoundCardSnapshotPolicy, continuation_round_shell, next_action_points, next_round_shell,
@@ -673,6 +674,8 @@ impl BattleRuntime {
                 .map_err(|error| format!("{error:?}"))?;
         }
 
+        let mut survival_victory = !battle_ended(&self.fight, &pool, &self.managers)
+            && survival_round_reached(&self.fight, &self.managers);
         if finish_if_battle_ended(&mut self.round_state, &self.fight, &pool, &self.managers) {
             self.round_state.act_point = 0;
         }
@@ -685,9 +688,10 @@ impl BattleRuntime {
         ) = if self.round_state.is_finish {
             let outcome = battle_outcome(&self.fight, &pool, &self.managers);
             let (round_start, next_round) = schedule::run_finished_round_transition(
-                &self.managers,
+                &mut self.managers,
                 outcome,
                 self.round_state.cur_round,
+                survival_victory,
             );
             (round_start, next_round, Vec::new(), Vec::new(), false)
         } else {
@@ -747,7 +751,13 @@ impl BattleRuntime {
                 // A wave defeated during setup consumes that round. Prepare the replacement
                 // wave after advancing the clock, leaving the hand to deal once on the active wave.
                 let next = self.round_state.cur_round.saturating_add(1);
-                if round_limit_reached_at(next, &self.managers) {
+                let survival_reached = survival_round_reached_at(
+                    self.fight.battle_id.unwrap_or_default(),
+                    next,
+                    &self.managers,
+                );
+                if survival_reached || round_limit_reached_at(next, &self.managers) {
+                    survival_victory = survival_reached;
                     self.round_state.cur_round = next;
                     self.fight.cur_round = Some(next);
                     self.round_state.act_point = 0;
@@ -915,6 +925,7 @@ impl BattleRuntime {
         if fight_version == FightVersion::V7
             && self.round_state.is_finish
             && !terminal_during_next_round_preparation
+            && !survival_victory
             && !round_limit_reached(&self.fight, &self.managers)
         {
             self.round_state.cur_round = active_round;

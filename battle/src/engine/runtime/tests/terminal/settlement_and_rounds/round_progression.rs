@@ -290,6 +290,164 @@ fn attacker_settlement_defeat_retires_the_last_conduit() {
 }
 
 #[test]
+fn survival_round_win_condition_finishes_with_victory_change_round_and_defender_dead() {
+    use crate::engine::round::outcome::BattleOutcome;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(1001),
+        team_type: Some(team_type),
+        position: Some(1),
+        current_hp: Some(100),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(Fight {
+        battle_id: Some(117374140), // winCondition = "6#2"
+        cur_round: Some(1),
+        version: Some(7),
+        attacker: Some(FightTeam {
+            power: Some(20),
+            entitys: vec![entity(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    runtime.round_state.cur_round = 2;
+    runtime.fight.cur_round = Some(2);
+    let power_before = runtime.managers.player.power();
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+
+    assert_eq!(runtime.outcome(), BattleOutcome::Victory);
+    assert_eq!(round.is_finish, Some(true));
+    assert_eq!(round.cur_round, Some(3));
+    assert_eq!(runtime.fight.cur_round, Some(3));
+    assert_eq!(runtime.managers.hp.current(-1), 0);
+    assert_eq!(round.power, Some(power_before));
+    assert!(round.ai_use_cards.is_empty());
+
+    let flat = round
+        .fight_step
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .collect::<Vec<_>>();
+    let change_round_pos = flat
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(EffectType::Changeround as i32)
+                && effect.effect_num == Some(3)
+        })
+        .expect("survival victory emits CHANGEROUND 3");
+    let dead_pos = flat
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(EffectType::Dead as i32) && effect.target_id == Some(-1)
+        })
+        .expect("survival victory emits DEAD for living defender");
+    assert!(change_round_pos < dead_pos);
+    assert!(
+        round
+            .next_round_begin_step
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .any(|effect| effect.effect_type == Some(EffectType::Cardspush as i32))
+    );
+}
+
+#[test]
+fn mid_round_defender_defeat_on_survival_battle_uses_standard_victory_without_change_round() {
+    use crate::engine::manager::card::{CardCommand, CardSetup};
+    use crate::engine::round::outcome::BattleOutcome;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        battle_id: Some(117374140), // winCondition = "6#2"
+        cur_round: Some(1),
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3023),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1001),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(1),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    runtime.round_state.cur_round = 2;
+    runtime.fight.cur_round = Some(2);
+    let card = player_card(30230111);
+    runtime
+        .managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![card.clone()],
+            draw_pile: vec![card],
+            deck_num: 1,
+        }))
+        .unwrap();
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest {
+            opers: vec![sonettobuf::BeginRoundOper {
+                oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
+                param1: Some(1),
+                to_id: Some(-1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert_eq!(runtime.outcome(), BattleOutcome::Victory);
+    assert_eq!(round.is_finish, Some(true));
+    assert_eq!(round.cur_round, Some(2));
+    assert!(
+        round
+            .fight_step
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .all(|effect| effect.effect_type != Some(EffectType::Changeround as i32)),
+        "mid-round kill on a survival battle must not emit survival CHANGEROUND"
+    );
+}
+
+#[test]
 fn terminal_round_keeps_the_unplayed_enemy_ai_queue() {
     check_terminal_enemy_ai_queue(false);
 }

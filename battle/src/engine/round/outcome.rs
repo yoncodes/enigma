@@ -111,6 +111,9 @@ pub(crate) fn battle_outcome(
     if attackers_defeated(pool, managers) {
         return BattleOutcome::Defeat;
     }
+    if survival_round_reached(fight, managers) {
+        return BattleOutcome::Victory;
+    }
     if round_limit_reached(fight, managers) {
         BattleOutcome::OutOfRounds
     } else {
@@ -124,11 +127,34 @@ pub(crate) fn finish_if_battle_ended(
     pool: &TargetPool,
     managers: &BattleManagers,
 ) -> bool {
-    if battle_ended(fight, pool, managers) || round_limit_reached(fight, managers) {
+    if battle_ended(fight, pool, managers)
+        || survival_round_reached(fight, managers)
+        || round_limit_reached(fight, managers)
+    {
         state.is_finish = true;
         return true;
     }
     false
+}
+
+pub(crate) fn survival_round_reached(fight: &Fight, managers: &BattleManagers) -> bool {
+    survival_round_reached_at(
+        fight.battle_id.unwrap_or_default(),
+        fight.cur_round.unwrap_or_default(),
+        managers,
+    )
+}
+
+pub(crate) fn survival_round_reached_at(
+    battle_id: i32,
+    round: i32,
+    managers: &BattleManagers,
+) -> bool {
+    // Setup starts at 1, and each played round has already advanced the counter.
+    managers
+        .catalog()
+        .battle_win_survival_round(battle_id)
+        .is_some_and(|target_round| round > target_round)
 }
 
 pub(crate) fn round_limit_reached(fight: &Fight, managers: &BattleManagers) -> bool {

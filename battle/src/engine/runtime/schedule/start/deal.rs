@@ -220,15 +220,41 @@ pub(crate) fn deal_round_start(
 }
 
 pub fn run_finished_round_transition(
-    managers: &BattleManagers,
+    managers: &mut BattleManagers,
     outcome: BattleOutcome,
     round: i32,
+    survival_victory: bool,
 ) -> (DrainResult, DrainResult) {
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut fight_steps = DrainResult::default();
-    let advance = policy.finished_round_advance.change_round(outcome, round);
+    let advance = if survival_victory {
+        Some(round)
+    } else {
+        policy.finished_round_advance.change_round(outcome, round)
+    };
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
+    }
+    if survival_victory {
+        let defeated = managers
+            .entity
+            .ordered_uids()
+            .filter(|uid| {
+                managers.entity.team_type(*uid)
+                    == Some(crate::engine::fight::rules::Side::Defender.team_type())
+                    && managers.entity.roster_lane(*uid)
+                        == Some(crate::engine::manager::entity::RosterLane::Main)
+                    && managers.hp.current(*uid) > 0
+            })
+            .collect::<Vec<_>>();
+        let cues = defeated
+            .into_iter()
+            .filter(|uid| managers.hp.clear_for_survival_victory(*uid))
+            .map(|target_uid| RoundCue::EntityDead { target_uid })
+            .collect::<Vec<_>>();
+        if !cues.is_empty() {
+            push_cues(&mut fight_steps.frames, cues);
+        }
     }
     let mut snapshot = DrainResult::default();
     if policy.emit_victory_layer_halo_sync && outcome == BattleOutcome::Victory {

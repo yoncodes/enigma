@@ -165,6 +165,9 @@ pub enum RoundCue {
     ChangeRound {
         round: i32,
     },
+    EntityDead {
+        target_uid: i64,
+    },
     ReserveSplitStart {
         team_type: i32,
     },

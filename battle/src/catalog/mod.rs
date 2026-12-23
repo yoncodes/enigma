@@ -329,6 +329,22 @@ impl BattleCatalog {
         parts.next().and_then(|value| value.parse::<i32>().ok())
     }
 
+    pub(crate) fn battle_win_survival_round(self, battle_id: i32) -> Option<i32> {
+        let mut parts = self
+            .game_data
+            .battle
+            .get(battle_id)?
+            .win_condition
+            .split('#');
+        if parts.next().and_then(|value| value.parse::<i32>().ok()) != Some(6) {
+            return None;
+        }
+        parts
+            .next()
+            .and_then(|value| value.parse::<i32>().ok())
+            .filter(|round| *round > 0)
+    }
+
     pub(crate) fn wave_start_actions(
         self,
         battle_id: i32,

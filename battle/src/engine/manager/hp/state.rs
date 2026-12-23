@@ -287,6 +287,18 @@ impl HpManager {
         self.apply_delta(uid, amount, config_effect, None)
     }
 
+    pub(crate) fn clear_for_survival_victory(&mut self, uid: i64) -> bool {
+        let Some(state) = self.states.get_mut(&uid) else {
+            return false;
+        };
+        if state.current <= 0 {
+            return false;
+        }
+        state.current = 0;
+        *self.revisions.entry(uid).or_default() += 1;
+        true
+    }
+
     pub fn take_damage_taken(&mut self) -> Vec<(i64, i32)> {
         self.take_damage_taken_for(|_| true)
     }
