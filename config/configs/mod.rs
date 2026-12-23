@@ -430,6 +430,7 @@ pub mod sonnet_task;
 pub mod sonnet_words;
 pub mod store;
 pub mod store_charge_goods;
+pub mod store_charge_conditional;
 pub mod store_charge_optional;
 pub mod store_goods;
 pub mod store_recommend;
@@ -485,6 +486,7 @@ pub mod tower_mop_up;
 pub mod tower_permanent_episode;
 pub mod tower_permanent_time;
 pub mod tower_score_to_star;
+pub mod tower_compose_task;
 pub mod tower_talent_plan;
 pub mod tower_task;
 pub mod trade_level;
@@ -949,6 +951,7 @@ pub struct GameDB {
     pub sonnet_words: sonnet_words::SonnetWordsTable,
     pub store: store::StoreTable,
     pub store_charge_goods: store_charge_goods::StoreChargeGoodsTable,
+    pub store_charge_conditional: store_charge_conditional::StoreChargeConditionalTable,
     pub store_charge_optional: store_charge_optional::StoreChargeOptionalTable,
     pub store_goods: store_goods::StoreGoodsTable,
     pub store_recommend: store_recommend::StoreRecommendTable,
@@ -1004,6 +1007,7 @@ pub struct GameDB {
     pub tower_permanent_episode: tower_permanent_episode::TowerPermanentEpisodeTable,
     pub tower_permanent_time: tower_permanent_time::TowerPermanentTimeTable,
     pub tower_score_to_star: tower_score_to_star::TowerScoreToStarTable,
+    pub tower_compose_task: tower_compose_task::TowerComposeTaskTable,
     pub tower_talent_plan: tower_talent_plan::TowerTalentPlanTable,
     pub tower_task: tower_task::TowerTaskTable,
     pub trade_level: trade_level::TradeLevelTable,
@@ -2330,6 +2334,9 @@ impl GameDB {
         let store_charge_goods = store_charge_goods::StoreChargeGoodsTable::load(
             &format!("{}/store_charge_goods.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load store_charge_goods.json: {}", e))?;
+        let store_charge_conditional = store_charge_conditional::StoreChargeConditionalTable::load(
+            &format!("{}/store_charge_conditional.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load store_charge_conditional.json: {}", e))?;
         let store_charge_optional = store_charge_optional::StoreChargeOptionalTable::load(
             &format!("{}/store_charge_optional.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load store_charge_optional.json: {}", e))?;
@@ -2495,6 +2502,9 @@ impl GameDB {
         let tower_score_to_star = tower_score_to_star::TowerScoreToStarTable::load(
             &format!("{}/tower_score_to_star.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load tower_score_to_star.json: {}", e))?;
+        let tower_compose_task = tower_compose_task::TowerComposeTaskTable::load(
+            &format!("{}/tower_compose_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load tower_compose_task.json: {}", e))?;
         let tower_talent_plan = tower_talent_plan::TowerTalentPlanTable::load(
             &format!("{}/tower_talent_plan.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load tower_talent_plan.json: {}", e))?;
@@ -3019,6 +3029,7 @@ impl GameDB {
             sonnet_words,
             store,
             store_charge_goods,
+            store_charge_conditional,
             store_charge_optional,
             store_goods,
             store_recommend,
@@ -3074,6 +3085,7 @@ impl GameDB {
             tower_permanent_episode,
             tower_permanent_time,
             tower_score_to_star,
+            tower_compose_task,
             tower_talent_plan,
             tower_task,
             trade_level,

@@ -551,3 +551,94 @@ async fn copost_catch_and_sonnet_tasks_progress_and_resolve_rewards() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn task_types_12_21_40_63_72_seed_reconcile_and_resolve_rewards() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (1, 'extra-task-types', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO heroes (uid, user_id, hero_id, create_time, level, exp, rank, breakthrough, skin, faith, active_skill_level, ex_skill_level)
+         VALUES (100, 1, 3123, 0, 1, 0, 1, 0, 312301, 0, 1, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut manager = TaskManager::new(1);
+    manager.sync_login(&pool, false).await.unwrap();
+    let reply = manager
+        .get_info(&pool, vec![12, 21, 40, 63, 72])
+        .await
+        .unwrap();
+
+    let act109: Vec<_> = reply
+        .task_info
+        .iter()
+        .filter(|task| task.r#type == Some(12))
+        .collect();
+    let explore: Vec<_> = reply
+        .task_info
+        .iter()
+        .filter(|task| task.r#type == Some(21))
+        .collect();
+    let tower: Vec<_> = reply
+        .task_info
+        .iter()
+        .filter(|task| task.r#type == Some(40))
+        .collect();
+    let link_pkg: Vec<_> = reply
+        .task_info
+        .iter()
+        .filter(|task| task.r#type == Some(63))
+        .collect();
+    let compose: Vec<_> = reply
+        .task_info
+        .iter()
+        .filter(|task| task.r#type == Some(72))
+        .collect();
+
+    assert_eq!(act109.len(), 28);
+    assert_eq!(explore.len(), 57);
+    assert!(!tower.is_empty());
+    assert_eq!(link_pkg.len(), 14);
+    assert!(
+        link_pkg
+            .iter()
+            .any(|task| task.id == 83056301 && task.has_finished)
+    );
+    assert!(compose.len() >= 32);
+
+    assert!(
+        !super::rewards::task_rewards(TaskType::Activity109.id(), 120001)
+            .material_changes()
+            .is_empty()
+    );
+    assert!(
+        !super::rewards::task_rewards(TaskType::Explore.id(), 210101)
+            .material_changes()
+            .is_empty()
+    );
+    assert!(
+        !super::rewards::task_rewards(TaskType::StoreLinkPackage.id(), 83056301)
+            .material_changes()
+            .is_empty()
+    );
+    assert!(
+        !super::rewards::task_rewards(TaskType::TowerCompose.id(), 93001007)
+            .material_changes()
+            .is_empty()
+    );
+}

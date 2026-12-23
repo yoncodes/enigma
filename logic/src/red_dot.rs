@@ -267,6 +267,9 @@ async fn apply_dynamic_red_dots(
             RedDotId::BossRushBossSchedule => {}
             RedDotId::BossRushRankBonus => {}
             RedDotId::CommandStationBonus => {}
+            RedDotId::CommandStationTaskCatch => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::CopostCatch).await?
+            }
             RedDotId::CommandStationTaskNormal => {
                 apply_task_red_dot(reply, db, player_id, task_db::TaskType::VersionActivity).await?
             }
@@ -274,13 +277,37 @@ async fn apply_dynamic_red_dots(
                 apply_task_red_dot(reply, db, player_id, task_db::TaskType::Daily).await?
             }
             RedDotId::MailBtn => apply_mail_red_dot(reply, db, player_id).await?,
-            RedDotId::PlayerChangeBgItemNew => {}
+            RedDotId::NoviceTask => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::Novice).await?
+            }
+            RedDotId::OdysseyTask => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::Odyssey).await?
+            }
+            RedDotId::SonnetTask => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::Sonnet).await?
+            }
+            RedDotId::ManufactureBuilding
+            | RedDotId::ManufactureOverview
+            | RedDotId::OdysseyLevelReward
+            | RedDotId::PermanentActivity220Task
+            | RedDotId::PermanentRoleActivityTask
+            | RedDotId::PlayerChangeBgItemNew
+            | RedDotId::RoleStory
+            | RedDotId::SignInBirthReward
+            | RedDotId::Tower
+            | RedDotId::TradeTaskGetBonus
+            | RedDotId::TradeTaskLevelUp
+            | RedDotId::V4a0ConcertCandyRoom
+            | RedDotId::V4a0ConcertSelfSelect
+            | RedDotId::V4a0DungeonTask => {}
             RedDotId::RoomCharacterFaithGetFull => {
                 apply_room_faith_get_full_red_dot(reply, db, player_id).await?
             }
             RedDotId::RoomBlockPackage
             | RedDotId::RoomBuildingPlace
-            | RedDotId::RoomCharacterFaithFull => {}
+            | RedDotId::RoomCharacterFaithFull
+            | RedDotId::RoomInitBuildingLevel
+            | RedDotId::RoomNewSkinItem => {}
             RedDotId::RoomProductionFull => {
                 apply_room_production_full_red_dot(reply, db, player_id).await?
             }

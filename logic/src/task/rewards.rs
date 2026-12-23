@@ -96,6 +96,27 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .activity113_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Activity109) => tables
+            .activity109_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Explore) => tables
+            .task_explore
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Tower) => tables
+            .tower_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::StoreLinkPackage) => tables
+            .store_charge_conditional
+            .iter()
+            .find(|task| task.goods_id == task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::TowerCompose) => tables
+            .tower_compose_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::Activity119) => tables
             .activity119_task
             .get(task_id)

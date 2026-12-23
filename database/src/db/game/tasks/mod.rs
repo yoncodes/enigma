@@ -38,11 +38,14 @@ pub enum TaskType {
     WeekWalk,
     WeekWalkVer2,
     Activity106,
+    Activity109,
     Season,
     ActivityDungeon,
     BattlePass,
     Activity119,
     ActivityShow,
+    Explore,
+    Tower,
     Activity125,
     Activity128,
     Activity180,
@@ -51,10 +54,12 @@ pub enum TaskType {
     AssassinOutside,
     Odyssey,
     VersionActivity,
+    StoreLinkPackage,
     Activity210,
     BpOperAct,
     ActBp,
     Activity220,
+    TowerCompose,
     Activity229,
     MiniParty,
     ObserverBox,
@@ -75,11 +80,14 @@ impl TaskType {
             Self::WeekWalk => 7,
             Self::WeekWalkVer2 => 54,
             Self::Activity106 => 8,
+            Self::Activity109 => 12,
             Self::Season => 9,
             Self::ActivityDungeon => 11,
             Self::BattlePass => 10,
             Self::Activity119 => 14,
             Self::ActivityShow => 16,
+            Self::Explore => 21,
+            Self::Tower => 40,
             Self::Activity125 => 45,
             Self::Activity128 => 22,
             Self::Activity180 => 44,
@@ -88,10 +96,12 @@ impl TaskType {
             Self::AssassinOutside => 59,
             Self::Odyssey => 60,
             Self::VersionActivity => 62,
+            Self::StoreLinkPackage => 63,
             Self::Activity210 => 67,
             Self::BpOperAct => 70,
             Self::ActBp => 79,
             Self::Activity220 => 71,
+            Self::TowerCompose => 72,
             Self::Activity229 => 76,
             Self::MiniParty => 73,
             Self::ObserverBox => 74,
@@ -114,10 +124,13 @@ impl TaskType {
             9 => Some(Self::Season),
             10 => Some(Self::BattlePass),
             11 => Some(Self::ActivityDungeon),
+            12 => Some(Self::Activity109),
             14 => Some(Self::Activity119),
             16 => Some(Self::ActivityShow),
             18 => Some(Self::Turnback),
+            21 => Some(Self::Explore),
             22 => Some(Self::Activity128),
+            40 => Some(Self::Tower),
             44 => Some(Self::Activity180),
             45 => Some(Self::Activity125),
             53 => Some(Self::Activity189),
@@ -126,12 +139,14 @@ impl TaskType {
             59 => Some(Self::AssassinOutside),
             60 => Some(Self::Odyssey),
             62 => Some(Self::VersionActivity),
+            63 => Some(Self::StoreLinkPackage),
             64 => Some(Self::CopostCatch),
             65 => Some(Self::NecrologistStory),
             67 => Some(Self::Activity210),
             70 => Some(Self::BpOperAct),
             79 => Some(Self::ActBp),
             71 => Some(Self::Activity220),
+            72 => Some(Self::TowerCompose),
             73 => Some(Self::MiniParty),
             74 => Some(Self::ObserverBox),
             76 => Some(Self::Activity229),
@@ -150,11 +165,14 @@ impl TaskType {
             Self::WeekWalk,
             Self::WeekWalkVer2,
             Self::Activity106,
+            Self::Activity109,
             Self::Season,
             Self::ActivityDungeon,
             Self::BattlePass,
             Self::Activity119,
             Self::ActivityShow,
+            Self::Explore,
+            Self::Tower,
             Self::Activity125,
             Self::Activity128,
             Self::Activity180,
@@ -163,10 +181,12 @@ impl TaskType {
             Self::AssassinOutside,
             Self::Odyssey,
             Self::VersionActivity,
+            Self::StoreLinkPackage,
             Self::Activity210,
             Self::BpOperAct,
             Self::ActBp,
             Self::Activity220,
+            Self::TowerCompose,
             Self::Activity229,
             Self::MiniParty,
             Self::ObserverBox,
@@ -226,6 +246,55 @@ pub async fn reconcile_necrologist_story_tasks(
     let mut tx = pool.begin().await?;
     let updated = reconcile_necrologist_story_tasks_in_transaction(&mut tx, user_id).await?;
     tx.commit().await?;
+    Ok(updated)
+}
+
+pub async fn reconcile_store_link_package_tasks(
+    pool: &SqlitePool,
+    user_id: i64,
+) -> sqlx::Result<Vec<UserTask>> {
+    ensure_tasks_for_type(pool, user_id, TaskType::StoreLinkPackage).await?;
+    let owned_heroes: Vec<i32> = sqlx::query_scalar("SELECT hero_id FROM heroes WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?;
+    let total_login_days: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(addup_sign_in_day, 0) FROM user_sign_in_info WHERE user_id = ?",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or(0);
+
+    let tables = config::configs::get();
+    let mut updated = Vec::new();
+    for task in tables.store_charge_conditional.iter() {
+        let progress = match task.listener_type.as_str() {
+            "HasHero" => {
+                let target_hero = task.listener_param.trim().parse::<i32>().ok();
+                if target_hero.is_some_and(|hero_id| owned_heroes.contains(&hero_id)) {
+                    task.max_progress.max(1)
+                } else {
+                    0
+                }
+            }
+            "TotalLoginDays" => total_login_days.max(0),
+            _ => continue,
+        };
+        if progress > 0
+            && let Some(row) = sync_progress(
+                pool,
+                user_id,
+                TaskType::StoreLinkPackage.id(),
+                task.goods_id,
+                progress,
+                task.max_progress,
+            )
+            .await?
+        {
+            updated.push(row);
+        }
+    }
     Ok(updated)
 }
 
@@ -351,6 +420,69 @@ pub(super) async fn ensure_tasks_for_type_in_transaction(
                     .map(|task| ConfigTask::online(task.id, task.is_online, task.activity_id)),
             )
             .await?;
+        }
+        TaskType::Activity109 => {
+            ensure_config_tasks(
+                pool,
+                user_id,
+                task_type.id(),
+                tables
+                    .activity109_task
+                    .iter()
+                    .map(|task| ConfigTask::online(task.id, task.is_online, task.activity_id)),
+            )
+            .await?;
+        }
+        TaskType::Explore => {
+            for task in tables
+                .task_explore
+                .iter()
+                .filter(|task| task.is_online != 0)
+            {
+                ensure_task(pool, NewTask::new(user_id, task_type.id(), task.id, 0, 0)).await?;
+            }
+        }
+        TaskType::Tower => {
+            for task in tables.tower_task.iter().filter(|task| task.is_online != 0) {
+                ensure_task(
+                    pool,
+                    NewTask::new(user_id, task_type.id(), task.id, task.activity_id, 0),
+                )
+                .await?;
+            }
+        }
+        TaskType::StoreLinkPackage => {
+            for task in tables.store_charge_conditional.iter() {
+                ensure_task(
+                    pool,
+                    NewTask::new(user_id, task_type.id(), task.goods_id, 0, 0),
+                )
+                .await?;
+            }
+        }
+        TaskType::TowerCompose => {
+            let now_sec = ServerTime::now_sec_i32();
+            for task in tables.tower_compose_task.iter().filter(|task| {
+                if task.is_online == 0 {
+                    return false;
+                }
+                if task.start_time.trim().is_empty() && task.end_time.trim().is_empty() {
+                    return true;
+                }
+                let starts_ok = task.start_time.trim().is_empty()
+                    || ServerTime::config_datetime_sec(&task.start_time)
+                        .is_some_and(|start| now_sec >= start);
+                let ends_ok = task.end_time.trim().is_empty()
+                    || ServerTime::config_datetime_sec(&task.end_time)
+                        .is_some_and(|end| now_sec <= end);
+                starts_ok && ends_ok
+            }) {
+                ensure_task(
+                    pool,
+                    NewTask::new(user_id, task_type.id(), task.id, 0, task.min_type_id),
+                )
+                .await?;
+            }
         }
         TaskType::Season => {
             for task in tables.online_season_tasks() {
@@ -1683,6 +1815,11 @@ fn max_finish_count(type_id: i32, task_id: i32) -> i32 {
             .unwrap_or(1),
         Some(TaskType::NecrologistStory) => 1,
         Some(TaskType::Sonnet) => 1,
+        Some(TaskType::Activity109)
+        | Some(TaskType::Explore)
+        | Some(TaskType::Tower)
+        | Some(TaskType::StoreLinkPackage)
+        | Some(TaskType::TowerCompose) => 1,
         None => 1,
     }
 }
