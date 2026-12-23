@@ -76,6 +76,7 @@ pub type HealingTakenReader = fn(&ActiveBuffFeature, i32) -> Option<i32>;
 pub enum HealingTaken {
     Sum(HealingTakenReader),
     Lowest(HealingTakenReader),
+    MultiplierSum(HealingTakenReader),
 }
 
 pub type CarrierSupport = fn(&config::GameDB, &config::skill_buff::SkillBuff) -> bool;

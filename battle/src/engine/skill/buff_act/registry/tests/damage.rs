@@ -348,8 +348,6 @@ fn healing_taken_terms_are_declared_on_burn_injury_and_missing_hp_cure() {
     ));
     assert!(matches!(
         crate::engine::skill::buff_act::registry::healing_taken(1011, "CureUpByLostHp"),
-        Some(crate::engine::skill::buff_act::registry::HealingTaken::Sum(
-            _
-        ))
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::MultiplierSum(_))
     ));
 }

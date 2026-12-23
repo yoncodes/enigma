@@ -129,9 +129,16 @@ pub(crate) fn modified(
     if base <= 0 {
         return 0;
     }
-    let (healing_done, healing_taken) = modifier_rates(source_uid, target_uid, managers);
+    let (healing_done, healing_taken, cure_up) = modifier_rates(source_uid, target_uid, managers);
     let healing_done = healing_done.saturating_add(attack_healing_done(attack_attributes));
-    scale_permille(scale_permille(base, healing_done), healing_taken).max(1)
+    if healing_done <= 0 || healing_taken <= 0 || cure_up <= 0 {
+        return 0;
+    }
+    scale_permille(
+        scale_permille(scale_permille(base, healing_done), healing_taken),
+        cure_up,
+    )
+    .max(1)
 }
 
 pub(crate) fn modified_fraction(
@@ -149,7 +156,7 @@ pub(crate) fn modified_fraction(
     final_multiplier.apply(modified(base, source_uid, target_uid, managers, &[]))
 }
 
-fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -> (i32, i32) {
+fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -> (i32, i32, i32) {
     let healing_done = managers.attribute.get(source_uid, AttrId::HealingDone)
         + managers
             .buff
@@ -159,14 +166,15 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
             source_uid,
             AttrId::HealingDone,
         );
-    let healing_taken = healing_taken_delta(target_uid, managers);
+    let (healing_taken, cure_up_delta) = healing_taken_terms(target_uid, managers);
     (
         1000_i32.saturating_add(healing_done).max(0),
         1000_i32.saturating_add(healing_taken).max(0),
+        1000_i32.saturating_add(cure_up_delta).max(0),
     )
 }
 
-pub(super) fn healing_taken_delta(target_uid: i64, managers: &BattleManagers) -> i32 {
+pub(super) fn healing_taken_terms(target_uid: i64, managers: &BattleManagers) -> (i32, i32) {
     let target = managers.hp.get(target_uid);
     let missing_permille = if target.max > 0 {
         ((i64::from((target.max - target.current).max(0)) * 1000) / i64::from(target.max))
@@ -176,6 +184,7 @@ pub(super) fn healing_taken_delta(target_uid: i64, managers: &BattleManagers) ->
     };
     let mut sum = 0_i32;
     let mut lowest: Option<i32> = None;
+    let mut multiplier_sum = 0_i32;
     for feature in managers
         .buff
         .active_features(&managers.hp)
@@ -189,16 +198,23 @@ pub(super) fn healing_taken_delta(target_uid: i64, managers: &BattleManagers) ->
         };
         match term {
             crate::engine::skill::buff_act::registry::HealingTaken::Sum(read) => {
-                sum += read(&feature, missing_permille).unwrap_or_default();
+                sum = sum.saturating_add(read(&feature, missing_permille).unwrap_or_default());
             }
             crate::engine::skill::buff_act::registry::HealingTaken::Lowest(read) => {
                 if let Some(value) = read(&feature, missing_permille) {
                     lowest = Some(lowest.map_or(value, |current| current.min(value)));
                 }
             }
+            crate::engine::skill::buff_act::registry::HealingTaken::MultiplierSum(read) => {
+                multiplier_sum = multiplier_sum
+                    .saturating_add(read(&feature, missing_permille).unwrap_or_default());
+            }
         }
     }
-    sum.saturating_add(lowest.unwrap_or_default())
+    (
+        sum.saturating_add(lowest.unwrap_or_default()),
+        multiplier_sum,
+    )
 }
 
 pub(super) fn amount(

@@ -539,3 +539,108 @@ fn noncritical_heal_on_entity_died_skips_healing_modifiers() {
     });
     assert_eq!(emit_amount(Some(&died)), 300);
 }
+
+#[test]
+fn injury_burn_and_cure_up_apply_in_exact_truncation_order_and_suppress_zero_heals() {
+    use crate::engine::{runtime::determinism::RoundDeterminism, skill::action::SkillModifiers};
+
+    crate::test_support::init_config();
+    let build_fight = |target_hp: i32, target_max_hp: i32, buff_ids: &[i32]| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(target_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(target_max_hp),
+                        ..Default::default()
+                    }),
+                    buffs: buff_ids
+                        .iter()
+                        .zip(20..)
+                        .map(|(&buff_id, uid)| BuffInfo {
+                            buff_id: Some(buff_id),
+                            uid: Some(uid),
+                            duration: Some(2),
+                            count: Some(1),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // ep=90002501 / battle=9000303: 726:Burn (-150) + 601#750 (-750) combine additively -> 100 permille.
+    let burn_and_injury =
+        BattleManagers::seeded(&build_fight(100_000, 385_422, &[4150001, 22301642]));
+    assert_eq!(
+        super::heal::modified(3_854, 10, 11, &burn_and_injury, &[]),
+        385
+    );
+    let burn_only = BattleManagers::seeded(&build_fight(100_000, 385_422, &[4150001]));
+    assert_eq!(super::heal::modified(3_854, 10, 11, &burn_only, &[]), 3_275);
+
+    // ep=21309 / ep=11320 odd intermediate: 2142 * 1120/1000 = 2399 -> * 500/1000 = 1199 -> * 1650/1000 = 1978.
+    let one_injury = BattleManagers::seeded(&build_fight(10_651, 27_291, &[31200124, 70021]));
+    assert_eq!(
+        super::heal::modified(2_142, 10, 11, &one_injury, &[(AttrId::HealingDone, 120)]),
+        1_978
+    );
+
+    // ep=21304 r2 odd intermediate: 6264 * 1120/1000 = 7015 -> * 500/1000 = 3507 -> * 1220/1000 = 4278.
+    let two_attr_control =
+        BattleManagers::seeded(&build_fight(11_641, 17_513, &[308801312, 70021]));
+    assert_eq!(
+        super::heal::modified(
+            6_264,
+            10,
+            11,
+            &two_attr_control,
+            &[(AttrId::HealingDone, 120)]
+        ),
+        4_278
+    );
+
+    // ep=21304 r1 0-heal suppression: 2x 601#500 (70021 + 5112) + 1011 (+650) -> 0 and no Heal op.
+    let two_injuries_fight = build_fight(4_000, 10_000, &[31200124, 70021, 5112]);
+    let pool = TargetPool::from_fight(&two_injuries_fight);
+    let two_injuries = BattleManagers::seeded(&two_injuries_fight);
+    assert_eq!(super::heal::modified(2_470, 10, 11, &two_injuries, &[]), 0);
+
+    let mut behavior = ParsedBehavior::new(20016, "HealCantCrit", vec![0, 101, 247]);
+    behavior.config_effect = 20016;
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 11,
+            active_skill_id: 31250144,
+            transfer_count: 1,
+            event: None,
+            managers: &two_injuries,
+            pool: &pool,
+            determinism: &mut RoundDeterminism::default(),
+            modifiers: &mut SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &behavior,
+    )
+    .unwrap();
+    assert!(
+        ops.is_empty(),
+        "expected 0-amount heal to emit no ops, got {ops:?}"
+    );
+}

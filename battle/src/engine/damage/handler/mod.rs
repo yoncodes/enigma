@@ -104,14 +104,17 @@ pub(crate) fn leech(
     attack_rate: i32,
     hit_amount: i32,
 ) -> crate::engine::manager::hp::HpLeech {
-    let efficacy = 1000_i32
-        .saturating_add(heal::healing_taken_delta(source_uid, managers))
+    let (healing_taken_delta, cure_up_delta) = heal::healing_taken_terms(source_uid, managers);
+    let base_healing_taken = 1000_i32
+        .saturating_add(healing_taken_delta)
         .saturating_sub(
             managers
                 .buff
                 .buff_act_scalar(source_uid, BuffActKind::InjuryAbsorb),
         )
         .max(0);
+    let cure_up = 1000_i32.saturating_add(cure_up_delta).max(0);
+    let efficacy = crate::engine::damage::scale_permille(base_healing_taken, cure_up);
     crate::engine::manager::hp::HpLeech {
         rate: leech_rate(managers, source_uid, attack_rate),
         efficacy,
