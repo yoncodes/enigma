@@ -305,8 +305,14 @@ fn scheduled_poison_settles_death_immediately_and_skips_remaining_dots() {
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30980151], []);
     let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_hidden_crits(31420000, 10, [false]);
-    determinism.enqueue_hidden_crits(31040001, 10, [false]);
+    determinism.enqueue_scheduled_dot_crits([
+        ((30980151, 10, -1), false),
+        ((30980151, 10, -1), false),
+        ((30980151, 10, -1), true),
+    ]);
+    // Round-end 803:Poison hidden crits must remain untouched by 60073 scheduled ticks.
+    determinism.enqueue_hidden_crits(31420000, 10, [true]);
+    determinism.enqueue_hidden_crits(31040001, 10, [true]);
     determinism.enqueue_hidden_crits(31040005, 10, [true]);
 
     let result = crate::engine::runtime::drain::run_setup_stage(
@@ -347,7 +353,11 @@ fn scheduled_poison_settles_death_immediately_and_skips_remaining_dots() {
         managers.buff.snapshot(-1, buff_uids[2]).unwrap().duration,
         Some(2)
     );
-    // Skipped Dot 2 must not consume its queued crit roll.
+    // Skipped Dot 2 must not consume its queued scheduled-DoT crit roll, and 60073 must
+    // leave RoundEnd 803:Poison hidden crit queues completely untouched.
+    assert!(determinism.roll_scheduled_dot_crit(30980151, 10, -1, 0));
+    assert!(determinism.roll_hidden_crit(31420000, 10, -1, 0));
+    assert!(determinism.roll_hidden_crit(31040001, 10, -1, 0));
     assert!(determinism.roll_hidden_crit(31040005, 10, -1, 0));
 
     fn find_skill_frame<'a>(

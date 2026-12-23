@@ -132,13 +132,13 @@ pub(in crate::engine) fn expand_scheduled_dot(
             match tick.kind {
                 ScheduledDotKind::Poison => {
                     let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) =
-                        buff_act::damage_over_time::damage_rule_op(
+                        buff_act::damage_over_time::scheduled_damage_rule_op(
                             managers,
                             pool,
                             catalog,
                             determinism,
                             &tick.dot,
-                            false,
+                            tick.cast,
                         )
                     else {
                         return Vec::new();
@@ -157,12 +157,13 @@ pub(in crate::engine) fn expand_scheduled_dot(
                     ops.push(damage_op(damage));
                 }
                 ScheduledDotKind::DeadlyPoison => {
-                    let Some(settlement) = buff_act::deadly_poison::triggered_settlement(
+                    let Some(settlement) = buff_act::deadly_poison::scheduled_settlement(
                         managers,
                         pool,
                         catalog,
                         determinism,
                         &tick.dot,
+                        tick.cast,
                     ) else {
                         return Vec::new();
                     };

@@ -144,6 +144,59 @@ pub(crate) fn damage_rule_op(
     subscriber: &BuffActSubscriber,
     remaining_duration: bool,
 ) -> Option<RuleOp> {
+    damage_rule_op_with_crit(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        remaining_duration,
+        |determinism, source_uid, chance| {
+            determinism.roll_hidden_crit(
+                subscriber.buff_id,
+                source_uid,
+                subscriber.owner_uid,
+                chance,
+            )
+        },
+    )
+}
+
+pub(crate) fn scheduled_damage_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    cast_skill_id: i32,
+) -> Option<RuleOp> {
+    damage_rule_op_with_crit(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        false,
+        |determinism, source_uid, chance| {
+            determinism.roll_scheduled_dot_crit(
+                cast_skill_id,
+                source_uid,
+                subscriber.owner_uid,
+                chance,
+            )
+        },
+    )
+}
+
+fn damage_rule_op_with_crit(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    remaining_duration: bool,
+    roll_crit: impl FnOnce(&mut RoundDeterminism, i64, i32) -> bool,
+) -> Option<RuleOp> {
     let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
     if !subscriber.owner_alive {
         return None;
@@ -216,10 +269,9 @@ pub(crate) fn damage_rule_op(
     };
     let is_crit = matches!(kind, DamageOverTimeKind::Poison)
         && poison_can_crit(managers, pool, source_uid)
-        && determinism.roll_hidden_crit(
-            subscriber.buff_id,
+        && roll_crit(
+            determinism,
             source_uid,
-            subscriber.owner_uid,
             damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers, &[]),
         );
     let crit_multiplier = if is_crit {

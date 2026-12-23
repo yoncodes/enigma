@@ -147,6 +147,27 @@ pub(in crate::engine::skill) fn triggered_settlement(
     periodic_settlement(managers, pool, catalog, determinism, subscriber, critical)
 }
 
+pub(in crate::engine::skill) fn scheduled_settlement(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    cast_skill_id: i32,
+) -> Option<Vec<RuleOp>> {
+    let source = subscriber.source_uid;
+    let target = subscriber.owner_uid;
+    let critical = (poison_can_crit(managers, pool, source)
+        && determinism.roll_scheduled_dot_crit(
+            cast_skill_id,
+            source,
+            target,
+            crit_chance(source, target, pool, managers, &[]),
+        ))
+    .then(|| crit_damage_multiplier(source, target, pool, managers));
+    periodic_settlement(managers, pool, catalog, determinism, subscriber, critical)
+}
+
 fn periodic_settlement(
     managers: &BattleManagers,
     pool: &TargetPool,

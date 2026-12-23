@@ -30,6 +30,7 @@ mod random_grant_target;
 mod refill_conversion;
 mod ritual_echo;
 mod round_end_ultimate;
+mod scheduled_dot_crit;
 mod shell_moxie;
 mod shown_cast_rolls;
 mod status_grant;
@@ -228,6 +229,7 @@ pub fn seed_action_determinism(
     runtime.seed_crits(hidden, additional, indirect_heals);
     runtime
         .seed_periodic_origin_crits(periodic_origin_crit::choices(config::configs::get(), round));
+    runtime.seed_scheduled_dot_crits(scheduled_dot_crit::choices(round));
 }
 
 fn confused_target_choices(round: &FightRound) -> Vec<ConfusedTargetChoice> {
