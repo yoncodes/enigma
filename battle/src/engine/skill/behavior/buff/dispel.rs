@@ -362,7 +362,7 @@ pub(super) fn dispel_commands(
             BuffCommand::Remove(BuffRemove {
                 origin,
                 target_uid,
-                selector: BuffRemoveSelector::ExactId(buff_id),
+                selector: BuffRemoveSelector::IdOrType(buff_id),
             })
         })
         .collect::<Vec<_>>();

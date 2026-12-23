@@ -194,7 +194,7 @@ fn purify1_commits_removals_in_configured_status_order() {
 }
 
 #[test]
-fn disperse_unknown_status_arguments_are_exact_buff_ids() {
+fn disperse_unknown_status_arguments_match_buff_id_or_type() {
     let behavior = ParsedBehavior::from_spec(
         crate::engine::skill::behavior::classify::BehaviorSpec::new(30009, "Disperse2"),
         vec![9290109],
@@ -207,7 +207,7 @@ fn disperse_unknown_status_arguments_are_exact_buff_ids() {
         commands.as_slice(),
         [BuffCommand::Remove(BuffRemove {
             target_uid: 11,
-            selector: BuffRemoveSelector::ExactId(9290109),
+            selector: BuffRemoveSelector::IdOrType(9290109),
             ..
         })]
     ));
@@ -215,6 +215,47 @@ fn disperse_unknown_status_arguments_are_exact_buff_ids() {
         unreachable!();
     };
     assert!(command.origin.key.matches(30009, "Disperse2"));
+}
+
+#[test]
+fn disperse_two_removes_buff_matching_type_id() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-3),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(30251),
+                    uid: Some(1135),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(30009, "Disperse2"),
+        vec![8011],
+        vec!["8011".into()],
+    );
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut commands = dispel_commands(-3, &behavior).unwrap();
+    assert_eq!(commands.len(), 1);
+    let changes = managers.execute_buff(commands.remove(0)).unwrap();
+
+    assert_eq!(
+        changes
+            .change
+            .removed
+            .iter()
+            .map(|change| (change.buff.buff_id, change.buff.uid, change.config_effect))
+            .collect::<Vec<_>>(),
+        vec![(Some(30251), Some(1135), 30009)]
+    );
+    assert!(!managers.buff.has_buff_id(-3, 30251));
 }
 
 #[test]
@@ -233,10 +274,10 @@ fn disperse_configured_buff_keeps_its_exact_registry_identity() {
     );
     let commands = dispel_commands(11, &behavior).unwrap();
     let [BuffCommand::Remove(command)] = commands.as_slice() else {
-        panic!("expected one exact buff removal command");
+        panic!("expected one buff removal command");
     };
     assert_eq!(command.target_uid, 11);
-    assert_eq!(command.selector, BuffRemoveSelector::ExactId(530000111));
+    assert_eq!(command.selector, BuffRemoveSelector::IdOrType(530000111));
     assert!(command.origin.key.matches(30004, "Disperse2"));
 }
 
