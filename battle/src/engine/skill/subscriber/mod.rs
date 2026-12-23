@@ -759,6 +759,10 @@ fn collect_setup_stages(
             && managers.hp.current(entity.uid) > 0
         {
             let source = SkillSource::EnemyArray(*side_uid);
+            let mut insert_at = sources
+                .iter()
+                .position(|skill| skill.source == SkillSource::Passive)
+                .unwrap_or(sources.len());
             for &skill_id in enemy_skills {
                 if sources
                     .iter()
@@ -772,11 +776,15 @@ fn collect_setup_stages(
                     );
                     continue;
                 }
-                sources.push(OwnedSkill {
-                    owner_uid: entity.uid,
-                    skill_id,
-                    source,
-                });
+                sources.insert(
+                    insert_at,
+                    OwnedSkill {
+                        owner_uid: entity.uid,
+                        skill_id,
+                        source,
+                    },
+                );
+                insert_at += 1;
             }
         }
         skills.extend(sources);

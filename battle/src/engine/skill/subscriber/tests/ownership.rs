@@ -613,3 +613,88 @@ fn defender_array_sync_selects_only_exclusive_sources_on_the_action_roster() {
 
     assert_eq!(selected, std::collections::HashSet::from([(-2, 50)]));
 }
+
+#[test]
+fn opposing_array_setup_skills_precede_buff_linked_passives_after_entity_passives() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(crate::engine::fight::versions::FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                passive_skill: vec![103360263],
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(119401200),
+                    from_uid: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .field
+        .execute_command(crate::engine::manager::field::FieldCommand {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: DefinitionKey::new(50019, "AddMagicCircle"),
+            },
+            team: 1,
+            operation: crate::engine::manager::field::FieldOperation::DeployIfAbsent {
+                definition: crate::engine::manager::field::FieldDefinition {
+                    field_id: 22100003,
+                    duration: 3,
+                },
+                create_uid: 10,
+                initial_level: 1,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    let subscribers = for_compiled_setup_stages(
+        &pool,
+        &managers,
+        crate::engine::skill::effect::catalog::global(),
+        &[(SetupStage::RoundStartCondition, 101)],
+        Some(2),
+    )
+    .unwrap();
+    let skill_ids = subscribers
+        .iter()
+        .filter(|subscriber| subscriber.owner_uid == -1)
+        .map(|subscriber| subscriber.skill_id)
+        .collect::<Vec<_>>();
+    let entity_passive = skill_ids
+        .iter()
+        .position(|&id| id == 103360263)
+        .expect("entity passive 103360263 should subscribe");
+    let opposing_array = skill_ids
+        .iter()
+        .position(|&id| id == 30980151)
+        .expect("opposing array skill 30980151 should subscribe");
+    let buff_passive = skill_ids
+        .iter()
+        .position(|&id| id == 119401205)
+        .expect("buff-linked passive 119401205 should subscribe");
+    assert!(
+        entity_passive < opposing_array && opposing_array < buff_passive,
+        "expected EntityPassive (103360263) < EnemyArray (30980151) < Passive (119401205), got {skill_ids:?}"
+    );
+}
