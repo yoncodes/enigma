@@ -2,24 +2,27 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::{
         BattleManagers,
-        buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
+        buff::{
+            BuffCommand, BuffConsume, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSelector,
+            DepletedBuff,
+        },
     },
     skill::{
         action::SkillPhase,
-        buff_act::{command_origin, registry::BuffActKind, subscriber_is_kind},
+        buff_act::{BuffActRuleOp, command_origin, registry::BuffActKind, subscriber_is_kind},
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
         target::TargetPool,
     },
 };
 
-pub fn rule_ops(
+pub fn scoped_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
     determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
-) -> Option<Vec<RuleOp>> {
+) -> Option<Vec<BuffActRuleOp>> {
     if !subscriber_is_kind(subscriber, BuffActKind::AddBuffBoth) {
         return None;
     }
@@ -78,26 +81,41 @@ pub fn rule_ops(
     let grants = (0..layers)
         .flat_map(|_| targets.iter().copied())
         .map(|(target_uid, buff_id)| {
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-                origin,
-                source_uid,
-                target_uid,
-                buff_id,
-                amount: None,
-                occurrences: 1,
-                child_uid_reservations: 0,
-            })))
+            BuffActRuleOp::subscriber_from_owner(RuleOp::Command(BattleCommand::Buff(
+                BuffCommand::Grant(BuffGrant {
+                    origin,
+                    source_uid,
+                    target_uid,
+                    buff_id,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                }),
+            )))
         });
+    let consume = if managers.catalog().buff_has_effect_count(subscriber.buff_id) {
+        BuffCommand::ConsumeCount(BuffConsume {
+            origin,
+            target_uid: subscriber.owner_uid,
+            selector: BuffSelector::Uid(subscriber.buff_uid),
+            amount: 1,
+            depleted: DepletedBuff::Remove,
+        })
+    } else {
+        BuffCommand::Remove(BuffRemove {
+            origin,
+            target_uid: subscriber.owner_uid,
+            selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+        })
+    };
 
     Some(
         grants
-            .chain(std::iter::once(RuleOp::Command(BattleCommand::Buff(
-                BuffCommand::Remove(BuffRemove {
-                    origin,
-                    target_uid: subscriber.owner_uid,
-                    selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-                }),
-            ))))
+            .chain(std::iter::once(
+                BuffActRuleOp::separate_subscriber_from_owner(RuleOp::Command(
+                    BattleCommand::Buff(consume),
+                )),
+            ))
             .collect(),
     )
 }

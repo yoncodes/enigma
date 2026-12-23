@@ -3,6 +3,7 @@ use crate::engine::{
     event::{kind::EventKind, subscription::SubscriptionKey},
     skill::{
         action::{SkillActionEvent, SkillExecutionMode},
+        buff_act::{BuffActFrameScope, BuffActFrameSource},
         rule::DefinitionKey,
     },
 };
@@ -85,7 +86,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         buff_additions: Default::default(),
     });
 
-    let ops = rule_ops(
+    let ops = scoped_rule_ops(
         &managers,
         &pool,
         &mut Default::default(),
@@ -95,8 +96,11 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
     .unwrap();
     let grants = ops
         .iter()
-        .filter_map(|op| match op {
+        .filter_map(|scoped| match &scoped.op {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+                assert_eq!(scoped.scope, BuffActFrameScope::SubscriberFrame);
+                assert_eq!(scoped.source, BuffActFrameSource::Owner);
+                assert!(scoped.group_with_siblings);
                 Some((grant.target_uid, grant.buff_id, grant.amount))
             }
             _ => None,
@@ -116,15 +120,21 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
             (11, 30091111, None)
         ]
     );
+    let consume = ops.last().expect("trailing depletion op");
+    assert_eq!(consume.scope, BuffActFrameScope::SubscriberFrame);
+    assert_eq!(consume.source, BuffActFrameSource::Owner);
+    assert!(!consume.group_with_siblings);
     assert!(matches!(
-        ops.last(),
-        Some(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
-            BuffRemove {
+        consume.op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeCount(
+            BuffConsume {
                 target_uid: 10,
-                selector: BuffRemoveSelector::Uid(22),
+                selector: BuffSelector::Uid(22),
+                amount: 1,
+                depleted: DepletedBuff::Remove,
                 ..
             }
-        ))))
+        )))
     ));
 
     let mut non_attack = event.clone();
@@ -133,7 +143,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
     };
     action.is_attack = false;
     assert!(
-        rule_ops(
+        scoped_rule_ops(
             &managers,
             &pool,
             &mut Default::default(),
@@ -150,7 +160,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
     };
     action.source_uid = 11;
     assert!(
-        rule_ops(
+        scoped_rule_ops(
             &managers,
             &pool,
             &mut Default::default(),
@@ -167,7 +177,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
     };
     action.phase = SkillPhase::AfterHit;
     assert!(
-        rule_ops(
+        scoped_rule_ops(
             &managers,
             &pool,
             &mut Default::default(),
@@ -178,12 +188,21 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         .is_empty()
     );
 
-    for op in ops {
-        let RuleOp::Command(BattleCommand::Buff(command)) = op else {
+    let mut removal = None;
+    for scoped in ops {
+        let RuleOp::Command(BattleCommand::Buff(command)) = scoped.op else {
             panic!("Duality Potion should emit buff commands");
         };
-        managers.execute_buff(command).unwrap();
+        let changes = managers.execute_buff(command).unwrap();
+        if let Some(removed) = changes.change.removed.into_iter().next() {
+            removal = Some(removed);
+        }
     }
+    let removed = removal.expect("depleting count removes Duality Potion");
+    assert_eq!(removed.buff.uid, Some(22));
+    assert_eq!(removed.buff.layer, Some(2));
+    assert_eq!(removed.buff.count, Some(0));
+    assert_eq!(removed.config_effect, 0);
     for target_uid in [-2, -3] {
         assert_eq!(
             managers

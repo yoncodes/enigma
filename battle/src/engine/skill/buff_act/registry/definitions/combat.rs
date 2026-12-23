@@ -236,7 +236,7 @@ buff_act_definitions! {
         supports: |args| matches!(args, [skill_id, _, _, pairs @ ..]
             if *skill_id > 0 && pairs.len() >= 2 && pairs.len() % 2 == 0), references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(862, "PaperCircleContinueChannel"), &[EffectType::None as i32]));
     (850, "AddBuffBoth") => AddBuffBoth,
-        runtime: |context| buff_act::add_buff_both::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::add_buff_both::scoped_rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |args| matches!(args, [enemy_buff_id, ally_target, ally_buff_id]
             if *enemy_buff_id > 0 && *ally_target > 0 && *ally_buff_id > 0), wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(850, "AddBuffBoth"), &[EffectType::None as i32]));
     (845, "UseCardFixExPoint") => UseCardFixExPoint,
