@@ -257,6 +257,56 @@ fn reality_attack_routes_the_grant_without_resubscribing_the_modifier() {
 }
 
 #[test]
+fn incoming_buff_id_condition_routes_add_buff_on_incoming_attack_and_qualifies_be_attacked() {
+    init_config();
+
+    let db = config::configs::get();
+    let morgan = db.skill_effect.get(119401141).unwrap();
+    let grant = BehaviorSpec::new(1, "AddBuff");
+    let modifier = BehaviorSpec::new(10004, "AttrFix");
+    let morgan_route =
+        ConditionRoute::compile_for_behavior(&parse_conditions(db, &morgan.condition1), &grant)
+            .unwrap();
+    assert_eq!(
+        morgan_route.branches[0].subscriptions(),
+        [ConditionTrigger {
+            key: DefinitionKey::new(19204, "HasBuffId"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }]
+    );
+    let definition =
+        crate::engine::skill::condition::registry::find_key(19204, "HasBuffId").unwrap();
+    assert_eq!(
+        definition.skill_action_observer,
+        crate::engine::skill::condition::registry::SkillActionObserver::AttackTarget
+    );
+    assert!(definition.dependencies.is_empty());
+
+    let shield_guard = db.skill_effect.get(106320201).unwrap();
+    let modifier_route = ConditionRoute::compile_for_behavior(
+        &parse_conditions(db, &shield_guard.condition2),
+        &modifier,
+    )
+    .unwrap();
+    assert!(modifier_route.branches[0].subscriptions().is_empty());
+
+    let compound_grant = ConditionRoute::compile_for_behavior(
+        &parse_conditions(db, &shield_guard.condition3),
+        &grant,
+    )
+    .unwrap();
+    assert_eq!(
+        compound_grant.branches[0].subscriptions(),
+        [ConditionTrigger {
+            key: DefinitionKey::new(22204, "BeAttacked"),
+            event: EventKind::TargetAttacked,
+            phase: None,
+        }]
+    );
+}
+
+#[test]
 fn mirror_rule_compounds_keep_one_exact_driver() {
     init_config();
 

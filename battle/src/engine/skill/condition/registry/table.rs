@@ -94,7 +94,8 @@ condition_definitions! {
     [19107] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::ActionQueueCommitted, None));
     [19021] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
     [19201] "HasBuffId" => buff::buff_present, uses_active_skill_targets(actions_only(reads_psychube_target_at_action_start(filters_behavior_targets(predicate(&[EventKind::BuffChanged])))));
-    [19202, 19204] "HasBuffId" => buff::buff_present, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
+    [19202] "HasBuffId" => buff::buff_present, incoming_attack_modifier(filters_behavior_targets(predicate(&[EventKind::BuffChanged])));
+    [19204] "HasBuffId" => buff::buff_present, qualifies_driver(behavior_trigger(incoming_attack_modifier(attack_target_observes(filters_behavior_targets(predicate(&[])))), DefinitionKey::new(1, "AddBuff"), EventKind::SkillAction, SkillPhase::Immediate), DefinitionKey::new(22204, "BeAttacked"));
     [19205] "HasBuffId" => buff::exact_buff_present, filters_behavior_targets(predicate(&[]));
     [19203, 19901] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
     [192032] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
