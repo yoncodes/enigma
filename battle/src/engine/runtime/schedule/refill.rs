@@ -325,7 +325,7 @@ fn run_card_refill(
             .flatten()
             .copied()
             .collect::<Vec<_>>();
-        let composed_count = composed_owners.len();
+        let has_composed = !composed_owners.is_empty();
         append_round_phase(&mut result, refill);
         let reward_owners = composed_owners
             .into_iter()
@@ -344,12 +344,9 @@ fn run_card_refill(
                 reward_owners,
             )?,
         );
-        if composed_count != 0 {
+        if has_composed {
             let mut cues = DrainResult::default();
-            push_cues(
-                &mut cues.frames,
-                std::iter::repeat_n(RoundCue::CardsCompose { team_type }, composed_count),
-            );
+            push_cues(&mut cues.frames, [RoundCue::CardsCompose { team_type }]);
             append_round_phase(&mut result, cues);
         }
     }

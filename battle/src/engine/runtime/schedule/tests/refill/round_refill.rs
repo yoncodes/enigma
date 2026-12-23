@@ -1211,3 +1211,69 @@ fn round_start_deals_ready_exempt_ultimate_before_ordinary_draw() {
     assert_eq!(skills(managers.card.refilled()), vec![31402141, 31402111]);
     assert_eq!(managers.card.deck_num(), 0);
 }
+
+#[test]
+fn chained_refill_composition_emits_one_compose_cue_and_grants_moxie_per_merge() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                skill_group1: vec![100, 101, 102],
+                skill_group2: vec![200, 201, 202],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let card = |skill_id| CardInfo {
+        uid: Some(10),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![card(101), card(100)],
+            draw_pile: vec![card(100), card(200), card(201)],
+            deck_num: 10,
+        }))
+        .unwrap();
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_card_draws(vec![card(100), card(200), card(201)]);
+
+    let result = run_round_refill(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        TargetContext::default(),
+        3,
+        1,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(10), 2);
+    assert_eq!(
+        managers
+            .card
+            .hand()
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![102, 200, 201]
+    );
+    let compose = sonettobuf::effect_type_enum::EffectType::Cardscompose as i32;
+    let compose_count = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter(|effect| effect.effect_type == Some(compose))
+        .count();
+    assert_eq!(compose_count, 1);
+}
