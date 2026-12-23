@@ -111,6 +111,8 @@ pub struct RewardSet {
     pub special_blocks: Vec<(i32, i32)>,
     pub antiques: Vec<(i32, i32)>,
     pub insight_items: Vec<(i32, i32)>,
+    pub expire_items: Vec<(i32, i32)>,
+    pub talent_items: Vec<(i32, i32)>,
     pub bp_scores: Vec<(i32, i32)>,
 }
 
@@ -130,6 +132,8 @@ impl RewardSet {
         self.special_blocks.extend(other.special_blocks);
         self.antiques.extend(other.antiques);
         self.insight_items.extend(other.insight_items);
+        self.expire_items.extend(other.expire_items);
+        self.talent_items.extend(other.talent_items);
         self.bp_scores.extend(other.bp_scores);
     }
 
@@ -148,6 +152,8 @@ impl RewardSet {
             && self.special_blocks.is_empty()
             && self.antiques.is_empty()
             && self.insight_items.is_empty()
+            && self.expire_items.is_empty()
+            && self.talent_items.is_empty()
             && self.bp_scores.is_empty()
     }
 
@@ -166,6 +172,8 @@ impl RewardSet {
             &mut self.special_blocks,
             &mut self.antiques,
             &mut self.insight_items,
+            &mut self.expire_items,
+            &mut self.talent_items,
             &mut self.bp_scores,
         ] {
             for (_, count) in rewards {
@@ -196,6 +204,8 @@ impl RewardSet {
             &mut scaled.special_blocks,
             &mut scaled.antiques,
             &mut scaled.insight_items,
+            &mut scaled.expire_items,
+            &mut scaled.talent_items,
             &mut scaled.bp_scores,
         ] {
             for (_, count) in rewards {
@@ -282,6 +292,18 @@ impl RewardSet {
             self.insight_items
                 .iter()
                 .map(|(id, count)| (RewardMaterialType::NewInsight.id(), *id as u32, *count)),
+        );
+        changes.extend(self.expire_items.iter().map(|(id, count)| {
+            (
+                RewardMaterialType::SpecialExpiredItem.id(),
+                *id as u32,
+                *count,
+            )
+        }));
+        changes.extend(
+            self.talent_items
+                .iter()
+                .map(|(id, count)| (RewardMaterialType::TalentItem.id(), *id as u32, *count)),
         );
         changes.extend(
             self.bp_scores
@@ -474,6 +496,8 @@ pub struct AppliedRewards {
     pub power_item_ids: Vec<i32>,
     pub antiques: Vec<AntiqueInfo>,
     pub insight_item_ids: Vec<i32>,
+    pub expire_item_ids: Vec<i32>,
+    pub talent_item_ids: Vec<i32>,
     pub bp_scores: Vec<BpScoreGain>,
     pub room_buildings: Vec<Building>,
     pub block_packages: Vec<BlockPackage>,
@@ -493,6 +517,8 @@ impl AppliedRewards {
         self.power_item_ids.extend(other.power_item_ids);
         self.antiques.extend(other.antiques);
         self.insight_item_ids.extend(other.insight_item_ids);
+        self.expire_item_ids.extend(other.expire_item_ids);
+        self.talent_item_ids.extend(other.talent_item_ids);
         self.bp_scores.extend(other.bp_scores);
         self.room_buildings.extend(other.room_buildings);
         self.block_packages.extend(other.block_packages);

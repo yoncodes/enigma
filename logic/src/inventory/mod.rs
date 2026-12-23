@@ -10,10 +10,10 @@ use database::{
 use sonettobuf::{
     AutoUseExpirePowerItemReply, BuyPowerReply, Currency, CurrencyExchangeNo, EatEquip, Equip,
     EquipBreakReply, EquipDecomposeReply, EquipLockReply, EquipRefineReply, ExchangeDiamondReply,
-    ExchangeSameCurrencyReply, GetBuyPowerInfoReply, GetCurrencyListReply, GetEquipInfoReply,
-    GetItemListReply, InsightItem, Item, M2qEntry, MarkReadSubType21Reply,
-    PopExchangeSameCurrencyReply, PowerItem, UseInsightItemReply, UseItemReply, UsePowerItemInfo,
-    UsePowerItemListReply, UsePowerItemReply,
+    ExchangeSameCurrencyReply, ExpireItem, GetBuyPowerInfoReply, GetCurrencyListReply,
+    GetEquipInfoReply, GetItemListReply, InsightItem, Item, M2qEntry, MarkReadSubType21Reply,
+    PopExchangeSameCurrencyReply, PowerItem, TalentItem, UseInsightItemReply, UseItemReply,
+    UsePowerItemInfo, UsePowerItemListReply, UsePowerItemReply,
 };
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -72,6 +72,8 @@ pub struct ItemChanges {
     pub items: Vec<Item>,
     pub power_items: Vec<PowerItem>,
     pub insight_items: Vec<InsightItem>,
+    pub expire_items: Vec<ExpireItem>,
+    pub talent_items: Vec<TalentItem>,
 }
 
 impl InventoryManager {
@@ -110,10 +112,32 @@ impl InventoryManager {
         power_item_ids: Vec<i32>,
         insight_item_ids: Vec<i32>,
     ) -> Result<ItemChanges, AppError> {
+        self.item_snapshots_all(
+            db,
+            item_ids,
+            power_item_ids,
+            insight_item_ids,
+            Vec::new(),
+            Vec::new(),
+        )
+        .await
+    }
+
+    pub async fn item_snapshots_all(
+        self,
+        db: &SqlitePool,
+        item_ids: Vec<u32>,
+        power_item_ids: Vec<i32>,
+        insight_item_ids: Vec<i32>,
+        expire_item_ids: Vec<i32>,
+        talent_item_ids: Vec<i32>,
+    ) -> Result<ItemChanges, AppError> {
         let mut changes = ItemChanges {
             items: Vec::new(),
             power_items: Vec::new(),
             insight_items: Vec::new(),
+            expire_items: Vec::new(),
+            talent_items: Vec::new(),
         };
         let mut seen_items = std::collections::BTreeSet::new();
         for item_id in item_ids {
@@ -145,6 +169,28 @@ impl InventoryManager {
             changes
                 .insight_items
                 .extend(insight_items.into_iter().map(InsightItem::from));
+        }
+        let mut seen_expire = std::collections::BTreeSet::new();
+        for item_id in expire_item_ids {
+            if !seen_expire.insert(item_id) {
+                continue;
+            }
+            let expire_items =
+                items::get_expire_items_by_item_id(db, self.player_id, item_id).await?;
+            changes
+                .expire_items
+                .extend(expire_items.into_iter().map(ExpireItem::from));
+        }
+        let mut seen_talent = std::collections::BTreeSet::new();
+        for item_id in talent_item_ids {
+            if !seen_talent.insert(item_id) {
+                continue;
+            }
+            let talent_items =
+                items::get_talent_items_by_item_id(db, self.player_id, item_id).await?;
+            changes
+                .talent_items
+                .extend(talent_items.into_iter().map(TalentItem::from));
         }
         Ok(changes)
     }

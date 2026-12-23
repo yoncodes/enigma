@@ -888,3 +888,74 @@ async fn cocoon_of_myths_37_unlocks_and_maxes_euphoria_and_converts_when_maxed()
     assert_eq!(hero_3052.record.destiny_stone, 305201);
     assert!(hero_3052.destiny_stone_unlocks.contains(&305201));
 }
+
+#[tokio::test]
+async fn expire_and_talent_items_grant_stack_list_and_snapshot() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (32, 'expire-talent', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let reward_mgr = crate::reward::RewardManager::new(32);
+    let first = reward_mgr
+        .apply(
+            &pool,
+            crate::reward::parse("29#2929001#1|31#490001#1|31#490002#2"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.expire_item_ids, vec![2929001]);
+    assert_eq!(first.talent_item_ids, vec![490001, 490002]);
+
+    // Second grant in same week stacks onto the same expire_items row (quantity -> 2).
+    let second = reward_mgr
+        .apply(&pool, crate::reward::parse("29#2929001#1"))
+        .await
+        .unwrap();
+    assert_eq!(second.expire_item_ids, vec![2929001]);
+
+    let inv = super::InventoryManager::new(32);
+    let list = inv.item_list(&pool).await.unwrap();
+    assert_eq!(list.expire_items.len(), 1);
+    assert_eq!(list.expire_items[0].item_id, Some(2929001));
+    assert_eq!(list.expire_items[0].quantity, Some(2));
+    assert!(list.expire_items[0].expire_time.unwrap_or_default() > 0);
+
+    assert_eq!(list.talent_items.len(), 2);
+    assert!(
+        list.talent_items
+            .iter()
+            .any(|item| item.talent_item_id == Some(490001)
+                && item.quantity == Some(1)
+                && item.expire_time.unwrap_or_default() > 0)
+    );
+    assert!(
+        list.talent_items
+            .iter()
+            .any(|item| item.talent_item_id == Some(490002)
+                && item.quantity == Some(2)
+                && item.expire_time == Some(0))
+    );
+
+    let snapshot = inv
+        .item_snapshots_all(
+            &pool,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![2929001],
+            vec![490001],
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.expire_items.len(), 1);
+    assert_eq!(snapshot.expire_items[0].quantity, Some(2));
+    assert_eq!(snapshot.talent_items.len(), 1);
+    assert_eq!(snapshot.talent_items[0].talent_item_id, Some(490001));
+}

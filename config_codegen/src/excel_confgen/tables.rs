@@ -29,6 +29,8 @@ pub const FILTER_TABLES: &[&str] = &[
     "item",
     "power_item",
     "insight_item",
+    "specialexpired_item",
+    "talent_upgrade_item",
     "guide",
     "guide_step",
     "teaching_card",

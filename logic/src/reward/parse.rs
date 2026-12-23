@@ -44,6 +44,12 @@ pub fn parse(value: &str) -> RewardSet {
             Some(RewardMaterialType::NewInsight) => {
                 rewards.insight_items.push((fields[1], fields[2]));
             }
+            Some(RewardMaterialType::SpecialExpiredItem) => {
+                rewards.expire_items.push((fields[1], fields[2]));
+            }
+            Some(RewardMaterialType::TalentItem) => {
+                rewards.talent_items.push((fields[1], fields[2]));
+            }
             Some(RewardMaterialType::Bp) => rewards.bp_scores.push((fields[1], fields[2])),
             Some(_) | None => {}
         }
@@ -86,6 +92,8 @@ pub fn parse_strict(value: &str) -> Result<RewardSet, AppError> {
                         | RewardMaterialType::SpecialBlock
                         | RewardMaterialType::Antique
                         | RewardMaterialType::NewInsight
+                        | RewardMaterialType::SpecialExpiredItem
+                        | RewardMaterialType::TalentItem
                         | RewardMaterialType::Bp
                 )
             )
@@ -387,6 +395,12 @@ fn collect_reward_group_row(
         Some(RewardMaterialType::Antique) => rewards.antiques.push((row.material_id, count)),
         Some(RewardMaterialType::NewInsight) => {
             rewards.insight_items.push((row.material_id, count));
+        }
+        Some(RewardMaterialType::SpecialExpiredItem) => {
+            rewards.expire_items.push((row.material_id, count));
+        }
+        Some(RewardMaterialType::TalentItem) => {
+            rewards.talent_items.push((row.material_id, count));
         }
         Some(RewardMaterialType::Bp) => rewards.bp_scores.push((row.material_id, count)),
         Some(_) | None => {}

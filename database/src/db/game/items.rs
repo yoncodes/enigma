@@ -1,4 +1,4 @@
-use crate::models::game::items::{InsightItem, Item, PowerItem};
+use crate::models::game::items::{ExpireItem, InsightItem, Item, PowerItem, TalentItem};
 use common::time::ServerTime;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
@@ -611,6 +611,202 @@ pub async fn get_insight_items_by_item_id(
     .bind(item_id as i64)
     .fetch_all(pool)
     .await
+}
+
+fn special_expired_item_expire_time(item_id: i32, now_ms: i64) -> i32 {
+    let Some(row) = config::configs::get().specialexpired_item.get(item_id) else {
+        return 0;
+    };
+    let value = row.expire_time.trim();
+    match row.expire_type {
+        1 => {
+            let weeks = value.parse::<i64>().unwrap_or(1).max(1);
+            let next_week = i64::from(ServerTime::next_weekly_refresh_sec(now_ms));
+            (next_week + (weeks - 1) * 7 * 86_400).min(i64::from(i32::MAX)) as i32
+        }
+        2 => {
+            let hours = value.parse::<i64>().unwrap_or(0).max(0);
+            if hours == 0 {
+                0
+            } else {
+                ((now_ms / 1000) + hours * 3600).min(i64::from(i32::MAX)) as i32
+            }
+        }
+        _ => ServerTime::config_datetime_sec(value).unwrap_or(0),
+    }
+}
+
+pub async fn get_all_expire_items(
+    pool: &SqlitePool,
+    user_id: i64,
+) -> sqlx::Result<Vec<ExpireItem>> {
+    let now_sec = ServerTime::now_sec_i32();
+    sqlx::query_as(
+        "SELECT uid, user_id, item_id, quantity, expire_time
+         FROM expire_items
+         WHERE user_id = ? AND quantity > 0 AND (expire_time = 0 OR expire_time > ?)
+         ORDER BY expire_time ASC, uid ASC",
+    )
+    .bind(user_id)
+    .bind(now_sec)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn get_expire_items_by_item_id(
+    pool: &SqlitePool,
+    user_id: i64,
+    item_id: i32,
+) -> sqlx::Result<Vec<ExpireItem>> {
+    let now_sec = ServerTime::now_sec_i32();
+    sqlx::query_as(
+        "SELECT uid, user_id, item_id, quantity, expire_time
+         FROM expire_items
+         WHERE user_id = ? AND item_id = ? AND quantity > 0 AND (expire_time = 0 OR expire_time > ?)
+         ORDER BY expire_time ASC, uid ASC",
+    )
+    .bind(user_id)
+    .bind(item_id as i64)
+    .bind(now_sec)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn add_expire_items_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    expire_items: &[(i32, i32)],
+) -> sqlx::Result<Vec<i32>> {
+    let now_ms = ServerTime::now_ms();
+    let mut changed = Vec::new();
+    for &(item_id, amount) in expire_items {
+        if amount <= 0 {
+            continue;
+        }
+        let expire_time = special_expired_item_expire_time(item_id, now_ms);
+        let existing_uid: Option<i64> = sqlx::query_scalar(
+            "SELECT uid FROM expire_items
+             WHERE user_id = ? AND item_id = ? AND expire_time = ?
+             ORDER BY uid ASC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(item_id as i64)
+        .bind(expire_time)
+        .fetch_optional(&mut **tx)
+        .await?;
+
+        if let Some(uid) = existing_uid {
+            sqlx::query("UPDATE expire_items SET quantity = quantity + ? WHERE uid = ?")
+                .bind(amount)
+                .bind(uid)
+                .execute(&mut **tx)
+                .await?;
+        } else {
+            sqlx::query(
+                "INSERT INTO expire_items (user_id, item_id, quantity, expire_time)
+                 VALUES (?, ?, ?, ?)",
+            )
+            .bind(user_id)
+            .bind(item_id as i64)
+            .bind(amount)
+            .bind(expire_time)
+            .execute(&mut **tx)
+            .await?;
+        }
+        changed.push(item_id);
+    }
+    Ok(changed)
+}
+
+pub async fn get_all_talent_items(
+    pool: &SqlitePool,
+    user_id: i64,
+) -> sqlx::Result<Vec<TalentItem>> {
+    let now_sec = ServerTime::now_sec_i32();
+    sqlx::query_as(
+        "SELECT uid, user_id, talent_item_id, quantity, expire_time
+         FROM talent_items
+         WHERE user_id = ? AND quantity > 0 AND (expire_time = 0 OR expire_time > ?)
+         ORDER BY expire_time ASC, uid ASC",
+    )
+    .bind(user_id)
+    .bind(now_sec)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn get_talent_items_by_item_id(
+    pool: &SqlitePool,
+    user_id: i64,
+    talent_item_id: i32,
+) -> sqlx::Result<Vec<TalentItem>> {
+    let now_sec = ServerTime::now_sec_i32();
+    sqlx::query_as(
+        "SELECT uid, user_id, talent_item_id, quantity, expire_time
+         FROM talent_items
+         WHERE user_id = ? AND talent_item_id = ? AND quantity > 0 AND (expire_time = 0 OR expire_time > ?)
+         ORDER BY expire_time ASC, uid ASC",
+    )
+    .bind(user_id)
+    .bind(talent_item_id)
+    .bind(now_sec)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn add_talent_items_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    talent_items: &[(i32, i32)],
+) -> sqlx::Result<Vec<i32>> {
+    let now_sec = ServerTime::now_ms() / 1000;
+    let mut changed = Vec::new();
+    for &(talent_item_id, amount) in talent_items {
+        if amount <= 0 {
+            continue;
+        }
+        let expire_time = config::configs::get()
+            .talent_upgrade_item
+            .get(talent_item_id)
+            .map_or(0, |row| {
+                if row.expire_seconds > 0 {
+                    (now_sec + i64::from(row.expire_seconds)).min(i64::from(i32::MAX)) as i32
+                } else {
+                    0
+                }
+            });
+        let existing_uid: Option<i64> = sqlx::query_scalar(
+            "SELECT uid FROM talent_items
+             WHERE user_id = ? AND talent_item_id = ? AND expire_time = ?
+             ORDER BY uid ASC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(talent_item_id)
+        .bind(expire_time)
+        .fetch_optional(&mut **tx)
+        .await?;
+
+        if let Some(uid) = existing_uid {
+            sqlx::query("UPDATE talent_items SET quantity = quantity + ? WHERE uid = ?")
+                .bind(amount)
+                .bind(uid)
+                .execute(&mut **tx)
+                .await?;
+        } else {
+            sqlx::query(
+                "INSERT INTO talent_items (user_id, talent_item_id, quantity, expire_time)
+                 VALUES (?, ?, ?, ?)",
+            )
+            .bind(user_id)
+            .bind(talent_item_id)
+            .bind(amount)
+            .bind(expire_time)
+            .execute(&mut **tx)
+            .await?;
+        }
+        changed.push(talent_item_id);
+    }
+    Ok(changed)
 }
 
 pub async fn insert_insight_item(pool: &SqlitePool, item: &InsightItem) -> sqlx::Result<i64> {

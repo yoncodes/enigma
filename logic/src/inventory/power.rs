@@ -48,8 +48,16 @@ pub(super) async fn item_list(
             .into_iter()
             .map(Into::into)
             .collect(),
-        expire_items: Vec::new(),
-        talent_items: Vec::new(),
+        expire_items: super::items::get_all_expire_items(db, player_id)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        talent_items: super::items::get_all_talent_items(db, player_id)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
     })
 }
 

@@ -329,6 +329,8 @@ pub mod hero_upgrade;
 pub mod hero_upgrade_breaklevel;
 pub mod hero_upgrade_options;
 pub mod insight_item;
+pub mod specialexpired_item;
+pub mod talent_upgrade_item;
 pub mod instruction_level;
 pub mod instruction_topic;
 pub mod investigate_clue;
@@ -850,6 +852,8 @@ pub struct GameDB {
     pub hero_upgrade_breaklevel: hero_upgrade_breaklevel::HeroUpgradeBreaklevelTable,
     pub hero_upgrade_options: hero_upgrade_options::HeroUpgradeOptionsTable,
     pub insight_item: insight_item::InsightItemTable,
+    pub specialexpired_item: specialexpired_item::SpecialexpiredItemTable,
+    pub talent_upgrade_item: talent_upgrade_item::TalentUpgradeItemTable,
     pub instruction_level: instruction_level::InstructionLevelTable,
     pub instruction_topic: instruction_topic::InstructionTopicTable,
     pub investigate_clue: investigate_clue::InvestigateClueTable,
@@ -2031,6 +2035,12 @@ impl GameDB {
         let insight_item = insight_item::InsightItemTable::load(
             &format!("{}/insight_item.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load insight_item.json: {}", e))?;
+        let specialexpired_item = specialexpired_item::SpecialexpiredItemTable::load(
+            &format!("{}/specialexpired_item.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load specialexpired_item.json: {}", e))?;
+        let talent_upgrade_item = talent_upgrade_item::TalentUpgradeItemTable::load(
+            &format!("{}/talent_upgrade_item.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load talent_upgrade_item.json: {}", e))?;
         let instruction_level = instruction_level::InstructionLevelTable::load(
             &format!("{}/instruction_level.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load instruction_level.json: {}", e))?;
@@ -2928,6 +2938,8 @@ impl GameDB {
             hero_upgrade_breaklevel,
             hero_upgrade_options,
             insight_item,
+            specialexpired_item,
+            talent_upgrade_item,
             instruction_level,
             instruction_topic,
             investigate_clue,
