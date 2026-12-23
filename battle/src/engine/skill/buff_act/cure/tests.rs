@@ -280,3 +280,92 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         Some(ops) if ops.is_empty()
     ));
 }
+
+#[test]
+fn v7_advanced_cure_round_start_uses_zero_config_effect_and_emits_buff_snapshot() {
+    crate::test_support::init_config();
+    let managers = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        attack: Some(4_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    current_hp: Some(800),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(30091111),
+                        from_uid: Some(10),
+                        duration: Some(2),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let subscriber = BuffActSubscriber {
+        owner_uid: 20,
+        source_uid: 10,
+        buff_uid: 30,
+        buff_id: 30091111,
+        team_type: 1,
+        owner_alive: true,
+        amount: 2,
+        key: SubscriptionKey::new(
+            EventKind::RoundStart,
+            DefinitionKey::new(849, "AdvancedCure"),
+        ),
+        act_type: "AdvancedCure".to_owned(),
+        effect_time: 102,
+        effect_condition: 0,
+        args: vec![2, AttrId::Attack as i32, 500, 400],
+        raw: "849#2#102#500#400".to_owned(),
+    };
+
+    let ops = advanced(&managers, &subscriber, &BattleEvent::RoundStart).unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+                amount: 2_000,
+                config_effect: 0,
+                source_uid: 10,
+                target_uid: 20,
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(HpHeal {
+                amount: 2_000,
+                config_effect: 0,
+                source_uid: 10,
+                target_uid: 20,
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::SetAmount(
+                crate::engine::manager::buff::BuffSetAmount {
+                    target_uid: 20,
+                    buff_uid: 30,
+                    amount: crate::engine::manager::buff::BuffAmount::Layer(2),
+                    ..
+                }
+            )))
+        ]
+    ));
+}
