@@ -50,15 +50,17 @@ impl BehaviorHandler for Handler {
                             display_amount: None,
                         }),
                     }))),
-                    RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-                        origin,
-                        source_uid: context.source_uid,
-                        target_uid: context.target_uid,
-                        buff_id,
-                        amount: None,
-                        occurrences: 1,
-                        child_uid_reservations: 0,
-                    }))),
+                    RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantUsingChildUid(
+                        BuffGrant {
+                            origin,
+                            source_uid: context.source_uid,
+                            target_uid: context.target_uid,
+                            buff_id,
+                            amount: None,
+                            occurrences: 1,
+                            child_uid_reservations: 0,
+                        },
+                    ))),
                 ])
             }
             BehaviorKind::ClearInjuryBankBuffOriginDamage => {

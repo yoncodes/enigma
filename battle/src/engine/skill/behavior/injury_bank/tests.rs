@@ -127,6 +127,81 @@ fn association_pays_its_hp_cost_before_granting_solace() {
 }
 
 #[test]
+fn association_allocates_child_uid_step_for_solace() {
+    crate::test_support::init_config();
+    let skill_id = 30800121;
+    let solace = 30800111;
+    let entity = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    skill_group2: vec![skill_id],
+                    buffs: vec![BuffInfo {
+                        uid: Some(1055),
+                        buff_id: Some(119401204),
+                        from_uid: Some(10),
+                        layer: Some(1),
+                        ..Default::default()
+                    }],
+                    ..entity(10, 1)
+                },
+                entity(11, 2),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(11);
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+    let solace_uid = result
+        .events
+        .iter()
+        .find_map(|event| match event {
+            BattleEvent::BuffAdded(change) if change.buff_id == solace => Some(change.buff_uid),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(solace_uid, 1056);
+}
+
+#[test]
 fn origin_damage_from_injury_bank_applies_genesis_modifiers() {
     use crate::engine::manager::hp::HpCommand;
     use crate::engine::skill::behavior::BehaviorOpContext;
