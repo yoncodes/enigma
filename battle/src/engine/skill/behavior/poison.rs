@@ -41,7 +41,9 @@ impl BehaviorHandler for Handler {
             | BehaviorKind::PoisonConvertToPowerfulPoisonBuff => {
                 convert_poison_ops(&context, behavior)
             }
-            BehaviorKind::ConsumePoisonSettleDeadlyPoison => consume_poison_ops(&context, behavior),
+            BehaviorKind::ConsumePoisonSettleDeadlyPoison => {
+                consume_poison_ops(&mut context, behavior)
+            }
             _ => None,
         }
     }
@@ -124,7 +126,7 @@ fn convert_poison_ops(
 }
 
 fn consume_poison_ops(
-    context: &BehaviorOpContext<'_>,
+    context: &mut BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
 ) -> Option<Vec<RuleOp>> {
     let [limit] = behavior.args.as_slice() else {
@@ -177,6 +179,8 @@ fn consume_poison_ops(
     ops.extend(
         crate::engine::skill::buff_act::deadly_poison::settlement_ops(
             context.managers,
+            context.pool,
+            context.determinism,
             deadly,
             origin,
             consumed,

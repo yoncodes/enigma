@@ -30,6 +30,7 @@ use crate::engine::{
     },
 };
 
+#[derive(Clone, Copy)]
 struct PeriodicDamage {
     genesis: i32,
     poison: i32,
@@ -207,11 +208,43 @@ fn periodic_crit(context: &mut RuntimeContext<'_>) -> Option<i32> {
 
 pub fn settlement_ops(
     managers: &BattleManagers,
+    pool: &TargetPool,
+    determinism: &mut RoundDeterminism,
     feature: &ActiveBuffFeature,
     origin: CommandOrigin,
     times: i32,
 ) -> Option<Vec<RuleOp>> {
-    settle(managers, feature, origin, times, None)
+    if times < 0 {
+        return None;
+    }
+    let source = feature.source_uid;
+    let target = feature.owner_uid;
+    let genesis = genesis_multiplier(managers, source, target, GenesisSource::Periodic);
+    let poison = poison_damage_multiplier(managers, source, target);
+    let can_crit = poison_can_crit(managers, pool, source);
+    let mut ops = Vec::new();
+    for offset in 0..times {
+        let critical = (can_crit
+            && determinism.roll_hidden_crit(
+                feature.buff_id,
+                source,
+                target,
+                crit_chance(source, target, pool, managers, &[]),
+            ))
+        .then(|| crit_damage_multiplier(source, target, pool, managers));
+        ops.extend(settle_one(
+            managers,
+            feature,
+            origin,
+            offset,
+            Some(PeriodicDamage {
+                genesis,
+                poison,
+                critical,
+            }),
+        )?);
+    }
+    Some(ops)
 }
 
 fn settle(
@@ -222,6 +255,29 @@ fn settle(
     periodic: Option<PeriodicDamage>,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || times < 0 {
+        return None;
+    }
+    let mut ops = Vec::new();
+    for offset in 0..times {
+        ops.extend(settle_one(
+            managers,
+            feature,
+            origin,
+            offset,
+            periodic.as_ref().copied(),
+        )?);
+    }
+    Some(ops)
+}
+
+fn settle_one(
+    managers: &BattleManagers,
+    feature: &ActiveBuffFeature,
+    origin: CommandOrigin,
+    offset: i32,
+    periodic: Option<PeriodicDamage>,
+) -> Option<Vec<RuleOp>> {
+    if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || offset < 0 {
         return None;
     }
     let [act_id, base_permille, compound_permille, compound_cap, ..] = feature.values.as_slice()
@@ -249,53 +305,51 @@ fn settle(
         EffectType::Deadlypoisonorigindamage
     };
     let mut ops = Vec::new();
-    for offset in 0..times {
-        let compound = (previous + offset).min(*compound_cap);
-        let input = DeadlyPoisonFormulaInput {
-            source_attack,
-            base_rate: *base_permille,
-            stacks: feature.amount.max(1),
-            compound_count: compound,
-            compound_rate: *compound_permille,
-        };
-        let amount = match &periodic {
-            Some(damage) => damage.amount(input),
-            None => deadly_poison_damage(input),
-        };
-        if amount > 0 {
-            ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                HpLoss {
-                    origin,
-                    source_uid: feature.source_uid,
-                    target_uid: feature.owner_uid,
-                    amount,
-                    config_effect: 0,
-                    hurt: Some(HurtInfoData {
-                        from_uid: feature.source_uid,
-                        is_crit,
-                        career_restraint: false,
-                        reduce_hp: 0,
-                        effect_id: 0,
-                        skill_id: 0,
-                        damage_from: HurtDamageFromType::Buff,
-                        buff_act_id: *act_id,
-                        buff_uid: feature.buff_uid,
-                        hurt_effect_type: effect as i32,
-                        display_amount: None,
-                    }),
-                },
-            ))));
-        }
-        ops.push(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+    let compound = (previous + offset).min(*compound_cap);
+    let input = DeadlyPoisonFormulaInput {
+        source_attack,
+        base_rate: *base_permille,
+        stacks: feature.amount.max(1),
+        compound_count: compound,
+        compound_rate: *compound_permille,
+    };
+    let amount = match &periodic {
+        Some(damage) => damage.amount(input),
+        None => deadly_poison_damage(input),
+    };
+    if amount > 0 {
+        ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
+            HpLoss {
                 origin,
+                source_uid: feature.source_uid,
                 target_uid: feature.owner_uid,
-                buff_uid: feature.buff_uid,
-                act_id: *act_id,
-                delta: 1,
-            }),
-        )));
+                amount,
+                config_effect: 0,
+                hurt: Some(HurtInfoData {
+                    from_uid: feature.source_uid,
+                    is_crit,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 0,
+                    damage_from: HurtDamageFromType::Buff,
+                    buff_act_id: *act_id,
+                    buff_uid: feature.buff_uid,
+                    hurt_effect_type: effect as i32,
+                    display_amount: None,
+                }),
+            },
+        ))));
     }
+    ops.push(RuleOp::Command(BattleCommand::Buff(
+        BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+            origin,
+            target_uid: feature.owner_uid,
+            buff_uid: feature.buff_uid,
+            act_id: *act_id,
+            delta: 1,
+        }),
+    )));
     Some(ops)
 }
 

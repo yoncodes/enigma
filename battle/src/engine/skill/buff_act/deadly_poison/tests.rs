@@ -49,7 +49,10 @@ fn fight() -> Fight {
 #[test]
 fn repeated_settlements_compound_from_the_exact_buff_act_state() {
     crate::test_support::init_config();
-    let managers = BattleManagers::seeded(&fight());
+    let fight = fight();
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
     let feature = managers
         .buff
         .active_features(&managers.hp)
@@ -61,7 +64,7 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
         key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
     };
 
-    let ops = settlement_ops(&managers, &feature, origin, 2).unwrap();
+    let ops = settlement_ops(&managers, &pool, &mut determinism, &feature, origin, 2).unwrap();
 
     assert!(matches!(
         ops.as_slice(),
@@ -83,7 +86,10 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
 #[test]
 fn hag_compounding_restarts_without_removing_the_buff() {
     crate::test_support::init_config();
-    let mut managers = BattleManagers::seeded(&fight());
+    let fight = fight();
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
     let feature = managers
         .buff
         .active_features(&managers.hp)
@@ -94,8 +100,8 @@ fn hag_compounding_restarts_without_removing_the_buff() {
         domain: RuleDomain::Behavior,
         key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
     };
-    let settlement = |managers: &BattleManagers| {
-        let ops = settlement_ops(managers, &feature, origin, 1).unwrap();
+    let mut settlement = |managers: &BattleManagers| {
+        let ops = settlement_ops(managers, &pool, &mut determinism, &feature, origin, 1).unwrap();
         let [
             RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
             RuleOp::Command(BattleCommand::Buff(compound)),
@@ -119,6 +125,74 @@ fn hag_compounding_restarts_without_removing_the_buff() {
             .any(|buff| buff.uid == Some(feature.buff_uid))
     );
     assert_eq!(settlement(&managers).0, 200);
+}
+
+#[test]
+fn consumed_poison_settlement_applies_periodic_genesis_poison_and_crit_modifiers() {
+    crate::test_support::init_config();
+    let mut fight = fight();
+    fight.attacker.as_mut().unwrap().entitys[0]
+        .buffs
+        .push(BuffInfo {
+            uid: Some(31),
+            buff_id: Some(30980142), // Poison-can-crit aura
+            from_uid: Some(10),
+            duration: Some(2),
+            ..Default::default()
+        });
+    fight.defender.as_mut().unwrap().entitys[0]
+        .buffs
+        .push(BuffInfo {
+            uid: Some(32),
+            buff_id: Some(30980121), // +15% RealHurtFix
+            from_uid: Some(10),
+            duration: Some(2),
+            ..Default::default()
+        });
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.attribute.override_ex(
+        10,
+        &HeroExAttribute {
+            cri: Some(1_000),
+            cri_dmg: Some(1_500),
+            ..Default::default()
+        },
+    );
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hidden_crits(31040001, 10, [true, false]);
+    let feature = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .find(|feature| buff_act::is_kind(feature, BuffActKind::DeadlyPoison))
+        .unwrap();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
+    };
+
+    let ops = settlement_ops(&managers, &pool, &mut determinism, &feature, origin, 2).unwrap();
+
+    // Base 200 * 1.15 (Genesis) * 1.5 (Crit) = 345 on offset 0 (crit);
+    // Base 200 * 1.15 (Genesis) = 230, compounded 1.4x = 322 on offset 1 (non-crit).
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(first))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(second))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
+        ] if first.amount == 345
+            && first.hurt.as_ref().is_some_and(|hurt| {
+                hurt.is_crit && hurt.hurt_effect_type == EffectType::Deadlypoisonorigincrit as i32
+            })
+            && second.amount == 322
+            && second.hurt.as_ref().is_some_and(|hurt| {
+                !hurt.is_crit
+                    && hurt.hurt_effect_type == EffectType::Deadlypoisonorigindamage as i32
+            })
+    ));
 }
 
 #[test]
