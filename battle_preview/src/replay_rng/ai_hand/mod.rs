@@ -1,0 +1,974 @@
+use std::collections::{HashMap, HashSet};
+
+use sonettobuf::{
+    CardInfo, Fight, FightEntityInfo, FightRound, FightStep, effect_type_enum::EffectType,
+};
+
+const DEFENDER_HAND_SIZE: usize = 8;
+const MAX_OPENING_ATTEMPTS: usize = 16_000;
+const MAX_REFILL_VISITS: usize = 4_000;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiHandReplayPlan {
+    pub opening_hand: Vec<CardInfo>,
+    pub opening_play_indices: Vec<Option<usize>>,
+    pub rounds: Vec<AiHandRoundPlan>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiHandRoundPlan {
+    pub draws: Vec<CardInfo>,
+    pub next_play_indices: Vec<Option<usize>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct CardKey {
+    uid: i64,
+    skill_id: i32,
+}
+
+#[derive(Debug, Clone)]
+struct RoundTarget {
+    played: Vec<CardKey>,
+    dead_before_ai: Vec<i64>,
+    cleanup_merges: Vec<i64>,
+    sre1_merges: Vec<i64>,
+    dead_after_sre1: Vec<i64>,
+    post_sre_cleanup_merges: Vec<i64>,
+    deck_merges: Vec<i64>,
+    next_ai: Vec<CardKey>,
+    alive_after: HashSet<i64>,
+    terminal: bool,
+}
+
+struct WaveSpec {
+    initial_pool: Vec<CardKey>,
+    initial_uids: HashSet<i64>,
+    pool: Vec<CardKey>,
+    rank_up: HashMap<CardKey, i32>,
+    ultimates: HashSet<CardKey>,
+    all_uids: HashSet<i64>,
+}
+
+pub fn solve(
+    fight: &Fight,
+    start_round: &FightRound,
+    rounds: &[FightRound],
+) -> Option<AiHandReplayPlan> {
+    let initial_defenders: Vec<&FightEntityInfo> = fight
+        .defender
+        .iter()
+        .flat_map(|team| &team.entitys)
+        .collect();
+    if initial_defenders.is_empty() {
+        return None;
+    }
+    let mut wave_rounds = Vec::with_capacity(rounds.len());
+    for round in rounds {
+        if has_wave_change(&round.fight_step) {
+            break;
+        }
+        wave_rounds.push(round);
+    }
+    if wave_rounds.is_empty() {
+        return None;
+    }
+    let mut summoned_defenders = Vec::new();
+    collect_summoned_defenders(&start_round.fight_step, &mut summoned_defenders);
+    for round in &wave_rounds {
+        collect_summoned_defenders(&round.fight_step, &mut summoned_defenders);
+    }
+    let spec = build_wave_spec(&initial_defenders, &summoned_defenders);
+    if spec.initial_pool.is_empty() {
+        return None;
+    }
+    let start_ai = card_keys(&start_round.ai_use_cards);
+    let mut round_targets = Vec::with_capacity(wave_rounds.len());
+    let mut prev_ai = start_ai;
+    for round in wave_rounds {
+        let obs = observe_round(&round.fight_step, &spec.all_uids);
+        let alive_after = round
+            .ex_point_info
+            .iter()
+            .filter_map(|info| {
+                let uid = info.uid?;
+                (spec.all_uids.contains(&uid) && info.current_hp.unwrap_or(0) > 0).then_some(uid)
+            })
+            .collect::<HashSet<_>>();
+        let next_ai = card_keys(&round.ai_use_cards);
+        let terminal = round.is_finish.unwrap_or(false) || next_ai.is_empty();
+        round_targets.push(RoundTarget {
+            played: prev_ai,
+            dead_before_ai: obs.dead_before_ai,
+            cleanup_merges: obs.cleanup_merges,
+            sre1_merges: obs.sre1_merges,
+            dead_after_sre1: obs.dead_after_sre1,
+            post_sre_cleanup_merges: obs.post_sre_cleanup_merges,
+            deck_merges: obs.deck_merges,
+            next_ai: next_ai.clone(),
+            alive_after,
+            terminal,
+        });
+        prev_ai = next_ai;
+    }
+    solve_wave(&spec, &round_targets)
+}
+
+fn collect_summoned_defenders<'a>(steps: &'a [FightStep], out: &mut Vec<&'a FightEntityInfo>) {
+    for step in steps {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(EffectType::Summon as i32)
+                && let Some(entity) = effect.entity.as_ref()
+                && entity.team_type == Some(2)
+            {
+                out.push(entity);
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                collect_summoned_defenders(std::slice::from_ref(nested), out);
+            }
+        }
+    }
+}
+
+fn register_defender_entity(
+    entity: &FightEntityInfo,
+    pool: &mut Vec<CardKey>,
+    rank_up: &mut HashMap<CardKey, i32>,
+    ultimates: &mut HashSet<CardKey>,
+    uids: &mut HashSet<i64>,
+) {
+    let Some(uid) = entity.uid else {
+        return;
+    };
+    uids.insert(uid);
+    for group in [&entity.skill_group1, &entity.skill_group2] {
+        if let Some(&first) = group.first().filter(|&&id| id > 0) {
+            let key = CardKey {
+                uid,
+                skill_id: first,
+            };
+            if !pool.contains(&key) {
+                pool.push(key);
+            }
+        }
+        for pair in group.windows(2) {
+            if pair[0] > 0 && pair[1] > 0 {
+                rank_up.insert(
+                    CardKey {
+                        uid,
+                        skill_id: pair[0],
+                    },
+                    pair[1],
+                );
+            }
+        }
+    }
+    if let Some(ex) = entity.ex_skill.filter(|&id| id > 0) {
+        ultimates.insert(CardKey { uid, skill_id: ex });
+    }
+}
+
+fn build_wave_spec(
+    initial_defenders: &[&FightEntityInfo],
+    summoned_defenders: &[&FightEntityInfo],
+) -> WaveSpec {
+    let mut initial_pool = Vec::new();
+    let mut initial_uids = HashSet::new();
+    let mut rank_up = HashMap::new();
+    let mut ultimates = HashSet::new();
+    for entity in initial_defenders {
+        register_defender_entity(
+            entity,
+            &mut initial_pool,
+            &mut rank_up,
+            &mut ultimates,
+            &mut initial_uids,
+        );
+    }
+    let mut pool = initial_pool.clone();
+    let mut all_uids = initial_uids.clone();
+    for entity in summoned_defenders {
+        register_defender_entity(
+            entity,
+            &mut pool,
+            &mut rank_up,
+            &mut ultimates,
+            &mut all_uids,
+        );
+    }
+    WaveSpec {
+        initial_pool,
+        initial_uids,
+        pool,
+        rank_up,
+        ultimates,
+        all_uids,
+    }
+}
+
+fn card_keys(cards: &[CardInfo]) -> Vec<CardKey> {
+    cards
+        .iter()
+        .filter_map(|card| {
+            Some(CardKey {
+                uid: card.uid?,
+                skill_id: card.skill_id?,
+            })
+        })
+        .collect()
+}
+
+fn card_info(key: CardKey) -> CardInfo {
+    CardInfo {
+        uid: Some(key.uid),
+        skill_id: Some(key.skill_id),
+        ..Default::default()
+    }
+}
+
+fn has_wave_change(steps: &[FightStep]) -> bool {
+    steps.iter().any(|step| {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(EffectType::Newchangewave as i32)
+                || effect
+                    .fight_step
+                    .as_ref()
+                    .is_some_and(|nested| has_wave_change(std::slice::from_ref(nested)))
+        })
+    })
+}
+
+#[derive(Default)]
+struct RoundObservation {
+    dead_before_ai: Vec<i64>,
+    cleanup_merges: Vec<i64>,
+    sre1_merges: Vec<i64>,
+    dead_after_sre1: Vec<i64>,
+    post_sre_cleanup_merges: Vec<i64>,
+    deck_merges: Vec<i64>,
+    in_cleanup_window: bool,
+    in_post_sre_cleanup_window: bool,
+    seen_sre1: bool,
+    seen_clear: bool,
+    seen_post_clear_deck: bool,
+    seen_post_deck_end: bool,
+}
+
+fn is_bare_effect_step(step: &FightStep) -> bool {
+    step.act_type == Some(sonettobuf::fight_step::ActType::Effect as i32)
+        && step.act_id.unwrap_or_default() == 0
+        && step.from_id.unwrap_or_default() == 0
+        && step.to_id.unwrap_or_default() == 0
+}
+
+fn is_bare_ex_point_gain(
+    effect: &sonettobuf::ActEffect,
+    def_uids: &HashSet<i64>,
+) -> Option<(i64, usize)> {
+    if effect.effect_type != Some(EffectType::Expointchange as i32)
+        || effect.config_effect.unwrap_or_default() != 0
+        || effect.buff_act_id.unwrap_or_default() != 0
+    {
+        return None;
+    }
+    let target_id = effect.target_id.unwrap_or_default();
+    let amount = effect.effect_num.unwrap_or_default();
+    (def_uids.contains(&target_id) && amount > 0)
+        .then(|| (target_id, usize::try_from(amount).unwrap_or(0)))
+}
+
+fn collect_removed_defenders(step: &FightStep, def_uids: &HashSet<i64>, removed: &mut Vec<i64>) {
+    for effect in &step.act_effect {
+        if effect.effect_type == Some(EffectType::Removeentitycards as i32) {
+            let target_id = effect.target_id.unwrap_or_default();
+            if def_uids.contains(&target_id) {
+                removed.push(target_id);
+            }
+        }
+        if let Some(nested) = effect.fight_step.as_ref() {
+            collect_removed_defenders(nested, def_uids, removed);
+        }
+    }
+}
+
+fn collect_bare_cleanup_ex_points(
+    step: &FightStep,
+    def_uids: &HashSet<i64>,
+    dead: &HashSet<i64>,
+    out: &mut Vec<i64>,
+) {
+    let bare = is_bare_effect_step(step);
+    for effect in &step.act_effect {
+        if bare
+            && let Some((target_id, count)) = is_bare_ex_point_gain(effect, def_uids)
+            && !dead.contains(&target_id)
+        {
+            out.extend(std::iter::repeat_n(target_id, count));
+        }
+        if let Some(nested) = effect.fight_step.as_ref() {
+            collect_bare_cleanup_ex_points(nested, def_uids, dead, out);
+        }
+    }
+}
+
+fn push_unique_uids(target: &mut Vec<i64>, uids: impl IntoIterator<Item = i64>) {
+    for uid in uids {
+        if !target.contains(&uid) {
+            target.push(uid);
+        }
+    }
+}
+
+fn observe_round(steps: &[FightStep], def_uids: &HashSet<i64>) -> RoundObservation {
+    let mut obs = RoundObservation::default();
+    for step in steps {
+        let bare = is_bare_effect_step(step);
+        if !obs.seen_sre1 {
+            let mut removed = Vec::new();
+            collect_removed_defenders(step, def_uids, &mut removed);
+            if !removed.is_empty() {
+                push_unique_uids(&mut obs.dead_before_ai, removed);
+                obs.in_cleanup_window = true;
+                let dead: HashSet<i64> = obs.dead_before_ai.iter().copied().collect();
+                collect_bare_cleanup_ex_points(step, def_uids, &dead, &mut obs.cleanup_merges);
+                continue;
+            }
+            if obs.in_cleanup_window {
+                let only_bare_ex = bare
+                    && !step.act_effect.is_empty()
+                    && step
+                        .act_effect
+                        .iter()
+                        .all(|effect| is_bare_ex_point_gain(effect, def_uids).is_some());
+                if only_bare_ex {
+                    for effect in &step.act_effect {
+                        if let Some((target_id, count)) = is_bare_ex_point_gain(effect, def_uids)
+                            && !obs.dead_before_ai.contains(&target_id)
+                        {
+                            obs.cleanup_merges
+                                .extend(std::iter::repeat_n(target_id, count));
+                        }
+                    }
+                    continue;
+                }
+                obs.in_cleanup_window = false;
+            }
+        } else if !obs.seen_post_clear_deck {
+            let mut removed = Vec::new();
+            collect_removed_defenders(step, def_uids, &mut removed);
+            if !removed.is_empty() {
+                push_unique_uids(&mut obs.dead_after_sre1, removed);
+                obs.in_post_sre_cleanup_window = true;
+                let dead: HashSet<i64> = obs
+                    .dead_before_ai
+                    .iter()
+                    .chain(&obs.dead_after_sre1)
+                    .copied()
+                    .collect();
+                collect_bare_cleanup_ex_points(
+                    step,
+                    def_uids,
+                    &dead,
+                    &mut obs.post_sre_cleanup_merges,
+                );
+                continue;
+            }
+            if obs.in_post_sre_cleanup_window {
+                let only_bare_ex = bare
+                    && !step.act_effect.is_empty()
+                    && step
+                        .act_effect
+                        .iter()
+                        .all(|effect| is_bare_ex_point_gain(effect, def_uids).is_some());
+                if only_bare_ex {
+                    for effect in &step.act_effect {
+                        if let Some((target_id, count)) = is_bare_ex_point_gain(effect, def_uids)
+                            && !obs.dead_before_ai.contains(&target_id)
+                            && !obs.dead_after_sre1.contains(&target_id)
+                        {
+                            obs.post_sre_cleanup_merges
+                                .extend(std::iter::repeat_n(target_id, count));
+                        }
+                    }
+                    continue;
+                }
+                obs.in_post_sre_cleanup_window = false;
+            }
+        }
+        if obs.seen_post_clear_deck && !obs.seen_post_deck_end {
+            let only_bare_ex = bare
+                && !step.act_effect.is_empty()
+                && step
+                    .act_effect
+                    .iter()
+                    .all(|effect| is_bare_ex_point_gain(effect, def_uids).is_some());
+            if only_bare_ex {
+                for effect in &step.act_effect {
+                    if let Some((target_id, count)) = is_bare_ex_point_gain(effect, def_uids) {
+                        obs.deck_merges
+                            .extend(std::iter::repeat_n(target_id, count));
+                    }
+                }
+                continue;
+            }
+            obs.seen_post_deck_end = true;
+        }
+        for effect in &step.act_effect {
+            let effect_type = effect.effect_type.unwrap_or_default();
+            if effect_type == EffectType::Smallroundend as i32 && effect.effect_num == Some(1) {
+                obs.seen_sre1 = true;
+                obs.in_cleanup_window = false;
+            } else if effect_type == EffectType::Clearuniversalcard as i32 {
+                obs.seen_clear = true;
+            } else if effect_type == EffectType::Carddecknum as i32 && obs.seen_clear {
+                obs.seen_post_clear_deck = true;
+                obs.in_post_sre_cleanup_window = false;
+            } else if bare
+                && obs.seen_sre1
+                && !obs.seen_clear
+                && let Some((target_id, count)) = is_bare_ex_point_gain(effect, def_uids)
+            {
+                obs.sre1_merges
+                    .extend(std::iter::repeat_n(target_id, count));
+            }
+        }
+    }
+    obs
+}
+
+fn compose(
+    hand: &[CardKey],
+    rank_up: &HashMap<CardKey, i32>,
+    alive: &HashSet<i64>,
+) -> (Vec<CardKey>, Vec<i64>) {
+    let mut cards = hand.to_vec();
+    let mut owners = Vec::new();
+    let mut index = 0;
+    while index + 1 < cards.len() {
+        let left = cards[index];
+        if alive.contains(&left.uid)
+            && left == cards[index + 1]
+            && let Some(&next_skill) = rank_up.get(&left)
+        {
+            cards[index] = CardKey {
+                uid: left.uid,
+                skill_id: next_skill,
+            };
+            cards.remove(index + 1);
+            owners.push(left.uid);
+            index = index.saturating_sub(1);
+        } else {
+            index += 1;
+        }
+    }
+    (cards, owners)
+}
+
+fn simulate_cleanup_and_sre1(
+    spec: &WaveSpec,
+    hand: &[CardKey],
+    chosen: &[Option<usize>],
+    round: &RoundTarget,
+    prev_alive: &HashSet<i64>,
+) -> Option<Vec<CardKey>> {
+    let pinned_positions: HashSet<usize> = chosen.iter().flatten().copied().collect();
+    let mut alive_now: HashSet<i64> = prev_alive.clone();
+    let mut slots: Vec<(CardKey, bool)> = hand
+        .iter()
+        .enumerate()
+        .map(|(idx, &card)| (card, pinned_positions.contains(&idx)))
+        .collect();
+    let mut cleanup_merges = Vec::new();
+    for &dead_uid in &round.dead_before_ai {
+        alive_now.remove(&dead_uid);
+        slots.retain(|&(card, pinned)| card.uid != dead_uid || pinned);
+        let (next_slots, merges) = compose_tagged(&slots, &spec.rank_up, &alive_now);
+        slots = next_slots;
+        cleanup_merges.extend(merges);
+    }
+    if cleanup_merges != round.cleanup_merges {
+        return None;
+    }
+    let after_remove: Vec<CardKey> = slots
+        .into_iter()
+        .filter_map(|(card, pinned)| (!pinned && alive_now.contains(&card.uid)).then_some(card))
+        .collect();
+    let (mut post_sre, sre_merges) = compose(&after_remove, &spec.rank_up, &alive_now);
+    if sre_merges != round.sre1_merges {
+        return None;
+    }
+    if !round.dead_after_sre1.is_empty() {
+        let mut post_sre_merges = Vec::new();
+        for &dead_uid in &round.dead_after_sre1 {
+            alive_now.remove(&dead_uid);
+            post_sre.retain(|card| card.uid != dead_uid);
+            let (composed, merges) = compose(&post_sre, &spec.rank_up, &alive_now);
+            post_sre = composed;
+            post_sre_merges.extend(merges);
+        }
+        if post_sre_merges != round.post_sre_cleanup_merges {
+            return None;
+        }
+    }
+    post_sre.retain(|card| round.alive_after.contains(&card.uid));
+    Some(post_sre)
+}
+
+fn compose_tagged(
+    hand: &[(CardKey, bool)],
+    rank_up: &HashMap<CardKey, i32>,
+    alive: &HashSet<i64>,
+) -> (Vec<(CardKey, bool)>, Vec<i64>) {
+    let mut cards = hand.to_vec();
+    let mut owners = Vec::new();
+    let mut index = 0;
+    while index + 1 < cards.len() {
+        let (left, left_pinned) = cards[index];
+        let (right, right_pinned) = cards[index + 1];
+        if alive.contains(&left.uid)
+            && left == right
+            && let Some(&next_skill) = rank_up.get(&left)
+        {
+            cards[index] = (
+                CardKey {
+                    uid: left.uid,
+                    skill_id: next_skill,
+                },
+                left_pinned || right_pinned,
+            );
+            cards.remove(index + 1);
+            owners.push(left.uid);
+            index = index.saturating_sub(1);
+        } else {
+            index += 1;
+        }
+    }
+    (cards, owners)
+}
+
+fn can_satisfy_next_round_merges(
+    spec: &WaveSpec,
+    hand: &[CardKey],
+    next: &RoundTarget,
+    alive_now: &HashSet<i64>,
+) -> bool {
+    let mut choices = Vec::new();
+    collect_play_indices(
+        hand,
+        &next.played,
+        &spec.ultimates,
+        0,
+        &mut Vec::new(),
+        &mut choices,
+    );
+    choices
+        .iter()
+        .any(|chosen| simulate_cleanup_and_sre1(spec, hand, chosen, next, alive_now).is_some())
+}
+
+fn solve_wave(spec: &WaveSpec, rounds: &[RoundTarget]) -> Option<AiHandReplayPlan> {
+    let candidates = opening_candidates(spec, &rounds[0]);
+    for opening in candidates.into_iter().take(MAX_OPENING_ATTEMPTS) {
+        if let Some((opening_indices, round_plans)) =
+            solve_from_round(spec, rounds, 0, &opening, &spec.initial_uids)
+        {
+            return Some(AiHandReplayPlan {
+                opening_hand: opening.into_iter().map(card_info).collect(),
+                opening_play_indices: opening_indices,
+                rounds: round_plans,
+            });
+        }
+    }
+    None
+}
+
+fn solve_from_round(
+    spec: &WaveSpec,
+    rounds: &[RoundTarget],
+    round_index: usize,
+    hand: &[CardKey],
+    prev_alive: &HashSet<i64>,
+) -> Option<(Vec<Option<usize>>, Vec<AiHandRoundPlan>)> {
+    if round_index >= rounds.len() {
+        return Some((Vec::new(), Vec::new()));
+    }
+    let round = &rounds[round_index];
+    let mut index_choices = Vec::new();
+    collect_play_indices(
+        hand,
+        &round.played,
+        &spec.ultimates,
+        0,
+        &mut Vec::new(),
+        &mut index_choices,
+    );
+    let mut tried_post_sre = HashSet::new();
+    for chosen in index_choices {
+        let Some(post_sre) = simulate_cleanup_and_sre1(spec, hand, &chosen, round, prev_alive)
+        else {
+            continue;
+        };
+        if !tried_post_sre.insert(post_sre.clone()) {
+            continue;
+        }
+        if round.terminal || round_index + 1 == rounds.len() {
+            if round.terminal {
+                return Some((
+                    chosen,
+                    vec![AiHandRoundPlan {
+                        draws: Vec::new(),
+                        next_play_indices: Vec::new(),
+                    }],
+                ));
+            }
+            if let Some((_, draws)) = find_refill(
+                spec,
+                &post_sre,
+                &round.deck_merges,
+                &round.next_ai,
+                &round.alive_after,
+                None,
+            ) {
+                return Some((
+                    chosen,
+                    vec![AiHandRoundPlan {
+                        draws: draws.into_iter().map(card_info).collect(),
+                        next_play_indices: Vec::new(),
+                    }],
+                ));
+            }
+            continue;
+        }
+        let next_round = rounds.get(round_index + 1);
+        let Some((refilled, draws)) = find_refill(
+            spec,
+            &post_sre,
+            &round.deck_merges,
+            &round.next_ai,
+            &round.alive_after,
+            next_round,
+        ) else {
+            continue;
+        };
+        if let Some((next_indices, mut rest)) =
+            solve_from_round(spec, rounds, round_index + 1, &refilled, &round.alive_after)
+        {
+            let mut plans = Vec::with_capacity(1 + rest.len());
+            plans.push(AiHandRoundPlan {
+                draws: draws.into_iter().map(card_info).collect(),
+                next_play_indices: next_indices,
+            });
+            plans.append(&mut rest);
+            return Some((chosen, plans));
+        }
+    }
+    None
+}
+
+fn collect_play_indices(
+    hand: &[CardKey],
+    played: &[CardKey],
+    ultimates: &HashSet<CardKey>,
+    slot: usize,
+    current: &mut Vec<Option<usize>>,
+    out: &mut Vec<Vec<Option<usize>>>,
+) {
+    if out.len() >= 128 {
+        return;
+    }
+    if slot == played.len() {
+        out.push(current.clone());
+        return;
+    }
+    let key = played[slot];
+    if ultimates.contains(&key) {
+        current.push(None);
+        collect_play_indices(hand, played, ultimates, slot + 1, current, out);
+        current.pop();
+        return;
+    }
+    let mut matched = false;
+    for (idx, &candidate) in hand.iter().enumerate() {
+        if candidate == key && !current.contains(&Some(idx)) {
+            matched = true;
+            current.push(Some(idx));
+            collect_play_indices(hand, played, ultimates, slot + 1, current, out);
+            current.pop();
+        }
+    }
+    if !matched {
+        // Prepared or special AI skills not dealt into ai_hand.
+        current.push(None);
+        collect_play_indices(hand, played, ultimates, slot + 1, current, out);
+        current.pop();
+    }
+}
+
+fn find_refill(
+    spec: &WaveSpec,
+    hand: &[CardKey],
+    want_deck: &[i64],
+    next_ai: &[CardKey],
+    alive_uids: &HashSet<i64>,
+    next_round: Option<&RoundTarget>,
+) -> Option<(Vec<CardKey>, Vec<CardKey>)> {
+    let alive_pool: Vec<CardKey> = spec
+        .pool
+        .iter()
+        .copied()
+        .filter(|card| alive_uids.contains(&card.uid))
+        .collect();
+    if alive_pool.is_empty() {
+        return want_deck.is_empty().then(|| (hand.to_vec(), Vec::new()));
+    }
+    let mut need_counts: HashMap<CardKey, usize> = HashMap::new();
+    for &key in next_ai {
+        if !spec.ultimates.contains(&key) && alive_uids.contains(&key.uid) {
+            *need_counts.entry(key).or_default() += 1;
+        }
+    }
+    let mut memo = HashSet::new();
+    let mut draws = Vec::new();
+    refill_dfs(
+        spec,
+        &alive_pool,
+        want_deck,
+        &need_counts,
+        alive_uids,
+        next_round,
+        hand,
+        0,
+        &mut draws,
+        &mut memo,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn refill_dfs(
+    spec: &WaveSpec,
+    alive_pool: &[CardKey],
+    want_deck: &[i64],
+    need_counts: &HashMap<CardKey, usize>,
+    alive_uids: &HashSet<i64>,
+    next_round: Option<&RoundTarget>,
+    hand: &[CardKey],
+    merge_index: usize,
+    draws: &mut Vec<CardKey>,
+    memo: &mut HashSet<(Vec<CardKey>, usize)>,
+) -> Option<(Vec<CardKey>, Vec<CardKey>)> {
+    if hand.len() >= DEFENDER_HAND_SIZE {
+        if merge_index == want_deck.len()
+            && satisfies_counts(hand, need_counts)
+            && next_round
+                .is_none_or(|next| can_satisfy_next_round_merges(spec, hand, next, alive_uids))
+        {
+            return Some((hand.to_vec(), draws.clone()));
+        }
+        return None;
+    }
+    if memo.len() >= MAX_REFILL_VISITS || !memo.insert((hand.to_vec(), merge_index)) {
+        return None;
+    }
+    let edge = hand.first().copied();
+    let mut ordered = alive_pool.to_vec();
+    ordered.sort_by_key(|&card| {
+        let mut score = 0_i32;
+        if let Some(&want_owner) = want_deck.get(merge_index) {
+            if card.uid == want_owner && edge == Some(card) {
+                score -= 10;
+            } else if card.uid == want_owner {
+                score -= 5;
+            }
+        } else if edge == Some(card) && spec.rank_up.contains_key(&card) {
+            score += 20;
+        }
+        if let Some(next) = next_round
+            && !next.cleanup_merges.is_empty()
+        {
+            if next.cleanup_merges.contains(&card.uid) {
+                score -= 4;
+            } else if next.dead_before_ai.contains(&card.uid) {
+                score -= 2;
+            }
+        }
+        let have = hand.iter().filter(|&&c| c == card).count();
+        if need_counts.get(&card).copied().unwrap_or(0) > have {
+            score -= 3;
+        }
+        score
+    });
+    for card in ordered {
+        let mut next_hand = Vec::with_capacity(hand.len() + 1);
+        next_hand.push(card);
+        next_hand.extend_from_slice(hand);
+        let (composed, owners) = compose(&next_hand, &spec.rank_up, alive_uids);
+        if !owners.is_empty() {
+            let end = merge_index + owners.len();
+            if end > want_deck.len() || want_deck[merge_index..end] != owners[..] {
+                continue;
+            }
+        }
+        draws.push(card);
+        if let Some(found) = refill_dfs(
+            spec,
+            alive_pool,
+            want_deck,
+            need_counts,
+            alive_uids,
+            next_round,
+            &composed,
+            merge_index + owners.len(),
+            draws,
+            memo,
+        ) {
+            return Some(found);
+        }
+        draws.pop();
+    }
+    None
+}
+
+fn satisfies_counts(hand: &[CardKey], need: &HashMap<CardKey, usize>) -> bool {
+    need.iter()
+        .all(|(key, &required)| hand.iter().filter(|&card| card == key).count() >= required)
+}
+
+fn opening_candidates(spec: &WaveSpec, first_round: &RoundTarget) -> Vec<Vec<CardKey>> {
+    let mut start_need: HashMap<CardKey, usize> = HashMap::new();
+    for &key in &first_round.played {
+        if !spec.ultimates.contains(&key) && spec.initial_pool.contains(&key) {
+            *start_need.entry(key).or_default() += 1;
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
+    // Strategy 1: explicit sandwiches (X, played, X) for observed R1 sre1 merges.
+    if !first_round.sre1_merges.is_empty() && !start_need.is_empty() {
+        let mut play_cards = Vec::new();
+        for (&key, &count) in &start_need {
+            for _ in 0..count {
+                play_cards.push(key);
+            }
+        }
+        let merge_owners: Vec<i64> = first_round.sre1_merges.clone();
+        for &merge_owner in &merge_owners {
+            for &mc in &spec.initial_pool {
+                if mc.uid != merge_owner || !spec.rank_up.contains_key(&mc) {
+                    continue;
+                }
+                for &mid in &play_cards {
+                    if mid == mc {
+                        continue;
+                    }
+                    let mut base = vec![mc, mid, mc];
+                    let mut rem = start_need.clone();
+                    if let Some(entry) = rem.get_mut(&mid) {
+                        *entry -= 1;
+                        if *entry == 0 {
+                            rem.remove(&mid);
+                        }
+                    }
+                    for (key, count) in rem {
+                        for _ in 0..count {
+                            if base.last() == Some(&key)
+                                && spec.rank_up.contains_key(&key)
+                                && let Some(&filler) =
+                                    spec.initial_pool.iter().find(|&&other| other != key)
+                            {
+                                base.push(filler);
+                            }
+                            base.push(key);
+                        }
+                    }
+                    pad_opening(spec, &mut base, &mut out, &mut seen, 4_000);
+                }
+            }
+        }
+    }
+
+    // Strategy 2: general 0-merge opening hands containing start_need.
+    let mut current = Vec::with_capacity(DEFENDER_HAND_SIZE);
+    gen_opening(
+        spec,
+        &start_need,
+        &mut current,
+        &mut out,
+        &mut seen,
+        MAX_OPENING_ATTEMPTS,
+    );
+    out
+}
+
+fn pad_opening(
+    spec: &WaveSpec,
+    hand: &mut Vec<CardKey>,
+    out: &mut Vec<Vec<CardKey>>,
+    seen: &mut HashSet<Vec<CardKey>>,
+    limit: usize,
+) {
+    if out.len() >= limit || hand.len() > DEFENDER_HAND_SIZE {
+        return;
+    }
+    if hand.len() == DEFENDER_HAND_SIZE {
+        let (_, merges) = compose(hand, &spec.rank_up, &spec.initial_uids);
+        if merges.is_empty() && seen.insert(hand.clone()) {
+            out.push(hand.clone());
+        }
+        return;
+    }
+    for &card in &spec.initial_pool {
+        if hand.last() == Some(&card) && spec.rank_up.contains_key(&card) {
+            continue;
+        }
+        hand.push(card);
+        pad_opening(spec, hand, out, seen, limit);
+        hand.pop();
+        if out.len() >= limit {
+            return;
+        }
+    }
+}
+
+fn gen_opening(
+    spec: &WaveSpec,
+    need: &HashMap<CardKey, usize>,
+    hand: &mut Vec<CardKey>,
+    out: &mut Vec<Vec<CardKey>>,
+    seen: &mut HashSet<Vec<CardKey>>,
+    limit: usize,
+) {
+    if out.len() >= limit {
+        return;
+    }
+    if hand.len() == DEFENDER_HAND_SIZE {
+        if satisfies_counts(hand, need) && seen.insert(hand.clone()) {
+            out.push(hand.clone());
+        }
+        return;
+    }
+    let remaining_slots = DEFENDER_HAND_SIZE - hand.len();
+    for &card in &spec.initial_pool {
+        if hand.last() == Some(&card) && spec.rank_up.contains_key(&card) {
+            continue;
+        }
+        hand.push(card);
+        let missing: usize = need
+            .iter()
+            .map(|(key, &required)| {
+                let have = hand.iter().filter(|&existing| existing == key).count();
+                required.saturating_sub(have)
+            })
+            .sum();
+        if missing <= remaining_slots - 1 {
+            gen_opening(spec, need, hand, out, seen, limit);
+        }
+        hand.pop();
+        if out.len() >= limit {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

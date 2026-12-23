@@ -311,6 +311,15 @@ impl CardDeck {
         rank_up: &HashMap<(i64, i32), i32>,
         can_compose: impl Fn(i64) -> bool,
     ) -> Vec<i64> {
+        self.compose_adjacent_tracking(rank_up, can_compose, |_, _| {})
+    }
+
+    pub(super) fn compose_adjacent_tracking(
+        &mut self,
+        rank_up: &HashMap<(i64, i32), i32>,
+        can_compose: impl Fn(i64) -> bool,
+        mut on_merge: impl FnMut(CardInstanceId, CardInstanceId),
+    ) -> Vec<i64> {
         let mut owners = Vec::new();
         let mut index = 0;
         let catalog = self.catalog();
@@ -320,7 +329,10 @@ impl CardDeck {
                 index += 1;
                 continue;
             }
+            let kept_id = self.hand_ids[index];
+            let removed_id = self.hand_ids[index + 1];
             if let Some(owner_uid) = self.compose_pair(index, catalog, rank_up) {
+                on_merge(kept_id, removed_id);
                 owners.push(owner_uid);
                 index = index.saturating_sub(1);
             } else {

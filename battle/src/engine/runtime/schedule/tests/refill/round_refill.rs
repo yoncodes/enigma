@@ -280,7 +280,7 @@ fn post_action_refill_keeps_the_recorded_ultimate_waiver() {
 }
 
 #[test]
-fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
+fn ai_hand_refill_awards_composition_moxie_from_real_deck_merges() {
     init_config();
     let fight = Fight {
         defender: Some(FightTeam {
@@ -290,13 +290,15 @@ fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
                     current_hp: Some(100),
                     ex_point: Some(0),
                     skill_group1: vec![100, 101],
+                    skill_group2: vec![110, 111],
                     ..Default::default()
                 },
                 FightEntityInfo {
                     uid: Some(-3),
                     current_hp: Some(100),
                     ex_point: Some(3),
-                    skill_group1: vec![100, 101, 102],
+                    skill_group1: vec![200, 201, 202],
+                    skill_group2: vec![210, 211],
                     ..Default::default()
                 },
             ],
@@ -306,38 +308,97 @@ fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "OpeningAiHand"),
+                },
+                cards: vec![
+                    CardInfo {
+                        uid: Some(-3),
+                        skill_id: Some(201),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-3),
+                        skill_id: Some(210),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ))
+        .unwrap();
 
-    let result = run_ai_queue_refresh(
+    let mut determinism = RoundDeterminism::default();
+    // Draw (-3, 200), (-3, 200) -> merges (-3, 200)+(-3, 200) => (-3, 201) (+1 Moxie to -3),
+    // then chains into (-3, 201)+(-3, 201) => (-3, 202) (+1 Moxie to -3).
+    // Next draw (-2, 100), (-2, 100) -> merges (-2, 100)+(-2, 100) => (-2, 101) (+1 Moxie to -2),
+    // followed by non-merging filler draws to reach DEFENDER_HAND_SIZE.
+    determinism.replace_ai_card_draws([
+        CardInfo {
+            uid: Some(-3),
+            skill_id: Some(200),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-3),
+            skill_id: Some(200),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(100),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(100),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-3),
+            skill_id: Some(210),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(110),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-3),
+            skill_id: Some(210),
+            ..Default::default()
+        },
+    ]);
+
+    let result = run_ai_hand_refill(
+        &fight,
         &mut managers,
         &pool,
         &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
+        &mut determinism,
         TargetContext::default(),
-        vec![
-            CardInfo {
-                uid: Some(-2),
-                skill_id: Some(101),
-                ..Default::default()
-            },
-            CardInfo {
-                uid: Some(-3),
-                skill_id: Some(102),
-                ..Default::default()
-            },
-        ],
     )
     .unwrap();
 
     assert_eq!(managers.ex_point.get(-2), 1);
     assert_eq!(managers.ex_point.get(-3), 5);
     assert_eq!(
-        managers
-            .card
-            .ai_queue()
-            .iter()
-            .filter_map(|card| card.skill_id)
-            .collect::<Vec<_>>(),
-        vec![101, 102]
+        managers.card.ai_hand_len(),
+        crate::engine::manager::card::DEFENDER_HAND_SIZE
     );
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 2);
@@ -346,10 +407,10 @@ fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
             .iter()
             .map(|step| step.act_effect[0].target_id)
             .collect::<Vec<_>>(),
-        vec![Some(-2), Some(-3)]
+        vec![Some(-3), Some(-2)]
     );
-    assert_eq!(steps[0].act_effect.len(), 1);
-    assert_eq!(steps[1].act_effect.len(), 2);
+    assert_eq!(steps[0].act_effect.len(), 2);
+    assert_eq!(steps[1].act_effect.len(), 1);
     assert!(
         steps
             .iter()
@@ -359,6 +420,113 @@ fn ai_queue_refresh_awards_composition_moxie_from_configured_card_ranks() {
                     == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
                     && effect.effect_num == Some(1)
             })
+    );
+}
+
+#[test]
+fn registered_summoned_defender_composes_in_ai_hand_refill() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                skill_group1: vec![100, 101],
+                skill_group2: vec![110, 111],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let summon = FightEntityInfo {
+        uid: Some(-9),
+        team_type: Some(2),
+        current_hp: Some(100),
+        ex_point: Some(0),
+        skill_group1: vec![900, 901],
+        ..Default::default()
+    };
+    managers.register_entity(&summon);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "OpeningAiHand"),
+                },
+                cards: vec![
+                    CardInfo {
+                        uid: Some(-9),
+                        skill_id: Some(900),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ))
+        .unwrap();
+
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_ai_card_draws([
+        CardInfo {
+            uid: Some(-9),
+            skill_id: Some(900),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(100),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(110),
+            ..Default::default()
+        },
+    ]);
+
+    run_ai_hand_refill(
+        &fight,
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-9), 1);
+    assert_eq!(
+        managers.card.ai_hand_len(),
+        crate::engine::manager::card::DEFENDER_HAND_SIZE
     );
 }
 

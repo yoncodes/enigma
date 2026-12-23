@@ -625,6 +625,7 @@ impl BattleRuntime {
             }
         }
         let mut wave_entering_uids = Vec::new();
+        let mut wave_changed = false;
         if let Some(transition) = advance_wave_transition(
             WaveState {
                 fight: &mut self.fight,
@@ -636,6 +637,7 @@ impl BattleRuntime {
             self.round_state.cur_round,
             wire,
         )? {
+            wave_changed = true;
             pool = transition.pool;
             wave_entering_uids = transition.entering_uids;
             fight_steps.extend(transition.steps);
@@ -779,6 +781,7 @@ impl BattleRuntime {
                 else {
                     break Some((started, next_deal_limit));
                 };
+                wave_changed = true;
                 self.round_state.cur_round = next;
                 context.current_round = next;
                 pool = transition.pool;
@@ -830,6 +833,7 @@ impl BattleRuntime {
                 wire,
             )?
         {
+            wave_changed = true;
             let entering_uids = transition.entering_uids;
             pool = transition.pool;
             fight_steps.extend(transition.steps);
@@ -851,6 +855,20 @@ impl BattleRuntime {
         let terminal_during_next_round_preparation =
             next_round_prepared && self.round_state.is_finish;
         if !self.round_state.is_finish {
+            if !wave_changed {
+                fight_steps.extend(project_result(
+                    schedule::run_ai_hand_refill(
+                        &self.fight,
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        context,
+                    )
+                    .map_err(|error| format!("{error:?}"))?,
+                    wire,
+                )?);
+            }
             let extra_ai_actions = crate::engine::round::modifier::ai_action_bonus(
                 &pool,
                 &self.managers,
@@ -877,6 +895,29 @@ impl BattleRuntime {
                 cards.iter().filter_map(|card| card.skill_id),
                 std::iter::empty(),
             );
+            if wave_changed {
+                let mut current_fight = self.fight.clone();
+                self.managers.sync_entities(&mut current_fight);
+                let wave_ai_hand = crate::engine::manager::card::ai::deal_opening_ai_hand(
+                    &current_fight,
+                    &self.managers,
+                    &cards,
+                    &mut self.determinism,
+                );
+                if !wave_ai_hand.is_empty() {
+                    self.managers
+                        .execute_card(CardCommand::DealAiHand(
+                            crate::engine::manager::card::CardDealAiHand {
+                                origin: CommandOrigin {
+                                    domain: RuleDomain::Lifecycle,
+                                    key: DefinitionKey::new(0, "WaveAiHand"),
+                                },
+                                cards: wave_ai_hand,
+                            },
+                        ))
+                        .map_err(|error| format!("{error:?}"))?;
+                }
+            }
             fight_steps.extend(project_result(
                 schedule::run_ai_queue_refresh(
                     &mut self.managers,

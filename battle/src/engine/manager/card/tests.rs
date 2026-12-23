@@ -1,6 +1,7 @@
 use super::*;
 
 mod ai_cleanup;
+mod ai_hand;
 mod enemy_ai;
 mod hand_and_redeal;
 mod play_and_queue;

@@ -285,6 +285,31 @@ pub struct CardSetUltimateAvailability {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct CardDealAiHand {
+    pub origin: CommandOrigin,
+    pub cards: Vec<CardInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardCommitAiQueueSlots {
+    pub origin: CommandOrigin,
+    pub indices: Vec<Option<usize>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardSettleAiPlayedCards {
+    pub origin: CommandOrigin,
+    pub defeated: Arc<[i64]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardRefillAiHandOne {
+    pub origin: CommandOrigin,
+    pub card: CardInfo,
+    pub defeated: Arc<[i64]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct CardRefreshAiQueue {
     pub origin: CommandOrigin,
     pub cards: Vec<CardInfo>,
@@ -561,6 +586,10 @@ pub enum CardCommand {
     RefillOne(CardRefillOne),
     ConvertRefilled(CardConvertRefilled),
     SetUltimateAvailability(CardSetUltimateAvailability),
+    DealAiHand(CardDealAiHand),
+    CommitAiQueueSlots(CardCommitAiQueueSlots),
+    SettleAiPlayedCards(CardSettleAiPlayedCards),
+    RefillAiHandOne(CardRefillAiHandOne),
     RefreshAiQueue(CardRefreshAiQueue),
     PrepareAiSkill(CardPrepareAiSkill),
     SetAiQueue(CardSetAiQueue),
@@ -682,6 +711,10 @@ pub enum CardChangeKind {
     Refilled,
     RefilledConverted,
     UltimateAvailabilityChanged,
+    AiHandDealt,
+    AiQueueSlotsCommitted,
+    AiPlayedCardsSettled,
+    AiHandRefilled,
     AiQueueRefreshed,
     AiSkillPrepared,
     AiQueueSet,

@@ -231,6 +231,7 @@ impl BattleManagers {
         self.toughness.register_configured(catalog, entity);
         self.ex_point.register_configured(catalog, entity);
         self.eureka.register(entity);
+        self.card.register_skill_groups(entity);
         self.buff.register_entity(entity, team_type);
         let entity_order = self.entity.ordered_uids().collect::<Vec<_>>();
         self.buff.sync_entity_order(&entity_order);

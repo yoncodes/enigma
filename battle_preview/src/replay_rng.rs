@@ -10,6 +10,7 @@ use battle::tooling::{
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod active_use_chance;
+mod ai_hand;
 mod bullet_chance;
 mod catapult;
 mod conduit_aim;
@@ -32,6 +33,8 @@ mod round_end_ultimate;
 mod shell_moxie;
 mod shown_cast_rolls;
 mod status_grant;
+
+pub use ai_hand::{AiHandReplayPlan, solve as solve_ai_hand};
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(

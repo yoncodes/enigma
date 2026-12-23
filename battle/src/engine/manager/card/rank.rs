@@ -43,18 +43,6 @@ impl CardManager {
             .collect()
     }
 
-    pub(super) fn rank_depth(&self, owner_uid: i64, skill_id: i32) -> u32 {
-        let mut current = skill_id;
-        let mut depth = 0;
-        while let Some(lower) = self.rank_up.iter().find_map(|(&(uid, lower), &higher)| {
-            (uid == owner_uid && higher == current).then_some(lower)
-        }) {
-            current = lower;
-            depth += 1;
-        }
-        depth
-    }
-
     pub fn total_played_rank(&self) -> i32 {
         self.played
             .iter()

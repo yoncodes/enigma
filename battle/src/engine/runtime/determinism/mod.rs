@@ -7,6 +7,7 @@ use crate::engine::{
     skill::action::SkillRequest,
 };
 
+mod ai_hand;
 mod bullet_chance;
 mod catapult;
 mod condition_outcomes;
@@ -146,6 +147,7 @@ pub struct RoundDeterminism {
     moxie_reduction_resistance_choices: VecDeque<MoxieReductionResistanceChoice>,
     additional_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     next_ai_card_snapshots: VecDeque<Vec<CardInfo>>,
+    ai_hand: ai_hand::AiHandDeterminism,
     ai_skill_snapshots: VecDeque<Vec<AiSkillChoice>>,
     random_skill_choices: VecDeque<i32>,
     scripted_random_skills: HashSet<i32>,
@@ -599,6 +601,43 @@ impl RoundDeterminism {
 
     pub fn take_next_ai_card_snapshot(&mut self) -> Option<Vec<CardInfo>> {
         self.next_ai_card_snapshots.pop_front()
+    }
+
+    pub fn enqueue_opening_ai_hand(&mut self, cards: Vec<CardInfo>) {
+        self.ai_hand.enqueue_opening_hand(cards);
+    }
+
+    pub fn take_opening_ai_hand(&mut self) -> Option<Vec<CardInfo>> {
+        self.ai_hand.take_opening_hand()
+    }
+
+    pub fn replace_ai_card_draws(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
+        self.ai_hand.replace_draws(cards);
+    }
+
+    pub fn take_ai_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        self.ai_hand.take_draw(candidates)
+    }
+
+    pub fn enqueue_ai_play_indices(&mut self, indices: Vec<Option<usize>>) {
+        self.ai_hand.enqueue_play_indices(indices);
+    }
+
+    pub fn replace_ai_play_indices(&mut self, indices: Vec<Option<usize>>) {
+        self.ai_hand.replace_play_indices(indices);
+    }
+
+    pub fn take_ai_play_indices(&mut self) -> Option<Vec<Option<usize>>> {
+        self.ai_hand.take_play_indices()
+    }
+
+    pub fn draw_random_ai_card(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        let index = random_index(
+            self.card_seed ^ 0x9E37_79B9_7F4A_7C15,
+            self.ai_hand.roll_index_mut(),
+            candidates.len(),
+        )?;
+        Some(candidates[index].clone())
     }
 
     pub fn enqueue_ai_skills(&mut self, skills: Vec<AiSkillChoice>) {

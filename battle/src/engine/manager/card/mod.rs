@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 mod action_phase;
 pub mod ai;
+mod ai_hand;
 mod anchor;
 pub mod change;
 mod command;
@@ -28,20 +29,22 @@ mod statistics;
 pub mod temp;
 pub mod types;
 
+pub(crate) use ai_hand::DEFENDER_HAND_SIZE;
 pub use change::CardChange;
 pub use command::{
     CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
     CardAddMissingPrecast, CardAddPrecast, CardAddTemporary, CardAddUniversal, CardChangeKind,
-    CardChanges, CardCommand, CardCommandError, CardConsumeAiQueueHead, CardConsumeForEffect,
-    CardConsumptionKind, CardConvertRefilled, CardDeckRankUpRange, CardEnchantHand,
-    CardEnergyAllocation, CardEnergyChange, CardHandLimitChange, CardInitialSovereignBoost,
-    CardInsertSovereign, CardInvalidateAiOwner, CardInvalidatePlayed, CardMarkTemporary,
-    CardOpeningDraw, CardPersistTemporary, CardPlay, CardQueueUse, CardRankChange, CardRankFailure,
-    CardRankResult, CardRecordAiCast, CardRecordCastChannel, CardRedealKeepRanks, CardRefillOne,
+    CardChanges, CardCommand, CardCommandError, CardCommitAiQueueSlots, CardConsumeAiQueueHead,
+    CardConsumeForEffect, CardConsumptionKind, CardConvertRefilled, CardDealAiHand,
+    CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation, CardEnergyChange,
+    CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign, CardInvalidateAiOwner,
+    CardInvalidatePlayed, CardMarkTemporary, CardOpeningDraw, CardPersistTemporary, CardPlay,
+    CardQueueUse, CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast,
+    CardRecordCastChannel, CardRedealKeepRanks, CardRefillAiHandOne, CardRefillOne,
     CardRefillStage, CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue,
-    CardSetTeamCards, CardSetUltimateAvailability, CardSetup, CardUnlockHedone, CardUseUniversal,
-    HandCardRankUp, QueuedCardRankChange, QueuedCardRankUp, QueuedUseCard, SovereignBoostChange,
-    TemporaryCardKind,
+    CardSetTeamCards, CardSetUltimateAvailability, CardSettleAiPlayedCards, CardSetup,
+    CardUnlockHedone, CardUseUniversal, HandCardRankUp, QueuedCardRankChange, QueuedCardRankUp,
+    QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
 };
 pub use deck::CardDeck;
 pub(crate) use deck::CardInstanceId;
@@ -67,7 +70,7 @@ pub struct CardManager {
     deck_num: i32,
     deck_capacity: i32,
     ai_queue: Vec<CardInfo>,
-    ai_hand: Vec<CardInfo>,
+    ai_hand: ai_hand::AiHand,
     prepared_ai_skills: Vec<PreparedAiSkill>,
     cleaned_owners: HashSet<i64>,
     played: Vec<PlayedCard>,
@@ -153,6 +156,7 @@ impl CardManager {
 
     pub(crate) fn set_catalog(&mut self, catalog: crate::catalog::BattleCatalog) {
         self.deck = std::mem::take(&mut self.deck).with_catalog(catalog);
+        self.ai_hand.set_catalog(catalog);
     }
 
     pub(crate) fn execute_command(
@@ -169,7 +173,7 @@ impl CardManager {
             deck_num: 0,
             deck_capacity: 0,
             ai_queue: Vec::new(),
-            ai_hand: Vec::new(),
+            ai_hand: ai_hand::AiHand::default(),
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
@@ -202,7 +206,7 @@ impl CardManager {
             deck_num: 0,
             deck_capacity: 0,
             ai_queue: Vec::new(),
-            ai_hand: Vec::new(),
+            ai_hand: ai_hand::AiHand::default(),
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
@@ -697,7 +701,7 @@ impl CardManager {
         }
     }
 
-    fn register_skill_groups(&mut self, entity: &sonettobuf::FightEntityInfo) {
+    pub(super) fn register_skill_groups(&mut self, entity: &sonettobuf::FightEntityInfo) {
         let Some(owner_uid) = entity.uid else { return };
         self.register_skill_group(owner_uid, &entity.skill_group1);
         self.register_skill_group(owner_uid, &entity.skill_group2);

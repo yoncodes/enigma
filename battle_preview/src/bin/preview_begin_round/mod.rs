@@ -17,8 +17,9 @@ use battle_preview::{
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, normalize_live_json, opening_determinism, preview_attributes,
     preview_output_text, render_json_with_capture_conventions, reply_output_path,
-    rouge2_side_skills, seed_action_determinism, seed_round_determinism, take_output_dir,
-    take_wire_schema, terminal_output_path, tower_plan_id_from_request, value_at_diff_path,
+    rouge2_side_skills, seed_action_determinism, seed_round_determinism, solve_ai_hand,
+    take_output_dir, take_wire_schema, terminal_output_path, tower_plan_id_from_request,
+    value_at_diff_path,
 };
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundReply, BeginRoundRequest, Fight, FightRound,
@@ -555,8 +556,22 @@ fn replay_rounds(
         .unwrap_or_default();
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, &battle.start)?;
     let atomic_rule_skills = atomic_side_skills(db, &fight, &battle.start)?;
-    let opening_determinism =
+    let mut opening_determinism =
         opening_determinism(db, &fight, &captured_start_round).map_err(anyhow::Error::msg)?;
+    let ai_hand_plan = {
+        let mut captured_rounds = Vec::new();
+        for round in battle.rounds.iter().filter(|round| round.index <= through) {
+            match captured_round(&round.reply) {
+                Ok(captured) => captured_rounds.push(captured),
+                Err(_) => break,
+            }
+        }
+        solve_ai_hand(&fight, &captured_start_round, &captured_rounds)
+    };
+    if let Some(plan) = ai_hand_plan.as_ref() {
+        opening_determinism.enqueue_opening_ai_hand(plan.opening_hand.clone());
+        opening_determinism.enqueue_ai_play_indices(plan.opening_play_indices.clone());
+    }
     let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
@@ -625,7 +640,12 @@ fn replay_rounds(
         }
     }
 
-    for round in battle.rounds.iter().filter(|round| round.index <= through) {
+    for (round_pos, round) in battle
+        .rounds
+        .iter()
+        .filter(|round| round.index <= through)
+        .enumerate()
+    {
         let index = round.index;
         let evidence = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
             let request = begin_round_request(&round.request)?;
@@ -712,6 +732,13 @@ fn replay_rounds(
             &captured,
             captured_history.as_deref().unwrap_or_default(),
         );
+        if let Some(round_plan) = ai_hand_plan
+            .as_ref()
+            .and_then(|plan| plan.rounds.get(round_pos))
+        {
+            runtime.seed_ai_card_draws(round_plan.draws.clone());
+            runtime.seed_ai_play_indices(round_plan.next_play_indices.clone());
+        }
         let result = DamageExport::phase(
             &mut export,
             "round",

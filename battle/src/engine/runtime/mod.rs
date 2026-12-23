@@ -363,6 +363,18 @@ impl BattleRuntime {
         self.determinism.enqueue_next_ai_card_snapshot(cards);
     }
 
+    pub fn seed_opening_ai_hand(&mut self, cards: Vec<CardInfo>) {
+        self.determinism.enqueue_opening_ai_hand(cards);
+    }
+
+    pub fn seed_ai_card_draws(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
+        self.determinism.replace_ai_card_draws(cards);
+    }
+
+    pub fn seed_ai_play_indices(&mut self, indices: Vec<Option<usize>>) {
+        self.determinism.replace_ai_play_indices(indices);
+    }
+
     pub fn seed_crystal_cards(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
         self.determinism.enqueue_crystal_cards(cards);
     }

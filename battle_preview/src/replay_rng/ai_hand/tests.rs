@@ -1,0 +1,270 @@
+use sonettobuf::{
+    ActEffect, CardInfo, Fight, FightEntityInfo, FightExPointInfo, FightRound, FightStep,
+    FightTeam, effect_type_enum::EffectType,
+};
+
+use super::*;
+
+fn card(uid: i64, skill_id: i32) -> CardInfo {
+    CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    }
+}
+
+fn effect(effect_type: EffectType, target_id: i64, effect_num: i32) -> ActEffect {
+    ActEffect {
+        effect_type: Some(effect_type as i32),
+        target_id: Some(target_id),
+        effect_num: Some(effect_num),
+        ..Default::default()
+    }
+}
+
+fn bare_step(effects: Vec<ActEffect>) -> FightStep {
+    FightStep {
+        act_type: Some(sonettobuf::fight_step::ActType::Effect as i32),
+        act_effect: effects,
+        ..Default::default()
+    }
+}
+
+fn round_with_merges(
+    dead_before_ai: &[i64],
+    sre1_merges: &[i64],
+    deck_merges: &[i64],
+    next_ai: Vec<CardInfo>,
+    alive: &[i64],
+    is_finish: bool,
+) -> FightRound {
+    let mut steps = vec![bare_step(vec![effect(EffectType::Smallroundend, 0, 2)])];
+    for &uid in dead_before_ai {
+        steps.push(bare_step(vec![effect(
+            EffectType::Removeentitycards,
+            uid,
+            0,
+        )]));
+        // Simulate a later non-cleanup CARDINVALID + cast EXPOINTCHANGE that must not be
+        // misclassified as a cleanup merge.
+        steps.push(bare_step(vec![effect(EffectType::Cardinvalid, 0, 1)]));
+        steps.push(bare_step(vec![effect(EffectType::Expointchange, uid, 1)]));
+    }
+    steps.push(bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]));
+    for &uid in sre1_merges {
+        steps.push(bare_step(vec![effect(EffectType::Expointchange, uid, 1)]));
+    }
+    steps.push(bare_step(vec![effect(
+        EffectType::Clearuniversalcard,
+        0,
+        0,
+    )]));
+    steps.push(bare_step(vec![effect(EffectType::Carddecknum, 0, 60)]));
+    for &uid in deck_merges {
+        steps.push(bare_step(vec![effect(EffectType::Expointchange, uid, 1)]));
+    }
+    FightRound {
+        fight_step: steps,
+        ai_use_cards: next_ai,
+        ex_point_info: alive
+            .iter()
+            .map(|&uid| FightExPointInfo {
+                uid: Some(uid),
+                current_hp: Some(100),
+                ..Default::default()
+            })
+            .collect(),
+        is_finish: Some(is_finish),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn solves_single_boss_multi_round_sre1_and_refill_merges() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                skill_group1: vec![119401122, 119401123],
+                skill_group2: vec![119401124, 119401125],
+                ex_skill: Some(119401126),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-1, 119401124)],
+        ..Default::default()
+    };
+    let rounds = vec![
+        round_with_merges(&[], &[-1], &[-1], vec![card(-1, 119401123)], &[-1], false),
+        round_with_merges(&[], &[-1], &[], vec![card(-1, 119401126)], &[-1], false),
+        round_with_merges(&[], &[], &[], vec![card(-1, 119401125)], &[-1], false),
+        round_with_merges(&[], &[-1], &[], vec![card(-1, 119401125)], &[-1], false),
+        round_with_merges(&[], &[], &[], vec![], &[-1], true),
+    ];
+
+    let plan = solve(&fight, &start, &rounds).expect("legal 8-card plan exists");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(plan.rounds.len(), 5);
+    assert!(
+        plan.opening_hand
+            .iter()
+            .all(|c| { c.uid == Some(-1) && matches!(c.skill_id, Some(119401122 | 119401124)) })
+    );
+}
+
+#[test]
+fn solves_multi_enemy_pinned_death_cleanup_merge() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    skill_group1: vec![1042, 1043],
+                    skill_group2: vec![1044, 1045],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    skill_group1: vec![1052, 1053],
+                    skill_group2: vec![1054, 1055],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    skill_group1: vec![1052, 1053],
+                    skill_group2: vec![1054, 1055],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-4, 1052), card(-4, 1054), card(-2, 1042)],
+        ..Default::default()
+    };
+    let rounds = vec![
+        round_with_merges(
+            &[],
+            &[-3],
+            &[-3],
+            vec![card(-3, 1055), card(-3, 1054), card(-2, 1044)],
+            &[-2, -3, -4],
+            false,
+        ),
+        round_with_merges(&[-2, -3], &[-4], &[], vec![card(-4, 1055)], &[-4], false),
+    ];
+
+    let plan = solve(&fight, &start, &rounds).expect("legal multi-enemy death plan exists");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(plan.rounds.len(), 2);
+}
+
+#[test]
+fn rejects_impossible_ultimate_only_sre1_merge() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                skill_group1: vec![10, 11],
+                skill_group2: vec![20, 21],
+                ex_skill: Some(99),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-1, 99)],
+        ..Default::default()
+    };
+    let rounds = vec![round_with_merges(&[], &[-1], &[], vec![], &[-1], true)];
+
+    assert!(solve(&fight, &start, &rounds).is_none());
+}
+
+#[test]
+fn solves_summoned_defender_cleanup_merge() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-5),
+                    skill_group1: vec![6302111, 6302112],
+                    skill_group2: vec![6302121, 6302122],
+                    ex_skill: Some(6302131),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    skill_group1: vec![40211111, 40211112],
+                    ex_skill: Some(40211131),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-5, 6302111), card(-2, 40211111)],
+        ..Default::default()
+    };
+    let mut r1 = round_with_merges(
+        &[-2],
+        &[],
+        &[],
+        vec![card(-9, 40211111), card(-5, 6302111)],
+        &[-5, -9],
+        false,
+    );
+    r1.fight_step.insert(
+        1,
+        FightStep {
+            act_type: Some(sonettobuf::fight_step::ActType::Skill as i32),
+            act_id: Some(6302143),
+            from_id: Some(-5),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Summon as i32),
+                entity: Some(FightEntityInfo {
+                    uid: Some(-9),
+                    team_type: Some(2),
+                    skill_group1: vec![40211111, 40211112],
+                    ex_skill: Some(40211131),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let r2 = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 2)]),
+            bare_step(vec![effect(EffectType::Removeentitycards, -9, 0)]),
+            bare_step(vec![effect(EffectType::Expointchange, -5, 1)]),
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+            bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 52)]),
+            bare_step(vec![effect(EffectType::Expointchange, -5, 1)]),
+        ],
+        ai_use_cards: vec![card(-5, 6302111)],
+        ex_point_info: vec![FightExPointInfo {
+            uid: Some(-5),
+            current_hp: Some(100),
+            ..Default::default()
+        }],
+        is_finish: Some(false),
+        ..Default::default()
+    };
+
+    let plan = solve(&fight, &start, &[r1, r2]).expect("summoned defender cleanup plan exists");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(plan.rounds.len(), 2);
+}

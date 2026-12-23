@@ -199,6 +199,25 @@ impl BattleRuntime {
             &self.fight,
         );
         let deck_num = crate::engine::manager::card::start::deck_size(&self.fight);
+        let ai_hand = crate::engine::manager::card::ai::deal_opening_ai_hand(
+            &self.fight,
+            &self.managers,
+            &ai_deck,
+            &mut self.determinism,
+        );
+        if !ai_hand.is_empty() {
+            self.managers
+                .execute_card(CardCommand::DealAiHand(
+                    crate::engine::manager::card::CardDealAiHand {
+                        origin: CommandOrigin {
+                            domain: RuleDomain::Lifecycle,
+                            key: DefinitionKey::new(0, "OpeningAiHand"),
+                        },
+                        cards: ai_hand,
+                    },
+                ))
+                .map_err(|error| format!("{error:?}"))?;
+        }
         self.managers
             .execute_card(CardCommand::SetAiQueue(CardSetAiQueue {
                 origin: CommandOrigin {
@@ -208,6 +227,19 @@ impl BattleRuntime {
                 cards: ai_deck,
             }))
             .map_err(|error| format!("{error:?}"))?;
+        if let Some(indices) = self.determinism.take_ai_play_indices() {
+            self.managers
+                .execute_card(CardCommand::CommitAiQueueSlots(
+                    crate::engine::manager::card::CardCommitAiQueueSlots {
+                        origin: CommandOrigin {
+                            domain: RuleDomain::Lifecycle,
+                            key: DefinitionKey::new(0, "OpeningAiQueueSlots"),
+                        },
+                        indices,
+                    },
+                ))
+                .map_err(|error| format!("{error:?}"))?;
+        }
         let setup = CardSetup {
             hand: opening_deal,
             draw_pile,

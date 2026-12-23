@@ -11,7 +11,7 @@ use crate::engine::manager::card::{
 };
 
 const CARDS_PER_HERO: i32 = 16;
-const MAX_NORMAL_HAND_SIZE: usize = 8;
+pub(super) const MAX_NORMAL_HAND_SIZE: usize = 8;
 
 pub fn deck_size(fight: &Fight) -> i32 {
     let normal_uids =

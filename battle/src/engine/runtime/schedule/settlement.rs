@@ -464,6 +464,10 @@ fn run_round_end_transition(
     push_cue(&mut result.frames, RoundCue::SmallRoundEnd { team_type: 1 });
     append(
         &mut result,
+        run_ai_played_card_settlement(managers, pool, catalog, determinism, context)?,
+    );
+    append(
+        &mut result,
         run_remove_unready_ultimates(managers, pool, catalog, determinism, context)?,
     );
     append(
@@ -493,6 +497,73 @@ fn run_round_end_transition(
         let mut phase = begin_round_phase(RoundPhase::PostSettlementConduitRosterRefresh);
         append_round_phase(&mut phase, refresh);
         append(&mut result, phase);
+    }
+    Ok(result)
+}
+
+fn run_ai_played_card_settlement(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    if managers.terminal_outcome().is_some() || !managers.card.ai_hand_managed() {
+        return Ok(DrainResult::default());
+    }
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "AiPlayedCardSettlement"),
+    };
+    let mut defeated_uids: Vec<i64> = pool
+        .defender_all
+        .iter()
+        .map(|entity| entity.uid)
+        .chain(managers.entity.ordered_uids().filter(|uid| {
+            managers.entity.team_type(*uid)
+                == Some(crate::engine::fight::rules::Side::Defender.team_type())
+        }))
+        .filter(|&uid| managers.hp.current(uid) <= 0)
+        .collect();
+    defeated_uids.sort_unstable();
+    defeated_uids.dedup();
+    let defeated: std::sync::Arc<[i64]> = defeated_uids.into();
+    let mut result = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::SettleAiPlayedCards(
+                crate::engine::manager::card::CardSettleAiPlayedCards { origin, defeated },
+            ),
+        ))],
+    )?;
+    let composed_owners = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
+        .map(|owner_uid| (owner_uid, 1))
+        .collect::<Vec<_>>();
+    for rewards in composed_owners.chunk_by(|left, right| left.0 == right.0) {
+        let ops = rewards.iter().copied().flat_map(|reward| {
+            super::card_rewards::changes(origin, [reward])
+                .into_iter()
+                .map(|change| {
+                    RuleOp::Command(BattleCommand::ExPoint(ExPointCommand::Change(change)))
+                })
+        });
+        append(
+            &mut result,
+            drain::run_command_group(managers, pool, catalog, determinism, context, ops)?,
+        );
     }
     Ok(result)
 }

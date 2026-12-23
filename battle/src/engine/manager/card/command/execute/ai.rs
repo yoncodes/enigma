@@ -1,5 +1,40 @@
 use super::*;
 
+pub(super) fn deal_ai_hand(manager: &mut CardManager, deal: CardDealAiHand) -> CardChanges {
+    manager.deal_ai_hand(deal.cards);
+    CardChanges::new(Some(deal.origin), CardChangeKind::AiHandDealt)
+}
+
+pub(super) fn commit_ai_queue_slots(
+    manager: &mut CardManager,
+    commit: CardCommitAiQueueSlots,
+) -> CardChanges {
+    manager.commit_ai_queue_slots(&commit.indices);
+    CardChanges::new(Some(commit.origin), CardChangeKind::AiQueueSlotsCommitted)
+}
+
+pub(super) fn settle_ai_played_cards(
+    manager: &mut CardManager,
+    settle: CardSettleAiPlayedCards,
+) -> CardChanges {
+    let owners = manager.settle_ai_played_cards(&settle.defeated);
+    CardChanges {
+        composed_owners: owners,
+        ..CardChanges::new(Some(settle.origin), CardChangeKind::AiPlayedCardsSettled)
+    }
+}
+
+pub(super) fn refill_ai_hand_one(
+    manager: &mut CardManager,
+    refill: CardRefillAiHandOne,
+) -> CardChanges {
+    let owners = manager.refill_ai_hand_one(refill.card, &refill.defeated);
+    CardChanges {
+        composed_owners: owners,
+        ..CardChanges::new(Some(refill.origin), CardChangeKind::AiHandRefilled)
+    }
+}
+
 pub(super) fn prepare_ai_skill(
     manager: &mut CardManager,
     prepare: CardPrepareAiSkill,

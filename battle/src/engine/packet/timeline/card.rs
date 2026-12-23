@@ -74,7 +74,11 @@ pub(super) fn project_card(
         CardChangeKind::AiQueueRefreshed => Vec::new(),
         CardChangeKind::AiQueueSet
         | CardChangeKind::AiQueueHeadConsumed
-        | CardChangeKind::AiCastRecorded => Vec::new(),
+        | CardChangeKind::AiCastRecorded
+        | CardChangeKind::AiHandDealt
+        | CardChangeKind::AiQueueSlotsCommitted
+        | CardChangeKind::AiPlayedCardsSettled
+        | CardChangeKind::AiHandRefilled => Vec::new(),
         CardChangeKind::TeamCardsSet => Vec::new(),
         CardChangeKind::OwnerSkillsReplaced | CardChangeKind::UpgradeSkillsReplaced => {
             let Some(entity) = changes.entity.as_ref() else {
