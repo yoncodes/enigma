@@ -7,7 +7,15 @@ pub(super) fn committed(execution: &HpExecution) -> impl Iterator<Item = BattleC
 pub(crate) fn committed_without_injury_bank(
     execution: &HpExecution,
 ) -> impl Iterator<Item = BattleChange> + '_ {
-    execution.parts().flat_map(damage_part)
+    execution.parts().flat_map(|part| {
+        damage_part(part).map(|change| match change {
+            BattleChange::Hp(mut hp) => {
+                hp.take_deaths_with_shares();
+                BattleChange::Hp(hp)
+            }
+            other => other,
+        })
+    })
 }
 
 fn part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {

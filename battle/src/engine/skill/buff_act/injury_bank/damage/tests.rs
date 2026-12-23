@@ -394,6 +394,52 @@ fn threshold_heal_fires_psychoanalysis_inline_per_hit_before_damage_and_death() 
         event,
         BattleEvent::EntityDied(death) if death.target_uid == 11
     )));
+    assert!(
+        root.items.iter().all(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Hp(changes) => changes.with_shares().all(|part| part.death.is_none()),
+                _ => true,
+            },
+            _ => true,
+        }),
+        "inline InjuryBank HP changes must leave death emission to death settlement"
+    );
+    fn count_frame_deaths(
+        frames: &[crate::engine::runtime::record::SemanticFrame],
+        uid: i64,
+    ) -> usize {
+        frames
+            .iter()
+            .flat_map(|frame| &frame.items)
+            .map(|item| match item {
+                FrameItem::Change(change) => usize::from(matches!(
+                    change.as_ref(),
+                    BattleChange::Death(death) if death.target_uid == uid
+                )),
+                FrameItem::Child(child) => count_frame_deaths(std::slice::from_ref(child), uid),
+                FrameItem::Cue(_) => 0,
+            })
+            .sum()
+    }
+    assert_eq!(count_frame_deaths(&result.frames, 11), 1);
+    fn count_projected_deaths(steps: &[sonettobuf::FightStep], uid: i64) -> usize {
+        steps
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .map(|effect| {
+                let here = usize::from(
+                    effect.effect_type == Some(EffectType::Dead as i32)
+                        && effect.target_id == Some(uid),
+                );
+                let nested = effect.fight_step.as_ref().map_or(0, |child| {
+                    count_projected_deaths(std::slice::from_ref(child), uid)
+                });
+                here + nested
+            })
+            .sum()
+    }
+    let projected = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(count_projected_deaths(&projected, 11), 1);
 }
 
 #[test]
