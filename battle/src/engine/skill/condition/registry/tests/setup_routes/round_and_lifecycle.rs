@@ -38,12 +38,13 @@ fn player_level_gate_keeps_its_configured_enter_fight_lane() {
 #[test]
 fn hero_round_interval_keeps_its_exact_round_transition_lane() {
     assert_eq!(
-        parse(45102, "HeroRoundInterval", &["4".into(), "1".into()]),
+        parse(45102, "HeroRoundInterval", &["2".into(), "3".into()]),
         Some(ParsedConditionKind::RoundInterval {
-            start_round: 4,
-            period: 1,
+            start_round: 3,
+            period: 2,
         })
     );
+    assert_eq!(parse(45102, "HeroRoundInterval", &["2".into()]), None);
     assert_eq!(
         parse(45104, "HeroRoundInterval", &["2".into(), "1".into()]),
         Some(ParsedConditionKind::RoundInterval {

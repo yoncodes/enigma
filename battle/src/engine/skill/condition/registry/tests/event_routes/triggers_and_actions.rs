@@ -323,12 +323,13 @@ fn unregistered_family_parsers_do_not_bypass_exact_lookup() {
         assert!(parse(opcode, type_name, &args).is_none());
     }
     assert_eq!(
-        parse(45102, "HeroRoundInterval", &["1".into()]),
+        parse(45102, "HeroRoundInterval", &["2".into(), "3".into()]),
         Some(ParsedConditionKind::RoundInterval {
-            start_round: 1,
-            period: 0,
+            start_round: 3,
+            period: 2,
         })
     );
+    assert_eq!(parse(45102, "HeroRoundInterval", &["1".into()]), None);
 }
 
 #[test]
