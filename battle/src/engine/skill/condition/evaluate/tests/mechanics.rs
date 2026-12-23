@@ -245,6 +245,55 @@ fn ally_attacked_matches_owner_and_teammate_but_not_opponent() {
 }
 
 #[test]
+fn target_attacked_excludes_self_hits() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = ParsedCondition {
+        opcode: 22209,
+        type_name: String::new(),
+        kind: ParsedConditionKind::TargetAttacked,
+        raw_args: Vec::new(),
+    };
+    let matches = |hit_source_uid, hit_target_uid| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            -1,
+            &[-1],
+            None,
+            &pool,
+            TargetContext {
+                hit_source_uid,
+                hit_target_uid,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(10, -1));
+    assert!(!matches(-1, -1));
+    assert!(!matches(10, 10));
+}
+
+#[test]
 fn afflatus_hit_conditions_match_only_the_attacked_target() {
     init_config();
     let fight = Fight {

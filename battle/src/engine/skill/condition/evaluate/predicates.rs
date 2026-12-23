@@ -431,7 +431,9 @@ pub(super) fn condition_kind_matches(
             threshold,
         } => resources::lost_power(power_id, threshold, context),
         ParsedConditionKind::TargetAttacked => {
-            context.hit_target_uid != 0 && condition_targets.contains(&context.hit_target_uid)
+            context.hit_target_uid != 0
+                && context.hit_source_uid != context.hit_target_uid
+                && condition_targets.contains(&context.hit_target_uid)
         }
         ParsedConditionKind::HitDamagePercentMoreThan { threshold_permille } => {
             targets::hit_damage_percent_more_than(
