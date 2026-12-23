@@ -360,10 +360,7 @@ fn scheduled_poison_settles_death_immediately_and_skips_remaining_dots() {
     assert!(determinism.roll_hidden_crit(31040001, 10, -1, 0));
     assert!(determinism.roll_hidden_crit(31040005, 10, -1, 0));
 
-    fn find_skill_frame<'a>(
-        frames: &'a [SemanticFrame],
-        skill_id: i32,
-    ) -> Option<&'a SemanticFrame> {
+    fn find_skill_frame(frames: &[SemanticFrame], skill_id: i32) -> Option<&SemanticFrame> {
         for frame in frames {
             if matches!(frame.owner, FrameOwner::Skill { skill_id: id, .. } if id == skill_id) {
                 return Some(frame);

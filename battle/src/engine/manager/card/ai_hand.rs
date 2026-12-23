@@ -137,10 +137,11 @@ impl AiHand {
             }
             return;
         }
-        if queue_head_matched && !self.committed.is_empty() {
-            if let Some(card_id) = self.committed.remove(0) {
-                self.consumed.push(card_id);
-            }
+        if queue_head_matched
+            && !self.committed.is_empty()
+            && let Some(card_id) = self.committed.remove(0)
+        {
+            self.consumed.push(card_id);
         }
     }
 

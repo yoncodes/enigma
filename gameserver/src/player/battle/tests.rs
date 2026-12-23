@@ -146,7 +146,7 @@ fn active_fight_reconnects_from_its_committed_checkpoint() {
                             chapter_id: Some(301),
                             episode_id: Some(10002),
                             fight_group: Some(sonettobuf::FightGroup {
-                                cloth_id: Some(7),
+                                cloth_id: Some(6),
                                 ..Default::default()
                             }),
                             multiplication: Some(1),
@@ -192,7 +192,7 @@ fn active_fight_reconnects_from_its_committed_checkpoint() {
                     let mut candidate = state.active_snapshot().unwrap();
                     candidate
                         .use_cloth_skill(UseClothSkillRequest {
-                            skill_id: Some(30010701),
+                            skill_id: Some(30010502),
                             from_id: Some(0),
                             r#type: Some(0),
                             ..Default::default()

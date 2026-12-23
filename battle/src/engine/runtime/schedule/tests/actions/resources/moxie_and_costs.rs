@@ -144,7 +144,8 @@ fn non_ultimate_composition_and_card_play_moxie_emit_separate_effect_steps() {
 
     assert_eq!(managers.ex_point.get(10), 3);
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
-    let moxie_steps: Vec<(Option<i32>, Vec<(Option<i64>, Option<i32>)>)> = steps
+    type MoxieStep = (Option<i32>, Vec<(Option<i64>, Option<i32>)>);
+    let moxie_steps: Vec<MoxieStep> = steps
         .iter()
         .take(2)
         .map(|step| {

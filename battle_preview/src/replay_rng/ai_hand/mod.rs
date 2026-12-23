@@ -960,7 +960,7 @@ fn gen_opening(
                 required.saturating_sub(have)
             })
             .sum();
-        if missing <= remaining_slots - 1 {
+        if missing < remaining_slots {
             gen_opening(spec, need, hand, out, seen, limit);
         }
         hand.pop();

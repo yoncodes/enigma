@@ -834,18 +834,17 @@ mod tests {
             );
         }
 
-        for (effect_id, slot) in [(823500202, 1)] {
-            let row = db.skill_effect.get(effect_id).unwrap();
-            catalog.insert_configured_effect(db, row);
-            let issue = catalog
-                .issues(effect_id)
-                .iter()
-                .find(|issue| issue.slot == slot)
-                .unwrap();
-            assert_eq!(issue.opcode, Some(60107));
-            assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
-            assert!(!issue.reason.is_blocking());
-        }
+        let (effect_id, slot) = (823500202, 1);
+        let row = db.skill_effect.get(effect_id).unwrap();
+        catalog.insert_configured_effect(db, row);
+        let issue = catalog
+            .issues(effect_id)
+            .iter()
+            .find(|issue| issue.slot == slot)
+            .unwrap();
+        assert_eq!(issue.opcode, Some(60107));
+        assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+        assert!(!issue.reason.is_blocking());
     }
 
     #[test]

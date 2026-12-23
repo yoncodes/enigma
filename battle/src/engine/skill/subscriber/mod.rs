@@ -522,6 +522,7 @@ fn collect_event_skills(
     Ok(skills)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_skill_subscribers(
     subscribers: &mut Vec<SkillSubscriber>,
     owner_uid: i64,

@@ -321,8 +321,8 @@ impl BuffDefinition {
         self.features
             .iter()
             .filter(|feature| {
-                !mutates_max_hp(feature)
-                    && !(self.is_layer_type() && feature.kind == Some(BuffActKind::Dot))
+                !(mutates_max_hp(feature)
+                    || self.is_layer_type() && feature.kind == Some(BuffActKind::Dot))
                     && (!transaction_owns_marker(feature, transaction_event)
                         || (command_owns_attribute_markers
                             && feature.kind == Some(BuffActKind::Attr)))

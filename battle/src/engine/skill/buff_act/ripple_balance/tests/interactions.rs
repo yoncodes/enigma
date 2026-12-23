@@ -276,7 +276,6 @@ fn ripple_immune_skill_hit_engages_personal_shield_and_earns_riposte_credit() {
             version: FightVersion::V7,
             schema: FightWireSchema::V3_9,
             absorb: AbsorbHurtMapLayout::ThreeMaps,
-            ..Default::default()
         },
     )
     .unwrap();

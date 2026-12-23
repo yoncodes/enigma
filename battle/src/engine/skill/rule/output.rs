@@ -199,6 +199,7 @@ impl DeathEventGroup {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum RuleOp {
     Command(BattleCommand),

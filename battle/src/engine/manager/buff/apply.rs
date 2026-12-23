@@ -506,17 +506,17 @@ impl BuffManager {
     }
 
     fn rejection_for_blocker(buff_id: i32, resident: &BuffDefinition) -> BuffRejection {
-        if resident.is_visible() {
-            if let Some(act) = resident.features().iter().find_map(|feature| {
+        if resident.is_visible()
+            && let Some(act) = resident.features().iter().find_map(|feature| {
                 if feature.kind != Some(BuffActKind::Immunity) {
                     return None;
                 }
                 let act_id = *feature.values.first()?;
                 crate::engine::skill::buff_act::registry::find(act_id, &feature.act_type)
                     .map(|definition| definition.key)
-            }) {
-                return BuffRejection::Immunity { buff_id, act };
-            }
+            })
+        {
+            return BuffRejection::Immunity { buff_id, act };
         }
         BuffRejection::Blocked(buff_id)
     }

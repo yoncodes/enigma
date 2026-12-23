@@ -450,7 +450,6 @@ fn impromptu_resolved_emits_energy_reset_before_condition_931_passives() {
                     power_id: Some(1),
                     num: Some(0),
                     max: Some(5),
-                    ..Default::default()
                 }],
                 buffs: vec![BuffInfo {
                     uid: Some(20),

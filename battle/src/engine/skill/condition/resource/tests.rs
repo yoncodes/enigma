@@ -276,8 +276,8 @@ fn lost_ex_point_is_boolean_while_per_decrease_counts_points() {
     );
     assert_eq!(
         event_conditions_count(
-            &[per_point.clone()],
-            context(event, 10, &[10], &managers, &pool)
+            std::slice::from_ref(&per_point),
+            context(event, 10, &[10], &managers, &pool),
         ),
         3
     );

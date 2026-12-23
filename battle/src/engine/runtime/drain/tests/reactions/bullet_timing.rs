@@ -771,7 +771,8 @@ fn preignition_and_multiple_counted_bullets_settle_in_ascending_buff_uid_order()
             })
         })
         .unwrap();
-    let depleted_steps: Vec<(usize, Option<i64>, Option<i32>, Option<i64>)> = attack
+    type DepletedStep = (usize, Option<i64>, Option<i32>, Option<i64>);
+    let depleted_steps: Vec<DepletedStep> = attack
         .act_effect
         .iter()
         .enumerate()

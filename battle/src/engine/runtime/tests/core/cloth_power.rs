@@ -268,7 +268,6 @@ fn canceled_assist_action_is_reported_and_grants_no_cloth_power() {
                     power_id: Some(crate::engine::manager::eureka::PowerType::AssistBoss.id()),
                     num: Some(10),
                     max: Some(10),
-                    ..Default::default()
                 }],
                 ..Default::default()
             }),

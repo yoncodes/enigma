@@ -112,6 +112,7 @@ impl ClueManager {
         (!clue_positions.is_empty()).then_some(FightClueAreaInfo { clue_positions })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_clues(
         &mut self,
         origin: CommandOrigin,

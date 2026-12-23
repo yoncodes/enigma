@@ -316,7 +316,6 @@ fn version_seven_unifies_stage_104_buff_acts_into_round_start_sync() {
                         power_id: Some(1),
                         num: Some(2),
                         max: Some(10),
-                        ..Default::default()
                     }],
                     ..Default::default()
                 },

@@ -291,14 +291,12 @@ fn hero_sp_attributes_emit_zero_qte_skill_dmg_fields_on_v4_0() {
     for schema in [FightWireSchema::Legacy, FightWireSchema::V3_9] {
         let attr = managers.hero_sp_attributes(&fight, schema)[0]
             .attribute
-            .clone()
             .unwrap();
         assert_eq!(attr.qte_skill_dmg_add, None);
         assert_eq!(attr.qte_skill_dmg_reduce, None);
     }
     let v4 = managers.hero_sp_attributes(&fight, FightWireSchema::V4_0)[0]
         .attribute
-        .clone()
         .unwrap();
     assert_eq!(v4.qte_skill_dmg_add, Some(0));
     assert_eq!(v4.qte_skill_dmg_reduce, Some(0));

@@ -243,6 +243,11 @@ impl Evidence {
             };
             (carrier, Some(act_id))
         };
+        let phases: &[WirePhase] = if explicit_act.is_some() {
+            &[WirePhase::Static]
+        } else {
+            &[WirePhase::Add, WirePhase::Static, WirePhase::Refresh]
+        };
         let candidates = configured_features(db, &carrier.features)
             .filter(|feature| explicit_act.is_none_or(|id| feature.act_id == Some(id)))
             .filter_map(|feature| feature.wire())
@@ -253,8 +258,9 @@ impl Evidence {
                 usize::MAX
             })
             .flat_map(|wire| {
-                [WirePhase::Add, WirePhase::Static, WirePhase::Refresh]
-                    .into_iter()
+                phases
+                    .iter()
+                    .copied()
                     .filter(move |phase| wire.markers(*phase).contains(&effect_type))
                     .map(move |phase| {
                         MarkerKey::new(wire.key.opcode, wire.key.type_name, phase, effect_type)

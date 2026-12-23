@@ -83,8 +83,10 @@ fn select_active_caster(
     catalog: &SkillEffectCatalog,
     context: TargetContext,
 ) -> Option<i64> {
+    type ActiveCandidate = ((bool, bool, std::cmp::Reverse<i32>), i64);
+
     let catalog_data = managers.catalog();
-    let mut best: Option<((bool, bool, std::cmp::Reverse<i32>), i64)> = None;
+    let mut best: Option<ActiveCandidate> = None;
 
     for uid in managers.entity.alive_combatants(1, &managers.hp) {
         let Some(group_id) = managers.entity.qte_skill_group(uid) else {

@@ -357,7 +357,6 @@ fn round_end_entity_settlement_runs_303_buff_acts_before_duration_expiry() {
                     power_id: Some(1),
                     num: Some(5),
                     max: Some(5),
-                    ..Default::default()
                 }],
                 buffs: vec![
                     sonettobuf::BuffInfo {

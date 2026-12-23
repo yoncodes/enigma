@@ -65,6 +65,7 @@ fn count_actions(step: &FightStep, counts: &mut BTreeMap<(Option<i64>, Option<i3
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_applications(
     game: &'static config::GameDB,
     effects: &[ActEffect],

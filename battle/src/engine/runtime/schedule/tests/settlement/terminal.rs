@@ -292,7 +292,6 @@ fn finished_attacker_settlement_runs_assist_boss_round_end_skills() {
                     power_id: Some(4),
                     num: Some(40),
                     max: Some(100),
-                    ..Default::default()
                 }],
                 ..Default::default()
             }),
