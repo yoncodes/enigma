@@ -54,3 +54,20 @@ pub async fn save(pool: &SqlitePool, state: &PlayerStateRecord) -> sqlx::Result<
 
     (updated != 0).then_some(()).ok_or(sqlx::Error::RowNotFound)
 }
+
+pub async fn get_main_thumbnail(pool: &SqlitePool, player_id: i64) -> sqlx::Result<bool> {
+    let value: Option<bool> =
+        sqlx::query_scalar("SELECT main_thumbnail FROM player_state WHERE player_id = ?1")
+            .bind(player_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(value.unwrap_or(false))
+}
+
+pub async fn mark_main_thumbnail(pool: &SqlitePool, player_id: i64) -> sqlx::Result<()> {
+    sqlx::query("UPDATE player_state SET main_thumbnail = 1 WHERE player_id = ?1")
+        .bind(player_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}

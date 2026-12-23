@@ -7,8 +7,9 @@ use database::db::game::achievements::AchievementSnapshotScope;
 use prost::Message;
 use sonettobuf::{
     CmdId, FinishNecrologistStoryModeReply, FinishNecrologistStoryModeRequest, GetHeroStoryRequest,
-    GetNecrologistStoryRequest, GetStoryFinishRequest, HeroStoryPlotFinishRequest, StoryFinishPush,
-    UnlocHeroStoryRequest, UpdateNecrologistStoryRequest, UpdateStoryRequest,
+    GetNecrologistStoryRequest, GetStoryFinishRequest, HeroStoryPlotFinishRequest,
+    HeroStoryWeekTaskGetRequest, HeroStoryWeekTaskPush, StoryFinishPush, UnlocHeroStoryRequest,
+    UpdateNecrologistStoryRequest, UpdateStoryRequest,
 };
 
 pub async fn on_get_story(ctx: &mut ConnectionContext, req: ClientPacket) -> Result<(), AppError> {
@@ -68,6 +69,36 @@ pub async fn on_get_hero_story(
     GetHeroStoryRequest::decode(&req.data[..])?;
     let reply = ctx.player()?.story.hero_story(ctx.state.db).await?;
     ctx.send_reply(CmdId::GetHeroStoryCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_hero_story_week_task_get(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    HeroStoryWeekTaskGetRequest::decode(&req.data[..])?;
+    let player_id = ctx.player()?.id;
+    let (reply, rewards, material_changes) =
+        ctx.player()?.story.claim_week_task(ctx.state.db).await?;
+    push::send_applied_reward_pushes(ctx, player_id, rewards, material_changes, None).await?;
+    ctx.notify(
+        CmdId::HeroStoryWeekTaskPushCmd,
+        HeroStoryWeekTaskPush {
+            week_progress: Some(1),
+            week_has_get: Some(true),
+        },
+    )
+    .await?;
+    push::send_red_dot_value_push(
+        ctx,
+        logic::types::red_dot_id::RedDotId::RoleStory.id(),
+        vec![0],
+        true,
+        0,
+        0,
+    )
+    .await?;
+    ctx.send_reply(CmdId::HeroStoryWeekTaskGetCmd, reply, 0, req.up_tag)
         .await
 }
 

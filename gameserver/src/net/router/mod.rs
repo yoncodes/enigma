@@ -480,6 +480,7 @@ fn dispatch_registered_command<'a>(
         CmdId::GainInviteRewardCmd => hero_invitation::on_gain_reward,
         CmdId::GainFinalInviteRewardCmd => hero_invitation::on_gain_final_reward,
         CmdId::GetHeroStoryCmd => story::on_get_hero_story,
+        CmdId::HeroStoryWeekTaskGetCmd => story::on_hero_story_week_task_get,
         CmdId::UnlocHeroStoryCmd => story::on_unlock_hero_story,
         CmdId::GetNecrologistStoryCmd => story::on_get_necrologist_story,
         CmdId::HeroStoryPlotFinishCmd => story::on_finish_hero_story_plot,

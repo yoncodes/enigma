@@ -173,6 +173,7 @@ async fn apply_dynamic_red_dots(
             RedDotId::BattlePassTask,
             RedDotId::DailyTask,
             RedDotId::MailBtn,
+            RedDotId::RoleStory,
             RedDotId::TradeOrderFulfillable,
             RedDotId::WeeklyTask,
         ]
@@ -286,13 +287,22 @@ async fn apply_dynamic_red_dots(
             RedDotId::SonnetTask => {
                 apply_task_red_dot(reply, db, player_id, task_db::TaskType::Sonnet).await?
             }
+            RedDotId::RoleStory => {
+                let (week_progress, week_has_get) =
+                    database::db::game::stories::get_hero_story_week_state(db, player_id).await?;
+                let value = i32::from(week_progress >= 1 && !week_has_get);
+                replace_group(
+                    reply,
+                    RedDotId::RoleStory.id(),
+                    vec![red_dot_info(0, value)],
+                );
+            }
             RedDotId::ManufactureBuilding
             | RedDotId::ManufactureOverview
             | RedDotId::OdysseyLevelReward
             | RedDotId::PermanentActivity220Task
             | RedDotId::PermanentRoleActivityTask
             | RedDotId::PlayerChangeBgItemNew
-            | RedDotId::RoleStory
             | RedDotId::SignInBirthReward
             | RedDotId::Tower
             | RedDotId::TradeTaskGetBonus
