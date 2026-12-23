@@ -663,45 +663,76 @@ fn crit_choices(
                             is_crit,
                         ));
                     } else {
-                        let rolled = crit(EffectType::Damage, EffectType::Crit)
-                            .filter(|_| {
-                                config_effect == -1
-                                    || battle::tooling::replay::behavior_rolls_damage_crit(
-                                        config_effect,
+                        let poison_act_id = battle::tooling::replay::poison_crit_act_id();
+                        let deadly_poison_act_id =
+                            battle::tooling::replay::deadly_poison_crit_act_id();
+                        if step.act_type == Some(sonettobuf::fight_step::ActType::Skill as i32)
+                            && config_effect == 0
+                            && effect.buff_act_id == Some(deadly_poison_act_id)
+                            && let Some(is_crit) = crit(
+                                EffectType::Deadlypoisonorigindamage,
+                                EffectType::Deadlypoisonorigincrit,
+                            )
+                        {
+                            let credit_source = effect
+                                .hurt_info
+                                .as_ref()
+                                .and_then(|hurt| hurt.from_uid)
+                                .filter(|uid| *uid != 0)
+                                .unwrap_or(from_id);
+                            hidden.push(((deadly_poison_act_id, credit_source), is_crit));
+                        } else {
+                            let rolled = crit(EffectType::Damage, EffectType::Crit)
+                                .filter(|_| {
+                                    config_effect == -1
+                                        || battle::tooling::replay::behavior_rolls_damage_crit(
+                                            config_effect,
+                                        )
+                                })
+                                .or_else(|| {
+                                    matches!(
+                                        effect_type,
+                                        value
+                                            if value == EffectType::Eziobigskilldamage as i32
+                                                || value
+                                                    == EffectType::Eziobigskillorigindamage as i32
                                     )
-                            })
-                            .or_else(|| {
-                                matches!(
-                                    effect_type,
-                                    value
-                                        if value == EffectType::Eziobigskilldamage as i32
-                                            || value
-                                                == EffectType::Eziobigskillorigindamage as i32
-                                )
-                                .then(|| {
-                                    effect.hurt_info.as_ref().is_some_and(|hurt| {
-                                        hurt.hurt_effect == Some(EffectType::Crit as i32)
+                                    .then(|| {
+                                        effect.hurt_info.as_ref().is_some_and(|hurt| {
+                                            hurt.hurt_effect == Some(EffectType::Crit as i32)
+                                        })
                                     })
                                 })
-                            })
-                            .or_else(|| {
-                                matches!(
-                                    effect_type,
-                                    value
-                                        if value == EffectType::Nuodikarandomattack as i32
-                                            || value == EffectType::Nuodikateamattack as i32
-                                )
-                                .then(|| effect.effect_num1 == Some(EffectType::Crit as i32))
-                            })
-                            .or_else(|| {
-                                heal_crit.filter(|_| matches!(config_effect, 20001 | 60179 | 90001))
-                            })
-                            .or_else(|| {
-                                crit(EffectType::Origindamage, EffectType::Origincrit)
-                                    .filter(|_| matches!(config_effect, 30015 | 60127))
-                            });
-                        if let Some(is_crit) = rolled {
-                            hidden.push(((act_id, from_id), is_crit));
+                                .or_else(|| {
+                                    matches!(
+                                        effect_type,
+                                        value
+                                            if value == EffectType::Nuodikarandomattack as i32
+                                                || value == EffectType::Nuodikateamattack as i32
+                                    )
+                                    .then(|| effect.effect_num1 == Some(EffectType::Crit as i32))
+                                })
+                                .or_else(|| {
+                                    heal_crit
+                                        .filter(|_| matches!(config_effect, 20001 | 60179 | 90001))
+                                })
+                                .or_else(|| {
+                                    crit(EffectType::Origindamage, EffectType::Origincrit).filter(
+                                        |_| {
+                                            matches!(config_effect, 30015 | 60127)
+                                                || (step.act_type
+                                                    == Some(
+                                                        sonettobuf::fight_step::ActType::Effect
+                                                            as i32,
+                                                    )
+                                                    && config_effect == 0
+                                                    && effect.buff_act_id == Some(poison_act_id))
+                                        },
+                                    )
+                                });
+                            if let Some(is_crit) = rolled {
+                                hidden.push(((act_id, from_id), is_crit));
+                            }
                         }
                     }
                 }

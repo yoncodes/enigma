@@ -90,6 +90,14 @@ pub mod replay {
         config_effect == crate::engine::skill::behavior::registry::DAMAGE_REAL_LOST_LIFE_KEY.opcode
     }
 
+    pub fn poison_crit_act_id() -> i32 {
+        crate::engine::skill::buff_act::registry::POISON_KEY.opcode
+    }
+
+    pub fn deadly_poison_crit_act_id() -> i32 {
+        crate::engine::skill::buff_act::registry::DEADLY_POISON_KEY.opcode
+    }
+
     pub fn plan_auto_with_ally_aims(
         runtime: &ReplayBattle,
         request: &sonettobuf::AutoRoundRequest,

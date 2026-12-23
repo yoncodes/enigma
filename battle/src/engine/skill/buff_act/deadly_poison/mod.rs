@@ -222,11 +222,12 @@ pub fn settlement_ops(
     let genesis = genesis_multiplier(managers, source, target, GenesisSource::Periodic);
     let poison = poison_damage_multiplier(managers, source, target);
     let can_crit = poison_can_crit(managers, pool, source);
+    let act_id = feature.values.first().copied()?;
     let mut ops = Vec::new();
     for offset in 0..times {
         let critical = (can_crit
             && determinism.roll_hidden_crit(
-                feature.buff_id,
+                act_id,
                 source,
                 target,
                 crit_chance(source, target, pool, managers, &[]),

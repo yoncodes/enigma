@@ -104,6 +104,106 @@ fn observed_crits_follow_only_rolled_effects_of_their_own_step_in_order() {
 }
 
 #[test]
+fn observed_crits_extract_periodic_poison_and_skill_step_deadly_poison_rolls() {
+    crate::init_test_config();
+    use sonettobuf::{ActEffect, FightHurtInfo, effect_type_enum::EffectType, fight_step::ActType};
+
+    let round = FightRound {
+        fight_step: vec![
+            FightStep {
+                act_type: Some(ActType::Skill as i32),
+                act_id: Some(31040121),
+                from_id: Some(10),
+                act_effect: vec![
+                    ActEffect {
+                        effect_type: Some(EffectType::Crit as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(-1),
+                        ..Default::default()
+                    },
+                    ActEffect {
+                        effect_type: Some(EffectType::Deadlypoisonorigincrit as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(0),
+                        buff_act_id: Some(844),
+                        hurt_info: Some(FightHurtInfo {
+                            from_uid: Some(10),
+                            buff_act_id: Some(844),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    ActEffect {
+                        effect_type: Some(EffectType::Deadlypoisonorigindamage as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(0),
+                        buff_act_id: Some(844),
+                        hurt_info: Some(FightHurtInfo {
+                            from_uid: Some(10),
+                            buff_act_id: Some(844),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            FightStep {
+                act_type: Some(ActType::Effect as i32),
+                act_id: Some(30980111),
+                from_id: Some(11),
+                act_effect: vec![
+                    ActEffect {
+                        effect_type: Some(EffectType::Origincrit as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(0),
+                        buff_act_id: Some(803),
+                        ..Default::default()
+                    },
+                    ActEffect {
+                        effect_type: Some(EffectType::Origindamage as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(0),
+                        buff_act_id: Some(803),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            // Round-end Effect-step 844 belongs to periodic_origin_crit, not hidden_crits.
+            FightStep {
+                act_type: Some(ActType::Effect as i32),
+                act_id: Some(31040001),
+                from_id: Some(10),
+                act_effect: vec![ActEffect {
+                    effect_type: Some(EffectType::Deadlypoisonorigincrit as i32),
+                    target_id: Some(-1),
+                    config_effect: Some(0),
+                    buff_act_id: Some(844),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let (hidden, additional, indirect_heals) = crit_choices(config::configs::get(), &round);
+    assert_eq!(
+        hidden,
+        vec![
+            ((31040121, 10), true),
+            ((844, 10), true),
+            ((844, 10), false),
+            ((30980111, 11), true),
+            ((30980111, 11), false),
+        ]
+    );
+    assert!(additional.is_empty());
+    assert!(indirect_heals.is_empty());
+}
+
+#[test]
 fn crystal_reuse_import_preserves_failures_before_a_success() {
     crate::init_test_config();
     let parent = |child: Option<(i32, i64)>| FightStep {

@@ -160,7 +160,7 @@ fn consumed_poison_settlement_applies_periodic_genesis_poison_and_crit_modifiers
         },
     );
     let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_hidden_crits(31040001, 10, [true, false]);
+    determinism.enqueue_hidden_crits(844, 10, [true, false]);
     let feature = managers
         .buff
         .active_features(&managers.hp)
