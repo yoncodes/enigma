@@ -259,22 +259,24 @@ pub(super) fn emit(
                 PooledMoxie::receives(event, invocation.plan.source_uid, pool)
             }))
         } else {
-            let resource_count = selected_event.and_then(resource_event).and_then(|event| {
-                resource_fire_count(
-                    &slot.conditions,
-                    invocation.plan.skill_id,
-                    ResourceConditionContext {
-                        event,
-                        source_uid: invocation.plan.source_uid,
-                        condition_targets: &condition_targets,
-                        condition_target_code: slot.condition_target.code,
-                        managers,
-                        pool,
-                        random_roll: None,
-                    },
-                    determinism,
-                )
-            });
+            let resource_count = selected_event
+                .and_then(|event| resource_event(event, managers))
+                .and_then(|event| {
+                    resource_fire_count(
+                        &slot.conditions,
+                        invocation.plan.skill_id,
+                        ResourceConditionContext {
+                            event,
+                            source_uid: invocation.plan.source_uid,
+                            condition_targets: &condition_targets,
+                            condition_target_code: slot.condition_target.code,
+                            managers,
+                            pool,
+                            random_roll: None,
+                        },
+                        determinism,
+                    )
+                });
             resource_count.unwrap_or_else(|| {
                 let mut context = execution.context;
                 if let Some(random) =

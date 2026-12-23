@@ -18,7 +18,10 @@ pub enum SkillOpTrigger {
     Setup { stage: SetupStage, priority: i32 },
 }
 
-pub(super) fn resource_event(event: &BattleEvent) -> Option<ResourceEvent> {
+pub(super) fn resource_event(
+    event: &BattleEvent,
+    managers: &crate::engine::manager::BattleManagers,
+) -> Option<ResourceEvent> {
     match event {
         BattleEvent::ExPointChanged(change) => Some(ResourceEvent::ExPoint {
             target_uid: change.target_uid,
@@ -37,6 +40,19 @@ pub(super) fn resource_event(event: &BattleEvent) -> Option<ResourceEvent> {
             activation_cost: change.activation_cost,
             spent: change.spent,
         }),
+        BattleEvent::SkillAction(action)
+            if action.mode == crate::engine::skill::action::SkillExecutionMode::Device =>
+        {
+            let activation = managers
+                .conduit
+                .active_activation(action.source_uid, action.skill_id)?;
+            Some(ResourceEvent::Conduit {
+                target_uid: activation.source_uid,
+                power_id: activation.power_id,
+                activation_cost: activation.activation_cost,
+                spent: activation.spent,
+            })
+        }
         _ => None,
     }
 }

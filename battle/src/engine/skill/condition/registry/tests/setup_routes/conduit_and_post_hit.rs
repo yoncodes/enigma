@@ -73,16 +73,26 @@ fn resource_change_reactions_use_their_exact_publication_phase() {
 
 #[test]
 fn conduit_cost_uses_its_exact_activation_subscription() {
-    for (opcode, scope, frame_scope, frame_target) in [
+    for (opcode, scope, role, observer, frame_scope, frame_target) in [
         (
             788210,
             crate::engine::skill::condition::parse::ConduitActivationScope::Owner,
+            ConditionRole::Trigger {
+                event: EventKind::SkillAction,
+                phase: Some(SkillPhase::AfterHit),
+            },
+            SkillActionObserver::Team,
             ReactionFrameScope::Causing,
             ReactionFrameTarget::Owner,
         ),
         (
             788212,
             crate::engine::skill::condition::parse::ConduitActivationScope::Team,
+            ConditionRole::Trigger {
+                event: EventKind::ConduitActivated,
+                phase: None,
+            },
+            SkillActionObserver::Actor,
             ReactionFrameScope::Subscriber,
             ReactionFrameTarget::CausingFrame,
         ),
@@ -95,13 +105,8 @@ fn conduit_cost_uses_its_exact_activation_subscription() {
             })
         );
         let definition = find_key(opcode, "PerDeviceCurrCost").unwrap();
-        assert_eq!(
-            definition.role,
-            ConditionRole::Trigger {
-                event: EventKind::ConduitActivated,
-                phase: None,
-            }
-        );
+        assert_eq!(definition.role, role);
+        assert_eq!(definition.skill_action_observer, observer);
         assert_eq!(definition.publication, PublicationPhase::AfterPublish);
         assert_eq!(
             definition.reaction_timing.resolve(Default::default()),

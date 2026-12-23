@@ -187,30 +187,34 @@ fn legacy_progress_initializes_only_at_opening() {
 
 #[test]
 fn limbo_progress_counts_committed_allied_conduit_energy() {
-    use crate::engine::event::payload::ConduitActivatedEvent;
+    use crate::engine::{
+        manager::conduit::{ConduitCommand, ConduitPowerChange, ConduitPowerChangeKind},
+        skill::action::{SkillActionEvent, SkillExecutionMode, SkillPhase},
+    };
 
     let progress_skill = 120380040;
-    let entity = |uid| FightEntityInfo {
+    let entity = |uid, model_id| FightEntityInfo {
         uid: Some(uid),
+        model_id: Some(model_id),
         current_hp: Some(100),
         ..Default::default()
     };
-    let ally = |uid| FightEntityInfo {
+    let ally = |uid, model_id| FightEntityInfo {
         team_type: Some(1),
         passive_skill: vec![progress_skill],
-        ..entity(uid)
+        ..entity(uid, model_id)
     };
     let mut fight = Fight {
         version: Some(7),
         battle_id: Some(120384700),
         attacker: Some(FightTeam {
-            entitys: vec![ally(10), ally(11)],
+            entitys: vec![ally(10, 3149), ally(11, 3149)],
             ..Default::default()
         }),
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
                 team_type: Some(2),
-                ..entity(-1)
+                ..entity(-1, 3149)
             }],
             ..Default::default()
         }),
@@ -222,14 +226,63 @@ fn limbo_progress_counts_committed_allied_conduit_energy() {
     assert!(catalog.issues(progress_skill).is_empty());
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
+    for uid in [10, 11, -1] {
+        managers
+            .conduit
+            .execute(ConduitCommand::SelectGroup {
+                source_uid: uid,
+                group: 2,
+            })
+            .unwrap();
+    }
+    for (source_uid, team) in [(10, 1), (-1, 2)] {
+        for power_id in [1, 2] {
+            managers
+                .conduit
+                .execute(ConduitCommand::ChangePower(ConduitPowerChange {
+                    origin: crate::engine::skill::rule::CommandOrigin {
+                        domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                        key: crate::engine::skill::rule::DefinitionKey::new(
+                            60291,
+                            "AddDevicePower",
+                        ),
+                    },
+                    source_uid,
+                    team,
+                    power_id,
+                    delta: 10,
+                    kind: ConduitPowerChangeKind::Standard,
+                }))
+                .unwrap();
+        }
+    }
 
-    for (source_uid, team, cost, expected) in [
-        (10, 1, 1, &[8][..]),
-        (11, 1, 1, &[8][..]),
-        (-1, 2, 1, &[][..]),
-        (10, 1, 0, &[][..]),
-        (10, 1, 3, &[10][..]),
+    for (source_uid, group, skill_id, expected) in [
+        (10, 2, 31490141, &[8][..]),
+        (11, 2, 31490141, &[8][..]),
+        (-1, 2, 31490141, &[][..]),
+        (10, 2, 31490131, &[][..]),
+        (11, 1, 31490121, &[10][..]),
     ] {
+        managers
+            .conduit
+            .execute(ConduitCommand::SelectGroup { source_uid, group })
+            .unwrap();
+        managers
+            .conduit
+            .execute(ConduitCommand::BeginSkill {
+                source_uid,
+                skill_id,
+                cost_reduction: 0,
+            })
+            .unwrap();
+        managers
+            .conduit
+            .execute(ConduitCommand::CommitSkillCost {
+                source_uid,
+                skill_id,
+            })
+            .unwrap();
         let result = drain::run_event(
             &mut managers,
             &pool,
@@ -239,16 +292,45 @@ fn limbo_progress_counts_committed_allied_conduit_energy() {
                 current_round: 1,
                 ..Default::default()
             },
-            BattleEvent::ConduitActivated(ConduitActivatedEvent {
+            BattleEvent::SkillAction(SkillActionEvent {
+                attack_afflatus: Default::default(),
+                trigger: Default::default(),
                 source_uid,
-                team,
-                skill_id: 31490141,
-                power_id: 1,
-                activation_cost: cost,
-                spent: cost,
+                card_index: 0,
+                skill_id,
+                target_uid: -1,
+                target_uids: vec![-1],
+                attacked_target_uids: Vec::new(),
+                phase: SkillPhase::AfterHit,
+                skill_slot: 1,
+                is_attack: false,
+                rank: 1,
+                skill_type: 1,
+                effect_tag: 0,
+                assassinate: false,
+                ignore_riposte: false,
+                damage_amount: 0,
+                kill_count: 0,
+                crit_count: 0,
+                guard_break_count: 0,
+                additional_moxie: 0,
+                extra_skill_kind: 0,
+                mode: SkillExecutionMode::Device,
+                teammate_injury_count: 0,
+                teammate_injury_count_not_reset: 0,
+                team_injury_count_round: 0,
+                card_enchants: Vec::new(),
+                buff_additions: Box::default(),
             }),
         )
         .unwrap();
+        managers
+            .conduit
+            .execute(ConduitCommand::CompleteActivation {
+                source_uid,
+                skill_id,
+            })
+            .unwrap();
         let gains = result
             .outcomes
             .iter()
