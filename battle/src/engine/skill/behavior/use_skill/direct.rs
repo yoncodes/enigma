@@ -72,6 +72,14 @@ pub(super) fn invocation(
     invocation.target = SkillTarget::Explicit(target);
     invocation.mode = SkillExecutionMode::Active;
     invocation.frame_target = Some(target);
+    let default_kind = if matches!(
+        context.event,
+        Some(BattleEvent::Hit(hit)) if hit.target_uid == context.source_uid
+    ) {
+        ExtraSkillKind::Riposte
+    } else {
+        ExtraSkillKind::ExtraAction
+    };
     invocation.extra_skill_kind = context
         .managers
         .entity
@@ -87,7 +95,7 @@ pub(super) fn invocation(
                 })
                 .and_then(skill_kind_from_is_extra)
         })
-        .or(Some(ExtraSkillKind::ExtraAction));
+        .or(Some(default_kind));
     invocation
 }
 

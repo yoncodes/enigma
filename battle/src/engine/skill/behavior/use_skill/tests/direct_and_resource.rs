@@ -961,3 +961,169 @@ fn direct_use_skill_defaults_extra_kind_to_extra_action_without_overwriting_cata
                 && invocation.extra_skill_kind == Some(ExtraSkillKind::Riposte)
     ));
 }
+
+#[test]
+fn direct_use_skill_defaults_to_riposte_when_triggered_by_target_attacked() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_extra_kind(9001, 0);
+    catalog.insert_extra_kind(9002, ExtraSkillKind::ExtraAction.id());
+
+    let attacked_event = BattleEvent::Hit(crate::engine::event::payload::HitEvent {
+        origin: crate::engine::skill::rule::CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Behavior,
+            key: crate::engine::skill::rule::DefinitionKey::new(0, "Hit"),
+        },
+        source_uid: 10,
+        target_uid: -1,
+        skill_id: 100,
+        amount: 50,
+        resolved_damage: 50,
+        shield_absorbed: 0,
+        is_crit: false,
+        career_restraint: false,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        typed_attack: Some(crate::engine::damage::DamageKind::Reality),
+        share_count: 0,
+        received_share_count: 0,
+        defeat: None,
+        assassinate: false,
+        ignore_riposte: false,
+    });
+    let round_end_event =
+        BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndFinalSettlement);
+
+    let plain_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![9001]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let attacked_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 9000,
+            transfer_count: 1,
+            event: Some(&attacked_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &plain_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        attacked_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 9001
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::Riposte)
+    ));
+
+    let round_end_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: 10,
+            active_skill_id: 9000,
+            transfer_count: 1,
+            event: Some(&round_end_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &plain_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        round_end_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 9001
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+    ));
+
+    let explicit_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![9002]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let explicit_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 9000,
+            transfer_count: 1,
+            event: Some(&attacked_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &explicit_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        explicit_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 9002
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+    ));
+
+    // Attacker's own hit follow-up (source_uid != hit.target_uid) stays ExtraAction.
+    let attacker_followup_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 9000,
+            transfer_count: 1,
+            event: Some(&attacked_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &plain_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        attacker_followup_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 9001
+                && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+    ));
+}
