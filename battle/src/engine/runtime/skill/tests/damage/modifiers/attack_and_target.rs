@@ -709,3 +709,106 @@ fn captured_additional_target_order_does_not_control_damage() {
 
     assert_eq!(hits, vec![(-1, true), (-2, false)]);
 }
+
+#[test]
+fn source_targeted_runtime_condition_attr_fix_uses_primary_target_across_mass_hits() {
+    crate::test_support::init_config();
+    const SKILL_ID: i32 = 999_999_011;
+    let run = |passive_skill: i32| {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![passive_skill],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(-1),
+                        team_type: Some(2),
+                        current_hp: Some(10_000),
+                        attr: Some(HeroAttribute {
+                            hp: Some(10_000),
+                            ..Default::default()
+                        }),
+                        buffs: vec![BuffInfo {
+                            uid: Some(100),
+                            buff_id: Some(30620111),
+                            from_uid: Some(10),
+                            layer: Some(1),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(-2),
+                        team_type: Some(2),
+                        current_hp: Some(10_000),
+                        attr: Some(HeroAttribute {
+                            hp: Some(10_000),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        catalog.insert_damage_rate(SKILL_ID, 1_000);
+        catalog.insert_logic_target(SKILL_ID, 201);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: SKILL_ID,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let mut execution = SkillExecution::new(TargetContext {
+            runtime_target_uid: -1,
+            active_skill_id: SKILL_ID,
+            active_skill_source_uid: 10,
+            active_skill_is_attack: true,
+            ..Default::default()
+        });
+        execution.configured_targets = Some(vec![-1, -2]);
+        let damage = plan::damage_ops(
+            &invocation,
+            &managers,
+            &pool,
+            &catalog,
+            SKILL_ID,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+        )
+        .unwrap();
+        damage
+            .damage
+            .into_iter()
+            .filter_map(|command| match command {
+                HpCommand::Damage(hit) => Some((hit.target_uid, hit.amount)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // 71005 -> 66005 (conditionTarget=204, behaviorTarget=103): caster gains +30% DMG Dealt
+    // across all hits when the primary target (-1) holds a Neg Status (30620111).
+    assert_eq!(run(71005), vec![(-1, 1_300), (-2, 1_300)]);
+    // 30211 (conditionTarget=204, behaviorTarget=999): target-from-condition +18% applies only to
+    // the debuffed hit target (-1), leaving the clean secondary target (-2) at base 1000.
+    assert_eq!(run(30211), vec![(-1, 1_180), (-2, 1_000)]);
+}

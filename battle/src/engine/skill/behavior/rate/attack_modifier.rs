@@ -115,12 +115,21 @@ pub(super) fn collect_attack_modifier_slot(
         if !applies_to_current_attack {
             continue;
         }
+        let mut condition_context = context;
         let condition_targets =
             if condition_registry::conditions_use_active_skill_target_group(&conditions) {
                 targets.clone()
             } else if uses_current_hit_target || slot.target_from_condition && targets_subject {
                 vec![modifier_subject.unwrap_or_default()]
             } else {
+                if !incoming_side
+                    && targets_owner
+                    && !slot.target_from_condition
+                    && slot.target.code == crate::engine::skill::target::request::SOURCE_TARGET_CODE
+                    && let Some(primary_target_uid) = context.active_skill_primary_target
+                {
+                    condition_context.runtime_target_uid = primary_target_uid;
+                }
                 TargetResolver::resolve(
                     &slot.condition_target,
                     active_skill_id,
@@ -128,7 +137,7 @@ pub(super) fn collect_attack_modifier_slot(
                     pool,
                     determinism,
                     Some(managers),
-                    context,
+                    condition_context,
                 )
             };
         let fire_count = opening_target_buffs
@@ -141,7 +150,7 @@ pub(super) fn collect_attack_modifier_slot(
                         &condition_targets,
                         Some(managers),
                         pool,
-                        context,
+                        condition_context,
                     )
                 },
                 i32::from,

@@ -100,6 +100,19 @@ pub(in super::super) fn damage_ops(
         .map(|entity| entity.passive_skills.as_slice())
         .unwrap_or_default();
     let main_target = targets.first().copied();
+    let active_skill_primary_target =
+        if rend.is_some() || !execution.modifiers.redirected_damage_targets.is_empty() {
+            main_target
+        } else {
+            execution
+                .primary_target_uid
+                .or(execution.context.active_skill_primary_target)
+                .or_else(|| {
+                    (execution.context.runtime_target_uid != 0)
+                        .then_some(execution.context.runtime_target_uid)
+                })
+                .or(main_target)
+        };
     let extra_action = performs_extra_action(invocation, execution);
     let additional = LinkedDamagePlan::for_execution(source_uid, managers, execution, extra_action)
         .into_iter()
@@ -175,6 +188,7 @@ pub(in super::super) fn damage_ops(
         target_context.hit_source_uid = source_uid;
         target_context.hit_skill_is_attack = Some(catalog.is_attack(effect_skill_id));
         target_context.hit_target_uid = target_uid;
+        target_context.active_skill_primary_target = active_skill_primary_target;
         target_context.runtime_target_uid = target_uid;
         rate::emit_active_target_attack_attributes(
             &mut target_modifiers,
