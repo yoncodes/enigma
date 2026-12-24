@@ -289,6 +289,18 @@ pub(super) fn primary_status_absent(
     })
 }
 
+pub(super) fn status_category_absent(
+    status_ids: &[i32],
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    managers.is_some_and(|managers| {
+        condition_targets
+            .iter()
+            .all(|uid| managers.buff.count_status_category(*uid, status_ids) == 0)
+    })
+}
+
 pub(super) fn visible_buff_status_type_count(
     status_ids: &[i32],
     compare: &ConditionCompare,

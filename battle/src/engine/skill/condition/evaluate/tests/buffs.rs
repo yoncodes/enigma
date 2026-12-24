@@ -297,6 +297,85 @@ fn status_absence_rejects_any_matching_category() {
 }
 
 #[test]
+fn status_category_absent_checks_exact_status_id_only() {
+    init_config();
+    let matches = |status_ids, buffs| {
+        let fight = Fight {
+            version: Some(7),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-5),
+                    current_hp: Some(100),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let condition = ParsedCondition {
+            opcode: 56102,
+            type_name: "NoBuff".into(),
+            kind: ParsedConditionKind::StatusCategoryAbsent(status_ids),
+            raw_args: Vec::new(),
+        };
+        conditions_match(
+            std::slice::from_ref(&condition),
+            -5,
+            &[-5],
+            Some(&managers),
+            &TargetPool::from_fight(&fight),
+            TargetContext::default(),
+        )
+    };
+
+    // Standard primary statuses (4 = Control, 7 = Shield) still block when held.
+    assert!(!matches(
+        vec![4],
+        vec![BuffInfo {
+            buff_id: Some(4021),
+            uid: Some(1),
+            ..Default::default()
+        }]
+    ));
+    assert!(!matches(
+        vec![7],
+        vec![BuffInfo {
+            buff_id: Some(2130047),
+            uid: Some(1),
+            ..Default::default()
+        }]
+    ));
+    // includeTypes="7" (separate-copy policy on 117371081) must not match Shield status 7.
+    assert!(matches(
+        vec![7],
+        vec![BuffInfo {
+            buff_id: Some(117371081),
+            uid: Some(1),
+            duration: Some(2),
+            ..Default::default()
+        }]
+    ));
+    // Non-standard status category IDs (e.g. 117371041/117371042) must not match buff_id
+    // or collapse via BuffStatus::Unknown against unmapped numeric status categories (type=10).
+    let unmapped_and_channel = vec![
+        BuffInfo {
+            buff_id: Some(117371041),
+            uid: Some(1),
+            ..Default::default()
+        },
+        BuffInfo {
+            buff_id: Some(4150055),
+            uid: Some(2),
+            ..Default::default()
+        },
+    ];
+    assert!(matches(vec![117371041], unmapped_and_channel.clone()));
+    assert!(!matches(vec![10], unmapped_and_channel));
+}
+
+#[test]
 fn attack_shield_check_uses_primary_status() {
     init_config();
     let fight = Fight {

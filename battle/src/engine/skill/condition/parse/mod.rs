@@ -133,6 +133,7 @@ pub enum ParsedConditionKind {
     },
     PrimaryStatusPresent(Vec<BuffStatus>),
     PrimaryStatusAbsent(Vec<BuffStatus>),
+    StatusCategoryAbsent(Vec<i32>),
     VisibleBuffStatusTypeCount {
         status_ids: Vec<i32>,
         compare: ConditionCompare,

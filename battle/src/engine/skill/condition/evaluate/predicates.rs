@@ -178,6 +178,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::PrimaryStatusAbsent(statuses) => {
             buff::primary_status_absent(statuses, condition_targets, managers)
         }
+        ParsedConditionKind::StatusCategoryAbsent(status_ids) => {
+            buff::status_category_absent(status_ids, condition_targets, managers)
+        }
         ParsedConditionKind::VisibleBuffStatusTypeCount {
             status_ids,
             compare,

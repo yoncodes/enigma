@@ -329,6 +329,8 @@ fn v7_defender_two_tick_cast_channel_holds_grant_round_and_releases_after_power_
         .find(|buff| buff.buff_id == Some(117371041))
         .and_then(|buff| buff.uid)
         .expect("grant round adds 117371041 channel buff");
+    assert!(managers.buff.has_buff_id(-5, 117371081));
+    assert!(managers.buff.has_buff_id(-5, 117371082));
     assert_eq!(managers.buff.act_value(channel_uid, 731), 1);
     assert_eq!(managers.hp.current(10), 10_000);
     assert!(!grant_steps.iter().any(|step| {
@@ -355,6 +357,18 @@ fn v7_defender_two_tick_cast_channel_holds_grant_round_and_releases_after_power_
     )
     .unwrap();
     let release_steps = project_wire_fixture(&release_round.frames, FightVersion::V7).unwrap();
+    let re_added_buffs = release_steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .flat_map(|group| &group.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|skill| skill.act_id == Some(117371041))
+        .flat_map(|skill| &skill.act_effect)
+        .filter(|effect| effect.effect_type == Some(EffectType::Buffadd as i32))
+        .filter_map(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id))
+        .collect::<Vec<_>>();
+    assert_eq!(re_added_buffs, [117371081, 117371082]);
     let power_clear_at = release_steps
         .iter()
         .position(|step| {

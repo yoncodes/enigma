@@ -270,26 +270,12 @@ pub fn status_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCondi
     )?))
 }
 
-pub fn status_or_buff_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
-    let ids = parse_buff_ids(raw_args)?;
-    if ids.iter().any(|id| *id <= 0) {
-        return None;
-    }
-    let statuses = ids
+pub fn status_category_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let status_ids = parse_buff_ids(raw_args)?;
+    status_ids
         .iter()
-        .copied()
-        .map(BuffStatus::from_id)
-        .collect::<Vec<_>>();
-    if statuses.iter().all(|status| *status != BuffStatus::Unknown) {
-        return Some(ParsedConditionKind::PrimaryStatusAbsent(statuses));
-    }
-    if statuses.iter().all(|status| *status == BuffStatus::Unknown) {
-        return Some(ParsedConditionKind::BuffId {
-            mode: BuffConditionMode::Absent,
-            buff_ids: ids,
-        });
-    }
-    None
+        .all(|status_id| *status_id > 0)
+        .then_some(ParsedConditionKind::StatusCategoryAbsent(status_ids))
 }
 
 fn primary_statuses(raw_args: &[String]) -> Option<Vec<BuffStatus>> {
