@@ -398,15 +398,7 @@ pub(crate) fn discover_selected_event(
             .buff_acts
             .extend(defeating_hit::excluded_receipts(managers, event, owners));
     }
-    if let BattleEvent::EntityEntered {
-        target_uid,
-        entry: crate::engine::event::payload::EntityEntry::Reserve,
-    } = event
-        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
-        && pool
-            .team_type(*target_uid)
-            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
-    {
+    if awaits_defender_entry_activation(event, managers, pool) {
         subscribers.skills.retain(|subscriber| {
             let key = subscriber.key.definition;
             !crate::engine::skill::condition::registry::find_key(key.opcode, key.type_name)
@@ -414,6 +406,32 @@ pub(crate) fn discover_selected_event(
         });
     }
     Ok(subscribers)
+}
+
+fn awaits_defender_entry_activation(
+    event: &BattleEvent,
+    managers: &BattleManagers,
+    pool: &TargetPool,
+) -> bool {
+    let (target_uid, defers) = match event {
+        BattleEvent::EntityEntered {
+            target_uid,
+            entry: crate::engine::event::payload::EntityEntry::Reserve,
+        } => (
+            *target_uid,
+            managers.fight_version() == crate::engine::fight::versions::FightVersion::V7,
+        ),
+        BattleEvent::EntityTransformed { target_uid, .. } => (
+            *target_uid,
+            managers.entity.defender_entry_window()
+                == crate::engine::manager::entity::DefenderEntryWindow::Deferred,
+        ),
+        _ => return false,
+    };
+    defers
+        && pool
+            .team_type(target_uid)
+            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
 }
 
 pub(crate) fn dispatch_selected_event(

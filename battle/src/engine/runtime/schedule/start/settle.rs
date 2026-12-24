@@ -75,6 +75,32 @@ pub fn run_before_ai_round_start(
         determinism,
         context,
     } = battle;
+    let window = if action_phase_team.is_some_and(|team| Side::Defender.is(team)) {
+        crate::engine::manager::entity::DefenderEntryWindow::Immediate
+    } else {
+        managers.entity.defender_entry_window()
+    };
+    super::super::defender_entry::with_defender_entry_window(managers, window, |managers| {
+        run_before_ai_round_start_body(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            wave_entry_condition_uids,
+            action_phase_team,
+        )
+    })
+}
+
+fn run_before_ai_round_start_body(
+    battle: BattleAccess<'_>,
+    wave_entry_condition_uids: &[i64],
+    action_phase_team: Option<i32>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result =
         super::super::sovereign::run_unlock(managers, pool, catalog, determinism, context)?;
     let owner_uids = pool.defender_action_owner_uids(&managers.hp);

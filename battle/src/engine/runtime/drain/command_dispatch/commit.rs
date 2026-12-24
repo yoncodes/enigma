@@ -162,6 +162,19 @@ pub(super) fn apply(
     };
     if let Some(changes) = transformed {
         let current_pool = base_pool.runtime_view(managers);
+        if current_pool
+            .team_type(changes.target_uid)
+            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
+        {
+            match managers.entity.defender_entry_window() {
+                crate::engine::manager::entity::DefenderEntryWindow::Deferred => {
+                    managers.entity.queue_defender_entry(changes.target_uid);
+                }
+                crate::engine::manager::entity::DefenderEntryWindow::Immediate => {
+                    managers.entity.clear_defender_entry(changes.target_uid);
+                }
+            }
+        }
         let active_skills =
             crate::engine::skill::subscriber::active_skills(&current_pool, managers);
         state.retire_replaced_subscriber_casts(

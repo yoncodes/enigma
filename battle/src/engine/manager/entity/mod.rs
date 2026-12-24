@@ -12,6 +12,7 @@ use crate::engine::{
 };
 
 mod defender_entry;
+pub(crate) use defender_entry::DefenderEntryWindow;
 pub mod position;
 mod reserve;
 
@@ -129,7 +130,7 @@ pub struct EntityManager {
     assassination_genesis_redirect: std::collections::HashSet<i64>,
     qte_skill_use_counts: HashMap<i64, i32>,
     next_special_uid: i64,
-    pending_defender_entries: Vec<i64>,
+    defender_entry: defender_entry::DefenderEntryState,
     defender_rounds: HashMap<i64, i32>,
 }
 
@@ -281,7 +282,7 @@ impl EntityManager {
             assassination_genesis_redirect: std::collections::HashSet::new(),
             qte_skill_use_counts: HashMap::new(),
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
-            pending_defender_entries: Vec::new(),
+            defender_entry: defender_entry::DefenderEntryState::default(),
             defender_rounds: HashMap::new(),
         }
     }

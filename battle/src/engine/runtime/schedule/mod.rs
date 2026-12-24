@@ -514,6 +514,35 @@ pub(crate) fn run_ai_actions_for_round(
         determinism,
         context,
     } = battle;
+    defender_entry::with_defender_entry_window(
+        managers,
+        crate::engine::manager::entity::DefenderEntryWindow::Immediate,
+        |managers| {
+            run_ai_actions_for_round_body(
+                fight,
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                action_round,
+                choices,
+                promotions,
+            )
+        },
+    )
+}
+
+fn run_ai_actions_for_round_body(
+    fight: &sonettobuf::Fight,
+    battle: BattleAccess<'_>,
+    action_round: ActionRound,
+    choices: impl IntoIterator<Item = AiSkillChoice>,
+    promotions: &[crate::engine::fight::reserve::Promotion],
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result = DrainResult::default();
     let mut canceled_owners = Vec::new();
     for (index, choice) in choices.into_iter().enumerate() {
