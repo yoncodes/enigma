@@ -171,16 +171,14 @@ pub(in super::super) fn damage_ops(
                         type_name: feature.act_type.clone(),
                     })?;
             avoided.push((feature, markers));
-            if main_target == Some(target_uid) {
-                damage_commands.push(damage::resolve_avoided_attack_command(
-                    source_uid,
-                    target_uid,
-                    CommandOrigin {
-                        domain: RuleDomain::Skill,
-                        key: DefinitionKey::new(skill_id, "SkillDamage"),
-                    },
-                ));
-            }
+            damage_commands.push(damage::resolve_avoided_attack_command(
+                source_uid,
+                target_uid,
+                CommandOrigin {
+                    domain: RuleDomain::Skill,
+                    key: DefinitionKey::new(skill_id, "SkillDamage"),
+                },
+            ));
             continue;
         }
         let mut target_modifiers = execution.modifiers.clone();

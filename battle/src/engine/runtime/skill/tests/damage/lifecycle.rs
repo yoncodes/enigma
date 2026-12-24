@@ -494,6 +494,27 @@ fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
             .iter()
             .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
             .unwrap();
+        let hit_kinds = match &result.outcomes[hits] {
+            RuleOutcome::HpBatch(batch) => batch
+                .iter()
+                .filter_map(|change| {
+                    change
+                        .changes
+                        .damage
+                        .as_ref()
+                        .map(|damage| (change.changes.target_uid, damage.effect_kind))
+                })
+                .collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            hit_kinds,
+            [
+                (-1, crate::engine::manager::hp::DamageEffectKind::Critical),
+                (-2, crate::engine::manager::hp::DamageEffectKind::Avoided),
+                (-3, crate::engine::manager::hp::DamageEffectKind::Critical),
+            ]
+        );
         assert!(
             matches!(markers.as_slice(), [(first, 10, Some(-1)), (last, 10, Some(-3))] if first < last && *last < hits)
         );
