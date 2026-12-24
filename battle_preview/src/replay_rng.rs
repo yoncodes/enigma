@@ -158,10 +158,7 @@ pub fn seed_round_determinism(
     let harmonization =
         conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
-    let bullet_rolls =
-        bullet_chance::choices(catalog, round, runtime.uses_current_round_setup(), |uid| {
-            runtime.ex_point_maximum(uid)
-        });
+    let bullet_rolls = bullet_chance::choices(runtime, catalog, round);
     runtime.seed_bullet_condition_rolls(bullet_rolls);
     if runtime.uses_current_round_setup() {
         let previous_card_repeats = previous_card_repeat::choices(runtime, catalog, round);
