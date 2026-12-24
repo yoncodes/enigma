@@ -302,20 +302,6 @@ pub(in super::super) fn prepare(
         action_scope,
         std::mem::take(&mut pending_hit_skills.before_publish),
     );
-    if releases_hit_passive_skills
-        && let target_hit_reactions = state.take_target_hit_reactions(action_scope)
-        && !target_hit_reactions.is_empty()
-    {
-        drain_nested_queue(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            target_hit_reactions.into(),
-            result,
-            state,
-        )?;
-    }
     let (immediate_before_publish, reactive_before_publish) = if paying_attack.is_none()
         && (super::super::super::reactive_skill::is_reactive_skill_frame(
             &result.frames,

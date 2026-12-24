@@ -168,6 +168,73 @@ fn ally_attacked_heal_follows_target_higge_and_pays_once_for_two_hits() {
 }
 
 #[test]
+fn after_hit_210_and_501210_precede_22211_target_hit_before_22213_ally_heal() {
+    crate::test_support::init_config();
+    let entity = |uid, team, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, vec![31200222]), entity(11, 1, vec![31250144])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, vec![117373096])],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [104331321, 117373096, 31200222, 31250144],
+        [],
+    );
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: -1,
+        skill_id: 104331321,
+    });
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(10);
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let ordered_events = result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BattleEvent::BuffAdded(change) if change.buff_id == 30790106 => Some("Fracture210"),
+            BattleEvent::BuffAdded(change) if change.buff_id == 117373041 => Some("Tuning501210"),
+            BattleEvent::BuffAdded(change) if change.buff_id == 31200142 => Some("Higge22211"),
+            BattleEvent::BuffAdded(change) if change.buff_id == 31250191 => Some("Rubuska22213"),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ordered_events,
+        ["Fracture210", "Tuning501210", "Higge22211", "Rubuska22213"]
+    );
+}
+
+#[test]
 fn life_more_grants_pollution_after_the_owners_attack_above_the_threshold() {
     crate::test_support::init_config();
     let passive = 3120004;

@@ -759,6 +759,7 @@ pub(super) fn drain_command(
         after_publish.splice(0..0, released_hit_passives);
     }
     if releases_after_hit_skills {
+        let target_hit_reactions = state.take_target_hit_reactions(action_scope.as_deref());
         let hit_skills = state
             .take_hit_skills(action_scope.as_ref())
             .unwrap_or_default();
@@ -768,6 +769,7 @@ pub(super) fn drain_command(
         let shell = state
             .take_after_hit_shell(action_scope.as_ref())
             .unwrap_or_default();
+        after_publish.extend(target_hit_reactions);
         after_publish.extend(hit_skills);
         after_publish.extend(observers);
         after_publish.extend(shell);
