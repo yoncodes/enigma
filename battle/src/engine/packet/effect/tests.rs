@@ -88,6 +88,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             assassinate: false,
             effect_type: 0,
             display_amount: None,
+            hurt_merge_flag: 0,
         },
         FightVersion::V6,
         AbsorbHurtMapLayout::default(),
@@ -104,6 +105,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             assassinate: false,
             effect_type: 0,
             display_amount: None,
+            hurt_merge_flag: 0,
         },
         FightVersion::V6,
         AbsorbHurtMapLayout::default(),
@@ -120,6 +122,7 @@ fn hp_change_uses_damage_or_heal_effect_type() {
             assassinate: false,
             effect_type: 0,
             display_amount: Some(2),
+            hurt_merge_flag: 0,
         },
         FightVersion::V6,
         AbsorbHurtMapLayout::default(),
@@ -160,6 +163,7 @@ fn crit_is_encoded_by_effect_type() {
             assassinate: false,
             effect_type: 0,
             display_amount: None,
+            hurt_merge_flag: 0,
         },
         FightVersion::V6,
         AbsorbHurtMapLayout::default(),
@@ -204,6 +208,7 @@ fn career_restraint_projection_follows_damage_origin() {
                 assassinate: false,
                 effect_type: 0,
                 display_amount: None,
+                hurt_merge_flag: 0,
             },
             FightVersion::V6,
             AbsorbHurtMapLayout::default(),
@@ -268,6 +273,7 @@ fn version7_damage_projects_committed_toughness_delta() {
             assassinate: false,
             effect_type: 0,
             display_amount: None,
+            hurt_merge_flag: 3,
         },
         Some(ToughnessChange {
             target_uid: -1,
@@ -286,6 +292,7 @@ fn version7_damage_projects_committed_toughness_delta() {
     assert_eq!(hurt.toughness_value, Some(-70));
     assert_eq!(hurt.toughness_point, Some(1));
     assert_eq!(hurt.broken, Some(false));
+    assert_eq!(hurt.hurt_merge_flag, Some(3));
 }
 
 #[test]
@@ -370,6 +377,7 @@ fn assassinate_is_carried_by_the_damage_change() {
             assassinate: true,
             effect_type: 0,
             display_amount: Some(500),
+            hurt_merge_flag: 0,
         },
         FightVersion::V6,
         AbsorbHurtMapLayout::default(),

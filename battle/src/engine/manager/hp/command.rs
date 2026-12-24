@@ -74,7 +74,15 @@ impl HpManager {
             leech: None,
         };
         match command {
-            HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => {
+            HpCommand::Damage(value)
+            | HpCommand::MergedDotDamage { damage: value, .. }
+            | HpCommand::SettleAccumulatedDamage(value) => {
+                let hurt_merge_flag = match command {
+                    HpCommand::MergedDotDamage {
+                        hurt_merge_flag, ..
+                    } => hurt_merge_flag,
+                    _ => 0,
+                };
                 changes.damage = Some(DamageRecord {
                     amount: value.amount,
                     config_effect: value.config_effect,
@@ -105,6 +113,7 @@ impl HpManager {
                     changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
                     if let Some(change) = &mut changes.hp {
                         change.assassinate = value.assassinate;
+                        change.hurt_merge_flag = hurt_merge_flag;
                     }
                 }
                 if value.hurt.damage_from == HurtDamageFromType::Skill {
@@ -114,11 +123,23 @@ impl HpManager {
                         .or_default() += changes.applied_damage();
                 }
             }
-            HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
+            HpCommand::Lose(value)
+            | HpCommand::MergedDotLoss { loss: value, .. }
+            | HpCommand::OriginDamage(value)
+            | HpCommand::PayCost(value) => {
+                let hurt_merge_flag = match command {
+                    HpCommand::MergedDotLoss {
+                        hurt_merge_flag, ..
+                    } => hurt_merge_flag,
+                    _ => 0,
+                };
                 if before > 0 {
                     changes.requested_loss = Some(value.amount);
                     changes.hp =
                         self.lose(target_uid, value.amount, value.config_effect, value.hurt);
+                    if let Some(change) = &mut changes.hp {
+                        change.hurt_merge_flag = hurt_merge_flag;
+                    }
                 }
             }
             HpCommand::Kill(value) => {
@@ -234,7 +255,7 @@ impl HpManager {
                 && (changes.damage.is_some() || changes.hp.and_then(|change| change.hurt).is_some())
             {
                 let credited_damage = match command {
-                    HpCommand::Damage(hit)
+                    HpCommand::Damage(hit) | HpCommand::MergedDotDamage { damage: hit, .. }
                         if !split && loss_limit.is_none() && changes.caused_death() =>
                     {
                         i64::from(hit.amount)
@@ -254,13 +275,17 @@ impl HpManager {
 
     fn command_context(command: HpCommand) -> (CommandOrigin, i64, i64, bool) {
         match command {
-            HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => (
+            HpCommand::Damage(value)
+            | HpCommand::MergedDotDamage { damage: value, .. }
+            | HpCommand::SettleAccumulatedDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,
                 value.amount >= 0,
             ),
-            HpCommand::Lose(value) | HpCommand::OriginDamage(value) => (
+            HpCommand::Lose(value)
+            | HpCommand::MergedDotLoss { loss: value, .. }
+            | HpCommand::OriginDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,
@@ -370,6 +395,7 @@ impl HpManager {
             assassinate: false,
             effect_type: 0,
             display_amount: Some(delta.saturating_abs()),
+            hurt_merge_flag: 0,
         })
     }
 }

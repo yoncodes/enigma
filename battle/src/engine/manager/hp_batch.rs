@@ -138,13 +138,13 @@ impl HpBatchStepper {
                     continue;
                 }
                 let target_count = match command {
-                    HpCommand::Damage(damage) | HpCommand::SettleAccumulatedDamage(damage) => {
-                        managers
-                            .entity
-                            .team_type(damage.target_uid)
-                            .and_then(|team| self.targets_by_team.get(&team))
-                            .map_or(1, HashSet::len)
-                    }
+                    HpCommand::Damage(damage)
+                    | HpCommand::MergedDotDamage { damage, .. }
+                    | HpCommand::SettleAccumulatedDamage(damage) => managers
+                        .entity
+                        .team_type(damage.target_uid)
+                        .and_then(|team| self.targets_by_team.get(&team))
+                        .map_or(1, HashSet::len),
                     _ => 1,
                 };
                 let redirected =
@@ -172,15 +172,19 @@ fn collect_targets_by_team(
 ) -> HashMap<i32, HashSet<i64>> {
     let mut targets_by_team = HashMap::<i32, HashSet<i64>>::new();
     for command in parts.iter().flat_map(BatchPart::commands) {
-        if let HpCommand::Damage(damage) | HpCommand::SettleAccumulatedDamage(damage) = command
+        if let HpCommand::Damage(damage)
+        | HpCommand::MergedDotDamage { damage, .. }
+        | HpCommand::SettleAccumulatedDamage(damage) = command
             && damage.amount > 0
-            && (!matches!(command, HpCommand::Damage(_))
-                || crate::engine::skill::buff_act::fixed_hurt::amount(
-                    &managers.buff,
-                    &managers.hp,
-                    damage.target_uid,
-                )
-                .is_none_or(|amount| amount > 0))
+            && (!matches!(
+                command,
+                HpCommand::Damage(_) | HpCommand::MergedDotDamage { .. }
+            ) || crate::engine::skill::buff_act::fixed_hurt::amount(
+                &managers.buff,
+                &managers.hp,
+                damage.target_uid,
+            )
+            .is_none_or(|amount| amount > 0))
             && let Some(team) = managers.entity.team_type(damage.target_uid)
         {
             targets_by_team
@@ -262,7 +266,9 @@ impl BattleManagers {
                     continue;
                 }
                 let target_count = match command {
-                    HpCommand::Damage(damage) | HpCommand::SettleAccumulatedDamage(damage) => self
+                    HpCommand::Damage(damage)
+                    | HpCommand::MergedDotDamage { damage, .. }
+                    | HpCommand::SettleAccumulatedDamage(damage) => self
                         .entity
                         .team_type(damage.target_uid)
                         .and_then(|team| targets_by_team.get(&team))
@@ -291,10 +297,13 @@ impl BattleManagers {
 
 fn target(command: HpCommand) -> i64 {
     match command {
-        HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => value.target_uid,
-        HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
-            value.target_uid
-        }
+        HpCommand::Damage(value)
+        | HpCommand::MergedDotDamage { damage: value, .. }
+        | HpCommand::SettleAccumulatedDamage(value) => value.target_uid,
+        HpCommand::Lose(value)
+        | HpCommand::MergedDotLoss { loss: value, .. }
+        | HpCommand::OriginDamage(value)
+        | HpCommand::PayCost(value) => value.target_uid,
         HpCommand::Kill(value) => value.target_uid,
         HpCommand::Heal(value) => value.target_uid,
         HpCommand::AdjustMax(value)

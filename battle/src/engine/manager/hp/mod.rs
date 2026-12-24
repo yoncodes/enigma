@@ -66,6 +66,7 @@ pub struct HpChange {
     pub assassinate: bool,
     pub effect_type: i32,
     pub display_amount: Option<i32>,
+    pub hurt_merge_flag: i32,
 }
 
 impl HpChange {
@@ -283,8 +284,16 @@ pub struct MaxHpAdjust {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HpCommand {
     Damage(HpDamage),
+    MergedDotDamage {
+        damage: HpDamage,
+        hurt_merge_flag: i32,
+    },
     SettleAccumulatedDamage(HpDamage),
     Lose(HpLoss),
+    MergedDotLoss {
+        loss: HpLoss,
+        hurt_merge_flag: i32,
+    },
     OriginDamage(HpLoss),
     PayCost(HpLoss),
     Kill(HpKill),
@@ -633,7 +642,15 @@ pub struct HpManager {
     total_damage_dealt: HashMap<i64, i64>,
     total_damage_taken: HashMap<i64, i64>,
     total_healing_done: HashMap<i64, i64>,
+    next_hurt_merge_flag: i32,
     order: Vec<i64>,
+}
+
+impl HpManager {
+    pub(crate) fn allocate_hurt_merge_flag(&mut self) -> i32 {
+        self.next_hurt_merge_flag = self.next_hurt_merge_flag.saturating_add(1);
+        self.next_hurt_merge_flag
+    }
 }
 
 mod command;

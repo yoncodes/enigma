@@ -1,4 +1,4 @@
-use super::{BehaviorHandler, BehaviorKind, BehaviorOpContext, ParsedBehavior, RuleOp, damage_op};
+use super::{BehaviorHandler, BehaviorKind, BehaviorOpContext, ParsedBehavior, RuleOp};
 use crate::engine::{
     event::kind::EventKind,
     manager::{
@@ -16,6 +16,7 @@ use crate::engine::{
     },
 };
 use sonettobuf::effect_type_enum::EffectType;
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScheduledDotKind {
@@ -48,8 +49,25 @@ pub struct ScheduledDotTick {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct ScheduledDotBatch {
+    ticks: VecDeque<ScheduledDotTick>,
+    merge_flag: Option<i32>,
+    crit_latched: bool,
+}
+
+impl ScheduledDotBatch {
+    fn new(ticks: VecDeque<ScheduledDotTick>) -> Self {
+        Self {
+            ticks,
+            merge_flag: None,
+            crit_latched: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum ScheduledDotOp {
-    Settle(ScheduledDotTick),
+    SettleBatch(ScheduledDotBatch),
     PostDamage {
         target_uid: i64,
         command: BuffCommand,
@@ -59,7 +77,7 @@ pub enum ScheduledDotOp {
 impl ScheduledDotOp {
     pub(crate) fn target_uid(&self) -> i64 {
         match self {
-            Self::Settle(tick) => tick.dot.owner_uid,
+            Self::SettleBatch(batch) => batch.ticks.front().map_or(0, |tick| tick.dot.owner_uid),
             Self::PostDamage { target_uid, .. } => *target_uid,
         }
     }
@@ -99,39 +117,46 @@ fn emit_scheduled(
     let target = context.target_uid;
     let origin = super::super::command_origin(behavior)?;
     let dots = active_buffs_for_owners(context.managers, EventKind::RoundEnd, &[target]);
-    let ops = dots
+    let ticks: VecDeque<ScheduledDotTick> = dots
         .into_iter()
         .filter_map(|dot| {
             let kind = ScheduledDotKind::from_subscriber(&dot)?;
-            Some(RuleOp::ScheduledDot(Box::new(ScheduledDotOp::Settle(
-                ScheduledDotTick {
-                    origin,
-                    cast,
-                    effect_id: behavior.effect_id,
-                    config_effect: behavior.config_effect,
-                    rate,
-                    kind,
-                    dot,
-                },
-            ))))
+            Some(ScheduledDotTick {
+                origin,
+                cast,
+                effect_id: behavior.effect_id,
+                config_effect: behavior.config_effect,
+                rate,
+                kind,
+                dot,
+            })
         })
         .collect();
-    Some(ops)
+    if ticks.is_empty() {
+        return Some(Vec::new());
+    }
+    Some(vec![RuleOp::ScheduledDot(Box::new(
+        ScheduledDotOp::SettleBatch(ScheduledDotBatch::new(ticks)),
+    ))])
 }
 
 pub(in crate::engine) fn expand_scheduled_dot(
-    managers: &BattleManagers,
+    managers: &mut BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     step: ScheduledDotOp,
 ) -> Vec<RuleOp> {
     match step {
-        ScheduledDotOp::Settle(tick) => {
+        ScheduledDotOp::SettleBatch(mut batch) => {
+            let Some(tick) = batch.ticks.pop_front() else {
+                return Vec::new();
+            };
             let mut ops = Vec::new();
+            let mut emitted_hurt = false;
             match tick.kind {
                 ScheduledDotKind::Poison => {
-                    let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) =
+                    if let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) =
                         buff_act::damage_over_time::scheduled_damage_rule_op(
                             managers,
                             pool,
@@ -140,59 +165,81 @@ pub(in crate::engine) fn expand_scheduled_dot(
                             &tick.dot,
                             tick.cast,
                         )
-                    else {
-                        return Vec::new();
-                    };
-                    damage.amount = damage.amount.saturating_mul(tick.rate) / 1000;
-                    if damage.amount <= 0 {
-                        return Vec::new();
+                    {
+                        damage.amount = damage.amount.saturating_mul(tick.rate) / 1000;
+                        if damage.amount > 0 {
+                            let hurt_merge_flag = *batch
+                                .merge_flag
+                                .get_or_insert_with(|| managers.hp.allocate_hurt_merge_flag());
+                            batch.crit_latched |= damage.hurt.is_crit;
+                            attribute_damage(
+                                &mut damage,
+                                tick.origin,
+                                tick.cast,
+                                tick.effect_id,
+                                tick.config_effect,
+                                batch.crit_latched,
+                            );
+                            ops.push(RuleOp::Command(BattleCommand::Hp(
+                                HpCommand::MergedDotDamage {
+                                    damage,
+                                    hurt_merge_flag,
+                                },
+                            )));
+                            emitted_hurt = true;
+                        }
                     }
-                    attribute_damage(
-                        &mut damage,
-                        tick.origin,
-                        tick.cast,
-                        tick.effect_id,
-                        tick.config_effect,
-                    );
-                    ops.push(damage_op(damage));
                 }
                 ScheduledDotKind::DeadlyPoison => {
-                    let Some(settlement) = buff_act::deadly_poison::scheduled_settlement(
+                    if let Some(settlement) = buff_act::deadly_poison::scheduled_settlement(
                         managers,
                         pool,
                         catalog,
                         determinism,
                         &tick.dot,
                         tick.cast,
-                    ) else {
-                        return Vec::new();
-                    };
-                    for op in settlement {
-                        match op {
-                            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss))) => {
-                                attribute_loss(
-                                    &mut loss,
-                                    tick.origin,
-                                    tick.cast,
-                                    tick.effect_id,
-                                    tick.config_effect,
-                                );
-                                ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))));
+                    ) {
+                        for op in settlement {
+                            match op {
+                                RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss))) => {
+                                    let hurt_merge_flag =
+                                        *batch.merge_flag.get_or_insert_with(|| {
+                                            managers.hp.allocate_hurt_merge_flag()
+                                        });
+                                    batch.crit_latched |=
+                                        loss.hurt.is_some_and(|hurt| hurt.is_crit);
+                                    attribute_loss(
+                                        &mut loss,
+                                        tick.origin,
+                                        tick.cast,
+                                        tick.effect_id,
+                                        tick.config_effect,
+                                        batch.crit_latched,
+                                    );
+                                    ops.push(RuleOp::Command(BattleCommand::Hp(
+                                        HpCommand::MergedDotLoss {
+                                            loss,
+                                            hurt_merge_flag,
+                                        },
+                                    )));
+                                    emitted_hurt = true;
+                                }
+                                RuleOp::Command(BattleCommand::Buff(command)) => {
+                                    ops.push(RuleOp::ScheduledDot(Box::new(
+                                        ScheduledDotOp::PostDamage {
+                                            target_uid: tick.dot.owner_uid,
+                                            command,
+                                        },
+                                    )));
+                                }
+                                other => ops.push(other),
                             }
-                            RuleOp::Command(BattleCommand::Buff(command)) => {
-                                ops.push(RuleOp::ScheduledDot(Box::new(
-                                    ScheduledDotOp::PostDamage {
-                                        target_uid: tick.dot.owner_uid,
-                                        command,
-                                    },
-                                )));
-                            }
-                            other => ops.push(other),
                         }
                     }
                 }
             }
-            if tick.dot.buff_uid != 0
+            if emitted_hurt
+                && tick.dot.buff_uid != 0
                 && let Some(advance) = BuffDurationAdvance::new(
                     ROUND_END_ENTITY_SETTLEMENT,
                     vec![tick.dot.owner_uid],
@@ -203,6 +250,11 @@ pub(in crate::engine) fn expand_scheduled_dot(
                     target_uid: tick.dot.owner_uid,
                     command: BuffCommand::AdvanceDuration(advance),
                 })));
+            }
+            if !batch.ticks.is_empty() {
+                ops.push(RuleOp::ScheduledDot(Box::new(ScheduledDotOp::SettleBatch(
+                    batch,
+                ))));
             }
             ops
         }
@@ -218,11 +270,12 @@ fn attribute_damage(
     cast: i32,
     effect_id: i32,
     config_effect: i32,
+    crit_latched: bool,
 ) {
     damage.origin = origin;
     damage.config_effect = config_effect;
     damage.hurt.credit_skill_effect(cast, effect_id);
-    damage.hurt.hurt_effect_type = if damage.hurt.is_crit {
+    damage.hurt.hurt_effect_type = if crit_latched {
         EffectType::Origincrit
     } else {
         EffectType::Origindamage
@@ -235,12 +288,13 @@ fn attribute_loss(
     cast: i32,
     effect_id: i32,
     config_effect: i32,
+    crit_latched: bool,
 ) {
     loss.origin = origin;
     loss.config_effect = config_effect;
     if let Some(hurt) = &mut loss.hurt {
         hurt.credit_skill_effect(cast, effect_id);
-        hurt.hurt_effect_type = if hurt.is_crit {
+        hurt.hurt_effect_type = if crit_latched {
             EffectType::Origincrit
         } else {
             EffectType::Origindamage

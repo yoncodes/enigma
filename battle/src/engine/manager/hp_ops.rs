@@ -142,7 +142,9 @@ impl BattleManagers {
             &mut command,
         )?;
         let split = match &mut command {
-            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            hp::HpCommand::Damage(damage)
+            | hp::HpCommand::MergedDotDamage { damage, .. }
+            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
                 let split = crate::engine::skill::buff_act::share_hurt::plan(
                     &self.buff,
                     hp,
@@ -155,7 +157,7 @@ impl BattleManagers {
                 }
                 split
             }
-            hp::HpCommand::Lose(loss) => {
+            hp::HpCommand::Lose(loss) | hp::HpCommand::MergedDotLoss { loss, .. } => {
                 let split = crate::engine::skill::buff_act::share_hurt::plan_loss(
                     &self.buff,
                     hp,
@@ -222,7 +224,9 @@ impl BattleManagers {
         })
         .transpose()?;
         let damage_cap = match &command {
-            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            hp::HpCommand::Damage(damage)
+            | hp::HpCommand::MergedDotDamage { damage, .. }
+            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
                 self.damage_cap(hp, damage.target_uid)
             }
             hp::HpCommand::OriginDamage(loss) => self.damage_cap(hp, loss.target_uid),
@@ -230,7 +234,9 @@ impl BattleManagers {
         };
         if let Some(cap) = damage_cap {
             match &mut command {
-                hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+                hp::HpCommand::Damage(damage)
+                | hp::HpCommand::MergedDotDamage { damage, .. }
+                | hp::HpCommand::SettleAccumulatedDamage(damage) => {
                     damage.amount = damage.amount.min(cap);
                 }
                 hp::HpCommand::OriginDamage(loss) => {
@@ -293,7 +299,9 @@ impl BattleManagers {
             damage.amount = mitigation.damage;
         }
         match &mut command {
-            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            hp::HpCommand::Damage(damage)
+            | hp::HpCommand::MergedDotDamage { damage, .. }
+            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -303,6 +311,7 @@ impl BattleManagers {
                 }
             }
             hp::HpCommand::Lose(loss)
+            | hp::HpCommand::MergedDotLoss { loss, .. }
             | hp::HpCommand::OriginDamage(loss)
             | hp::HpCommand::PayCost(loss) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
@@ -317,7 +326,9 @@ impl BattleManagers {
         }
         hp.validate_command(command)?;
         let team_shared = match command {
-            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
+            hp::HpCommand::Damage(damage)
+            | hp::HpCommand::MergedDotDamage { damage, .. }
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
                 if damage.amount > 0 =>
             {
                 self.team_shared_shield_for_hit(hp, damage.target_uid, target_count, shared_values)
@@ -328,7 +339,9 @@ impl BattleManagers {
             _ => None,
         };
         let fake_hp = match command {
-            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
+            hp::HpCommand::Damage(damage)
+            | hp::HpCommand::MergedDotDamage { damage, .. }
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
                 if damage.amount > 0 && damage.effect_kind != hp::DamageEffectKind::Avoided =>
             {
                 crate::engine::skill::buff_act::lost_hp_to_fake_hp::plan_damage(
@@ -341,6 +354,7 @@ impl BattleManagers {
             _ => None,
         };
         let team_shared_buff = if let hp::HpCommand::Damage(damage)
+        | hp::HpCommand::MergedDotDamage { damage, .. }
         | hp::HpCommand::SettleAccumulatedDamage(damage) = command
             && let Some(absorption) = team_shared.and_then(|plan| plan.absorption(damage.amount))
         {
@@ -420,7 +434,10 @@ impl BattleManagers {
         }
         changes.damage_immunity = Some(hp::DamageImmunity::RippleBalance);
         if changes.shield_absorbed.is_none()
-            && matches!(command, hp::HpCommand::Damage(_))
+            && matches!(
+                command,
+                hp::HpCommand::Damage(_) | hp::HpCommand::MergedDotDamage { .. }
+            )
             && let Some(buff_uid) = self.buff.shield_carrier_uid(changes.target_uid)
         {
             let before = self.hp.shield(changes.target_uid);
@@ -522,7 +539,9 @@ impl BattleManagers {
             })
         });
         let toughness = match plan.command {
-            hp::HpCommand::Damage(damage) | hp::HpCommand::SettleAccumulatedDamage(damage)
+            hp::HpCommand::Damage(damage)
+            | hp::HpCommand::MergedDotDamage { damage, .. }
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
                 if damage.effect_kind != hp::DamageEffectKind::Avoided
                     && damage.hurt.damage_from == hp::HurtDamageFromType::Skill =>
             {
@@ -553,7 +572,7 @@ impl BattleManagers {
         if immune
             && changes.damage.is_none()
             && changes.hp.is_none()
-            && let hp::HpCommand::Lose(loss) = command
+            && let hp::HpCommand::Lose(loss) | hp::HpCommand::MergedDotLoss { loss, .. } = command
             && let Some(hurt) = loss.hurt
         {
             changes.damage = Some(hp::DamageRecord {

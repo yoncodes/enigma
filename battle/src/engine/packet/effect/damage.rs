@@ -18,6 +18,7 @@ impl EffectPacket {
             assassinate: damage.assassinate,
             effect_type: EffectType::Eziobigskilldamage as i32,
             display_amount: Some(damage.amount),
+            hurt_merge_flag: 0,
         };
         let mut hurt_info = Self::hurt_info(
             change,
@@ -132,6 +133,7 @@ impl EffectPacket {
                 assassinate: damage.assassinate,
                 effect_type: 0,
                 display_amount: Some(0),
+                hurt_merge_flag: 0,
             },
             toughness,
             hurt_info_layout,
@@ -250,7 +252,7 @@ impl EffectPacket {
                     }
                 }
                 .into()),
-                hurt_merge_flag: Some(0),
+                hurt_merge_flag: Some(change.hurt_merge_flag),
                 ..common
             },
         }

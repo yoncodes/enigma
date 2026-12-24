@@ -134,7 +134,7 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
     ignored_duration.args[1] = 1;
     assert!(!supports_scheduled(&ignored_duration));
 
-    for locked in [false, true] {
+    for (batch_idx, locked) in [false, true].into_iter().enumerate() {
         if locked {
             managers
                 .execute_buff(BuffCommand::Grant(BuffGrant {
@@ -166,7 +166,7 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
         )
         .unwrap();
 
-        assert_eq!(ops.len(), 3);
+        assert_eq!(ops.len(), 1);
         let result = crate::engine::runtime::drain::run(
             &mut managers,
             &pool,
@@ -186,6 +186,7 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
                         change.delta.saturating_abs(),
                         execution.changes.source_uid,
                         change.config_effect,
+                        change.hurt_merge_flag,
                         change.hurt?,
                     ))
                 }
@@ -196,16 +197,22 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
             hits.iter().map(|(amount, ..)| *amount).collect::<Vec<_>>(),
             [400, if locked { 840 } else { 600 }, 200]
         );
-        assert!(hits.iter().all(|(_, source_uid, config_effect, hurt)| {
-            *source_uid == 10
-                && *config_effect == 60073
-                && hurt.from_uid == 10
-                && hurt.skill_id == cast
-                && hurt.effect_id == effect
-                && hurt.buff_act_id == 0
-                && hurt.buff_uid == 0
-                && hurt.damage_from == crate::engine::manager::hp::HurtDamageFromType::SkillEffect
-        }));
+        let expected_merge_flag = (batch_idx + 1) as i32;
+        assert!(
+            hits.iter()
+                .all(|(_, source_uid, config_effect, hurt_merge_flag, hurt)| {
+                    *source_uid == 10
+                        && *config_effect == 60073
+                        && *hurt_merge_flag == expected_merge_flag
+                        && hurt.from_uid == 10
+                        && hurt.skill_id == cast
+                        && hurt.effect_id == effect
+                        && hurt.buff_act_id == 0
+                        && hurt.buff_uid == 0
+                        && hurt.damage_from
+                            == crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+                })
+        );
         for buff_uid in buff_uids {
             assert_eq!(
                 managers.buff.snapshot(-1, buff_uid).unwrap().duration,
@@ -410,4 +417,160 @@ fn scheduled_poison_settles_death_immediately_and_skips_remaining_dots() {
         })
         .collect::<Vec<_>>();
     assert_eq!(labels, ["HP(-400)", "BUFF", "HP(-100)", "DEAD@-1"]);
+}
+
+#[test]
+fn scheduled_dot_batch_allocates_monotonic_merge_flag_and_latches_origincrit_per_batch() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(20_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(20_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    // Grant poison-crit-enabling buff on attacker and three DoTs on defender.
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 106315012,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    for (buff_id, amount) in [(31420000, None), (31040001, Some(3)), (31040005, None)] {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 10,
+                target_uid: -1,
+                buff_id,
+                amount,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+    }
+
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    // Batch 1: tick 0 non-crit, tick 1 crit, tick 2 non-crit (latched to ORIGINCRIT, non-crit amount).
+    // Batch 2: tick 0 non-crit (latch reset to ORIGINDAMAGE), tick 1 non-crit, tick 2 crit.
+    determinism.enqueue_scheduled_dot_crits([
+        ((30980151, 10, -1), false),
+        ((30980151, 10, -1), true),
+        ((30980151, 10, -1), false),
+        ((30980151, 10, -1), false),
+        ((30980151, 10, -1), false),
+        ((30980151, 10, -1), true),
+    ]);
+
+    let mut scheduled = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60073, "SettleDotAndCostDotDuration"),
+        vec![1, 0, 1000],
+        vec!["1".into(), "0".into(), "1000".into()],
+    );
+    scheduled.effect_id = 22100003;
+
+    let run_batch = |managers: &mut BattleManagers, determinism: &mut RoundDeterminism| {
+        let mut modifiers = SkillModifiers::default();
+        let mut target = TargetContext::default();
+        let ops = ScheduledHandler::emit_ops(
+            BehaviorOpContext {
+                source_uid: -1,
+                source_team: 2,
+                target_uid: -1,
+                active_skill_id: 30980151,
+                transfer_count: 1,
+                event: None,
+                managers,
+                pool: &pool,
+                determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &scheduled,
+        )
+        .unwrap();
+        let result = crate::engine::runtime::drain::run(
+            managers,
+            &pool,
+            &catalog,
+            determinism,
+            TargetContext::default(),
+            ops,
+        )
+        .unwrap();
+        result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                crate::engine::runtime::executor::RuleOutcome::Hp(execution) => {
+                    let change = execution.changes.hp?;
+                    let hurt = change.hurt?;
+                    Some((
+                        change.delta.saturating_abs(),
+                        change.hurt_merge_flag,
+                        hurt.hurt_effect_type,
+                    ))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let batch1 = run_batch(&mut managers, &mut determinism);
+    assert_eq!(
+        batch1,
+        vec![
+            (400, 1, EffectType::Origindamage as i32),
+            (660, 1, EffectType::Origincrit as i32),
+            (200, 1, EffectType::Origincrit as i32),
+        ]
+    );
+
+    let batch2 = run_batch(&mut managers, &mut determinism);
+    assert_eq!(
+        batch2,
+        vec![
+            (400, 2, EffectType::Origindamage as i32),
+            (840, 2, EffectType::Origindamage as i32),
+            (220, 2, EffectType::Origincrit as i32),
+        ]
+    );
 }

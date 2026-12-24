@@ -55,10 +55,15 @@ pub(crate) fn settlement(
     RECORDS.with_borrow_mut(|records| {
         let Some(records) = records else { return };
         let (amount, config_effect, hurt, effect_kind) = match command {
-            HpCommand::Damage(hit) | HpCommand::SettleAccumulatedDamage(hit) => {
+            HpCommand::Damage(hit)
+            | HpCommand::MergedDotDamage { damage: hit, .. }
+            | HpCommand::SettleAccumulatedDamage(hit) => {
                 (hit.amount, hit.config_effect, hit.hurt, Some(hit.effect_kind))
             }
-            HpCommand::Lose(loss) | HpCommand::OriginDamage(loss) | HpCommand::PayCost(loss) => match loss.hurt {
+            HpCommand::Lose(loss)
+            | HpCommand::MergedDotLoss { loss, .. }
+            | HpCommand::OriginDamage(loss)
+            | HpCommand::PayCost(loss) => match loss.hurt {
                 Some(hurt) => (loss.amount, loss.config_effect, hurt, None),
                 None => return,
             },
