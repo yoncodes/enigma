@@ -179,6 +179,19 @@ impl TargetResolver {
             {
                 Some(TargetRule::RandomEnemyByRng)
             }
+            // An unselected queued active attack card has no chosen target: draw an enemy at random.
+            Some(TargetRule::SelectedTarget)
+                if action
+                    && context.active_skill_mode
+                        == crate::engine::skill::action::SkillExecutionMode::Active
+                    && context.active_card_index > 0
+                    && context.runtime_target_uid == 0
+                    && context.active_skill_is_attack
+                    && context.active_skill_id == skill_id
+                    && context.active_skill_source_uid == source_uid =>
+            {
+                Some(TargetRule::RandomEnemyByRng)
+            }
             rule => rule,
         };
         if rule.is_none() {

@@ -241,6 +241,102 @@ fn delegated_ultimate_draws_a_random_enemy_when_the_card_selected_an_ally() {
 }
 
 #[test]
+fn unselected_active_attack_draws_a_random_enemy_while_explicit_selection_stays_selected() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1), entity_at(-2, 2), entity_at(-3, 3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let unselected = TargetContext {
+        runtime_target_uid: 0,
+        active_card_index: 5,
+        active_skill_id: 370001002,
+        active_skill_source_uid: 10,
+        active_skill_is_attack: true,
+        active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Active,
+        ..Default::default()
+    };
+    let action = |determinism: &mut RoundDeterminism, context| {
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 1,
+                raw: Vec::new(),
+            },
+            370001002,
+            10,
+            &pool,
+            determinism,
+            None,
+            context,
+        )
+    };
+    let recorded = || {
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_skill_target_choices([SkillTargetChoice {
+            skill_id: 370001002,
+            source_uid: 10,
+            target_code: 1,
+            targets: vec![-3],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]);
+        determinism
+    };
+
+    assert_eq!(action(&mut recorded(), unselected), vec![-3]);
+    let mut unrecorded = RoundDeterminism::default();
+    let mut expected_rng = RoundDeterminism::default();
+    let expected_target = resolve_code(206, 10, &pool, &mut expected_rng);
+    assert_eq!(action(&mut unrecorded, unselected), expected_target);
+    assert_eq!(
+        unrecorded.lua_random_index(100),
+        expected_rng.lua_random_index(100)
+    );
+    assert_eq!(
+        action(
+            &mut recorded(),
+            TargetContext {
+                active_card_index: 0,
+                ..unselected
+            }
+        ),
+        vec![-1]
+    );
+    assert_eq!(
+        action(
+            &mut recorded(),
+            TargetContext {
+                runtime_target_uid: -2,
+                ..unselected
+            }
+        ),
+        vec![-2]
+    );
+    assert_eq!(
+        action(
+            &mut recorded(),
+            TargetContext {
+                active_skill_is_attack: false,
+                ..unselected
+            }
+        ),
+        Vec::<i64>::new()
+    );
+    assert_eq!(
+        resolve_code_with_context(1, 10, &pool, &mut recorded(), unselected),
+        vec![-1]
+    );
+}
+
+#[test]
 fn ally_single_target_opcodes_keep_their_exact_selection_rules() {
     init_config();
     let mut first = entity_stats(10, 1, 40, 100, 0);
