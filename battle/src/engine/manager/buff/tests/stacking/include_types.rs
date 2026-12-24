@@ -90,6 +90,19 @@ fn replace_rank_type_rule_replaces_only_the_held_rank_of_its_type() {
     assert!(!manager.has_buff_id(10, hp_up));
     assert!(manager.has_buff_id(10, 31460122));
 
+    let tier2_uid = manager
+        .add_replacing_excluded(&hp, 11, 10, 116400011, 0)
+        .added
+        .unwrap()
+        .buff
+        .uid;
+    let tier3 = manager.add_replacing_excluded(&hp, 10, 10, 116400012, 0);
+    assert_eq!(tier3.removed.len(), 1);
+    assert_eq!(tier3.removed[0].buff.uid, tier2_uid);
+    assert!(!manager.has_buff_id(10, 116400011));
+    assert!(manager.has_buff_id(10, 116400012));
+    assert_eq!(manager.attribute_delta(10, AttrId::IncantationMight), 300);
+
     manager.add_replacing_excluded(&hp, 10, 10, 215033301, 0);
     let plumage = manager.add_replacing_excluded(&hp, 10, 10, 8290506, 0);
     assert!(plumage.removed.is_empty());

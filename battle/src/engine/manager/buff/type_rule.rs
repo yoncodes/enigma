@@ -54,6 +54,8 @@ buff_type_rules! {
     31460121 => BuffTypeRule::ReplaceRank;
     /// Lucy Pragmatist state (buffs 30860201..30860204): 3-round state, one active variant across ranks.
     30860201 => BuffTypeRule::ReplaceRank;
+    /// Lingering Glow Enhancement (skill 116400003, buffs 116400010..116400013): Incantation Might +10/20/30/45% for 1 round, only the highest applicable tier takes effect.
+    116400010 => BuffTypeRule::ReplaceRank;
 }
 
 pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
