@@ -70,8 +70,14 @@ struct SlotOutput {
 
 fn uses_action_targets(slot: &SkillEffectSlot, active_skill_target_condition: bool) -> bool {
     slot.target.code == 0
+        || (!slot.target_from_condition
+            && crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code))
         || (slot.target_from_condition
-            && (slot.condition_target.code == 0 || active_skill_target_condition))
+            && (slot.condition_target.code == 0
+                || crate::engine::skill::target::resolve::uses_active_attack_targets(
+                    slot.condition_target.code,
+                )
+                || active_skill_target_condition))
 }
 
 pub(in crate::engine::runtime) fn emit_ops(
