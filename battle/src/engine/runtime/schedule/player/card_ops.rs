@@ -221,18 +221,6 @@ pub(super) fn run_player_card_ops(
             )
             .map_err(|error| DrainError::Command(error.into()))?;
         }
-        let blocked_card_index = match &op {
-            PlayerCardOp::Play(play)
-                if play
-                    .planned_skill(managers.card.visible_card(play.hand_index))
-                    .is_some_and(|(owner_uid, skill_id)| {
-                        card_skill_is_blocked(managers, catalog, owner_uid, skill_id)
-                    }) =>
-            {
-                Some(play.hand_index)
-            }
-            _ => None,
-        };
         let moved_ex_point = match &op {
             PlayerCardOp::Move { from_index, .. } => managers
                 .card
@@ -250,36 +238,29 @@ pub(super) fn run_player_card_ops(
                 }),
             _ => None,
         };
-        let command = if let Some(card_index) = blocked_card_index {
-            CardCommand::Dissolve {
+        let command = match op {
+            PlayerCardOp::Move {
+                from_index,
+                to_index,
+            } => CardCommand::Move {
+                origin: CARD_PLAY_ORIGIN,
+                from_index,
+                to_index,
+            },
+            PlayerCardOp::UseUniversal {
+                universal_index,
+                target_index,
+            } => CardCommand::UseUniversal(crate::engine::manager::card::CardUseUniversal {
+                origin: CARD_PLAY_ORIGIN,
+                universal_index,
+                target_index,
+            }),
+            PlayerCardOp::Dissolve { card_index } => CardCommand::Dissolve {
                 origin: CARD_PLAY_ORIGIN,
                 card_index,
-            }
-        } else {
-            match op {
-                PlayerCardOp::Move {
-                    from_index,
-                    to_index,
-                } => CardCommand::Move {
-                    origin: CARD_PLAY_ORIGIN,
-                    from_index,
-                    to_index,
-                },
-                PlayerCardOp::UseUniversal {
-                    universal_index,
-                    target_index,
-                } => CardCommand::UseUniversal(crate::engine::manager::card::CardUseUniversal {
-                    origin: CARD_PLAY_ORIGIN,
-                    universal_index,
-                    target_index,
-                }),
-                PlayerCardOp::Dissolve { card_index } => CardCommand::Dissolve {
-                    origin: CARD_PLAY_ORIGIN,
-                    card_index,
-                },
-                PlayerCardOp::AssistBoss { .. } => unreachable!("handled before card commands"),
-                PlayerCardOp::Play(play) => CardCommand::Play(play),
-            }
+            },
+            PlayerCardOp::AssistBoss { .. } => unreachable!("handled before card commands"),
+            PlayerCardOp::Play(play) => CardCommand::Play(play),
         };
 
         let played = drain::run(
@@ -335,9 +316,6 @@ pub(super) fn run_player_card_ops(
             })
         }));
         append(&mut result, played);
-        if blocked_card_index.is_some() {
-            continue;
-        }
         if let Some((owner_uid, delta)) = moved_ex_point {
             pending_rewards.push((owner_uid, delta));
         }
@@ -631,7 +609,10 @@ pub(super) fn run_player_card_ops(
                 before_rewards,
             )?,
         );
+        let source_blocked = is_card_action
+            && card_skill_is_blocked(managers, catalog, source_uid, skill.plan.skill_id);
         if !source_alive
+            || source_blocked
             || !target_alive
             || current_opponents_defeated && (targets_enemy || side_owned_card)
         {
@@ -655,7 +636,7 @@ pub(super) fn run_player_card_ops(
                 rewards.push((source_uid, delta));
             }
             if is_card_action {
-                let restore = source_alive && is_ultimate;
+                let restore = source_alive && !source_blocked && is_ultimate;
                 push_attributed_cue(
                     &mut result.frames,
                     source_uid,
