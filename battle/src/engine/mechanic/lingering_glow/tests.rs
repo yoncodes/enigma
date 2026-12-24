@@ -186,6 +186,104 @@ fn round_start_bonus_snapshots_remaining_pool_then_depletes_half() {
 }
 
 #[test]
+fn round_start_bonus_grants_zero_snapshot_without_depleting_empty_pool() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(31340003),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = crate::engine::skill::effect::catalog::global();
+
+    // Without Lingering Glow enabled (e.g. QTE battle), no attribute buff is granted.
+    assert!(round_start_attribute_rule_ops_for_team(&managers, catalog, 1).is_empty());
+
+    let origin = buff_act::feature_command_origin(
+        &managers
+            .buff
+            .active_features(&managers.hp)
+            .into_iter()
+            .find(|feature| buff_act::is_kind(feature, BuffActKind::HeatScaleTag))
+            .unwrap(),
+    )
+    .unwrap();
+    managers
+        .execute_gauge(GaugeCommand::new(
+            origin,
+            key(1),
+            GaugeOperation::Enable { max: Some(750) },
+        ))
+        .unwrap();
+
+    let ops = round_start_attribute_rule_ops_for_team(&managers, catalog, 1);
+    assert_eq!(ops.len(), 2);
+    assert!(ops.iter().zip([10, 11]).all(|(op, uid)| matches!(
+        op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
+            BuffGrantChild {
+                target_uid,
+                buff_id: 31340007,
+                act_info: Some(info),
+                ..
+            }
+        ))) if *target_uid == uid && info[0].act_id == Some(1053) && info[0].param == [0]
+    )));
+    for op in ops {
+        let RuleOp::Command(BattleCommand::Buff(command)) = op else {
+            panic!("expected only BuffCommand when gauge is 0, got {op:?}");
+        };
+        managers.execute_buff(command).unwrap();
+    }
+
+    // Fractional raw remainder with visible current == 0 (e.g. ep=90002701 r6 after 1 -> 0 halving):
+    // RenewTeam grants/renews param=[0] without emitting an invalid delta=0 GaugeCommand.
+    managers
+        .execute_gauge(GaugeCommand::new(
+            origin,
+            key(1),
+            GaugeOperation::AccumulateRawValue {
+                amount: 937,
+                stream: 60191,
+            },
+        ))
+        .unwrap();
+    assert_eq!(managers.gauge.get(key(1)).unwrap().current, 0);
+    assert_eq!(managers.gauge.raw_value(key(1)), Some(937));
+
+    let transition = round_transition_attribute_rule_ops_for_team(&managers, 1);
+    assert_eq!(transition.len(), 2);
+    for op in transition {
+        match op {
+            RuleOp::Command(BattleCommand::Buff(command)) => {
+                managers.execute_buff(command).unwrap();
+            }
+            other => panic!("expected only BuffCommand when visible current == 0, got {other:?}"),
+        }
+    }
+    assert_eq!(managers.gauge.raw_value(key(1)), Some(937));
+}
+
+#[test]
 fn direct_lingering_glow_gain_uses_the_active_team_modifier() {
     crate::test_support::init_config();
     let fight = Fight {

@@ -167,7 +167,7 @@ fn attribute_snapshot_rule_ops_for_team(
     };
     let buff_id = attribute_buff.buff_id;
     let act_id = attribute_buff.origin.key.opcode;
-    if state.current <= 0 {
+    if state.current < 0 {
         return Vec::new();
     }
     let buff_origin = attribute_buff.origin;
@@ -212,64 +212,66 @@ fn attribute_snapshot_rule_ops_for_team(
         .raw_value(gauge_key)
         .unwrap_or_else(|| state.current.saturating_mul(1000));
     let depleted_raw = raw_current - raw_current / 2;
-    outputs.push(RuleOp::Command(BattleCommand::Gauge(
-        GaugeCommand::new(
-            origin,
-            gauge_key,
-            GaugeOperation::ChangeValue { delta: -depleted },
-        )
-        .attributed_to(0, GaugeKind::LingeringGlow.shared_pool_config_effect())
-        .with_raw_delta(-depleted_raw),
-    )));
-    for counter in heat_scale::decr_counter_infos(depleted_raw, features, team) {
-        let Some(counter_origin) = managers
-            .catalog()
-            .buff_act_origin(counter.act_id, BuffActKind::HeatScaleDecrCounter)
-        else {
-            continue;
-        };
-        let mut act_info = managers
-            .buff
-            .snapshot(counter.owner_uid, counter.buff_uid)
-            .map(|buff| buff.act_info)
-            .unwrap_or_default();
-        let previous = act_info
-            .iter()
-            .find(|info| info.act_id == Some(counter.act_id))
-            .and_then(|info| info.param.first())
-            .copied()
-            .unwrap_or_default();
-        let counter_value = previous.saturating_add(counter.value);
-        if let Some(info) = act_info
-            .iter_mut()
-            .find(|info| info.act_id == Some(counter.act_id))
-        {
-            info.param = vec![counter_value];
-        } else {
-            act_info.push(BuffActInfo {
-                act_id: Some(counter.act_id),
-                param: vec![counter_value],
-                str_param: Some(String::new()),
-            });
-        }
-        outputs.push(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::SetInternalState(BuffSetState {
-                origin: counter_origin,
+    if depleted > 0 {
+        outputs.push(RuleOp::Command(BattleCommand::Gauge(
+            GaugeCommand::new(
+                origin,
+                gauge_key,
+                GaugeOperation::ChangeValue { delta: -depleted },
+            )
+            .attributed_to(0, GaugeKind::LingeringGlow.shared_pool_config_effect())
+            .with_raw_delta(-depleted_raw),
+        )));
+        for counter in heat_scale::decr_counter_infos(depleted_raw, features, team) {
+            let Some(counter_origin) = managers
+                .catalog()
+                .buff_act_origin(counter.act_id, BuffActKind::HeatScaleDecrCounter)
+            else {
+                continue;
+            };
+            let mut act_info = managers
+                .buff
+                .snapshot(counter.owner_uid, counter.buff_uid)
+                .map(|buff| buff.act_info)
+                .unwrap_or_default();
+            let previous = act_info
+                .iter()
+                .find(|info| info.act_id == Some(counter.act_id))
+                .and_then(|info| info.param.first())
+                .copied()
+                .unwrap_or_default();
+            let counter_value = previous.saturating_add(counter.value);
+            if let Some(info) = act_info
+                .iter_mut()
+                .find(|info| info.act_id == Some(counter.act_id))
+            {
+                info.param = vec![counter_value];
+            } else {
+                act_info.push(BuffActInfo {
+                    act_id: Some(counter.act_id),
+                    param: vec![counter_value],
+                    str_param: Some(String::new()),
+                });
+            }
+            outputs.push(RuleOp::Command(BattleCommand::Buff(
+                BuffCommand::SetInternalState(BuffSetState {
+                    origin: counter_origin,
+                    target_uid: counter.owner_uid,
+                    buff_uid: counter.buff_uid,
+                    ex_info: None,
+                    params: None,
+                    act_info: Some(act_info),
+                }),
+            )));
+            outputs.push(RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
                 target_uid: counter.owner_uid,
                 buff_uid: counter.buff_uid,
-                ex_info: None,
-                params: None,
-                act_info: Some(act_info),
-            }),
-        )));
-        outputs.push(RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
-            target_uid: counter.owner_uid,
-            buff_uid: counter.buff_uid,
-            act_id: counter.act_id,
-            params: vec![counter_value],
-            str_param: Some(String::new()),
-            team_type: 0,
-        }));
+                act_id: counter.act_id,
+                params: vec![counter_value],
+                str_param: Some(String::new()),
+                team_type: 0,
+            }));
+        }
     }
     outputs
 }
