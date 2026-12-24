@@ -472,14 +472,6 @@ pub(super) fn drain_skill(
         } = emission;
         let op = attach_buff_grant_relation(op, consequence);
         summons_combatants |= summon_entry::spawns_combatant(&op);
-        if let RuleOp::SkillLifecycle(
-            crate::engine::skill::action::SkillLifecycle::ActionCompleted(event),
-        ) = &op
-            && let Some(completion) =
-                take_conduit_activation_completion(queue, event.source_uid, event.skill_id)
-        {
-            outputs.push(completion);
-        }
         match op {
             RuleOp::Skill(child) => {
                 let after_current_action = child.start.waits_for_current_action();

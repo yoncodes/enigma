@@ -89,6 +89,7 @@ fn allied_conduit_activation_keeps_each_behavior_frame_owner() {
                 },
                 FightEntityInfo {
                     uid: Some(11),
+                    model_id: Some(3149),
                     team_type: Some(1),
                     current_hp: Some(100),
                     ..Default::default()
@@ -107,20 +108,65 @@ fn allied_conduit_activation_keeps_each_behavior_frame_owner() {
             ],
             ..Default::default()
         }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    let event =
-        BattleEvent::ConduitActivated(crate::engine::event::payload::ConduitActivatedEvent {
-            source_uid: 11,
-            team: 1,
-            skill_id: 31490121,
-            power_id: 1,
-            activation_cost: 3,
-            spent: 2,
-        });
+    managers
+        .conduit
+        .execute(
+            crate::engine::manager::conduit::ConduitCommand::ChangePower(
+                crate::engine::manager::conduit::ConduitPowerChange {
+                    origin: crate::engine::skill::rule::CommandOrigin {
+                        domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                        key: crate::engine::skill::rule::DefinitionKey::new(0, "TestPower"),
+                    },
+                    source_uid: 11,
+                    team: 1,
+                    power_id: 1,
+                    delta: 3,
+                    kind: crate::engine::manager::conduit::ConduitPowerChangeKind::Standard,
+                },
+            ),
+        )
+        .unwrap();
+    managers
+        .conduit
+        .execute(
+            crate::engine::manager::conduit::ConduitCommand::BeginSkill {
+                source_uid: 11,
+                skill_id: 31490121,
+                cost_reduction: 0,
+            },
+        )
+        .unwrap();
+    managers
+        .conduit
+        .execute(
+            crate::engine::manager::conduit::ConduitCommand::CommitSkillCost {
+                source_uid: 11,
+                skill_id: 31490121,
+            },
+        )
+        .unwrap();
+    let event = BattleEvent::AllyAction(crate::engine::skill::action::ActionEvent {
+        source_uid: 11,
+        target_uid: -1,
+        target_uids: vec![-1],
+        skill_id: 31490121,
+        mode: crate::engine::skill::action::SkillExecutionMode::Device,
+        ..Default::default()
+    });
     let dispatched = dispatcher::dispatch_owner_event(
         &pool,
         &managers,

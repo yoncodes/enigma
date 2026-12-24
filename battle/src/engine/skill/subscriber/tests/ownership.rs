@@ -70,7 +70,7 @@ fn conduit_energy_reactions_delay_only_equipped_psychube_passives() {
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    let subscribers = for_compiled_event(&pool, &managers, &catalog, EventKind::ConduitActivated)
+    let subscribers = for_compiled_event(&pool, &managers, &catalog, EventKind::AllyAction)
         .unwrap()
         .skills;
 
@@ -128,14 +128,10 @@ fn conduit_energy_reactions_delay_only_equipped_psychube_passives() {
     };
     let v7_pool = TargetPool::from_fight(&v7_fight);
     let v7_managers = BattleManagers::seeded(&v7_fight);
-    let v7_subscribers = for_compiled_event(
-        &v7_pool,
-        &v7_managers,
-        &catalog,
-        EventKind::ConduitActivated,
-    )
-    .unwrap()
-    .skills;
+    let v7_subscribers =
+        for_compiled_event(&v7_pool, &v7_managers, &catalog, EventKind::AllyAction)
+            .unwrap()
+            .skills;
     for skill_id in [31440141, 31450141, 437311, 437011] {
         assert_eq!(
             v7_subscribers

@@ -89,7 +89,7 @@ fn conduit_cost_uses_its_exact_activation_subscription() {
             788212,
             crate::engine::skill::condition::parse::ConduitActivationScope::Team,
             ConditionRole::Trigger {
-                event: EventKind::ConduitActivated,
+                event: EventKind::AllyAction,
                 phase: None,
             },
             SkillActionObserver::Actor,

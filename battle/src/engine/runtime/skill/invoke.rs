@@ -53,6 +53,19 @@ pub(super) fn resource_event(
                 spent: activation.spent,
             })
         }
+        BattleEvent::AllyAction(action)
+            if action.mode == crate::engine::skill::action::SkillExecutionMode::Device =>
+        {
+            let activation = managers
+                .conduit
+                .active_activation(action.source_uid, action.skill_id)?;
+            Some(ResourceEvent::Conduit {
+                target_uid: activation.source_uid,
+                power_id: activation.power_id,
+                activation_cost: activation.activation_cost,
+                spent: activation.spent,
+            })
+        }
         _ => None,
     }
 }

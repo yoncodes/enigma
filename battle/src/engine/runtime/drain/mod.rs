@@ -1014,27 +1014,6 @@ fn prepend(queue: &mut VecDeque<QueuedOp>, items: impl IntoIterator<Item = Queue
     }
 }
 
-fn take_conduit_activation_completion(
-    queue: &mut VecDeque<QueuedOp>,
-    source_uid: i64,
-    skill_id: i32,
-) -> Option<QueuedOp> {
-    let index = queue.iter().position(|queued| {
-        matches!(
-            queued.op,
-            RuleOp::Command(
-                crate::engine::skill::rule::output::BattleCommand::Conduit(
-                    crate::engine::manager::conduit::ConduitCommand::CompleteActivation {
-                        source_uid: queued_source,
-                        skill_id: queued_skill,
-                    }
-                )
-            ) if queued_source == source_uid && queued_skill == skill_id
-        )
-    })?;
-    queue.remove(index)
-}
-
 // The reaction step inside an action that cast a held skill; the action's own casts have none.
 fn casting_reaction(
     frames: &[SemanticFrame],
