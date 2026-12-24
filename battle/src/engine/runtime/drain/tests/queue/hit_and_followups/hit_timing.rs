@@ -434,3 +434,193 @@ fn active_skill_rates_freeze_after_immediate_reactions_and_before_later_gauge_ch
         2_112
     );
 }
+
+#[test]
+fn sturdiness_consumes_inline_after_primary_hit_and_after_additional_damage() {
+    use crate::engine::{
+        manager::hp::{
+            DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData, LinkedHit,
+        },
+        runtime::record::FrameItem,
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(302),
+                    from_uid: Some(-1),
+                    count: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Skill,
+        key: DefinitionKey::new(1, "SkillDamage"),
+    };
+    let frames = vec![SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 31260171,
+            card_index: 1,
+        },
+        trigger: FrameTrigger::Active,
+        items: Vec::new(),
+    }];
+    let queued = |op| QueuedOp {
+        op,
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: Some(vec![0]),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    };
+    let primary = HpCommand::Damage(HpDamage {
+        origin,
+        source_uid: 10,
+        target_uid: -1,
+        amount: 500,
+        config_effect: -1,
+        effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
+        assassinate: false,
+        ignore_riposte: false,
+        leech: None,
+        hurt: HurtInfoData {
+            from_uid: 10,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 31260171,
+            skill_id: 31260171,
+            damage_from: HurtDamageFromType::Skill,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        },
+    });
+    let additional = LinkedHit {
+        target_uid: -1,
+        commands: vec![HpCommand::Damage(HpDamage {
+            origin,
+            source_uid: 10,
+            target_uid: -1,
+            amount: 250,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            leech: None,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 31260171,
+                skill_id: 31260171,
+                damage_from: HurtDamageFromType::Additional,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Additionaldamage as i32,
+                display_amount: None,
+            },
+        })],
+    };
+    let mut queue = VecDeque::from([
+        queued(RuleOp::Command(BattleCommand::HpBatch(vec![primary]))),
+        queued(RuleOp::Command(BattleCommand::LinkedDamage(vec![
+            additional,
+        ]))),
+    ]);
+
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    assert!(managers.buff.snapshot(-1, 50).is_none());
+    let labels = result.frames[0]
+        .items
+        .iter()
+        .map(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Hp(hp) => format!("HP({})", hp.hp.unwrap().delta),
+                _ => "OTHER".to_string(),
+            },
+            FrameItem::Child(child) => match child.items.first() {
+                Some(FrameItem::Change(change)) => match change.as_ref() {
+                    BattleChange::Buff(buff) if !buff.change.refreshed.is_empty() => {
+                        format!(
+                            "STURDINESS_UPDATE(count={})",
+                            buff.change.refreshed[0].after.count.unwrap_or_default()
+                        )
+                    }
+                    BattleChange::Buff(buff) if !buff.change.removed.is_empty() => {
+                        "STURDINESS_DEL".to_string()
+                    }
+                    _ => "CHILD_OTHER".to_string(),
+                },
+                _ => "CHILD_EMPTY".to_string(),
+            },
+            FrameItem::Cue(_) => "CUE".to_string(),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        labels,
+        vec![
+            "HP(-500)",
+            "STURDINESS_UPDATE(count=1)",
+            "HP(-250)",
+            "STURDINESS_DEL",
+        ]
+    );
+}

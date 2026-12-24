@@ -525,7 +525,6 @@ pub(super) struct ReleasedEvents<'a> {
     pub(super) terminal_owner_uids: Option<&'a [i64]>,
     pub(super) death_groups: Option<&'a [DeathEventGroup]>,
     pub(super) was_skill_action_started: bool,
-    pub(super) was_hp_batch: bool,
 }
 
 pub(super) fn dispatch_after(
@@ -562,7 +561,6 @@ pub(super) fn dispatch_after(
         terminal_owner_uids,
         death_groups,
         was_skill_action_started,
-        was_hp_batch,
     } = events;
     // AfterPublish reactions are partitioned by their declared release
     // lane; after-hit and after-action work stays action-scoped in state.
@@ -606,7 +604,7 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: was_hp_batch,
+                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -677,7 +675,7 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
+                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -705,7 +703,7 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
+                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
