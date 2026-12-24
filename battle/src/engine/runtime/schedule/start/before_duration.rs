@@ -42,12 +42,14 @@ pub(super) fn run_round_start_before_duration(
         })
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
-    let mut condition_timers = if split_settlement {
+    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
+    let track_condition_timers =
+        policy.track_granted_settlement_timers && (split_settlement || action_phase_team.is_some());
+    let mut condition_timers = if track_condition_timers {
         timer_grants(&result).collect::<Vec<_>>()
     } else {
         Vec::new()
     };
-    let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     if Side::Attacker.is(team) && policy.version == crate::engine::fight::versions::FightVersion::V7
     {
         let mut initial_fields = drain::OpeningFields::default();
@@ -120,13 +122,13 @@ pub(super) fn run_round_start_before_duration(
             );
             continue;
         }
-        let before_conditions = (split_settlement
-            && (stage, priority)
-                == (
-                    SetupStage::RoundStartCondition,
-                    effect_time::ROUND_START_ACTOR_DURATION,
-                ))
-            .then(|| duration_snapshot(managers, owner_uids));
+        let before_conditions = (track_condition_timers
+            && stage == SetupStage::RoundStartCondition
+            && matches!(
+                priority,
+                effect_time::ROUND_START_ACTOR_DURATION | setup_priority::CONDITION_BEFORE_DURATION
+            ))
+        .then(|| duration_snapshot(managers, owner_uids));
         let battle = BattleAccess::new(managers, pool, catalog, determinism, context);
         let entries = if action_phase_team == Some(team) && stage == SetupStage::RoundStartCondition
         {

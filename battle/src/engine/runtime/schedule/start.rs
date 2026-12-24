@@ -189,8 +189,6 @@ fn run_start_v7(
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
     );
-    state.opening_condition_timers =
-        granted_timers(managers, &state.owner_uids, &before_actor_duration);
     append(
         result,
         drain::run_opening_setup_stage_for_owners(
@@ -201,6 +199,8 @@ fn run_start_v7(
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
     );
+    state.opening_condition_timers =
+        granted_timers(managers, &state.owner_uids, &before_actor_duration);
 
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
     append_opening_round_phase(

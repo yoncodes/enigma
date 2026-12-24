@@ -128,15 +128,41 @@ fn run_before_ai_round_start_body(
             team,
         )?;
         append(&mut result, damage_heal_settlement);
-        let duration = run_round_start_durations(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            &round_start_duration_snapshot,
-        )?;
         let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
+        let duration = if policy.track_granted_settlement_timers {
+            let timers = settlement_timers(
+                managers,
+                &owner_uids,
+                &round_start_duration_snapshot,
+                &conditions.granted_timers,
+            );
+            let mut duration =
+                run_round_start_duration(managers, pool, catalog, determinism, context, &timers)?;
+            append(
+                &mut duration,
+                drain::run(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    duration_advance_rule(
+                        effect_time::ROUND_START_AFTER_REACTION_DURATION,
+                        &round_start_duration_snapshot,
+                    ),
+                )?,
+            );
+            duration
+        } else {
+            run_round_start_durations(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &round_start_duration_snapshot,
+            )?
+        };
         let split = Side::Defender.is(team) && policy.split_defender_action_phase_settlement;
         let late_setup = drain::run_side_round_start_late(
             BattleAccess::new(managers, pool, catalog, determinism, context),
