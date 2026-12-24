@@ -417,15 +417,36 @@ pub(super) fn run_active_action(
             )?,
         );
     }
-    append(
-        &mut result,
-        drain::run_round_action(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            prelude,
-            payment,
-            skill,
-        )?,
+    let current_pool = pool.runtime_view(managers);
+    let tracked_action_order = skill.mode
+        == crate::engine::skill::action::SkillExecutionMode::Active
+        && !drain::attack_has_no_target(
+            &skill,
+            catalog,
+            &current_pool,
+            managers,
+            determinism,
+            context,
+        )
+        && current_pool.team_type(source_uid).is_some_and(|team_type| {
+            managers.action_order.begin_action(
+                team_type,
+                source_uid,
+                skill.plan.skill_id,
+                skill.card_index,
+            );
+            true
+        });
+    let round_action = drain::run_round_action(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        prelude,
+        payment,
+        skill,
     );
+    if tracked_action_order {
+        managers.action_order.end_action();
+    }
+    append(&mut result, round_action?);
     if let Some(delta) = resource_delta.filter(|_| grant_after_action) {
         append(
             &mut result,

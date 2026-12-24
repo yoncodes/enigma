@@ -553,7 +553,7 @@ condition_definitions! {
     [751104] "ExSkillLevel" => target_identity::ex_skill_level, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [751210] "ExSkillLevel" => target_identity::ex_skill_levels, predicate(&[]);
     [718212] "ActOrderRange" => act_order::range, event_trigger(EventKind::AllyAction, None);
-    [35201] "ActOrder" => act_order::order, event_trigger(EventKind::SkillAction, None);
+    [35201] "ActOrder" => act_order::order, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
     [35203] "ActOrder" => act_order::order, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [35208] "ActOrder" => act_order::order, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [35210] "ActOrder" => act_order::order, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));

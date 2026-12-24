@@ -119,6 +119,7 @@ pub(super) fn apply_event_context(
     context.action_hit_target_count =
         active_skill_hit_targets(event).map(|targets| targets.len() as i32);
     context.main_burn_overflow = 0;
+    context.action_order = 0;
     if let Some(action) = event.skill_action_event() {
         context.main_burn_overflow =
             crate::engine::skill::action::main_burn_overflow(&action.buff_additions);
@@ -126,6 +127,15 @@ pub(super) fn apply_event_context(
         context.active_skill_id = action.skill_id;
         context.active_skill_source_uid = action.source_uid;
         context.active_skill_slot = action.skill_slot;
+        context.action_order = managers
+            .action_order
+            .order_for(
+                action.source_uid,
+                action.skill_id,
+                action.card_index,
+                action.mode,
+            )
+            .unwrap_or_default();
         context.active_skill_is_attack = action.is_attack;
         context.active_attack_afflatus = action.attack_afflatus;
         context.active_skill_rank = action.rank;
@@ -343,6 +353,17 @@ pub(super) fn apply_event_context(
         BattleEvent::SkillEffectStarted(_)
         | BattleEvent::SkillEffectsPrepared(_)
         | BattleEvent::SkillAction(_) => unreachable!(),
-        BattleEvent::AllyAction(action) => action.apply_context(context),
+        BattleEvent::AllyAction(action) => {
+            action.apply_context(context);
+            context.action_order = managers
+                .action_order
+                .order_for(
+                    action.source_uid,
+                    action.skill_id,
+                    action.card_index,
+                    action.mode,
+                )
+                .unwrap_or_default();
+        }
     }
 }

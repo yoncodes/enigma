@@ -116,6 +116,7 @@ impl BattleManagers {
 
     pub(crate) fn begin_action_round(&mut self) {
         self.configured_rule_progress.begin_action_round();
+        self.action_order.begin_round();
         self.card.begin_round();
         self.gauge.begin_combat_round();
         self.field.begin_round();

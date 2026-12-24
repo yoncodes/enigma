@@ -512,3 +512,32 @@ fn after_hit_none_trigger_inherits_originating_skill_targets() {
         BehaviorTargetSource::InheritedSkillTargets
     );
 }
+
+#[test]
+fn act_order_conditions_preserve_their_exact_phases() {
+    for (opcode, phase) in [
+        (35201, SkillPhase::SourceOpening),
+        (35203, SkillPhase::Immediate),
+        (35208, SkillPhase::AfterDamage),
+        (35210, SkillPhase::AfterHit),
+    ] {
+        let definition = find_key(opcode, "ActOrder").unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Trigger {
+                event: EventKind::SkillAction,
+                phase: Some(phase),
+            }
+        );
+        assert!(find_key(opcode, "ActOrderRange").is_none());
+    }
+    let range = find_key(718212, "ActOrderRange").unwrap();
+    assert_eq!(
+        range.role,
+        ConditionRole::Trigger {
+            event: EventKind::AllyAction,
+            phase: None,
+        }
+    );
+    assert!(find_key(718212, "ActOrder").is_none());
+}

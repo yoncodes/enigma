@@ -1,4 +1,5 @@
 use crate::engine::fight::versions::FightVersion;
+pub(crate) mod action_order;
 pub mod assist_cooldown;
 pub mod attribute;
 pub mod battle_rule;
@@ -67,6 +68,7 @@ pub struct BattleManagers {
     catalog_data: Option<crate::catalog::BattleCatalog>,
     fight_version: FightVersion,
     terminal_outcome: Option<crate::engine::round::outcome::BattleOutcome>,
+    pub(crate) action_order: action_order::ActionOrderManager,
     pub(crate) assist_cooldown: assist_cooldown::AssistCooldown,
     pub attribute: AttributeManager,
     pub(crate) outgoing_loss_rate:
