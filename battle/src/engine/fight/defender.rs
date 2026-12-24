@@ -215,6 +215,10 @@ impl Defender {
         } else {
             monster.career
         };
+        let weak_careers = match monster_ids(&monster.career_weak) {
+            ids if !ids.is_empty() => ids,
+            _ => monster_ids(&skill_template.career_weak),
+        };
         let (toughness_value, toughness_point) = catalog
             .monster_toughness(monster_id, attr.hp.unwrap_or_default())
             .map(|(value, point)| (Some(value), Some(point)))
@@ -272,7 +276,7 @@ impl Defender {
             destiny_stone: Some(0),
             destiny_rank: Some(0),
             custom_unit_id: Some(0),
-            weak_careers: monster_ids(&monster.career_weak),
+            weak_careers,
             toughness_value,
             toughness_point,
             is_broken: toughness_value.map(|_| false),

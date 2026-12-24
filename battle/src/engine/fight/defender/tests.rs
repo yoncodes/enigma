@@ -180,3 +180,17 @@ fn attacker_sp_supporter_uses_player_max_for_slot_position() {
     assert_eq!(setup.attacker_sp_entitys[0].team_type, Some(1));
     assert_eq!(setup.attacker_sp_entitys[0].position, Some(5));
 }
+
+#[test]
+fn monster_weak_careers_fall_back_to_skill_template() {
+    crate::test_support::init_config();
+
+    let pneuma_phase_2 = Defender::test_monster(117_371_020, -1, 1, 2).unwrap();
+    assert_eq!(pneuma_phase_2.weak_careers, vec![2, 4]);
+
+    let morgan_phase_2 = Defender::test_monster(119_403_130, -2, 1, 2).unwrap();
+    assert_eq!(morgan_phase_2.weak_careers, vec![2]);
+
+    let monster_override = Defender::test_monster(109_350_221, -3, 1, 2).unwrap();
+    assert_eq!(monster_override.weak_careers, vec![2, 4]);
+}
