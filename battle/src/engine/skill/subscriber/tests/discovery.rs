@@ -256,11 +256,14 @@ fn skill_cast_discovers_assist_boss_attack_passives() {
     let managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
 
-    let subscribers = for_compiled_event(&pool, &managers, &catalog, EventKind::SkillCast).unwrap();
+    let subscribers =
+        for_compiled_event(&pool, &managers, &catalog, EventKind::SkillAction).unwrap();
 
     assert!(subscribers.skills.iter().any(|subscriber| {
         subscriber.owner_uid == -1
             && subscriber.skill_id == 12_720_012
+            && subscriber.key.phase
+                == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage)
             && subscriber.key.definition == DefinitionKey::new(2081, "None")
     }));
 }

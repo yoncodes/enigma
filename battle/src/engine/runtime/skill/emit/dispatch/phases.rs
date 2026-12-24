@@ -107,6 +107,7 @@ pub(super) fn finish(
             }
         }
     }
+    let mut has_additional_damage = false;
     let mut has_after_damage = false;
     let mut has_after_hit = false;
     for slot in &effect.slots {
@@ -126,6 +127,7 @@ pub(super) fn finish(
                 routed_phases.contains(&phase)
             }
         };
+        has_additional_damage |= runs_in(SkillPhase::AdditionalDamage);
         has_after_damage |= runs_in(SkillPhase::AfterDamage);
         has_after_hit |= runs_in(SkillPhase::AfterHit);
     }
@@ -303,6 +305,9 @@ pub(super) fn finish(
         }
         Some(crate::engine::skill::action::SkillPhase::Immediate) if has_row_damage => {
             Some(crate::engine::skill::action::SkillPhase::Damage)
+        }
+        Some(crate::engine::skill::action::SkillPhase::Immediate) if has_additional_damage => {
+            Some(crate::engine::skill::action::SkillPhase::AdditionalDamage)
         }
         Some(crate::engine::skill::action::SkillPhase::Immediate) if has_after_damage => {
             Some(crate::engine::skill::action::SkillPhase::AfterDamage)

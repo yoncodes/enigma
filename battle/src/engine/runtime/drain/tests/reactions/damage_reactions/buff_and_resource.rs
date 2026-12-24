@@ -190,7 +190,7 @@ fn moxie_gain_waits_for_the_normal_card_refill() {
 }
 
 #[test]
-fn assist_boss_attack_passive_resolves_from_the_derived_skill_cast_event() {
+fn assist_boss_attack_passive_resolves_from_additional_damage_phase() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -238,7 +238,7 @@ fn assist_boss_attack_passive_resolves_from_the_derived_skill_cast_event() {
         target_uid: -2,
         target_uids: vec![-2, -3],
         attacked_target_uids: vec![-2, -3],
-        phase: crate::engine::skill::action::SkillPhase::HitPassives,
+        phase: crate::engine::skill::action::SkillPhase::AdditionalDamage,
         skill_slot: -1,
         is_attack: true,
         rank: 1,
@@ -272,6 +272,168 @@ fn assist_boss_attack_passive_resolves_from_the_derived_skill_cast_event() {
 
     assert!(managers.hp.current(-2) < 10_000);
     assert!(managers.hp.current(-3) < 10_000);
+}
+
+#[test]
+fn condition_2081_passive_fires_after_damage_and_before_after_damage_weakness() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                model_id: Some(3700010),
+                current_hp: Some(999_999),
+                passive_skill: vec![12_720_012, 370_002_160],
+                attr: Some(HeroAttribute {
+                    hp: Some(999_999),
+                    attack: Some(2_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-3),
+                team_type: Some(2),
+                model_id: Some(100108),
+                entity_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    defense: Some(300),
+                    mdefense: Some(300),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [370_001_002, 12_720_012, 370_002_160],
+        [],
+    );
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -2,
+        skill_id: 370_001_002,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-3);
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let direct_damage = result
+        .outcomes
+        .iter()
+        .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
+        .expect("direct damage emits");
+    let origin_damage = result
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Hp(hp)
+                    if hp.changes.damage.as_ref().is_some_and(|damage| {
+                        damage.effect_kind
+                            == crate::engine::manager::hp::DamageEffectKind::Genesis
+                    })
+            )
+        })
+        .expect("12720012 genesis damage emits");
+    let weakness_grant = result
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(changes)
+                    if changes
+                        .change
+                        .added
+                        .as_ref()
+                        .is_some_and(|added| added.buff.buff_id == Some(304))
+            )
+        })
+        .expect("370001002 weakness grant emits");
+    assert!(direct_damage < origin_damage && origin_damage < weakness_grant);
+    assert_eq!(managers.buff.added_count_for_owner(-3, &[304]), 2);
+}
+
+#[test]
+fn zero_damage_rate_2081_skill_runs_additional_damage_without_triggering_attack_passives() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3003),
+                current_hp: Some(10_000),
+                passive_skill: vec![12_720_012],
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(2_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(100108),
+                entity_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [34_251_020, 12_720_012], []);
+    let invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 34_251_020,
+    }
+    .into();
+    run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(10), 9_000);
+    assert_eq!(managers.hp.current(-1), 50_000);
 }
 
 #[test]

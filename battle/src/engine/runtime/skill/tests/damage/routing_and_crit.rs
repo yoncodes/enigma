@@ -253,7 +253,10 @@ fn origin_damage_order_follows_its_slot_route() {
         .iter()
         .find(|slot| slot.behavior.spec.kind == BehaviorKind::OriginDamage)
         .unwrap();
-    assert!(missing_hp_slot.active_phases().unwrap().is_empty());
+    assert_eq!(
+        missing_hp_slot.active_phases().unwrap(),
+        [SkillPhase::AdditionalDamage]
+    );
     catalog.insert(ParsedSkillEffect {
         skill_id: 100,
         slots: vec![SkillEffectSlot::new(

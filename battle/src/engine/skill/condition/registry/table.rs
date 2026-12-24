@@ -49,7 +49,7 @@ condition_definitions! {
     [783102] "IsBroken" => trigger::parse_entity_broken, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [783301] "IsBroken" => trigger::parse_entity_broken, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [1061] "None" => none::action_queue_committed, in_independent_frame(event_trigger(EventKind::ActionQueueCommitted, None));
-    [2081] "None" => none::skill_cast, uses_active_skill_targets(event_trigger(EventKind::SkillCast, None));
+    [2081] "None" => none::skill_cast, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AdditionalDamage)));
     [209, 211] "None" => none::attacked, attacked_skills(event_target_observes(event_trigger(EventKind::TargetAttacked, None)));
     [212] "None" => none::ally_action, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
     [52008 as EX_POINT_CHANGED_KEY] "None" => none::unconditional_without_arguments, reaction_targets_owner(before_publish(event_trigger(EventKind::ExPointChanged, None)));

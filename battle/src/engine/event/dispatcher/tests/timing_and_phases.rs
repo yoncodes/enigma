@@ -392,7 +392,7 @@ fn completed_action_routes_same_and_opposing_team_thresholds_separately() {
 }
 
 #[test]
-fn derived_skill_cast_does_not_require_a_skill_action_phase() {
+fn condition_2081_dispatches_in_additional_damage_phase() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -426,7 +426,7 @@ fn derived_skill_cast_does_not_require_a_skill_action_phase() {
         target_uid: -2,
         target_uids: vec![-2],
         attacked_target_uids: vec![-2],
-        phase: crate::engine::skill::action::SkillPhase::HitPassives,
+        phase: crate::engine::skill::action::SkillPhase::AdditionalDamage,
         skill_slot: -1,
         is_attack: true,
         rank: 1,
