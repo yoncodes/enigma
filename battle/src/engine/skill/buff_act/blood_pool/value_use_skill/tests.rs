@@ -163,6 +163,20 @@ fn action_completion_drains_banked_progress_only_when_status_and_threshold_are_m
     assert!(action_rule_ops(&managers, &action_event).is_empty());
 
     managers.bank_rule_progress(20, 1, key, 6000, 1000);
+    let self_triggered = BattleEvent::AllyAction(crate::engine::skill::action::ActionEvent {
+        source_uid: 20,
+        skill_id: 31200192,
+        ..Default::default()
+    });
+    assert!(action_rule_ops(&managers, &self_triggered).is_empty());
+
+    let own_other_skill = BattleEvent::AllyAction(crate::engine::skill::action::ActionEvent {
+        source_uid: 20,
+        skill_id: 31200114,
+        ..Default::default()
+    });
+    assert_eq!(action_rule_ops(&managers, &own_other_skill).len(), 1);
+
     let ops = action_rule_ops(&managers, &action_event);
     assert_eq!(ops.len(), 1);
     assert!(matches!(

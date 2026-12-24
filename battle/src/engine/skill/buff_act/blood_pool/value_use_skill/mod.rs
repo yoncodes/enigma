@@ -81,7 +81,7 @@ pub fn action_rule_ops(
     managers: &BattleManagers,
     event: &BattleEvent,
 ) -> Vec<(crate::engine::manager::buff::ActiveBuffFeature, RuleOp)> {
-    let BattleEvent::AllyAction(_) = event else {
+    let BattleEvent::AllyAction(action) = event else {
         return Vec::new();
     };
     managers
@@ -102,6 +102,7 @@ pub fn action_rule_ops(
             };
             if *threshold <= 0
                 || *skill_id <= 0
+                || (action.source_uid == feature.owner_uid && action.skill_id == *skill_id)
                 || !managers
                     .buff
                     .has_buff_id_or_type(feature.owner_uid, *required_buff_id)
