@@ -120,12 +120,16 @@ pub fn solve(
     if wave_rounds.is_empty() {
         return None;
     }
-    let mut summoned_defenders = Vec::new();
-    collect_summoned_defenders(&start_round.fight_step, &mut summoned_defenders);
+    let mut later_defenders: Vec<&FightEntityInfo> = fight
+        .defender
+        .iter()
+        .flat_map(|team| &team.sub_entitys)
+        .collect();
+    collect_summoned_defenders(&start_round.fight_step, &mut later_defenders);
     for round in &wave_rounds {
-        collect_summoned_defenders(&round.fight_step, &mut summoned_defenders);
+        collect_summoned_defenders(&round.fight_step, &mut later_defenders);
     }
-    let spec = build_wave_spec(&initial_defenders, &summoned_defenders);
+    let spec = build_wave_spec(&initial_defenders, &later_defenders);
     if spec.initial_pool.is_empty() {
         return None;
     }

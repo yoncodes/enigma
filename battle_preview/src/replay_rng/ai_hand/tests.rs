@@ -321,3 +321,64 @@ fn solves_opening_defender_composition_merge_after_enter_fight_deal() {
         }
     );
 }
+
+#[test]
+fn solves_reserve_defender_refills_without_dealing_reserves_in_opening_hand() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                skill_group1: vec![10, 11],
+                skill_group2: vec![20, 21],
+                ..Default::default()
+            }],
+            sub_entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-4),
+                    skill_group1: vec![40, 41],
+                    skill_group2: vec![42, 43],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-5),
+                    skill_group1: vec![50, 51],
+                    skill_group2: vec![52, 53],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-1, 10)],
+        ..Default::default()
+    };
+    let rounds = vec![
+        round_with_merges(
+            &[-1],
+            &[],
+            &[],
+            vec![card(-4, 40), card(-5, 50)],
+            &[-4, -5],
+            false,
+        ),
+        round_with_merges(&[], &[], &[], vec![], &[-4, -5], true),
+    ];
+
+    let plan = solve(&fight, &start, &rounds).expect("reserve refill plan exists");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert!(
+        plan.opening_hand.iter().all(|card| card.uid == Some(-1)),
+        "opening hand must only contain initial defenders"
+    );
+    assert_eq!(plan.rounds[0].draws.len(), DEFENDER_HAND_SIZE);
+    assert!(
+        plan.rounds[0]
+            .draws
+            .iter()
+            .all(|card| matches!(card.uid, Some(-4 | -5))),
+        "refill draws must come from living reserve defenders"
+    );
+    assert!(plan.rounds[0].next_play_indices.iter().all(Option::is_some));
+}
