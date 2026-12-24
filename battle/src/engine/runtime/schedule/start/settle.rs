@@ -176,12 +176,27 @@ fn run_before_ai_round_start_body(
             );
         }
     } else {
+        let defender_late_context = TargetContext {
+            current_round: context
+                .defender_start_round
+                .unwrap_or_else(|| context.current_round.saturating_sub(1).max(0)),
+            ..context
+        };
         append(
             &mut result,
             drain::run_setup_stage_for_owners(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 SetupStage::RoundStartLate,
                 0,
+                &setup_owner_uids,
+            )?,
+        );
+        append(
+            &mut result,
+            drain::run_setup_stage_for_owners(
+                BattleAccess::new(managers, pool, catalog, determinism, defender_late_context),
+                SetupStage::RoundStartLate,
+                setup_priority::ROUND_START_INTERVAL,
                 &setup_owner_uids,
             )?,
         );
@@ -499,7 +514,13 @@ fn settle_round_start_with_cues(
             )?,
             drain::run_setup_schedule(
                 drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                &[(SetupStage::RoundStartLate, 0)],
+                &[
+                    (SetupStage::RoundStartLate, 0),
+                    (
+                        SetupStage::RoundStartLate,
+                        setup_priority::ROUND_START_INTERVAL,
+                    ),
+                ],
                 drain::SetupScope {
                     owner_uids: Some(&setup_owner_uids),
                     frame_container: drain::SetupFrameContainer::RoundPhase,

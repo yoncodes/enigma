@@ -324,8 +324,8 @@ fn setup_discovery_keeps_configured_owners_for_exact_condition_resolution() {
         &pool,
         &managers,
         &catalog,
-        SetupStage::RoundTransitionStart,
-        1,
+        SetupStage::RoundStartLate,
+        crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
         None,
     )
     .unwrap();

@@ -196,7 +196,15 @@ fn round_start_cast(
     if grant(catalog, step).is_some() {
         return None;
     }
-    stage_opening_cast(catalog, step, SetupStage::RoundStart)
+    let round_start = stage_opening_cast(catalog, step, SetupStage::RoundStart);
+    let round_start_late = stage_opening_cast(catalog, step, SetupStage::RoundStartLate);
+    match (round_start, round_start_late) {
+        (Some(choice), None) | (None, Some(choice)) => Some(choice),
+        (Some(round_start), Some(round_start_late)) if round_start == round_start_late => {
+            Some(round_start)
+        }
+        _ => None,
+    }
 }
 
 fn opening_cast(

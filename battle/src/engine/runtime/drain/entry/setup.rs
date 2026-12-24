@@ -138,6 +138,19 @@ pub(in crate::engine::runtime) fn run_side_round_start_condition(
     )
 }
 
+fn defender_round_interval_context(team: i32, context: TargetContext) -> TargetContext {
+    if Side::Defender.is(team) {
+        TargetContext {
+            current_round: context
+                .defender_start_round
+                .unwrap_or_else(|| context.current_round.saturating_sub(1).max(0)),
+            ..context
+        }
+    } else {
+        context
+    }
+}
+
 pub(in crate::engine::runtime) fn run_side_round_start_late(
     battle: BattleAccess<'_>,
     team: i32,
@@ -151,6 +164,7 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
         determinism,
         context,
     } = battle;
+    let interval_context = defender_round_interval_context(team, context);
     if part == Some(DefenderRoundStartPart::AfterPowerClear) {
         let mut state = SetupStageState::default();
         append_skill_setup_stages(
@@ -168,9 +182,27 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
             DefenderCardCleanupOwner::DeathAction,
             &mut state,
         )?;
+        append_skill_setup_stages(
+            BattleAccess::new(managers, pool, catalog, determinism, interval_context),
+            &[(
+                SetupStage::RoundStartLate,
+                crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
+            )],
+            SetupScopeFilter {
+                owner_uids: Some(owner_uids),
+                excluded_owner_uids: &[],
+                include_both_sides_opening: false,
+                skill_filter: SetupSkillFilter::DefenderRoundStart(
+                    DefenderRoundStartPart::AfterPowerClear,
+                ),
+            },
+            SetupFrameContainer::Standalone,
+            DefenderCardCleanupOwner::DeathAction,
+            &mut state,
+        )?;
         return Ok(state.result);
     }
-    run_skill_then_buff_act_setup_stage_filtered(
+    let mut result = run_skill_then_buff_act_setup_stage_filtered(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         SetupSelection {
             stage: SetupStage::RoundStartLate,
@@ -186,7 +218,28 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
         part != Some(DefenderRoundStartPart::AfterPowerClear),
         SetupFrameContainer::Standalone,
         DefenderCardCleanupOwner::DeathAction,
-    )
+    )?;
+    let interval = run_skill_then_buff_act_setup_stage_filtered(
+        BattleAccess::new(managers, pool, catalog, determinism, interval_context),
+        SetupSelection {
+            stage: SetupStage::RoundStartLate,
+            priority: crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
+            owner_uids: Some(owner_uids),
+            excluded_owner_uids: &[],
+        },
+        false,
+        part.map_or(
+            SetupSkillFilter::SideRoundStart(team),
+            SetupSkillFilter::DefenderRoundStart,
+        ),
+        false,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
+    result.outcomes.extend(interval.outcomes);
+    result.events.extend(interval.events);
+    result.frames.extend(interval.frames);
+    Ok(result)
 }
 
 fn run_owned_setup_stage(

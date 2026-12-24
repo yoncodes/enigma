@@ -355,3 +355,39 @@ fn round_start_grant_imports_recurring_random_enemy_rule_grant() {
     );
     assert_eq!(choice.targets, [209497709]);
 }
+
+#[test]
+fn round_start_late_grant_imports_45104_random_ally_rule_grant() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [32821010], [4031]);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(32821010),
+            from_id: Some(0),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Buffadd as i32),
+                target_id: Some(205497633),
+                buff: Some(BuffInfo {
+                    buff_id: Some(4031),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let picked = round_start_choices(&catalog, &round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected one round-start-late random target choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (32821010, 0, 106)
+    );
+    assert_eq!(choice.targets, [205497633]);
+}

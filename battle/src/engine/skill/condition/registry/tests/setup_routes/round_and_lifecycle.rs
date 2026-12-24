@@ -36,7 +36,7 @@ fn player_level_gate_keeps_its_configured_enter_fight_lane() {
 }
 
 #[test]
-fn hero_round_interval_keeps_its_exact_round_transition_lane() {
+fn hero_round_interval_keeps_its_exact_setup_routes() {
     assert_eq!(
         parse(45102, "HeroRoundInterval", &["2".into(), "3".into()]),
         Some(ParsedConditionKind::RoundInterval {
@@ -68,11 +68,15 @@ fn hero_round_interval_keeps_its_exact_round_transition_lane() {
         })
     );
     assert_eq!(
-        find_key(45104, "HeroRoundInterval").map(|definition| definition.role),
-        Some(ConditionRole::Setup {
-            stage: SetupStage::RoundTransitionStart,
-            priority: 1,
-        })
+        find_key(45104, "HeroRoundInterval")
+            .map(|definition| (definition.role, definition.defender_setup_after_power_clear,)),
+        Some((
+            ConditionRole::Setup {
+                stage: SetupStage::RoundStartLate,
+                priority: crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
+            },
+            true,
+        ))
     );
 }
 

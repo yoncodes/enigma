@@ -542,6 +542,119 @@ fn defender_round_start_expires_the_previous_status_before_alternating_setup() {
 }
 
 #[test]
+fn v7_defender_round_start_runs_45104_after_power_clear_in_standalone_frame() {
+    init_config();
+    let entity = |uid, model_id, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(2),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(crate::engine::fight::versions::FightVersion::V7.as_i32()),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    -2,
+                    900016101,
+                    vec![811453],
+                    vec![BuffInfo {
+                        uid: Some(1076),
+                        buff_id: Some(2112021),
+                        from_uid: Some(-2),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                ),
+                entity(-3, 900016102, Vec::new(), Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let round1_defender = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                defender_start_round: Some(1),
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_buff_id(-2, 2112021));
+    assert!(managers.buff.has_buff_id(-3, 2112021));
+    let action_phase_idx = round1_defender
+        .frames
+        .iter()
+        .position(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::RoundPhase(RoundPhase::ActionPhaseStart { team: 2 })
+            )
+        })
+        .expect("defender action phase start frame");
+    let setup_side_idx = round1_defender
+        .frames
+        .iter()
+        .position(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::SetupSide(crate::engine::runtime::record::SetupSide::Defender)
+            )
+        })
+        .expect("standalone post-duration defender SetupSide frame for 45104");
+    assert!(
+        action_phase_idx < setup_side_idx,
+        "45104 defender setup must run in a standalone frame after ActionPhaseStart"
+    );
+
+    let round2_defender = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 3,
+                defender_start_round: Some(2),
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+
+    assert!(managers.buff.has_buff_id(-2, 2112021));
+    assert!(!managers.buff.has_buff_id(-3, 2112021));
+    assert!(round2_defender.frames.iter().any(|frame| matches!(
+        frame.owner,
+        FrameOwner::SetupSide(crate::engine::runtime::record::SetupSide::Defender)
+    )));
+}
+
+#[test]
 fn round_start_resolves_field_with_configured_allied_threshold_modifiers() {
     init_config();
     let fight = Fight {

@@ -115,6 +115,123 @@ fn round_start_event_setup_preserves_stage_then_owner_order_for_each_layout() {
 }
 
 #[test]
+fn round_start_interval_45104_evaluates_against_entering_round() {
+    init_config();
+    let db = config::configs::get();
+    for (entering_round, expected_nightmare) in [(2, true), (3, false), (4, true)] {
+        let fight = Fight {
+            version: Some(FightVersion::V7.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(1000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_roots(db, [32821010], [4031]);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .battle_rule
+            .extend_owned_skills([crate::engine::fight::rules::OwnedBattleSkill {
+                owner_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                skill_id: 32821010,
+            }]);
+
+        run_round_start_after_ai_split(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: entering_round,
+                ..Default::default()
+            },
+            &[],
+            0,
+        )
+        .unwrap();
+
+        assert_eq!(
+            managers.buff.has_active_buff_id(10, 4031),
+            expected_nightmare,
+            "entering round {entering_round}"
+        );
+    }
+
+    // Confirm 45104 (ROUND_START_INTERVAL) does not fire during opening setup
+    // (`run_start` only runs priority-0 RoundStartLate).
+    let opening_fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                passive_skill: vec![811475],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let opening_pool = TargetPool::from_fight(&opening_fight);
+    let opening_catalog = SkillEffectCatalog::from_fight(db, &opening_fight);
+    let mut opening_managers = BattleManagers::seeded(&opening_fight);
+    let (opening, _) = crate::engine::runtime::schedule::run_start(
+        crate::catalog::BattleCatalog::new(db),
+        BattleAccess::new(
+            &mut opening_managers,
+            &opening_pool,
+            &opening_catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+    assert!(
+        !opening.outcomes.iter().any(|outcome| {
+            matches!(
+                outcome,
+                crate::engine::runtime::schedule::RuleOutcome::Buff(_)
+            )
+        }),
+        "45104 must not fire during opening RoundStartLate priority 0"
+    );
+}
+
+#[test]
 fn round_start_excludes_before_ap_resolution_from_its_phase_buckets() {
     init_config();
     let fight = Fight {

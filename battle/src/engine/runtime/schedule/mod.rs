@@ -83,13 +83,8 @@ pub const START: &[(SetupStage, i32)] = &[
     ),
 ];
 
-const ROUND_START_EVENT_SETUP: &[(SetupStage, i32)] = &[
-    (SetupStage::RoundStart, setup_priority::ROUND_START_SKILL),
-    (
-        SetupStage::RoundTransitionStart,
-        setup_priority::ROUND_START_SKILL,
-    ),
-];
+const ROUND_START_EVENT_SETUP: &[(SetupStage, i32)] =
+    &[(SetupStage::RoundStart, setup_priority::ROUND_START_SKILL)];
 
 const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
     (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START),
