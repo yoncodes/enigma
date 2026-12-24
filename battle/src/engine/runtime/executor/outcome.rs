@@ -17,6 +17,7 @@ pub(crate) enum RuleOutcome {
     BuffBatch(Vec<BuffChanges>),
     BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult),
     EffectMarker(crate::engine::skill::rule::output::EffectMarker),
+    EffectMarkers(Vec<crate::engine::skill::rule::output::EffectMarker>),
     CopyPreview {
         target_uid: i64,
     },
@@ -290,6 +291,11 @@ impl RuleOutcome {
                 .collect(),
             Self::BuffFeatureMarker(change) => vec![BattleChange::BuffFeatureMarker(*change)],
             Self::EffectMarker(change) => vec![BattleChange::EffectMarker(change.clone())],
+            Self::EffectMarkers(changes) => changes
+                .iter()
+                .cloned()
+                .map(BattleChange::EffectMarker)
+                .collect(),
             Self::CopyPreview { target_uid } => vec![BattleChange::CopyPreview {
                 target_uid: *target_uid,
             }],

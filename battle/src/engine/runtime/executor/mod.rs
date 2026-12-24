@@ -245,6 +245,14 @@ pub(crate) fn execute_rule_op(
             .add_max_round(command)
             .map(RuleOutcome::EffectMarker)
             .map_or(Ok(RuleOutcome::StateChanged), Ok),
+        RuleOp::Command(BattleCommand::FireBattleTrigger(command)) => {
+            let markers = managers.battle_trigger.fire(command);
+            if markers.is_empty() {
+                Ok(RuleOutcome::StateChanged)
+            } else {
+                Ok(RuleOutcome::EffectMarkers(markers))
+            }
+        }
         RuleOp::Command(BattleCommand::Indicator(command)) => managers
             .execute_indicator(command)
             .map(RuleOutcome::EffectMarker)

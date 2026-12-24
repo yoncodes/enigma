@@ -79,6 +79,46 @@ pub(super) fn queued_entity_entry_followups(
         .collect())
 }
 
+fn queued_get_buff_triggers(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+    parent_path: &[usize],
+) -> Vec<QueuedOp> {
+    let change = match event {
+        BattleEvent::BuffAdded(change) => change,
+        BattleEvent::BuffChanged(change) if change.after_amount > change.before_amount => change,
+        _ => return Vec::new(),
+    };
+    let target_model = managers.entity.model_id(change.target_uid);
+    let current_amount = managers
+        .buff
+        .buff_id_amount(change.target_uid, change.buff_id);
+    managers
+        .battle_trigger
+        .matching_get_buff_triggers(
+            change.target_uid,
+            target_model,
+            change.buff_id,
+            current_amount,
+        )
+        .into_iter()
+        .map(|trigger_id| QueuedOp {
+            op: RuleOp::Command(BattleCommand::FireBattleTrigger(
+                crate::engine::manager::battle_trigger::FireBattleTriggerCommand { trigger_id },
+            )),
+            trigger: SkillOpTrigger::Event(event.clone()),
+            skill_execution: None,
+            frame_path: None,
+            parent_path: Some(parent_path.to_vec()),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::EventRule),
+            subscriber: None,
+            caster_frame: None,
+        })
+        .collect()
+}
+
 fn queued_invalid_ultimate_removal(
     pool: &TargetPool,
     managers: &BattleManagers,
@@ -431,9 +471,13 @@ fn dispatch_event_batch_inner(
                     .target_uid()
                     .is_none_or(|target_uid| owners.contains(&target_uid))
             })
-            && let Some(sync) = queued_invalid_ultimate_removal(pool, managers, event, reuse_path)
         {
-            reactions.after_publish.push(sync);
+            if let Some(sync) = queued_invalid_ultimate_removal(pool, managers, event, reuse_path) {
+                reactions.after_publish.push(sync);
+            }
+            reactions
+                .after_publish
+                .extend(queued_get_buff_triggers(managers, event, parent_path));
         }
         if after_publish && !state.queued_attack_consumption && matches!(event, BattleEvent::Hit(_))
         {

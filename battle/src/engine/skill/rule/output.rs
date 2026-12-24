@@ -183,6 +183,7 @@ pub enum BattleCommand {
     ToughnessRecord(ToughnessRecord),
     ThresholdSkill(Box<ThresholdSkillCommand>),
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendCommand),
+    FireBattleTrigger(crate::engine::manager::battle_trigger::FireBattleTriggerCommand),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

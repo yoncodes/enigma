@@ -108,6 +108,7 @@ impl BattleManagers {
     pub(crate) fn begin_reaction_round(&mut self) {
         self.round_rule_fires.clear();
         self.buff_act_fires.clear();
+        self.battle_trigger.begin_round();
         self.buff.clear_act_values(DEADLY_POISON_KEY);
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();

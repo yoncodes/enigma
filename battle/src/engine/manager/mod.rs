@@ -3,6 +3,7 @@ pub(crate) mod action_order;
 pub mod assist_cooldown;
 pub mod attribute;
 pub mod battle_rule;
+pub mod battle_trigger;
 pub mod buff;
 pub mod card;
 pub(crate) mod cloth_skill;
@@ -74,6 +75,7 @@ pub struct BattleManagers {
     pub(crate) outgoing_loss_rate:
         crate::engine::skill::buff_act::attr_by_lost_hp::OutgoingEvaluation,
     pub battle_rule: battle_rule::BattleRuleManager,
+    pub(crate) battle_trigger: battle_trigger::BattleTriggerManager,
     pub(crate) buff: BuffManager,
     pub card: CardManager,
     pub clue: clue::ClueManager,
@@ -471,6 +473,7 @@ impl BattleManagers {
         managers.attribute.seed_with_catalog(catalog, fight);
         managers.emitter.seed(fight);
         managers.battle_rule = battle_rule::BattleRuleManager::seed(catalog, fight);
+        managers.battle_trigger = battle_trigger::BattleTriggerManager::seed(catalog, fight)?;
         managers.hp.seed(fight);
         managers.toughness.seed_configured(catalog, fight);
         managers.ex_point.seed_configured(catalog, fight);
