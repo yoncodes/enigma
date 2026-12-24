@@ -599,10 +599,15 @@ fn project_change(
                 )]
             }
             crate::engine::manager::entity::EntityOperation::Transform { .. } => {
-                vec![EffectPacket::monster_change(
+                let mut effects = Vec::with_capacity(2);
+                if wire.schema.includes_monster_change_status_update() {
+                    effects.push(EffectPacket::entity_status_update(changes.target_uid, 0));
+                }
+                effects.push(EffectPacket::monster_change(
                     changes.entity.clone(),
                     changes.origin.key.opcode,
-                )]
+                ));
+                effects
             }
             crate::engine::manager::entity::EntityOperation::ChangeCareer { career } => {
                 vec![EffectPacket::career_change(

@@ -329,6 +329,15 @@ impl EffectPacket {
         }
     }
 
+    pub fn entity_status_update(target_uid: i64, status: i32) -> ActEffect {
+        ActEffect {
+            target_id: Some(target_uid),
+            effect_type: Some(EffectType::Entitystatusupdate as i32),
+            effect_num: Some(status),
+            ..Default::default()
+        }
+    }
+
     pub fn monster_change(entity: FightEntityInfo, config_effect: i32) -> ActEffect {
         ActEffect {
             target_id: entity.uid,

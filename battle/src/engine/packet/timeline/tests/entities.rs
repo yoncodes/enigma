@@ -113,6 +113,79 @@ fn transformed_entity_projects_the_committed_replacement() {
 }
 
 #[test]
+fn transformed_entity_prepends_status_update_under_v4_wire_schema() {
+    use crate::engine::{
+        fight::versions::{FightVersion, FightWireSchema, WireProfile},
+        runtime::record::FrameTrigger,
+    };
+
+    let changes = EntityChanges {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(40008, "MonsterChangeClearSelfCard"),
+        },
+        source_uid: -6,
+        target_uid: -6,
+        entity: FightEntityInfo {
+            uid: Some(-6),
+            model_id: Some(900043103),
+            position: Some(2),
+            ..Default::default()
+        },
+        replaced_uid: None,
+        operation: EntityOperation::Transform {
+            model_id: 900043103,
+            parameters: [0, 0],
+        },
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Command,
+        trigger: FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::Entity(Box::new(
+            changes,
+        ))))],
+    };
+
+    let v4_steps = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V4_0,
+            ..WireProfile::default()
+        },
+    )
+    .unwrap();
+    let v4_effects = &v4_steps[0].act_effect;
+    assert_eq!(v4_effects.len(), 2);
+    assert_eq!(v4_effects[0].target_id, Some(-6));
+    assert_eq!(
+        v4_effects[0].effect_type,
+        Some(EffectType::Entitystatusupdate as i32)
+    );
+    assert_eq!(v4_effects[0].effect_num, Some(0));
+    assert_eq!(
+        v4_effects[1].effect_type,
+        Some(EffectType::Monsterchange as i32)
+    );
+    assert_eq!(v4_effects[1].effect_num, Some(900043103));
+
+    let v3_9_steps = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V3_9,
+            ..WireProfile::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(v3_9_steps[0].act_effect.len(), 1);
+    assert_eq!(
+        v3_9_steps[0].act_effect[0].effect_type,
+        Some(EffectType::Monsterchange as i32)
+    );
+}
+
+#[test]
 fn career_change_projects_committed_entity_state() {
     let changes = EntityChanges {
         origin: CommandOrigin {
