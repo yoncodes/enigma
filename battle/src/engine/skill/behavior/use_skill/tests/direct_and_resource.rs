@@ -1045,6 +1045,7 @@ fn direct_use_skill_defaults_to_riposte_when_triggered_by_target_attacked() {
         [RuleOp::Skill(invocation)]
             if invocation.plan.skill_id == 9001
                 && invocation.extra_skill_kind == Some(ExtraSkillKind::Riposte)
+                && invocation.start == crate::engine::skill::action::SkillStart::Immediate
     ));
 
     let round_end_ops = Handler::emit_runtime_ops(
@@ -1070,6 +1071,7 @@ fn direct_use_skill_defaults_to_riposte_when_triggered_by_target_attacked() {
         [RuleOp::Skill(invocation)]
             if invocation.plan.skill_id == 9001
                 && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+                && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
     ));
 
     let explicit_slot = SkillEffectSlot::new(
@@ -1099,9 +1101,10 @@ fn direct_use_skill_defaults_to_riposte_when_triggered_by_target_attacked() {
         [RuleOp::Skill(invocation)]
             if invocation.plan.skill_id == 9002
                 && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+                && invocation.start == crate::engine::skill::action::SkillStart::Immediate
     ));
 
-    // Attacker's own hit follow-up (source_uid != hit.target_uid) stays ExtraAction.
+    // Attacker's own hit follow-up (source_uid != hit.target_uid) stays ExtraAction and deferred.
     let attacker_followup_ops = Handler::emit_runtime_ops(
         BehaviorOpContext {
             source_uid: 10,
@@ -1125,5 +1128,6 @@ fn direct_use_skill_defaults_to_riposte_when_triggered_by_target_attacked() {
         [RuleOp::Skill(invocation)]
             if invocation.plan.skill_id == 9001
                 && invocation.extra_skill_kind == Some(ExtraSkillKind::ExtraAction)
+                && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
     ));
 }

@@ -58,6 +58,13 @@ pub(super) fn aim(
     inherited
 }
 
+fn is_incoming_hit(context: &BehaviorOpContext<'_>) -> bool {
+    matches!(
+        context.event,
+        Some(BattleEvent::Hit(hit)) if hit.target_uid == context.source_uid
+    )
+}
+
 pub(super) fn invocation(
     context: &BehaviorOpContext<'_>,
     catalog: Option<&SkillEffectCatalog>,
@@ -72,10 +79,7 @@ pub(super) fn invocation(
     invocation.target = SkillTarget::Explicit(target);
     invocation.mode = SkillExecutionMode::Active;
     invocation.frame_target = Some(target);
-    let default_kind = if matches!(
-        context.event,
-        Some(BattleEvent::Hit(hit)) if hit.target_uid == context.source_uid
-    ) {
+    let default_kind = if is_incoming_hit(context) {
         ExtraSkillKind::Riposte
     } else {
         ExtraSkillKind::ExtraAction
@@ -106,10 +110,12 @@ pub(super) fn cast(
     target: i64,
 ) -> RuleOp {
     let mut invocation = invocation(context, catalog, skill_id, target);
-    if !matches!(
-        context.event,
-        Some(BattleEvent::FieldChanged(change)) if change.kind == FieldChangeKind::Replacing
-    ) {
+    let runs_immediately = match context.event {
+        Some(BattleEvent::FieldChanged(change)) => change.kind == FieldChangeKind::Replacing,
+        Some(BattleEvent::Hit(hit)) => hit.target_uid == context.source_uid,
+        _ => false,
+    };
+    if !runs_immediately {
         invocation.start = SkillStart::AfterCurrentAction;
     }
     RuleOp::Skill(invocation)
