@@ -125,6 +125,7 @@ impl HpManager {
             }
             HpCommand::Lose(value)
             | HpCommand::MergedDotLoss { loss: value, .. }
+            | HpCommand::DeadlyPoisonLoss { loss: value, .. }
             | HpCommand::OriginDamage(value)
             | HpCommand::PayCost(value) => {
                 let hurt_merge_flag = match command {
@@ -133,12 +134,17 @@ impl HpManager {
                     } => hurt_merge_flag,
                     _ => 0,
                 };
+                let deadly_poison_meta = match command {
+                    HpCommand::DeadlyPoisonLoss { meta, .. } => Some(meta),
+                    _ => None,
+                };
                 if before > 0 {
                     changes.requested_loss = Some(value.amount);
                     changes.hp =
                         self.lose(target_uid, value.amount, value.config_effect, value.hurt);
                     if let Some(change) = &mut changes.hp {
                         change.hurt_merge_flag = hurt_merge_flag;
+                        change.deadly_poison_meta = deadly_poison_meta;
                     }
                 }
             }
@@ -285,6 +291,7 @@ impl HpManager {
             ),
             HpCommand::Lose(value)
             | HpCommand::MergedDotLoss { loss: value, .. }
+            | HpCommand::DeadlyPoisonLoss { loss: value, .. }
             | HpCommand::OriginDamage(value) => (
                 value.origin,
                 value.source_uid,
@@ -396,6 +403,7 @@ impl HpManager {
             effect_type: 0,
             display_amount: Some(delta.saturating_abs()),
             hurt_merge_flag: 0,
+            deadly_poison_meta: None,
         })
     }
 }

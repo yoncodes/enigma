@@ -302,6 +302,7 @@ fn target(command: HpCommand) -> i64 {
         | HpCommand::SettleAccumulatedDamage(value) => value.target_uid,
         HpCommand::Lose(value)
         | HpCommand::MergedDotLoss { loss: value, .. }
+        | HpCommand::DeadlyPoisonLoss { loss: value, .. }
         | HpCommand::OriginDamage(value)
         | HpCommand::PayCost(value) => value.target_uid,
         HpCommand::Kill(value) => value.target_uid,

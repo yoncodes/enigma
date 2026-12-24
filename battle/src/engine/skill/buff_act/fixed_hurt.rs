@@ -22,7 +22,11 @@ pub fn resolve_command(buffs: &BuffManager, hp: &HpManager, mut command: HpComma
         HpCommand::Damage(damage) | HpCommand::MergedDotDamage { damage, .. } => {
             Some((damage.target_uid, &mut damage.amount))
         }
-        HpCommand::Lose(loss) | HpCommand::MergedDotLoss { loss, .. } if loss.hurt.is_some() => {
+        HpCommand::Lose(loss)
+        | HpCommand::MergedDotLoss { loss, .. }
+        | HpCommand::DeadlyPoisonLoss { loss, .. }
+            if loss.hurt.is_some() =>
+        {
             Some((loss.target_uid, &mut loss.amount))
         }
         _ => None,

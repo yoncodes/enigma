@@ -62,6 +62,7 @@ pub(crate) fn settlement(
             }
             HpCommand::Lose(loss)
             | HpCommand::MergedDotLoss { loss, .. }
+            | HpCommand::DeadlyPoisonLoss { loss, .. }
             | HpCommand::OriginDamage(loss)
             | HpCommand::PayCost(loss) => match loss.hurt {
                 Some(hurt) => (loss.amount, loss.config_effect, hurt, None),

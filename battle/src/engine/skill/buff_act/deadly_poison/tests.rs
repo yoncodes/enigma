@@ -78,15 +78,21 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
     assert!(matches!(
         ops.as_slice(),
         [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-                amount: 200,
-                ..
-            }))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
+                loss: HpLoss { amount: 200, .. },
+                meta: DeadlyPoisonWireMeta {
+                    compound_index: 0,
+                    show_effect: true,
+                },
+            })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-                amount: 280,
-                ..
-            }))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
+                loss: HpLoss { amount: 280, .. },
+                meta: DeadlyPoisonWireMeta {
+                    compound_index: 1,
+                    show_effect: true,
+                },
+            })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_)))
         ]
     ));
@@ -121,7 +127,7 @@ fn hag_compounding_restarts_without_removing_the_buff() {
         )
         .unwrap();
         let [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss { loss, .. })),
             RuleOp::Command(BattleCommand::Buff(compound)),
         ] = ops.as_slice()
         else {
@@ -206,9 +212,21 @@ fn consumed_poison_settlement_applies_periodic_genesis_poison_and_crit_modifiers
     assert!(matches!(
         ops.as_slice(),
         [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(first))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
+                loss: first,
+                meta: DeadlyPoisonWireMeta {
+                    compound_index: 0,
+                    show_effect: true,
+                },
+            })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(second))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
+                loss: second,
+                meta: DeadlyPoisonWireMeta {
+                    compound_index: 1,
+                    show_effect: true,
+                },
+            })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
         ] if first.amount == 345
             && first.hurt.as_ref().is_some_and(|hurt| {
@@ -275,12 +293,19 @@ fn round_end_hags_bane_uses_its_appliers_team_crit_permission() {
         })
         .unwrap();
         let [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss { loss, meta })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(compound))),
         ] = ops.as_slice()
         else {
             panic!("expected one damage command and one compound update: {ops:?}");
         };
+        assert_eq!(
+            meta,
+            &DeadlyPoisonWireMeta {
+                compound_index: 0,
+                show_effect: false,
+            }
+        );
         assert_eq!(
             (
                 loss.source_uid,
@@ -409,11 +434,115 @@ fn deadly_poison_settlement_applies_active_magic_circle_poison_bonus() {
     assert!(matches!(
         ops.as_slice(),
         [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-                amount: 208,
-                ..
-            }))),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
+                loss: HpLoss { amount: 208, .. },
+                meta: DeadlyPoisonWireMeta {
+                    compound_index: 0,
+                    show_effect: true,
+                },
+            })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
         ]
     ));
+}
+
+#[test]
+fn deadly_poison_projects_unclamped_compound_index_and_induced_vfx_flag() {
+    use crate::engine::{
+        fight::versions::{AbsorbHurtMapLayout, FightVersion},
+        packet::effect::EffectPacket,
+    };
+
+    crate::test_support::init_config();
+    let fight = fight();
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60111, "ConsumePoisonSettleDeadlyPoison"),
+    };
+    // Advance act_value to 4 (at compound_cap=4) so induced settlements emit compound_index 4 and 5
+    // while damage remains capped at compound_count=4.
+    managers
+        .execute_buff(BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+            origin,
+            target_uid: -1,
+            buff_uid: 30,
+            act_id: 844,
+            delta: 4,
+        }))
+        .unwrap();
+    let feature = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .find(|feature| buff_act::is_kind(feature, BuffActKind::DeadlyPoison))
+        .unwrap();
+
+    let induced_ops = settlement_ops(
+        &managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        &feature,
+        origin,
+        2,
+    )
+    .unwrap();
+    let mut induced_effects = Vec::new();
+    for op in induced_ops {
+        match op {
+            RuleOp::Command(BattleCommand::Hp(cmd)) => {
+                let change = managers.execute_hp(cmd).unwrap().hp.unwrap();
+                induced_effects.push(EffectPacket::damage_by_buff_act_with_hurt_info_layout(
+                    change,
+                    844,
+                    FightVersion::V7,
+                    AbsorbHurtMapLayout::ThreeMaps,
+                ));
+            }
+            RuleOp::Command(BattleCommand::Buff(cmd)) => {
+                managers.execute_buff(cmd).unwrap();
+            }
+            other => panic!("unexpected op: {other:?}"),
+        }
+    }
+    assert_eq!(induced_effects.len(), 2);
+    assert_eq!(induced_effects[0].effect_num, induced_effects[1].effect_num);
+    assert_eq!(induced_effects[0].reserve_id, Some(4));
+    assert_eq!(induced_effects[0].reserve_str.as_deref(), Some("1"));
+    assert_eq!(induced_effects[1].reserve_id, Some(5));
+    assert_eq!(induced_effects[1].reserve_str.as_deref(), Some("1"));
+
+    // Subsequent periodic 844 round-end settlement carries unclamped index 6 and no reserve_str.
+    let subscriber = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-1])
+        .into_iter()
+        .find(|subscriber| {
+            subscriber.buff_uid == 30
+                && buff_act::subscriber_is_kind(subscriber, BuffActKind::DeadlyPoison)
+        })
+        .unwrap();
+    let periodic_ops = runtime_rule_ops(&mut RuntimeContext {
+        managers: &managers,
+        pool: &pool,
+        catalog: &SkillEffectCatalog::default(),
+        determinism: &mut determinism,
+        subscriber: &subscriber,
+        event: Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+        paid_assist_grants: &[],
+    })
+    .unwrap();
+    let RuleOp::Command(BattleCommand::Hp(cmd)) = periodic_ops[0].clone() else {
+        panic!("expected periodic HpCommand");
+    };
+    let periodic_change = managers.execute_hp(cmd).unwrap().hp.unwrap();
+    let periodic_effect = EffectPacket::damage_by_buff_act_with_hurt_info_layout(
+        periodic_change,
+        844,
+        FightVersion::V7,
+        AbsorbHurtMapLayout::ThreeMaps,
+    );
+    assert_eq!(periodic_effect.reserve_id, Some(6));
+    assert_eq!(periodic_effect.reserve_str, None);
 }

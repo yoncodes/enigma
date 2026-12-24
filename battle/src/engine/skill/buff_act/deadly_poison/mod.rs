@@ -12,7 +12,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{ActiveBuffFeature, BuffAccumulateActValue, BuffCommand},
-        hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
+        hp::{DeadlyPoisonWireMeta, HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
     },
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -29,6 +29,12 @@ use crate::engine::{
         target::TargetPool,
     },
 };
+
+#[derive(Clone, Copy)]
+enum SettleWireMode {
+    Plain,
+    Direct { show_effect: bool },
+}
 
 #[derive(Clone, Copy)]
 struct PeriodicDamage {
@@ -124,6 +130,7 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
         context.determinism,
         subscriber,
         critical,
+        SettleWireMode::Direct { show_effect: false },
     )
 }
 
@@ -144,7 +151,15 @@ pub(in crate::engine::skill) fn triggered_settlement(
             crit_chance(source, target, pool, managers, &[]),
         ))
     .then(|| crit_damage_multiplier(source, target, pool, managers));
-    periodic_settlement(managers, pool, catalog, determinism, subscriber, critical)
+    periodic_settlement(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        critical,
+        SettleWireMode::Plain,
+    )
 }
 
 pub(in crate::engine::skill) fn scheduled_settlement(
@@ -165,7 +180,15 @@ pub(in crate::engine::skill) fn scheduled_settlement(
             crit_chance(source, target, pool, managers, &[]),
         ))
     .then(|| crit_damage_multiplier(source, target, pool, managers));
-    periodic_settlement(managers, pool, catalog, determinism, subscriber, critical)
+    periodic_settlement(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        critical,
+        SettleWireMode::Plain,
+    )
 }
 
 fn periodic_settlement(
@@ -175,6 +198,7 @@ fn periodic_settlement(
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
     critical: Option<i32>,
+    wire_mode: SettleWireMode,
 ) -> Option<Vec<RuleOp>> {
     let source = subscriber.source_uid;
     let target = subscriber.owner_uid;
@@ -204,6 +228,7 @@ fn periodic_settlement(
         buff_act::command_origin(subscriber)?,
         1,
         Some(damage),
+        wire_mode,
     )
 }
 
@@ -276,6 +301,7 @@ pub fn settlement_ops(
                 poison,
                 critical,
             }),
+            SettleWireMode::Direct { show_effect: true },
         )?);
     }
     Some(ops)
@@ -287,6 +313,7 @@ fn settle(
     origin: CommandOrigin,
     times: i32,
     periodic: Option<PeriodicDamage>,
+    wire_mode: SettleWireMode,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || times < 0 {
         return None;
@@ -299,6 +326,7 @@ fn settle(
             origin,
             offset,
             periodic.as_ref().copied(),
+            wire_mode,
         )?);
     }
     Some(ops)
@@ -310,6 +338,7 @@ fn settle_one(
     origin: CommandOrigin,
     offset: i32,
     periodic: Option<PeriodicDamage>,
+    wire_mode: SettleWireMode,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || offset < 0 {
         return None;
@@ -339,7 +368,8 @@ fn settle_one(
         EffectType::Deadlypoisonorigindamage
     };
     let mut ops = Vec::new();
-    let compound = (previous + offset).min(*compound_cap);
+    let compound_index = previous.saturating_add(offset);
+    let compound = compound_index.min(*compound_cap);
     let input = DeadlyPoisonFormulaInput {
         source_attack,
         base_rate: *base_permille,
@@ -352,28 +382,37 @@ fn settle_one(
         None => deadly_poison_damage(input),
     };
     if amount > 0 {
-        ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-            HpLoss {
-                origin,
-                source_uid: feature.source_uid,
-                target_uid: feature.owner_uid,
-                amount,
-                config_effect: 0,
-                hurt: Some(HurtInfoData {
-                    from_uid: feature.source_uid,
-                    is_crit,
-                    career_restraint: false,
-                    reduce_hp: 0,
-                    effect_id: 0,
-                    skill_id: 0,
-                    damage_from: HurtDamageFromType::Buff,
-                    buff_act_id: *act_id,
-                    buff_uid: feature.buff_uid,
-                    hurt_effect_type: effect as i32,
-                    display_amount: None,
-                }),
+        let loss = HpLoss {
+            origin,
+            source_uid: feature.source_uid,
+            target_uid: feature.owner_uid,
+            amount,
+            config_effect: 0,
+            hurt: Some(HurtInfoData {
+                from_uid: feature.source_uid,
+                is_crit,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: *act_id,
+                buff_uid: feature.buff_uid,
+                hurt_effect_type: effect as i32,
+                display_amount: None,
+            }),
+        };
+        let hp_command = match wire_mode {
+            SettleWireMode::Plain => HpCommand::Lose(loss),
+            SettleWireMode::Direct { show_effect } => HpCommand::DeadlyPoisonLoss {
+                loss,
+                meta: DeadlyPoisonWireMeta {
+                    compound_index,
+                    show_effect,
+                },
             },
-        ))));
+        };
+        ops.push(RuleOp::Command(BattleCommand::Hp(hp_command)));
     }
     ops.push(RuleOp::Command(BattleCommand::Buff(
         BuffCommand::AccumulateActValue(BuffAccumulateActValue {

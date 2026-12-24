@@ -54,6 +54,12 @@ impl HurtInfoData {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DeadlyPoisonWireMeta {
+    pub compound_index: i32,
+    pub show_effect: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HpChange {
     pub target_uid: i64,
@@ -67,6 +73,7 @@ pub struct HpChange {
     pub effect_type: i32,
     pub display_amount: Option<i32>,
     pub hurt_merge_flag: i32,
+    pub deadly_poison_meta: Option<DeadlyPoisonWireMeta>,
 }
 
 impl HpChange {
@@ -293,6 +300,10 @@ pub enum HpCommand {
     MergedDotLoss {
         loss: HpLoss,
         hurt_merge_flag: i32,
+    },
+    DeadlyPoisonLoss {
+        loss: HpLoss,
+        meta: DeadlyPoisonWireMeta,
     },
     OriginDamage(HpLoss),
     PayCost(HpLoss),

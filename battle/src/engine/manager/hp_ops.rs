@@ -157,7 +157,9 @@ impl BattleManagers {
                 }
                 split
             }
-            hp::HpCommand::Lose(loss) | hp::HpCommand::MergedDotLoss { loss, .. } => {
+            hp::HpCommand::Lose(loss)
+            | hp::HpCommand::MergedDotLoss { loss, .. }
+            | hp::HpCommand::DeadlyPoisonLoss { loss, .. } => {
                 let split = crate::engine::skill::buff_act::share_hurt::plan_loss(
                     &self.buff,
                     hp,
@@ -312,6 +314,7 @@ impl BattleManagers {
             }
             hp::HpCommand::Lose(loss)
             | hp::HpCommand::MergedDotLoss { loss, .. }
+            | hp::HpCommand::DeadlyPoisonLoss { loss, .. }
             | hp::HpCommand::OriginDamage(loss)
             | hp::HpCommand::PayCost(loss) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
@@ -572,7 +575,9 @@ impl BattleManagers {
         if immune
             && changes.damage.is_none()
             && changes.hp.is_none()
-            && let hp::HpCommand::Lose(loss) | hp::HpCommand::MergedDotLoss { loss, .. } = command
+            && let hp::HpCommand::Lose(loss)
+            | hp::HpCommand::MergedDotLoss { loss, .. }
+            | hp::HpCommand::DeadlyPoisonLoss { loss, .. } = command
             && let Some(hurt) = loss.hurt
         {
             changes.damage = Some(hp::DamageRecord {
