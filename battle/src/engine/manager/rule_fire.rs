@@ -154,6 +154,22 @@ impl BattleManagers {
         self.configured_rule_progress.is_held(owner_uid, key)
     }
 
+    pub(crate) fn rule_progress(
+        &self,
+        owner_uid: i64,
+        instance_uid: i64,
+        key: impl Into<ProgressRule>,
+        threshold: i32,
+    ) -> i32 {
+        if threshold <= 0 {
+            return 0;
+        }
+        self.rule_progress
+            .get(&(owner_uid, instance_uid, key.into(), threshold))
+            .copied()
+            .unwrap_or_default()
+    }
+
     pub(crate) fn bank_rule_progress(
         &mut self,
         owner_uid: i64,

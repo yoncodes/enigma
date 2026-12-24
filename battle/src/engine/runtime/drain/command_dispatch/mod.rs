@@ -354,7 +354,11 @@ pub(super) fn drain_command(
             .status_grants
             .record(path, &events, managers.catalog());
     }
-    let action_scope = active_skill_scope_path(&result.frames, &frame_path);
+    let action_scope = if completes_action {
+        Some(frame_path.clone())
+    } else {
+        active_skill_scope_path(&result.frames, &frame_path)
+    };
     if let Some(path) = action_scope.as_deref() {
         state.record_action_shared_damage(path, &events);
     }

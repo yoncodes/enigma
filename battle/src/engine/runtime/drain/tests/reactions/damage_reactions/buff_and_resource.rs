@@ -446,3 +446,193 @@ fn active_skill_publishes_exact_phase_to_its_psychube_passive() {
     assert_eq!(passive.from_id, Some(10));
     assert_eq!(passive.to_id, Some(-1));
 }
+
+#[test]
+fn blood_value_use_skill_1009_drains_inside_nested_monitor_continue_channel_action() {
+    use crate::engine::runtime::record::FrameItem;
+
+    crate::test_support::init_config();
+    let buff = |uid, buff_id, from_uid| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(from_uid),
+        duration: Some(3),
+        count: Some(1),
+        ..Default::default()
+    };
+    let entity = |uid, team, hp, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(3_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    1,
+                    20_000,
+                    vec![
+                        buff(101, 6270501, 10),
+                        buff(102, 31200184, 10),
+                        buff(103, 31200124, 10),
+                    ],
+                ),
+                entity(
+                    11,
+                    1,
+                    20_000,
+                    vec![
+                        buff(104, 31260131, 11),
+                        buff(105, 31260141, 11),
+                        buff(106, 31260151, 11),
+                    ],
+                ),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 50_000, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [104331321, 31260171, 31200192],
+        [
+            6270501, 31200184, 31200124, 31260131, 31260141, 31260151, 31260161,
+        ],
+    );
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+                key: crate::engine::skill::rule::DefinitionKey::new(953, "BloodPoolTag"),
+            },
+            crate::engine::mechanic::bloodtithe::rule::key(1),
+            crate::engine::manager::gauge::GaugeOperation::Enable { max: Some(100) },
+        ))
+        .unwrap();
+    managers.bank_rule_progress(
+        10,
+        102,
+        crate::engine::skill::rule::DefinitionKey::new(1009, "BloodValueUseSkill"),
+        6000,
+        5000,
+    );
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 104331321,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(10);
+    invocation.card_index = 1;
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 1,
+            ..Default::default()
+        },
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let outer = result
+        .frames
+        .iter()
+        .find(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::Skill {
+                    skill_id: 104331321,
+                    ..
+                }
+            )
+        })
+        .expect("outer enemy attack frame");
+    let monitor = outer
+        .items
+        .iter()
+        .find_map(|item| match item {
+            FrameItem::Child(child)
+                if matches!(
+                    child.owner,
+                    FrameOwner::BuffAct {
+                        buff_id: 31260131,
+                        ..
+                    }
+                ) =>
+            {
+                Some(child.as_ref())
+            }
+            _ => None,
+        })
+        .expect("MonitorContinueChannel 31260131 child frame");
+    let expiation = monitor
+        .items
+        .iter()
+        .find_map(|item| match item {
+            FrameItem::Child(child)
+                if matches!(
+                    child.owner,
+                    FrameOwner::Skill {
+                        skill_id: 31260171,
+                        ..
+                    }
+                ) =>
+            {
+                Some(child.as_ref())
+            }
+            _ => None,
+        })
+        .expect("nested Expiation 31260171 frame");
+    let riposte_triggers_in_expiation = expiation
+        .items
+        .iter()
+        .filter(|item| {
+            matches!(
+                item,
+                FrameItem::Child(child)
+                    if matches!(child.owner, FrameOwner::BuffAct { buff_id: 31200184, .. })
+            )
+        })
+        .count();
+    let riposte_triggers_in_outer = outer
+        .items
+        .iter()
+        .filter(|item| {
+            matches!(
+                item,
+                FrameItem::Child(child)
+                    if matches!(child.owner, FrameOwner::BuffAct { buff_id: 31200184, .. })
+            )
+        })
+        .count();
+    assert_eq!(
+        riposte_triggers_in_expiation, 1,
+        "1009 BloodValueUseSkill must drain inside nested 31260171 before outer MonitorContinueChannel cleanup"
+    );
+    assert_eq!(
+        riposte_triggers_in_outer, 0,
+        "1009 BloodValueUseSkill must not also fire on the outer action after draining in the nested counterattack"
+    );
+    assert!(!managers.buff.has_buff_id(11, 31260141));
+    assert!(managers.buff.has_buff_id(11, 31260161));
+}

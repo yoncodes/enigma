@@ -90,6 +90,20 @@ pub(super) fn apply(
                         None => RuleOutcome::StateChanged,
                     }
                 }
+                RuleOp::Command(BattleCommand::ThresholdSkill(command))
+                    if command.invocation.start
+                        == crate::engine::skill::action::SkillStart::AfterCurrentAction
+                        && state.innermost_open_action(frame_path).is_some() =>
+                {
+                    managers.bank_rule_progress(
+                        command.owner_uid,
+                        command.buff_uid,
+                        command.key,
+                        command.threshold,
+                        command.delta,
+                    );
+                    RuleOutcome::StateChanged
+                }
                 command => execute_rule_op(managers, bus, determinism, command)?,
             };
             (outcome, OutcomeRecording::Deferred)
