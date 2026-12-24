@@ -172,53 +172,87 @@ pub(super) fn record(
             );
         }
     }
-    for change in outcome.changes() {
-        if entry_halo_fanout
-            && matches!(
-                &change,
-                crate::engine::runtime::change::BattleChange::Buff(changes)
-                    if changes.change.added.is_none()
-                        && changes.change.removed.is_empty()
-                        && changes.change.refreshed.is_empty()
-            )
-        {
-            continue;
+    match outcome {
+        RuleOutcome::Hp(hit) => {
+            record_hp_executions(
+                DrainAccess {
+                    managers: &mut *managers,
+                    pool,
+                    catalog,
+                    determinism: &mut *determinism,
+                    result: &mut *result,
+                    state: &mut *state,
+                },
+                scope,
+                std::slice::from_ref(hit.as_ref()),
+            )?;
         }
-        let change = match (replacement, change) {
-            (Some(parts), crate::engine::runtime::change::BattleChange::Buff(_)) => {
-                crate::engine::runtime::change::BattleChange::Buff(Box::new(parts.addition.clone()))
-            }
-            (_, change) => change,
-        };
-        let charge = match &change {
-            crate::engine::runtime::change::BattleChange::Buff(changes) => {
-                changes.immunity_charge_in_causing_action(managers.catalog())
-            }
-            _ => None,
-        };
-        let fake_timeline = matches!(
-            &change,
-            crate::engine::runtime::change::BattleChange::Buff(changes)
-                if changes.is_wire_visible()
+        RuleOutcome::HpBatch(hits) => {
+            record_hp_executions(
+                DrainAccess {
+                    managers: &mut *managers,
+                    pool,
+                    catalog,
+                    determinism: &mut *determinism,
+                    result: &mut *result,
+                    state: &mut *state,
+                },
+                scope,
+                hits,
+            )?;
+        }
+        _ => {
+            for change in outcome.changes() {
+                if entry_halo_fanout
                     && matches!(
-                        changes.decryption_key,
-                        Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
+                        &change,
+                        crate::engine::runtime::change::BattleChange::Buff(changes)
+                            if changes.change.added.is_none()
+                                && changes.change.removed.is_empty()
+                                && changes.change.refreshed.is_empty()
                     )
-        );
-        push_change(&mut result.frames, frame_path, change);
-        if fake_timeline {
-            crate::engine::runtime::record::push_frame_cue(
-                &mut result.frames,
-                frame_path,
-                crate::engine::runtime::record::RoundCue::FakeTimeline,
-            );
-        }
-        if let Some(charge) = charge {
-            push_change(
-                &mut result.frames,
-                action_scope.unwrap_or(frame_path),
-                crate::engine::runtime::change::BattleChange::Buff(Box::new(charge)),
-            );
+                {
+                    continue;
+                }
+                let change = match (replacement, change) {
+                    (Some(parts), crate::engine::runtime::change::BattleChange::Buff(_)) => {
+                        crate::engine::runtime::change::BattleChange::Buff(Box::new(
+                            parts.addition.clone(),
+                        ))
+                    }
+                    (_, change) => change,
+                };
+                let charge = match &change {
+                    crate::engine::runtime::change::BattleChange::Buff(changes) => {
+                        changes.immunity_charge_in_causing_action(managers.catalog())
+                    }
+                    _ => None,
+                };
+                let fake_timeline = matches!(
+                    &change,
+                    crate::engine::runtime::change::BattleChange::Buff(changes)
+                        if changes.is_wire_visible()
+                            && matches!(
+                                changes.decryption_key,
+                                Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
+                            )
+                );
+                push_change(&mut result.frames, frame_path, change);
+                if fake_timeline {
+                    crate::engine::runtime::record::push_frame_cue(
+                        &mut result.frames,
+                        frame_path,
+                        crate::engine::runtime::record::RoundCue::FakeTimeline,
+                    );
+                }
+                if let Some(charge) = charge {
+                    push_change(
+                        &mut result.frames,
+                        action_scope.unwrap_or(frame_path),
+                        crate::engine::runtime::change::BattleChange::Buff(Box::new(charge)),
+                    );
+                }
+            }
         }
     }
     if let RuleOutcome::Revive(changes) = outcome
@@ -263,6 +297,152 @@ pub(super) fn record(
         );
     }
 
+    Ok(())
+}
+
+fn record_hp_executions(
+    access: DrainAccess<'_>,
+    scope: Scope<'_>,
+    executions: &[crate::engine::manager::HpExecution],
+) -> Result<(), DrainError> {
+    let DrainAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        result,
+        state,
+    } = access;
+    let Scope {
+        context,
+        trigger,
+        frame_path,
+        event_scope,
+        action_scope,
+        entry_halo_scope,
+        current_skill,
+        ancestor_reactive_skills,
+        ..
+    } = scope;
+    let reaction_parent =
+        super::super::reaction_scope::parent_path(&result.frames, frame_path, event_scope, trigger)
+            .to_vec();
+    for execution in executions {
+        for part in execution.parts() {
+            for change in crate::engine::runtime::executor::outcome::hp_changes::part(part) {
+                push_change(&mut result.frames, frame_path, change);
+            }
+            let hp_lost = part
+                .changes
+                .events()
+                .into_iter()
+                .filter(|event| matches!(event, BattleEvent::HpLost { .. }))
+                .collect::<Vec<_>>();
+            if !hp_lost.is_empty() {
+                drain_after_each_hit(
+                    DrainAccess {
+                        managers: &mut *managers,
+                        pool,
+                        catalog,
+                        determinism: &mut *determinism,
+                        result: &mut *result,
+                        state: &mut *state,
+                    },
+                    EventFrame {
+                        parent_path: &reaction_parent,
+                        reuse_path: frame_path,
+                        action_path: action_scope.map(Vec::as_slice),
+                        entry_halo_scope: Some(entry_halo_scope),
+                        current_skill,
+                        ancestor_reactive_skills,
+                    },
+                    context,
+                    hp_lost,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn drain_after_each_hit(
+    access: DrainAccess<'_>,
+    frame: EventFrame<'_>,
+    context: TargetContext,
+    hp_lost: Vec<BattleEvent>,
+) -> Result<(), DrainError> {
+    let DrainAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        result,
+        state,
+    } = access;
+    let mut reactions = dispatch_event_groups(
+        ReactionAccess {
+            pool,
+            managers,
+            catalog,
+            determinism,
+        },
+        state,
+        &[hp_lost],
+        frame,
+        ReactionSelection {
+            include_attack_consumption: false,
+            execute_unscoped_after_action: context.current_round > 0,
+            publication_phase: crate::engine::event::subscription::PublicationPhase::AfterEachHit,
+            owner_uids: None,
+            lane: Some(ReactionLane::BuffActs),
+        },
+        None,
+        None,
+    )?;
+    state.defer_hp_thresholds(
+        frame.action_path,
+        std::mem::take(&mut reactions.hp_thresholds),
+    );
+    state.defer_attacked_skills(
+        frame.action_path,
+        std::mem::take(&mut reactions.attacked_skills),
+    );
+    state.defer_before_after_hit_observers(
+        frame.action_path,
+        std::mem::take(&mut reactions.before_after_hit_observers),
+    );
+    state.defer_after_hit_skills(
+        frame.action_path,
+        std::mem::take(&mut reactions.after_hit_skills),
+    );
+    state.defer_after_hit_shell(
+        frame.action_path,
+        std::mem::take(&mut reactions.after_hit_shell),
+    );
+    state.defer_after_hit(frame.action_path, std::mem::take(&mut reactions.after_hit));
+    let after_action = std::mem::take(&mut reactions.after_action);
+    if frame.action_path.is_some() {
+        state.defer_after_action(frame.action_path, after_action);
+    } else {
+        reactions.after_publish.extend(after_action);
+    }
+    let after_settlement = std::mem::take(&mut reactions.after_settlement);
+    let immediate: VecDeque<_> = reactions
+        .into_ordered()
+        .into_iter()
+        .chain(after_settlement)
+        .collect();
+    if !immediate.is_empty() {
+        drain_nested_queue(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            immediate,
+            result,
+            state,
+        )?;
+    }
     Ok(())
 }
 

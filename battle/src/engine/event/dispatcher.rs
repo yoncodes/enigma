@@ -956,6 +956,7 @@ fn retain_publication(
                 subscriber.key.timing == ReactionTiming::Immediate
                     && subscriber_phase(subscriber) == PublicationPhase::BeforePublish
             }
+            PublicationPhase::AfterEachHit => false,
             PublicationPhase::AfterPublish => {
                 subscriber.key.timing != ReactionTiming::Immediate
                     || subscriber_phase(subscriber) == PublicationPhase::AfterPublish

@@ -265,7 +265,7 @@ fn registry_requires_exact_id_and_type() {
     );
     assert_eq!(
         runtime_publication(953, "BloodPoolTag", EventKind::HpLost),
-        PublicationPhase::AfterPublish
+        PublicationPhase::AfterEachHit
     );
     assert_eq!(
         runtime_publication(953, "BloodPoolTag", EventKind::GaugeChanged),

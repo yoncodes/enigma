@@ -106,7 +106,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     if let BattleEvent::SkillEffectsPrepared(action) = event
         && !managers.buff.observes(EventKind::SkillEffectsPrepared)
     {
-        if publication_phase != Some(PublicationPhase::BeforePublish)
+        if publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish)
             && matches!(lane, None | Some(ReactionLane::Skills))
             && owner_uids.is_none_or(|owners| owners.contains(&action.source_uid))
         {
@@ -260,6 +260,8 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     )?;
     let runs_before =
         publication_phase.is_none_or(|phase| phase == PublicationPhase::BeforePublish);
+    let runs_per_hit =
+        publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterEachHit);
     let runs_after = publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish);
     if runs_before {
         reactions.before_publish.extend(queued_selected_timing(
@@ -269,6 +271,17 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             determinism,
             &plan,
             (PublicationPhase::BeforePublish, ReactionTiming::Immediate),
+            multiplicity.as_deref_mut(),
+        )?);
+    }
+    if runs_per_hit {
+        reactions.after_publish.extend(queued_selected_timing(
+            pool,
+            managers,
+            catalog,
+            determinism,
+            &plan,
+            (PublicationPhase::AfterEachHit, ReactionTiming::Immediate),
             multiplicity.as_deref_mut(),
         )?);
     }
@@ -406,9 +419,11 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         };
         for publication in [
             PublicationPhase::BeforePublish,
+            PublicationPhase::AfterEachHit,
             PublicationPhase::AfterPublish,
         ] {
             if (publication == PublicationPhase::BeforePublish && !runs_before)
+                || (publication == PublicationPhase::AfterEachHit && !runs_per_hit)
                 || (publication == PublicationPhase::AfterPublish && !runs_after)
             {
                 continue;

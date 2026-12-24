@@ -190,8 +190,39 @@ pub(super) fn try_commit(
             });
         }
         let execution = prepared.commit_damage(managers, settled_banks);
-        for change in hp_changes::committed_without_injury_bank(&execution) {
-            push_change(&mut result.frames, frame_path, change);
+        for part in execution.parts() {
+            for change in hp_changes::damage_part_without_deaths(part) {
+                push_change(&mut result.frames, frame_path, change);
+            }
+            let hp_lost = part
+                .changes
+                .events()
+                .into_iter()
+                .filter(|event| matches!(event, BattleEvent::HpLost { .. }))
+                .collect::<Vec<_>>();
+            if !hp_lost.is_empty() {
+                let current_pool = base_pool.runtime_view(managers);
+                super::publication::drain_after_each_hit(
+                    DrainAccess {
+                        managers: &mut *managers,
+                        pool: &current_pool,
+                        catalog,
+                        determinism: &mut *determinism,
+                        result: &mut *result,
+                        state: &mut *state,
+                    },
+                    EventFrame {
+                        parent_path: &reaction_parent,
+                        reuse_path: frame_path,
+                        action_path,
+                        entry_halo_scope: Some(&entry_halo_scope),
+                        current_skill,
+                        ancestor_reactive_skills: &ancestor_reactive_skills,
+                    },
+                    context,
+                    hp_lost,
+                )?;
+            }
         }
         for event in execution.post_injury_bank_events() {
             bus.push(event);

@@ -32,7 +32,7 @@ buff_act_definitions! {
     (953, "BloodPoolTag") => BloodPoolTag,
         events: [EventKind::HpLost, EventKind::GaugeChanged, EventKind::DefenderReservePromoted],
         setup: [BattleStart(0), Unconditional(0), RoundStart(-1)], independent_setup: [BattleStart(0, 1), Unconditional(0, 0), RoundStart(-1, 0)],
-        publications: [EventKind::GaugeChanged => BeforePublish],
+        publications: [EventKind::HpLost => AfterEachHit, EventKind::GaugeChanged => BeforePublish],
         frame: CausingFrame,
         scoped_runtime: |context| buff_act::blood_pool::tag::rule_ops(context.managers, context.subscriber, context.event?),
         setup_handler: |context| buff_act::blood_pool::tag::setup_rule_ops(context.pool, context.managers, context.catalog, &context.subscriber.feature, context.subscriber.stage),

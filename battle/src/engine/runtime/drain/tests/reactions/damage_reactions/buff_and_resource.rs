@@ -636,3 +636,147 @@ fn blood_value_use_skill_1009_drains_inside_nested_monitor_continue_channel_acti
     assert!(!managers.buff.has_buff_id(11, 31260141));
     assert!(managers.buff.has_buff_id(11, 31260161));
 }
+
+#[test]
+fn blood_pool_tag_interleaves_per_target_during_mass_attack_before_attack_consumption() {
+    use crate::engine::{
+        manager::gauge::{GaugeCommand, GaugeOperation},
+        runtime::{change::BattleChange, record::FrameItem},
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    crate::test_support::init_config();
+    let buff = |uid, buff_id, from_uid, count| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(from_uid),
+        count,
+        ..Default::default()
+    };
+    let entity = |uid, team, hp, attack, ex_point_type, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(hp),
+        ex_point_type: Some(ex_point_type),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 20_000, 1_000, 1, vec![buff(101, 6270501, 10, None)]),
+                entity(11, 1, 20_000, 1_000, 0, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(
+                -1,
+                2,
+                50_000,
+                3_000,
+                0,
+                vec![buff(201, 301, -1, Some(1))],
+            )],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [117373151], [6270501, 301]);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_gauge(GaugeCommand::new(
+            CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(953, "BloodPoolTag"),
+            },
+            crate::engine::mechanic::bloodtithe::rule::key(1),
+            GaugeOperation::Enable { max: Some(100) },
+        ))
+        .unwrap();
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 117373151,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(10);
+    invocation.card_index = 1;
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 1,
+            ..Default::default()
+        },
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let skill_frame = result
+        .frames
+        .iter()
+        .find(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::Skill {
+                    skill_id: 117373151,
+                    ..
+                }
+            )
+        })
+        .expect("mass attack 117373151 frame");
+    let sequence = skill_frame
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Hp(hp) => Some(format!("DAMAGE@{}", hp.target_uid)),
+                BattleChange::ExPoint(
+                    crate::engine::manager::ex_point::ExPointChanges::Value { change, .. },
+                ) => Some(format!("EXPOINT@{}", change.target_uid)),
+                BattleChange::Gauge(gauge) => Some(format!("BLOOD@{}", gauge.source_uid)),
+                BattleChange::Buff(buff) => buff.change.added.as_ref().map(|added| {
+                    format!(
+                        "BUFFADD@{}#{}",
+                        added.target_uid,
+                        added.buff.buff_id.unwrap_or_default()
+                    )
+                }),
+                _ => None,
+            },
+            FrameItem::Child(child) => match child.owner {
+                FrameOwner::BuffAct { buff_id: 301, .. } => Some("ROUSING_MORALE".to_owned()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sequence,
+        vec![
+            "DAMAGE@10",
+            "EXPOINT@10",
+            "BLOOD@10",
+            "DAMAGE@11",
+            "EXPOINT@10",
+            "BLOOD@11",
+            "ROUSING_MORALE",
+            "BUFFADD@10#303",
+            "BUFFADD@11#303",
+        ],
+        "953 BloodPoolTag must settle per-target inline before Rousing Morale consumption and 208 AfterDamage buffs, without double-firing"
+    );
+}

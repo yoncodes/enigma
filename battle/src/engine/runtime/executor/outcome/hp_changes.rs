@@ -4,21 +4,19 @@ pub(super) fn committed(execution: &HpExecution) -> impl Iterator<Item = BattleC
     execution.parts().flat_map(part)
 }
 
-pub(crate) fn committed_without_injury_bank(
-    execution: &HpExecution,
+pub(crate) fn damage_part_without_deaths(
+    part: &HpExecution,
 ) -> impl Iterator<Item = BattleChange> + '_ {
-    execution.parts().flat_map(|part| {
-        damage_part(part).map(|change| match change {
-            BattleChange::Hp(mut hp) => {
-                hp.take_deaths_with_shares();
-                BattleChange::Hp(hp)
-            }
-            other => other,
-        })
+    damage_part(part).map(|change| match change {
+        BattleChange::Hp(mut hp) => {
+            hp.take_deaths_with_shares();
+            BattleChange::Hp(hp)
+        }
+        other => other,
     })
 }
 
-fn part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
+pub(crate) fn part(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
     execution
         .injury_bank
         .iter()
