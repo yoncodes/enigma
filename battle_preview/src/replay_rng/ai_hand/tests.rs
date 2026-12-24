@@ -382,3 +382,55 @@ fn solves_reserve_defender_refills_without_dealing_reserves_in_opening_hand() {
     );
     assert!(plan.rounds[0].next_play_indices.iter().all(Option::is_some));
 }
+
+#[test]
+fn unsolvable_multi_round_wave_fails_within_wave_visit_budget() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    skill_group1: vec![10, 11],
+                    skill_group2: vec![12, 13],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    skill_group1: vec![20, 21],
+                    skill_group2: vec![22, 23],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-1, 10), card(-2, 20)],
+        ..Default::default()
+    };
+    // Round 2 demands an impossible 8 deck merges for -1 in one refill,
+    // after 2 solvable rounds, exercising the cross-opening wave visit cap.
+    let rounds = vec![
+        round_with_merges(
+            &[],
+            &[],
+            &[],
+            vec![card(-1, 10), card(-2, 20)],
+            &[-1, -2],
+            false,
+        ),
+        round_with_merges(
+            &[],
+            &[],
+            &[],
+            vec![card(-1, 12), card(-2, 22)],
+            &[-1, -2],
+            false,
+        ),
+        round_with_merges(&[], &[], &[-1; 8], vec![card(-1, 10)], &[-1, -2], false),
+        round_with_merges(&[], &[], &[], vec![], &[-1, -2], true),
+    ];
+
+    assert!(solve(&fight, &start, &rounds).is_none());
+}

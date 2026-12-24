@@ -7,6 +7,7 @@ use sonettobuf::{
 const DEFENDER_HAND_SIZE: usize = 8;
 const MAX_OPENING_ATTEMPTS: usize = 16_000;
 const MAX_REFILL_VISITS: usize = 4_000;
+const MAX_WAVE_VISITS: usize = 100_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AiHandReplayPlan {
@@ -653,14 +654,23 @@ fn solve_wave(
     rounds: &[RoundTarget],
 ) -> Option<AiHandReplayPlan> {
     let candidates = opening_candidates(spec, opening_merges, &rounds[0]);
+    let mut remaining_visits = MAX_WAVE_VISITS;
     for opening in candidates.into_iter().take(MAX_OPENING_ATTEMPTS) {
+        if remaining_visits == 0 {
+            break;
+        }
         let (composed_opening, merges) = compose(&opening, &spec.rank_up, &spec.initial_uids);
         if merges != opening_merges {
             continue;
         }
-        if let Some((opening_indices, round_plans)) =
-            solve_from_round(spec, rounds, 0, &composed_opening, &spec.initial_uids)
-        {
+        if let Some((opening_indices, round_plans)) = solve_from_round(
+            spec,
+            rounds,
+            0,
+            &composed_opening,
+            &spec.initial_uids,
+            &mut remaining_visits,
+        ) {
             return Some(AiHandReplayPlan {
                 opening_hand: opening.into_iter().map(card_info).collect(),
                 opening_play_indices: opening_indices,
@@ -677,9 +687,13 @@ fn solve_from_round(
     round_index: usize,
     hand: &[CardKey],
     prev_alive: &HashSet<i64>,
+    remaining_visits: &mut usize,
 ) -> Option<(Vec<Option<usize>>, Vec<AiHandRoundPlan>)> {
     if round_index >= rounds.len() {
         return Some((Vec::new(), Vec::new()));
+    }
+    if *remaining_visits == 0 {
+        return None;
     }
     let round = &rounds[round_index];
     let mut index_choices = Vec::new();
@@ -693,6 +707,9 @@ fn solve_from_round(
     );
     let mut tried_post_sre = HashSet::new();
     for chosen in index_choices {
+        if *remaining_visits == 0 {
+            return None;
+        }
         let Some(post_sre) = simulate_cleanup_and_sre1(spec, hand, &chosen, round, prev_alive)
         else {
             continue;
@@ -717,6 +734,7 @@ fn solve_from_round(
                 &round.next_ai,
                 &round.alive_after,
                 None,
+                remaining_visits,
             ) {
                 return Some((
                     chosen,
@@ -736,12 +754,18 @@ fn solve_from_round(
             &round.next_ai,
             &round.alive_after,
             next_round,
+            remaining_visits,
         ) else {
             continue;
         };
-        if let Some((next_indices, mut rest)) =
-            solve_from_round(spec, rounds, round_index + 1, &refilled, &round.alive_after)
-        {
+        if let Some((next_indices, mut rest)) = solve_from_round(
+            spec,
+            rounds,
+            round_index + 1,
+            &refilled,
+            &round.alive_after,
+            remaining_visits,
+        ) {
             let mut plans = Vec::with_capacity(1 + rest.len());
             plans.push(AiHandRoundPlan {
                 draws: draws.into_iter().map(card_info).collect(),
@@ -800,6 +824,7 @@ fn find_refill(
     next_ai: &[CardKey],
     alive_uids: &HashSet<i64>,
     next_round: Option<&RoundTarget>,
+    remaining_visits: &mut usize,
 ) -> Option<(Vec<CardKey>, Vec<CardKey>)> {
     let alive_pool: Vec<CardKey> = spec
         .pool
@@ -829,6 +854,7 @@ fn find_refill(
         0,
         &mut draws,
         &mut memo,
+        remaining_visits,
     )
 }
 
@@ -844,6 +870,7 @@ fn refill_dfs(
     merge_index: usize,
     draws: &mut Vec<CardKey>,
     memo: &mut HashSet<(Vec<CardKey>, usize)>,
+    remaining_visits: &mut usize,
 ) -> Option<(Vec<CardKey>, Vec<CardKey>)> {
     if hand.len() >= DEFENDER_HAND_SIZE {
         if merge_index == want_deck.len()
@@ -855,9 +882,13 @@ fn refill_dfs(
         }
         return None;
     }
-    if memo.len() >= MAX_REFILL_VISITS || !memo.insert((hand.to_vec(), merge_index)) {
+    if *remaining_visits == 0
+        || memo.len() >= MAX_REFILL_VISITS
+        || !memo.insert((hand.to_vec(), merge_index))
+    {
         return None;
     }
+    *remaining_visits -= 1;
     let edge = hand.first().copied();
     let mut ordered = alive_pool.to_vec();
     ordered.sort_by_key(|&card| {
@@ -909,6 +940,7 @@ fn refill_dfs(
             merge_index + owners.len(),
             draws,
             memo,
+            remaining_visits,
         ) {
             return Some(found);
         }
