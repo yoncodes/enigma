@@ -254,6 +254,74 @@ fn normalizes_monster_resistances() {
 }
 
 #[test]
+fn resolves_resistance_ids_including_petrified_config_spelling() {
+    crate::test_support::init_config();
+    let catalog = BattleCatalog::new(crate::test_support::game_data());
+
+    for (act_type, expected_id) in [
+        ("Dizzy", 401),
+        ("Sleep", 402),
+        ("Petrified", 403),
+        ("Frozen", 404),
+        ("Disarm", 405),
+        ("Forbid", 406),
+        ("Seal", 407),
+        ("CantGetExskill", 408),
+        ("Charm", 411),
+    ] {
+        assert_eq!(
+            catalog.resistance_id_for_act(act_type),
+            Some(expected_id),
+            "expected resistance id {expected_id} for buff act {act_type}"
+        );
+    }
+
+    let fight = sonettobuf::Fight {
+        version: Some(7),
+        defender: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(117_371_020),
+                current_hp: Some(100_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    assert_eq!(managers.buff.buff_resistance(-1, 4021), 1000);
+    let result = managers
+        .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: -1,
+                buff_id: 4021,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))
+        .unwrap();
+    assert!(result.change.added.is_none());
+    let rejected = result
+        .change
+        .rejected
+        .as_ref()
+        .expect("Petrify 4021 must be resisted on 117371020");
+    assert_eq!(rejected.buff.buff_id, Some(4021));
+    assert_eq!(
+        rejected.reason,
+        crate::engine::manager::buff::BuffRejection::Resisted
+    );
+}
+
+#[test]
 fn normalizes_entity_base_technic() {
     crate::test_support::init_config();
     let catalog = BattleCatalog::new(crate::test_support::game_data());

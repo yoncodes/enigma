@@ -207,7 +207,9 @@ impl BattleCatalog {
     pub(crate) fn resistance_id_for_act(self, act_type: &str) -> Option<i32> {
         self.game_data.resistances_const.iter().find_map(|row| {
             let (name, id) = row.value.split_once('#')?;
-            (name == act_type).then(|| id.parse().ok()).flatten()
+            // Upstream `resistances_const` row 9 spells `Pertrified#403` while `buff_act` 402 is `Petrified`.
+            let matched = name == act_type || (name == "Pertrified" && act_type == "Petrified");
+            matched.then(|| id.parse().ok()).flatten()
         })
     }
 
