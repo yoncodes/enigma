@@ -49,13 +49,131 @@ fn skill_slot_and_damage_type_dodges_are_not_collapsed() {
     };
     let managers = BattleManagers::seeded(&fight);
 
-    assert!(avoidance(&managers, -1, 1, EntityDamageType::Mental).is_some());
-    assert!(avoidance(&managers, -1, 3, EntityDamageType::Reality).is_none());
-    assert!(avoidance(&managers, -2, 2, EntityDamageType::Reality).is_some());
-    assert!(avoidance(&managers, -2, 1, EntityDamageType::Mental).is_none());
-    assert!(avoidance(&managers, -2, 3, EntityDamageType::Reality).is_none());
-    assert!(avoidance(&managers, -3, 1, EntityDamageType::Mental).is_some());
-    assert!(avoidance(&managers, -4, 3, EntityDamageType::Reality).is_some());
+    assert!(avoidance(&managers, -1, false, EntityDamageType::Mental).is_some());
+    assert!(avoidance(&managers, -1, false, EntityDamageType::Reality).is_some());
+    assert!(avoidance(&managers, -1, true, EntityDamageType::Reality).is_none());
+    assert!(avoidance(&managers, -1, false, EntityDamageType::Unknown).is_none());
+    assert!(avoidance(&managers, -2, false, EntityDamageType::Reality).is_some());
+    assert!(avoidance(&managers, -2, false, EntityDamageType::Mental).is_none());
+    assert!(avoidance(&managers, -2, true, EntityDamageType::Reality).is_none());
+    assert!(avoidance(&managers, -3, false, EntityDamageType::Mental).is_some());
+    assert!(avoidance(&managers, -4, true, EntityDamageType::Reality).is_some());
+}
+
+#[test]
+fn riot_and_roll_dodges_non_card_non_ultimate_attack_and_not_ultimate() {
+    use crate::engine::{
+        runtime::{determinism::RoundDeterminism, drain},
+        skill::{
+            action::{SkillInvocation, SkillRequest, SkillTarget},
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(3003),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    defense: Some(500),
+                    mdefense: Some(500),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(200),
+                    buff_id: Some(710601),
+                    duration: Some(1),
+                    from_uid: Some(-3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                model_id: Some(117371020),
+                entity_type: Some(2),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    attack: Some(2_000),
+                    defense: Some(500),
+                    mdefense: Some(500),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = crate::engine::skill::effect::catalog::global();
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext {
+        current_round: 4,
+        ..Default::default()
+    };
+
+    assert_eq!(pool.skill_slot(&managers, -5, 117371023), -1);
+    let mut non_card_attack: SkillInvocation = SkillRequest {
+        source_uid: -5,
+        skill_id: 117371023,
+    }
+    .into();
+    non_card_attack.target = SkillTarget::Explicit(-2);
+    let result = drain::run(
+        &mut managers,
+        &pool,
+        catalog,
+        &mut determinism,
+        context,
+        [RuleOp::Skill(non_card_attack)],
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-2), 10_000);
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::AttackAvoided {
+            source_uid: -5,
+            target_uid: -2,
+        }
+    )));
+
+    let mut ultimate_attack: SkillInvocation = SkillRequest {
+        source_uid: -5,
+        skill_id: 117371035,
+    }
+    .into();
+    ultimate_attack.target = SkillTarget::Explicit(-2);
+    let ult_result = drain::run(
+        &mut managers,
+        &pool,
+        catalog,
+        &mut determinism,
+        context,
+        [RuleOp::Skill(ultimate_attack)],
+    )
+    .unwrap();
+    assert!(managers.hp.current(-2) < 10_000);
+    assert!(!ult_result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::AttackAvoided {
+            source_uid: -5,
+            target_uid: -2,
+        }
+    )));
 }
 
 #[test]

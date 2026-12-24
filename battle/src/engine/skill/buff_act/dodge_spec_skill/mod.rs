@@ -26,7 +26,7 @@ pub fn supports_damage_types(selectors: &[i32]) -> bool {
 pub fn avoidance(
     managers: &BattleManagers,
     target_uid: i64,
-    skill_slot: i32,
+    is_ultimate: bool,
     damage_type: EntityDamageType,
 ) -> Option<ActiveBuffFeature> {
     managers
@@ -39,10 +39,12 @@ pub fn avoidance(
                 return false;
             };
             match super::feature_kind(feature) {
-                Some(BuffActKind::DodgeSpecSkill) => selectors.contains(&skill_slot),
+                Some(BuffActKind::DodgeSpecSkill) => {
+                    selectors.contains(&damage_type.id()) && !is_ultimate
+                }
                 Some(BuffActKind::DodgeDamageType) => {
                     selectors.contains(&damage_type.id())
-                        && (skill_slot != 3 || selectors.contains(&3))
+                        && (!is_ultimate || selectors.contains(&3))
                 }
                 _ => false,
             }

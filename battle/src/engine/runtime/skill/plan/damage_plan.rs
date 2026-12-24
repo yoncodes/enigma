@@ -147,6 +147,7 @@ pub(in super::super) fn damage_ops(
         source_uid, pool, managers,
     );
     let is_big_skill = catalog.is_big_skill(skill_id);
+    let is_ultimate = is_big_skill || pool.skill_slot(managers, source_uid, skill_id) == 3;
     let mut damage_commands = Vec::new();
     let mut additional_damage_commands = Vec::new();
     let mut avoided = Vec::new();
@@ -160,7 +161,7 @@ pub(in super::super) fn damage_ops(
             && let Some(feature) = crate::engine::skill::buff_act::dodge_spec_skill::avoidance(
                 managers,
                 target_uid,
-                pool.skill_slot(managers, source_uid, skill_id),
+                is_ultimate,
                 source_damage_type,
             )
         {
