@@ -425,6 +425,16 @@ fn round_after_uses_an_inclusive_round_start_threshold() {
         opening_owner_eligibility(727100, "RoundAfter"),
         Some(OpeningOwnerEligibility::BothSides)
     );
+    for (opcode, type_name) in [
+        (100, "None"),
+        (45100, "HeroRoundInterval"),
+        (57100, "NoBuffId"),
+    ] {
+        assert_eq!(
+            opening_owner_eligibility(opcode, type_name),
+            Some(OpeningOwnerEligibility::BothSides)
+        );
+    }
     assert_eq!(
         find_key(101, "None").map(|definition| definition.opening_owner_eligibility),
         Some(OpeningOwnerEligibility::PlayerSide)

@@ -1181,3 +1181,198 @@ fn lingering_glow_opening_grants_team_attributes_under_its_opening_owner() {
     });
     assert!(owner.is_some_and(|frame| contains_attribute_grant(frame)));
 }
+
+#[test]
+fn v7_opening_interleaves_round_after_and_round_interval_per_defender_in_one_frame() {
+    init_config();
+    let defender = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        position: Some(position),
+        current_hp: Some(100),
+        passive_skill: vec![116362110, 116400140],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender(-1, 1), defender(-2, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [116362110, 116400140], []);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let (opening, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    let defender_sides = opening
+        .frames
+        .iter()
+        .filter(|frame| {
+            frame.owner
+                == FrameOwner::SetupSide(crate::engine::runtime::record::SetupSide::Defender)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        defender_sides.len(),
+        1,
+        "727100 and 45100 must share one Defender SetupSide frame at opening"
+    );
+    let entity_skills = defender_sides[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Child(entity_frame) => match entity_frame.owner {
+                FrameOwner::SetupEntity { owner_uid } => {
+                    let skills = entity_frame
+                        .items
+                        .iter()
+                        .filter_map(|child| match child {
+                            FrameItem::Child(skill_frame) => match skill_frame.owner {
+                                FrameOwner::Skill { skill_id, .. } => Some(skill_id),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    Some((owner_uid, skills))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        entity_skills,
+        vec![
+            (-1, vec![116362110, 116400140]),
+            (-2, vec![116362110, 116400140])
+        ]
+    );
+    for uid in [-1, -2] {
+        let reduction = managers.buff.buff_id_uid(uid, 116362001).unwrap();
+        let high_tide = managers.buff.buff_id_uid(uid, 119391031).unwrap();
+        assert!(reduction < high_tide);
+    }
+}
+
+#[test]
+fn v7_opening_runs_defender_side_stage_100_rule_before_attacker_entity_stage_100_rule() {
+    use crate::engine::fight::rules::{DEFENDER_SIDE_UID, OwnedBattleSkill};
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![30650243],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-3),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let source = SkillEffectCatalog::from_roots(config::configs::get(), [30650243, 103374116], []);
+    let mut catalog = source.clone();
+    let mut side_rule = source.get(103374116).unwrap().slots[2].clone();
+    side_rule.target = TargetRequest {
+        code: 101,
+        raw: Vec::new(),
+    };
+    catalog.insert(crate::engine::skill::effect::slot::ParsedSkillEffect {
+        skill_id: 9001,
+        slots: vec![side_rule],
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.battle_rule.extend_owned_skills([OwnedBattleSkill {
+        owner_uid: DEFENDER_SIDE_UID,
+        skill_id: 9001,
+    }]);
+
+    let (opening, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    let side_grant = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 103374118),
+        )
+        .expect("defender side Stage 100 rule must execute");
+    let attacker_grant = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 30650204),
+        )
+        .expect("attacker Marcus 514100 Stage 100 rule must execute");
+    assert!(
+        side_grant < attacker_grant,
+        "side-owned Stage 100 rule must precede entity-owned Stage 100 rules at opening"
+    );
+}

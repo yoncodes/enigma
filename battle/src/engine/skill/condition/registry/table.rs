@@ -14,12 +14,12 @@ condition_definitions! {
     [1050, 655036, 655038] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0)]);
     [6] "None" => none::unconditional, setup_route(SetupStage::Unconditional, 0, &[]);
     [5021 as BATTLE_START_KEY] "EnterFight" => lifecycle::battle_start, reactivates_on(in_event_sibling_frame(setup_route(SetupStage::BattleStart, 0, &[])), &[EventKind::ReserveEntry, EventKind::WaveEntry, EventKind::EntityTransformed]);
-    [100 as ROUND_START_KEY] "None" => none::round_start, setup_route(SetupStage::RoundStart, -1, &[]);
+    [100 as ROUND_START_KEY] "None" => none::round_start, opening_owner_both_sides(setup_route(SetupStage::RoundStart, -1, &[]));
     [101] "None" => none::round_start, opposing_array_setup(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [102 as ROUND_START_CONDITION_KEY] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
     [104] "None" => none::round_start, defender_setup_after_power_clear(opposing_array_setup(setup_route(SetupStage::RoundStartLate, 0, &[])));
-    [45100 as ROUND_INTERVAL_KEY] "HeroRoundInterval" => lifecycle::period_then_start, setup_route(SetupStage::RoundStart, -1, &[]);
+    [45100 as ROUND_INTERVAL_KEY] "HeroRoundInterval" => lifecycle::period_then_start, opening_owner_both_sides(setup_route(SetupStage::RoundStart, -1, &[]));
     [45101] "HeroRoundInterval" => lifecycle::round_start_interval, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [727100] "RoundAfter" => lifecycle::after_round, opening_owner_both_sides(setup_route(SetupStage::RoundStartCondition, 100, &[]));
     [45102 as ROUND_TRANSITION_INTERVAL_KEY] "HeroRoundInterval" => lifecycle::period_then_start, setup_route(SetupStage::RoundTransitionStart, 0, &[]);
@@ -136,7 +136,7 @@ condition_definitions! {
     [572081] "NoBuffId" => buff::buff_absent, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AdditionalDamage));
     [57002] "NoBuffId" => buff::buff_absent, filters_behavior_targets(setup_route(SetupStage::EnterFight, 0, &[]));
     [57012] "NoBuffId" => buff::buff_absent, filters_behavior_targets(predicate(&[]));
-    [57100] "NoBuffId" => buff::buff_absent, filters_behavior_targets(setup_route(SetupStage::RoundStart, -1, &[]));
+    [57100] "NoBuffId" => buff::buff_absent, opening_owner_both_sides(filters_behavior_targets(setup_route(SetupStage::RoundStart, -1, &[])));
     [57101] "NoBuffId" => buff::buff_absent, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [57102] "NoBuffId" => buff::single_buff_absent, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [57104] "NoBuffId" => buff::buff_absent, filters_behavior_targets(predicate(&[EventKind::RoundStart]));

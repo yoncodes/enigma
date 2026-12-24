@@ -318,6 +318,78 @@ pub(crate) fn run_opening_setup_stage_for_owners(
     )
 }
 
+pub(crate) fn run_opening_setup_stages_for_owners(
+    battle: BattleAccess<'_>,
+    stages: &[(SetupStage, i32)],
+    player_owner_uids: &[i64],
+    includes: impl Fn(&SetupSubscriber) -> bool,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let select_side = |subscriber: &SetupSubscriber, _: &SkillEffectSlot| {
+        is_side_uid(subscriber.owner_uid) && includes(subscriber)
+    };
+    let mut side_state = SetupStageState::default();
+    append_skill_setup_stages(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        stages,
+        SetupScopeFilter {
+            owner_uids: Some(player_owner_uids),
+            excluded_owner_uids: &[],
+            include_both_sides_opening: true,
+            skill_filter: SetupSkillFilter::Select(&select_side),
+        },
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut side_state,
+    )?;
+    let select_entity = |subscriber: &SetupSubscriber, _: &SkillEffectSlot| {
+        !is_side_uid(subscriber.owner_uid) && includes(subscriber)
+    };
+    let mut entity_state = SetupStageState::default();
+    append_skill_setup_stages(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        stages,
+        SetupScopeFilter {
+            owner_uids: Some(player_owner_uids),
+            excluded_owner_uids: &[],
+            include_both_sides_opening: true,
+            skill_filter: SetupSkillFilter::Select(&select_entity),
+        },
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut entity_state,
+    )?;
+    for &(stage, priority) in stages {
+        let (buff_stage, buff_owners) = if stage == SetupStage::OpeningRoundStart {
+            (SetupStage::RoundStart, None)
+        } else {
+            (stage, Some(player_owner_uids))
+        };
+        append_buff_act_setup_stage(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupSelection {
+                stage: buff_stage,
+                priority,
+                owner_uids: buff_owners,
+                excluded_owner_uids: &[],
+            },
+            DefenderCardCleanupOwner::DeathAction,
+            &mut entity_state,
+        )?;
+    }
+    let mut combined = side_state.result;
+    combined.outcomes.extend(entity_state.result.outcomes);
+    combined.events.extend(entity_state.result.events);
+    combined.frames.extend(entity_state.result.frames);
+    Ok(combined)
+}
+
 #[derive(Default)]
 struct SetupStageState {
     result: DrainResult,

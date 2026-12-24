@@ -157,23 +157,18 @@ fn run_start_v7(
     let opening_duration_snapshot = state.capture_opening_duration_snapshot(managers);
     append(
         result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::OpeningRoundStart,
-            setup_priority::EARLY_ROUND_START,
-        )?,
-    );
-
-    append(
-        result,
-        drain::run_opening_setup_stage_for_owners(
+        drain::run_opening_setup_stages_for_owners(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            SetupStage::RoundStartCondition,
-            setup_priority::CONDITION_OPENING,
+            &[
+                (
+                    SetupStage::OpeningRoundStart,
+                    setup_priority::EARLY_ROUND_START,
+                ),
+                (
+                    SetupStage::RoundStartCondition,
+                    setup_priority::CONDITION_OPENING,
+                ),
+            ],
             &state.condition_owner_uids,
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
