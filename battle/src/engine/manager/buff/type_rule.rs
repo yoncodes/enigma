@@ -56,6 +56,8 @@ buff_type_rules! {
     30860201 => BuffTypeRule::ReplaceRank;
     /// Lingering Glow Enhancement (skill 116400003, buffs 116400010..116400013): Incantation Might +10/20/30/45% for 1 round, only the highest applicable tier takes effect.
     116400010 => BuffTypeRule::ReplaceRank;
+    /// Lorentz Butterfly Chaos Criteria / The Igniting Wingbeat (buffs 31390121..31390124): "Before attacking, inflicts 1 stack of [Burn] on the target" for 2/3/3/4 rounds, one active copy across ranks.
+    31390121 => BuffTypeRule::ReplaceRank;
 }
 
 pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
@@ -135,6 +137,23 @@ mod tests {
             for &refused in refused {
                 assert!(types.get(refused).is_some(), "{type_id} refuses {refused}");
             }
+        }
+    }
+
+    #[test]
+    fn igniting_wingbeat_replaces_across_ranks() {
+        crate::test_support::init_config();
+        assert!(replaces_rank(31390121));
+        for buff_id in [31390121, 31390122, 31390123, 31390124] {
+            let policy = super::super::BuffPolicy::try_for_buff_id(buff_id).expect("policy");
+            assert_eq!(
+                policy.match_existing,
+                super::super::ExistingBuffMatch::SameType
+            );
+            assert_eq!(
+                policy.on_duplicate,
+                super::super::DuplicateGrant::ReplaceExisting
+            );
         }
     }
 }
