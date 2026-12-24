@@ -352,7 +352,16 @@ pub(super) fn drain_skill(
             .unwrap_or_default();
     }
     if invocation.mode == SkillExecutionMode::DirectBig {
-        execution.prepare_direct_big(invocation.additional_moxie);
+        let base_cost = pool
+            .entity(invocation.plan.source_uid)
+            .map(|entity| {
+                crate::engine::skill::cost::moxie(managers, entity, invocation.plan.skill_id)
+            })
+            .unwrap_or_default();
+        execution.prepare_direct_big(
+            invocation.moxie_spent,
+            base_cost.saturating_sub(invocation.moxie_spent),
+        );
     }
 
     release_invocation_progress(managers, &invocation);

@@ -244,9 +244,14 @@ impl SkillExecution {
         self.moxie_spent = payment.moxie_spent().unwrap_or_default();
     }
 
-    pub(in crate::engine::runtime) fn prepare_direct_big(&mut self, additional_moxie: i32) {
+    pub(in crate::engine::runtime) fn prepare_direct_big(
+        &mut self,
+        moxie_spent: i32,
+        remaining_moxie_cost: i32,
+    ) {
         self.context.direct_skill_body = true;
-        self.context.additional_moxie = additional_moxie;
+        self.context.action_moxie_cost = Some(remaining_moxie_cost);
+        self.moxie_spent = moxie_spent;
     }
 
     pub(in crate::engine::runtime) fn freeze_rate_amounts(
