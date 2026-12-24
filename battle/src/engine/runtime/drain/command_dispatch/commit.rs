@@ -129,7 +129,10 @@ pub(super) fn apply(
             chain,
             hp_changes
                 .iter_mut()
-                .flat_map(|hit| std::mem::take(&mut hit.shield_counter_credits)),
+                .flat_map(|hit| std::mem::take(&mut hit.shield_counter_credits))
+                .filter(|&credit| {
+                    !super::super::shield_counter::is_reentrant(&result.frames, frame_path, credit)
+                }),
         );
     }
     let claimed_counters =
