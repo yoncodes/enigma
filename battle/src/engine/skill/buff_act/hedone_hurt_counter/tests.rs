@@ -1,5 +1,5 @@
 use crate::engine::{
-    event::subscription::SubscriptionKey,
+    event::{kind::EventKind, subscription::SubscriptionKey},
     manager::hp::HurtDamageFromType,
     runtime::{
         determinism::RoundDeterminism,
@@ -203,6 +203,35 @@ fn records_each_allied_hit_with_capture_rounding() {
         managers.hedone_counter.execute(*command).unwrap();
     }
     assert_eq!(managers.hedone_counter.value(1070, 0), Ok(306_698));
+
+    let settled = drain::run_setup_stage(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        SetupStage::AfterRoundStart,
+        crate::engine::skill::rule::setup_priority::AFTER_ROUND_START_SETTLEMENT,
+    )
+    .unwrap();
+    assert_eq!(
+        managers
+            .buff
+            .snapshot(-4, 1070)
+            .unwrap()
+            .act_info
+            .as_slice(),
+        &[BuffActInfo {
+            act_id: Some(1158),
+            param: vec![306_698],
+            str_param: Some(String::new()),
+        }]
+    );
+    assert!(settled.outcomes.iter().any(|outcome| matches!(
+        outcome,
+        RuleOutcome::BuffActInfoMarker(marker)
+            if marker.buff_uid == 1070 && marker.act_id == 1158 && marker.params == [306_698]
+    )));
 }
 
 #[test]

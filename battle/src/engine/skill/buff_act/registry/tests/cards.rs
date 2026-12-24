@@ -107,10 +107,23 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
     assert_eq!(definition.state.lifecycle.initial, None);
     assert_eq!(
         definition.setup.routes,
-        &[(SetupStage::EnterBattleStatic, 0)]
+        &[
+            (SetupStage::EnterBattleStatic, 0),
+            (
+                SetupStage::AfterRoundStart,
+                crate::engine::skill::rule::setup_priority::AFTER_ROUND_START_SETTLEMENT,
+            ),
+        ]
     );
     assert_eq!(
         definition.setup_frame(SetupStage::EnterBattleStatic, 0),
+        (SetupFrameScope::SideSubscriberFrame, 0)
+    );
+    assert_eq!(
+        definition.setup_frame(
+            SetupStage::AfterRoundStart,
+            crate::engine::skill::rule::setup_priority::AFTER_ROUND_START_SETTLEMENT,
+        ),
         (SetupFrameScope::SideSubscriberFrame, 0)
     );
     let wire = definition.wire.unwrap();
@@ -133,7 +146,7 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
         0,
         EventKind::TargetAttacked
     ));
-    assert!(subscribes_to_event(
+    assert!(!subscribes_to_event(
         1158,
         "HedoneHurtCounter",
         0,

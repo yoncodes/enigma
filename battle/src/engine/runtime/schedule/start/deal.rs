@@ -146,6 +146,18 @@ pub(crate) fn deal_round_start(
         append(&mut next_round_begin_steps, round_start_cards);
         append(&mut next_round_begin_steps, card_energy);
         append(&mut next_round_begin_steps, card_setup);
+        append(
+            &mut next_round_begin_steps,
+            drain::run_setup_stage(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                SetupStage::AfterRoundStart,
+                setup_priority::AFTER_ROUND_START_SETTLEMENT,
+            )?,
+        );
     }
     push_cue(
         &mut next_round_begin_steps.frames,

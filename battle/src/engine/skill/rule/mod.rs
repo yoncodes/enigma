@@ -71,6 +71,7 @@ pub mod setup_priority {
     pub const ROUND_START_THRESHOLD: i32 = 4;
     pub const ROUND_START_POST_SYNC_FOLLOWUP: i32 = 5;
     pub const ROUND_START_INTERVAL: i32 = 6;
+    pub const AFTER_ROUND_START_SETTLEMENT: i32 = 1;
     pub const CONDITION_ACTION_PHASE_PREP: i32 = 99;
     pub const CONDITION_OPENING: i32 = 100;
     pub const CONDITION_ACTOR_DURATION: i32 = 101;
