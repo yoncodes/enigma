@@ -145,7 +145,8 @@ buff_act_definitions! {
         supports: |_| true;
     (731, "CastChannel") => CastChannel,
         event: EventKind::RoundStart,
-        scoped_runtime: |context| buff_act::cast_channel::scoped_rule_ops(context.subscriber, context.event?),
+        recurring_round_start: RecurringRoundStart::ChannelResolution,
+        scoped_runtime: |context| buff_act::cast_channel::scoped_rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::cast_channel::supports, references: references_for_feature, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(731, "CastChannel"), &[]));
     (1093, "ContinueChannel") => ContinueChannel,
         event: EventKind::RoundStart, scoped_runtime: buff_act::continue_channel::rule_ops,

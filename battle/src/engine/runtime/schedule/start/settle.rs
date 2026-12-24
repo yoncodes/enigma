@@ -162,6 +162,15 @@ fn run_before_ai_round_start_body(
                     Some(drain::DefenderRoundStartPart::AfterPowerClear),
                 )?,
             );
+            let channel_resolution = drain::run_group_event(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                BattleEvent::RoundStart,
+                drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::ChannelResolution),
+                Some(&owner_uids),
+            )?;
+            if !channel_resolution.outcomes.is_empty() {
+                append(&mut result, channel_resolution);
+            }
         }
         if Side::Defender.is(team) && managers.field.get(team).is_some() {
             append(
@@ -533,7 +542,7 @@ fn settle_round_start_with_cues(
         scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
     }
     append_round_phase(&mut sync_phase, sync_setup);
-    let deferred_settlement_setup = if policy.unified_round_sync_setup {
+    if policy.unified_round_sync_setup {
         append_round_phase(
             &mut sync_phase,
             drain::run_skill_setup_schedule(
@@ -543,6 +552,22 @@ fn settle_round_start_with_cues(
                 drain::SetupFrameContainer::Standalone,
             )?,
         );
+    }
+    let channel_resolution = if policy.defer_after_reaction_channel_to_stage_104 {
+        let resolution = drain::run_group_event(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            BattleEvent::RoundStart,
+            drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::ChannelResolution),
+            Some(&owner_uids),
+        )?;
+        if policy.track_scheduled_death_card_cleanup {
+            scheduled_card_cleanup.extend(settled_death_uids(&resolution));
+        }
+        resolution
+    } else {
+        DrainResult::default()
+    };
+    let deferred_settlement_setup = if policy.unified_round_sync_setup {
         drain::run_skill_setup_schedule(
             drain::BattleAccess::new(managers, pool, catalog, determinism, context),
             ROUND_START_SETTLEMENT_SETUP,
@@ -585,6 +610,9 @@ fn settle_round_start_with_cues(
     if policy.unified_round_sync_setup {
         append_round_phase(&mut sync_phase, late_setup);
         append(&mut fight_steps, sync_phase);
+        if !channel_resolution.outcomes.is_empty() {
+            append(&mut fight_steps, channel_resolution);
+        }
         append(&mut fight_steps, deferred_settlement_setup);
     } else {
         append(&mut fight_steps, sync_phase);

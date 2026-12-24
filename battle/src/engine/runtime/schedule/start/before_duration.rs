@@ -150,6 +150,11 @@ pub(super) fn run_round_start_before_duration(
     );
     let lane = if split_settlement && policy.defer_after_reaction_channel_to_stage_104 {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
+    } else if Side::Defender.is(team)
+        && Side::Defender.is(action_phase_team)
+        && policy.split_defender_action_phase_settlement
+    {
+        drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeChannelResolution)
     } else {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement)
     };

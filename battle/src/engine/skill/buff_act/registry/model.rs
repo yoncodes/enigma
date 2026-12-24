@@ -207,6 +207,7 @@ pub enum RecurringRoundStart {
     BeforeSettlement,
     OutsideRoundStartFrame,
     AfterReactionDuration,
+    ChannelResolution,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

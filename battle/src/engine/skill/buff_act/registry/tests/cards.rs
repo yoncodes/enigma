@@ -314,10 +314,18 @@ fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
     use crate::engine::event::subscription::ReactionTiming;
 
     let before = ReactionLane::RoundStart(RoundStartBuffLane::BeforeReactionDuration);
+    let before_channel = ReactionLane::RoundStart(RoundStartBuffLane::BeforeChannelResolution);
     let after = ReactionLane::RoundStart(RoundStartBuffLane::AfterReactionDuration);
+    let channel = ReactionLane::RoundStart(RoundStartBuffLane::ChannelResolution);
     let all_before = ReactionLane::RoundStart(RoundStartBuffLane::AllBeforeSettlement);
 
     assert!(!before.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(before_channel.accepts_buff_act(
         1003,
         "SpecialCountContinueChannelBuff",
         Some(104),
@@ -329,6 +337,22 @@ fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
         Some(104),
         ReactionTiming::Immediate
     ));
+    assert!(!channel.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(!before.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
+    assert!(!before_channel.accepts_buff_act(
+        731,
+        "CastChannel",
+        Some(1041),
+        ReactionTiming::Immediate
+    ));
+    assert!(!after.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
+    assert!(channel.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
+    assert!(all_before.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
     assert!(all_before.accepts_buff_act(
         1003,
         "SpecialCountContinueChannelBuff",

@@ -49,7 +49,9 @@ impl DispatchBatch {
 pub enum RoundStartBuffLane {
     AllBeforeSettlement,
     BeforeReactionDuration,
+    BeforeChannelResolution,
     AfterReactionDuration,
+    ChannelResolution,
     AfterSettlement,
 }
 
@@ -69,11 +71,23 @@ impl RoundStartBuffLane {
             Self::AllBeforeSettlement => timing != ReactionTiming::AfterSettlement,
             Self::BeforeReactionDuration => {
                 timing != ReactionTiming::AfterSettlement
-                    && recurring != RecurringRoundStart::AfterReactionDuration
+                    && !matches!(
+                        recurring,
+                        RecurringRoundStart::AfterReactionDuration
+                            | RecurringRoundStart::ChannelResolution
+                    )
+            }
+            Self::BeforeChannelResolution => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring != RecurringRoundStart::ChannelResolution
             }
             Self::AfterReactionDuration => {
                 timing != ReactionTiming::AfterSettlement
                     && recurring == RecurringRoundStart::AfterReactionDuration
+            }
+            Self::ChannelResolution => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring == RecurringRoundStart::ChannelResolution
             }
             Self::AfterSettlement => timing == ReactionTiming::AfterSettlement,
         }
@@ -123,6 +137,7 @@ impl ReactionLane {
             Self::RoundStart(
                 RoundStartBuffLane::AllBeforeSettlement
                     | RoundStartBuffLane::BeforeReactionDuration
+                    | RoundStartBuffLane::BeforeChannelResolution
             ) | Self::Opening(
                 OpeningRoundStartLane::HealthSettlement | OpeningRoundStartLane::BeforeSettlement
             )
