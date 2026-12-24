@@ -660,7 +660,17 @@ fn battle_start_condition_has_distinct_reserve_and_wave_routes() {
     }
     assert_eq!(
         find_key(5021, "EnterFight").map(|definition| definition.reactivation_events),
-        Some(&[EventKind::ReserveEntry, EventKind::WaveEntry][..])
+        Some(
+            &[
+                EventKind::ReserveEntry,
+                EventKind::WaveEntry,
+                EventKind::EntityTransformed,
+            ][..]
+        )
+    );
+    assert_eq!(
+        find_key(5021, "EnterFight").map(|definition| definition.reaction_frame_scope),
+        Some(ReactionFrameScope::EventSibling)
     );
 }
 
