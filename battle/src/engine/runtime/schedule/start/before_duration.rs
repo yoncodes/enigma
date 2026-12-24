@@ -93,11 +93,7 @@ pub(super) fn run_round_start_before_duration(
             );
         }
         let pending_owner_uids = if stage == SetupStage::RoundStartCondition {
-            condition_owner_uids
-                .iter()
-                .copied()
-                .filter(|uid| priority != 100 || !wave_entry_condition_uids.contains(uid))
-                .collect::<Vec<_>>()
+            condition_owner_uids.to_vec()
         } else if (stage, priority) == (SetupStage::RoundStart, -1) {
             setup_owner_uids
                 .iter()
@@ -111,12 +107,9 @@ pub(super) fn run_round_start_before_duration(
             append(
                 &mut result,
                 run_round_start_side_clock(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
                     &pending_owner_uids,
+                    wave_entry_condition_uids,
                     policy.settle_round_start_reaction_cycles,
                 )?,
             );

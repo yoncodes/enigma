@@ -9,8 +9,7 @@ pub const ROUND_END_FINAL_SETTLEMENT: i32 = 307;
 pub const ROUND_START_INITIAL_DURATION: i32 = 100;
 pub const ROUND_START_ACTOR_DURATION: i32 = 101;
 pub const ROUND_START_BEFORE_CONDITION_DURATION: i32 = 102;
-pub const ROUND_START_CONDITION_DURATION_STAGES: [i32; 3] = [
-    ROUND_START_INITIAL_DURATION,
+pub const ROUND_START_CONDITION_DURATION_STAGES: [i32; 2] = [
     ROUND_START_ACTOR_DURATION,
     ROUND_START_BEFORE_CONDITION_DURATION,
 ];
@@ -152,6 +151,7 @@ pub fn supports_duration_policy(take_stage: i32) -> bool {
         return false;
     };
     definition.event == BuffActEvent::StaticRead
+        || take_stage == ROUND_START_INITIAL_DURATION
         || ROUND_START_CONDITION_DURATION_STAGES.contains(&take_stage)
         || ROUND_START_DURATION_STAGES.contains(&take_stage)
         || take_stage == ROUND_END_ENTITY_SETTLEMENT

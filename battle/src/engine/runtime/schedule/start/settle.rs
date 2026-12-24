@@ -386,7 +386,7 @@ fn settle_round_start_with_cues(
         1,
         &owner_uids,
         true,
-        &[],
+        entering_uids,
         None,
         &defender_round_start_owner_uids,
     )?;

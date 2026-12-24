@@ -90,10 +90,6 @@ const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
     (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START),
     (
         SetupStage::RoundStartCondition,
-        setup_priority::CONDITION_OPENING,
-    ),
-    (
-        SetupStage::RoundStartCondition,
         effect_time::ROUND_START_ACTOR_DURATION,
     ),
     (
@@ -105,7 +101,7 @@ const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
 const ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7: &[(SetupStage, i32)] = &[
     (
         SetupStage::RoundStartCondition,
-        setup_priority::CONDITION_OPENING,
+        setup_priority::CONDITION_ACTION_PHASE_PREP,
     ),
     (
         SetupStage::RoundStartCondition,

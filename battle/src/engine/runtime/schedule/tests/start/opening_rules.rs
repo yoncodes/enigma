@@ -679,7 +679,6 @@ fn early_round_start_precedes_condition_priorities() {
         ROUND_START_BEFORE_DURATION_SETUP,
         &[
             (SetupStage::RoundStart, -1),
-            (SetupStage::RoundStartCondition, 100),
             (SetupStage::RoundStartCondition, 101),
             (SetupStage::RoundStartCondition, 102),
         ]

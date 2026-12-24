@@ -161,8 +161,8 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1126, "TeamImmunityTimes"), &[EffectType::None as i32]).with_initial_state_refresh_projection());
     (1102, "ToughnessRecover") => ToughnessRecover,
         effect_time_subscription: false, events: [EventKind::ToughnessBroken],
-        setup: [RoundStartCondition(100)],
-        side_subscriber_setup: [RoundStartCondition(100)],
+        setup: [RoundStartCondition(99)],
+        side_subscriber_setup: [RoundStartCondition(99)],
         source: Owner,
         runtime: |context| buff_act::toughness_recover::on_break(context.managers, context.subscriber, context.event?),
         setup_handler: |context| buff_act::toughness_recover::at_round_start(context.managers, &context.subscriber.feature, context.defender_start_round),
