@@ -1016,3 +1016,105 @@ fn poison_damage_multiplier_applies_active_magic_circle_attr_for_owner_and_allie
         1_040
     );
 }
+
+#[test]
+fn layered_poison_emits_one_marker_and_damage_op_per_stack() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1_640),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let grant = |amount| {
+        BuffCommand::Grant(crate::engine::manager::buff::BuffGrant {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: -2,
+            target_uid: 10,
+            buff_id: 119401140,
+            amount: Some(amount),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let buff_uid = managers
+        .execute_buff(grant(1))
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    managers.execute_buff(grant(2)).unwrap();
+
+    let subscriber = BuffActSubscriber {
+        owner_uid: 10,
+        source_uid: -2,
+        buff_uid,
+        buff_id: 119401140,
+        team_type: 1,
+        owner_alive: true,
+        amount: 3,
+        key: SubscriptionKey::new(
+            EventKind::RoundEnd,
+            crate::engine::skill::rule::DefinitionKey::new(803, "Poison"),
+        ),
+        act_type: "Poison".to_owned(),
+        effect_time: 302,
+        effect_condition: 0,
+        args: vec![50, 0],
+        raw: "803#50#0".to_owned(),
+    };
+
+    let ops = poison_damage_rule_ops(
+        &managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        &subscriber,
+    );
+
+    assert_eq!(ops.len(), 6);
+    for pair in ops.chunks_exact(2) {
+        assert!(matches!(
+            pair,
+            [
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+                    effect_type,
+                    effect_num: 119401140,
+                    buff_act_id: 803,
+                    ..
+                }),
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
+                    amount: 82,
+                    ..
+                })))
+            ] if *effect_type == EffectType::Poison as i32
+        ));
+    }
+}
