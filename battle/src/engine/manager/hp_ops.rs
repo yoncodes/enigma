@@ -545,8 +545,15 @@ impl BattleManagers {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
             | hp::HpCommand::SettleAccumulatedDamage(damage)
-                if damage.effect_kind != hp::DamageEffectKind::Avoided
-                    && damage.hurt.damage_from == hp::HurtDamageFromType::Skill =>
+                if matches!(
+                    damage.effect_kind,
+                    hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
+                ) && matches!(
+                    damage.hurt.damage_from,
+                    hp::HurtDamageFromType::Skill
+                        | hp::HurtDamageFromType::Additional
+                        | hp::HurtDamageFromType::SkillEffect
+                ) =>
             {
                 self.toughness.reduce_with_limit(
                     damage.target_uid,
