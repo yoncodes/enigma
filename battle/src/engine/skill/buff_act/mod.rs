@@ -411,7 +411,14 @@ pub enum BuffActFrameSource {
 pub enum BuffActFrameOwner {
     Subscriber,
     Instance,
-    Reward { buff_id: i32 },
+    Reward {
+        buff_id: i32,
+    },
+    SkillActionEffect {
+        source_uid: i64,
+        target_uid: i64,
+        skill_id: i32,
+    },
     Event,
     UntargetedEvent,
     Command,
@@ -564,6 +571,25 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Command,
+        }
+    }
+
+    pub fn skill_action_effect(
+        op: RuleOp,
+        source_uid: i64,
+        target_uid: i64,
+        skill_id: i32,
+    ) -> Self {
+        Self {
+            op,
+            scope: BuffActFrameScope::ActionFrame,
+            source: BuffActFrameSource::Owner,
+            group_with_siblings: false,
+            frame_owner: BuffActFrameOwner::SkillActionEffect {
+                source_uid,
+                target_uid,
+                skill_id,
+            },
         }
     }
 

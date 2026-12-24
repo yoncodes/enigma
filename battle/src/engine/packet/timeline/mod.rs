@@ -206,6 +206,13 @@ fn project_frame(
         } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*source_uid, *target_uid, 0, effects),
         ))),
+        FrameOwner::SkillActionEffect {
+            source_uid,
+            target_uid,
+            skill_id,
+        } => Ok(Some(normalize_framed_step(
+            EffectPacket::effect_fight_step_action(*source_uid, *target_uid, *skill_id, effects),
+        ))),
         FrameOwner::SetupBuffAct { .. } => Ok(StepPacket::effect(effects)),
         FrameOwner::SetupMechanic | FrameOwner::LifecycleMechanic => {
             Ok(StepPacket::effect(effects).map(|mut step| {

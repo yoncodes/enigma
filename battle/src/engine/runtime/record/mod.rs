@@ -80,6 +80,11 @@ pub enum FrameOwner {
         source_uid: i64,
         target_uid: i64,
     },
+    SkillActionEffect {
+        source_uid: i64,
+        target_uid: i64,
+        skill_id: i32,
+    },
     RoundPhase(RoundPhase),
     SynchronizationCardState {
         source_uid: i64,
@@ -270,6 +275,7 @@ pub(crate) fn event_scope_path(frames: &[SemanticFrame], path: &[usize]) -> Fram
         FrameOwner::BuffAct { .. }
             | FrameOwner::BuffInstance { .. }
             | FrameOwner::BuffReward { .. }
+            | FrameOwner::SkillActionEffect { .. }
             | FrameOwner::ElectricFieldDuration
     ) && path.len() > 1
     {

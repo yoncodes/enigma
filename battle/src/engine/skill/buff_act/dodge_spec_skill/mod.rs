@@ -109,14 +109,19 @@ pub fn rule_ops(
         Some(BuffActKind::DodgeSpecSkill) => {}
         _ => return None,
     }
-    let BattleEvent::AllyAction(action) = event else {
+    let BattleEvent::SkillEffectStarted(started) = event else {
         return Some(Vec::new());
     };
-    if action.source_uid != subscriber.owner_uid {
+    if started.phase != crate::engine::skill::action::SkillPhase::Immediate
+        || started.source_uid != subscriber.owner_uid
+    {
         return Some(Vec::new());
     }
-    Some(vec![super::BuffActRuleOp::subscriber(
+    Some(vec![super::BuffActRuleOp::skill_action_effect(
         super::owner_attack_expiry::expire(subscriber)?,
+        started.source_uid,
+        started.target_uid,
+        started.skill_id,
     )])
 }
 

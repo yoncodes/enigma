@@ -351,6 +351,17 @@ fn queued_reaction_pass(
                         owner_uid: subscriber.owner_uid,
                         buff_id,
                     }
+                } else if let crate::engine::skill::buff_act::BuffActFrameOwner::SkillActionEffect {
+                    source_uid,
+                    target_uid,
+                    skill_id,
+                } = scoped.frame_owner
+                {
+                    FrameOwner::SkillActionEffect {
+                        source_uid,
+                        target_uid,
+                        skill_id,
+                    }
                 } else if scoped.frame_owner
                     == crate::engine::skill::buff_act::BuffActFrameOwner::Command
                 {
