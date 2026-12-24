@@ -70,7 +70,6 @@ impl BattleBalance {
             .unwrap_or(1);
         if talent > input.talent || (input.rank < 3 && rank >= 3) {
             input.talent = talent;
-            input.talent_style = 0;
             input.talent_placements.clear();
         }
         input.level = level;
