@@ -78,6 +78,17 @@ fn hero_round_interval_keeps_its_exact_setup_routes() {
             true,
         ))
     );
+    assert_eq!(
+        find_key(2104, "LifeMore")
+            .map(|definition| (definition.role, definition.defender_setup_after_power_clear)),
+        Some((
+            ConditionRole::Setup {
+                stage: SetupStage::RoundStartLate,
+                priority: 0,
+            },
+            true,
+        ))
+    );
 }
 
 #[test]

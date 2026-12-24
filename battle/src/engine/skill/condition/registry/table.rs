@@ -532,7 +532,7 @@ condition_definitions! {
     [1304] "LifeLess" => parse::hp_less, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [1209] "LifeLess" => parse::hp_less, event_target_observes(hp_thresholds(once_per_action(predicate(&[EventKind::HpLost]))));
     [1210] "LifeLess" => parse::hp_less_permille, strict_arguments(attack_only(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage)));
-    [2104] "LifeMore" => parse::hp_more, setup_route(SetupStage::RoundStartLate, 0, &[]);
+    [2104] "LifeMore" => parse::hp_more, defender_setup_after_power_clear(setup_route(SetupStage::RoundStartLate, 0, &[]));
     [2203] "LifeMore" => parse::hp_more, predicate(&[]);
     [2210] "LifeMore" => hp::more_than_permille, attack_only(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage));
     [2301] "LifeMore" => parse::hp_more, event_trigger(EventKind::SmallRoundEnd, None);
