@@ -587,6 +587,9 @@ pub enum CardCommand {
     ConvertRefilled(CardConvertRefilled),
     SetUltimateAvailability(CardSetUltimateAvailability),
     DealAiHand(CardDealAiHand),
+    ComposeAiHand {
+        origin: CommandOrigin,
+    },
     CommitAiQueueSlots(CardCommitAiQueueSlots),
     SettleAiPlayedCards(CardSettleAiPlayedCards),
     RefillAiHandOne(CardRefillAiHandOne),
@@ -712,6 +715,7 @@ pub enum CardChangeKind {
     RefilledConverted,
     UltimateAvailabilityChanged,
     AiHandDealt,
+    AiHandComposed,
     AiQueueSlotsCommitted,
     AiPlayedCardsSettled,
     AiHandRefilled,

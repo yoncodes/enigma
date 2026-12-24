@@ -77,6 +77,10 @@ impl CardManager {
         self.ai_hand.consume_head(owner_uid, matched);
     }
 
+    pub(super) fn compose_ai_hand(&mut self) -> Vec<i64> {
+        self.ai_hand.compose(&self.rank_up)
+    }
+
     pub(super) fn settle_ai_played_cards(&mut self, defeated: &[i64]) -> Vec<i64> {
         self.ai_hand.settle_played(&self.rank_up, defeated)
     }

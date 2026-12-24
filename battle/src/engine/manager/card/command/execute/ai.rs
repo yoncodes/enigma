@@ -5,6 +5,14 @@ pub(super) fn deal_ai_hand(manager: &mut CardManager, deal: CardDealAiHand) -> C
     CardChanges::new(Some(deal.origin), CardChangeKind::AiHandDealt)
 }
 
+pub(super) fn compose_ai_hand(manager: &mut CardManager, origin: CommandOrigin) -> CardChanges {
+    let owners = manager.compose_ai_hand();
+    CardChanges {
+        composed_owners: owners,
+        ..CardChanges::new(Some(origin), CardChangeKind::AiHandComposed)
+    }
+}
+
 pub(super) fn commit_ai_queue_slots(
     manager: &mut CardManager,
     commit: CardCommitAiQueueSlots,

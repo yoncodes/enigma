@@ -35,7 +35,9 @@ mod shell_moxie;
 mod shown_cast_rolls;
 mod status_grant;
 
-pub use ai_hand::{AiHandReplayPlan, solve as solve_ai_hand};
+pub use ai_hand::{
+    AiHandReplayPlan, solve as solve_ai_hand, solve_opening_only as solve_opening_ai_hand,
+};
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(

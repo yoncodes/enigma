@@ -199,7 +199,11 @@ fn generate_reply(
     let (ex_attributes, sp_attributes) =
         preview_attributes(&fight, path, StartRequestSource::Discover)?;
     let loadout = loadout_diffs(&fight, path)?;
-    let determinism = opening_determinism(db, &fight, &captured_round).map_err(io::Error::other)?;
+    let mut determinism =
+        opening_determinism(db, &fight, &captured_round).map_err(io::Error::other)?;
+    if let Some(opening_hand) = battle_preview::solve_opening_ai_hand(&fight, &captured_round) {
+        determinism.enqueue_opening_ai_hand(opening_hand);
+    }
     let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,

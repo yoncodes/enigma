@@ -227,6 +227,17 @@ impl BattleRuntime {
                 cards: ai_deck,
             }))
             .map_err(|error| format!("{error:?}"))?;
+        let setup = CardSetup {
+            hand: opening_deal,
+            draw_pile,
+            deck_num,
+        };
+        let opening = if configured_deal {
+            schedule::OpeningSource::Configured(setup)
+        } else {
+            schedule::OpeningSource::Standard(setup)
+        };
+        let (steps, mut visible_cards) = self.build_start_schedule(opening)?;
         if let Some(indices) = self.determinism.take_ai_play_indices() {
             self.managers
                 .execute_card(CardCommand::CommitAiQueueSlots(
@@ -240,17 +251,6 @@ impl BattleRuntime {
                 ))
                 .map_err(|error| format!("{error:?}"))?;
         }
-        let setup = CardSetup {
-            hand: opening_deal,
-            draw_pile,
-            deck_num,
-        };
-        let opening = if configured_deal {
-            schedule::OpeningSource::Configured(setup)
-        } else {
-            schedule::OpeningSource::Standard(setup)
-        };
-        let (steps, mut visible_cards) = self.build_start_schedule(opening)?;
         if configured_deal {
             self.managers
                 .execute_card(CardCommand::PreserveRefillFloor)

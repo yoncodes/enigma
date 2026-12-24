@@ -258,6 +258,30 @@ impl AiHand {
             .compose_adjacent_for(rank_up, |uid| !defeated.contains(&uid))
     }
 
+    pub(super) fn compose(&mut self, rank_up: &HashMap<(i64, i32), i32>) -> Vec<i64> {
+        if !self.managed {
+            return Vec::new();
+        }
+        let committed = &mut self.committed;
+        let consumed = &mut self.consumed;
+        self.deck.compose_adjacent_tracking(
+            rank_up,
+            |_| true,
+            |kept_id, removed_id| {
+                for slot in committed.iter_mut() {
+                    if *slot == Some(removed_id) {
+                        *slot = Some(kept_id);
+                    }
+                }
+                for id in consumed.iter_mut() {
+                    if *id == removed_id {
+                        *id = kept_id;
+                    }
+                }
+            },
+        )
+    }
+
     pub(super) fn refill_one(
         &mut self,
         card: CardInfo,

@@ -268,3 +268,56 @@ fn solves_summoned_defender_cleanup_merge() {
     assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
     assert_eq!(plan.rounds.len(), 2);
 }
+
+#[test]
+fn solves_opening_defender_composition_merge_after_enter_fight_deal() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                skill_group1: vec![10, 11],
+                skill_group2: vec![20, 21],
+                ex_skill: Some(99),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Enterfightdeal, 0, 0)]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 16)]),
+            bare_step(vec![effect(EffectType::Expointchange, -1, 1)]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 16)]),
+        ],
+        ai_use_cards: vec![card(-1, 20)],
+        ..Default::default()
+    };
+    let rounds = vec![round_with_merges(&[], &[], &[], vec![], &[-1], true)];
+
+    let plan = solve(&fight, &start, &rounds).expect("opening composition plan exists");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    let keys = card_keys(&plan.opening_hand);
+    let spec = build_wave_spec(
+        &fight
+            .defender
+            .as_ref()
+            .unwrap()
+            .entitys
+            .iter()
+            .collect::<Vec<_>>(),
+        &[],
+    );
+    let (composed, merges) = compose(&keys, &spec.rank_up, &spec.initial_uids);
+    assert_eq!(merges, vec![-1]);
+    assert_eq!(composed.len(), DEFENDER_HAND_SIZE - 1);
+    let play_idx = plan.opening_play_indices[0].expect("normal play index");
+    assert_eq!(
+        composed[play_idx],
+        CardKey {
+            uid: -1,
+            skill_id: 20
+        }
+    );
+}

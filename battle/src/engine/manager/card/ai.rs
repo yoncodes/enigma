@@ -370,17 +370,14 @@ fn validate_seeded_ai_hand(
                 .cloned()
         })
         .collect::<Option<Vec<_>>>()?;
-    if validated.windows(2).any(|pair| {
-        pair[0].uid == pair[1].uid
-            && pair[0].skill_id == pair[1].skill_id
-            && can_merge(&pair[0], rank_up)
-    }) {
-        return None;
-    }
-    let mut remaining = validated.clone();
+    let mut deck = super::CardDeck::new(validated.clone());
+    deck.compose_adjacent(rank_up);
+    let mut remaining = deck.hand().to_vec();
     for required in required_queue {
         let is_normal = candidates.iter().any(|candidate| {
             candidate.uid == required.uid && candidate.skill_id == required.skill_id
+        }) || rank_up.iter().any(|(&(uid, _), &upgraded)| {
+            Some(uid) == required.uid && Some(upgraded) == required.skill_id
         });
         if !is_normal {
             continue;

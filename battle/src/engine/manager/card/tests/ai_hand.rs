@@ -299,3 +299,60 @@ fn ai_hand_determinism_validates_inputs_and_isolates_attacker_rng() {
         det_attacker_only.card_random_index(1000)
     );
 }
+
+#[test]
+fn opening_ai_hand_allows_seeded_adjacent_merge_and_composes_with_owner_reward() {
+    use crate::engine::{manager::BattleManagers, runtime::determinism::RoundDeterminism};
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                skill_group1: vec![10, 11],
+                skill_group2: vec![20, 21],
+                ex_skill: Some(99),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let required = vec![card(-1, 20)];
+    let seeded = vec![
+        card(-1, 10),
+        card(-1, 10),
+        card(-1, 20),
+        card(-1, 10),
+        card(-1, 20),
+        card(-1, 10),
+        card(-1, 20),
+        card(-1, 10),
+    ];
+    let mut det = RoundDeterminism::with_seed(7);
+    det.enqueue_opening_ai_hand(seeded.clone());
+
+    let dealt = super::ai::deal_opening_ai_hand(&fight, &managers, &required, &mut det);
+    assert_eq!(dealt.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(
+        dealt.iter().map(|c| c.skill_id).collect::<Vec<_>>(),
+        seeded.iter().map(|c| c.skill_id).collect::<Vec<_>>()
+    );
+
+    managers
+        .execute_card(CardCommand::DealAiHand(CardDealAiHand {
+            origin: origin("OpeningAiHand"),
+            cards: dealt,
+        }))
+        .unwrap();
+    let composed = managers
+        .execute_card(CardCommand::ComposeAiHand {
+            origin: origin("OpeningAiHandCompose"),
+        })
+        .unwrap();
+    assert_eq!(composed.composed_owners, vec![-1]);
+    assert_eq!(managers.card.ai_hand_len(), DEFENDER_HAND_SIZE - 1);
+    assert_eq!(managers.card.ai_hand()[0].skill_id, Some(11));
+}

@@ -179,6 +179,121 @@ fn opening_raw_deal_uses_surplus_cards_to_refill_composed_slots() {
 }
 
 #[test]
+fn opening_ai_hand_compose_emits_bare_ex_point_after_opening_deal_and_before_final_deck_count() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![100, 101],
+                skill_group2: vec![200, 201],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                skill_group1: vec![300, 301],
+                skill_group2: vec![400, 401],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "OpeningAiHand"),
+                },
+                cards: vec![
+                    card(-1, 300),
+                    card(-1, 300),
+                    card(-1, 400),
+                    card(-1, 300),
+                    card(-1, 400),
+                    card(-1, 300),
+                    card(-1, 400),
+                    card(-1, 300),
+                ],
+            },
+        ))
+        .unwrap();
+
+    let (result, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: vec![card(10, 100), card(10, 200), card(10, 100), card(10, 200)],
+            draw_pile: Vec::new(),
+            deck_num: 16,
+        },
+        4,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-1), 1);
+    assert_eq!(
+        managers.card.ai_hand_len(),
+        crate::engine::manager::card::DEFENDER_HAND_SIZE - 1
+    );
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let enter_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect
+                .iter()
+                .any(|e| e.effect_type == Some(EffectType::Enterfightdeal as i32))
+        })
+        .expect("ENTERFIGHTDEAL step");
+    let ex_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|e| {
+                e.effect_type == Some(EffectType::Expointchange as i32)
+                    && e.target_id == Some(-1)
+                    && e.effect_num == Some(1)
+            })
+        })
+        .expect("opening defender EXPOINTCHANGE step");
+    let final_deck_idx = steps
+        .iter()
+        .rposition(|step| {
+            step.act_effect
+                .iter()
+                .any(|e| e.effect_type == Some(EffectType::Carddecknum as i32))
+        })
+        .expect("final CARDDECKNUM step");
+    assert!(enter_idx < ex_idx && ex_idx < final_deck_idx);
+}
+
+#[test]
 fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
     init_config();
     let fight = Fight {

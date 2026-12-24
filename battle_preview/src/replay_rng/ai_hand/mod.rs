@@ -50,6 +50,53 @@ struct WaveSpec {
     all_uids: HashSet<i64>,
 }
 
+pub fn solve_opening_only(fight: &Fight, start_round: &FightRound) -> Option<Vec<CardInfo>> {
+    let initial_defenders: Vec<&FightEntityInfo> = fight
+        .defender
+        .iter()
+        .flat_map(|team| &team.entitys)
+        .collect();
+    if initial_defenders.is_empty() {
+        return None;
+    }
+    let spec = build_wave_spec(&initial_defenders, &[]);
+    if spec.initial_pool.is_empty() {
+        return None;
+    }
+    let opening_merges = observe_opening_merges(&start_round.fight_step, &spec.initial_uids);
+    if opening_merges.is_empty() {
+        return None;
+    }
+    let start_ai = card_keys(&start_round.ai_use_cards);
+    let mut start_need: HashMap<CardKey, usize> = HashMap::new();
+    for &key in &start_ai {
+        if !spec.ultimates.contains(&key)
+            && (spec.initial_pool.contains(&key)
+                || spec
+                    .rank_up
+                    .iter()
+                    .any(|(&base, &upgraded)| base.uid == key.uid && upgraded == key.skill_id))
+        {
+            *start_need.entry(key).or_default() += 1;
+        }
+    }
+    let mut current = Vec::with_capacity(DEFENDER_HAND_SIZE);
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    gen_merging_opening(
+        &spec,
+        &opening_merges,
+        &start_need,
+        &mut current,
+        &mut out,
+        &mut seen,
+        1,
+    );
+    out.into_iter()
+        .next()
+        .map(|hand| hand.into_iter().map(card_info).collect())
+}
+
 pub fn solve(
     fight: &Fight,
     start_round: &FightRound,
@@ -82,6 +129,7 @@ pub fn solve(
     if spec.initial_pool.is_empty() {
         return None;
     }
+    let opening_merges = observe_opening_merges(&start_round.fight_step, &spec.initial_uids);
     let start_ai = card_keys(&start_round.ai_use_cards);
     let mut round_targets = Vec::with_capacity(wave_rounds.len());
     let mut prev_ai = start_ai;
@@ -111,7 +159,36 @@ pub fn solve(
         });
         prev_ai = next_ai;
     }
-    solve_wave(&spec, &round_targets)
+    solve_wave(&spec, &opening_merges, &round_targets)
+}
+
+fn observe_opening_merges(steps: &[FightStep], def_uids: &HashSet<i64>) -> Vec<i64> {
+    let mut seen_enter_fight_deal = false;
+    let mut merges = Vec::new();
+    for step in steps {
+        if step
+            .act_effect
+            .iter()
+            .any(|effect| effect.effect_type == Some(EffectType::Enterfightdeal as i32))
+        {
+            seen_enter_fight_deal = true;
+            continue;
+        }
+        if !seen_enter_fight_deal || !is_bare_effect_step(step) || step.act_effect.is_empty() {
+            continue;
+        }
+        let gains: Option<Vec<(i64, usize)>> = step
+            .act_effect
+            .iter()
+            .map(|effect| is_bare_ex_point_gain(effect, def_uids))
+            .collect();
+        if let Some(gains) = gains {
+            for (owner_uid, count) in gains {
+                merges.extend(std::iter::repeat_n(owner_uid, count));
+            }
+        }
+    }
+    merges
 }
 
 fn collect_summoned_defenders<'a>(steps: &'a [FightStep], out: &mut Vec<&'a FightEntityInfo>) {
@@ -566,11 +643,19 @@ fn can_satisfy_next_round_merges(
         .any(|chosen| simulate_cleanup_and_sre1(spec, hand, chosen, next, alive_now).is_some())
 }
 
-fn solve_wave(spec: &WaveSpec, rounds: &[RoundTarget]) -> Option<AiHandReplayPlan> {
-    let candidates = opening_candidates(spec, &rounds[0]);
+fn solve_wave(
+    spec: &WaveSpec,
+    opening_merges: &[i64],
+    rounds: &[RoundTarget],
+) -> Option<AiHandReplayPlan> {
+    let candidates = opening_candidates(spec, opening_merges, &rounds[0]);
     for opening in candidates.into_iter().take(MAX_OPENING_ATTEMPTS) {
+        let (composed_opening, merges) = compose(&opening, &spec.rank_up, &spec.initial_uids);
+        if merges != opening_merges {
+            continue;
+        }
         if let Some((opening_indices, round_plans)) =
-            solve_from_round(spec, rounds, 0, &opening, &spec.initial_uids)
+            solve_from_round(spec, rounds, 0, &composed_opening, &spec.initial_uids)
         {
             return Some(AiHandReplayPlan {
                 opening_hand: opening.into_iter().map(card_info).collect(),
@@ -833,15 +918,39 @@ fn satisfies_counts(hand: &[CardKey], need: &HashMap<CardKey, usize>) -> bool {
         .all(|(key, &required)| hand.iter().filter(|&card| card == key).count() >= required)
 }
 
-fn opening_candidates(spec: &WaveSpec, first_round: &RoundTarget) -> Vec<Vec<CardKey>> {
+fn opening_candidates(
+    spec: &WaveSpec,
+    opening_merges: &[i64],
+    first_round: &RoundTarget,
+) -> Vec<Vec<CardKey>> {
     let mut start_need: HashMap<CardKey, usize> = HashMap::new();
     for &key in &first_round.played {
-        if !spec.ultimates.contains(&key) && spec.initial_pool.contains(&key) {
+        if !spec.ultimates.contains(&key)
+            && (spec.initial_pool.contains(&key)
+                || spec
+                    .rank_up
+                    .iter()
+                    .any(|(&base, &upgraded)| base.uid == key.uid && upgraded == key.skill_id))
+        {
             *start_need.entry(key).or_default() += 1;
         }
     }
     let mut out = Vec::new();
     let mut seen = HashSet::new();
+
+    if !opening_merges.is_empty() {
+        let mut current = Vec::with_capacity(DEFENDER_HAND_SIZE);
+        gen_merging_opening(
+            spec,
+            opening_merges,
+            &start_need,
+            &mut current,
+            &mut out,
+            &mut seen,
+            MAX_OPENING_ATTEMPTS,
+        );
+        return out;
+    }
 
     // Strategy 1: explicit sandwiches (X, played, X) for observed R1 sre1 merges.
     if !first_round.sre1_merges.is_empty() && !start_need.is_empty() {
@@ -963,6 +1072,63 @@ fn gen_opening(
         if missing < remaining_slots {
             gen_opening(spec, need, hand, out, seen, limit);
         }
+        hand.pop();
+        if out.len() >= limit {
+            return;
+        }
+    }
+}
+
+fn gen_merging_opening(
+    spec: &WaveSpec,
+    target_merges: &[i64],
+    need: &HashMap<CardKey, usize>,
+    hand: &mut Vec<CardKey>,
+    out: &mut Vec<Vec<CardKey>>,
+    seen: &mut HashSet<Vec<CardKey>>,
+    limit: usize,
+) {
+    if out.len() >= limit {
+        return;
+    }
+    let (composed, merges) = compose(hand, &spec.rank_up, &spec.initial_uids);
+    if merges.len() > target_merges.len() || target_merges[..merges.len()] != merges[..] {
+        return;
+    }
+    if hand.len() == DEFENDER_HAND_SIZE {
+        if merges == target_merges && satisfies_counts(&composed, need) && seen.insert(hand.clone())
+        {
+            out.push(hand.clone());
+        }
+        return;
+    }
+    let remaining_slots = DEFENDER_HAND_SIZE - hand.len();
+    let needed_merges = target_merges.len() - merges.len();
+    if remaining_slots < needed_merges {
+        return;
+    }
+    let next_merge_owner = target_merges.get(merges.len()).copied();
+    let mut ordered = spec.initial_pool.clone();
+    ordered.sort_by_key(|&card| {
+        let mut score = 0_i32;
+        if let Some(owner) = next_merge_owner
+            && card.uid == owner
+            && spec.rank_up.contains_key(&card)
+        {
+            if hand.last() == Some(&card) {
+                score -= 10;
+            } else {
+                score -= 5;
+            }
+        }
+        if need.contains_key(&card) {
+            score -= 2;
+        }
+        score
+    });
+    for card in ordered {
+        hand.push(card);
+        gen_merging_opening(spec, target_merges, need, hand, out, seen, limit);
         hand.pop();
         if out.len() >= limit {
             return;

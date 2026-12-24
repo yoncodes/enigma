@@ -76,6 +76,7 @@ pub(super) fn project_card(
         | CardChangeKind::AiQueueHeadConsumed
         | CardChangeKind::AiCastRecorded
         | CardChangeKind::AiHandDealt
+        | CardChangeKind::AiHandComposed
         | CardChangeKind::AiQueueSlotsCommitted
         | CardChangeKind::AiPlayedCardsSettled
         | CardChangeKind::AiHandRefilled => Vec::new(),

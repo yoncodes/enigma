@@ -24,7 +24,7 @@ pub use output::{reply_output_path, take_output_dir, terminal_output_path};
 pub use protocol::take_wire_schema;
 pub use replay_rng::{
     AiHandReplayPlan, opening_determinism, seed_action_determinism, seed_round_determinism,
-    solve_ai_hand,
+    solve_ai_hand, solve_opening_ai_hand,
 };
 
 #[cfg(test)]
