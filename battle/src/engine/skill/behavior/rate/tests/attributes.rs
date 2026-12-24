@@ -137,7 +137,7 @@ fn critical_penetration_follows_the_resolved_modifier_recipient() {
                 },
             },
             &mut RoundDeterminism::default(),
-            None,
+            PassiveHitScope::default(),
         );
         assert_eq!(modifiers.caster_penetration, caster_penetration);
         let attack_penetration = modifiers

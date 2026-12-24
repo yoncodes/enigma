@@ -37,6 +37,8 @@ fn afflatus_target_codes_select_matching_allies() {
 
 #[test]
 fn overlapping_enemy_codes_keep_their_exact_rules() {
+    assert_eq!(target_rule(204), Some(TargetRule::AttackTargets));
+    assert_eq!(target_rule(205), Some(TargetRule::Runtime));
     assert_eq!(target_rule(210), Some(TargetRule::LowestHpPercentageEnemy));
     assert_eq!(target_rule(221), Some(TargetRule::PriorityBossEnemy));
     assert_eq!(target_rule(231), Some(TargetRule::BurnPriorityEnemy));

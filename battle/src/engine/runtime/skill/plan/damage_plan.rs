@@ -155,7 +155,7 @@ pub(in super::super) fn damage_ops(
         execution.context.extra_skill_kind,
     );
     let inherent_assassinate = execution.context.active_skill_assassinate;
-    for (index, target_uid) in targets.into_iter().enumerate() {
+    for (index, &target_uid) in targets.iter().enumerate() {
         if !crate::engine::skill::buff_act::dodge_spec_skill::ignored(managers, source_uid)
             && let Some(feature) = crate::engine::skill::buff_act::dodge_spec_skill::avoidance(
                 managers,
@@ -215,7 +215,10 @@ pub(in super::super) fn damage_ops(
                 context: target_context,
             },
             determinism,
-            execution.opening_target_buffs.as_ref(),
+            rate::PassiveHitScope {
+                active_attack_targets: &targets,
+                opening_target_buffs: execution.opening_target_buffs.as_ref(),
+            },
         );
         // Linked hits are owned by their credited source. Keep the triggering action's shared
         // source lane, but do not leak modifiers that the target applies to that action's actor.

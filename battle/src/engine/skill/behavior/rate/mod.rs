@@ -390,11 +390,17 @@ enum ModifierRoute {
     InjuryOpening,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PassiveHitScope<'a> {
+    pub(crate) active_attack_targets: &'a [i64],
+    pub(crate) opening_target_buffs: Option<&'a OpeningTargetBuffs>,
+}
+
 #[derive(Clone, Copy)]
 struct ModifierOwner<'a> {
     uid: i64,
     skill_id: i32,
-    opening_target_buffs: Option<&'a OpeningTargetBuffs>,
+    hit_scope: PassiveHitScope<'a>,
 }
 
 pub fn emit(

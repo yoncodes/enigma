@@ -613,7 +613,7 @@ impl Handler {
                             context: target_context,
                         },
                         context.determinism,
-                        None,
+                        crate::engine::skill::behavior::rate::PassiveHitScope::default(),
                     );
                     let incoming_modifiers =
                         crate::engine::skill::behavior::rate::incoming_target_attack_modifiers(

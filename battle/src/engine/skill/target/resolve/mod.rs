@@ -335,7 +335,7 @@ impl TargetResolver {
                 .filter(|entity| entity.has_career(career))
                 .map(|entity| entity.uid)
                 .collect(),
-            TargetRule::Runtime => runtime_target(context),
+            TargetRule::AttackTargets | TargetRule::Runtime => runtime_target(context),
             TargetRule::SelectedTarget => selected_target(pool, source_uid, context),
             TargetRule::SynchronizationTarget => runtime_target(context),
             TargetRule::SingleOrRandomEnemy => {
@@ -561,7 +561,7 @@ pub(crate) use rule::prefers_random_ai_target;
 use rule::target_rule;
 pub use rule::targets_enemy;
 pub(crate) use rule::{is_burn_priority_enemy, is_random_ally_by_rng, is_random_enemy_by_rng};
-pub(crate) use rule::{uses_ally_aim_roll, uses_rng};
+pub(crate) use rule::{uses_active_attack_targets, uses_ally_aim_roll, uses_rng};
 pub(crate) use taunt::confused_target;
 pub(crate) use taunt::preserves_selected_frame_target;
 use taunt::prioritize_provoked_target;

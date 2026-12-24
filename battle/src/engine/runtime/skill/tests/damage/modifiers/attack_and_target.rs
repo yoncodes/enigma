@@ -812,3 +812,196 @@ fn source_targeted_runtime_condition_attr_fix_uses_primary_target_across_mass_hi
     // the debuffed hit target (-1), leaving the clean secondary target (-2) at base 1000.
     assert_eq!(run(30211), vec![(-1, 1_180), (-2, 1_000)]);
 }
+
+#[test]
+fn source_targeted_runtime_condition_attr_fix_checks_every_active_attack_target() {
+    crate::test_support::init_config();
+    const SKILL_ID: i32 = 999_999_012;
+    let run = |passive_skill: i32, debuffed_uids: &[i64]| {
+        let defender = |uid: i64| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(2),
+            current_hp: Some(10_000),
+            attr: Some(HeroAttribute {
+                hp: Some(10_000),
+                ..Default::default()
+            }),
+            buffs: if debuffed_uids.contains(&uid) {
+                vec![BuffInfo {
+                    uid: Some(100 - uid),
+                    buff_id: Some(30620111),
+                    from_uid: Some(10),
+                    layer: Some(1),
+                    ..Default::default()
+                }]
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![passive_skill],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![defender(-1), defender(-2), defender(-3)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        catalog.insert_damage_rate(SKILL_ID, 1_000);
+        catalog.insert_logic_target(SKILL_ID, 201);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: SKILL_ID,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let mut execution = SkillExecution::new(TargetContext {
+            runtime_target_uid: -1,
+            active_skill_id: SKILL_ID,
+            active_skill_source_uid: 10,
+            active_skill_is_attack: true,
+            ..Default::default()
+        });
+        execution.configured_targets = Some(vec![-1, -2]);
+        let damage = plan::damage_ops(
+            &invocation,
+            &managers,
+            &pool,
+            &catalog,
+            SKILL_ID,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+        )
+        .unwrap();
+        damage
+            .damage
+            .into_iter()
+            .filter_map(|command| match command {
+                HpCommand::Damage(hit) => Some((hit.target_uid, hit.amount)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // Primary target (-1) clean, secondary active target (-2) debuffed:
+    // 71005 (behaviorTarget=103) grants +30% across both hits; 30211 (behaviorTarget=999) only -2.
+    assert_eq!(run(71005, &[-2]), vec![(-1, 1_300), (-2, 1_300)]);
+    assert_eq!(run(30211, &[-2]), vec![(-1, 1_000), (-2, 1_180)]);
+    // Both active targets debuffed: 71005 grants +30% once (no double-count).
+    assert_eq!(run(71005, &[-1, -2]), vec![(-1, 1_300), (-2, 1_300)]);
+    // Only untargeted 3rd enemy (-3) debuffed: active targets [-1, -2] are clean -> base 1000.
+    assert_eq!(run(71005, &[-3]), vec![(-1, 1_000), (-2, 1_000)]);
+}
+
+#[test]
+fn main_target_condition_205_stays_pinned_to_primary_target_unlike_attack_targets_204() {
+    crate::test_support::init_config();
+    const SKILL_ID: i32 = 999_999_013;
+    let run = |frozen_uids: &[i64]| {
+        let defender = |uid: i64| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(2),
+            current_hp: Some(10_000),
+            attr: Some(HeroAttribute {
+                hp: Some(10_000),
+                ..Default::default()
+            }),
+            buffs: if frozen_uids.contains(&uid) {
+                vec![BuffInfo {
+                    uid: Some(200 - uid),
+                    buff_id: Some(4004),
+                    from_uid: Some(10),
+                    layer: Some(1),
+                    ..Default::default()
+                }]
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![6190115],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![defender(-1), defender(-2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        catalog.insert_damage_rate(SKILL_ID, 1_000);
+        catalog.insert_logic_target(SKILL_ID, 201);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: SKILL_ID,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let mut execution = SkillExecution::new(TargetContext {
+            runtime_target_uid: -1,
+            active_skill_id: SKILL_ID,
+            active_skill_source_uid: 10,
+            active_skill_is_attack: true,
+            ..Default::default()
+        });
+        execution.configured_targets = Some(vec![-1, -2]);
+        let damage = plan::damage_ops(
+            &invocation,
+            &managers,
+            &pool,
+            &catalog,
+            SKILL_ID,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+        )
+        .unwrap();
+        damage
+            .damage
+            .into_iter()
+            .filter_map(|command| match command {
+                HpCommand::Damage(hit) => Some((hit.target_uid, hit.amount)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // 6190115 (conditionTarget=205, behaviorTarget=103): "if the main target is in [Freeze],
+    // DMG Dealt +30% for the attack". Triggers when primary (-1) is frozen, NOT when only
+    // secondary (-2) is frozen.
+    assert_eq!(run(&[-1]), vec![(-1, 1_300), (-2, 1_300)]);
+    assert_eq!(run(&[-2]), vec![(-1, 1_000), (-2, 1_000)]);
+}

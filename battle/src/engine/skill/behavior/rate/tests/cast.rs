@@ -55,7 +55,7 @@ fn stronger_afflatus_bonus_applies_to_each_eligible_hit() {
                 },
             },
             &mut RoundDeterminism::default(),
-            None,
+            PassiveHitScope::default(),
         );
         assert_eq!(modifiers.career_ratio_bonus, bonus);
     }
