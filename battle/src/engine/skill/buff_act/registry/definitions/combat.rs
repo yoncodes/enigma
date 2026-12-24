@@ -420,7 +420,9 @@ buff_act_definitions! {
             buff_act::add_sp_temp_card::subscriber_rule_ops(context.managers, context.subscriber, context.event?, reserve_id)
         },
         supports: |_| true, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(815, "AddSpTempCard"), &[EffectType::None as i32]));
-    (820, "AttrFromEntity") => AttrFromEntity, effect_time_subscription: false, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(820, "AttrFromEntity"), &[EffectType::Attr as i32]));
+    (820, "AttrFromEntity") => AttrFromEntity, effect_time_subscription: false,
+        non_attack_duration: (buff_act::effect_time::AFTER_HIT_DURATION, AfterHit),
+        state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(820, "AttrFromEntity"), &[EffectType::Attr as i32]));
     (1152, "AttrFromEntityNoLayer") => AttrFromEntityNoLayer, effect_time_subscription: false,
         supports: buff_act::attr_from_entity_no_layer::supports, state_consumer: true,
         initial_state: SourceAttackAttribute,
