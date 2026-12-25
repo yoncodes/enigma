@@ -146,6 +146,10 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
         0,
         EventKind::TargetAttacked
     ));
+    assert_eq!(
+        definition.runtime.schedule.publication,
+        crate::engine::event::subscription::PublicationPhase::BeforePublish
+    );
     assert!(!subscribes_to_event(
         1158,
         "HedoneHurtCounter",

@@ -696,3 +696,175 @@ fn action_start_60033_uses_hp_after_own_loss_and_before_later_reaction() {
     // Case C (delta == 0 guard): 10000 -> 9500 (5% missing -> +0% = 1000), then 9002 drops to 8550 (14.5% missing) -> stays 1000.
     assert_eq!(run_case(10_000), 1_000);
 }
+
+#[test]
+fn hedone_1158_records_active_direct_hit_before_after_damage_60332_reads_counter() {
+    use crate::engine::{
+        manager::hedone_counter::{HedoneCounterCommand, HedoneCounterRecord},
+        skill::{
+            action::SkillTarget,
+            condition::parse_conditions,
+            effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectSlot},
+            rule::route::ConditionRoute,
+            target::TargetRequest,
+        },
+    };
+    use sonettobuf::BuffActInfo;
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    defense: Some(0),
+                    mdefense: Some(0),
+                    technic: Some(0),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1070),
+                    buff_id: Some(31560101),
+                    from_uid: Some(10),
+                    act_info: vec![BuffActInfo {
+                        act_id: Some(1158),
+                        param: vec![0],
+                        str_param: Some(String::new()),
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    defense: Some(0),
+                    mdefense: Some(0),
+                    technic: Some(0),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(2000),
+                    buff_id: Some(31560121),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    let mut after_damage = SkillEffectSlot::new(
+        ParsedBehavior::new(60332, "HedoneHurt", vec![1_000]),
+        TargetRequest {
+            code: 233,
+            raw: Vec::new(),
+        },
+    );
+    after_damage.condition_target = TargetRequest {
+        code: 103,
+        raw: Vec::new(),
+    };
+    after_damage.conditions = parse_conditions(db, "2081");
+    after_damage.compiled_route =
+        ConditionRoute::compile(&after_damage.conditions, Default::default());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9500,
+        slots: vec![after_damage],
+    });
+    catalog.insert_damage_rate(9500, 1_000);
+    catalog.insert_logic_target(9500, 1);
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    // Seed 500 prior stored damage; the 1000 direct hit on a Seared target adds 10% + 10% = 200.
+    managers
+        .hedone_counter
+        .execute(HedoneCounterCommand::Record(HedoneCounterRecord {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(1158, "HedoneHurtCounter"),
+            },
+            buff_uid: 1070,
+            visible: 0,
+            amount: 500,
+        }))
+        .unwrap();
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 9500,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.phase = Some(SkillPhase::Immediate);
+    invocation.mode = SkillExecutionMode::Active;
+
+    let frames = vec![SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 9500,
+            card_index: 1,
+        },
+        trigger: FrameTrigger::Active,
+        items: Vec::new(),
+    }];
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Skill(invocation),
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: Some(vec![0]),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
+
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    let origin_damage = result
+        .outcomes
+        .iter()
+        .find_map(|outcome| match outcome {
+            RuleOutcome::Hp(hit)
+                if hit.changes.target_uid == -1 && hit.changes.origin.key.opcode == 60332 =>
+            {
+                hit.changes.hp.map(|hp| -hp.delta)
+            }
+            _ => None,
+        })
+        .expect("missing 60332 HedoneHurt OriginDamage outcome");
+    assert_eq!(origin_damage, 700);
+}

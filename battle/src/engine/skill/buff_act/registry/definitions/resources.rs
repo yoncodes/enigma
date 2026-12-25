@@ -125,6 +125,7 @@ buff_act_definitions! {
         events: [EventKind::TargetAttacked],
         setup: [EnterBattleStatic(0), AfterRoundStart(1)],
         side_subscriber_setup: [EnterBattleStatic(0), AfterRoundStart(1)],
+        publication: BeforePublish,
         fallible_scoped_runtime: buff_act::hedone_hurt_counter::scoped_rule_ops,
         setup_handler: |context| buff_act::hedone_hurt_counter::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: buff_act::hedone_hurt_counter::supports,
