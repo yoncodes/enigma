@@ -158,15 +158,29 @@ impl RuleOutcome {
     }
 
     pub(crate) fn applied_damage(&self) -> i32 {
+        let primary_damage = |execution: &HpExecution| {
+            let damage_from = execution
+                .changes
+                .damage
+                .as_ref()
+                .map(|damage| damage.hurt.damage_from)
+                .or_else(|| {
+                    execution
+                        .changes
+                        .hp
+                        .as_ref()
+                        .and_then(|hp| hp.hurt)
+                        .map(|hurt| hurt.damage_from)
+                });
+            if damage_from == Some(crate::engine::manager::hp::HurtDamageFromType::AbsorbHurt) {
+                0
+            } else {
+                execution.changes.applied_damage()
+            }
+        };
         match self {
-            Self::Hp(execution) => execution
-                .parts()
-                .map(|hit| hit.changes.applied_damage())
-                .sum(),
-            Self::HpBatch(changes) => changes
-                .iter()
-                .map(|execution| execution.changes.applied_damage())
-                .sum(),
+            Self::Hp(execution) => primary_damage(execution),
+            Self::HpBatch(changes) => changes.iter().map(primary_damage).sum(),
             _ => 0,
         }
     }
