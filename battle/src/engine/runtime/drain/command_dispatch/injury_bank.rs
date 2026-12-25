@@ -223,6 +223,9 @@ pub(super) fn try_commit(
                     hp_lost,
                 )?;
             }
+            if let Some(leech) = hp_changes::leech(part) {
+                push_change(&mut result.frames, frame_path, leech);
+            }
         }
         for event in execution.post_injury_bank_events() {
             bus.push(event);

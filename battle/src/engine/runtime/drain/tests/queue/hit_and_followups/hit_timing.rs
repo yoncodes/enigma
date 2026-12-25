@@ -785,3 +785,146 @@ fn condition_1_life_less_removes_lock_hp_between_active_hit_and_linked_damage() 
     assert!(managers.buff.snapshot(-1, 50).is_none());
     assert_eq!(managers.hp.current(-1), 3_500);
 }
+
+#[test]
+fn hit_leech_bloodlust_is_recorded_after_after_each_hit_reactions() {
+    use crate::engine::manager::hp::{
+        DamageEffectKind, HpCommand, HpDamage, HpLeech, HurtDamageFromType, HurtInfoData,
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(5_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(6_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![117371050],
+                buffs: vec![BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(117371050),
+                    from_uid: Some(-1),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Skill,
+        key: DefinitionKey::new(1, "SkillDamage"),
+    };
+    let frames = vec![SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 104331231,
+            card_index: 1,
+        },
+        trigger: FrameTrigger::Active,
+        items: Vec::new(),
+    }];
+    let hit = HpCommand::Damage(HpDamage {
+        origin,
+        source_uid: 10,
+        target_uid: -1,
+        amount: 2_000,
+        config_effect: -1,
+        effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
+        assassinate: false,
+        ignore_riposte: false,
+        leech: Some(HpLeech {
+            rate: 300,
+            efficacy: 1_000,
+            hit_amount: 2_000,
+        }),
+        hurt: HurtInfoData {
+            from_uid: 10,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 104331231,
+            skill_id: 104331231,
+            damage_from: HurtDamageFromType::Skill,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        },
+    });
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Command(BattleCommand::HpBatch(vec![hit])),
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: Some(vec![0]),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
+
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    use crate::engine::runtime::record::FrameItem;
+    let labels: Vec<&str> = result.frames[0]
+        .items
+        .iter()
+        .map(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Hp(hp) if hp.hp.is_some_and(|delta| delta.delta < 0) => "DAMAGE",
+                BattleChange::Hp(hp) if hp.hp.is_some_and(|delta| delta.delta > 0) => "BLOODLUST",
+                _ => "OTHER",
+            },
+            FrameItem::Child(child)
+                if matches!(
+                    child.owner,
+                    FrameOwner::Skill {
+                        skill_id: 117371050,
+                        ..
+                    }
+                ) =>
+            {
+                "AFTER_EACH_HIT"
+            }
+            _ => "OTHER",
+        })
+        .collect();
+    assert_eq!(labels, vec!["DAMAGE", "AFTER_EACH_HIT", "BLOODLUST"]);
+}

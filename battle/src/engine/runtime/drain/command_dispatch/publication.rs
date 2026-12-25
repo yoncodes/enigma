@@ -360,6 +360,10 @@ fn record_hp_executions(
                     hp_lost,
                 )?;
             }
+            if let Some(leech) = crate::engine::runtime::executor::outcome::hp_changes::leech(part)
+            {
+                push_change(&mut result.frames, frame_path, leech);
+            }
         }
     }
     Ok(())
