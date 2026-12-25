@@ -1429,3 +1429,96 @@ fn twins_battle_rule_unlocks_the_precast_card_after_two_round_starts() {
         card.skill_id == Some(31446013) && card.uid == Some(0) && card.temp_card == Some(true)
     }));
 }
+
+#[test]
+fn opening_round_start_card_precedes_card_setup() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                skill_group1: vec![31160111, 31160112, 31160113],
+                skill_group2: vec![31160121, 31160122, 31160123],
+                passive_skill: vec![31160141, 370002010],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hand_rank_choices([
+        crate::engine::runtime::determinism::HandRankChoice {
+            opcode: 50011,
+            owner_uid: 10,
+            hand_index: 0,
+        },
+    ]);
+
+    let result = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                hero_id: Some(3116),
+                skill_id: Some(31160121),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 1,
+        },
+        1,
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&result.0.frames).unwrap();
+    let mut flat = Vec::new();
+    fn collect(step: &sonettobuf::FightStep, out: &mut Vec<i32>) {
+        for effect in &step.act_effect {
+            if let Some(effect_type) = effect.effect_type {
+                out.push(effect_type);
+            }
+            if let Some(child) = &effect.fight_step {
+                collect(child, out);
+            }
+        }
+    }
+    for step in &steps {
+        collect(step, &mut flat);
+    }
+    let add_hand = flat
+        .iter()
+        .position(|&effect_type| {
+            effect_type == sonettobuf::effect_type_enum::EffectType::Addhandcard as i32
+        })
+        .expect("950 adds rank-1 Hiss! at RoundStartCard");
+    let level_change = flat
+        .iter()
+        .position(|&effect_type| {
+            effect_type == sonettobuf::effect_type_enum::EffectType::Cardlevelchange as i32
+        })
+        .unwrap_or_else(|| panic!("370002010 upgrades a hand card at CardSetup; flat={flat:?}"));
+    assert!(add_hand < level_change);
+}
