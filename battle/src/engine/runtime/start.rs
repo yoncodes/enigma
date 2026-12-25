@@ -188,12 +188,6 @@ impl BattleRuntime {
                 (player_deck.clone(), false)
             }
         };
-        self.determinism
-            .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
-                self.managers.catalog(),
-                &self.fight,
-                self.wire.version,
-            )?);
         let draw_pile = crate::engine::manager::card::start::configured_draw_bag(
             self.managers.catalog(),
             &self.fight,
@@ -238,6 +232,12 @@ impl BattleRuntime {
             schedule::OpeningSource::Standard(setup)
         };
         let (steps, mut visible_cards) = self.build_start_schedule(opening)?;
+        self.determinism
+            .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
+                self.managers.catalog(),
+                &self.fight,
+                self.wire.version,
+            )?);
         if let Some(indices) = self.determinism.take_ai_play_indices() {
             self.managers
                 .execute_card(CardCommand::CommitAiQueueSlots(

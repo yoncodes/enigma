@@ -92,6 +92,13 @@ impl GameDB {
         self.episodes_in_chapter_kind(ChapterKind::Tutorial)
     }
 
+    pub fn is_tutorial_episode(&self, episode_id: i32) -> bool {
+        self.episode
+            .get(episode_id)
+            .and_then(|episode| self.chapter.get(episode.chapter_id))
+            .is_some_and(|chapter| chapter.r#type == ChapterKind::Tutorial as i32)
+    }
+
     pub fn chapter_family_ids(&self, chapter_id: i32) -> Option<Vec<i32>> {
         let chapter = self.chapter.get(chapter_id)?;
         Some(

@@ -626,3 +626,320 @@ async fn battleless_abort_keeps_zero_star_without_consuming_cost() {
             .unwrap();
     assert_eq!(stamina_after_abort, 50);
 }
+
+#[tokio::test]
+async fn prologue_first_fight_defers_refill_and_transitions_to_second_fight() {
+    use crate::{
+        handlers::{
+            dungeon::{on_begin_round, on_fight_end_fight, on_start_dungeon},
+            guide::on_finish_guide,
+            story::on_update_story,
+        },
+        net::{
+            app::AppState, context::ConnectionContext, outbound::CommandPacket,
+            packet::ClientPacket,
+        },
+        player::{Player, PlayerState},
+    };
+    use prost::Message;
+    use sonettobuf::{
+        BeginRoundOper, BeginRoundReply, BeginRoundRequest, CmdId, EndDungeonPush, EndFightPush,
+        EndFightRequest, FightGroup, FinishGuideRequest, StartDungeonReply, StartDungeonRequest,
+        StoryFinishPush, UpdateGuidePush, UpdateStoryRequest,
+    };
+    use tokio::sync::mpsc;
+
+    let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("data/excel2json");
+    let _ = config::init(data_dir.to_str().unwrap());
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    let player_id = 31;
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (?, 'prologue-flow', 0, 0)",
+    )
+    .bind(player_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    database::db::starter_data::load_all_starter_data(&pool, player_id)
+        .await
+        .unwrap();
+
+    let state = Box::leak(Box::new(AppState::new(pool, configs::get())));
+    let (outbound, mut packets) = mpsc::channel(128);
+    let mut ctx = ConnectionContext::new(outbound, state);
+    ctx.player = Some(Player::new(player_id, PlayerState::new(player_id, 0)));
+
+    let mut seq = 1i32;
+    let mut next_packet = |cmd_id: CmdId, data: Vec<u8>| {
+        let packet = ClientPacket {
+            sequence: seq,
+            cmd_id: cmd_id as i16,
+            up_tag: seq as u8,
+            data,
+        };
+        seq += 1;
+        packet
+    };
+
+    // 1. Start ep=10001 (chapter 301).
+    let mut start1_bytes = Vec::new();
+    StartDungeonRequest {
+        chapter_id: Some(301),
+        episode_id: Some(10001),
+        fight_group: Some(FightGroup::default()),
+        multiplication: Some(1),
+        ..Default::default()
+    }
+    .encode(&mut start1_bytes)
+    .unwrap();
+    on_start_dungeon(&mut ctx, next_packet(CmdId::StartDungeonCmd, start1_bytes))
+        .await
+        .unwrap();
+
+    let mut start1_reply = None;
+    while let Ok(packet) = packets.try_recv() {
+        if let CommandPacket::Reply {
+            cmd_id: CmdId::StartDungeonCmd,
+            body,
+            ..
+        } = packet
+        {
+            start1_reply = Some(StartDungeonReply::decode(&*body).unwrap());
+        }
+    }
+    let start1_reply = start1_reply.expect("ep 10001 StartDungeonReply");
+    assert_eq!(
+        start1_reply.round.as_ref().unwrap().team_a_cards1.len(),
+        5,
+        "ep 10001 opening hand should have 5 configured cards"
+    );
+
+    // 2. Round 1 of ep=10001: play cards 5 and 4 targeting Drummer (-3).
+    let mut r1_bytes = Vec::new();
+    BeginRoundRequest {
+        opers: vec![
+            BeginRoundOper {
+                oper_type: Some(2),
+                param1: Some(5),
+                to_id: Some(-3),
+                ..Default::default()
+            },
+            BeginRoundOper {
+                oper_type: Some(2),
+                param1: Some(4),
+                to_id: Some(-3),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+    .encode(&mut r1_bytes)
+    .unwrap();
+    on_begin_round(&mut ctx, next_packet(CmdId::BeginRoundCmd, r1_bytes))
+        .await
+        .unwrap();
+
+    let mut r1_reply = None;
+    while let Ok(packet) = packets.try_recv() {
+        if let CommandPacket::Reply {
+            cmd_id: CmdId::BeginRoundCmd,
+            body,
+            ..
+        } = packet
+        {
+            r1_reply = Some(BeginRoundReply::decode(&*body).unwrap());
+        }
+    }
+    let r1_round = r1_reply
+        .expect("ep 10001 R1 reply")
+        .round
+        .expect("ep 10001 R1 round");
+    assert!(
+        r1_round.before_cards2.is_empty() && r1_round.team_a_cards2.is_empty(),
+        "ep 10001 R1 must defer post-action refill out of DEALCARD2"
+    );
+    assert_eq!(r1_round.before_cards1.len(), 3);
+    assert_eq!(r1_round.team_a_cards1.len(), 2);
+
+    // 3. Round 2 of ep=10001: combine card 5 into card 3, play buff (4) and combined card (3) on Trianglist (-4).
+    let mut r2_bytes = Vec::new();
+    BeginRoundRequest {
+        opers: vec![
+            BeginRoundOper {
+                oper_type: Some(1),
+                param1: Some(5),
+                param2: Some(3),
+                ..Default::default()
+            },
+            BeginRoundOper {
+                oper_type: Some(2),
+                param1: Some(4),
+                to_id: Some(-1),
+                ..Default::default()
+            },
+            BeginRoundOper {
+                oper_type: Some(2),
+                param1: Some(3),
+                to_id: Some(-4),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+    .encode(&mut r2_bytes)
+    .unwrap();
+    on_begin_round(&mut ctx, next_packet(CmdId::BeginRoundCmd, r2_bytes))
+        .await
+        .unwrap();
+
+    let mut r2_reply = None;
+    while let Ok(packet) = packets.try_recv() {
+        if let CommandPacket::Reply {
+            cmd_id: CmdId::BeginRoundCmd,
+            body,
+            ..
+        } = packet
+        {
+            r2_reply = Some(BeginRoundReply::decode(&*body).unwrap());
+        }
+    }
+    assert_eq!(
+        r2_reply.unwrap().round.unwrap().is_finish,
+        Some(true),
+        "ep 10001 should finish after R2"
+    );
+
+    // 4. EndFight(false) -> emits EndDungeonPush and EndFightPush.
+    let mut end_bytes = Vec::new();
+    EndFightRequest {
+        is_abort: Some(false),
+    }
+    .encode(&mut end_bytes)
+    .unwrap();
+    on_fight_end_fight(&mut ctx, next_packet(CmdId::FightEndFightCmd, end_bytes))
+        .await
+        .unwrap();
+    let mut saw_end_dungeon = false;
+    let mut saw_end_fight = false;
+    while let Ok(packet) = packets.try_recv() {
+        match packet {
+            CommandPacket::Push {
+                cmd_id: CmdId::DungeonEndDungeonPushCmd,
+                body,
+                ..
+            } => {
+                let push = EndDungeonPush::decode(&*body).unwrap();
+                assert_eq!(push.episode_id, Some(10001));
+                assert_eq!(push.star, Some(2));
+                saw_end_dungeon = true;
+            }
+            CommandPacket::Push {
+                cmd_id: CmdId::FightEndFightPushCmd,
+                body,
+                ..
+            } => {
+                let push = EndFightPush::decode(&*body).unwrap();
+                assert_eq!(push.record.unwrap().fight_result, Some(1));
+                saw_end_fight = true;
+            }
+            _ => {}
+        }
+    }
+    assert!(saw_end_dungeon && saw_end_fight);
+
+    // 5. Guide 101 step 29 -> Story 100004 -> Guide 101 step 34 -> StartDungeon(301, 10002).
+    let mut guide29_bytes = Vec::new();
+    FinishGuideRequest {
+        guide_id: 101,
+        step_id: 29,
+    }
+    .encode(&mut guide29_bytes)
+    .unwrap();
+    on_finish_guide(&mut ctx, next_packet(CmdId::FinishGuideCmd, guide29_bytes))
+        .await
+        .unwrap();
+    let mut saw_guide29 = false;
+    while let Ok(packet) = packets.try_recv() {
+        if let CommandPacket::Push {
+            cmd_id: CmdId::UpdateGuidePushCmd,
+            body,
+            ..
+        } = packet
+        {
+            let push = UpdateGuidePush::decode(&*body).unwrap();
+            assert_eq!(push.guide_infos[0].step_id, 29);
+            saw_guide29 = true;
+        }
+    }
+    assert!(saw_guide29);
+
+    let mut story_bytes = Vec::new();
+    UpdateStoryRequest {
+        story_id: Some(100004),
+        step_id: Some(-1),
+        favor: Some(0),
+    }
+    .encode(&mut story_bytes)
+    .unwrap();
+    on_update_story(&mut ctx, next_packet(CmdId::UpdateStoryCmd, story_bytes))
+        .await
+        .unwrap();
+    let mut saw_story = false;
+    while let Ok(packet) = packets.try_recv() {
+        if let CommandPacket::Push {
+            cmd_id: CmdId::StoryFinishPushCmd,
+            body,
+            ..
+        } = packet
+        {
+            let push = StoryFinishPush::decode(&*body).unwrap();
+            assert_eq!(push.story_id, Some(100004));
+            saw_story = true;
+        }
+    }
+    assert!(saw_story);
+
+    let mut guide34_bytes = Vec::new();
+    FinishGuideRequest {
+        guide_id: 101,
+        step_id: 34,
+    }
+    .encode(&mut guide34_bytes)
+    .unwrap();
+    on_finish_guide(&mut ctx, next_packet(CmdId::FinishGuideCmd, guide34_bytes))
+        .await
+        .unwrap();
+    while packets.try_recv().is_ok() {}
+
+    let mut start2_bytes = Vec::new();
+    StartDungeonRequest {
+        chapter_id: Some(301),
+        episode_id: Some(10002),
+        fight_group: Some(FightGroup::default()),
+        multiplication: Some(1),
+        ..Default::default()
+    }
+    .encode(&mut start2_bytes)
+    .unwrap();
+    on_start_dungeon(&mut ctx, next_packet(CmdId::StartDungeonCmd, start2_bytes))
+        .await
+        .unwrap();
+    let mut start2_reply = None;
+    while let Ok(packet) = packets.try_recv() {
+        if let CommandPacket::Reply {
+            cmd_id: CmdId::StartDungeonCmd,
+            body,
+            ..
+        } = packet
+        {
+            start2_reply = Some(StartDungeonReply::decode(&*body).unwrap());
+        }
+    }
+    let start2_reply = start2_reply.expect("ep 10002 StartDungeonReply");
+    assert_eq!(start2_reply.fight.unwrap().episode_id, Some(10002));
+}

@@ -5,7 +5,7 @@ mod opening;
 mod post_action;
 
 pub(super) use opening::{OPENING_DRAW_ORIGIN, settle_opening_deal};
-pub(crate) use post_action::RefillSlots;
+pub(crate) use post_action::{RefillSlots, runs_post_action_refill};
 pub use post_action::run_post_action_refill;
 
 pub(super) struct OpeningRefillSeed {

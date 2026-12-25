@@ -483,7 +483,10 @@ impl BattleRuntime {
             .map_err(|error| format!("{error:?}"))?;
             fight_steps.extend(project_result(persistence, wire)?);
         }
-        if needs_refill && runs_phase_two {
+        let draws_phase_two_refill = needs_refill
+            && runs_phase_two
+            && schedule::runs_post_action_refill(self.managers.catalog(), &self.fight);
+        if draws_phase_two_refill {
             let refill = schedule::run_post_action_refill(
                 &mut self.managers,
                 &pool,

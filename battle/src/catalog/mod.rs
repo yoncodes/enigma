@@ -289,6 +289,10 @@ impl BattleCatalog {
             .is_some_and(|episode| episode.r#type == MECHANIC_TUTORIAL_EPISODE_TYPE)
     }
 
+    pub(crate) fn is_newbie_tutorial(self, episode_id: i32) -> bool {
+        self.game_data.is_tutorial_episode(episode_id)
+    }
+
     pub(crate) fn device_card_weights(
         self,
         entity: &sonettobuf::FightEntityInfo,
