@@ -211,6 +211,12 @@ pub(super) fn references_for_feature(
                 buff_act::cold_saturday_hurt::referenced_pro_skill(&feature.args),
             );
         }
+        Some(BuffActKind::Seed) => {
+            add_buff(
+                &mut references,
+                buff_act::seed::referenced_ally_buff(&feature.args),
+            );
+        }
         Some(BuffActKind::NuoDiKaCastChannel) => {
             references
                 .skills

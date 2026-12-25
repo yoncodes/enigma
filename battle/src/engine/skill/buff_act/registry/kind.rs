@@ -19,6 +19,7 @@ pub enum BuffActKind {
     ColdSaturdayHurt,
     ColdSaturdayPro,
     ConsumeBuffAddSelfSkill3Card,
+    Seed,
     AddPassiveSkills,
     AddPassiveSkillByLayer,
     AddSplitEmitterNum,

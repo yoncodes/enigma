@@ -387,6 +387,11 @@ buff_act_definitions! {
         references: references_for_feature,
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(949, "ColdSaturdayPro"), &[EffectType::None as i32]));
+    (1035, "Seed") => Seed,
+        scoped_runtime: buff_act::seed::scoped_rule_ops,
+        supports: buff_act::seed::supports,
+        references: references_for_feature,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1035, "Seed"), &[EffectType::None as i32]));
     (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, initial_common_params: "1,0,0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
     (10002, "AttrByHeroId") => AttrByHeroId, effect_time_subscription: false,
         supports: |args| matches!(args, [raw_attr, _, model_ids @ ..]

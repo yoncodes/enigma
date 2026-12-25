@@ -171,6 +171,7 @@ pub(crate) mod ripple_balance;
 pub mod rouge2_attr_to_role;
 pub(crate) mod rouge2_relic_might;
 pub mod round_start_ex_point;
+pub mod seed;
 pub mod share_hurt;
 pub mod shell;
 pub mod shield;
