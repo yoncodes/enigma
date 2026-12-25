@@ -60,7 +60,6 @@ struct Prepared<'a> {
     resume_targets: Option<Vec<i64>>,
     source_team: i32,
     has_row_damage: bool,
-    executed_additional_damage: bool,
 }
 
 struct SlotOutput {

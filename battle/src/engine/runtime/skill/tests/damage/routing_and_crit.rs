@@ -912,7 +912,7 @@ fn additional_damage_activation_survives_its_pre_damage_resource_cost() {
     assert!(!damage.additional_damage.is_empty());
 
     execution.pending_additional_damage = damage.additional_damage;
-    execution.pending_additional_damage[0]
+    execution.pending_additional_damage[0].hits[0]
         .commands
         .push(HpCommand::Lose(crate::engine::manager::hp::HpLoss {
             origin: CommandOrigin {
@@ -937,9 +937,14 @@ fn additional_damage_activation_survives_its_pre_damage_resource_cost() {
             config_effect: 1,
         }))
         .unwrap();
+    let linked_hits = execution
+        .take_additional_damage()
+        .into_iter()
+        .flat_map(|batch| batch.hits)
+        .collect();
     assert!(
         managers
-            .execute_linked_damage(execution.take_additional_damage())
+            .execute_linked_damage(linked_hits)
             .unwrap()
             .is_empty()
     );

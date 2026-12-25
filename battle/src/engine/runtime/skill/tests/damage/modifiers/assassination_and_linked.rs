@@ -126,7 +126,10 @@ fn assassination_damage_pair(
     let [HpCommand::Damage(main)] = damage.damage.as_slice() else {
         panic!("expected one main damage command")
     };
-    let [hit] = damage.additional_damage.as_slice() else {
+    let [batch] = damage.additional_damage.as_slice() else {
+        panic!("expected one linked batch");
+    };
+    let [hit] = batch.hits.as_slice() else {
         panic!("expected one linked hit");
     };
     let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
@@ -225,7 +228,10 @@ fn hedone_fix_attr_damage(skill_id: i32, target_buff: Option<i32>) -> (i32, i32)
     let [HpCommand::Damage(main)] = damage.damage.as_slice() else {
         panic!("expected one main damage command")
     };
-    let [hit] = damage.additional_damage.as_slice() else {
+    let [batch] = damage.additional_damage.as_slice() else {
+        panic!("expected one linked batch");
+    };
+    let [hit] = batch.hits.as_slice() else {
         panic!("expected one linked hit");
     };
     let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
@@ -433,7 +439,10 @@ fn linked_damage_plan_resolves_committed_credited_source_state() {
         &mut execution,
     )
     .unwrap();
-    let [hit] = damage.additional_damage.as_slice() else {
+    let [batch] = damage.additional_damage.as_slice() else {
+        panic!("expected one linked batch");
+    };
+    let [hit] = batch.hits.as_slice() else {
         panic!("expected one linked hit");
     };
     let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {

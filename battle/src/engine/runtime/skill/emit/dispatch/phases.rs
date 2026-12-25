@@ -249,46 +249,6 @@ pub(super) fn finish(
                 }),
         );
     }
-    if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage)
-        && prepared.executed_additional_damage
-    {
-        for additional in &execution.modifiers.additional_damage {
-            if !additional.bound_buff {
-                continue;
-            }
-            let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
-                managers.catalog(),
-                additional.buff_id,
-                invocation.plan.source_uid,
-                invocation.plan.source_uid,
-            )
-            .ok_or(SkillOpError::MissingAdditionalDamageBuff(
-                additional.buff_id,
-            ))?;
-            let origin = crate::engine::skill::buff_act::feature_command_origin(&feature).ok_or(
-                SkillOpError::MissingAdditionalDamageBuff(additional.buff_id),
-            )?;
-            outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
-                    BuffRemove {
-                        origin,
-                        target_uid: invocation.plan.source_uid,
-                        selector: BuffRemoveSelector::ExactId(additional.buff_id),
-                    },
-                ))),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: Some(crate::engine::runtime::record::FrameOwner::BuffAct {
-                    owner_uid: feature.owner_uid,
-                    source_uid: feature.source_uid,
-                    buff_uid: feature.buff_uid,
-                    buff_id: feature.buff_id,
-                    key: origin.key,
-                }),
-                frame_group: None,
-            });
-        }
-    }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::AfterDamage) {
         let (after_damage_ops, frame_owner) = execution.take_after_damage_ops();
         outputs.extend(after_damage_ops.into_iter().map(|op| SkillEmissionOp {

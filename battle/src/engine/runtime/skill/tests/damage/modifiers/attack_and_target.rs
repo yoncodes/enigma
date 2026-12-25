@@ -575,7 +575,10 @@ fn linked_damage_uses_its_credited_sources_damage_type() {
         let [HpCommand::Damage(main)] = damage.damage.as_slice() else {
             panic!("expected main damage")
         };
-        let [hit] = damage.additional_damage.as_slice() else {
+        let [batch] = damage.additional_damage.as_slice() else {
+            panic!("expected one linked batch");
+        };
+        let [hit] = batch.hits.as_slice() else {
             panic!("expected one linked hit");
         };
         let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
@@ -700,6 +703,7 @@ fn captured_additional_target_order_does_not_control_damage() {
     .unwrap()
     .additional_damage
     .into_iter()
+    .flat_map(|batch| batch.hits)
     .flat_map(|hit| hit.commands)
     .filter_map(|command| match command {
         HpCommand::Damage(hit) => Some((hit.target_uid, hit.hurt.is_crit)),

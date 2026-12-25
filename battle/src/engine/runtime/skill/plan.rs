@@ -47,7 +47,7 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) resolved_hit_additional_damage: Vec<LinkedDamagePlan>,
     pub(super) activated_additional_damage: Vec<LinkedDamagePlan>,
     pub(super) temporary_damage_buffs: Vec<(CommandOrigin, i32)>,
-    pub(super) pending_additional_damage: Vec<LinkedHit>,
+    pub(super) pending_additional_damage: Vec<AdditionalDamageBatch>,
     pending_after_damage_ops: Vec<RuleOp>,
     pending_after_damage_frame_owner: Option<crate::engine::runtime::record::FrameOwner>,
     payment: Option<crate::engine::skill::action::ActionPayment>,
@@ -442,7 +442,7 @@ impl SkillExecution {
         event.buff_additions = self.buff_additions.as_slice().into();
     }
 
-    pub(super) fn take_additional_damage(&mut self) -> Vec<LinkedHit> {
+    pub(super) fn take_additional_damage(&mut self) -> Vec<AdditionalDamageBatch> {
         std::mem::take(&mut self.pending_additional_damage)
     }
 
@@ -501,11 +501,16 @@ impl SkillExecution {
     }
 }
 
+pub(super) struct AdditionalDamageBatch {
+    pub(super) hits: Vec<LinkedHit>,
+    pub(super) remove_buff_id: Option<i32>,
+}
+
 pub(super) struct DamageOps {
     pub(super) buff_act_frame_owner: Option<crate::engine::runtime::record::FrameOwner>,
     pub(super) before_damage: Vec<RuleOp>,
     pub(super) damage: Vec<HpCommand>,
-    pub(super) additional_damage: Vec<LinkedHit>,
+    pub(super) additional_damage: Vec<AdditionalDamageBatch>,
     pub(super) after_damage: Vec<RuleOp>,
     pub(super) main_target: Option<i64>,
     pub(super) avoided: Vec<(ActiveBuffFeature, Vec<RuleOp>)>,

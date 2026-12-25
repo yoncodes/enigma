@@ -440,9 +440,12 @@ fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
     let mut execution = SkillExecution::new(TargetContext::default());
     execution
         .pending_additional_damage
-        .push(crate::engine::manager::hp::LinkedHit {
-            target_uid: -1,
-            commands: Vec::new(),
+        .push(plan::AdditionalDamageBatch {
+            hits: vec![crate::engine::manager::hp::LinkedHit {
+                target_uid: -1,
+                commands: Vec::new(),
+            }],
+            remove_buff_id: Some(31200111),
         });
     execution.modifiers.additional_damage.push(
         crate::engine::skill::action::AdditionalDamageModifier {
@@ -591,9 +594,12 @@ fn cast_local_additional_damage_skips_cleanup_when_targets_dead_or_unbound() {
     let mut dead_execution = SkillExecution::new(TargetContext::default());
     dead_execution
         .pending_additional_damage
-        .push(crate::engine::manager::hp::LinkedHit {
-            target_uid: -1,
-            commands: Vec::new(),
+        .push(plan::AdditionalDamageBatch {
+            hits: vec![crate::engine::manager::hp::LinkedHit {
+                target_uid: -1,
+                commands: Vec::new(),
+            }],
+            remove_buff_id: Some(308801711),
         });
     dead_execution.modifiers.additional_damage.push(
         crate::engine::skill::action::AdditionalDamageModifier {
@@ -625,9 +631,12 @@ fn cast_local_additional_damage_skips_cleanup_when_targets_dead_or_unbound() {
     let mut unbound_execution = SkillExecution::new(TargetContext::default());
     unbound_execution
         .pending_additional_damage
-        .push(crate::engine::manager::hp::LinkedHit {
-            target_uid: -2,
-            commands: Vec::new(),
+        .push(plan::AdditionalDamageBatch {
+            hits: vec![crate::engine::manager::hp::LinkedHit {
+                target_uid: -2,
+                commands: Vec::new(),
+            }],
+            remove_buff_id: None,
         });
     unbound_execution.modifiers.additional_damage.push(
         crate::engine::skill::action::AdditionalDamageModifier {
@@ -911,38 +920,42 @@ fn linked_additional_damage_precedes_suspended_additional_damage_slots() {
         execution.record_attacks([-1]);
         execution
             .pending_additional_damage
-            .push(crate::engine::manager::hp::LinkedHit {
-                target_uid: -1,
-                commands: vec![crate::engine::manager::hp::HpCommand::Damage(
-                    crate::engine::manager::hp::HpDamage {
-                        origin: CommandOrigin {
-                            domain: RuleDomain::BuffAct,
-                            key: DefinitionKey::new(100, "AdditionalDamage"),
+            .push(plan::AdditionalDamageBatch {
+                hits: vec![crate::engine::manager::hp::LinkedHit {
+                    target_uid: -1,
+                    commands: vec![crate::engine::manager::hp::HpCommand::Damage(
+                        crate::engine::manager::hp::HpDamage {
+                            origin: CommandOrigin {
+                                domain: RuleDomain::BuffAct,
+                                key: DefinitionKey::new(100, "AdditionalDamage"),
+                            },
+                            source_uid: 10,
+                            target_uid: -1,
+                            amount: 100,
+                            config_effect: -1,
+                            effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
+                            typed_attack: None,
+                            assassinate: false,
+                            ignore_riposte: false,
+                            hurt: crate::engine::manager::hp::HurtInfoData {
+                                from_uid: 10,
+                                is_crit: false,
+                                career_restraint: false,
+                                reduce_hp: 0,
+                                effect_id: 0,
+                                skill_id: TRIANGULATION,
+                                damage_from:
+                                    crate::engine::manager::hp::HurtDamageFromType::Additional,
+                                buff_act_id: 0,
+                                buff_uid: 0,
+                                hurt_effect_type: 0,
+                                display_amount: None,
+                            },
+                            leech: None,
                         },
-                        source_uid: 10,
-                        target_uid: -1,
-                        amount: 100,
-                        config_effect: -1,
-                        effect_kind: crate::engine::manager::hp::DamageEffectKind::Normal,
-                        typed_attack: None,
-                        assassinate: false,
-                        ignore_riposte: false,
-                        hurt: crate::engine::manager::hp::HurtInfoData {
-                            from_uid: 10,
-                            is_crit: false,
-                            career_restraint: false,
-                            reduce_hp: 0,
-                            effect_id: 0,
-                            skill_id: TRIANGULATION,
-                            damage_from: crate::engine::manager::hp::HurtDamageFromType::Additional,
-                            buff_act_id: 0,
-                            buff_uid: 0,
-                            hurt_effect_type: 0,
-                            display_amount: None,
-                        },
-                        leech: None,
-                    },
-                )],
+                    )],
+                }],
+                remove_buff_id: None,
             });
 
         let emission = emit_ops(
@@ -976,4 +989,166 @@ fn linked_additional_damage_precedes_suspended_additional_damage_slots() {
             .expect("expected origin damage slot op");
         assert!(linked < origin, "has_gate_buff={has_gate_buff}");
     }
+}
+
+#[test]
+fn cast_local_additional_damage_deactivates_before_subsequent_producer_batch() {
+    crate::test_support::init_config();
+    let enemy = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(20_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(20_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(31200111),
+                        from_uid: Some(10),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(31260151),
+                        from_uid: Some(10),
+                        count: Some(5),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(22),
+                        buff_id: Some(31260171),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-1), enemy(-2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 31200114,
+        slots: Vec::new(),
+    });
+    catalog.insert_damage_rate(31200114, 1_000);
+    catalog.insert_logic_target(31200114, 201);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let mut execution = SkillExecution::new(TargetContext::default());
+    execution.configured_targets = Some(vec![-1, -2]);
+    execution.modifiers.additional_damage.push(
+        crate::engine::skill::action::AdditionalDamageModifier {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60206, "CreateAdditionalDamageAddBuff"),
+            },
+            buff_id: 31200111,
+            bound_buff: true,
+        },
+    );
+    for activation in plan::LinkedDamagePlan::activations(&invocation, &managers, &execution) {
+        execution.activate_additional_damage(activation.additional);
+    }
+
+    let damage = plan::damage_ops(
+        &invocation,
+        &managers,
+        &pool,
+        &catalog,
+        31200114,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+    )
+    .unwrap();
+    assert_eq!(damage.additional_damage.len(), 2);
+    assert_eq!(damage.additional_damage[0].remove_buff_id, Some(31200111));
+    assert_eq!(damage.additional_damage[1].remove_buff_id, None);
+    assert_eq!(
+        damage.additional_damage[0]
+            .hits
+            .iter()
+            .map(|hit| hit.target_uid)
+            .collect::<Vec<_>>(),
+        vec![-1, -2]
+    );
+    assert_eq!(
+        damage.additional_damage[1]
+            .hits
+            .iter()
+            .map(|hit| hit.target_uid)
+            .collect::<Vec<_>>(),
+        vec![-1, -2]
+    );
+
+    execution.pending_additional_damage = damage.additional_damage;
+    invocation.phase = Some(SkillPhase::AdditionalDamage);
+    let emission = emit_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+
+    let kinds = emission
+        .ops
+        .iter()
+        .filter_map(|op| match &op.op {
+            RuleOp::Command(BattleCommand::LinkedDamage(hits)) => Some((
+                "linked",
+                hits.iter().map(|hit| hit.target_uid).collect::<Vec<_>>(),
+            )),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
+                remove,
+            ))) => Some((
+                "deactivate",
+                vec![i64::from(match remove.selector {
+                    BuffRemoveSelector::ExactId(id) => id,
+                    _ => 0,
+                })],
+            )),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        kinds,
+        vec![
+            ("linked", vec![-1, -2]),
+            ("deactivate", vec![31200111]),
+            ("linked", vec![-1, -2]),
+        ]
+    );
 }

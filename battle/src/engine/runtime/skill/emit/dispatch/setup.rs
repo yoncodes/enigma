@@ -533,20 +533,51 @@ pub(super) fn prepare<'a>(
             execution,
         );
     }
-    let mut executed_additional_damage = false;
     if !resuming_phase && active_phase == Some(SkillPhase::AdditionalDamage) {
-        let additional_damage_commands = execution.take_additional_damage();
-        executed_additional_damage = additional_damage_commands
-            .iter()
-            .any(|hit| managers.hp.current(hit.target_uid) > 0);
-        if !additional_damage_commands.is_empty() {
-            outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::LinkedDamage(additional_damage_commands)),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: None,
-                frame_group: None,
-            });
+        for batch in execution.take_additional_damage() {
+            let batch_executed = batch
+                .hits
+                .iter()
+                .any(|hit| managers.hp.current(hit.target_uid) > 0);
+            if !batch.hits.is_empty() {
+                outputs.push(SkillEmissionOp {
+                    op: RuleOp::Command(BattleCommand::LinkedDamage(batch.hits)),
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: None,
+                    frame_group: None,
+                });
+            }
+            if batch_executed && let Some(buff_id) = batch.remove_buff_id {
+                let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
+                    managers.catalog(),
+                    buff_id,
+                    invocation.plan.source_uid,
+                    invocation.plan.source_uid,
+                )
+                .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
+                let origin = crate::engine::skill::buff_act::feature_command_origin(&feature)
+                    .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
+                outputs.push(SkillEmissionOp {
+                    op: RuleOp::Command(BattleCommand::Buff(
+                        BuffCommand::DeactivateCastLocalDamage(BuffRemove {
+                            origin,
+                            target_uid: invocation.plan.source_uid,
+                            selector: BuffRemoveSelector::ExactId(buff_id),
+                        }),
+                    )),
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: Some(crate::engine::runtime::record::FrameOwner::BuffAct {
+                        owner_uid: feature.owner_uid,
+                        source_uid: feature.source_uid,
+                        buff_uid: feature.buff_uid,
+                        buff_id: feature.buff_id,
+                        key: origin.key,
+                    }),
+                    frame_group: None,
+                });
+            }
         }
     }
     Ok(ControlFlow::Continue((
@@ -559,7 +590,6 @@ pub(super) fn prepare<'a>(
             resume_targets,
             source_team,
             has_row_damage,
-            executed_additional_damage,
         },
         outputs,
     )))

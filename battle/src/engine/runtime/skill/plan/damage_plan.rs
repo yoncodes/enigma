@@ -149,7 +149,8 @@ pub(in super::super) fn damage_ops(
     let is_big_skill = catalog.is_big_skill(skill_id);
     let is_ultimate = is_big_skill || pool.skill_slot(managers, source_uid, skill_id) == 3;
     let mut damage_commands = Vec::new();
-    let mut additional_damage_commands = Vec::new();
+    let mut riposte_additional_damage = Vec::new();
+    let mut additional_damage_by_producer: Vec<Vec<LinkedHit>> = vec![Vec::new(); additional.len()];
     let mut avoided = Vec::new();
     let mut crit_count = 0;
     let mut shell_attributes = crate::engine::skill::buff_act::shell::ExtraActionAttributes::new(
@@ -456,7 +457,7 @@ pub(in super::super) fn damage_ops(
                         determinism,
                     )
                 }) {
-                    additional_damage_commands.push(LinkedHit {
+                    riposte_additional_damage.push(LinkedHit {
                         target_uid,
                         commands: vec![command],
                     });
@@ -479,7 +480,9 @@ pub(in super::super) fn damage_ops(
             }
             damage_commands.push(resolved.command);
         }
-        for (_, additional, uses_extra_lane, origin) in &additional {
+        for (producer_index, (_, additional, uses_extra_lane, origin)) in
+            additional.iter().enumerate()
+        {
             if additional.requires_assassination && !assassination.assassinate {
                 continue;
             }
@@ -661,7 +664,7 @@ pub(in super::super) fn damage_ops(
                 if let HpCommand::Damage(damage) = &mut command {
                     damage.ignore_riposte = target_modifiers.ignore_riposte;
                 }
-                additional_damage_commands.push(LinkedHit {
+                additional_damage_by_producer[producer_index].push(LinkedHit {
                     target_uid,
                     commands: vec![command],
                 });
@@ -669,13 +672,31 @@ pub(in super::super) fn damage_ops(
         }
     }
     let mut ordered_additional_damage = Vec::new();
-    for target_uid in additional_target_order {
-        while let Some(index) = additional_damage_commands
-            .iter()
-            .position(|hit| hit.target_uid == target_uid)
-        {
-            ordered_additional_damage.push(additional_damage_commands.remove(index));
+    let mut order_producer_hits = |mut producer_hits: Vec<LinkedHit>, remove_buff_id| {
+        let mut ordered_hits = Vec::new();
+        for &target_uid in &additional_target_order {
+            while let Some(index) = producer_hits
+                .iter()
+                .position(|hit| hit.target_uid == target_uid)
+            {
+                ordered_hits.push(producer_hits.remove(index));
+            }
         }
+        if !ordered_hits.is_empty() {
+            ordered_additional_damage.push(AdditionalDamageBatch {
+                hits: ordered_hits,
+                remove_buff_id,
+            });
+        }
+    };
+    order_producer_hits(riposte_additional_damage, None);
+    for ((_, spec, _, _), producer_hits) in
+        additional.into_iter().zip(additional_damage_by_producer)
+    {
+        order_producer_hits(
+            producer_hits,
+            (spec.remove_buff_id > 0).then_some(spec.remove_buff_id),
+        );
     }
     if execution.planned_crits.is_none() {
         execution.record_crits(crit_count);
