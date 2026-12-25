@@ -213,7 +213,7 @@ impl BattleManagers {
         } else {
             None
         };
-        let leech = match command {
+        let mut leech = match command {
             hp::HpCommand::Damage(damage) => damage.leech.map(|leech| (leech, damage)),
             _ => None,
         }
@@ -249,6 +249,9 @@ impl BattleManagers {
             _ => None,
         };
         if let Some(cap) = damage_cap {
+            if let Some(leech) = leech.as_mut() {
+                leech.holder_amount = leech.holder_amount.min(cap);
+            }
             match &mut command {
                 hp::HpCommand::Damage(damage)
                 | hp::HpCommand::MergedDotDamage { damage, .. }

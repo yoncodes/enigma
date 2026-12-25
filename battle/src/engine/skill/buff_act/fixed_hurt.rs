@@ -20,18 +20,18 @@ pub fn supports(args: &[i32]) -> bool {
 pub fn resolve_command(buffs: &BuffManager, hp: &HpManager, mut command: HpCommand) -> HpCommand {
     let damage = match &mut command {
         HpCommand::Damage(damage) | HpCommand::MergedDotDamage { damage, .. } => {
-            Some((damage.target_uid, &mut damage.amount))
+            Some((damage.target_uid, &mut damage.amount, damage.leech.as_mut()))
         }
         HpCommand::Lose(loss)
         | HpCommand::MergedDotLoss { loss, .. }
         | HpCommand::DeadlyPoisonLoss { loss, .. }
             if loss.hurt.is_some() =>
         {
-            Some((loss.target_uid, &mut loss.amount))
+            Some((loss.target_uid, &mut loss.amount, None))
         }
         _ => None,
     };
-    if let Some((target_uid, damage)) = damage
+    if let Some((target_uid, damage, leech)) = damage
         && *damage > 0
         && let Some(amount) = amount(buffs, hp, target_uid)
     {
@@ -42,6 +42,9 @@ pub fn resolve_command(buffs: &BuffManager, hp: &HpManager, mut command: HpComma
             );
         }
         *damage = amount;
+        if let Some(leech) = leech {
+            leech.hit_amount = amount;
+        }
     }
     command
 }

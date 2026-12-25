@@ -791,3 +791,142 @@ fn replacing_shield_buff_via_buff_grant_emits_shield_removed() {
         ]
     );
 }
+
+#[test]
+fn damage_cap_clamps_bloodlust_leech_amount() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(610091),
+                    from_uid: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Skill,
+        key: DefinitionKey::new(1, "Damage"),
+    };
+    managers
+        .execute_hp(HpCommand::Damage(HpDamage {
+            origin,
+            source_uid: 10,
+            target_uid: -1,
+            amount: 5_000,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 1,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 2,
+                display_amount: None,
+            },
+            leech: Some(crate::engine::manager::hp::HpLeech {
+                rate: 100,
+                hit_amount: 5_000,
+                efficacy: 1_000,
+            }),
+        }))
+        .unwrap();
+
+    // 610091 caps incoming damage to 30% of 1000 = 300; 10% leech of 300 is 30 (not 500).
+    assert_eq!(managers.hp.current(-1), 700);
+    assert_eq!(managers.hp.current(10), 130);
+
+    // 512011202 (511 FixedHurt = 1) sets incoming damage and leech hit_amount to 1 -> 0 leech.
+    let fixed_fight = Fight {
+        attacker: fight.attacker.clone(),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(101),
+                    buff_id: Some(512011202),
+                    from_uid: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut fixed_managers = BattleManagers::seeded(&fixed_fight);
+    fixed_managers
+        .execute_hp(HpCommand::Damage(HpDamage {
+            origin,
+            source_uid: 10,
+            target_uid: -1,
+            amount: 5_580,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Critical,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: true,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 1,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 2,
+                display_amount: None,
+            },
+            leech: Some(crate::engine::manager::hp::HpLeech {
+                rate: 100,
+                hit_amount: 5_580,
+                efficacy: 1_000,
+            }),
+        }))
+        .unwrap();
+    assert_eq!(fixed_managers.hp.current(-1), 99);
+    assert_eq!(fixed_managers.hp.current(10), 100);
+}
