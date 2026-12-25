@@ -193,6 +193,12 @@ pub(super) fn references_for_feature(
                 buff_act::consume_buff_add_skill3::referenced_skill(&feature.args),
             );
         }
+        Some(BuffActKind::AddSelfSkill3Card) => {
+            add_skill(
+                &mut references,
+                buff_act::add_self_skill3_card::referenced_skill(&feature.args),
+            );
+        }
         Some(BuffActKind::NuoDiKaCastChannel) => {
             references
                 .skills

@@ -15,6 +15,7 @@ pub enum BuffActKind {
     AddCardCastChannel,
     AddCardRecordByRound,
     AdrenalineAddCard,
+    AddSelfSkill3Card,
     ConsumeBuffAddSelfSkill3Card,
     AddPassiveSkills,
     AddPassiveSkillByLayer,

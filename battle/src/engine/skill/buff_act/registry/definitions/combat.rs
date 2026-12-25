@@ -371,6 +371,9 @@ buff_act_definitions! {
     (950, "ConsumeBuffAddSelfSkill3Card") => ConsumeBuffAddSelfSkill3Card,
         runtime: |context| buff_act::consume_buff_add_skill3::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::consume_buff_add_skill3::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(950, "ConsumeBuffAddSelfSkill3Card"), &[EffectType::None as i32]));
+    (947, "AddSelfSkill3Card") => AddSelfSkill3Card,
+        runtime: |context| buff_act::add_self_skill3_card::rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::add_self_skill3_card::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(947, "AddSelfSkill3Card"), &[EffectType::None as i32]));
     (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, initial_common_params: "1,0,0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
     (10002, "AttrByHeroId") => AttrByHeroId, effect_time_subscription: false,
         supports: |args| matches!(args, [raw_attr, _, model_ids @ ..]

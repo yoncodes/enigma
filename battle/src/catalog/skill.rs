@@ -70,6 +70,14 @@ impl BattleCatalog {
             .is_some_and(|effect| effect.is_big_skill != 0)
     }
 
+    pub(crate) fn skill_next_id(self, skill_id: i32) -> Option<i32> {
+        self.game_data
+            .skill_next
+            .get(skill_id)
+            .map(|row| row.next_id)
+            .filter(|next_id| *next_id > 0)
+    }
+
     pub(crate) fn is_qte_skill(self, skill_id: i32) -> bool {
         self.skill_effect(skill_id)
             .is_some_and(|effect| effect.r#type == 3)

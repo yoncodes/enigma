@@ -663,7 +663,10 @@ fn composable_next(
     {
         return None;
     }
-    rank_up.get(&(owner_uid, skill_id)).copied()
+    rank_up
+        .get(&(owner_uid, skill_id))
+        .copied()
+        .or_else(|| catalog.and_then(|catalog| catalog.skill_next_id(skill_id)))
 }
 
 pub(super) fn same_card(left: &CardInfo, right: &CardInfo) -> bool {
