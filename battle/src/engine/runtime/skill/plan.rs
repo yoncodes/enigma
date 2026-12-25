@@ -268,17 +268,13 @@ impl SkillExecution {
     pub(in crate::engine::runtime) fn apply_action_start_missing_hp_attribute(
         &mut self,
         owner_skill_id: i32,
+        args: [i32; 4],
         attribute: AttrId,
         delta: i32,
     ) {
-        if !self
-            .modifiers
-            .applied_action_start_missing_hp_skills
-            .contains(&owner_skill_id)
-        {
-            self.modifiers
-                .applied_action_start_missing_hp_skills
-                .push(owner_skill_id);
+        let key = (owner_skill_id, args);
+        if !self.modifiers.applied_action_start_missing_hp.contains(&key) {
+            self.modifiers.applied_action_start_missing_hp.push(key);
         }
         if delta != 0 {
             self.modifiers.attack_attributes.push((attribute, delta));

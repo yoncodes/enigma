@@ -36,9 +36,11 @@ impl BehaviorHandler for Handler {
             && action.source_uid == context.source_uid
             && context.active_skill_id != 0
         {
+            let args: [i32; 4] = behavior.args.as_slice().try_into().ok()?;
             let (attribute, delta) = resolve_live_for_context(&context, behavior)?;
             return Some(vec![RuleOp::ApplyActionStartAttackAttribute {
                 owner_skill_id: context.active_skill_id,
+                args,
                 action: SkillRequest {
                     source_uid: action.source_uid,
                     skill_id: action.skill_id,
@@ -58,11 +60,12 @@ impl BehaviorHandler for Handler {
         context: AttackModifierContext<'_>,
         behavior: &ParsedBehavior,
     ) -> bool {
-        if context
-            .operation
-            .modifiers
-            .applied_action_start_missing_hp_skills
-            .contains(&context.owner_skill_id)
+        if let Ok(args) = <[i32; 4]>::try_from(behavior.args.as_slice())
+            && context
+                .operation
+                .modifiers
+                .applied_action_start_missing_hp
+                .contains(&(context.owner_skill_id, args))
         {
             return true;
         }
@@ -270,6 +273,7 @@ mod tests {
             ops,
             vec![RuleOp::ApplyActionStartAttackAttribute {
                 owner_skill_id: 308801821,
+                args: [100, 205, 75, 8],
                 action: SkillRequest {
                     source_uid: 10,
                     skill_id: 31200192,
@@ -283,8 +287,8 @@ mod tests {
         // re-evaluate 308801821 once already recorded on the enclosing SkillModifiers.
         managers.hp.lose(10, 492, 30006, None).unwrap();
         modifiers
-            .applied_action_start_missing_hp_skills
-            .push(308801821);
+            .applied_action_start_missing_hp
+            .push((308801821, [100, 205, 75, 8]));
         modifiers.attack_attributes.push((AttrId::DmgBonus, 600));
 
         assert!(Handler::collect_attack_modifier(

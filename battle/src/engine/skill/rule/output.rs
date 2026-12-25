@@ -269,6 +269,7 @@ pub enum RuleOp {
     },
     ApplyActionStartAttackAttribute {
         owner_skill_id: i32,
+        args: [i32; 4],
         action: SkillRequest,
         attribute: AttrId,
         delta: i32,

@@ -665,21 +665,22 @@ fn drain_state_queue(
             }
             RuleOp::ApplyActionStartAttackAttribute {
                 owner_skill_id,
+                args,
                 action,
                 attribute,
                 delta,
             } => {
-                if let Some(frame) = frame_path {
-                    skill_dispatch::apply_action_start_attack_attribute(
-                        &result.frames,
-                        queue,
-                        &frame,
-                        owner_skill_id,
-                        action,
-                        attribute,
-                        delta,
-                    );
-                }
+                let frame = frame_path.ok_or(DrainError::MissingActiveSkillContext)?;
+                skill_dispatch::apply_action_start_attack_attribute(
+                    &result.frames,
+                    queue,
+                    &frame,
+                    owner_skill_id,
+                    args,
+                    action,
+                    attribute,
+                    delta,
+                )?;
             }
             RuleOp::ExpandActiveSkillTargets {
                 additional_count,

@@ -42,13 +42,13 @@ pub(super) fn apply_action_start_attack_attribute(
     queue: &mut VecDeque<QueuedOp>,
     frame: &FramePath,
     owner_skill_id: i32,
+    args: [i32; 4],
     action: SkillRequest,
     attribute: AttrId,
     delta: i32,
-) {
-    let Some(action_path) = active_skill_scope_path(frames, frame) else {
-        return;
-    };
+) -> Result<(), DrainError> {
+    let action_path =
+        active_skill_scope_path(frames, frame).ok_or(DrainError::MissingActiveSkillContext)?;
     let Some(execution) = queue.iter_mut().find_map(|queued| {
         (matches!(queued.trigger, SkillOpTrigger::Active)
             && queued.frame_path.as_ref() == Some(&action_path)
@@ -59,9 +59,10 @@ pub(super) fn apply_action_start_attack_attribute(
         .then_some(queued.skill_execution.as_mut())
         .flatten()
     }) else {
-        return;
+        return Ok(());
     };
-    execution.apply_action_start_missing_hp_attribute(owner_skill_id, attribute, delta);
+    execution.apply_action_start_missing_hp_attribute(owner_skill_id, args, attribute, delta);
+    Ok(())
 }
 
 pub(super) fn drain_skill(
