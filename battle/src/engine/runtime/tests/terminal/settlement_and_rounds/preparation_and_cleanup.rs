@@ -85,6 +85,90 @@ fn terminal_during_next_round_preparation_does_not_invent_phase_two_refill() {
 }
 
 #[test]
+fn terminal_during_next_round_preparation_preserves_round_start_dealt_cards_when_phase_two_ran() {
+    crate::test_support::init_config();
+    let mut runtime = late_terminal_runtime(9_900_070);
+    let ultimate_skill = 31200133;
+    {
+        let attacker = &mut runtime.fight.attacker.as_mut().unwrap().entitys[0];
+        attacker.ex_skill = Some(ultimate_skill);
+        attacker.ex_point = Some(4);
+        attacker.ex_point_max = Some(5);
+        attacker.buffs.push(sonettobuf::BuffInfo {
+            buff_id: Some(31390190),
+            uid: Some(1),
+            from_uid: Some(10),
+            ..Default::default()
+        });
+    }
+    runtime.managers = crate::engine::manager::BattleManagers::seeded(&runtime.fight);
+    install_round_start_enemy_kill(&mut runtime, 10, 9_900_070);
+    let mut gain_moxie = SkillEffectSlot::new(
+        ParsedBehavior::new(20002, "AddExPoint", vec![1]),
+        TargetRequest {
+            code: 101,
+            raw: Vec::new(),
+        },
+    );
+    gain_moxie.conditions = vec![ParsedCondition {
+        opcode: 103,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::RoundStart),
+        raw_args: Vec::new(),
+    }];
+    gain_moxie.compiled_route = ConditionRoute::compile(&gain_moxie.conditions, Default::default());
+    runtime.catalog.insert(ParsedSkillEffect {
+        skill_id: 9_900_071,
+        slots: vec![gain_moxie],
+    });
+    runtime.managers.battle_rule.extend_owned_skills([
+        crate::engine::fight::rules::OwnedBattleSkill {
+            owner_uid: 10,
+            skill_id: 9_900_071,
+        },
+    ]);
+    let remaining = player_card(30230111);
+    let dealt_phase_two = vec![
+        player_card(30230121),
+        player_card(30230111),
+        player_card(30230121),
+    ];
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: vec![remaining.clone()],
+                draw_pile: dealt_phase_two.clone(),
+                deck_num: dealt_phase_two.len() as i32,
+            },
+        ))
+        .unwrap();
+    runtime
+        .determinism
+        .enqueue_card_draws(dealt_phase_two.clone());
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+    let skills = |cards: &[sonettobuf::CardInfo]| {
+        cards
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(round.is_finish, Some(true));
+    assert_eq!(skills(&round.before_cards2), skills(&[remaining]));
+    assert_eq!(skills(&round.team_a_cards2), skills(&dealt_phase_two));
+    assert!(
+        !skills(&round.before_cards1).contains(&ultimate_skill),
+        "DEALCARD1 ultimate must not be folded into before_cards1 on non-deferred terminal round: {:?}",
+        skills(&round.before_cards1)
+    );
+    assert_eq!(skills(&round.team_a_cards1), vec![ultimate_skill]);
+}
+
+#[test]
 fn terminal_during_wave_preparation_promotes_deferred_card_snapshots() {
     crate::test_support::init_config();
     let skill_id = 9_900_070;

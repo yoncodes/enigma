@@ -983,23 +983,16 @@ impl BattleRuntime {
         self.fight.cur_round = Some(self.round_state.cur_round);
         self.fight.is_finish = Some(self.round_state.is_finish);
         let (next_round_hand_snapshot, next_round_dealt_cards, deferred_phase_two_cards) =
-            if terminal_during_next_round_preparation {
+            if terminal_during_next_round_preparation && phase_two_refill_deferred {
                 let team_cards = self.managers.card.team_cards().to_vec();
-                let deferred_phase_two_cards = if phase_two_refill_deferred {
-                    let dealt_cards = next_round_dealt_cards
-                        .strip_suffix(team_cards.as_slice())
-                        .ok_or_else(|| {
-                            "prepared team cards are not the dealt-card suffix".to_owned()
-                        })?
-                        .to_vec();
-                    Some((next_round_hand_snapshot, dealt_cards))
-                } else {
-                    None
-                };
+                let dealt_cards = next_round_dealt_cards
+                    .strip_suffix(team_cards.as_slice())
+                    .ok_or_else(|| "prepared team cards are not the dealt-card suffix".to_owned())?
+                    .to_vec();
                 (
                     self.managers.card.hand().to_vec(),
                     team_cards,
-                    deferred_phase_two_cards,
+                    Some((next_round_hand_snapshot, dealt_cards)),
                 )
             } else {
                 (next_round_hand_snapshot, next_round_dealt_cards, None)
