@@ -1491,3 +1491,164 @@ fn v7_opening_runs_defender_side_stage_100_rule_before_attacker_entity_stage_100
         "side-owned Stage 100 rule must precede entity-owned Stage 100 rules at opening"
     );
 }
+
+#[test]
+fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
+    use crate::engine::{
+        manager::card::{CardCommand, CardDealAiHand},
+        skill::{
+            condition::parse_conditions,
+            effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectSlot},
+            rule::route::ConditionRoute,
+            target::TargetRequest,
+        },
+    };
+    use sonettobuf::CardInfo;
+
+    init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                passive_skill: vec![9105, 9106],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                ex_point_type: Some(0),
+                skill_group1: vec![300, 301],
+                skill_group2: vec![400, 401],
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let make_slot = |condition_expr: &str, buff_id: i32| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![buff_id]),
+            TargetRequest {
+                code: 103,
+                raw: Vec::new(),
+            },
+        );
+        slot.condition_target = TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        };
+        slot.conditions = parse_conditions(db, condition_expr);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9105,
+        slots: vec![make_slot("105", 30650204)],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9106,
+        slots: vec![make_slot("106", 103374118)],
+    });
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    // Two identical adjacent AI cards compose at opening, granting defender -1 +1 ExPoint.
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::DealAiHand(CardDealAiHand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "OpeningAiHand"),
+            },
+            cards: vec![
+                card(-1, 300),
+                card(-1, 300),
+                card(-1, 400),
+                card(-1, 300),
+                card(-1, 400),
+                card(-1, 300),
+                card(-1, 400),
+                card(-1, 300),
+            ],
+        }))
+        .unwrap();
+
+    let (opening, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    let stage_105 = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 30650204),
+        )
+        .expect("Stage 105 (AfterRoundStart) rule must execute");
+    let ai_compose_ex = opening
+        .events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                BattleEvent::ExPointChanged(change)
+                    if change.target_uid == -1
+                        && change.origin.key.type_name == "OpeningAiHandCompose"
+            )
+        })
+        .expect("opening AI hand composition must grant +1 ExPoint to defender");
+    let stage_106 = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 103374118),
+        )
+        .expect("Stage 106 (CardSetup) rule must execute");
+
+    assert!(
+        stage_105 < ai_compose_ex && ai_compose_ex < stage_106,
+        "expected AfterRoundStart (105) < opening AI compose ExPoint < CardSetup (106), got {stage_105}, {ai_compose_ex}, {stage_106}"
+    );
+}

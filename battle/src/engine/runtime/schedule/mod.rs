@@ -75,8 +75,8 @@ pub const START: &[(SetupStage, i32)] = &[
         setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
     ),
     (SetupStage::OpeningSync, setup_priority::DEFAULT),
-    (SetupStage::CardSetup, setup_priority::DEFAULT),
     (SetupStage::AfterRoundStart, setup_priority::DEFAULT),
+    (SetupStage::CardSetup, setup_priority::DEFAULT),
     (
         SetupStage::RoundStart,
         setup_priority::ROUND_START_THRESHOLD,

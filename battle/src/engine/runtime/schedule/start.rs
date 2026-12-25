@@ -409,18 +409,6 @@ fn run_start_v7(
             catalog,
             determinism,
             context,
-            SetupStage::AfterRoundStart,
-            setup_priority::DEFAULT,
-        )?,
-    );
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
             SetupStage::RoundStart,
             setup_priority::ROUND_START_THRESHOLD,
         )?,
@@ -649,18 +637,6 @@ fn run_start_v6(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::AfterRoundStart,
-            setup_priority::DEFAULT,
-        )?,
-    );
     append(
         result,
         drain::run_setup_stage(

@@ -366,6 +366,18 @@ pub(super) fn run_opening_card_setup(
     };
     append(
         result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            SetupStage::AfterRoundStart,
+            setup_priority::DEFAULT,
+        )?,
+    );
+    append(
+        result,
         run_opening_ai_hand_compose(managers, pool, catalog, determinism, context)?,
     );
     append(
