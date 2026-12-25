@@ -400,6 +400,11 @@ pub const fn actions_only(mut metadata: ConditionMetadata) -> ConditionMetadata 
     metadata
 }
 
+pub const fn active_actions_only(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::ActiveActionsOnly;
+    metadata
+}
+
 pub const fn skip_energy_cards(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.skill_action_trigger = SkillActionTriggerPolicy::SkipEnergyCards;
     metadata

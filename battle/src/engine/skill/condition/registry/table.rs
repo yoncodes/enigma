@@ -67,8 +67,8 @@ condition_definitions! {
     [307] "None" => none::round_end_final_settlement, event_trigger(EventKind::RoundEndFinalSettlement, None);
     [304] "None" => none::round_end_after_settlement, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [402 as AFTER_ATTACK_KEY] "None" => none::skill_after_attack, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
-    [552402] "Random" => parse::random, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
-    [620402] "CurrSkillLevel" => active_skill::rank, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [552402] "Random" => parse::random, active_actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
+    [620402] "CurrSkillLevel" => active_skill::rank, active_actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [931] "None" => none::impromptu_resolved, event_trigger(EventKind::ImpromptuResolved, None);
     [19] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19002] "HasBuffId" => buff::buff_present, companion_setup(filters_behavior_targets(predicate(&[])), &[(SetupStage::EnterFight, 0)]);

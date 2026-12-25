@@ -43,3 +43,51 @@ fn previous_card_repeat_requires_one_child_casting_the_same_incantation() {
     action.act_effect.push(child(reaction));
     assert_eq!(observed_repeat(&action, reaction_id), None);
 }
+
+#[test]
+fn active_incantation_accepts_ranked_skill3_and_rejects_ultimate() {
+    crate::init_test_config();
+    let fight = sonettobuf::Fight {
+        version: Some(7),
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![31160111, 31160112, 31160113],
+                skill_group2: vec![31160121, 31160122, 31160123],
+                ex_skill: Some(31160131),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let runtime = ReplayBattle::new(
+        battle::catalog::BattleCatalog::new(config::configs::get()),
+        fight,
+        Default::default(),
+    )
+    .unwrap();
+    let step = |skill_id| FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(skill_id),
+        from_id: Some(10),
+        card_index: Some(3),
+        ..Default::default()
+    };
+
+    assert_eq!(
+        active_incantation(&runtime, &step(31160102)),
+        Some((
+            SkillRequest {
+                source_uid: 10,
+                skill_id: 31160102,
+            },
+            3
+        ))
+    );
+    assert_eq!(active_incantation(&runtime, &step(31160131)), None);
+    assert_eq!(active_incantation(&runtime, &step(31160141)), None);
+}

@@ -37,8 +37,8 @@ use metadata::{
 };
 
 pub use metadata::{
-    actions_only, after_action, after_field_level_skill, after_shared_hit, after_skill,
-    ally_action_buff_grant, attack_only, attack_target_observes, attacked_skills,
+    actions_only, active_actions_only, after_action, after_field_level_skill, after_shared_hit,
+    after_skill, ally_action_buff_grant, attack_only, attack_target_observes, attacked_skills,
     battle_rule_after_shared_hit, before_publish, child_targets_event, companion_setup,
     condition_target_observes, definition, event_target_observes, event_trigger,
     filters_behavior_targets, hp_thresholds, in_causing_frame, in_event_sibling_frame,
@@ -286,6 +286,7 @@ pub enum SkillActionTriggerPolicy {
     Default,
     AttackOnly,
     ActionsOnly,
+    ActiveActionsOnly,
     SkipEnergyCards,
     InitialCriticalFollowUp,
     PsychubeRequiresSynchronizationDamage,
@@ -363,6 +364,7 @@ impl SkillActionTriggerPolicy {
             Self::Default
             | Self::AttackOnly
             | Self::ActionsOnly
+            | Self::ActiveActionsOnly
             | Self::SkipEnergyCards
             | Self::PsychubeRequiresSynchronizationDamage => None,
             Self::InitialCriticalFollowUp => Some(extra::ExtraSkillKind::FollowUp),
@@ -380,6 +382,9 @@ impl SkillActionTriggerPolicy {
         match self {
             Self::AttackOnly => !is_attack,
             Self::ActionsOnly => !reacts_to_own_cast && !mode.completes_action(),
+            Self::ActiveActionsOnly => {
+                mode != crate::engine::skill::action::SkillExecutionMode::Active
+            }
             Self::SkipEnergyCards => {
                 mode == crate::engine::skill::action::SkillExecutionMode::DeviceCard
             }

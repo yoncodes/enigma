@@ -32,12 +32,10 @@ fn active_incantation(runtime: &ReplayBattle, cast: &FightStep) -> Option<(Skill
     let source_uid = cast.from_id?;
     let skill_id = cast.act_id?;
     let card_index = cast.card_index?;
+    let slot = active_skill_slot(runtime, source_uid, skill_id, false);
     if cast.act_type != Some(ActType::Skill as i32)
         || card_index <= 0
-        || !matches!(
-            active_skill_slot(runtime, source_uid, skill_id, false),
-            1 | 2
-        )
+        || !(matches!(slot, 1 | 2) || (slot < 0 && authored_skill_rank(skill_id) > 0))
     {
         return None;
     }
