@@ -212,22 +212,39 @@ fn action_owner(source_uid: i64, context: TargetContext) -> i64 {
     }
 }
 
+fn ranked_big_skill_incantation(
+    caster_uid: i64,
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    context: TargetContext,
+) -> bool {
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    !pool.is_assist_boss(caster_uid)
+        && !matches!(
+            context.active_skill_mode,
+            SkillExecutionMode::Device | SkillExecutionMode::DeviceCard
+        )
+        && managers.catalog().skill_is_big(context.active_skill_id)
+        && managers.catalog().skill_rank(context.active_skill_id) > 0
+}
+
 fn card_ultimate(
     source_uid: i64,
     pool: &TargetPool,
     managers: Option<&BattleManagers>,
     context: TargetContext,
 ) -> bool {
-    pool.entity(action_owner(source_uid, context))
-        .is_some_and(|source| {
-            managers.is_some_and(|managers| {
-                crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
-                    managers,
-                    context.active_skill_id,
-                    source,
-                )
-            })
+    let caster_uid = action_owner(source_uid, context);
+    pool.entity(caster_uid).is_some_and(|source| {
+        managers.is_some_and(|managers| {
+            crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
+                managers,
+                context.active_skill_id,
+                source,
+            ) || ranked_big_skill_incantation(caster_uid, pool, managers, context)
         })
+    })
 }
 
 fn card_anchor_matches(

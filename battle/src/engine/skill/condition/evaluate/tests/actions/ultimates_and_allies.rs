@@ -226,6 +226,47 @@ fn use_ex_skill_does_not_treat_an_enhanced_basic_skill_as_an_ultimate() {
 }
 
 #[test]
+fn after_ultimate_matches_is_big_skill_incantations() {
+    init_config();
+    let managers = BattleManagers::default();
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                ex_skill: Some(31160131),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let condition = ParsedCondition {
+        opcode: 25210,
+        type_name: "UseExSkill".into(),
+        kind: ParsedConditionKind::AfterUltimate,
+        raw_args: Vec::new(),
+    };
+    let matches = |active_skill_id| {
+        condition_matches(
+            &condition,
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext {
+                active_skill_id,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(31160102));
+    assert!(matches(31160131));
+    assert!(!matches(31160111));
+}
+
+#[test]
 fn teammate_ex_skill_requires_the_other_ally_as_runtime_source() {
     init_config();
     let managers = BattleManagers::default();
