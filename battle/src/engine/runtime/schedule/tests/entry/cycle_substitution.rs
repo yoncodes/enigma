@@ -1172,3 +1172,104 @@ fn v7_immediate_monster_defers_reserve_cycle_until_outer_active_action_completes
     assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Reserve));
     assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
 }
+
+#[test]
+fn v7_round_phase_rooted_action_runs_reserve_cycle_at_cycle_parent() {
+    init_config();
+    let battle_catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let entity = |uid, team_type, pos, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(pos),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 100, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 1, 1), entity(-2, 2, 2, 1_000, 1)],
+            sub_entitys: vec![entity(-5, 2, -1, 1_000, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+    .unwrap();
+    managers.battle_rule.enable_immediate_reserve_promotion(
+        crate::engine::manager::battle_rule::ImmediateReservePromotionCommand { team_type: 2 },
+    );
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 500,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(500, 1);
+    catalog.insert_damage_rate(500, 1_000);
+
+    let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+    let mut determinism = RoundDeterminism::default();
+    let drained = drain::run_settlement_tail_with_cleanup(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext {
+                card_selected_target_uid: -1,
+                ..Default::default()
+            },
+        ),
+        &[10],
+        [(
+            FrameOwner::EventRule,
+            RuleOp::Skill(crate::engine::skill::action::SkillInvocation {
+                mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                ..crate::engine::skill::action::SkillRequest {
+                    source_uid: 10,
+                    skill_id: 500,
+                }
+                .into()
+            }),
+        )],
+        drain::DefenderCardCleanupOwner::ScheduledRoundPhase,
+    )
+    .unwrap();
+
+    let root = &drained.frames[0];
+    assert_eq!(
+        root.owner,
+        FrameOwner::RoundPhase(RoundPhase::AfterOwnerSettlement)
+    );
+    let cycle_frame = root
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Child(child) => Some(child.as_ref()),
+            _ => None,
+        })
+        .find(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle))
+        .expect("RoundPhase-rooted V7 action should emit ReserveCycle at cycle_parent");
+    assert!(matches!(
+        cycle_frame.items.first(),
+        Some(FrameItem::Cue(RoundCue::ReserveSplitStart { team_type: 2 }))
+    ));
+    assert!(matches!(
+        cycle_frame.items.last(),
+        Some(FrameItem::Cue(RoundCue::ReserveSplitEnd { team_type: 2 }))
+    ));
+    assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Reserve));
+    assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
+}

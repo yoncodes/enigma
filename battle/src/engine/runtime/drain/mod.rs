@@ -452,8 +452,18 @@ fn drain_state_queue(
                 } else if managers.fight_version()
                     == crate::engine::fight::versions::FightVersion::V7
                     && !state.has_open_ancestor_action(parent_path)
+                    && !queue.iter().any(|queued| {
+                        matches!(queued.op, RuleOp::ImmediateReservePromotion)
+                            && queued.frame_path.as_deref().is_some_and(|queued_path| {
+                                queued_path.len() < parent_path.len()
+                                    && parent_path.starts_with(queued_path)
+                            })
+                    })
                     && result.frames.get(parent_path[0]).is_some_and(|root| {
-                        matches!(root.owner, FrameOwner::EventRule | FrameOwner::Command)
+                        !matches!(
+                            root.owner,
+                            FrameOwner::Skill { .. } | FrameOwner::ConduitAction { .. }
+                        )
                     })
                 {
                     let cycle_parent = if parent_path.len() > 1 {
