@@ -166,6 +166,55 @@ fn taunt_and_mock_taunt_each_redirect_single_target_attacks() {
 }
 
 #[test]
+fn taunt_does_not_redirect_followup_or_riposte_single_target_attacks() {
+    init_config();
+    let mut taunter = entity_at(10, 1);
+    taunter.buffs.push(BuffInfo {
+        uid: Some(20),
+        buff_id: Some(5042),
+        from_uid: Some(10),
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![taunter, entity_at(12, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    for extra_kind in [
+        crate::engine::skill::condition::extra::ExtraSkillKind::FollowUp,
+        crate::engine::skill::condition::extra::ExtraSkillKind::Riposte,
+    ] {
+        assert_eq!(
+            TargetResolver::resolve_action_targets(
+                &TargetRequest {
+                    code: 201,
+                    raw: Vec::new(),
+                },
+                1,
+                -1,
+                &pool,
+                &mut RoundDeterminism::default(),
+                None,
+                TargetContext {
+                    runtime_target_uid: 12,
+                    active_skill_is_attack: true,
+                    extra_skill_kind: extra_kind.id(),
+                    ..Default::default()
+                },
+            ),
+            vec![12]
+        );
+    }
+}
+
+#[test]
 fn runtime_view_sees_buffs_and_deaths_applied_after_fight_setup() {
     init_config();
     let fight = Fight {

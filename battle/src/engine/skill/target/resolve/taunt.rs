@@ -6,7 +6,7 @@ pub(super) fn redirect_taunted_single_target(
     pool: &TargetPool,
     context: TargetContext,
 ) -> Vec<i64> {
-    if !context.active_skill_is_attack || targets.len() != 1 {
+    if !context.active_skill_is_attack || targets.len() != 1 || context.extra_skill_kind != 0 {
         return targets;
     }
     let taunted = pool
