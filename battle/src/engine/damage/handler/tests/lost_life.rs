@@ -153,7 +153,7 @@ fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let configured = BuffManager::configured_features(31200174);
     assert!(
@@ -234,7 +234,7 @@ fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
                 )
             )),
             RuleOp::Command(BattleCommand::Buff(
-                crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(
+                crate::engine::manager::buff::BuffCommand::RemoveAfterTrigger(
                     crate::engine::manager::buff::BuffRemove {
                         target_uid: 1,
                         selector: crate::engine::manager::buff::BuffRemoveSelector::ExactId(
@@ -251,6 +251,20 @@ fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
             })))
         ]
     ));
+
+    let [
+        RuleOp::Command(BattleCommand::Buff(grant)),
+        RuleOp::Command(BattleCommand::Buff(remove)),
+        _,
+    ] = damage.as_slice()
+    else {
+        unreachable!()
+    };
+    managers.execute_buff(grant.clone()).unwrap();
+    let removed = managers.execute_buff(remove.clone()).unwrap();
+    assert_eq!(removed.change.removed.len(), 1);
+    assert_eq!(removed.change.removed[0].buff.buff_id, Some(31200174));
+    assert_eq!(removed.change.removed[0].buff.count, Some(1));
 }
 
 #[test]

@@ -713,7 +713,7 @@ impl Handler {
                         ),
                     )),
                     RuleOp::Command(BattleCommand::Buff(
-                        crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(
+                        crate::engine::manager::buff::BuffCommand::RemoveAfterTrigger(
                             crate::engine::manager::buff::BuffRemove {
                                 origin,
                                 target_uid: source_uid,
