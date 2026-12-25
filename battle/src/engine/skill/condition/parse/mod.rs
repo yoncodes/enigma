@@ -47,6 +47,10 @@ pub enum ParsedConditionKind {
         start_round: i32,
         period: i32,
     },
+    HeroRoundInterval {
+        start_round: i32,
+        period: i32,
+    },
     RoundStartInterval {
         start_round: i32,
         period: i32,

@@ -43,6 +43,15 @@ pub(super) fn condition_kind_matches(
         } => {
             super::super::lifecycle::interval_matches(context.current_round, *start_round, *period)
         }
+        ParsedConditionKind::HeroRoundInterval {
+            start_round,
+            period,
+        } => {
+            let round = managers
+                .map(|managers| managers.entity.hero_round(source_uid, context.current_round))
+                .unwrap_or(context.current_round);
+            super::super::lifecycle::interval_matches(round, *start_round, *period)
+        }
         ParsedConditionKind::RoundStartInterval {
             start_round,
             period,

@@ -39,7 +39,7 @@ fn player_level_gate_keeps_its_configured_enter_fight_lane() {
 fn hero_round_interval_keeps_its_exact_setup_routes() {
     assert_eq!(
         parse(45102, "HeroRoundInterval", &["2".into(), "3".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 3,
             period: 2,
         })
@@ -47,14 +47,14 @@ fn hero_round_interval_keeps_its_exact_setup_routes() {
     assert_eq!(parse(45102, "HeroRoundInterval", &["2".into()]), None);
     assert_eq!(
         parse(45104, "HeroRoundInterval", &["2".into(), "1".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 1,
             period: 2,
         })
     );
     assert_eq!(
         parse(45104, "HeroRoundInterval", &["2".into(), "2".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 2,
             period: 2,
         })
@@ -163,14 +163,14 @@ fn progress_full_678102_routes_to_round_start_condition_102() {
 fn after_round_start_interval_keeps_its_exact_lane() {
     assert_eq!(
         parse(45105, "HeroRoundInterval", &["2".into(), "2".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 2,
             period: 2,
         })
     );
     assert_eq!(
         parse(45105, "HeroRoundInterval", &["1".into(), "17".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 17,
             period: 1,
         })
@@ -196,7 +196,7 @@ fn after_round_start_interval_keeps_its_exact_lane() {
 fn card_setup_interval_keeps_its_exact_lane() {
     assert_eq!(
         parse(45106, "HeroRoundInterval", &["4".into(), "2".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 2,
             period: 4,
         })
@@ -214,7 +214,7 @@ fn card_setup_interval_keeps_its_exact_lane() {
 fn round_start_interval_keeps_its_exact_lane() {
     assert_eq!(
         parse(45100, "HeroRoundInterval", &["1".into(), "5".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 5,
             period: 1,
         })

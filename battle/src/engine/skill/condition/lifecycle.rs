@@ -51,7 +51,7 @@ pub fn period_then_start(_: i32, _: &str, args: &[String]) -> Option<ParsedCondi
         return None;
     }
 
-    Some(ParsedConditionKind::RoundInterval {
+    Some(ParsedConditionKind::HeroRoundInterval {
         period: first_i32(args)?,
         start_round: parse_i32(args.get(1)?)?,
     })

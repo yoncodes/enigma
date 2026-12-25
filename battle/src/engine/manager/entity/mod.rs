@@ -132,6 +132,7 @@ pub struct EntityManager {
     next_special_uid: i64,
     defender_entry: defender_entry::DefenderEntryState,
     defender_rounds: HashMap<i64, i32>,
+    entry_rounds: HashMap<i64, i32>,
 }
 
 impl EntityManager {
@@ -284,6 +285,7 @@ impl EntityManager {
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
             defender_entry: defender_entry::DefenderEntryState::default(),
             defender_rounds: HashMap::new(),
+            entry_rounds: HashMap::new(),
         }
     }
 
@@ -705,6 +707,18 @@ impl EntityManager {
 
     pub(crate) fn defender_round(&self, uid: i64) -> Option<i32> {
         self.defender_rounds.get(&uid).copied()
+    }
+
+    pub(crate) fn record_entry_round(&mut self, uid: i64, round: i32) {
+        self.entry_rounds.insert(uid, round.max(1));
+    }
+
+    pub(crate) fn hero_round(&self, uid: i64, current_round: i32) -> i32 {
+        let entry_round = self.entry_rounds.get(&uid).copied().unwrap_or(1);
+        current_round
+            .saturating_sub(entry_round)
+            .saturating_add(1)
+            .max(1)
     }
 
     pub(crate) fn advance_defender_rounds(&mut self, hp: &HpManager) {

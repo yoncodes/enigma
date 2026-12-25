@@ -96,6 +96,18 @@ pub(super) fn settle_reaction_cycles(
     Ok(())
 }
 
+fn record_promotion_entry_rounds(
+    managers: &mut BattleManagers,
+    promotions: &PromotionBatch,
+    current_round: i32,
+) {
+    for promotion in promotions.promotions() {
+        managers
+            .entity
+            .record_entry_round(promotion.entering_uid, current_round);
+    }
+}
+
 fn settle_cycles(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -109,6 +121,7 @@ fn settle_cycles(
         return Ok(DrainResult::default());
     }
     let promotions = reserve_cycle::promote(managers, window);
+    record_promotion_entry_rounds(managers, &promotions, context.current_round);
     let Some(team_type) = promotions
         .promotions()
         .first()
@@ -197,6 +210,7 @@ pub fn run_promotions(
     context: TargetContext,
     promotions: &PromotionBatch,
 ) -> Result<DrainResult, DrainError> {
+    record_promotion_entry_rounds(managers, promotions, context.current_round);
     let pool = pool.runtime_view(managers);
     let mut result = DrainResult::default();
     for promotion in promotions.promotions() {
@@ -228,6 +242,7 @@ pub(in super::super) fn run_defender_reserve_entries(
         determinism,
         context,
     } = battle;
+    record_promotion_entry_rounds(managers, promotions, context.current_round);
     let pool = pool.runtime_view(managers);
     let mut phase = begin_round_phase(RoundPhase::DefenderReserveEntry);
     let defeated = std::sync::Arc::<[i64]>::from(defeated_defenders);

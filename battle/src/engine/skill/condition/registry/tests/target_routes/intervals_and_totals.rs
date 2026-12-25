@@ -58,7 +58,7 @@ fn round_end_interval_keeps_period_then_start_order() {
                 "HeroRoundInterval",
                 &[period.to_string(), start.to_string()],
             ),
-            Some(ParsedConditionKind::RoundInterval {
+            Some(ParsedConditionKind::HeroRoundInterval {
                 start_round: start,
                 period,
             })

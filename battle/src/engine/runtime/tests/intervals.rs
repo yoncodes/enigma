@@ -198,3 +198,87 @@ fn extra_round_mass_skill_does_not_inherit_previous_player_card_target() {
         .collect::<Vec<_>>();
     assert_eq!(hit_order, vec![-1, -2, -3]);
 }
+
+#[test]
+fn hero_round_interval_45100_counts_rounds_since_reserve_entry() {
+    crate::test_support::init_config();
+    let entity = |uid, team, position, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(position),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut opening_defeated = entity(-1, 2, 1, 10_000);
+    opening_defeated.passive_skill = vec![116400140];
+    let mut opening_alive = entity(-2, 2, 2, 10_000);
+    opening_alive.passive_skill = vec![116400140];
+    let mut reserve = entity(-4, 2, -1, 10_000);
+    reserve.passive_skill = vec![116400140];
+    let fight = Fight {
+        version: Some(7),
+        cur_round: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 10_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![opening_defeated, opening_alive],
+            sub_entitys: vec![reserve],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    // Simulate reserve -4 entering during Round 4 after -1 is defeated via regular defender entry.
+    runtime.managers.hp.lose(-1, 10_000, 0, None).unwrap();
+    let promotions = runtime.managers.promote_reserves(&mut runtime.fight);
+    assert_eq!(promotions.promotions().len(), 1);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&runtime.fight);
+    let catalog = runtime.catalog.clone();
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let r4_context = crate::engine::skill::target::TargetContext {
+        current_round: 4,
+        ..Default::default()
+    };
+    crate::engine::runtime::schedule::run_defender_reserve_entries(
+        crate::engine::runtime::drain::BattleAccess::new(
+            &mut runtime.managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            r4_context,
+        ),
+        &promotions,
+        &[-1],
+    )
+    .unwrap();
+    assert_eq!(runtime.managers.entity.hero_round(-4, 4), 1);
+    assert_eq!(runtime.managers.entity.hero_round(-4, 5), 2);
+    assert_eq!(runtime.managers.entity.hero_round(-2, 5), 5);
+
+    // At global Round 5 start, reserve -4 is on its 2nd field round (even -> Low Tide 119391032),
+    // while alive opening defender -2 is on its 5th field round (odd -> High Tide 119391031).
+    let live_pool = pool.runtime_view(&runtime.managers);
+    let r5_context = crate::engine::skill::target::TargetContext {
+        current_round: 5,
+        ..Default::default()
+    };
+    let _ = crate::engine::runtime::schedule::run_round_start_split(
+        &mut runtime.managers,
+        &live_pool,
+        &catalog,
+        &mut determinism,
+        r5_context,
+        1,
+    )
+    .unwrap();
+    assert!(runtime.managers.buff.has_buff_id(-4, 119391032));
+    assert!(!runtime.managers.buff.has_buff_id(-4, 119391031));
+    assert!(runtime.managers.buff.has_buff_id(-2, 119391031));
+    assert!(!runtime.managers.buff.has_buff_id(-2, 119391032));
+}

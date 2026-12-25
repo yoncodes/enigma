@@ -330,7 +330,7 @@ fn unregistered_family_parsers_do_not_bypass_exact_lookup() {
     }
     assert_eq!(
         parse(45102, "HeroRoundInterval", &["2".into(), "3".into()]),
-        Some(ParsedConditionKind::RoundInterval {
+        Some(ParsedConditionKind::HeroRoundInterval {
             start_round: 3,
             period: 2,
         })
