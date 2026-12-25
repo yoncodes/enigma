@@ -622,6 +622,27 @@ pub(super) fn drain_command(
             crate::engine::runtime::change::BattleChange::BuffFeatureMarker(marker),
         );
     }
+    if !pending_deaths.is_empty()
+        && queue.front().is_some_and(|queued| {
+            matches!(
+                queued.op,
+                RuleOp::Command(BattleCommand::Buff(
+                    crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(_)
+                ))
+            ) && queued.parent_path.as_ref() == Some(&frame_path)
+        })
+        && let Some(deactivate) = queue.pop_front()
+    {
+        drain_nested_queue(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            VecDeque::from([deactivate]),
+            result,
+            state,
+        )?;
+    }
     let terminal_owner_uids = managers
         .terminal_outcome()
         .and_then(|outcome| outcome.winning_team())

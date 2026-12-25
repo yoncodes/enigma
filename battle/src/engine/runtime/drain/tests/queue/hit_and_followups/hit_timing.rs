@@ -928,3 +928,177 @@ fn hit_leech_bloodlust_is_recorded_after_after_each_hit_reactions() {
         .collect();
     assert_eq!(labels, vec!["DAMAGE", "AFTER_EACH_HIT", "BLOODLUST"]);
 }
+
+#[test]
+fn lethal_linked_damage_deactivates_cast_local_buff_before_death_settlement() {
+    use crate::engine::manager::buff::{BuffCommand, BuffRemove, BuffRemoveSelector};
+    use crate::engine::manager::hp::{
+        DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData, LinkedHit,
+    };
+    use crate::engine::runtime::record::FrameItem;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(90),
+                    buff_id: Some(31200113),
+                    from_uid: Some(10),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut frames = Vec::new();
+    let root = push_root(
+        &mut frames,
+        FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 31200192,
+            card_index: 0,
+        },
+        FrameTrigger::Active,
+    );
+    let linked = LinkedHit {
+        target_uid: -1,
+        commands: vec![HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60209, "NuoDiKaDamage"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            amount: 2_000,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            leech: None,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: true,
+                career_restraint: false,
+                reduce_hp: -1_000,
+                effect_id: 31200192,
+                skill_id: 31200192,
+                damage_from: HurtDamageFromType::Additional,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Additionaldamagecrit
+                    as i32,
+                display_amount: None,
+            },
+        })],
+    };
+    let deactivate_origin = CommandOrigin {
+        domain: RuleDomain::BuffAct,
+        key: DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"),
+    };
+    let mut queue = VecDeque::from([
+        QueuedOp {
+            op: RuleOp::Command(BattleCommand::LinkedDamage(vec![linked])),
+            trigger: SkillOpTrigger::Active,
+            skill_execution: None,
+            frame_path: Some(root.clone()),
+            parent_path: None,
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: None,
+            subscriber: None,
+            caster_frame: None,
+        },
+        QueuedOp {
+            op: RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
+                BuffRemove {
+                    origin: deactivate_origin,
+                    target_uid: 10,
+                    selector: BuffRemoveSelector::ExactId(31200113),
+                },
+            ))),
+            trigger: SkillOpTrigger::Active,
+            skill_execution: None,
+            frame_path: None,
+            parent_path: Some(root),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::BuffAct {
+                owner_uid: 10,
+                source_uid: 10,
+                buff_uid: 90,
+                buff_id: 31200113,
+                key: deactivate_origin.key,
+            }),
+            subscriber: None,
+            caster_frame: None,
+        },
+    ]);
+
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::ScheduledRoundPhase,
+    )
+    .unwrap();
+
+    let labels: Vec<&str> = result.frames[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Change(change) => match change.as_ref() {
+                BattleChange::Hp(_) => Some("LINKED_DAMAGE"),
+                BattleChange::Death(_) => Some("DEAD"),
+                _ => None,
+            },
+            FrameItem::Child(child)
+                if matches!(
+                    child.owner,
+                    FrameOwner::BuffAct {
+                        buff_id: 31200113,
+                        ..
+                    }
+                ) =>
+            {
+                Some("BUFFDEL_31200113")
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, vec!["LINKED_DAMAGE", "BUFFDEL_31200113", "DEAD"]);
+    assert!(managers.buff.snapshot(10, 90).is_none());
+}
