@@ -224,6 +224,7 @@ pub enum BehaviorKind {
     RealDamageSelfAndAddBuffToTarget,
     ClearInjuryBankBuffOriginDamage,
     CatapultBuff,
+    ColdSaturdayFixBuff,
     PoisonConvertToTargetBuff,
     PoisonConvertToPowerfulPoisonBuff,
     ConsumePoisonSettleDeadlyPoison,

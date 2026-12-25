@@ -71,4 +71,5 @@ behavior_definitions! {
     [60073] "SettleDotAndCostDotDuration" => crate::engine::skill::behavior::periodic::ScheduledHandler, SettleDotAndCostDotDuration, AfterDamage, immediate_death_destination, crate::engine::skill::behavior::periodic::supports_scheduled;
     [60083] "SettleDotAndCostDotDuration" => crate::engine::skill::behavior::periodic::Handler, SettleDotAndCostDotDuration, AfterDamage, destination, crate::engine::skill::behavior::periodic::supports;
     [60263] "FocusAllEntityBuff" => crate::engine::skill::behavior::focus_all_entity_buff::Handler, FocusAllEntityBuff, Immediate, destination, crate::engine::skill::behavior::focus_all_entity_buff::supports_arguments;
+    [60194] "ColdSaturdayFIxBuff" => crate::engine::skill::behavior::cold_saturday::Handler, ColdSaturdayFixBuff, Immediate, destination, crate::engine::skill::behavior::cold_saturday::supports;
 }
