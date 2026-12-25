@@ -337,6 +337,7 @@ pub(super) fn single_and_random_enemy(
         .iter()
         .skip_while(|entity| entity.uid != selected.uid)
         .skip(1)
+        .chain(entities.iter())
         .find(|entity| entity.uid != selected.uid)
     {
         output.push(next.uid);

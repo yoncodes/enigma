@@ -35,7 +35,7 @@ fn provoke_redirects_single_target_attacks_to_the_buff_source() {
     assert_eq!(
         TargetResolver::resolve_action_targets(
             &TargetRequest {
-                code: 201,
+                code: 1,
                 raw: Vec::new(),
             },
             1,
@@ -50,7 +50,7 @@ fn provoke_redirects_single_target_attacks_to_the_buff_source() {
     assert_eq!(
         TargetResolver::resolve_action_targets(
             &TargetRequest {
-                code: 201,
+                code: 1,
                 raw: Vec::new(),
             },
             1,
@@ -146,7 +146,7 @@ fn taunt_and_mock_taunt_each_redirect_single_target_attacks() {
         assert_eq!(
             TargetResolver::resolve_action_targets(
                 &TargetRequest {
-                    code: 201,
+                    code: 1,
                     raw: Vec::new(),
                 },
                 1,
@@ -194,7 +194,7 @@ fn taunt_does_not_redirect_followup_or_riposte_single_target_attacks() {
         assert_eq!(
             TargetResolver::resolve_action_targets(
                 &TargetRequest {
-                    code: 201,
+                    code: 1,
                     raw: Vec::new(),
                 },
                 1,

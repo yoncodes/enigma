@@ -926,3 +926,78 @@ fn resolves_runtime_secondary_and_deterministic_random_targets() {
         vec![-10, -11]
     );
 }
+
+#[test]
+fn single_and_random_enemy_wraps_around_when_targeting_last_enemy() {
+    let unit = |uid, team, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(position),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![unit(10, 1, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-10, 2, 1), unit(-11, 2, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let mut determinism = RoundDeterminism::default();
+
+    assert_eq!(
+        resolve_code_with_context(
+            201,
+            10,
+            &pool,
+            &mut determinism,
+            TargetContext {
+                runtime_target_uid: -11,
+                ..Default::default()
+            },
+        ),
+        vec![-11, -10]
+    );
+    assert_eq!(
+        resolve_code_with_context(
+            201,
+            10,
+            &pool,
+            &mut determinism,
+            TargetContext {
+                runtime_target_uid: -10,
+                ..Default::default()
+            },
+        ),
+        vec![-10, -11]
+    );
+
+    let solo_pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![unit(10, 1, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-10, 2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        resolve_code_with_context(
+            201,
+            10,
+            &solo_pool,
+            &mut determinism,
+            TargetContext {
+                runtime_target_uid: -10,
+                ..Default::default()
+            },
+        ),
+        vec![-10]
+    );
+}
