@@ -522,3 +522,177 @@ fn actual_contract_bound_death_clears_buffs_and_cards_through_the_drain() {
         );
     }
 }
+
+#[test]
+fn action_start_60033_uses_hp_after_own_loss_and_before_later_reaction() {
+    use crate::engine::skill::{
+        action::SkillTarget,
+        condition::parse_conditions,
+        effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectSlot},
+        rule::route::ConditionRoute,
+        target::TargetRequest,
+    };
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+
+    let run_case = |start_hp: i32| -> i32 {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(start_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        defense: Some(0),
+                        mdefense: Some(0),
+                        technic: Some(0),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![9001, 9002],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    position: Some(1),
+                    team_type: Some(2),
+                    current_hp: Some(50_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(50_000),
+                        defense: Some(0),
+                        mdefense: Some(0),
+                        technic: Some(0),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let mut catalog = SkillEffectCatalog::default();
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 9000,
+            slots: Vec::new(),
+        });
+        catalog.insert_damage_rate(9000, 1_000);
+        catalog.insert_logic_target(9000, 1);
+
+        let make_slot = |condition_expr: &str, behavior: ParsedBehavior| {
+            let source_target = TargetRequest {
+                code: 103,
+                raw: Vec::new(),
+            };
+            let mut slot = SkillEffectSlot::new(behavior, source_target.clone());
+            slot.condition_target = source_target;
+            slot.conditions = parse_conditions(db, condition_expr);
+            slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+            slot
+        };
+
+        // First SkillActionStart reaction (9001): matches 308801821's exact condition split —
+        // slot 0 (740203 BloodPoolMax) loses 5% current HP, then slot 1 (203 None) applies 60033.
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 9001,
+            slots: vec![
+                make_slot(
+                    "740203#0#9999",
+                    ParsedBehavior::new(30006, "LostLife", vec![0, 100, 50]),
+                ),
+                make_slot(
+                    "203",
+                    ParsedBehavior::new(
+                        60033,
+                        "AttrFixByLoseHp",
+                        vec![100, AttrId::DmgBonus as i32, 100, 8],
+                    ),
+                ),
+            ],
+        });
+        // Second SkillActionStart reaction (9002): loses 10% current HP after 9001 already resolved 60033.
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 9002,
+            slots: vec![make_slot(
+                "203",
+                ParsedBehavior::new(30006, "LostLife", vec![0, 100, 100]),
+            )],
+        });
+
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 9000,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        invocation.phase = Some(SkillPhase::Immediate);
+        invocation.mode = SkillExecutionMode::Active;
+
+        let frames = vec![SemanticFrame {
+            owner: FrameOwner::Skill {
+                source_uid: 10,
+                target_uid: Some(-1),
+                skill_id: 9000,
+                card_index: 1,
+            },
+            trigger: FrameTrigger::Active,
+            items: Vec::new(),
+        }];
+        let mut queue = VecDeque::from([QueuedOp {
+            op: RuleOp::Skill(invocation),
+            trigger: SkillOpTrigger::Active,
+            skill_execution: None,
+            frame_path: Some(vec![0]),
+            parent_path: None,
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: None,
+            subscriber: None,
+            caster_frame: None,
+        }]);
+
+        let result = drain_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                TargetContext::default(),
+            ),
+            &mut queue,
+            frames,
+            DefenderCardCleanupOwner::DeathAction,
+        )
+        .unwrap();
+
+        result
+            .outcomes
+            .iter()
+            .find_map(|outcome| match outcome {
+                RuleOutcome::HpBatch(parts) => parts.iter().find_map(|part| {
+                    (part.changes.target_uid == -1)
+                        .then(|| part.changes.damage.map(|d| d.amount))
+                        .flatten()
+                }),
+                _ => None,
+            })
+            .expect("missing damage hit on target -1")
+    };
+
+    // Case A: 2050 -> 1948 (80.52% missing, crosses 80% during 9001) -> +80% = 1800.
+    assert_eq!(run_case(2_050), 1_800);
+    // Case B: 4300 -> 4085 (59.15% missing -> +50% = 1500), then 9002 drops to 3677 (63.23% missing) -> stays 1500.
+    assert_eq!(run_case(4_300), 1_500);
+    // Case C (delta == 0 guard): 10000 -> 9500 (5% missing -> +0% = 1000), then 9002 drops to 8550 (14.5% missing) -> stays 1000.
+    assert_eq!(run_case(10_000), 1_000);
+}

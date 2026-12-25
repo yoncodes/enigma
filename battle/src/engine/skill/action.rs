@@ -528,6 +528,7 @@ pub struct SkillModifiers {
     pub post_immediate_target_buffs: Vec<PostImmediateTargetBuffModifier>,
     pub target_attack_attributes: std::collections::HashMap<i64, Vec<(AttrId, i32)>>,
     pub consume_team_injury_count_round: Option<DefinitionKey>,
+    pub applied_action_start_missing_hp_skills: Vec<i32>,
 }
 
 impl SkillModifiers {
@@ -598,6 +599,14 @@ impl SkillModifiers {
         self.consume_team_injury_count_round = self
             .consume_team_injury_count_round
             .or(other.consume_team_injury_count_round);
+        for skill_id in other.applied_action_start_missing_hp_skills {
+            if !self
+                .applied_action_start_missing_hp_skills
+                .contains(&skill_id)
+            {
+                self.applied_action_start_missing_hp_skills.push(skill_id);
+            }
+        }
     }
 
     pub(crate) fn freeze_rate_amounts(

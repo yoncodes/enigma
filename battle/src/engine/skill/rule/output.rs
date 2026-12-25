@@ -267,6 +267,12 @@ pub enum RuleOp {
         attribute: AttrId,
         delta: i32,
     },
+    ApplyActionStartAttackAttribute {
+        owner_skill_id: i32,
+        action: SkillRequest,
+        attribute: AttrId,
+        delta: i32,
+    },
     NuoDiKaHit(crate::engine::mechanic::nuo_di_ka::NuoDiKaHit),
 }
 

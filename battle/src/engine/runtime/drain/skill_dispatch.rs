@@ -37,6 +37,33 @@ pub(super) fn apply_opening_might(
     Ok(())
 }
 
+pub(super) fn apply_action_start_attack_attribute(
+    frames: &[SemanticFrame],
+    queue: &mut VecDeque<QueuedOp>,
+    frame: &FramePath,
+    owner_skill_id: i32,
+    action: SkillRequest,
+    attribute: AttrId,
+    delta: i32,
+) {
+    let Some(action_path) = active_skill_scope_path(frames, frame) else {
+        return;
+    };
+    let Some(execution) = queue.iter_mut().find_map(|queued| {
+        (matches!(queued.trigger, SkillOpTrigger::Active)
+            && queued.frame_path.as_ref() == Some(&action_path)
+            && matches!(
+                &queued.op,
+                RuleOp::Skill(invocation) if invocation.plan == action
+            ))
+        .then_some(queued.skill_execution.as_mut())
+        .flatten()
+    }) else {
+        return;
+    };
+    execution.apply_action_start_missing_hp_attribute(owner_skill_id, attribute, delta);
+}
+
 pub(super) fn drain_skill(
     access: DrainAccess<'_>,
     base_pool: &TargetPool,

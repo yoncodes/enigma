@@ -265,6 +265,26 @@ impl SkillExecution {
         self.modifiers.attack_attributes.push(modifier);
     }
 
+    pub(in crate::engine::runtime) fn apply_action_start_missing_hp_attribute(
+        &mut self,
+        owner_skill_id: i32,
+        attribute: AttrId,
+        delta: i32,
+    ) {
+        if !self
+            .modifiers
+            .applied_action_start_missing_hp_skills
+            .contains(&owner_skill_id)
+        {
+            self.modifiers
+                .applied_action_start_missing_hp_skills
+                .push(owner_skill_id);
+        }
+        if delta != 0 {
+            self.modifiers.attack_attributes.push((attribute, delta));
+        }
+    }
+
     pub(in crate::engine::runtime) fn add_skill_targets(&mut self, count: i32) {
         self.context.additional_skill_target_count += count.max(0);
     }

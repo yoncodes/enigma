@@ -663,6 +663,24 @@ fn drain_state_queue(
                     (attribute, delta),
                 )?;
             }
+            RuleOp::ApplyActionStartAttackAttribute {
+                owner_skill_id,
+                action,
+                attribute,
+                delta,
+            } => {
+                if let Some(frame) = frame_path {
+                    skill_dispatch::apply_action_start_attack_attribute(
+                        &result.frames,
+                        queue,
+                        &frame,
+                        owner_skill_id,
+                        action,
+                        attribute,
+                        delta,
+                    );
+                }
+            }
             RuleOp::ExpandActiveSkillTargets {
                 additional_count,
                 consume,
