@@ -406,7 +406,11 @@ pub(super) fn drain_command(
     } else {
         Vec::new()
     };
-    let has_hp_batch_hits = matches!(&outcome, RuleOutcome::HpBatch(_));
+    let attack_hit_events = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
+        events.clone()
+    } else {
+        Vec::new()
+    };
     let ancestor_reactive_skills =
         crate::engine::runtime::record::ancestor_reactive_skills(&result.frames, &frame_path);
     let has_active_continuation = queue.iter().any(|queued| {
@@ -681,11 +685,11 @@ pub(super) fn drain_command(
         }
     }
 
-    if has_hp_batch_hits {
+    if !attack_hit_events.is_empty() {
         let inline_ops = reactions::queue_be_attacked_consumption(
             managers,
             pool,
-            &events,
+            &attack_hit_events,
             terminal_owner_uids.as_deref(),
             is_big_skill,
             &event_scope,
