@@ -256,9 +256,7 @@ impl ToughnessManager {
         }
         let max_total = i64::from(state.max_point) * i64::from(state.segment_value);
         let penalty = self.recovery_penalties.remove(&command.target_uid);
-        let overflow = self
-            .overflow
-            .settle(command.target_uid, state.segment_value, penalty);
+        let overflow = self.overflow.settle(command.target_uid, penalty);
         let minimum = i64::from(overflow > 0 && max_total > 0);
         let after_total = max_total
             .saturating_sub(i64::from(penalty.unwrap_or_default()))
