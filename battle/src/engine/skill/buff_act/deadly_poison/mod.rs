@@ -12,7 +12,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{ActiveBuffFeature, BuffAccumulateActValue, BuffCommand},
-        hp::{DeadlyPoisonWireMeta, HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
+        hp::{DeadlyPoisonSettlement, HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
     },
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -31,9 +31,10 @@ use crate::engine::{
 };
 
 #[derive(Clone, Copy)]
-enum SettleWireMode {
-    Plain,
-    Direct { show_effect: bool },
+enum SettlementTrigger {
+    Scheduled,
+    RoundEnd,
+    Induced,
 }
 
 #[derive(Clone, Copy)]
@@ -130,7 +131,7 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
         context.determinism,
         subscriber,
         critical,
-        SettleWireMode::Direct { show_effect: false },
+        SettlementTrigger::RoundEnd,
     )
 }
 
@@ -158,7 +159,7 @@ pub(in crate::engine::skill) fn triggered_settlement(
         determinism,
         subscriber,
         critical,
-        SettleWireMode::Plain,
+        SettlementTrigger::Scheduled,
     )
 }
 
@@ -187,7 +188,7 @@ pub(in crate::engine::skill) fn scheduled_settlement(
         determinism,
         subscriber,
         critical,
-        SettleWireMode::Plain,
+        SettlementTrigger::Scheduled,
     )
 }
 
@@ -198,7 +199,7 @@ fn periodic_settlement(
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
     critical: Option<i32>,
-    wire_mode: SettleWireMode,
+    trigger: SettlementTrigger,
 ) -> Option<Vec<RuleOp>> {
     let source = subscriber.source_uid;
     let target = subscriber.owner_uid;
@@ -228,7 +229,7 @@ fn periodic_settlement(
         buff_act::command_origin(subscriber)?,
         1,
         Some(damage),
-        wire_mode,
+        trigger,
     )
 }
 
@@ -301,7 +302,7 @@ pub fn settlement_ops(
                 poison,
                 critical,
             }),
-            SettleWireMode::Direct { show_effect: true },
+            SettlementTrigger::Induced,
         )?);
     }
     Some(ops)
@@ -313,7 +314,7 @@ fn settle(
     origin: CommandOrigin,
     times: i32,
     periodic: Option<PeriodicDamage>,
-    wire_mode: SettleWireMode,
+    trigger: SettlementTrigger,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || times < 0 {
         return None;
@@ -326,7 +327,7 @@ fn settle(
             origin,
             offset,
             periodic.as_ref().copied(),
-            wire_mode,
+            trigger,
         )?);
     }
     Some(ops)
@@ -338,7 +339,7 @@ fn settle_one(
     origin: CommandOrigin,
     offset: i32,
     periodic: Option<PeriodicDamage>,
-    wire_mode: SettleWireMode,
+    trigger: SettlementTrigger,
 ) -> Option<Vec<RuleOp>> {
     if !buff_act::is_kind(feature, BuffActKind::DeadlyPoison) || offset < 0 {
         return None;
@@ -402,13 +403,20 @@ fn settle_one(
                 display_amount: None,
             }),
         };
-        let hp_command = match wire_mode {
-            SettleWireMode::Plain => HpCommand::Lose(loss),
-            SettleWireMode::Direct { show_effect } => HpCommand::DeadlyPoisonLoss {
+        let hp_command = match trigger {
+            SettlementTrigger::Scheduled => HpCommand::Lose(loss),
+            SettlementTrigger::RoundEnd => HpCommand::DeadlyPoisonLoss {
                 loss,
-                meta: DeadlyPoisonWireMeta {
+                settlement: DeadlyPoisonSettlement {
                     compound_index,
-                    show_effect,
+                    induced: false,
+                },
+            },
+            SettlementTrigger::Induced => HpCommand::DeadlyPoisonLoss {
+                loss,
+                settlement: DeadlyPoisonSettlement {
+                    compound_index,
+                    induced: true,
                 },
             },
         };

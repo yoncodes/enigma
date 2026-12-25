@@ -80,17 +80,17 @@ fn repeated_settlements_compound_from_the_exact_buff_act_state() {
         [
             RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
                 loss: HpLoss { amount: 200, .. },
-                meta: DeadlyPoisonWireMeta {
+                settlement: DeadlyPoisonSettlement {
                     compound_index: 0,
-                    show_effect: true,
+                    induced: true,
                 },
             })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
             RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
                 loss: HpLoss { amount: 280, .. },
-                meta: DeadlyPoisonWireMeta {
+                settlement: DeadlyPoisonSettlement {
                     compound_index: 1,
-                    show_effect: true,
+                    induced: true,
                 },
             })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_)))
@@ -214,17 +214,17 @@ fn consumed_poison_settlement_applies_periodic_genesis_poison_and_crit_modifiers
         [
             RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
                 loss: first,
-                meta: DeadlyPoisonWireMeta {
+                settlement: DeadlyPoisonSettlement {
                     compound_index: 0,
-                    show_effect: true,
+                    induced: true,
                 },
             })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
             RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
                 loss: second,
-                meta: DeadlyPoisonWireMeta {
+                settlement: DeadlyPoisonSettlement {
                     compound_index: 1,
-                    show_effect: true,
+                    induced: true,
                 },
             })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),
@@ -293,17 +293,17 @@ fn round_end_hags_bane_uses_its_appliers_team_crit_permission() {
         })
         .unwrap();
         let [
-            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss { loss, meta })),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss { loss, settlement })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(compound))),
         ] = ops.as_slice()
         else {
             panic!("expected one damage command and one compound update: {ops:?}");
         };
         assert_eq!(
-            meta,
-            &DeadlyPoisonWireMeta {
+            settlement,
+            &DeadlyPoisonSettlement {
                 compound_index: 0,
-                show_effect: false,
+                induced: false,
             }
         );
         assert_eq!(
@@ -436,9 +436,9 @@ fn deadly_poison_settlement_applies_active_magic_circle_poison_bonus() {
         [
             RuleOp::Command(BattleCommand::Hp(HpCommand::DeadlyPoisonLoss {
                 loss: HpLoss { amount: 208, .. },
-                meta: DeadlyPoisonWireMeta {
+                settlement: DeadlyPoisonSettlement {
                     compound_index: 0,
-                    show_effect: true,
+                    induced: true,
                 },
             })),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(_))),

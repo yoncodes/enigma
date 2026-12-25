@@ -678,8 +678,7 @@ fn drain_state_queue(
                     owner_skill_id,
                     args,
                     action,
-                    attribute,
-                    delta,
+                    (attribute, delta),
                 )?;
             }
             RuleOp::ExpandActiveSkillTargets {

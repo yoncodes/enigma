@@ -55,9 +55,9 @@ impl HurtInfoData {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct DeadlyPoisonWireMeta {
+pub struct DeadlyPoisonSettlement {
     pub compound_index: i32,
-    pub show_effect: bool,
+    pub induced: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +73,7 @@ pub struct HpChange {
     pub effect_type: i32,
     pub display_amount: Option<i32>,
     pub hurt_merge_flag: i32,
-    pub deadly_poison_meta: Option<DeadlyPoisonWireMeta>,
+    pub deadly_poison: Option<DeadlyPoisonSettlement>,
 }
 
 impl HpChange {
@@ -293,17 +293,17 @@ pub enum HpCommand {
     Damage(HpDamage),
     MergedDotDamage {
         damage: HpDamage,
-        hurt_merge_flag: i32,
+        merge_group: u64,
     },
     SettleAccumulatedDamage(HpDamage),
     Lose(HpLoss),
     MergedDotLoss {
         loss: HpLoss,
-        hurt_merge_flag: i32,
+        merge_group: u64,
     },
     DeadlyPoisonLoss {
         loss: HpLoss,
-        meta: DeadlyPoisonWireMeta,
+        settlement: DeadlyPoisonSettlement,
     },
     OriginDamage(HpLoss),
     PayCost(HpLoss),
@@ -654,13 +654,19 @@ pub struct HpManager {
     total_damage_taken: HashMap<i64, i64>,
     total_healing_done: HashMap<i64, i64>,
     next_hurt_merge_flag: i32,
+    hurt_merge_groups: HashMap<u64, i32>,
     order: Vec<i64>,
 }
 
 impl HpManager {
-    pub(crate) fn allocate_hurt_merge_flag(&mut self) -> i32 {
+    pub(super) fn hurt_merge_flag_for_group(&mut self, group: u64) -> i32 {
+        if let Some(&flag) = self.hurt_merge_groups.get(&group) {
+            return flag;
+        }
         self.next_hurt_merge_flag = self.next_hurt_merge_flag.saturating_add(1);
-        self.next_hurt_merge_flag
+        let flag = self.next_hurt_merge_flag;
+        self.hurt_merge_groups.insert(group, flag);
+        flag
     }
 }
 

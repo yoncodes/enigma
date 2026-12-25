@@ -19,7 +19,7 @@ impl EffectPacket {
             effect_type: EffectType::Eziobigskilldamage as i32,
             display_amount: Some(damage.amount),
             hurt_merge_flag: 0,
-            deadly_poison_meta: None,
+            deadly_poison: None,
         };
         let mut hurt_info = Self::hurt_info(
             change,
@@ -87,10 +87,10 @@ impl EffectPacket {
             .or_else(|| change.hurt.and_then(|hurt| hurt.display_amount))
             .unwrap_or_else(|| change.delta.abs());
 
-        let (reserve_id, reserve_str) = match change.deadly_poison_meta {
-            Some(meta) => (
-                meta.compound_index,
-                meta.show_effect.then(|| "1".to_string()),
+        let (reserve_id, reserve_str) = match change.deadly_poison {
+            Some(settlement) => (
+                settlement.compound_index,
+                settlement.induced.then(|| "1".to_string()),
             ),
             None => (0, None),
         };
@@ -144,7 +144,7 @@ impl EffectPacket {
                 effect_type: 0,
                 display_amount: Some(0),
                 hurt_merge_flag: 0,
-                deadly_poison_meta: None,
+                deadly_poison: None,
             },
             toughness,
             hurt_info_layout,

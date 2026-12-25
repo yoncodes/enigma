@@ -44,8 +44,7 @@ pub(super) fn apply_action_start_attack_attribute(
     owner_skill_id: i32,
     args: [i32; 4],
     action: SkillRequest,
-    attribute: AttrId,
-    delta: i32,
+    modifier: (AttrId, i32),
 ) -> Result<(), DrainError> {
     let action_path =
         active_skill_scope_path(frames, frame).ok_or(DrainError::MissingActiveSkillContext)?;
@@ -61,7 +60,7 @@ pub(super) fn apply_action_start_attack_attribute(
     }) else {
         return Ok(());
     };
-    execution.apply_action_start_missing_hp_attribute(owner_skill_id, args, attribute, delta);
+    execution.apply_action_start_missing_hp_attribute(owner_skill_id, args, modifier.0, modifier.1);
     Ok(())
 }
 

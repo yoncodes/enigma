@@ -272,28 +272,36 @@ fn attack_leech_rate_heals_from_each_hit() {
         managers.hp.current(10),
         100 + crate::engine::damage::scale_permille(dealt, 300)
     );
-    let kinds = result
-        .outcomes
-        .iter()
-        .filter_map(|outcome| match outcome {
-            crate::engine::runtime::executor::RuleOutcome::HpBatch(batch) => Some(batch),
-            _ => None,
-        })
-        .flat_map(|batch| batch.iter())
-        .map(|execution| {
-            execution
-                .changes
-                .leech
-                .as_ref()
-                .and_then(|leech| leech.hp)
-                .map(|hp| hp.effect_type)
-        })
-        .collect::<Vec<_>>();
+    fn collect_bloodlust(
+        frames: &[crate::engine::runtime::record::SemanticFrame],
+        out: &mut Vec<i32>,
+    ) {
+        for frame in frames {
+            for item in &frame.items {
+                match item {
+                    crate::engine::runtime::record::FrameItem::Change(change) => {
+                        if let crate::engine::runtime::change::BattleChange::Hp(hp) =
+                            change.as_ref()
+                            && hp.target_uid == 10
+                            && let Some(change) = hp.hp
+                            && change.delta > 0
+                        {
+                            out.push(change.effect_type);
+                        }
+                    }
+                    crate::engine::runtime::record::FrameItem::Child(child) => {
+                        collect_bloodlust(std::slice::from_ref(child), out);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut kinds = Vec::new();
+    collect_bloodlust(&result.frames, &mut kinds);
     assert_eq!(
         kinds,
-        [Some(
-            sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
-        )]
+        [sonettobuf::effect_type_enum::EffectType::Bloodlust as i32]
     );
 }
 

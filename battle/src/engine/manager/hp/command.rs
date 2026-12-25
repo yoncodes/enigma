@@ -77,11 +77,9 @@ impl HpManager {
             HpCommand::Damage(value)
             | HpCommand::MergedDotDamage { damage: value, .. }
             | HpCommand::SettleAccumulatedDamage(value) => {
-                let hurt_merge_flag = match command {
-                    HpCommand::MergedDotDamage {
-                        hurt_merge_flag, ..
-                    } => hurt_merge_flag,
-                    _ => 0,
+                let merge_group = match command {
+                    HpCommand::MergedDotDamage { merge_group, .. } => Some(merge_group),
+                    _ => None,
                 };
                 changes.damage = Some(DamageRecord {
                     amount: value.amount,
@@ -113,7 +111,9 @@ impl HpManager {
                     changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
                     if let Some(change) = &mut changes.hp {
                         change.assassinate = value.assassinate;
-                        change.hurt_merge_flag = hurt_merge_flag;
+                        if let Some(group) = merge_group {
+                            change.hurt_merge_flag = self.hurt_merge_flag_for_group(group);
+                        }
                     }
                 }
                 if value.hurt.damage_from == HurtDamageFromType::Skill {
@@ -128,14 +128,12 @@ impl HpManager {
             | HpCommand::DeadlyPoisonLoss { loss: value, .. }
             | HpCommand::OriginDamage(value)
             | HpCommand::PayCost(value) => {
-                let hurt_merge_flag = match command {
-                    HpCommand::MergedDotLoss {
-                        hurt_merge_flag, ..
-                    } => hurt_merge_flag,
-                    _ => 0,
+                let merge_group = match command {
+                    HpCommand::MergedDotLoss { merge_group, .. } => Some(merge_group),
+                    _ => None,
                 };
-                let deadly_poison_meta = match command {
-                    HpCommand::DeadlyPoisonLoss { meta, .. } => Some(meta),
+                let deadly_poison = match command {
+                    HpCommand::DeadlyPoisonLoss { settlement, .. } => Some(settlement),
                     _ => None,
                 };
                 if before > 0 {
@@ -143,8 +141,10 @@ impl HpManager {
                     changes.hp =
                         self.lose(target_uid, value.amount, value.config_effect, value.hurt);
                     if let Some(change) = &mut changes.hp {
-                        change.hurt_merge_flag = hurt_merge_flag;
-                        change.deadly_poison_meta = deadly_poison_meta;
+                        if let Some(group) = merge_group {
+                            change.hurt_merge_flag = self.hurt_merge_flag_for_group(group);
+                        }
+                        change.deadly_poison = deadly_poison;
                     }
                 }
             }
@@ -403,7 +403,7 @@ impl HpManager {
             effect_type: 0,
             display_amount: Some(delta.saturating_abs()),
             hurt_merge_flag: 0,
-            deadly_poison_meta: None,
+            deadly_poison: None,
         })
     }
 }

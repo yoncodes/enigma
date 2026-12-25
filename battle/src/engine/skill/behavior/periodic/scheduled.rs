@@ -17,6 +17,9 @@ use crate::engine::{
 };
 use sonettobuf::effect_type_enum::EffectType;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_MERGE_GROUP: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScheduledDotKind {
@@ -51,7 +54,7 @@ pub struct ScheduledDotTick {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScheduledDotBatch {
     ticks: VecDeque<ScheduledDotTick>,
-    merge_flag: Option<i32>,
+    merge_group: Option<u64>,
     crit_latched: bool,
 }
 
@@ -59,7 +62,7 @@ impl ScheduledDotBatch {
     fn new(ticks: VecDeque<ScheduledDotTick>) -> Self {
         Self {
             ticks,
-            merge_flag: None,
+            merge_group: None,
             crit_latched: false,
         }
     }
@@ -141,7 +144,7 @@ fn emit_scheduled(
 }
 
 pub(in crate::engine) fn expand_scheduled_dot(
-    managers: &mut BattleManagers,
+    managers: &BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
@@ -168,9 +171,9 @@ pub(in crate::engine) fn expand_scheduled_dot(
                     {
                         damage.amount = damage.amount.saturating_mul(tick.rate) / 1000;
                         if damage.amount > 0 {
-                            let hurt_merge_flag = *batch
-                                .merge_flag
-                                .get_or_insert_with(|| managers.hp.allocate_hurt_merge_flag());
+                            let merge_group = *batch.merge_group.get_or_insert_with(|| {
+                                NEXT_MERGE_GROUP.fetch_add(1, Ordering::Relaxed)
+                            });
                             batch.crit_latched |= damage.hurt.is_crit;
                             attribute_damage(
                                 &mut damage,
@@ -183,7 +186,7 @@ pub(in crate::engine) fn expand_scheduled_dot(
                             ops.push(RuleOp::Command(BattleCommand::Hp(
                                 HpCommand::MergedDotDamage {
                                     damage,
-                                    hurt_merge_flag,
+                                    merge_group,
                                 },
                             )));
                             emitted_hurt = true;
@@ -202,10 +205,9 @@ pub(in crate::engine) fn expand_scheduled_dot(
                         for op in settlement {
                             match op {
                                 RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss))) => {
-                                    let hurt_merge_flag =
-                                        *batch.merge_flag.get_or_insert_with(|| {
-                                            managers.hp.allocate_hurt_merge_flag()
-                                        });
+                                    let merge_group = *batch.merge_group.get_or_insert_with(|| {
+                                        NEXT_MERGE_GROUP.fetch_add(1, Ordering::Relaxed)
+                                    });
                                     batch.crit_latched |=
                                         loss.hurt.is_some_and(|hurt| hurt.is_crit);
                                     attribute_loss(
@@ -217,10 +219,7 @@ pub(in crate::engine) fn expand_scheduled_dot(
                                         batch.crit_latched,
                                     );
                                     ops.push(RuleOp::Command(BattleCommand::Hp(
-                                        HpCommand::MergedDotLoss {
-                                            loss,
-                                            hurt_merge_flag,
-                                        },
+                                        HpCommand::MergedDotLoss { loss, merge_group },
                                     )));
                                     emitted_hurt = true;
                                 }
