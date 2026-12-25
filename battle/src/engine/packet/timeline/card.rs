@@ -284,6 +284,7 @@ pub(super) fn project_card(
         },
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
+        | CardChangeKind::Skill3Added
         | CardChangeKind::TuningRemoved
         | CardChangeKind::DeviceCardDiscarded
         | CardChangeKind::DeviceDiscardCardAdded

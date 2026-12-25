@@ -368,6 +368,9 @@ buff_act_definitions! {
     (10001, "AdrenalineAddCard") => AdrenalineAddCard,
         runtime: |context| buff_act::adrenaline_add_card::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::adrenaline_add_card::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(10001, "AdrenalineAddCard"), &[EffectType::None as i32]));
+    (950, "ConsumeBuffAddSelfSkill3Card") => ConsumeBuffAddSelfSkill3Card,
+        runtime: |context| buff_act::consume_buff_add_skill3::rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::consume_buff_add_skill3::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(950, "ConsumeBuffAddSelfSkill3Card"), &[EffectType::None as i32]));
     (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, initial_common_params: "1,0,0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
     (10002, "AttrByHeroId") => AttrByHeroId, effect_time_subscription: false,
         supports: |args| matches!(args, [raw_attr, _, model_ids @ ..]

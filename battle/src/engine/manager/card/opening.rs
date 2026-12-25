@@ -57,6 +57,11 @@ impl OpeningDeal {
                     self.record(card);
                 }
             }
+            CardChangeKind::Skill3Added if self.layout != FightVersion::V7 => {
+                if let Some(card) = added {
+                    self.record(card);
+                }
+            }
             CardChangeKind::UniversalAdded => {
                 for card in after.iter().skip(before.len()) {
                     self.record(card);

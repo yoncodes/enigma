@@ -58,6 +58,7 @@ pub mod charge_sovereign_card;
 pub mod conduit_select;
 pub mod consume_and_grant;
 pub mod consume_buff_add_buff_continue_channel;
+pub mod consume_buff_add_skill3;
 mod consume_buff_continue_channel;
 pub mod consume_buff_layer_cast_channel;
 mod continue_channel;

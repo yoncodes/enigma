@@ -125,6 +125,34 @@ pub(super) fn add_generated(
     })
 }
 
+pub(super) fn add_skill3(
+    manager: &mut CardManager,
+    add: CardAddSkill3,
+) -> Result<CardChanges, CardCommandError> {
+    if add.target_uid == 0 || add.skill_id <= 0 || add.hero_id <= 0 || add.team_type == 0 {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    let card = manager.add_to_hand_for(
+        add.target_uid,
+        CardInfo {
+            uid: Some(add.target_uid),
+            skill_id: Some(add.skill_id),
+            hero_id: Some(add.hero_id),
+            card_type: Some(sonettobuf::card_info::CardType::Skill3 as i32),
+            temp_card: Some(false),
+            ..Default::default()
+        },
+    );
+    Ok(CardChanges {
+        operation: Some(CardChange::OwnedAddHand {
+            card: card.clone(),
+            team_type: add.team_type,
+        }),
+        added: Some(card),
+        ..CardChanges::new(Some(add.origin), CardChangeKind::Skill3Added)
+    })
+}
+
 pub(super) fn remove_by_tuning(
     manager: &mut CardManager,
     origin: CommandOrigin,

@@ -33,7 +33,7 @@ pub(crate) use ai_hand::DEFENDER_HAND_SIZE;
 pub use change::CardChange;
 pub use command::{
     CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
-    CardAddMissingPrecast, CardAddPrecast, CardAddTemporary, CardAddUniversal, CardChangeKind,
+    CardAddMissingPrecast, CardAddPrecast, CardAddSkill3, CardAddTemporary, CardAddUniversal, CardChangeKind,
     CardChanges, CardCommand, CardCommandError, CardCommitAiQueueSlots, CardConsumeAiQueueHead,
     CardConsumeForEffect, CardConsumptionKind, CardConvertRefilled, CardDealAiHand,
     CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation, CardEnergyChange,

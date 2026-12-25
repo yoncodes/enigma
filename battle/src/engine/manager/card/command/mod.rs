@@ -63,6 +63,15 @@ pub struct CardAddGenerated {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAddSkill3 {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+    pub skill_id: i32,
+    pub hero_id: i32,
+    pub team_type: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardAddHedone {
     pub origin: CommandOrigin,
     pub owner_uid: i64,
@@ -505,6 +514,7 @@ pub enum CardCommand {
         card_index: usize,
     },
     AddGenerated(CardAddGenerated),
+    AddSkill3(CardAddSkill3),
     AddHedone(CardAddHedone),
     InsertSovereign(CardInsertSovereign),
     InitialSovereignBoost(CardInitialSovereignBoost),
@@ -688,6 +698,7 @@ pub enum CardChangeKind {
     Dissolved,
     GeneratedAdded,
     OwnedGeneratedAdded,
+    Skill3Added,
     HedoneAdded,
     UniversalAdded,
     TuningRemoved,
