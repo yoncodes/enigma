@@ -43,7 +43,11 @@ impl BuffManager {
         })
     }
 
-    pub(crate) fn buffs_with_status(&self, owner_uid: i64, status: BuffStatus) -> Vec<(i32, i32)> {
+    pub(crate) fn buffs_with_status(
+        &self,
+        owner_uid: i64,
+        status: BuffStatus,
+    ) -> Vec<(i32, Option<i32>)> {
         self.buffs
             .iter()
             .filter(|active| active.effective)
@@ -55,10 +59,17 @@ impl BuffManager {
                         .is_some_and(|definition| definition.status == status)
             })
             .filter_map(|active| {
-                Some((
-                    active.buff.buff_id?,
-                    super::super::count_or_layer_from(&active.buff, active.definition.as_ref()),
-                ))
+                let amount = match active.definition.as_ref() {
+                    Some(definition) if definition.stacks_as_copies() => None,
+                    Some(definition) if definition.uses_stack_layer() => active.buff.layer,
+                    Some(definition) if definition.uses_typed_count() => active.buff.count,
+                    _ => active
+                        .buff
+                        .count
+                        .filter(|count| *count > 0)
+                        .or_else(|| active.buff.layer.filter(|layer| *layer > 0)),
+                };
+                Some((active.buff.buff_id?, amount))
             })
             .collect()
     }

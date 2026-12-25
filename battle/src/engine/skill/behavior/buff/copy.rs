@@ -44,7 +44,7 @@ pub(super) fn copy_status_ops(
                 source_uid: context.source_uid,
                 target_uid: context.target_uid,
                 buff_id,
-                amount: Some(amount),
+                amount,
                 occurrences: 1,
                 child_uid_reservations: 0,
             },
