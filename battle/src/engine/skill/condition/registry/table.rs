@@ -518,7 +518,7 @@ condition_definitions! {
     [540203] "EntityHurtReal" => parse::reality_damage, predicate(&[]);
     [58201] "PerExPoint" => resource::per_ex_point, reads_action_start(predicate(&[]));
     [765203] "PerAura" => resource::per_eureka, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [1] "LifeLess" => parse::hp_less, reaction_targets_owner(predicate(&[EventKind::HpLost]));
+    [1] "LifeLess" => parse::hp_less, after_each_hit(reaction_targets_owner(predicate(&[EventKind::HpLost])));
     [1201] "LifeLess" => parse::hp_less, predicate(&[]);
     [1101] "LifeLess" => parse::hp_less_permille, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [1102] "LifeLess" => parse::hp_less_permille, strict_arguments(setup_route(SetupStage::RoundStartCondition, 102, &[]));

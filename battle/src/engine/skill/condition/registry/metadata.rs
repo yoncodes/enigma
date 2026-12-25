@@ -301,6 +301,11 @@ pub const fn after_skill(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata
 }
 
+pub(super) const fn after_each_hit(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.publication = PublicationPhase::AfterEachHit;
+    metadata
+}
+
 pub(super) const fn cast_psychube(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::CastPsychube;
     metadata

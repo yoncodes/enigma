@@ -624,3 +624,164 @@ fn sturdiness_consumes_inline_after_primary_hit_and_after_additional_damage() {
         ]
     );
 }
+
+#[test]
+fn condition_1_life_less_removes_lock_hp_between_active_hit_and_linked_damage() {
+    use crate::engine::manager::hp::{
+        DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData, LinkedHit,
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                skill_group1: vec![31200114],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(6_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![117371050],
+                buffs: vec![BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(117371050),
+                    from_uid: Some(-1),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Skill,
+        key: DefinitionKey::new(1, "SkillDamage"),
+    };
+    let frames = vec![SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 31200114,
+            card_index: 1,
+        },
+        trigger: FrameTrigger::Active,
+        items: Vec::new(),
+    }];
+    let queued = |op| QueuedOp {
+        op,
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: Some(vec![0]),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    };
+    let primary = HpCommand::Damage(HpDamage {
+        origin,
+        source_uid: 10,
+        target_uid: -1,
+        amount: 2_000,
+        config_effect: -1,
+        effect_kind: DamageEffectKind::Normal,
+        typed_attack: None,
+        assassinate: false,
+        ignore_riposte: false,
+        leech: None,
+        hurt: HurtInfoData {
+            from_uid: 10,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 31200114,
+            skill_id: 31200114,
+            damage_from: HurtDamageFromType::Skill,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        },
+    });
+    let additional = LinkedHit {
+        target_uid: -1,
+        commands: vec![HpCommand::Damage(HpDamage {
+            origin,
+            source_uid: 10,
+            target_uid: -1,
+            amount: 1_500,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            leech: None,
+            hurt: HurtInfoData {
+                from_uid: 10,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 31200114,
+                skill_id: 31200114,
+                damage_from: HurtDamageFromType::Additional,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Additionaldamage as i32,
+                display_amount: None,
+            },
+        })],
+    };
+    let mut continuation: crate::engine::skill::action::SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    continuation.phase = Some(SkillPhase::HitPassives);
+    let mut queue = VecDeque::from([
+        queued(RuleOp::Command(BattleCommand::HpBatch(vec![primary]))),
+        queued(RuleOp::Command(BattleCommand::LinkedDamage(vec![
+            additional,
+        ]))),
+        queued(RuleOp::Skill(continuation)),
+    ]);
+
+    let _result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    // Primary hit drops HP 6000 -> 5000 (clamped by 117371050 LockHp 50%), which immediately
+    // triggers 117371050 (condition 1#501 LifeLess) in AfterEachHit to dispel 117371050 before
+    // the linked additional damage hit lands (5000 -> 3500).
+    assert!(managers.buff.snapshot(-1, 50).is_none());
+    assert_eq!(managers.hp.current(-1), 3_500);
+}

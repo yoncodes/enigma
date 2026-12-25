@@ -55,12 +55,12 @@ pub use metadata::{
     uses_event_subject, uses_hit_targets,
 };
 use metadata::{
-    after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
-    enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card, moxie_spend_targets,
-    opens_field_level_grant, per_owned_passive_v7, phased_predicate, qualifies_driver,
-    reads_psychube_target_at_action_start, released_target_hit, requires_behaviors,
-    requires_event_driver, self_origin_damage_targets, shows_empty_cast, strict_arguments,
-    team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
+    after_each_hit, after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain,
+    cast_psychube, enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card,
+    moxie_spend_targets, opens_field_level_grant, per_owned_passive_v7, phased_predicate,
+    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    requires_behaviors, requires_event_driver, self_origin_damage_targets, shows_empty_cast,
+    strict_arguments, team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
     with_attacker_setup_override, with_defender_companion_setup,
 };
 pub use table::DEFINITIONS;

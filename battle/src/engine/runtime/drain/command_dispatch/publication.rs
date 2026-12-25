@@ -394,7 +394,7 @@ pub(super) fn drain_after_each_hit(
             execute_unscoped_after_action: context.current_round > 0,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterEachHit,
             owner_uids: None,
-            lane: Some(ReactionLane::BuffActs),
+            lane: None,
         },
         None,
         None,

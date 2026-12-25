@@ -128,6 +128,14 @@ fn hp_loss_life_less_gate_keeps_its_exact_identity() {
         Some(ReactionFrameTarget::Owner)
     );
     assert_eq!(
+        find_key(1, "LifeLess").map(|definition| definition.publication),
+        Some(crate::engine::event::subscription::PublicationPhase::AfterEachHit)
+    );
+    assert_eq!(
+        find_key(1209, "LifeLess").map(|definition| definition.publication),
+        Some(crate::engine::event::subscription::PublicationPhase::AfterPublish)
+    );
+    assert_eq!(
         parse(1, "LifeLess", &["11".into()]),
         Some(ParsedConditionKind::HpPermille {
             compare: super::super::super::parse::ConditionCompare::LessThan,
