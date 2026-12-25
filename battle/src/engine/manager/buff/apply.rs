@@ -565,7 +565,9 @@ impl BuffManager {
                 let action = match feature.kind {
                     Some(BuffActKind::Immunity)
                         if active.owner_uid == target_uid
-                            && incoming_status == BuffStatus::Control =>
+                            && definition.exclude_type_ids().is_empty()
+                            && definition.exclude_status_ids().is_empty()
+                            && incoming_status.is_bad() =>
                     {
                         reason = Self::rejection_for_blocker(buff_id, definition);
                         command::ConsumeAction::Noop

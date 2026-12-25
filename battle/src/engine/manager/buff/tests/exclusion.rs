@@ -582,3 +582,92 @@ fn ex_point_overflow_snapshot_omits_sibling_attr_marker() {
         vec![EffectType::Expointoverflowbank as i32]
     );
 }
+
+#[test]
+fn unrestricted_immunity_502_blocks_all_bad_statuses_while_control_scoped_blocks_control_only() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    // -1 carries unrestricted 502 Immunity (117371036 Blessing of the "Mother", empty excludeTypes).
+    managers.buff.add(&managers.hp, -1, -1, 117371036, 0).unwrap();
+    // -2 carries Control-scoped 502 Immunity (5090 Control Resist, excludeTypes="1#4").
+    managers.buff.add(&managers.hp, -2, -2, 5090, 0).unwrap();
+
+    let grant = |managers: &mut BattleManagers, target_uid: i64, buff_id: i32| {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid,
+                buff_id,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap()
+    };
+
+    // Unrestricted 502 rejects NegativeStatus (4150001 Burn) and Control (4021 Petrify) with Immunity.
+    let burn_on_unrestricted = grant(&mut managers, -1, 4150001);
+    assert_eq!(
+        burn_on_unrestricted.change.rejected.as_ref().map(|r| r.reason),
+        Some(BuffRejection::Immunity {
+            buff_id: 117371036,
+            act: crate::engine::skill::rule::DefinitionKey::new(502, "Immunity"),
+        })
+    );
+    let petrify_on_unrestricted = grant(&mut managers, -1, 4021);
+    assert_eq!(
+        petrify_on_unrestricted.change.rejected.as_ref().map(|r| r.reason),
+        Some(BuffRejection::Immunity {
+            buff_id: 117371036,
+            act: crate::engine::skill::rule::DefinitionKey::new(502, "Immunity"),
+        })
+    );
+    // Positive status still applies on unrestricted 502.
+    let pos_on_unrestricted = grant(&mut managers, -1, 500207);
+    assert_eq!(pos_on_unrestricted.change.rejected, None);
+
+    // Control-scoped 502 (5090) rejects Control (4021 Petrify) but allows NegativeStatus (4150001 Burn).
+    let petrify_on_control_scoped = grant(&mut managers, -2, 4021);
+    assert_eq!(
+        petrify_on_control_scoped.change.rejected.as_ref().map(|r| r.reason),
+        Some(BuffRejection::Immunity {
+            buff_id: 5090,
+            act: crate::engine::skill::rule::DefinitionKey::new(502, "Immunity"),
+        })
+    );
+    let burn_on_control_scoped = grant(&mut managers, -2, 4150001);
+    assert_eq!(burn_on_control_scoped.change.rejected, None);
+}
