@@ -165,6 +165,17 @@ fn lethal_injury_skill_rate_gate_has_its_own_immediate_route() {
         ConditionReadTiming::Current
     );
     assert!(find_key(51201, "HasBuffId").is_none());
+
+    let less_than = find_key(82201, "HasTypeIdBuffLessThan").unwrap();
+    assert_eq!(
+        less_than.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }
+    );
+    assert_eq!(less_than.read_timing, ConditionReadTiming::ActionStart);
+    assert!(find_key(82201, "HasTypeIdBuffMoreThan").is_none());
 }
 
 #[test]
