@@ -152,6 +152,7 @@ fn resolved_hit_additional_damage_precedes_independent_linked_damage() {
     .additional_damage
     .into_iter()
     .flat_map(|batch| batch.hits)
+    .filter_map(|hit| hit.resolve(&pool, &managers))
     .flat_map(|hit| hit.commands)
     .filter_map(|command| match command {
         HpCommand::Damage(hit) => Some((hit.source_uid, hit.hurt.is_crit, hit.amount)),
@@ -268,6 +269,7 @@ fn linked_damage_main_rate_follows_the_explicit_action_target() {
         .additional_damage
         .into_iter()
         .flat_map(|batch| batch.hits)
+        .filter_map(|hit| hit.resolve(&pool, &managers))
         .flat_map(|hit| hit.commands)
         .find_map(|command| match command {
             HpCommand::Damage(hit) => Some(hit.amount),
@@ -414,12 +416,16 @@ fn extra_action_penalties_follow_their_target_and_source_owners() {
         let [HpCommand::Damage(main)] = ops.damage.as_slice() else {
             panic!("expected one main damage command")
         };
-        let [batch] = ops.additional_damage.as_slice() else {
-            panic!("expected one linked batch");
-        };
-        let [hit] = batch.hits.as_slice() else {
-            panic!("expected one linked hit");
-        };
+        assert_eq!(ops.additional_damage.len(), 1);
+        let batch = ops.additional_damage.into_iter().next().unwrap();
+        assert_eq!(batch.hits.len(), 1);
+        let hit = batch
+            .hits
+            .into_iter()
+            .next()
+            .unwrap()
+            .resolve(&pool, &managers)
+            .unwrap();
         let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
             panic!("expected one linked damage command")
         };
@@ -539,6 +545,7 @@ fn a_gust_force_field_extra_action_opens_with_its_cost_and_forced_crit_marker() 
                         .pending_additional_damage
                         .into_iter()
                         .flat_map(|batch| batch.hits)
+                        .filter_map(|hit| hit.resolve(&pool, &managers))
                         .flat_map(|hit| hit.commands)
                         .collect::<Vec<_>>(),
                     main,

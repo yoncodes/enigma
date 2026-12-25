@@ -792,6 +792,7 @@ fn an_assassination_adds_the_holders_force_field_damage_only_on_marked_targets()
             ops.additional_damage
                 .into_iter()
                 .flat_map(|batch| batch.hits)
+                .filter_map(|hit| hit.resolve(&pool, &managers))
                 .flat_map(|hit| hit.commands)
                 .collect::<Vec<_>>(),
         )

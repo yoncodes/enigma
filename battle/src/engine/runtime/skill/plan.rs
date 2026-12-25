@@ -501,8 +501,98 @@ impl SkillExecution {
     }
 }
 
+pub(super) struct DeferredAdditionalDamage {
+    pub(super) source_uid: i64,
+    pub(super) action_owner_uid: i64,
+    pub(super) target_uid: i64,
+    pub(super) skill_id: i32,
+    pub(super) rate: i32,
+    pub(super) attack_attributes: Vec<(AttrId, i32)>,
+    pub(super) attack_bonus: i32,
+    pub(super) career_ratio_bonus: i32,
+    pub(super) attack_career: Option<i32>,
+    pub(super) additional_attack_career: Option<i32>,
+    pub(super) force_career_restraint: bool,
+    pub(super) critical_multiplier_remainder: i32,
+    pub(super) is_crit: bool,
+    pub(super) extra_skill_kind: i32,
+    pub(super) performs_extra_action: bool,
+    pub(super) formula: crate::engine::damage::DamageFormula,
+    pub(super) attack_replacement: Option<crate::engine::skill::buff_act::AttackReplacement>,
+    pub(super) credited_source_uid: i64,
+    pub(super) assassination_triggered_by_target: bool,
+    pub(super) origin: CommandOrigin,
+    pub(super) ignore_riposte: bool,
+}
+
+pub(super) enum PendingAdditionalHit {
+    Resolved(LinkedHit),
+    Deferred(Box<DeferredAdditionalDamage>),
+}
+
+impl PendingAdditionalHit {
+    pub(super) fn target_uid(&self) -> i64 {
+        match self {
+            Self::Resolved(hit) => hit.target_uid,
+            Self::Deferred(deferred) => deferred.target_uid,
+        }
+    }
+
+    pub(super) fn resolve(self, pool: &TargetPool, managers: &BattleManagers) -> Option<LinkedHit> {
+        match self {
+            Self::Resolved(hit) => Some(hit),
+            Self::Deferred(deferred) => {
+                let mut command = damage::resolve_additional_damage_command(
+                    damage::DamageRequest {
+                        source_uid: deferred.source_uid,
+                        action_owner_uid: deferred.action_owner_uid,
+                        target_uid: deferred.target_uid,
+                        skill_id: deferred.skill_id,
+                        rate: deferred.rate,
+                        rate_terms: &[],
+                        attack_attributes: &deferred.attack_attributes,
+                        attack_bonus: deferred.attack_bonus,
+                        career_ratio_bonus: deferred.career_ratio_bonus,
+                        attack_career: deferred.attack_career,
+                        additional_attack_career: deferred.additional_attack_career,
+                        force_career_restraint: deferred.force_career_restraint,
+                        critical_multiplier_remainder: deferred.critical_multiplier_remainder,
+                        is_conduit: false,
+                        is_crit: deferred.is_crit,
+                        extra_skill_kind: deferred.extra_skill_kind,
+                        performs_extra_action: deferred.performs_extra_action,
+                    },
+                    damage::DamageRuntime {
+                        fight_version: managers.fight_version(),
+                        pool,
+                        attributes: &managers.attribute,
+                        buffs: &managers.buff,
+                        target_buffs: &managers.buff,
+                        hp: &managers.hp,
+                        fields: Some((&managers.field, managers.catalog())),
+                        emitter: Some(&managers.emitter),
+                        team_inspiration: 0,
+                    },
+                    deferred.formula,
+                    deferred.attack_replacement,
+                    deferred.credited_source_uid,
+                    deferred.assassination_triggered_by_target,
+                    deferred.origin,
+                )?;
+                if let HpCommand::Damage(damage) = &mut command {
+                    damage.ignore_riposte = deferred.ignore_riposte;
+                }
+                Some(LinkedHit {
+                    target_uid: deferred.target_uid,
+                    commands: vec![command],
+                })
+            }
+        }
+    }
+}
+
 pub(super) struct AdditionalDamageBatch {
-    pub(super) hits: Vec<LinkedHit>,
+    pub(super) hits: Vec<PendingAdditionalHit>,
     pub(super) remove_buff_id: Option<i32>,
 }
 

@@ -126,12 +126,16 @@ fn assassination_damage_pair(
     let [HpCommand::Damage(main)] = damage.damage.as_slice() else {
         panic!("expected one main damage command")
     };
-    let [batch] = damage.additional_damage.as_slice() else {
-        panic!("expected one linked batch");
-    };
-    let [hit] = batch.hits.as_slice() else {
-        panic!("expected one linked hit");
-    };
+    assert_eq!(damage.additional_damage.len(), 1);
+    let batch = damage.additional_damage.into_iter().next().unwrap();
+    assert_eq!(batch.hits.len(), 1);
+    let hit = batch
+        .hits
+        .into_iter()
+        .next()
+        .unwrap()
+        .resolve(&pool, &managers)
+        .unwrap();
     let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
         panic!("expected one linked damage command")
     };
@@ -228,12 +232,16 @@ fn hedone_fix_attr_damage(skill_id: i32, target_buff: Option<i32>) -> (i32, i32)
     let [HpCommand::Damage(main)] = damage.damage.as_slice() else {
         panic!("expected one main damage command")
     };
-    let [batch] = damage.additional_damage.as_slice() else {
-        panic!("expected one linked batch");
-    };
-    let [hit] = batch.hits.as_slice() else {
-        panic!("expected one linked hit");
-    };
+    assert_eq!(damage.additional_damage.len(), 1);
+    let batch = damage.additional_damage.into_iter().next().unwrap();
+    assert_eq!(batch.hits.len(), 1);
+    let hit = batch
+        .hits
+        .into_iter()
+        .next()
+        .unwrap()
+        .resolve(&pool, &managers)
+        .unwrap();
     let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
         panic!("expected one linked damage command")
     };
@@ -439,12 +447,16 @@ fn linked_damage_plan_resolves_committed_credited_source_state() {
         &mut execution,
     )
     .unwrap();
-    let [batch] = damage.additional_damage.as_slice() else {
-        panic!("expected one linked batch");
-    };
-    let [hit] = batch.hits.as_slice() else {
-        panic!("expected one linked hit");
-    };
+    assert_eq!(damage.additional_damage.len(), 1);
+    let batch = damage.additional_damage.into_iter().next().unwrap();
+    assert_eq!(batch.hits.len(), 1);
+    let hit = batch
+        .hits
+        .into_iter()
+        .next()
+        .unwrap()
+        .resolve(&pool, &managers)
+        .unwrap();
     let [HpCommand::Damage(linked)] = hit.commands.as_slice() else {
         panic!("expected one linked damage command")
     };

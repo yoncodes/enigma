@@ -912,8 +912,12 @@ fn additional_damage_activation_survives_its_pre_damage_resource_cost() {
     assert!(!damage.additional_damage.is_empty());
 
     execution.pending_additional_damage = damage.additional_damage;
-    execution.pending_additional_damage[0].hits[0]
-        .commands
+    let mut hit = execution.pending_additional_damage[0]
+        .hits
+        .remove(0)
+        .resolve(&pool, &managers)
+        .expect("expected resolved linked hit");
+    hit.commands
         .push(HpCommand::Lose(crate::engine::manager::hp::HpLoss {
             origin: CommandOrigin {
                 domain: RuleDomain::Skill,
@@ -925,6 +929,9 @@ fn additional_damage_activation_survives_its_pre_damage_resource_cost() {
             config_effect: -1,
             hurt: None,
         }));
+    execution.pending_additional_damage[0]
+        .hits
+        .insert(0, plan::PendingAdditionalHit::Resolved(hit));
     assert!(managers.hp.current(-3) > 0);
     managers
         .execute_hp(HpCommand::Kill(HpKill {
@@ -941,6 +948,7 @@ fn additional_damage_activation_survives_its_pre_damage_resource_cost() {
         .take_additional_damage()
         .into_iter()
         .flat_map(|batch| batch.hits)
+        .filter_map(|hit| hit.resolve(&pool, &managers))
         .collect();
     assert!(
         managers

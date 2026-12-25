@@ -534,14 +534,19 @@ pub(super) fn prepare<'a>(
         );
     }
     if !resuming_phase && active_phase == Some(SkillPhase::AdditionalDamage) {
+        let runtime_pool = pool.runtime_view(managers);
         for batch in execution.take_additional_damage() {
-            let batch_executed = batch
+            let hits: Vec<crate::engine::manager::hp::LinkedHit> = batch
                 .hits
+                .into_iter()
+                .filter_map(|hit| hit.resolve(&runtime_pool, managers))
+                .collect();
+            let batch_executed = hits
                 .iter()
                 .any(|hit| managers.hp.current(hit.target_uid) > 0);
-            if !batch.hits.is_empty() {
+            if !hits.is_empty() {
                 outputs.push(SkillEmissionOp {
-                    op: RuleOp::Command(BattleCommand::LinkedDamage(batch.hits)),
+                    op: RuleOp::Command(BattleCommand::LinkedDamage(hits)),
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: None,

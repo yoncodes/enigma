@@ -150,7 +150,8 @@ pub(in super::super) fn damage_ops(
     let is_ultimate = is_big_skill || pool.skill_slot(managers, source_uid, skill_id) == 3;
     let mut damage_commands = Vec::new();
     let mut riposte_additional_damage = Vec::new();
-    let mut additional_damage_by_producer: Vec<Vec<LinkedHit>> = vec![Vec::new(); additional.len()];
+    let mut additional_damage_by_producer: Vec<Vec<PendingAdditionalHit>> =
+        (0..additional.len()).map(|_| Vec::new()).collect();
     let mut avoided = Vec::new();
     let mut crit_count = 0;
     let mut shell_attributes = crate::engine::skill::buff_act::shell::ExtraActionAttributes::new(
@@ -457,10 +458,10 @@ pub(in super::super) fn damage_ops(
                         determinism,
                     )
                 }) {
-                    riposte_additional_damage.push(LinkedHit {
+                    riposte_additional_damage.push(PendingAdditionalHit::Resolved(LinkedHit {
                         target_uid,
                         commands: vec![command],
-                    });
+                    }));
                 }
             }
             crit_count += i32::from(is_crit);
@@ -488,7 +489,7 @@ pub(in super::super) fn damage_ops(
             }
             let rate =
                 additional.rate(additional_main_target == Some(target_uid), *uses_extra_lane);
-            let command = if additional.formula
+            if additional.formula
                 == crate::engine::damage::DamageFormula::ResolvedHitProportionalAdditional
             {
                 let additional_is_crit = determinism.roll_additional_crit(
@@ -522,21 +523,33 @@ pub(in super::super) fn damage_ops(
                         _ => None,
                     })
                 };
-                proportional_main.and_then(|(main, main_fraction, main_rate)| {
-                    damage::resolve_proportional_additional_damage_command(
-                        damage::ProportionalAdditionalDamageRequest {
-                            main,
-                            main_fraction: Some(main_fraction),
-                            rate,
-                            main_rate,
-                            credited_source_uid: additional.credited_source_uid,
-                            force_career_restraint: target_modifiers.force_career_restraint,
-                            assassinate: assassination.assassinate,
-                            origin: *origin,
-                        },
-                        damage_runtime,
-                    )
-                })
+                if let Some(mut command) =
+                    proportional_main.and_then(|(main, main_fraction, main_rate)| {
+                        damage::resolve_proportional_additional_damage_command(
+                            damage::ProportionalAdditionalDamageRequest {
+                                main,
+                                main_fraction: Some(main_fraction),
+                                rate,
+                                main_rate,
+                                credited_source_uid: additional.credited_source_uid,
+                                force_career_restraint: target_modifiers.force_career_restraint,
+                                assassinate: assassination.assassinate,
+                                origin: *origin,
+                            },
+                            damage_runtime,
+                        )
+                    })
+                {
+                    if let HpCommand::Damage(damage) = &mut command {
+                        damage.ignore_riposte = target_modifiers.ignore_riposte;
+                    }
+                    additional_damage_by_producer[producer_index].push(
+                        PendingAdditionalHit::Resolved(LinkedHit {
+                            target_uid,
+                            commands: vec![command],
+                        }),
+                    );
+                }
             } else {
                 let (mut additional_attributes, attack_bonus) = LinkedDamagePlan::attack_inputs(
                     &linked_attack_attributes,
@@ -619,65 +632,41 @@ pub(in super::super) fn damage_ops(
                         linked_converted,
                     ));
                 }
-                damage::resolve_additional_damage_command(
-                    damage::DamageRequest {
+                additional_damage_by_producer[producer_index].push(PendingAdditionalHit::Deferred(
+                    Box::new(DeferredAdditionalDamage {
                         source_uid: additional.credited_source_uid,
                         action_owner_uid,
                         target_uid,
                         skill_id,
                         rate,
-                        rate_terms: &[],
-                        // The credited source owns base ATK/crit and persistent buffs. The linked
-                        // hit inherits the triggering attack's regular damage lane, but not its
-                        // incantation/ultimate-specific might lane.
-                        attack_attributes: &additional_attributes,
+                        attack_attributes: additional_attributes,
                         attack_bonus,
                         career_ratio_bonus: linked_modifiers.career_ratio_bonus,
                         attack_career: linked_modifiers.attack_career,
                         additional_attack_career: linked_modifiers.additional_attack_career,
                         force_career_restraint: linked_modifiers.force_career_restraint,
                         critical_multiplier_remainder: linked_critical_multiplier_remainder,
-                        is_conduit: false,
                         is_crit: additional_is_crit,
                         extra_skill_kind: execution.context.extra_skill_kind,
                         performs_extra_action: extra_action,
-                    },
-                    damage::DamageRuntime {
-                        fight_version: managers.fight_version(),
-                        pool,
-                        attributes: &managers.attribute,
-                        buffs: &managers.buff,
-                        target_buffs: &managers.buff,
-                        hp: &managers.hp,
-                        fields: Some((&managers.field, managers.catalog())),
-                        emitter: Some(&managers.emitter),
-                        team_inspiration: 0,
-                    },
-                    additional.formula,
-                    additional.attack_replacement(managers),
-                    additional.credited_source_uid,
-                    assassination.triggered_by_target,
-                    *origin,
-                )
-            };
-            if let Some(mut command) = command {
-                if let HpCommand::Damage(damage) = &mut command {
-                    damage.ignore_riposte = target_modifiers.ignore_riposte;
-                }
-                additional_damage_by_producer[producer_index].push(LinkedHit {
-                    target_uid,
-                    commands: vec![command],
-                });
+                        formula: additional.formula,
+                        attack_replacement: additional.attack_replacement(managers),
+                        credited_source_uid: additional.credited_source_uid,
+                        assassination_triggered_by_target: assassination.triggered_by_target,
+                        origin: *origin,
+                        ignore_riposte: target_modifiers.ignore_riposte,
+                    }),
+                ));
             }
         }
     }
     let mut ordered_additional_damage = Vec::new();
-    let mut order_producer_hits = |mut producer_hits: Vec<LinkedHit>, remove_buff_id| {
+    let mut order_producer_hits = |mut producer_hits: Vec<PendingAdditionalHit>, remove_buff_id| {
         let mut ordered_hits = Vec::new();
         for &target_uid in &additional_target_order {
             while let Some(index) = producer_hits
                 .iter()
-                .position(|hit| hit.target_uid == target_uid)
+                .position(|hit| hit.target_uid() == target_uid)
             {
                 ordered_hits.push(producer_hits.remove(index));
             }
