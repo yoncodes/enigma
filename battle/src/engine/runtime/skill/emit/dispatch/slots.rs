@@ -407,7 +407,11 @@ pub(super) fn emit(
             })
             .map(|definition| definition.behavior_target_source)
             .unwrap_or_default();
-        let inherits_action_targets = slot.target.code == 0 && !slot.target_from_condition;
+        let inherits_action_targets = !slot.target_from_condition
+            && (slot.target.code == 0
+                || crate::engine::skill::target::resolve::uses_active_attack_targets(
+                    slot.target.code,
+                ));
         let condition_uses_active_skill_targets = behavior_target_source
             .uses_active_skill_targets(inherits_action_targets)
             || crate::engine::skill::condition::registry::conditions_use_active_skill_targets(

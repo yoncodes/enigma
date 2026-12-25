@@ -562,6 +562,41 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
             "skill {skill_id}"
         );
     }
+
+    let attack_target_catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [30390156],
+        [],
+    );
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30390156,
+    }
+    .into();
+    invocation.condition_key = Some(DefinitionKey::new(210, "None"));
+    invocation.phase = Some(SkillPhase::AfterHit);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_random_buffs([4150001, 300704]);
+    let ops = emit_all_ops(
+        invocation,
+        &managers,
+        &pool,
+        &attack_target_catalog,
+        &mut determinism,
+        TargetContext::default(),
+        &SkillOpTrigger::Event(event),
+    )
+    .unwrap();
+    let granted: Vec<(i64, i32, Option<i32>)> = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+                Some((grant.target_uid, grant.buff_id, grant.amount))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(granted, vec![(-2, 4150001, Some(5)), (-1, 300704, None)]);
 }
 
 #[test]
