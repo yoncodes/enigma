@@ -96,6 +96,86 @@ fn dead_queued_target_retargets_the_next_living_enemy() {
 }
 
 #[test]
+fn dead_queued_target_is_preserved_for_non_explicit_logic_target() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    for skill_id in [30810226, 30570121, 313401214] {
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .execute_card(CardCommand::Setup(CardSetup {
+                hand: vec![CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(skill_id),
+                    ..Default::default()
+                }],
+                draw_pile: Vec::new(),
+                deck_num: 1,
+            }))
+            .unwrap();
+        let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [skill_id], []);
+        let result = run_player_action_queue(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [CardPlay {
+                origin: CARD_PLAY_ORIGIN,
+                hand_index: 0,
+                target_uid: Some(-1),
+                chosen_skill_id: None,
+                choice: None,
+                recorded_skill: None,
+            }],
+            1,
+            0,
+        )
+        .unwrap();
+        let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        let target_uid = steps
+            .iter()
+            .find(|step| step.act_id == Some(skill_id))
+            .and_then(|step| step.to_id);
+        assert_eq!(
+            target_uid,
+            Some(-1),
+            "non-explicit logicTarget skill {skill_id} should preserve dead submitted target"
+        );
+    }
+}
+
+#[test]
 fn cards_without_a_living_current_enemy_resolve_support_effects_or_only_grant_moxie() {
     init_config();
     let run = |is_support| {

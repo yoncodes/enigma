@@ -559,20 +559,27 @@ pub(super) fn run_player_card_ops(
                 entity,
             )
         });
-        if source_alive
-            && let crate::engine::skill::action::SkillTarget::Explicit(target_uid) = skill.target
-            && managers.hp.current(target_uid) <= 0
-            && let Some(replacement_uid) =
-                crate::engine::skill::target::TargetResolver::retarget_stale_explicit(
-                    source_uid, target_uid, pool, managers,
-                )
-        {
-            skill.target = crate::engine::skill::action::SkillTarget::Explicit(replacement_uid);
-        }
         let logic_target = match skill.target {
             crate::engine::skill::action::SkillTarget::LogicRule(code) => code,
             _ => catalog.logic_target(skill.plan.skill_id),
         };
+        if source_alive
+            && let crate::engine::skill::action::SkillTarget::Explicit(target_uid) = skill.target
+            && managers.hp.current(target_uid) <= 0
+        {
+            if crate::engine::skill::target::uses_explicit_target(logic_target) {
+                if let Some(replacement_uid) =
+                    crate::engine::skill::target::TargetResolver::retarget_stale_explicit(
+                        source_uid, target_uid, pool, managers,
+                    )
+                {
+                    skill.target =
+                        crate::engine::skill::action::SkillTarget::Explicit(replacement_uid);
+                }
+            } else if pool.team_type(target_uid).is_some() {
+                skill.frame_target = Some(target_uid);
+            }
+        }
         let configured_targets_enemy = crate::engine::skill::target::targets_enemy(logic_target);
         let explicit_targets_enemy = match skill.target {
             crate::engine::skill::action::SkillTarget::Explicit(target_uid) => pool

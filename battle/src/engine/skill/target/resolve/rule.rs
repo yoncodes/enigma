@@ -249,6 +249,18 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
     }
 }
 
+pub fn uses_explicit_target(code: i32) -> bool {
+    matches!(
+        target_rule(code),
+        Some(
+            TargetRule::Logic
+                | TargetRule::SingleOrRandomEnemy
+                | TargetRule::SelectedTarget
+                | TargetRule::Runtime
+        )
+    )
+}
+
 pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
     use super::super::request::{ACTION_TARGET_CODE, SELECTED_TARGET_CODE};
 

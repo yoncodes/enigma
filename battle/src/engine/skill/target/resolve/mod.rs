@@ -572,7 +572,7 @@ pub use rule::is_mapped_target_code;
 pub use rule::is_supported_target;
 pub(crate) use rule::prefers_random_ai_target;
 use rule::target_rule;
-pub use rule::targets_enemy;
+pub use rule::{targets_enemy, uses_explicit_target};
 pub(crate) use rule::{is_burn_priority_enemy, is_random_ally_by_rng, is_random_enemy_by_rng};
 pub(crate) use rule::{uses_active_attack_targets, uses_ally_aim_roll, uses_rng};
 pub(crate) use taunt::confused_target;
