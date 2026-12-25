@@ -571,3 +571,75 @@ fn refill_preserves_carryover_cards_when_next_round_needs_more_cards_than_draws(
         "R1 refill must retain at least one carryover 40110321 card so R2's 3 draws can satisfy 4 next_ai cards"
     );
 }
+
+#[test]
+fn solves_post_sre1_monster_change_refill_from_transformed_skills() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(117374041),
+                team_type: Some(2),
+                skill_group1: vec![117373131, 117373132],
+                skill_group2: vec![117373133, 117373134],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-1, 117373131)],
+        ..Default::default()
+    };
+    let transformed = FightEntityInfo {
+        uid: Some(-1),
+        model_id: Some(117374042),
+        team_type: Some(2),
+        skill_group1: vec![117373141, 117373142],
+        skill_group2: vec![117373143, 117373144],
+        ex_skill: Some(117373145),
+        ..Default::default()
+    };
+    let r1 = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 2)]),
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+            bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+            bare_step(vec![ActEffect {
+                effect_type: Some(EffectType::Monsterchange as i32),
+                target_id: Some(-1),
+                effect_num: Some(117374042),
+                entity: Some(transformed),
+                ..Default::default()
+            }]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 61)]),
+        ],
+        ai_use_cards: vec![card(-1, 117373143)],
+        ex_point_info: vec![FightExPointInfo {
+            uid: Some(-1),
+            current_hp: Some(16097),
+            ..Default::default()
+        }],
+        is_finish: Some(false),
+        ..Default::default()
+    };
+    let r2 = round_with_merges(&[], &[], &[], vec![], &[-1], true);
+
+    let plan = solve(&fight, &start, &[r1, r2])
+        .expect("transformed defender should clear old hand and refill 8 Phase-2 cards");
+    assert_eq!(plan.rounds[0].draws.len(), DEFENDER_HAND_SIZE);
+    assert!(
+        plan.rounds[0].draws.iter().all(|c| {
+            c.uid == Some(-1) && matches!(c.skill_id, Some(117373141 | 117373143))
+        }),
+        "all refill draws after MonsterChange must use Phase-2 skills"
+    );
+    assert!(
+        plan.rounds[0]
+            .draws
+            .iter()
+            .any(|c| c.skill_id == Some(117373143)),
+        "Phase-2 refill must contain next_ai skill 117373143"
+    );
+}

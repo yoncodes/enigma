@@ -32,11 +32,14 @@ struct CardKey {
 struct RoundTarget {
     played: Vec<CardKey>,
     dead_before_ai: Vec<i64>,
+    transformed_before_sre1: Vec<i64>,
     cleanup_merges: Vec<i64>,
     sre1_merges: Vec<i64>,
     dead_after_sre1: Vec<i64>,
+    transformed_after_sre1: Vec<i64>,
     post_sre_cleanup_merges: Vec<i64>,
     deck_merges: Vec<i64>,
+    refill_pool: Vec<CardKey>,
     next_ai: Vec<CardKey>,
     alive_after: HashSet<i64>,
     terminal: bool,
@@ -46,6 +49,7 @@ struct WaveSpec {
     initial_pool: Vec<CardKey>,
     initial_uids: HashSet<i64>,
     pool: Vec<CardKey>,
+    model_skills: HashMap<i32, ModelSkillGroups>,
     rank_up: HashMap<CardKey, i32>,
     ultimates: HashSet<CardKey>,
     all_uids: HashSet<i64>,
@@ -130,16 +134,39 @@ pub fn solve(
     for round in &wave_rounds {
         collect_summoned_defenders(&round.fight_step, &mut later_defenders);
     }
-    let spec = build_wave_spec(&initial_defenders, &later_defenders);
+    let known_uids: HashSet<i64> = initial_defenders
+        .iter()
+        .chain(later_defenders.iter())
+        .filter_map(|entity| entity.uid)
+        .collect();
+    let mut transformed_defenders = Vec::new();
+    collect_transformed_defenders(
+        &start_round.fight_step,
+        &known_uids,
+        &mut transformed_defenders,
+    );
+    for round in &wave_rounds {
+        collect_transformed_defenders(&round.fight_step, &known_uids, &mut transformed_defenders);
+    }
+    let mut spec = build_wave_spec(&initial_defenders, &later_defenders);
     if spec.initial_pool.is_empty() {
         return None;
+    }
+    for entity in &transformed_defenders {
+        register_transformed_defender(entity, &mut spec);
     }
     let opening_merges = observe_opening_merges(&start_round.fight_step, &spec.initial_uids);
     let start_ai = card_keys(&start_round.ai_use_cards);
     let mut round_targets = Vec::with_capacity(wave_rounds.len());
     let mut prev_ai = start_ai;
+    let mut active_pool = spec.pool.clone();
     for round in wave_rounds {
         let obs = observe_round(&round.fight_step, &spec.all_uids);
+        let mut round_transforms = Vec::new();
+        collect_transformed_defenders(&round.fight_step, &spec.all_uids, &mut round_transforms);
+        for entity in round_transforms {
+            apply_transformed_pool(entity, &spec.model_skills, &mut active_pool);
+        }
         let alive_after = round
             .ex_point_info
             .iter()
@@ -153,11 +180,14 @@ pub fn solve(
         round_targets.push(RoundTarget {
             played: prev_ai,
             dead_before_ai: obs.dead_before_ai,
+            transformed_before_sre1: obs.transformed_before_sre1,
             cleanup_merges: obs.cleanup_merges,
             sre1_merges: obs.sre1_merges,
             dead_after_sre1: obs.dead_after_sre1,
+            transformed_after_sre1: obs.transformed_after_sre1,
             post_sre_cleanup_merges: obs.post_sre_cleanup_merges,
             deck_merges: obs.deck_merges,
+            refill_pool: active_pool.clone(),
             next_ai: next_ai.clone(),
             alive_after,
             terminal,
@@ -210,6 +240,77 @@ fn collect_summoned_defenders<'a>(steps: &'a [FightStep], out: &mut Vec<&'a Figh
             }
         }
     }
+}
+
+fn collect_transformed_defenders<'a>(
+    steps: &'a [FightStep],
+    def_uids: &HashSet<i64>,
+    out: &mut Vec<&'a FightEntityInfo>,
+) {
+    for step in steps {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(EffectType::Monsterchange as i32)
+                && let Some(entity) = effect.entity.as_ref()
+                && (entity.team_type == Some(2)
+                    || entity.uid.is_some_and(|uid| def_uids.contains(&uid)))
+            {
+                out.push(entity);
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                collect_transformed_defenders(std::slice::from_ref(nested), def_uids, out);
+            }
+        }
+    }
+}
+
+fn register_transformed_defender(entity: &FightEntityInfo, spec: &mut WaveSpec) {
+    if let Some(model_id) = entity.model_id.filter(|&id| id > 0)
+        && (!entity.skill_group1.is_empty() || !entity.skill_group2.is_empty())
+    {
+        spec.model_skills
+            .entry(model_id)
+            .or_insert_with(|| ModelSkillGroups {
+                group1: entity.skill_group1.clone(),
+                group2: entity.skill_group2.clone(),
+                ex_skill: entity.ex_skill.filter(|&id| id > 0),
+            });
+    }
+    let mut ignored_pool = Vec::new();
+    register_defender_entity(
+        entity,
+        &spec.model_skills,
+        &mut ignored_pool,
+        &mut spec.rank_up,
+        &mut spec.ultimates,
+        &mut spec.all_uids,
+    );
+}
+
+fn apply_transformed_pool(
+    entity: &FightEntityInfo,
+    model_skills: &HashMap<i32, ModelSkillGroups>,
+    active_pool: &mut Vec<CardKey>,
+) {
+    let Some(uid) = entity.uid else {
+        return;
+    };
+    let mut replacement = Vec::new();
+    let mut ignored_rank_up = HashMap::new();
+    let mut ignored_ultimates = HashSet::new();
+    let mut ignored_uids = HashSet::new();
+    register_defender_entity(
+        entity,
+        model_skills,
+        &mut replacement,
+        &mut ignored_rank_up,
+        &mut ignored_ultimates,
+        &mut ignored_uids,
+    );
+    if replacement.is_empty() {
+        return;
+    }
+    active_pool.retain(|card| card.uid != uid);
+    active_pool.extend(replacement);
 }
 
 #[derive(Clone)]
@@ -361,6 +462,7 @@ fn build_wave_spec(
         initial_pool,
         initial_uids,
         pool,
+        model_skills,
         rank_up,
         ultimates,
         all_uids,
@@ -402,9 +504,11 @@ fn has_wave_change(steps: &[FightStep]) -> bool {
 #[derive(Default)]
 struct RoundObservation {
     dead_before_ai: Vec<i64>,
+    transformed_before_sre1: Vec<i64>,
     cleanup_merges: Vec<i64>,
     sre1_merges: Vec<i64>,
     dead_after_sre1: Vec<i64>,
+    transformed_after_sre1: Vec<i64>,
     post_sre_cleanup_merges: Vec<i64>,
     deck_merges: Vec<i64>,
     in_cleanup_window: bool,
@@ -452,6 +556,29 @@ fn collect_removed_defenders(step: &FightStep, def_uids: &HashSet<i64>, removed:
     }
 }
 
+fn collect_transformed_defender_uids(
+    step: &FightStep,
+    def_uids: &HashSet<i64>,
+    transformed: &mut Vec<i64>,
+) {
+    for effect in &step.act_effect {
+        if effect.effect_type == Some(EffectType::Monsterchange as i32) {
+            let target_id = effect
+                .entity
+                .as_ref()
+                .and_then(|entity| entity.uid)
+                .or(effect.target_id)
+                .unwrap_or_default();
+            if def_uids.contains(&target_id) {
+                transformed.push(target_id);
+            }
+        }
+        if let Some(nested) = effect.fight_step.as_ref() {
+            collect_transformed_defender_uids(nested, def_uids, transformed);
+        }
+    }
+}
+
 fn collect_bare_cleanup_ex_points(
     step: &FightStep,
     def_uids: &HashSet<i64>,
@@ -485,6 +612,11 @@ fn observe_round(steps: &[FightStep], def_uids: &HashSet<i64>) -> RoundObservati
     for step in steps {
         let bare = is_bare_effect_step(step);
         if !obs.seen_sre1 {
+            let mut transformed = Vec::new();
+            collect_transformed_defender_uids(step, def_uids, &mut transformed);
+            if !transformed.is_empty() {
+                push_unique_uids(&mut obs.transformed_before_sre1, transformed);
+            }
             let mut removed = Vec::new();
             collect_removed_defenders(step, def_uids, &mut removed);
             if !removed.is_empty() {
@@ -515,6 +647,11 @@ fn observe_round(steps: &[FightStep], def_uids: &HashSet<i64>) -> RoundObservati
                 obs.in_cleanup_window = false;
             }
         } else if !obs.seen_post_clear_deck {
+            let mut transformed = Vec::new();
+            collect_transformed_defender_uids(step, def_uids, &mut transformed);
+            if !transformed.is_empty() {
+                push_unique_uids(&mut obs.transformed_after_sre1, transformed);
+            }
             let mut removed = Vec::new();
             collect_removed_defenders(step, def_uids, &mut removed);
             if !removed.is_empty() {
@@ -650,6 +787,9 @@ fn simulate_cleanup_and_sre1(
     if cleanup_merges != round.cleanup_merges {
         return None;
     }
+    for &transformed_uid in &round.transformed_before_sre1 {
+        slots.retain(|&(card, _)| card.uid != transformed_uid);
+    }
     let after_remove: Vec<CardKey> = slots
         .into_iter()
         .filter_map(|(card, pinned)| (!pinned && alive_now.contains(&card.uid)).then_some(card))
@@ -670,6 +810,9 @@ fn simulate_cleanup_and_sre1(
         if post_sre_merges != round.post_sre_cleanup_merges {
             return None;
         }
+    }
+    for &transformed_uid in &round.transformed_after_sre1 {
+        post_sre.retain(|card| card.uid != transformed_uid);
     }
     post_sre.retain(|card| round.alive_after.contains(&card.uid));
     Some(post_sre)
@@ -827,15 +970,7 @@ fn solve_from_round(
                     }],
                 ));
             }
-            if let Some((_, draws)) = find_refill(
-                spec,
-                &post_sre,
-                &round.deck_merges,
-                &round.next_ai,
-                &round.alive_after,
-                None,
-                remaining_visits,
-            ) {
+            if let Some((_, draws)) = find_refill(spec, &post_sre, round, None, remaining_visits) {
                 return Some((
                     chosen,
                     vec![AiHandRoundPlan {
@@ -847,15 +982,9 @@ fn solve_from_round(
             continue;
         }
         let next_round = rounds.get(round_index + 1);
-        let Some((refilled, draws)) = find_refill(
-            spec,
-            &post_sre,
-            &round.deck_merges,
-            &round.next_ai,
-            &round.alive_after,
-            next_round,
-            remaining_visits,
-        ) else {
+        let Some((refilled, draws)) =
+            find_refill(spec, &post_sre, round, next_round, remaining_visits)
+        else {
             continue;
         };
         if let Some((next_indices, mut rest)) = solve_from_round(
@@ -920,14 +1049,15 @@ fn collect_play_indices(
 fn find_refill(
     spec: &WaveSpec,
     hand: &[CardKey],
-    want_deck: &[i64],
-    next_ai: &[CardKey],
-    alive_uids: &HashSet<i64>,
+    round: &RoundTarget,
     next_round: Option<&RoundTarget>,
     remaining_visits: &mut usize,
 ) -> Option<(Vec<CardKey>, Vec<CardKey>)> {
-    let alive_pool: Vec<CardKey> = spec
-        .pool
+    let alive_uids = &round.alive_after;
+    let want_deck = &round.deck_merges;
+    let next_ai = &round.next_ai;
+    let alive_pool: Vec<CardKey> = round
+        .refill_pool
         .iter()
         .copied()
         .filter(|card| alive_uids.contains(&card.uid))
