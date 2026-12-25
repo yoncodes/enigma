@@ -212,8 +212,50 @@ fn collect_summoned_defenders<'a>(steps: &'a [FightStep], out: &mut Vec<&'a Figh
     }
 }
 
+#[derive(Clone)]
+struct ModelSkillGroups {
+    group1: Vec<i32>,
+    group2: Vec<i32>,
+    ex_skill: Option<i32>,
+}
+
+fn parse_monster_skill_group(active_skill: &str, group: i32) -> Vec<i32> {
+    active_skill
+        .split('|')
+        .find_map(|entry| {
+            let mut parts = entry.split('#').filter_map(|part| part.parse::<i32>().ok());
+            (parts.next() == Some(group)).then(|| parts.filter(|&id| id > 0).collect())
+        })
+        .unwrap_or_default()
+}
+
+fn configured_monster_skill_groups(model_id: i32) -> Option<ModelSkillGroups> {
+    if model_id <= 0 {
+        return None;
+    }
+    let game_data = config::configs::get();
+    let monster = game_data.monster.get(model_id)?;
+    let template = game_data
+        .monster_skill_template
+        .get(monster.skill_template)?;
+    let group1 = parse_monster_skill_group(&template.active_skill, 1);
+    let group2 = parse_monster_skill_group(&template.active_skill, 2);
+    let ex_skill = template
+        .unique_skill
+        .split('#')
+        .next()
+        .and_then(|s| s.parse::<i32>().ok())
+        .filter(|&id| id > 0);
+    Some(ModelSkillGroups {
+        group1,
+        group2,
+        ex_skill,
+    })
+}
+
 fn register_defender_entity(
     entity: &FightEntityInfo,
+    model_skills: &HashMap<i32, ModelSkillGroups>,
     pool: &mut Vec<CardKey>,
     rank_up: &mut HashMap<CardKey, i32>,
     ultimates: &mut HashSet<CardKey>,
@@ -223,7 +265,28 @@ fn register_defender_entity(
         return;
     };
     uids.insert(uid);
-    for group in [&entity.skill_group1, &entity.skill_group2] {
+    let fallback = (entity.skill_group1.is_empty() && entity.skill_group2.is_empty())
+        .then(|| entity.model_id.unwrap_or_default())
+        .filter(|&model_id| model_id > 0)
+        .and_then(|model_id| {
+            model_skills
+                .get(&model_id)
+                .cloned()
+                .or_else(|| configured_monster_skill_groups(model_id))
+        });
+    let (group1, group2, fallback_ex) = match fallback.as_ref() {
+        Some(groups) => (
+            groups.group1.as_slice(),
+            groups.group2.as_slice(),
+            groups.ex_skill,
+        ),
+        None => (
+            entity.skill_group1.as_slice(),
+            entity.skill_group2.as_slice(),
+            None,
+        ),
+    };
+    for group in [group1, group2] {
         if let Some(&first) = group.first().filter(|&&id| id > 0) {
             let key = CardKey {
                 uid,
@@ -245,7 +308,7 @@ fn register_defender_entity(
             }
         }
     }
-    if let Some(ex) = entity.ex_skill.filter(|&id| id > 0) {
+    if let Some(ex) = entity.ex_skill.filter(|&id| id > 0).or(fallback_ex) {
         ultimates.insert(CardKey { uid, skill_id: ex });
     }
 }
@@ -254,6 +317,20 @@ fn build_wave_spec(
     initial_defenders: &[&FightEntityInfo],
     summoned_defenders: &[&FightEntityInfo],
 ) -> WaveSpec {
+    let mut model_skills: HashMap<i32, ModelSkillGroups> = HashMap::new();
+    for entity in initial_defenders.iter().chain(summoned_defenders.iter()) {
+        if let Some(model_id) = entity.model_id.filter(|&id| id > 0)
+            && (!entity.skill_group1.is_empty() || !entity.skill_group2.is_empty())
+        {
+            model_skills
+                .entry(model_id)
+                .or_insert_with(|| ModelSkillGroups {
+                    group1: entity.skill_group1.clone(),
+                    group2: entity.skill_group2.clone(),
+                    ex_skill: entity.ex_skill.filter(|&id| id > 0),
+                });
+        }
+    }
     let mut initial_pool = Vec::new();
     let mut initial_uids = HashSet::new();
     let mut rank_up = HashMap::new();
@@ -261,6 +338,7 @@ fn build_wave_spec(
     for entity in initial_defenders {
         register_defender_entity(
             entity,
+            &model_skills,
             &mut initial_pool,
             &mut rank_up,
             &mut ultimates,
@@ -272,6 +350,7 @@ fn build_wave_spec(
     for entity in summoned_defenders {
         register_defender_entity(
             entity,
+            &model_skills,
             &mut pool,
             &mut rank_up,
             &mut ultimates,
@@ -643,9 +722,30 @@ fn can_satisfy_next_round_merges(
         &mut Vec::new(),
         &mut choices,
     );
-    choices
-        .iter()
-        .any(|chosen| simulate_cleanup_and_sre1(spec, hand, chosen, next, alive_now).is_some())
+    choices.iter().any(|chosen| {
+        let Some(post_sre) = simulate_cleanup_and_sre1(spec, hand, chosen, next, alive_now) else {
+            return false;
+        };
+        if next.terminal {
+            return true;
+        }
+        let mut next_need: HashMap<CardKey, usize> = HashMap::new();
+        for &key in &next.next_ai {
+            if !spec.ultimates.contains(&key) && next.alive_after.contains(&key.uid) {
+                *next_need.entry(key).or_default() += 1;
+            }
+        }
+        let missing: usize = next_need
+            .iter()
+            .map(|(key, &required)| {
+                let have = post_sre.iter().filter(|&card| card == key).count();
+                required.saturating_sub(have)
+            })
+            .sum();
+        let draw_capacity =
+            DEFENDER_HAND_SIZE.saturating_sub(post_sre.len()) + next.deck_merges.len();
+        missing <= draw_capacity
+    })
 }
 
 fn solve_wave(
@@ -914,6 +1014,10 @@ fn refill_dfs(
         let have = hand.iter().filter(|&&c| c == card).count();
         if need_counts.get(&card).copied().unwrap_or(0) > have {
             score -= 3;
+        } else if next_round.is_some_and(|next| next.next_ai.contains(&card)) && have == 0 {
+            score -= 1;
+        } else {
+            score += have as i32;
         }
         score
     });

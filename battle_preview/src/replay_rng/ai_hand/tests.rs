@@ -434,3 +434,140 @@ fn unsolvable_multi_round_wave_fails_within_wave_visit_budget() {
 
     assert!(solve(&fight, &start, &rounds).is_none());
 }
+
+#[test]
+fn summoned_defender_without_wire_skill_groups_uses_model_skills() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-3),
+                    model_id: Some(900026102),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ex_skill: Some(40110331),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    model_id: Some(900026102),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ex_skill: Some(40110331),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-3, 40110311), card(-4, 40110321)],
+        ..Default::default()
+    };
+    let mut r1 = round_with_merges(
+        &[-3],
+        &[],
+        &[],
+        vec![card(-4, 40110321), card(-8, 40110321)],
+        &[-4, -8],
+        false,
+    );
+    // Summoned defender arrives on wire with model_id set and empty skill_group1/skill_group2.
+    r1.fight_step.insert(
+        1,
+        bare_step(vec![ActEffect {
+            effect_type: Some(EffectType::Summon as i32),
+            entity: Some(FightEntityInfo {
+                uid: Some(-8),
+                model_id: Some(900026102),
+                team_type: Some(2),
+                ex_skill: Some(40110331),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }]),
+    );
+    let r2 = round_with_merges(&[], &[], &[], vec![], &[-4, -8], true);
+
+    let plan = solve(&fight, &start, &[r1, r2])
+        .expect("summoned defender omitting wire skill groups should resolve via model_id");
+    assert!(
+        plan.rounds[0]
+            .draws
+            .iter()
+            .any(|drawn| drawn.uid == Some(-8) && drawn.skill_id == Some(40110321))
+    );
+}
+
+#[test]
+fn refill_preserves_carryover_cards_when_next_round_needs_more_cards_than_draws() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-12),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-13),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-14),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![
+            card(-12, 40110311),
+            card(-13, 40110311),
+            card(-14, 40110311),
+            card(-12, 40110321),
+        ],
+        ..Default::default()
+    };
+    // R1 refills to 8 cards for R2, where R2 plays only 3 cards (leaving 5 in post_sre,
+    // so R2 only gets 3 draws) yet R2's next_ai demands 4 cards of skill 40110321.
+    let r1 = round_with_merges(
+        &[],
+        &[],
+        &[],
+        vec![
+            card(-14, 40110311),
+            card(-12, 40110321),
+            card(-13, 40110321),
+        ],
+        &[-12, -13, -14],
+        false,
+    );
+    let r2 = round_with_merges(
+        &[],
+        &[],
+        &[],
+        vec![
+            card(-12, 40110321),
+            card(-13, 40110321),
+            card(-14, 40110321),
+            card(-12, 40110321),
+        ],
+        &[-12, -13, -14],
+        false,
+    );
+    let r3 = round_with_merges(&[], &[], &[], vec![], &[-12, -13, -14], true);
+
+    assert!(
+        solve(&fight, &start, &[r1, r2, r3]).is_some(),
+        "R1 refill must retain at least one carryover 40110321 card so R2's 3 draws can satisfy 4 next_ai cards"
+    );
+}
