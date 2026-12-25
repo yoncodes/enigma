@@ -148,7 +148,24 @@ impl BuffManager {
                     })
             })
             .collect::<Vec<_>>();
-        carriers.sort_by_key(|carrier| carrier.0);
+        carriers.sort_by_key(|carrier| {
+            let emitter_uid = carrier.0;
+            let roster_index = self
+                .entities
+                .iter()
+                .position(|entity| entity.uid == emitter_uid);
+            let side_rank = match self.team_type(emitter_uid) {
+                Some(team) if crate::engine::fight::rules::Side::Defender.is(team) => 0u8,
+                Some(team) if crate::engine::fight::rules::Side::Attacker.is(team) => 1u8,
+                _ => 2u8,
+            };
+            (
+                side_rank,
+                roster_index.is_some(),
+                roster_index.unwrap_or(usize::MAX),
+                emitter_uid,
+            )
+        });
         let mut preceding_by_lane = std::collections::HashMap::<i32, Vec<UidAllocationPlan>>::new();
         let mut seen = std::collections::HashSet::new();
         let mut plans = Vec::new();

@@ -447,3 +447,79 @@ fn entry_halo_filters_inactive_expired_and_duplicate_plans() {
     };
     assert!(entry_halo_additions(&expired_carrier, &[12]).is_empty());
 }
+
+#[test]
+fn entity_entry_orders_same_team_halo_carriers_by_roster_order() {
+    init_config();
+    let entity = |uid, team_type, pos| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(pos),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    // Earlier-positioned attacker has a higher raw UID than the later-positioned attacker.
+    let mut first_attacker = entity(263_620_440, 1, 2);
+    first_attacker.buffs.push(BuffInfo {
+        buff_id: Some(31270412),
+        uid: Some(1015),
+        from_uid: Some(263_620_440),
+        ..Default::default()
+    });
+    let mut second_attacker = entity(261_557_688, 1, 4);
+    second_attacker.buffs.push(BuffInfo {
+        buff_id: Some(31390163),
+        uid: Some(1016),
+        from_uid: Some(261_557_688),
+        ..Default::default()
+    });
+    let mut defender = entity(-1, 2, 1);
+    defender.buffs.push(BuffInfo {
+        buff_id: Some(109320111),
+        uid: Some(1017),
+        from_uid: Some(-1),
+        ..Default::default()
+    });
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![first_attacker, second_attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender, entity(-4, 2, 2)],
+            ..Default::default()
+        }),
+        version: Some(7),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let result = publish_entity_entries(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &[-4],
+    )
+    .unwrap();
+
+    assert_eq!(
+        result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                RuleOutcome::Buff(changes) => Some(changes.as_ref()),
+                _ => None,
+            })
+            .flat_map(|changes| &changes.fanout)
+            .map(|fanout| (fanout.emitter_uid, fanout.added[0].buff.buff_id.unwrap()))
+            .collect::<Vec<_>>(),
+        [
+            (-1, 109320111),
+            (263_620_440, 31270413),
+            (261_557_688, 31390164),
+        ]
+    );
+}
