@@ -268,11 +268,22 @@ pub(super) fn run_round_start_loss_mechanics(
         context,
     } = battle;
     let mut active_features = managers.buff.active_features(&managers.hp);
-    let result = drain::run_group_event(
+    let cleanup_owner = if RoundStartVersionPolicy::for_version(managers.fight_version())
+        .track_scheduled_death_card_cleanup
+        && matches!(
+            lane,
+            drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
+        ) {
+        drain::DefenderCardCleanupOwner::ScheduledRoundPhase
+    } else {
+        drain::DefenderCardCleanupOwner::DeathAction
+    };
+    let result = drain::run_group_event_lanes_with_cleanup(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::RoundStart,
-        lane,
+        &[lane],
         buff_owner_uids,
+        cleanup_owner,
     )?;
     let loss_by_instance = raspberry_losses(&result);
     let buff_owner_uids = buff_owner_uids.map_or_else(

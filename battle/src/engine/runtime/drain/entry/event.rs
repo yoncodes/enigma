@@ -308,13 +308,10 @@ fn drain_group_event_lane(
     let mut queue = reactions.into_ordered().into();
     if matches!(event, BattleEvent::RoundStart) && lane.batches_round_start_losses() {
         return super::super::round_start_loss::run(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             &mut queue,
             frames,
+            cleanup_owner,
         );
     }
     drain_queue(

@@ -16,15 +16,19 @@ pub(super) fn hold(state: &mut DrainState, mut queued: QueuedOp) -> Option<Queue
 }
 
 pub(super) fn run(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     queue: &mut VecDeque<QueuedOp>,
     frames: Vec<SemanticFrame>,
+    cleanup_owner: DefenderCardCleanupOwner,
 ) -> Result<DrainResult, DrainError> {
-    let mut state = DrainState::new(context);
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let mut state = DrainState::new(context).with_defender_card_cleanup_owner(cleanup_owner);
     state.round_start_loss_casts = Some(VecDeque::new());
     let mut result = drain_state_queue(
         managers,

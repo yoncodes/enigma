@@ -404,6 +404,10 @@ fn settle_round_start_with_cues(
             &mut split_losses,
         )?;
     }
+    let mut pre_sync_defeated = Vec::new();
+    if policy.track_scheduled_death_card_cleanup {
+        pre_sync_defeated.extend(settled_death_uids(&split_losses));
+    }
     append(&mut fight_steps, conditions.result);
     append(&mut fight_steps, split_losses);
     let damage_heal_settlement = run_round_start_damage_heal_settlement(
@@ -494,12 +498,33 @@ fn settle_round_start_with_cues(
             )?,
         );
     }
-    let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
     if policy.defer_after_reaction_channel_to_stage_104 {
         append_round_phase(
             &mut settlement,
             run_action_phase_start(managers, pool, catalog, determinism, context, 1)?,
         );
+    }
+    let pre_sync_card_cleanup = if policy.track_scheduled_death_card_cleanup {
+        let mut owners = Vec::new();
+        for uid in pre_sync_defeated {
+            if !owners.contains(&uid)
+                && !managers
+                    .entity
+                    .has_pending_reserve_promotion(uid, &managers.hp)
+            {
+                owners.push(uid);
+            }
+        }
+        if owners.is_empty() {
+            DrainResult::default()
+        } else {
+            run_entity_card_cleanup(managers, pool, catalog, determinism, context, owners)?
+        }
+    } else {
+        DrainResult::default()
+    };
+    let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
+    if policy.defer_after_reaction_channel_to_stage_104 {
         append_round_phase(
             &mut sync_phase,
             drain::run_group_event(
@@ -633,6 +658,7 @@ fn settle_round_start_with_cues(
         defeated_owners,
     )?;
     append(&mut fight_steps, settlement);
+    append(&mut fight_steps, pre_sync_card_cleanup);
     if policy.unified_round_sync_setup {
         append_round_phase(&mut sync_phase, late_setup);
         append(&mut fight_steps, sync_phase);
