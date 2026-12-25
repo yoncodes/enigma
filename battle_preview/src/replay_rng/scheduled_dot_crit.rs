@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType, fight_step::ActType};
 
+const DETONATE_2: i32 = 20009;
 const SETTLE_DOT_AND_COST_DOT_DURATION: i32 = 60073;
 
 type ScheduledDotCrit = ((i32, i64, i64), bool);
@@ -15,7 +16,10 @@ pub(super) fn choices(round: &FightRound) -> Vec<ScheduledDotCrit> {
         {
             let mut latched = HashSet::<(i64, i32)>::new();
             for effect in &step.act_effect {
-                if effect.config_effect != Some(SETTLE_DOT_AND_COST_DOT_DURATION) {
+                if !matches!(
+                    effect.config_effect,
+                    Some(SETTLE_DOT_AND_COST_DOT_DURATION | DETONATE_2)
+                ) {
                     continue;
                 }
                 let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0) else {
@@ -140,6 +144,30 @@ mod tests {
                 ((30980151, 10, -9), true),
                 ((30980151, 12, -11), true),
             ]
+        );
+    }
+
+    #[test]
+    fn extracts_pre_crit_and_first_crit_for_detonate2_batches() {
+        let mut non_crit = dot_effect(EffectType::Origindamage, 10, -10, 39);
+        non_crit.config_effect = Some(DETONATE_2);
+        let mut first_crit = dot_effect(EffectType::Origincrit, 10, -10, 39);
+        first_crit.config_effect = Some(DETONATE_2);
+        let mut latched_crit = dot_effect(EffectType::Origincrit, 11, -10, 39);
+        latched_crit.config_effect = Some(DETONATE_2);
+
+        let round = FightRound {
+            fight_step: vec![skill_step(
+                300901321,
+                -10,
+                vec![non_crit, first_crit, latched_crit],
+            )],
+            ..Default::default()
+        };
+
+        assert_eq!(
+            choices(&round),
+            vec![((300901321, 10, -10), false), ((300901321, 10, -10), true)]
         );
     }
 }

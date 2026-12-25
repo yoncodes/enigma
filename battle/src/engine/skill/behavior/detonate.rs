@@ -69,6 +69,8 @@ fn emit_with_catalog(
     );
     let mut effects = Vec::new();
     let mut consumed = Vec::new();
+    let mut merge_group: Option<u64> = None;
+    let mut crit_latched = false;
     for feature in features {
         let Some(kind) = buff_act::feature_kind(&feature) else {
             continue;
@@ -98,12 +100,13 @@ fn emit_with_catalog(
             continue;
         };
         let command = match kind {
-            BuffActKind::DeadlyPoison => buff_act::deadly_poison::triggered_settlement(
+            BuffActKind::DeadlyPoison => buff_act::deadly_poison::scheduled_settlement(
                 context.managers,
                 context.pool,
                 catalog,
                 context.determinism,
                 &subscriber,
+                context.active_skill_id,
             )
             .and_then(|ops| {
                 ops.into_iter().find_map(|op| {
@@ -113,6 +116,22 @@ fn emit_with_catalog(
                     Some(HpCommand::Lose(loss))
                 })
             }),
+            BuffActKind::Poison if consuming_poison => {
+                buff_act::damage_over_time::detonated_damage_rule_op(
+                    context.managers,
+                    context.pool,
+                    catalog,
+                    context.determinism,
+                    &subscriber,
+                    context.active_skill_id,
+                )
+                .and_then(|op| {
+                    let RuleOp::Command(BattleCommand::Hp(command)) = op else {
+                        return None;
+                    };
+                    Some(command)
+                })
+            }
             BuffActKind::Poison => buff_act::damage_over_time::damage_rule_op(
                 context.managers,
                 context.pool,
@@ -143,22 +162,52 @@ fn emit_with_catalog(
         } else {
             1
         };
-        let Some(mut command) =
+        let Some(command) =
             command.and_then(|command| scaled(command, origin, rate.saturating_mul(duration)))
         else {
             continue;
         };
-        if consuming_poison {
-            if let HpCommand::Damage(damage) = &mut command {
-                damage
-                    .hurt
-                    .credit_skill_effect(context.active_skill_id, behavior.effect_id);
-            } else if let HpCommand::Lose(loss) = &mut command
-                && let Some(hurt) = &mut loss.hurt
-            {
-                hurt.credit_skill_effect(context.active_skill_id, behavior.effect_id);
+        let command = if consuming_poison {
+            match command {
+                HpCommand::Damage(mut damage) => {
+                    let group = *merge_group
+                        .get_or_insert_with(crate::engine::manager::hp::next_dot_merge_group);
+                    crit_latched |= damage.hurt.is_crit;
+                    damage
+                        .hurt
+                        .credit_skill_effect(context.active_skill_id, behavior.effect_id);
+                    damage.hurt.hurt_effect_type = if crit_latched {
+                        EffectType::Origincrit
+                    } else {
+                        EffectType::Origindamage
+                    } as i32;
+                    HpCommand::MergedDotDamage {
+                        damage,
+                        merge_group: group,
+                    }
+                }
+                HpCommand::Lose(mut loss) => {
+                    let group = *merge_group
+                        .get_or_insert_with(crate::engine::manager::hp::next_dot_merge_group);
+                    crit_latched |= loss.hurt.is_some_and(|hurt| hurt.is_crit);
+                    if let Some(hurt) = &mut loss.hurt {
+                        hurt.credit_skill_effect(context.active_skill_id, behavior.effect_id);
+                        hurt.hurt_effect_type = if crit_latched {
+                            EffectType::Origincrit
+                        } else {
+                            EffectType::Origindamage
+                        } as i32;
+                    }
+                    HpCommand::MergedDotLoss {
+                        loss,
+                        merge_group: group,
+                    }
+                }
+                other => other,
             }
-        }
+        } else {
+            command
+        };
         effects.push(RuleOp::Command(BattleCommand::Hp(command)));
     }
     if consume {

@@ -1,4 +1,13 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static NEXT_DOT_MERGE_GROUP: AtomicU64 = AtomicU64::new(1);
+
+pub(crate) fn next_dot_merge_group() -> u64 {
+    NEXT_DOT_MERGE_GROUP.fetch_add(1, Ordering::Relaxed)
+}
 
 use sonettobuf::{Fight, FightEntityInfo};
 

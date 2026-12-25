@@ -243,6 +243,32 @@ pub(crate) fn scheduled_damage_rule_op(
     )
 }
 
+pub(crate) fn detonated_damage_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    cast_skill_id: i32,
+) -> Option<RuleOp> {
+    damage_rule_op_with_crit(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        true,
+        |determinism, source_uid, chance| {
+            determinism.roll_scheduled_dot_crit(
+                cast_skill_id,
+                source_uid,
+                subscriber.owner_uid,
+                chance,
+            )
+        },
+    )
+}
+
 fn damage_rule_op_with_crit(
     managers: &BattleManagers,
     pool: &TargetPool,

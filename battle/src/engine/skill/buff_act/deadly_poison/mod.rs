@@ -135,34 +135,6 @@ pub fn runtime_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>>
     )
 }
 
-pub(in crate::engine::skill) fn triggered_settlement(
-    managers: &BattleManagers,
-    pool: &TargetPool,
-    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-) -> Option<Vec<RuleOp>> {
-    let source = subscriber.source_uid;
-    let target = subscriber.owner_uid;
-    let critical = (poison_can_crit(managers, pool, source)
-        && determinism.roll_hidden_crit(
-            subscriber.buff_id,
-            source,
-            target,
-            crit_chance(source, target, pool, managers, &[]),
-        ))
-    .then(|| crit_damage_multiplier(source, target, pool, managers));
-    periodic_settlement(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        subscriber,
-        critical,
-        SettlementTrigger::Scheduled,
-    )
-}
-
 pub(in crate::engine::skill) fn scheduled_settlement(
     managers: &BattleManagers,
     pool: &TargetPool,
