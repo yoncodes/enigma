@@ -117,6 +117,7 @@ fn unnamed_client_effect_emits_configured_strengthen_layers() {
                     effect_num: 1,
                     effect_num1: Some(actual_layers),
                     config_effect: 0,
+                    buff_act_id: None,
                     reserve_id: None,
                     reserve_str: None,
                 },

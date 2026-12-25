@@ -16,6 +16,8 @@ pub enum BuffActKind {
     AddCardRecordByRound,
     AdrenalineAddCard,
     AddSelfSkill3Card,
+    ColdSaturdayHurt,
+    ColdSaturdayPro,
     ConsumeBuffAddSelfSkill3Card,
     AddPassiveSkills,
     AddPassiveSkillByLayer,

@@ -66,6 +66,7 @@ impl EffectPacket {
             effect_num: Some(marker.effect_num),
             effect_num1: marker.effect_num1,
             config_effect: Some(marker.config_effect),
+            buff_act_id: marker.buff_act_id,
             reserve_id: marker.reserve_id,
             reserve_str: marker.reserve_str,
             ..Default::default()

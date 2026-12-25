@@ -56,6 +56,7 @@ pub mod change_remove_buff_use_skill_param;
 pub mod chant_add_buff_and_replace;
 pub mod chant_clear_buff_on_remove;
 pub mod charge_sovereign_card;
+pub mod cold_saturday_hurt;
 pub mod conduit_select;
 pub mod consume_and_grant;
 pub mod consume_buff_add_buff_continue_channel;

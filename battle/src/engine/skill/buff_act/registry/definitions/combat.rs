@@ -374,6 +374,19 @@ buff_act_definitions! {
     (947, "AddSelfSkill3Card") => AddSelfSkill3Card,
         runtime: |context| buff_act::add_self_skill3_card::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::add_self_skill3_card::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(947, "AddSelfSkill3Card"), &[EffectType::None as i32]));
+    (948, "ColdSaturdayHurt") => ColdSaturdayHurt,
+        events: [EventKind::EntityDied],
+        source: Applier, runtime_marker: BeforeChanges(Owner),
+        scoped_runtime: buff_act::cold_saturday_hurt::scoped_rule_ops,
+        supports: buff_act::cold_saturday_hurt::supports_hurt,
+        references: references_for_feature,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(948, "ColdSaturdayHurt"), &[EffectType::None as i32]));
+    (949, "ColdSaturdayPro") => ColdSaturdayPro,
+        effect_time_subscription: false,
+        supports: buff_act::cold_saturday_hurt::supports_pro,
+        references: references_for_feature,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(949, "ColdSaturdayPro"), &[EffectType::None as i32]));
     (10000, "EzioBigSkill") => EzioBigSkill, effect_time_subscription: false, state_consumer: true, initial_common_params: "1,0,0", wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10000, "EzioBigSkill"), &[EffectType::None as i32]));
     (10002, "AttrByHeroId") => AttrByHeroId, effect_time_subscription: false,
         supports: |args| matches!(args, [raw_attr, _, model_ids @ ..]

@@ -62,6 +62,7 @@ pub struct EffectMarker {
     pub effect_num: i32,
     pub effect_num1: Option<i32>,
     pub config_effect: i32,
+    pub buff_act_id: Option<i32>,
     pub reserve_id: Option<i64>,
     pub reserve_str: Option<String>,
 }
@@ -79,6 +80,7 @@ impl EffectMarker {
             effect_num,
             effect_num1: None,
             config_effect,
+            buff_act_id: None,
             reserve_id: None,
             reserve_str: None,
         }
@@ -86,6 +88,11 @@ impl EffectMarker {
 
     pub const fn with_effect_num1(mut self, effect_num1: i32) -> Self {
         self.effect_num1 = Some(effect_num1);
+        self
+    }
+
+    pub const fn with_buff_act_id(mut self, buff_act_id: i32) -> Self {
+        self.buff_act_id = Some(buff_act_id);
         self
     }
 

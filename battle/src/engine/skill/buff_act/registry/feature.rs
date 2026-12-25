@@ -199,6 +199,18 @@ pub(super) fn references_for_feature(
                 buff_act::add_self_skill3_card::referenced_skill(&feature.args),
             );
         }
+        Some(BuffActKind::ColdSaturdayHurt) => {
+            add_buff(
+                &mut references,
+                buff_act::cold_saturday_hurt::referenced_return_buff(&feature.args),
+            );
+        }
+        Some(BuffActKind::ColdSaturdayPro) => {
+            add_skill(
+                &mut references,
+                buff_act::cold_saturday_hurt::referenced_pro_skill(&feature.args),
+            );
+        }
         Some(BuffActKind::NuoDiKaCastChannel) => {
             references
                 .skills
