@@ -94,9 +94,17 @@ pub(super) fn sort_buff_by_hp_ops(
     enemies.sort_by_key(|(uid, position, current_hp)| {
         (std::cmp::Reverse(*current_hp), *position, *uid)
     });
+    let mut remaining_layers = total_layers;
+    let mut remaining_hp = total_hp;
     for (target_uid, _, current_hp) in enemies {
-        let share = (i128::from(total_layers) * i128::from(current_hp) / total_hp)
-            .clamp(1, i128::from(stack_limit)) as i32;
+        let share = if remaining_layers <= 0 || remaining_hp <= 0 {
+            1
+        } else {
+            (i128::from(remaining_layers) * i128::from(current_hp) / remaining_hp)
+                .clamp(1, i128::from(stack_limit)) as i32
+        };
+        remaining_layers = (remaining_layers - share).max(0);
+        remaining_hp -= i128::from(current_hp);
         ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
             BuffGrant {
                 origin,

@@ -313,6 +313,95 @@ fn buff_sort_by_hp_assigns_at_least_one_stack_to_each_living_enemy() {
 }
 
 #[test]
+fn buff_sort_by_hp_redistributes_capped_excess_across_remaining_enemies() {
+    crate::test_support::init_config();
+    let enemy = |uid, position, hp, buff_uid, layer| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        current_hp: Some(hp),
+        buffs: vec![BuffInfo {
+            uid: Some(buff_uid),
+            buff_id: Some(31340001),
+            layer: Some(layer),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let run = |defenders: Vec<FightEntityInfo>| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: defenders,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let behavior = ParsedBehavior::from_spec(
+            crate::engine::skill::behavior::classify::BehaviorSpec::new(60241, "BuffSortByHp"),
+            vec![31340001],
+            Vec::new(),
+        );
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        super::super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -3,
+                active_skill_id: 313401314,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap()
+        .into_iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+                Some((grant.target_uid, grant.amount))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+
+    // FocusedFlashback/Battle2 R3: total=51 across Wild Scylla + Skylla#-2 + Skylla#-1 -> (30, 13, 8).
+    assert_eq!(
+        run(vec![
+            enemy(-1, 1, 627_870, 20, 17),
+            enemy(-2, 2, 1_113_519, 21, 17),
+            enemy(-3, 3, 15_741_151, 22, 17),
+        ]),
+        vec![(-3, Some(30)), (-2, Some(13)), (-1, Some(8))]
+    );
+
+    // FocusedFlashback/Battle2 R5: total=41 -> (30, 7, 4).
+    assert_eq!(
+        run(vec![
+            enemy(-5, 1, 564_807, 30, 15),
+            enemy(-6, 2, 1_397_116, 31, 2),
+            enemy(-3, 3, 14_081_526, 32, 24),
+        ]),
+        vec![(-3, Some(30)), (-6, Some(7)), (-5, Some(4))]
+    );
+}
+
+#[test]
 fn add_buff_by_hero_id_grants_listed_heroes_the_first_buff_and_others_the_second() {
     crate::test_support::init_config();
     let ally = |uid, model_id| FightEntityInfo {
