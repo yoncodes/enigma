@@ -1,5 +1,7 @@
 use crate::engine::{
-    fight::reserve::PromotionBatch, manager::BattleManagers, skill::buff_act::registry::BuffActKind,
+    fight::{reserve::PromotionBatch, rules::Side},
+    manager::BattleManagers,
+    skill::buff_act::registry::BuffActKind,
 };
 
 #[derive(Clone, Copy)]
@@ -31,10 +33,11 @@ pub(crate) fn promote(managers: &mut BattleManagers, window: Window<'_>) -> Prom
             managers
                 .entity
                 .promote_reserves_matching(&managers.hp, |uid, team| match window {
-                    Window::ActionDrain => battle_rule.promotes_reserves_immediately(team),
+                    Window::ActionDrain => Side::Attacker.is(team),
                     Window::AfterAction | Window::AfterReaction(_) => {
-                        !battle_rule.promotes_reserves_immediately(team)
-                            && buffs.has_buff_act_kind(uid, BuffActKind::CycleToSub)
+                        !Side::Attacker.is(team)
+                            && (battle_rule.promotes_reserves_immediately(team)
+                                || buffs.has_buff_act_kind(uid, BuffActKind::CycleToSub))
                             && match window {
                                 Window::AfterReaction(defeated) => defeated.contains(&uid),
                                 _ => true,

@@ -451,6 +451,7 @@ fn drain_state_queue(
                     )
                 } else if managers.fight_version()
                     == crate::engine::fight::versions::FightVersion::V7
+                    && !state.has_open_ancestor_action(parent_path)
                     && result.frames.get(parent_path[0]).is_some_and(|root| {
                         matches!(root.owner, FrameOwner::EventRule | FrameOwner::Command)
                     })

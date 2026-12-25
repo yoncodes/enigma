@@ -385,33 +385,21 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
     let mut frames = Vec::new();
 
     for batch_index in 0..4 {
-        for uid in managers.entity.alive_combatants(2, &managers.hp) {
+        let defeated = managers.entity.alive_combatants(2, &managers.hp);
+        for &uid in &defeated {
             managers.hp.lose(uid, 100, 0, None);
         }
-        let promotions = managers.promote_immediate_reserves();
-        assert_eq!(promotions.len(), 3);
-        for promotion in promotions.promotions() {
-            assert_eq!(
-                managers.entity.roster_lane(promotion.defeated_uid),
-                Some(RosterLane::RetiringReserve)
-            );
-            assert_eq!(
-                promotion.queued_reserve.as_ref().unwrap().entity.position,
-                Some(-2)
-            );
-        }
-        let first_entry = promotions.promotions()[0].entering_uid;
-        if batch_index == 0 {
-            assert!(!managers.buff.has_active_buff_id(first_entry, PASSIVE));
-        }
+        assert!(
+            managers.promote_immediate_reserves().is_empty(),
+            "40020 ImmediatelyMonster promotes in ReserveCycle after action, not ActionDrain"
+        );
         let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
-        let mut result = run_promotions(
-            &pool,
+        let mut result = run_cycles(
             &mut managers,
+            &pool,
             &catalog,
             &mut determinism,
             TargetContext::default(),
-            &promotions,
         )
         .unwrap();
         let entered: Vec<_> = result
@@ -429,16 +417,18 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
                 }
             })
             .collect();
-        assert_eq!(
-            entered,
-            promotions
-                .promotions()
-                .iter()
-                .map(|promotion| promotion.entering_uid)
-                .collect::<Vec<_>>()
-        );
+        assert_eq!(entered.len(), 3);
+        let first_entry = entered[0];
         if batch_index == 0 {
             let frame = &result.frames[0];
+            assert!(matches!(
+                frame.items.first(),
+                Some(FrameItem::Cue(RoundCue::ReserveSplitStart { team_type: 2 }))
+            ));
+            assert!(matches!(
+                frame.items.last(),
+                Some(FrameItem::Cue(RoundCue::ReserveSplitEnd { team_type: 2 }))
+            ));
             let promotion = frame
                 .items
                 .iter()
@@ -456,11 +446,8 @@ fn cycle_to_sub_repeats_through_entering_reserves_in_capture_order() {
             }
             assert_eq!(grants.len(), 1);
         }
-        for promotion in promotions.promotions() {
-            assert_eq!(
-                managers.entity.roster_lane(promotion.defeated_uid),
-                Some(RosterLane::Inactive)
-            );
+        for uid in defeated {
+            assert_eq!(managers.entity.roster_lane(uid), Some(RosterLane::Inactive));
         }
         frames.append(&mut result.frames);
         for uid in managers.entity.alive_combatants(2, &managers.hp) {
@@ -984,4 +971,204 @@ fn wave_wipe_card_cleanup_runs_inside_reserve_cycle_in_v7_without_dead_merges() 
     )
     .unwrap();
     assert!(ordinary_result.frames.is_empty());
+}
+
+#[test]
+fn v7_immediate_monster_promotes_in_reserve_cycle_without_cycle_to_sub() {
+    init_config();
+    let battle_catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let defender = |uid, pos, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(pos),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender(-1, 1, 100), defender(-2, 2, 0)],
+            sub_entitys: vec![defender(-5, 5, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+    .unwrap();
+    managers.battle_rule.enable_immediate_reserve_promotion(
+        crate::engine::manager::battle_rule::ImmediateReservePromotionCommand { team_type: 2 },
+    );
+    assert!(
+        managers.promote_immediate_reserves().is_empty(),
+        "40020 ImmediatelyMonster must not promote during ActionDrain"
+    );
+    let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+    let drained = drain::run_command_group(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::ImmediateReservePromotion],
+    )
+    .unwrap();
+    let cycle_frame = drained
+        .frames
+        .iter()
+        .flat_map(|frame| &frame.items)
+        .find_map(|item| match item {
+            FrameItem::Child(child)
+                if child.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle) =>
+            {
+                Some(child.as_ref())
+            }
+            _ => None,
+        })
+        .expect("40020 ImmediatelyMonster should emit a ReserveCycle frame");
+    assert!(matches!(
+        cycle_frame.items.first(),
+        Some(FrameItem::Cue(RoundCue::ReserveSplitStart { team_type: 2 }))
+    ));
+    assert!(matches!(
+        cycle_frame.items.last(),
+        Some(FrameItem::Cue(RoundCue::ReserveSplitEnd { team_type: 2 }))
+    ));
+    assert_eq!(managers.entity.roster_lane(-2), Some(RosterLane::Reserve));
+    assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
+}
+
+#[test]
+fn v7_immediate_monster_defers_reserve_cycle_until_outer_active_action_completes() {
+    init_config();
+    let battle_catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let entity = |uid, team_type, pos, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(pos),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 100, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 1, 1), entity(-2, 2, 2, 1_000, 1)],
+            sub_entitys: vec![entity(-5, 2, -1, 1_000, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        FightVersion::declared(fight.version).unwrap_or_default(),
+    )
+    .unwrap();
+    managers.battle_rule.enable_immediate_reserve_promotion(
+        crate::engine::manager::battle_rule::ImmediateReservePromotionCommand { team_type: 2 },
+    );
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 500,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(50008, "DirectUseSkill", vec![501]),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert_logic_target(500, 1);
+    catalog.insert_damage_rate(500, 1_000);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 501,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(501, 1);
+    catalog.insert_damage_rate(501, 10);
+
+    let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+    let drained = drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            card_selected_target_uid: -1,
+            ..Default::default()
+        },
+        [RuleOp::Skill(
+            crate::engine::skill::action::SkillInvocation {
+                mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                ..crate::engine::skill::action::SkillRequest {
+                    source_uid: 10,
+                    skill_id: 500,
+                }
+                .into()
+            },
+        )],
+    )
+    .unwrap();
+
+    fn contains_reserve_cycle(frame: &SemanticFrame) -> bool {
+        frame.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle)
+            || frame.items.iter().any(|item| match item {
+                FrameItem::Child(child) => contains_reserve_cycle(child),
+                _ => false,
+            })
+    }
+
+    let root = &drained.frames[0];
+    let child_owners = root
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FrameItem::Child(child) => Some(child.as_ref()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let outer_skill = child_owners
+        .iter()
+        .find(|frame| matches!(frame.owner, FrameOwner::Skill { skill_id: 500, .. }))
+        .expect("outer skill 500 frame should be a direct child of the command root");
+    assert!(
+        !contains_reserve_cycle(outer_skill),
+        "nested active action 501 inside outer active action 500 must not fire ReserveCycle early"
+    );
+    let cycle_frame = child_owners
+        .iter()
+        .find(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::ReserveCycle))
+        .expect("ReserveCycle should attach as a sibling of outer skill 500 under cycle_parent");
+    assert!(matches!(
+        cycle_frame.items.first(),
+        Some(FrameItem::Cue(RoundCue::ReserveSplitStart { team_type: 2 }))
+    ));
+    assert!(matches!(
+        cycle_frame.items.last(),
+        Some(FrameItem::Cue(RoundCue::ReserveSplitEnd { team_type: 2 }))
+    ));
+    assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Reserve));
+    assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
 }

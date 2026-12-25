@@ -544,6 +544,10 @@ impl DrainState {
             .map(<[usize]>::to_vec)
     }
 
+    pub(super) fn has_open_ancestor_action(&self, path: &[usize]) -> bool {
+        (1..path.len()).any(|depth| self.open_actions.contains(&path[..depth]))
+    }
+
     pub(super) fn record_direct_criticals(
         &mut self,
         action_path: &FramePath,
