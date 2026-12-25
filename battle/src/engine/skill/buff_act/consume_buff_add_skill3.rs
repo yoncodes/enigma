@@ -76,6 +76,9 @@ pub fn rule_ops(
             hero_id,
             team_type: subscriber.team_type,
         }))),
+        RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent {
+            origin,
+        })),
     ])
 }
 
@@ -165,7 +168,7 @@ mod tests {
             &BattleEvent::Kind(EventKind::RoundStartCard),
         )
         .unwrap();
-        assert_eq!(ops.len(), 2);
+        assert_eq!(ops.len(), 3);
         assert!(matches!(
             &ops[0],
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(consume)))
@@ -181,6 +184,10 @@ mod tests {
                     && add.skill_id == 31160101
                     && add.hero_id == 3116
                     && add.team_type == 1
+        ));
+        assert!(matches!(
+            &ops[2],
+            RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent { .. }))
         ));
 
         let empty = managers_with_den(0);
